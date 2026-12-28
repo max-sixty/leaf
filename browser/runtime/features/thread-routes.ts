@@ -38,7 +38,8 @@
    A route that travels into the primary brings the thread's passage into view as well
    as the primary's view of it (`taken`): nearest, in the room the floating panel's view
    leaves (dom/geometry.js, `landingInsets`), and not at all where the passage already
-   shows. On a phone it comes to the top, where a keyboard up for a reply won't cover
+   shows. Where one window can't hold both, as in a package's view that the page scrolls,
+   the view stays in sight, since the user's focus is there. On a phone it comes to the top, where a keyboard up for a reply won't cover
    it. Its departure counts as moving the page only where the passage is out of view.
    Without the landing, a thread in the panel stands apart from the words it is about,
    where comparable products scroll the document to a comment's place. A route that
@@ -108,7 +109,7 @@ import {
 } from "../dom/user-intent.js";
 import { reveal } from "../dom/widget-elements.js";
 import { windowHoldsCard } from "../readings/content-layout.js";
-import { alreadyShown } from "../readings/landing-scroll.js";
+import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { partLanding, threadRunsPast } from "../records/thread/placement.js";
 import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
@@ -144,7 +145,6 @@ import {
   release,
 } from "../records/thread/destination.js";
 import type {
-  createThreadDestinations,
   MarginCard,
   OpeningReading,
   OpenThread,
@@ -155,9 +155,10 @@ import type {
   ThreadPart,
   ThreadReader,
 } from "../records/thread/destination.js";
+import type { ThreadDestinations } from "../records/app-services.js";
 
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
-type Opening = ReturnType<typeof createThreadDestinations>;
+type Opening = ThreadDestinations["Service"];
 type Route<A> = Effect.Effect<A, never, AtomRegistry.AtomRegistry>;
 /** A navigation the user's gesture started (anchor-travel.js, `navigations`): its
  *  intent, which a newer navigation or newer input ends, and the run of its route, which
@@ -431,7 +432,11 @@ export function createThreadRoutes(
                 }),
               );
             departure?.commit();
-            return selected.reader.destination(thread, request);
+            const landed = selected.reader.destination(thread, request);
+            // A view the page itself scrolls can be further from the passage than the
+            // window holds, and then the user sees where they landed.
+            if (arriving()) scrollIntoView(landed, { block: "nearest" });
+            return landed;
           }),
         );
       // The page's own drawings of the thread: its outlet or seat, a preview. Its

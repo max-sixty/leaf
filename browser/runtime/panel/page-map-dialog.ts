@@ -40,8 +40,7 @@ import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { symbolSvg } from "../lib/symbols.js";
 import { drawInline } from "../lib/inline.js";
-import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { askKey } from "../dom/keyboard/outside-keys.js";
+import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
@@ -96,8 +95,9 @@ import {
   type AnnotationItem as Item,
   type InventoryRow as Entry,
   type PageMapCommands,
-  type RunItemAct,
   type SpilledOption,
+  actGoes,
+  makeItemActs,
 } from "../features/annotation-inventory.js";
 import type { ContributionOffer as Offer } from "../features/contributions.js";
 
@@ -396,7 +396,6 @@ const CloseRef = Html.ref("PageMap.close", "button");
 const SEARCH = searchFieldMarks("lf-page-map-search", {
   name: "page-map-search",
   label: "Find an action, status or location in Page Map",
-  placeholder: "Find…",
 });
 
 /** Hand the user back to `land`, else to their reading position, as the map closes
@@ -406,10 +405,10 @@ class DismissMap extends UiCommand.Service<DismissMap>()("PageMap.dismiss", {
   args: { land: Schema.NullOr(ElementRefSchema) },
 }) {}
 
-/** Run a row's act on an item as the map closes: land the user on the margin's place
- *  for its entry, else on the exact element a location without one is about, and run
- *  the act the item carries, which may open a thread or a question of its own. The
- *  application provides it from the owners that run the acts and the margin
+/** Run a row's act on an item as the map closes. An act that goes to a thread, a draft or
+ *  a question lands the user itself, and reads where they were for Back as it leaves, so
+ *  it runs from where the map opened. Any other runs from the margin's place for the
+ *  entry, else from the exact element a location without one is about
  *  (`pressMapItemLayer`). */
 class PressMapItem extends UiCommand.Service<PressMapItem>()("PageMap.item", {
   args: {
@@ -421,26 +420,25 @@ class PressMapItem extends UiCommand.Service<PressMapItem>()("PageMap.item", {
 }) {}
 
 /** `PressMapItem` running the item's act (features/annotation-inventory.js,
- *  `createItemActs`), with what the margin does where it stands: letting go of its own
+ *  `makeItemActs`), with what the margin does where it stands: letting go of its own
  *  hold on the entry, and its place for the entry, which the user lands on. */
-export const pressMapItemLayer = (act: RunItemAct) =>
-  PressMapItem.toLayer(
-    Effect.map(
-      Margin,
-      ({ releaseForMap, mapFocusTarget }) =>
-        ({ item, entry, target, returnTo }) =>
-          Effect.gen(function* () {
-            releaseForMap(entry);
-            const destination = mapFocusTarget(entry);
-            yield* handOn(readAtom, DialogRef, () =>
-              !destination && target?.isConnected
-                ? focusDestination(target, "move")
-                : handBack(destination, returnTo),
-            );
-            act(item, entry);
-          }),
-    ),
-  );
+export const pressMapItemLayer = PressMapItem.toLayer(
+  Effect.gen(function* () {
+    const { releaseForMap, mapFocusTarget } = yield* Margin;
+    const act = yield* makeItemActs;
+    return ({ item, entry, target, returnTo }) =>
+      Effect.gen(function* () {
+        releaseForMap(entry);
+        yield* handOn(readAtom, DialogRef, () =>
+          handBack(
+            actGoes(item.act) ? null : (mapFocusTarget(entry) ?? target),
+            returnTo,
+          ),
+        );
+        act(item, entry);
+      });
+  }),
+);
 
 /** Press a contributed row: run its contribution as the map closes, handing the user back
  *  to `returnTo`. A disclosure of other entries unfolds in the map, which may be the only

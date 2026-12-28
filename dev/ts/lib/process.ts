@@ -7,7 +7,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ExitStatusError } from "../../../server/platform/refusals.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
 import { STDIN_PIPED_ENV } from "../../../server/platform/util.ts";
-import { asUserError, userError } from "./cli.ts";
+import { asUserError, userError } from "./errors.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const utf8Encoder = new TextEncoder();

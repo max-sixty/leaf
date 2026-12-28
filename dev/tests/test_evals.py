@@ -95,14 +95,14 @@ def test_children_inherit_nothing_that_names_the_checkout(monkeypatch):
 
 def test_scenario_provider_dispatches_case_to_executor(tmp_path, monkeypatch):
     """Promptfoo reaches an eval's executor through `scenario_provider.call_api`."""
-    from leaf_dev import reader_eval, scenario_provider
+    from leaf_dev import arrangement_eval, scenario_provider
 
     login = tmp_path / "login"
     login.mkdir()
     (login / "auth.json").write_text("{}")
     monkeypatch.setenv("CODEX_HOME", str(login))
     config = module.prepare(
-        module.select_cases(("dashboard/reader-clean",)),
+        module.select_cases(("document",)),
         {"head": tmp_path / "head"},
         tmp_path / "scratch",
         ("codex",),
@@ -111,19 +111,19 @@ def test_scenario_provider_dispatches_case_to_executor(tmp_path, monkeypatch):
     )
     (test_case,) = config["tests"]
     (provider,) = config["providers"]
-    called: list[str] = []
+    called: list[tuple] = []
 
-    def stub_reader(case, payload, work, *, shots, condition="leaf"):
-        called.append(case)
+    def stub(case, payload, work, *, shots, harness, condition="leaf"):
+        called.append((case, harness))
         return {"output": "ok", "metadata": {"checks": {"completed": True}}}
 
-    monkeypatch.setattr(reader_eval, "execute_scenario", stub_reader)
+    monkeypatch.setattr(arrangement_eval, "execute_scenario", stub)
     response = scenario_provider.call_api(
-        "dashboard/reader-clean",
+        "document",
         {"config": provider["config"]},
         {"test": test_case},
     )
-    assert response["output"] == "ok" and called == ["clean"]
+    assert response["output"] == "ok" and called == [("document", "codex")]
     assert Path(response["metadata"]["work"]).parent == tmp_path / "samples"
 
 
@@ -376,7 +376,9 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
         (destination / "skills" / "leaf").mkdir(parents=True)
         return "0123456789abcdef"
 
-    monkeypatch.setattr(module, "PROMPTFOO", promptfoo)
+    default_command = module.promptfoo_command()
+    assert default_command[1:] == ["--bun", str(module.PROMPTFOO)]
+    monkeypatch.setattr(module, "promptfoo_command", lambda: [str(promptfoo)])
     monkeypatch.setattr(module, "RUNS", tmp_path / "runs")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setattr(arms, "build_arm", build_arm)
@@ -387,7 +389,7 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
         [
             "--harness",
             "claude-code",
-            "patch-review",
+            "queue",
             "--base",
             "HEAD",
             "--viewport",
@@ -419,7 +421,7 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
     for provider in config["providers"]:
         for key in ("payload", "samples", "screenshots"):
             parts = Path(provider["config"][key]).relative_to(stored).parts
-            assert not {"base", "head", "patch-review"} & set(parts), parts
+            assert not {"base", "head", "queue"} & set(parts), parts
     assert config["providers"][0]["config"]["viewports"] == ["phone", "desktop"]
     assert "--viewport" not in calls.read_text()
 
@@ -467,8 +469,8 @@ def saved_run(run: Path) -> Path:
                 "provider": {"id": "file://provider.py", "label": label},
                 "testCase": {
                     "description": "Document",
-                    "vars": {"prompt": "configuration"},
-                    "metadata": {"case": "configuration", "condition": "leaf"},
+                    "vars": {"prompt": "notification-design"},
+                    "metadata": {"case": "notification-design", "condition": "leaf"},
                 },
                 "response": response
                 | ({"error": "Author did not complete"} if len(results) == 3 else {}),
@@ -494,7 +496,9 @@ def test_from_replays_saved_outputs_under_current_grading(tmp_path, monkeypatch)
     promptfoo = tmp_path / "promptfoo"
     promptfoo.write_text("#!/bin/sh\nexit 0\n")
     promptfoo.chmod(0o755)
-    monkeypatch.setattr(module, "PROMPTFOO", promptfoo)
+    default_command = module.promptfoo_command()
+    assert default_command[1:] == ["--bun", str(module.PROMPTFOO)]
+    monkeypatch.setattr(module, "promptfoo_command", lambda: [str(promptfoo)])
     monkeypatch.setattr(module, "RUNS", tmp_path / "runs")
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     run = saved_run(tmp_path / "saved")
@@ -516,10 +520,12 @@ def test_from_replays_saved_outputs_under_current_grading(tmp_path, monkeypatch)
         == arms.JUDGE_MODELS["codex"]
     )
     assert {p["id"] for p in config["providers"]} == {regrade.REPLAY}
-    current = module.grading(module.catalog()["configuration"], "leaf", lambda: {})
+    current = module.grading(
+        module.catalog()["notification-design"], "leaf", lambda: {}
+    )
     for test in config["tests"]:
         assert test["assert"] == current["assert"]
-        assert test["vars"] == {"prompt": "configuration"}
+        assert test["vars"] == {"prompt": "notification-design"}
         (reference,) = test["metadata"]["saved"]
         replayed = regrade.replay("", {}, {"test": test})
         assert replayed["output"] == f"{reference['sample'].split('-')[1]} summary"
@@ -685,7 +691,9 @@ def test_authoring_judge_grades_a_sample_on_its_saved_pages(tmp_path, monkeypatc
     sample = saved[0]["response"]
     work = Path(sample["metadata"]["work"])
     work.mkdir(parents=True)
-    current = module.grading(module.catalog()["configuration"], "leaf", lambda: {})
+    current = module.grading(
+        module.catalog()["notification-design"], "leaf", lambda: {}
+    )
     (assertion,) = (a for a in current["assert"] if a["metric"] == "quality")
     judged = []
 
@@ -882,54 +890,6 @@ def test_a_finished_page_reads_its_data_with_its_own_runtime_and_state(tmp_path)
         bound_sources(arm, page, tmp_path / "another-state")
 
 
-def test_antigravity_judge_runs_isolated_and_returns_structured_output(
-    tmp_path, monkeypatch
-):
-    """End-to-end model-free check of `antigravity_judge.run_judge` with a stub CLI."""
-    from leaf_dev import antigravity_judge, eval_antigravity
-
-    seen = tmp_path / "seen.json"
-    stub = tmp_path / "agy"
-    stub.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        f"open({str(seen)!r}, 'w').write(json.dumps({{'argv': sys.argv[1:], 'stdin': sys.stdin.read(), 'home': os.environ['HOME'], 'has_gemini_key': 'GEMINI_API_KEY' in os.environ, 'has_hooks': os.path.isfile(os.path.join(os.environ['HOME'], '.gemini/config/hooks.json'))}}))\n"
-        'print(json.dumps({"event": "result", "result": {"conversation_id": "c1", "status": "SUCCESS", "response": "ignored", "structured_output": {"pass": True, "score": 1, "reason": "ok"}, "usage": {"input_tokens": 100, "cache_read_tokens": 50, "output_tokens": 20}}}))\n'
-    )
-    stub.chmod(0o755)
-    monkeypatch.setattr(eval_antigravity, "antigravity_program", lambda: stub)
-    monkeypatch.setattr(eval_antigravity, "private_program", lambda exe, *_owned: exe)
-
-    monkeypatch.setenv("GEMINI_API_KEY", "ambient-secret")
-    result = antigravity_judge.run_judge(
-        "Grade this output.",
-        {
-            "model": "gemini-4-neon-high",
-            "screenshots": None,
-            "output_schema": module.VERDICT,
-        },
-    )
-    assert json.loads(result["output"]) == {"pass": True, "score": 1, "reason": "ok"}
-    assert result["tokenUsage"] == {
-        "prompt": 150,
-        "completion": 20,
-        "cached": 50,
-        "total": 170,
-    }
-    assert result["cost"] == round((100 * 3.0 + 50 * 0.15 + 20 * 15.0) / 1e6, 6)
-    recorded = json.loads(seen.read_text())
-    assert recorded["home"] != str(Path.home())
-    assert recorded["has_gemini_key"] is False
-    assert recorded["has_hooks"] is True
-    assert json.loads(recorded["stdin"]) == {
-        "event": "user",
-        "message": {"content": "Grade this output."},
-    }
-    assert "--json-schema" in recorded["argv"]
-    assert "--disable-slash-commands" in recorded["argv"]
-    assert str(arms.ROOT) not in " ".join(recorded["argv"])
-
-
 def test_website_eval_scrubs_all_ambient_api_keys(tmp_path, monkeypatch):
     """`website_eval` shares `arms.scrub_api_keys` (including `GEMINI_API_KEY`) and
     returns graded turn metadata."""
@@ -1097,6 +1057,19 @@ def test_arrangement_execute_scenario_reads_later_phase_reply_edit(
     assert "<answer>\nchat phase 3\n</answer>" in html_result["output"]
 
 
+def test_the_oversized_comment_goes_by_pointer_on_every_harness():
+    from leaf_dev import ROOT, delivery_eval
+
+    limits = [
+        int(limit.replace("_", ""))
+        for path in (ROOT / "server/agents/harnesses").glob("*.ts")
+        for limit in re.findall(r"hookContextBytes: ([\d_]+)", path.read_text())
+    ]
+    (comment,) = delivery_eval.comments("oversized")
+    assert limits and len(comment["text"].encode()) > max(limits)
+    assert comment["text"].count(" FAIL ") == 1
+
+
 def test_delivery_eval_reads_edited_reply(page_dir, tmp_path, monkeypatch):
     """`delivery_eval` hands a comment to the session and reads its folded edited reply."""
     from contextlib import contextmanager
@@ -1180,7 +1153,7 @@ def test_delivery_eval_reads_edited_reply(page_dir, tmp_path, monkeypatch):
     monkeypatch.setattr(
         delivery_eval,
         "comments",
-        lambda _case: [{"name": "1", "text": "m0", "injection": "idle"}],
+        lambda _case: [{"name": "1", "text": "m0"}],
     )
     monkeypatch.setattr(delivery_eval.time, "monotonic", lambda: 0.0)
     monkeypatch.setattr(
@@ -1202,7 +1175,7 @@ def test_delivery_eval_reads_edited_reply(page_dir, tmp_path, monkeypatch):
         )
         + "\n"
     )
-    delivered = delivery_eval.execute_scenario("idle", ROOT, work)
+    delivered = delivery_eval.execute_scenario("oversized", ROOT, work)
     assert delivered["cost"] == round((1000 * 2.0 + 5000 * 0.1 + 200 * 10.0) / 1e6, 6)
     assert delivered["tokenUsage"] == {
         "prompt": 6000,

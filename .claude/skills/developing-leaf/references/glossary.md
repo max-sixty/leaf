@@ -54,7 +54,7 @@ questions and tasks, and the lists that show them are the work lists.
 | Name | What it is | In each layer |
 |---|---|---|
 | **Question** | What a widget or an agent's message asks the user, under a stable id; never a thread | `questions` |
-| **Widget question** | A widget's question, declared by `awaits`, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word |
+| **Widget question** | A widget's question, declared by `question`, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word |
 | **Message question** | A question an agent's message asks in words. The user's next message or reaction in its thread ends it, or the thread's resolution | `question` on a `comment` or `reply`, `message:<id>`, `--question` |
 | **Answer** | A question's current value, or the response that settles an update's task; no record of its own | `answer`; “Answered” |
 | **Task** | Work the agent owes, under the id of the event that opened it | `tasks`, `leaf task` |
@@ -121,7 +121,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Browser tab** | One tab's temporary interaction with a page: its focus, scroll and selection | `tab`, `page observations --tab`; “this tab” |
 | **Claim** | A session's record that it holds a page | `page claim`, `page release`, `page close` |
 | **Hold** | A session holds a page while its live claim names the page | `page list` |
-| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude for it” once the server is gone too |
+| **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
 | **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | |
@@ -294,7 +294,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Pin** | A margin row drawn over the page beside its target where the rail has no room; a **folded pin** shows its options toggle alone | `rowPlacement`, `data-lf-folded` |
 | **Margin lane** | The layer holding one scroller's margin rows | |
 | **Margin content** | Anything beside the prose: annotations, the reading map and notes | |
-| **Margin bars** | Bars beside the blocks the agent is working on, or that changed since the comparison's base | `features/margin-bars.ts` |
+| **Margin bars** | Bars beside a question waiting on the user, the blocks the agent is working on, and those that changed since the comparison's base | `features/margin-bars.ts` |
 | **Contents outline** | Navigation built from the page's headings; under a mouse, beside a column with room for it, it is the **reading map** | `lf-toc` |
 | **Section marks** | What a contents row says of its section: questions, open threads and changes | |
 

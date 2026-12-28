@@ -269,11 +269,8 @@ one-time verification rather than a standing CI test in `test:server`.
 
 ### Remaining TypeScript -> Python calls
 
-No new TypeScript -> Python calls are added. The temporary calls still in the tree are
-tracked for removal:
-
-- Inline Pillow scripts in `dev/ts/commands/_site/demo.ts` and
-  `dev/ts/commands/_site/previews.ts`.
+`dev/ts/` holds no inline Python, and no new TypeScript -> Python calls are added.
+`leaf-dev suite flake` runs pytest until `dev/tests/` is gone.
 
 ### Temporary Python -> Bun `dev/ts/server-bridge.ts` sunset
 
@@ -288,21 +285,13 @@ shares). Each remaining action deletes once its Python callers move:
   `capture-anchor`, `admit-event`, `answer` and `history` (`usability_eval.py`), and
   `hold-lease`, `admit`, `look` and `page-text` (`fork_eval.py`).
 
-### Remaining order
+### Remaining work
 
-1. **Shard daily macOS and Firefox CI (`#12107`)** to stay inside GitHub Actions'
-   six-hour cap. Linux `test` stays unsharded (`#10576`).
-2. **Import `widgetFixture` where it is defined:** stop
-   `tests/e2e/browser/widgets/helpers.ts` from re-exporting it through
-   `startup/helpers.ts`.
-3. **Settle the Python evals stack:** about 17,000 lines of `dev/leaf_dev/` and `evals/`
-   Python, plus `dev/ts/server-bridge.ts`, remain for `leaf-dev eval` ("Waiting on
-   maintainer"). Either way, cut `dev/tests/test_evals.py` (1,213 lines) to a couple of
-   smoke tests per `dev/AGENTS.md`. Keep `dev/leaf_dev/commands/setup.py` while fresh
-   clones and worktree setup need Python to bootstrap Bun.
-4. **Cut `dev/ts/commands/_journey` and `_bench` after their ports:** about 13,300 lines
-   that still follow the Python's structure. Remove what no command or reader uses, and
-   move repeated mechanisms to `dev/ts/lib/`.
+**Settle the Python evals stack:** about 17,000 lines of `dev/leaf_dev/` and `evals/`
+Python, plus `dev/ts/server-bridge.ts`, remain for `leaf-dev eval` ("Waiting on
+maintainer"). Either way, cut `dev/tests/test_evals.py` (1,213 lines) to a couple of
+smoke tests per `dev/AGENTS.md`. Keep `dev/leaf_dev/commands/setup.py` while fresh
+clones and worktree setup need Python to bootstrap Bun.
 
 ## Waiting on maintainer
 
@@ -312,6 +301,8 @@ shares). Each remaining action deletes once its Python callers move:
 
 **Settled:**
 
+- **Keep daily macOS and Firefox CI unsharded:** `#12107` was closed without splitting
+  the jobs.
 - **Port `dev/leaf_dev/` to TypeScript (`dev/ts/`)** where TypeScript brings value.
 - **Keep dual-stream CLI refusals:** preserve stdout refusal JSON (`#5964`) plus
   separate-stderr `leaf: <error>` (`#10526`, `fstat(1, 2)` / `LEAF_STDERR_APART`).

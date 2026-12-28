@@ -292,6 +292,38 @@ test(
   },
 );
 
+for (const layout of ["column", "workspace"] as const) {
+  for (const [at, selector] of [
+    ["the root", ":root"],
+    ["a main round the Layout", "main"],
+    ["the Layout's own box", ".box"],
+  ] as const) {
+    test(`a ${layout} in a tab keeps its text to the measure set on ${at}`, async ({
+      page,
+      serve,
+    }) => {
+      const words = "Words that run on past the measure. ".repeat(20);
+      await show(
+        page,
+        serve,
+        leafPage(
+          "Measure",
+          '<h1>Measure</h1><lf-tabs id="views"><lf-tab id="one" label="One">' +
+            `<div class="layout-${layout} box"><div><p id="words">${words}</p></div></div>` +
+            '</lf-tab><lf-tab id="two" label="Two"><p>Two</p></lf-tab></lf-tabs>',
+          {
+            head: `<style>${selector} { --lf-measure: 200px; }</style>`,
+            layout: null,
+          },
+        ),
+        DESKTOP,
+      );
+      const { words: text } = await boxes(page, ["words"]);
+      expectClose(text.right - text.left, 200, 1);
+    });
+  }
+}
+
 test("a breakout a revision inserts deeper lands before it paints", async ({
   page,
   serve,

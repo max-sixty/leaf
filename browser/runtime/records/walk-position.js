@@ -289,7 +289,7 @@ export function beginWalk(
       read,
       press,
       jump,
-      mode: keyReading(readAtom)?.reading.mode?.exit.command ?? null,
+      mode: keyReading(readAtom).reading.mode?.exit.command ?? null,
     },
     list?.(),
   );

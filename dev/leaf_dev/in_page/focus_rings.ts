@@ -17,6 +17,7 @@ type Pseudo = "after" | null;
 type Carrier = "outline" | "box-shadow" | "stroke";
 type Point = [number, number];
 type Rgb = readonly [number, number, number];
+type CoverPoint = { index: number; point: Point; side: string; width: number };
 
 // The share of a run's samples the ring's colour must cover. A run hit testing found
 // clear but painted over, or never painted, reads near nought.
@@ -308,7 +309,7 @@ type RingReading = {
   ink: number[];
   ringAt: string;
   runs: { side: string; points: Point[] }[];
-  coverPoints: { index: number; point: Point }[];
+  coverPoints: CoverPoint[];
   here: boolean;
   mark: boolean;
   pseudo: Pseudo;
@@ -448,7 +449,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
     // A decision's ring while the user is on its margin marker: the landing reveals
     // the marker, not the decision, so a decision taller than its room is held only
     // through the marker's own ring, not the edge rule below.
-    const unlanded = !own && el.matches("[data-lf-question]") && !fitsWhole(el);
+    const unlanded = !own && el.matches("[data-lf-in-question]") && !fitsWhole(el);
     const pastFoot =
       !own &&
       b.bottom >= innerHeight - 0.5 &&
@@ -552,7 +553,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
     };
     const mid = (x: number, y: number) => (x + y) / 2;
     const covers: string[] = [];
-    const coverPoints: { index: number; point: Point }[] = [];
+    const coverPoints: CoverPoint[] = [];
     // Whether this reading has an order to read at all. It works by hit-testing the ring's
     // own pixels and taking whatever comes back as standing over them — but an outline is
     // painted by its control, at its control's level, and an outline's pixels are not
@@ -657,7 +658,12 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
           // pseudo-element paints there, as with the transparent reach an option's
           // mark lays over its row's ring. So the screenshot confirms the cover, as
           // it does a neighbour's (below).
-          coverPoints.push({ index: covers.length, point: [x, y] });
+          coverPoints.push({
+            index: covers.length,
+            point: [x, y],
+            side,
+            width: w,
+          });
           covers.push(
             `its ${side} edge is under ` +
               named(over) +
@@ -822,7 +828,12 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
           const covering = stack.indexOf(over);
           if (control >= 0 && covering >= 0 && control < covering) break;
         }
-        coverPoints.push({ index: covers.length, point: [x, y] });
+        coverPoints.push({
+          index: covers.length,
+          point: [x, y],
+          side,
+          width: w,
+        });
         covers.push(
           `its ${side} edge is under ` +
             named(over) +
@@ -937,6 +948,20 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
   return null;
 }
 
+// The pixels across a ring's band at a candidate cover's sample, which hit testing took
+// at the band's middle. A band on a fractional edge is painted from a whole pixel, up to a
+// pixel off its rectangle in either direction, so the pixels read reach that far past
+// it. The cover stands unless the band's width of them in a row wears the ring's ink:
+// a band drawn whole a pixel off is whole, and one with a pixel of it covered is not.
+function acrossBand({ point: [x, y], side, width }: CoverPoint): Point[] {
+  const level = side === "top" || side === "bottom";
+  const middle = level ? y : x;
+  const points: Point[] = [];
+  for (let t = Math.floor(middle - width / 2 - 1); t <= middle + width / 2 + 1; t += 1)
+    points.push(level ? [x, t + 0.5] : [t + 0.5, y]);
+  return points;
+}
+
 /** Confirm candidate covers and check unoccluded runs against a whole-window PNG
  *  screenshot (`pngBase64`) for the readings stashed by `ringsDrawn`. */
 export async function confirmRings(
@@ -949,7 +974,7 @@ export async function confirmRings(
 
   const samplePoints: Point[] = [];
   for (const seen of answers) {
-    for (const c of seen.coverPoints) samplePoints.push(c.point);
+    for (const c of seen.coverPoints) samplePoints.push(...acrossBand(c));
     for (const run of seen.runs) {
       const level = run.side === "top" || run.side === "bottom";
       for (const off of RUN_SNAP) {
@@ -972,7 +997,14 @@ export async function confirmRings(
     };
     const visible = new Set<number>();
     for (const c of seen.coverPoints) {
-      if (nextPainted()) visible.add(c.index);
+      const inked = acrossBand(c).map(() => nextPainted());
+      const whole = Math.max(1, Math.round(c.width));
+      if (
+        inked.some(
+          (_, at) => inked.slice(at, at + whole).filter(Boolean).length === whole,
+        )
+      )
+        visible.add(c.index);
     }
     const covers = seen.covers.filter((_, idx) => !visible.has(idx));
     for (const run of seen.runs) {

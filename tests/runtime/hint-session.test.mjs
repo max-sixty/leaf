@@ -27,13 +27,12 @@ import {
 import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
 import { declareCover } from "/runtime/dom/geometry.js";
 import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { offerKeys, OfferedKeys } from "./keyboard-host.mjs";
 import {
   Atom,
   AtomRegistry,
   BrowserHost,
-  Component,
   Context,
   Effect,
   Fiber,
@@ -131,9 +130,9 @@ const Root = Html.component({
   const at = document.createElement("div");
   document.body.append(at);
   const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
+    Layer.launch(BrowserHost.mount(Root, {}, at)).pipe(
+      Effect.provide(documentRuntime.layer),
+    ),
   );
   after(() => Effect.runPromise(Fiber.interrupt(root)));
 }

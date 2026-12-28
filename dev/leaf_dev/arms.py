@@ -17,11 +17,9 @@ An eval's `base` and `head` are instead each a copy of the plugin payload (`PAYL
 at its version and nothing else: no `.git`, examples or notes, so a child cannot read
 its way to another arm's version.
 
-`MODELS` and `JUDGE_MODELS` are the canonical model pins for all developer tooling;
-Node configs read them, along with `PYTHON` (this environment's interpreter), through
-`leaf_dev/arms.mjs` via `python -m leaf_dev.arms`. `MODEL_PRICES` and `price_usage`
-are the canonical API-equivalent list rates ($/1M tokens) used to price eval traces
-and judges.
+`MODELS`, `JUDGE_MODELS` and `MODEL_PRICES` hold what `dev/arms.json` pins: the models
+all developer tooling runs, and the list rates ($/1M tokens) `price_usage` prices eval
+traces and judges by. `dev/ts/lib/harnesses/models.ts` reads the same file.
 """
 
 import json
@@ -70,57 +68,7 @@ JUDGE_MODELS: dict[str, str] = dict(_ARMS["judge_models"])
 
 # Official list rates ($/1M tokens) for API-equivalent eval cost accounting.
 # Cache writes default to `input` when a family has no separate write surcharge.
-MODEL_PRICES: dict[str, dict[str, float]] = {
-    "claude-fable-5-2": {
-        "input": 8.0,
-        "write_5m": 10.0,
-        "write_1h": 16.0,
-        "read": 0.2,
-        "output": 40.0,
-    },
-    "claude-opus-5-6": {
-        "input": 4.0,
-        "write_5m": 5.0,
-        "write_1h": 8.0,
-        "read": 0.2,
-        "output": 20.0,
-    },
-    "claude-opus-5-5": {
-        "input": 4.0,
-        "write_5m": 5.0,
-        "write_1h": 8.0,
-        "read": 0.2,
-        "output": 20.0,
-    },
-    "claude-sonnet-5-6": {
-        "input": 2.0,
-        "write_5m": 2.5,
-        "write_1h": 4.0,
-        "read": 0.1,
-        "output": 10.0,
-    },
-    "claude-sonnet-5-5": {
-        "input": 2.0,
-        "write_5m": 2.5,
-        "write_1h": 4.0,
-        "read": 0.1,
-        "output": 10.0,
-    },
-    "claude-haiku-5-5": {
-        "input": 0.1,
-        "write_5m": 0.125,
-        "write_1h": 0.2,
-        "read": 0.01,
-        "output": 0.5,
-    },
-    "gemini-4-neon": {"input": 3.0, "read": 0.15, "output": 15.0},
-    "gemini-4-argon": {"input": 4.0, "read": 0.2, "output": 20.0},
-    "gemini-4-carbon": {"input": 4.0, "read": 0.2, "output": 20.0},
-    "gemini-4-hydrogen": {"input": 1.5, "read": 0.075, "output": 7.5},
-    "gpt-6-luna": {"input": 0.1, "write_5m": 0.125, "read": 0.01, "output": 0.5},
-    "gpt-6.2-sol": {"input": 2.0, "write_5m": 2.5, "read": 0.1, "output": 10.0},
-    "gpt-6.3-astra": {"input": 8.0, "write_5m": 10.0, "read": 0.4, "output": 40.0},
-}
+MODEL_PRICES: dict[str, dict[str, float]] = _ARMS["model_prices"]
 
 _MODEL_SUFFIX = re.compile(r"(?:-tiered-[a-z]+|-(?:xhigh|high|medium|low|max))$")
 
@@ -476,16 +424,3 @@ def choose_arms(
 def describe(arms: dict[str, Arm]) -> str:
     """Name each arm and its commit, as a command's report heads its readings."""
     return " vs ".join(f"{name} {arm.commit[:10]}" for name, arm in arms.items())
-
-
-if __name__ == "__main__":
-    # The pins and interpreter as JSON, for an experiment's Node code (`arms.mjs`).
-    print(
-        json.dumps(
-            {
-                "MODELS": MODELS,
-                "JUDGE_MODELS": JUDGE_MODELS,
-                "PYTHON": sys.executable,
-            }
-        )
-    )

@@ -111,7 +111,7 @@ describe("serving/media & message media doors", () => {
 
           const err = yield* Effect.flip(cmdMedia(pageDir, [second]));
           assert.instanceOf(err, RefusedError);
-          assert.include(err.reason, "media digest collision");
+          assert.include(err.reason, "no longer holds the file it was made from");
 
           assert.deepStrictEqual(yield* fs.readFile(target), firstBytes);
         }),

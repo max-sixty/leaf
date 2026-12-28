@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { consoleFinding, renderedRevision, servedJson, windowFinding } from "./console";
+import { consoleFinding, renderedRevision, servedJson } from "./console";
 import { makeFinding } from "./findings";
 import { saysAgain, unserved } from "./page-code";
 
@@ -79,10 +79,6 @@ describe("render/page-code & console pure logic", () => {
       "console-error",
     );
     assert.isUndefined(consoleFinding(msg("warning", "note"), false));
-    assert.strictEqual(
-      windowFinding({ text: "ResizeObserver loop", resizeLoop: true }).code,
-      "resize-loop",
-    );
   });
 
   it("resolves active and stamped revision URLs", () => {

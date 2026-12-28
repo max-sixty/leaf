@@ -843,7 +843,7 @@ describe("server/pages/hosting", () => {
         );
 
         // 4. Hooks & `page state` tolerate broken stylesheets/non-widget entries without
-        //    blocking sibling deliveries, broken `awaits.value` relations fail cleanly to
+        //    blocking sibling deliveries, broken `question.answer` relations fail cleanly to
         //    a repair notice instead of crashing hooks, and `page check`/`judgePage` refuse.
         const notes = pathService.join(temp, "notes");
         yield* writeFiles(notes, {
@@ -898,14 +898,14 @@ describe("server/pages/hosting", () => {
             readable: false,
           },
           {
-            id: "awaits",
+            id: "question",
             file: "registry.json",
             contents: JSON.stringify({
               "lf-bad": {
-                description: "Broken awaits.",
+                description: "Broken question.",
                 attributes: { properties: {} },
                 content: "empty",
-                awaits: { value: "missing" },
+                question: { answer: "missing" },
               },
             }),
             named: "must name a user-written verb",
@@ -917,7 +917,7 @@ describe("server/pages/hosting", () => {
           yield* cmdInit(p, { selected: [rel(notes)] });
           yield* fs.writeFileString(
             pathService.join(p, "index.html"),
-            testCase.id === "awaits"
+            testCase.id === "question"
               ? BASIC_HTML.replace("</main>", '<lf-bad id="b1"></lf-bad></main>')
               : BASIC_HTML,
           );
@@ -1373,7 +1373,7 @@ describe("server/pages/hosting", () => {
         const bareErr = JSON.parse(bareRes.stdout).error as string;
         expect(bareErr).toContain("unknown package 'solo-dup'");
         expect(bareErr).toContain("`leaf package list`");
-        expect(bareErr).toContain("use './solo-dup'");
+        expect(bareErr).toContain("write './solo-dup'");
         expect(yield* fs.exists(unknownPage)).toBe(false);
 
         const absPage = pathService.join(temp, "abs-page");
@@ -1381,7 +1381,7 @@ describe("server/pages/hosting", () => {
           Effect.flip,
         );
         expect(absErr.message).toContain(
-          "use a bundled name, explicit project-relative path, or ~ path",
+          "write it relative to this directory (./dir or ../dir) or to home (~/dir)",
         );
         expect(absErr.message).toContain("does not publish a machine path");
         expect(yield* fs.exists(absPage)).toBe(false);

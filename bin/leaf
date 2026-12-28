@@ -79,12 +79,12 @@ while [ -n "$rest" ]; do
 done
 why=""
 if [ -n "$old" ] && [ -z "$bun" ]; then
-    why="Leaf needs Bun 1.5.0 or later, and found $old. Install the latest:"
+    why="Leaf needs Bun 1.5.0 or later, and found $old."
 elif [ -z "$bun" ]; then
-    why="Leaf needs Bun to run, and it isn't in ~/.bun/bin or on the PATH your agent started with. Install it to finish setting up Leaf:"
+    why="Leaf needs Bun 1.5.0 or later, and it isn't in ~/.bun/bin or on the PATH your agent started with."
 fi
 if [ -n "$why" ]; then
-    why="$why curl -fsSL https://bun.sh/install | bash"
+    why="$why To finish setting up Leaf, ask your agent to install Bun (references/installing-bun.md in the leaf skill), or see https://bun.sh/docs/installation"
     case "$*" in
     "hook --harness codex"*)
         case "$(cat)" in

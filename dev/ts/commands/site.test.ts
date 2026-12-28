@@ -1,4 +1,5 @@
 /** Tests for `leaf-dev site` subcommands: carry, demo, previews, build, and verify. */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import * as http from "node:http";
 import os from "node:os";
@@ -50,11 +51,11 @@ import {
   type WorkflowArtifact,
   type WorkflowRun,
 } from "./_site/carry.ts";
-import { assetSite, makeLeafRunner } from "./_site/common.ts";
+import { assetSite, builtRelease, makeLeafRunner } from "./_site/common.ts";
 import { makeDemoWaiter, type WaitProcessHandle } from "./_site/demo.ts";
+import { decodeImage, resizeToJpeg } from "./_site/images.ts";
 import { bootstrapAssets, serveExamples } from "./_site/previews.ts";
 import {
-  builtRelease,
   savedStateFixture,
   shownIds,
   startupLine,
@@ -210,7 +211,54 @@ describe("site carry", () => {
   }
 });
 
+/** The milliseconds each frame of `gif` shows, read by walking its blocks. */
+const gifDelays = (gif: Buffer): Array<number> => {
+  const colorTable = (flags: number) => (flags & 0x80 ? 3 << ((flags & 7) + 1) : 0);
+  const delays: Array<number> = [];
+  let delay = 0;
+  let at = 13 + colorTable(gif[10]!);
+  while (gif[at] !== 0x3b) {
+    if (gif[at] === 0x21) {
+      if (gif[at + 1] === 0xf9) delay = gif.readUInt16LE(at + 4) * 10;
+      at += 2;
+    } else if (gif[at] === 0x2c) {
+      delays.push(delay);
+      at += 11 + colorTable(gif[at + 9]!);
+    } else {
+      throw new Error(`no GIF block starts at byte ${at} of ${gif.length}`);
+    }
+    while (gif[at] !== 0) at += gif[at]! + 1;
+    at += 1;
+  }
+  return delays;
+};
+
 describe("site demo", () => {
+  it("records the browser journey as an animated GIF and an unfurl card", () => {
+    const output = path.join(makeTempDir(), "demo");
+    const recorded = spawnSync(
+      path.join(REPO_ROOT, "dev", "leaf-dev"),
+      ["site", "demo", "--output", output],
+      { cwd: REPO_ROOT, encoding: "utf8" },
+    );
+    expect(recorded.status, `${recorded.stdout}${recorded.stderr}`).toBe(0);
+    expect(recorded.stdout.trim()).toBe(`Recorded ${output}`);
+
+    const gif = fs.readFileSync(path.join(output, "demo.gif"));
+    expect(gif.toString("latin1", 0, 6)).toBe("GIF89a");
+    // The recorder's phone-sized window at two device pixels to each CSS pixel.
+    expect([gif.readUInt16LE(6), gif.readUInt16LE(8)]).toEqual([912, 1536]);
+    const delays = gifDelays(gif);
+    expect(delays.length).toBeGreaterThan(1);
+    expect(Math.min(...delays)).toBeGreaterThan(0);
+
+    const card = fs.readFileSync(path.join(output, "session-card.png"));
+    expect(card.toString("latin1", 1, 4)).toBe("PNG");
+    expect(card.toString("latin1", 12, 16)).toBe("IHDR");
+    // The 1.91:1 an unfurler draws.
+    expect([card.readUInt32BE(16), card.readUInt32BE(20)]).toEqual([1200, 630]);
+  });
+
   it("DemoWaiter preserves the reason a wait delivered nothing", async () => {
     const dir = makeTempDir();
     const ended: WaitProcessHandle = {
@@ -245,6 +293,24 @@ describe("site demo", () => {
 });
 
 describe("site previews and build", () => {
+  it("resizes a screenshot to a JPEG of the size the catalog reserves", async () => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await page.setContent('<body style="background: rgb(200, 40, 40)">');
+      const jpeg = await resizeToJpeg(page, await page.screenshot(), [896, 560]);
+      expect([...jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+      const { width, height, rgba } = await decodeImage(page, jpeg);
+      expect([width, height]).toEqual([896, 560]);
+      const middle = (280 * width + 448) * 4;
+      for (const [channel, value] of [200, 40, 40].entries()) {
+        expect(Math.abs(rgba[middle + channel]! - value)).toBeLessThan(4);
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+
   it("bootstraps a new catalog entry and serves it through the live website route", async () => {
     const dir = makeTempDir();
     await Effect.runPromise(
@@ -816,7 +882,7 @@ describe("site verify", () => {
       );
       expect(session.afterPost).not.toBeNull();
       await Effect.runPromise(
-        session.afterPost!({ id: "comment-id" }).pipe(Effect.provide(TestLayer)),
+        session.afterPost!("comment-id").pipe(Effect.provide(TestLayer)),
       );
       expect(direct.posts).toEqual([
         [
@@ -1458,7 +1524,9 @@ describe("website verifier browser probes", () => {
         return;
       }
       const events = admitted ? [{ id: "c1", attempt: "a1" }] : [];
-      const body = Buffer.from(JSON.stringify({ events }));
+      const body = Buffer.from(
+        JSON.stringify({ events, activity: { state: "idle", detail: "" } }),
+      );
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Content-Length": String(body.length),
@@ -1479,7 +1547,6 @@ describe("website verifier browser probes", () => {
           failures: [],
           url: `${origin}/`,
           stateUrl: `${origin}/api/state`,
-          state: {},
           headers: {},
           afterPost: null,
           pause: () => Effect.void,
@@ -1490,7 +1557,7 @@ describe("website verifier browser probes", () => {
             .ask("r1", profile)
             .pipe(Effect.provide(TestLayer)),
         );
-        expect(comment).toEqual({ id: "c1", attempt: "a1" });
+        expect(comment).toBe("c1");
         expect(profile.reference).toBe("123456789012");
       });
     } finally {

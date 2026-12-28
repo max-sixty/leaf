@@ -274,8 +274,9 @@ test(
   },
 );
 
-// Firefox shows no ring at a key after a press, by its own rule, and Chromium none at a key
-// after focus a script asked it not to show, so the user sees one there once they move.
+// Firefox shows no ring at a key after a press, by its own rule. Chromium shows none at a
+// key after focus a script asked it not to show, as Leaf asks where the browser gave focus
+// to no press since the last key, so the user sees one there once they move.
 test(
   "an answer pressed on its words has no ring until a key at the soonest",
   ENGINES,
@@ -299,6 +300,7 @@ test(
       [["#act"]],
       [["#words"], "Enter"],
       [["#words"], "a"],
+      [["#act"], "Escape"],
       [[".lf-fp-field leaf-text"], "a"],
     ] as [string[], string?][]) {
       await openPage(page, served.url);
@@ -311,7 +313,50 @@ test(
       await page.keyboard.press("1");
       await rendered(page);
       await expect(answer).toBeFocused();
-      if (!key) expect(await ringed()).toBe(browserName === "webkit");
+      if (!key)
+        expect(await ringed(), `1 after ${before}`).toBe(
+          browserName === "webkit" ||
+            (browserName === "chromium" && before.includes("#act")),
+        );
+    }
+  },
+);
+
+// Following a link leaves the browser with nothing focused in Chromium, and Safari never
+// focuses the link. Firefox shows no ring at a key after a press.
+test(
+  "a place a pressed link leads to has no ring until the next key",
+  ENGINES,
+  async ({ browserName, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Link",
+        '<h1>Link</h1><p id="words">Words, then <a id="link" href="#place">a link</a>.</p>' +
+          '<p id="place">The place it names.</p><lf-group id="which">' +
+          '<h2>Which desk goes?</h2><lf-options id="desk">' +
+          '<lf-option id="window" label="Window">By the window.</lf-option>' +
+          "</lf-options></lf-group>",
+      ),
+    );
+    const place = page.locator("#place");
+    const ringed = () => place.evaluate((node) => node.matches(":focus-visible"));
+    for (const before of ["nothing", "#words", "#window", "Tab"]) {
+      await openPage(page, served.url);
+      if (before === "Tab") {
+        await page.locator("#words").click({ position: { x: 5, y: 8 } });
+        await page.keyboard.press("Tab");
+        await expect(page.locator("#link")).toBeFocused();
+      } else if (before !== "nothing")
+        await page.locator(before).click({ position: { x: 5, y: 8 } });
+      await page.locator("#link").click();
+      await expect(place).toBeFocused();
+      await rendered(page);
+      expect(await ringed(), `the link after ${before}`).toBe(false);
+      await page.keyboard.press("d");
+      await rendered(page);
+      await expect(place).toBeFocused();
+      if (before !== "Tab")
+        expect(await ringed(), `d after ${before}`).toBe(browserName !== "firefox");
     }
   },
 );
@@ -695,7 +740,7 @@ test(
         "Rows",
         '<lf-group id="ask"><h1>Which branches should I delete?</h1>' +
           '<lf-table id="branches" answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead><tbody>' +
-          '<tr id="old" data-answer="Delete"><td>old</td></tr></tbody></table></lf-table></lf-group>',
+          '<tr id="old" data-recommended="Delete"><td>old</td></tr></tbody></table></lf-table></lf-group>',
       ),
       { packages: ["default", "table"] },
     );

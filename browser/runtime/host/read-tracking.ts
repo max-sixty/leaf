@@ -54,7 +54,6 @@ import {
 } from "../dom/geometry.js";
 import { PageModes } from "../dom/page-modes.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
-import { AnchorTravel } from "../features/anchor-travel.js";
 import { registered } from "../lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { hasArea, intersect } from "../lib/rect.js";
@@ -78,6 +77,7 @@ import { personIsReading } from "../transport/person-reading.js";
 import { ServerClient } from "../transport/server-client.js";
 import type { ContentVersion } from "../../types/domain.js";
 import { Delivery } from "./delivery.js";
+import { AnchorTravel } from "../records/app-services.js";
 
 type Interval = [number, number];
 type Exposure = {

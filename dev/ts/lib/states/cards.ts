@@ -824,6 +824,10 @@ export async function planMarks(
   );
 }
 
+/** The agent at work on a question in a pane, whose edge bounds the bar's lane. */
+export const paneAtWork = (page: Playwright.Page, ctx: DriveContext): Promise<void> =>
+  agentAtWork(page, ctx, { element: "ar-canary-decision" });
+
 export async function planMarksDraft(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -945,7 +949,7 @@ export async function cardAskByKeyboard(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("q");
   await page.waitForFunction(
     (sel: string) => Boolean(document.activeElement?.matches(sel)),
-    `${THREAD} [data-lf-question]`,
+    `${THREAD} [data-lf-in-question]`,
   );
   await settle(page);
 }
@@ -989,7 +993,7 @@ export async function questionMarkerByKeyboard(page: Playwright.Page): Promise<v
 
 export async function askByKeyboard(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("q");
-  await page.locator("[data-lf-question]").first().waitFor();
+  await page.locator("[data-lf-in-question]").first().waitFor();
 }
 
 export async function cardGoTo(page: Playwright.Page): Promise<void> {

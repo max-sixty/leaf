@@ -826,14 +826,21 @@ const TellTried = Mount.make(
     }),
 );
 
+// A member of a widget's views, without the mark its stylesheet lays views out by
+// (`data-lf-view`): a widget that failed shows them all, and draws nothing that would name
+// one or put one in another's place.
+const unviewed = (node            )             =>
+  typeof node === "string" || !node.view ? node : sealed({ ...node, view: undefined });
+
 // The view that stands in a widget's place while its module failed to load or its code
 // threw: its own `<tag>`, holding Leaf's `.lf-error` box beside the widget's authored
 // children, so a failure never hides authored content. Beneath the failure it shows the
 // widget's drafts (`SeatDrafts`). A value the widget keeps in the tab (`Kept`) waits there
 // for the widget's next draw, which takes it up.
 // The authored children stay readable and their links usable (`outOfUse`), their frames
-// stand without their documents (`unloaded`), and the `<tag>` takes no typing where the
-// page around it is editable.
+// stand without their documents (`unloaded`), its views stand one after another as plain
+// elements (`unviewed`), and the `<tag>` takes no typing where the page around it is
+// editable.
 // It reports the failure it shows to the seat (`WidgetPresentation`), as the loading view
 // reports that it stands, so the seat counts the widget failed for exactly as long as
 // this view stands, and tells the page of it from its `<tag>` (`TellTried`).
@@ -871,7 +878,11 @@ const SeatFailure = Html.component({
         .children(
           drawSource(
             h,
-            standInSource(standInSource(h.props.children, unloaded), outOfUse, seated),
+            standInSource(
+              standInSource(h.props.children.map(unviewed), unloaded),
+              outOfUse,
+              seated,
+            ),
           ),
           failureView(h, root.source.tag, reason, {
             below: SeatDrafts(h, {
@@ -925,7 +936,7 @@ const drawLoadingAuthored =      (
     const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
     first = false;
     return drawSource(h, child, {
-      attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
+      attrs: { hidden: isOpen ? undefined : "" },
     });
   });
   return SeatLoading(h, { props: { root: viewRoot(root) }, slots: { children } });

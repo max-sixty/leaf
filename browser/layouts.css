@@ -51,6 +51,13 @@
   [data-lf-layout-shell] {
     container-type: inline-size;
   }
+  /* A measure the page set round the Layout, such as on `:root`, stands. */
+  @container not style(--lf-measure) {
+    .layout-column,
+    [data-lf-layout-box].layout-workspace {
+      --lf-measure: var(--lf-col);
+    }
+  }
   /* A Layout-less `main` holding page-level views (`data-lf-layout-shell="views"`):
    * each view member carrying a page Layout (`data-lf-layout-box`) is itself a
    * `data-lf-layout-shell` size container, so `100cqi` and every `@container` query
@@ -222,7 +229,6 @@
     /* A page that makes the column a grid keeps one track the column's width. */
     grid-template-columns: minmax(0, 1fr);
     padding-block: var(--lf-page-pad-start) var(--lf-page-pad-end);
-    --lf-measure: var(--lf-col);
     --lf-allocates-space: 1;
     --lf-prose-measure: var(--lf-col);
     --lf-breakout-start: 0px;
@@ -391,12 +397,6 @@
             calc(-1 * max(0px, var(--lf-breakout-end)));
           padding-inline: max(0px, var(--lf-breakout-start))
             max(0px, var(--lf-breakout-end));
-          /* The room beside its blocks is empty, so a press there is on what stands
-           * behind it, as the contents map does. */
-          pointer-events: none;
-          > * {
-            pointer-events: auto;
-          }
         }
       }
     }
@@ -432,7 +432,6 @@
    * pixel of frame comes from the panes. Type is the theme's (`--package ui`). */
   [data-lf-layout-box].layout-workspace {
     --lf-workspace-gutter: 12px;
-    --lf-measure: var(--lf-col);
     padding-inline: var(--lf-workspace-gutter);
     padding-block: var(--lf-sp-2) var(--lf-page-pad-end);
   }

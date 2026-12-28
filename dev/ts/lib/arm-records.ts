@@ -3,11 +3,12 @@
  * (`dev/ts/lib/fixtures.ts`) or against an arm (`dev/ts/lib/visits.ts` through this
  * file's CLI, the Python evals through `dev/ts/server-bridge.ts`).
  *
- * An arm's run is `bun --tsconfig-override=<arm>/server/vendor/tsconfig.json`, so every
- * candidate media check, observation write, seed admission, and `--log` event
- * admission uses the selected arm's own `server/` modules and protocol version
- * rather than the host checkout's.
+ * An arm's modules load with the packages the arm ships (`loadArm`), so every candidate
+ * media check, observation write, seed admission, and `--log` event admission uses the
+ * selected arm's own `server/` modules and protocol version rather than the host
+ * checkout's.
  */
+import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Data, Effect, Layer, Result } from "effect";
@@ -18,6 +19,7 @@ import type * as HtmlMod from "../../../server/source/html.ts";
 import type * as LayerMod from "../../../server/source/layer.ts";
 import type * as RevisionsMod from "../../../server/source/revisions.ts";
 import type * as UrlsMod from "../../../server/source/urls.ts";
+import { REPO_ROOT } from "./repo.ts";
 
 interface MissingMediaRequest {
   readonly armDir: string;
@@ -60,8 +62,40 @@ interface AdmitEventsOptions {
   readonly acknowledge: boolean;
 }
 
-export const loadArm = <T>(armDir: string, rel: string): Promise<T> =>
-  import(path.join(armDir, "server", rel)) as Promise<T>;
+const vendored = new Set<string>();
+
+/** Resolve the packages that the `server/` of the arm at `armDir` imports to the copies
+ *  it ships, as its launcher's `--tsconfig-override` does. The arm has no `node_modules`,
+ *  so Bun would otherwise refuse them or, without `--no-install`, download its own. */
+const resolveVendored = (armDir: string): void => {
+  const server = realpathSync(path.join(armDir, "server"));
+  if (vendored.has(server) || server === realpathSync(path.join(REPO_ROOT, "server")))
+    return;
+  vendored.add(server);
+  const vendor = path.join(server, "vendor");
+  const { compilerOptions } = JSON.parse(
+    readFileSync(path.join(vendor, "tsconfig.json"), "utf8"),
+  ) as {
+    readonly compilerOptions: { readonly paths: Readonly<Record<string, [string]>> };
+  };
+  Bun.plugin({
+    name: `leaf-arm:${armDir}`,
+    setup: (build) => {
+      build.onResolve({ filter: /^[^./]/ }, ({ path: name, importer }) => {
+        const copy = compilerOptions.paths[name]?.[0];
+        return copy !== undefined && importer.startsWith(`${server}${path.sep}`)
+          ? { path: path.resolve(vendor, copy) }
+          : undefined;
+      });
+    },
+  });
+};
+
+/** Load `server/<rel>` of the arm at `armDir` into this process. */
+export const loadArm = async <T>(armDir: string, rel: string): Promise<T> => {
+  resolveVendored(armDir);
+  return (await import(path.join(armDir, "server", rel))) as T;
+};
 
 export const conciseError = (error: unknown): string => {
   if (error instanceof Error) {
@@ -85,7 +119,7 @@ export const collectMissingMedia = (
     const composed = yield* deps.readPageCandidate(pageDir);
     if (composed === null) {
       return yield* new ArmRecordError({
-        message: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
+        message: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
       });
     }
     const mediaPrefix = `/${deps.mediaDir}/`;

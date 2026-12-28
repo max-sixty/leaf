@@ -16,13 +16,14 @@ import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { agentHas, namedIn, type TypedWords } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import type { PageModesService } from "../dom/page-modes.js";
+import { PageModes } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
   atEnd,
+  clearDraft,
   draftHoldsWork,
   dropWritingPlace,
   hasWritingPlaceAtom,
@@ -36,6 +37,7 @@ import {
   saveDraft,
   savedWritingSelection,
   standsInWidget,
+  undoneFrom,
   writingCaret,
 } from "./drafts.js";
 import {
@@ -45,14 +47,16 @@ import {
   firstEditorForContext,
   hasEditorsForContext,
 } from "./draft-editors.js";
+import { giveBackWords } from "./draft-delivery.js";
 import { readAtom } from "../base/state-atom.js";
 import { pagePresented } from "../base/page-paint.js";
 import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
-import { Command, Effect, type Layer } from "/vendor/effect-ui.js";
+import { Command, Effect, Layer } from "/vendor/effect-ui.js";
 import type { Caret } from "../base/held-place.js";
 import type { SemanticRoot } from "../state/semantic-application.js";
-import type { DraftEditor, DraftRoute, EditorDestination } from "./draft-editors.js";
+import type { DraftEditor, DraftRoute } from "./draft-editors.js";
+import { AnchorTravel, WritingResume } from "./app-services.js";
 
 // The page's own draft with `words` after the words it already holds.
 const onPage = (words: string) =>
@@ -151,25 +155,8 @@ export const ResumeWritingKeys = pageCommand(
 // leaves the writing place where it was. Each travels to the draft, a Back step, except
 // where the caller opens it where the user stands (`travel: false`), as a press on its
 // passage's margin marker does (thread/destination.js).
-export function createWritingResume({
-  modes,
-  arriveEditor,
-}: {
-  modes: PageModesService;
-  arriveEditor: (
-    resolve: () => EditorDestination | null | undefined,
-    options: {
-      intent: ReturnType<typeof retainUserIntent>;
-      caret: Caret | null;
-      onFrame?: boolean;
-      travel?: boolean;
-    },
-  ) => Promise<Element | null | undefined>;
-}): {
-  resumeDraft: (ctx: string, route?: DraftRoute) => Promise<void>;
-  showDraft: (ctx: string, route?: DraftRoute) => Promise<boolean>;
-  layer: Layer.Layer<ResumeWriting>;
-} {
+export const makeWritingResume = Effect.gen(function* () {
+  const { arriveEditor } = yield* AnchorTravel;
   const holdsBox = (ctx: string) => {
     const host = findDraftHost(ctx);
     if (host) return host.holds ? host.holds(ctx) : true;
@@ -189,13 +176,19 @@ export function createWritingResume({
     dropWritingPlace(ctx);
     getService(Errors).raiseError("No draft here");
   };
-  const resume = () => {
-    const place = resumeWritingPlace();
-    return place ? resumeDraft(place.context) : Promise.resolve();
-  };
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
   const resumeDraft = async (ctx: string, route: DraftRoute = {}): Promise<void> => {
+    const undone = loadDraft(ctx);
+    const box = undoneFrom(ctx);
+    if (undone && box) {
+      // Unsent words in the box come first, alone, and these go on waiting.
+      if (!loadDraft(box)?.text) {
+        giveBackWords(box, undone.text, undone.payload);
+        clearDraft(ctx);
+      }
+      return resumeDraft(box, route);
+    }
     const selection = route.caret ?? writingCaret(ctx);
     let target = ctx;
     if (isSavedPageDraft(ctx)) {
@@ -283,11 +276,18 @@ export function createWritingResume({
     });
     return Boolean(frame) && intent();
   };
-  const layer = ResumeWriting.toLayer(() =>
-    Effect.sync(() => {
-      modes.leaveAll();
-      void resume();
-    }),
-  );
-  return { resumeDraft, showDraft, layer };
-}
+  return { resumeDraft, showDraft };
+});
+
+export const writingResumeLayer = ResumeWriting.toLayer(
+  Effect.gen(function* () {
+    const modes = yield* PageModes;
+    const { resumeDraft } = yield* WritingResume;
+    return () =>
+      Effect.sync(() => {
+        modes.leaveAll();
+        const place = resumeWritingPlace();
+        if (place) void resumeDraft(place.context);
+      });
+  }),
+).pipe(Layer.provideMerge(Layer.effect(WritingResume, makeWritingResume)));

@@ -23,11 +23,12 @@ import {
   writeFile,
   writeStub,
 } from "./launcher-test-helpers";
-import { findExecutable, readEnv } from "./util";
+import { readEnv } from "./util";
+import { findExecutable } from "./which";
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, "../..");
 const LAUNCHER = path.join(PLUGIN_ROOT, "bin/leaf");
-const INSTALL_BUN = "curl -fsSL https://bun.sh/install | bash";
+const INSTALL_BUN = "references/installing-bun.md in the leaf skill";
 
 const tempDir = FileSystem.FileSystem.use((fs) =>
   fs.makeTempDirectoryScoped({ prefix: "leaf-launcher-" }),
@@ -107,7 +108,7 @@ describe("platform/launcher (bin/leaf)", () => {
       const watch = yield* leaf("_watch-rewake", ...hook, "--watch");
       assert.deepStrictEqual([watch.exitCode, watch.stdout, watch.stderr], [0, "", ""]);
 
-      // 2. Old bun (1.4.5): refuses with the same command.
+      // 2. Old bun (1.4.5): refuses with the same remedy.
       yield* writeBunStub(homeBun, "", "1.4.5");
       const old = yield* leaf("--version");
       assert.deepStrictEqual([old.exitCode, old.stdout], [127, ""]);

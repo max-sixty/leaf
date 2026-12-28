@@ -38,7 +38,7 @@
  * (`rowSubtitle`), since it says what the session needs now.
  *
  * The standing words are Fleet Hub's, which match the floating panel's status
- * (`runtime/state/activity-words.ts`) for a silence ("Last checked in", "Stopped"),
+ * (`runtime/state/activity-words.ts`) for a silence ("Claude went quiet", "Stopped"),
  * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
  * band of unheld pages says "no agent", as the panel does, and stays folded until
  * opened (the maintainer's pick on the package's decision page, over opening it when
@@ -57,18 +57,18 @@
  * its figure, with a new meaning, after the user answered the page's last question.
  * Unread threads also put a row in the Needs attention band (`urgencyRank`).
  *
- * What the user asks of Fleet's agent, a new session, the end of one, the close of one
- * of its pages or a page from one, stands in the rail as a row of its own from the
- * press until the thread that
- * answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over a
- * notice, which is gone before an answer that takes the agent a minute). Requests lead
- * the rail in a band of their own, and one that failed or waits on the user leads Needs
- * attention instead (`requestNeedsUser`), moving by the same rule as a page's row:
- * while the reader is in the sidebar, those in Needs attention are the ones that stood
- * there as they entered, so a request they make then stays where it was drawn. A
- * request about a page or session listed in the rail (`about`) shows where the user
- * pressed for it, and so does its answer (`lf-fleet.ts`), so its row joins once they
- * leave the sidebar rather than push down the list they are working through
+ * What the user asks of Fleet's agent stands in the rail from the press until the thread
+ * that answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over
+ * a notice, which is gone before an answer that takes the agent a minute). A new session
+ * has nowhere else to show, so its request is a row, in a band that leads the rail. The
+ * end of a session, the close of one of its pages or a page from one is about a row
+ * already there (`about`), which says how the request stands, so the list stays where it
+ * is as the user asks, as they leave the sidebar and as the agent answers (the
+ * maintainer's pick, 28 Dec 2026, over a row for every request; a page beneath its
+ * session's row says it after the title, on its one line). A request
+ * that failed or waits on the user leads Needs attention with a row of its own
+ * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
+ * the sidebar, those there are the ones that stood there as they entered
  * (`requestJoins`). */
 import { counted } from "/runtime/lib/words.js";
 import {
@@ -107,7 +107,7 @@ export type StandingMark =
   | "idle";
 
 /** Where a page stands, in words. `dated` words read with the page's age after them,
- *  as "Last checked in 5m ago". */
+ *  as "Claude went quiet 20m ago". */
 export type Standing = Readonly<{
   mark: StandingMark;
   text: string;
@@ -152,9 +152,15 @@ export type RailSlot = Readonly<{
   seq: number;
 }>;
 
-/** A session's place in the agent's order: its rank, its reason, and what waited on
- *  the user in its pages when the agent read them. */
-export type AgentPlace = Readonly<{ rank: number; why: string; waiting: Waiting }>;
+/** A session's place in the agent's order: its rank, its reason, what the agent says of
+ *  it in the summary, and what waited on the user in its pages when the agent read
+ *  them. */
+export type AgentPlace = Readonly<{
+  rank: number;
+  why: string;
+  summary: string | null;
+  waiting: Waiting;
+}>;
 
 export type AgentOrder = Readonly<Record<string, AgentPlace>>;
 
@@ -317,8 +323,8 @@ export function describeStanding(page: ServedLivePage): Standing {
     return act.reason === "stopped"
       ? { mark: "stalled", text: "Stopped", dated: Boolean(act.ts) }
       : act.ts
-        ? { mark: "stalled", text: "Last checked in", dated: true }
-        : said("stalled", "Haven’t checked in yet");
+        ? { mark: "stalled", text: `${page.agent} went quiet`, dated: true }
+        : said("stalled", `Not heard from ${page.agent} yet`);
   }
   if (act.state === "running") return said("running", act.detail || "Working");
   if (page.questions.length > 0) {
@@ -371,15 +377,18 @@ function bandForRank(rank: number): RailBand {
 /** The agent's order as ranks by session, from the `fleet-order` data. */
 export function agentOrder(value: DataFleetOrder | null | undefined): AgentOrder {
   const order: Record<string, AgentPlace> = {};
-  for (const [rank, { session, why, waiting }] of (value?.order ?? []).entries()) {
-    order[session] ??= { rank, why, waiting };
+  for (const [rank, place] of (value?.order ?? []).entries()) {
+    const { session, why, summary = null, waiting } = place;
+    order[session] ??= { rank, why, summary, waiting };
   }
   return order;
 }
 
-/** The agent's reason for an entry's place, while something waits on the user in it
- *  and `waiting`, what the reader saw there, is what the agent read. */
-export function agentReason(
+/** What the agent says of an entry, while something waits on the user in it and
+ *  `waiting`, what the reader saw there, is what the agent read: its reason for the
+ *  entry's place, or its sentence in the summary. */
+export function agentSays(
+  what: "why" | "summary",
   key: string,
   order: AgentOrder,
   waiting: Waiting,
@@ -387,7 +396,7 @@ export function agentReason(
   const place = order[key];
   const somethingWaits = waiting.questions.length + waiting.unread.length > 0;
   return place && somethingWaits && !waitingChanged(place.waiting, waiting)
-    ? place.why
+    ? place[what]
     : null;
 }
 
@@ -615,12 +624,20 @@ const compareEntries = (a: RailEntry, b: RailEntry) => {
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);
 };
 
-/** Whether a request's own row stands in the rail: at once, unless it is about a listed
- *  page or session and came after the reader entered the sidebar (`held`). */
-export const requestJoins = (
-  { id, about }: FleetRequest,
+/** Whether a request stands in Needs attention: it needs the user, or did as the reader
+ *  entered the sidebar (`held`). */
+const inAttention = (
+  request: FleetRequest,
   held: Readonly<Record<string, boolean>> | null,
-) => !held || about === null || Object.hasOwn(held, id);
+) => (held ? held[request.id] === true : requestNeedsUser(request));
+
+/** Whether a request has a row of its own: one for a new session does, and one about a
+ *  page or session only where it needs the user. Until then the row it is about says how
+ *  it stands, and that row leaving the list is what the user asked for. */
+export const requestJoins = (
+  request: FleetRequest,
+  held: Readonly<Record<string, boolean>> | null,
+) => request.about === null || inAttention(request, held);
 
 export function buildRailSections(
   entries: readonly RailEntry[],
@@ -653,11 +670,10 @@ export function buildRailSections(
   const searching = options.search.trim().length > 0;
   const parkedList = filtered.filter((entry) => isParked(entry, options.parked));
   const unparked = filtered.filter((entry) => !isParked(entry, options.parked));
-  const inAttention = (request: FleetRequest) =>
-    options.group === "attention" &&
-    (heldRequests ? heldRequests[request.id] === true : requestNeedsUser(request));
-  const urgent = requests.filter(inAttention);
-  const asked = requests.filter((request) => !inAttention(request));
+  const leads = (request: FleetRequest) =>
+    options.group === "attention" && inAttention(request, heldRequests);
+  const urgent = requests.filter(leads);
+  const asked = requests.filter((request) => !leads(request));
   const sections: RailSection[] = [];
   const add = (id: string, label: string, holds: Partial<RailSection>) => {
     if (!holds.requests?.length && !holds.entries?.length && !holds.sessions?.length) {
@@ -901,16 +917,19 @@ export function fleetRequests(
 export const requestNeedsUser = ({ failed, onUser }: FleetRequest) => failed || onUser;
 
 /** What waits on the user from a page's row, per the header's mark rules. */
-export function priorityCounters(page: FleetPage): readonly PriorityCounter[] {
+export function priorityCounters(
+  ...pages: readonly FleetPage[]
+): readonly PriorityCounter[] {
   const counters: PriorityCounter[] = [];
-  if (isTerminalBlocked(page)) {
+  const blocked = pages.find(isTerminalBlocked);
+  if (blocked) {
     counters.push({
       kind: "terminal",
       text: ">_",
-      title: page.standing.text,
+      title: blocked.standing.text,
     });
   }
-  const count = page.questions.length;
+  const count = pages.reduce((sum, page) => sum + page.questions.length, 0);
   if (count > 0) {
     counters.push({
       kind: "questions",
@@ -931,8 +950,70 @@ export function waitingTitle(pages: readonly FleetPage[]): string | null {
   return waiting.find((item) => item.title)?.title ?? null;
 }
 
+/** A session as the summary shows it (`summary.ts`): the page its title opens, the marks
+ *  its rows in the sidebar draw, over all its pages, and what there is to say of it. */
+export type SummaryEntry = Readonly<{
+  key: string;
+  pageKey: string;
+  title: string;
+  mark: StandingMark;
+  unread: number;
+  counters: readonly PriorityCounter[];
+  says: string | null;
+}>;
+
+/** What the reader saw of the entries as they went into the sidebar or the summary:
+ *  what waited on them in each, and what the summary said of it. */
+export type HeldEntries = Readonly<{
+  waiting: Readonly<Record<string, Waiting>>;
+  says: Readonly<Record<string, string | null>>;
+}>;
+
+/** The summary's entries: each session that needs the user or is at work, as `sections`,
+ *  the rail in Attention grouping, orders them. One with something waiting on the user
+ *  says the agent's sentence. Until there is one, a session that asks says its questions,
+ *  one at work its own status line, and any other the threads with messages the user
+ *  hasn't read. An entry goes on saying what it said as the reader went in (`held`), so
+ *  its words move nothing under them, and a session the rail holds in a folded band as it
+ *  starts to ask joins below the rest. */
+export const summaryEntries = (
+  sections: readonly RailSection[],
+  order: AgentOrder,
+  held: HeldEntries | null = null,
+): readonly SummaryEntry[] =>
+  sections
+    .filter(({ id }) => id !== "parked")
+    .flatMap(({ id, entries }) =>
+      entries.filter(({ band }) =>
+        [id, band].some((at) => at === "needs_attention" || at === "working"),
+      ),
+    )
+    .map(({ key, title, pages, lead, waiting }) => {
+      const titles = (waits: readonly { readonly title: string | null }[]) =>
+        waits
+          .flatMap((item) => item.title ?? [])
+          .slice(0, 3)
+          .join(" · ");
+      const { mark } = lead.standing;
+      const live = () =>
+        agentSays("summary", key, order, waiting) ??
+        (titles(pages.flatMap((page) => page.questions)) ||
+          (mark === "running" && lead.activity.detail) ||
+          titles(pages.flatMap(dedupedUnreadThreads)) ||
+          null);
+      return {
+        key,
+        pageKey: pages[0].page_key,
+        title,
+        mark,
+        unread: pages.reduce((sum, page) => sum + page.threads.unread, 0),
+        counters: priorityCounters(...pages),
+        says: held?.says[key] !== undefined ? held.says[key] : live(),
+      };
+    });
+
 /** A row's second line. `reason` says why the row needs the user, where it does
- *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the
+ *  (`agentSays`, or else `waitingTitle`); it gives way only to a question in the
  *  agent's window and a stall, and stands in for a running agent's status line, since the
  *  row's mark already says it runs. */
 export function rowSubtitle(
@@ -1105,6 +1186,10 @@ export function pageAfterPark(
  *  put only its own origin in the address bar, and each framed page is an origin of
  *  its own, so the framed page's own address is the row menu's Open tab. */
 export const PAGE_PARAM = "page";
+
+/** What stands for the summary where a page's key would, in the Model, the rail's rows
+ *  and the address. No page's key starts so, since each is a hash. */
+export const SUMMARY = "summary";
 
 export function pageId(key: string): string {
   return key.slice(0, 12);

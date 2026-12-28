@@ -137,6 +137,14 @@ describe("packages/fleet/scripts/order.ts", () => {
       );
       assert.include(listing, "[3] (new) Arrived");
       assert.include(listing, '      unread threads: "t0"\n');
+
+      // Still keeps its last words. What waits in Asks changed, so its last ones go, and
+      // the page's own check of the data refuses the order until it has new ones.
+      const order = { order: [{ row: 3, why: "New" }, { row: 1 }, { row: 2 }] };
+      assert.strictEqual(
+        yield* runOrder(fleet, "set", [], JSON.stringify(order)),
+        "1. Arrived | New\n2. Asks | \n3. Still | Reason 2\n",
+      );
     },
   );
 
@@ -168,7 +176,17 @@ describe("packages/fleet/scripts/order.ts", () => {
       assert.include(listing, "[3] /Users/max/workspace/aviary.q\n");
 
       assert.strictEqual(
-        yield* runOrder(fleet, "set", [], ranked(1, 1, 3, 4, 0)),
+        yield* runOrder(
+          fleet,
+          "set",
+          [],
+          JSON.stringify({
+            order: [
+              { row: 1, why: "Reason 1", summary: " It needs\n a name. " },
+              ...[1, 3, 4, 0].map((row) => ({ row, why: `Reason ${row}` })),
+            ],
+          }),
+        ),
         "1. Prose | Reason 1\n" +
           "2. /Users/max/workspace/aviary.q | Reason 3\n" +
           "Left out, so Fleet puts them after the ranked sessions: Solo\n",
@@ -184,6 +202,7 @@ describe("packages/fleet/scripts/order.ts", () => {
         session: "p",
         title: "Prose",
         why: "Reason 1",
+        summary: "It needs a name.",
         waiting: { questions: ["a:w:0", "b:w:0"], unread: ["b:m0"] },
       });
     },

@@ -322,7 +322,7 @@ describe("agents/antigravity contracts", () => {
             );
             assert.include(
               JSON.stringify(yield* pre("agy-task", 0)),
-              `1 item you marked running reads On it until you answer or settle it: ${task.id}`,
+              `the page shows 1 item you marked running as “On it” until you answer or end it: ${task.id}`,
             );
           }).pipe(
             Effect.provide(
@@ -882,16 +882,22 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
             ["lax", false, false],
             ["strict", false, false],
           ];
-          for (const [host, dest, want] of [
-            ["127.0.0.1:41234", "iframe", framed],
-            ["localhost:41234", "frame", framed],
-            ["127.0.0.1:41234", "document", plain],
-            ["example.tail.ts.net:41234", "iframe", plain],
+          for (const [host, dest, site, want] of [
+            ["127.0.0.1:41234", "iframe", "same-site", framed],
+            ["localhost:41234", "frame", "cross-site", framed],
+            ["127.0.0.1:41234", "document", "none", plain],
+            ["example.tail.ts.net:41234", "iframe", "same-site", plain],
+            ["preview.example", "iframe", "cross-site", framed],
+            ["preview.example", "document", "cross-site", plain],
           ] as const) {
             assert.deepStrictEqual(
               keyCookieSpecs(
                 "secret",
-                Headers.fromInput({ host, "sec-fetch-dest": dest }),
+                Headers.fromInput({
+                  host,
+                  "sec-fetch-dest": dest,
+                  "sec-fetch-site": site,
+                }),
                 "http",
               ).map((c) => [c.sameSite, c.secure, c.partitioned]),
               want,

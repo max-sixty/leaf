@@ -426,6 +426,27 @@ test("the page's rules for its own details and code stop at those widgets draw",
   await expect(page.locator("#mine")).toHaveCSS("margin-top", "40px");
 });
 
+test("a printed worktree's evidence stands clear of the next worktree", async ({
+  page,
+  serve,
+}) => {
+  const tree = (n: number) =>
+    `<lf-worktree id="tree-${n}" label="Tree ${n}" path="/work/${n}" status="changed" files="1" additions="1" deletions="1">` +
+    `<p>${"Evidence. ".repeat(60)}</p></lf-worktree>`;
+  const served = await serve(
+    leafPage(
+      "Trees",
+      `<h1>Trees</h1><lf-worktree-diffs id="trees">${[1, 2, 3].map(tree).join("")}</lf-worktree-diffs>`,
+    ),
+    { packages: ["diff"] },
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ media: "print" });
+  for (const box of ["#tree-1", "#tree-1 .lf-worktree-disclosure"])
+    await expect(page.locator(box)).toHaveCSS("display", "block");
+  await expect(page.locator("#tree-1 p")).toBeVisible();
+});
+
 test("a closed file says how many notes it holds", async ({ page, serve }) => {
   await openPage(page, (await serve(notedDiffPage())).url);
   const row = (name: string) => page.locator(".lf-diff-head", { hasText: name });

@@ -68,7 +68,7 @@ import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
-import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
+import { Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
@@ -544,11 +544,10 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
       ? Promise.resolve(true)
       : steppedOnto(control),
   keys: (control) => {
-    const mirrored = keyReading(readAtom);
-    if (!mirrored || !advertisesKeys(readAtom)) return [];
-    const { input, reading } = mirrored;
+    if (!advertisesKeys(readAtom)) return [];
+    const { input, reading } = keyReading(readAtom);
     const drawn = new Set(
-      [...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
+      [...control.querySelectorAll(".lf-key-badge")].map((key) =>
         (key.getAttribute("data-lf-key-face") ?? key.textContent).trim(),
       ),
     );
@@ -560,31 +559,27 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
       ({ to }) => !around.has(to.scope) || names.has(to.scope),
     );
     const says = new Set(control.getAttribute("aria-keyshortcuts")?.split(" "));
-    const own = reaching.flatMap(({ binding }) => {
+    // A control may name a command it doesn't run itself, as a menu row or a tab does.
+    const command = control.getAttribute("data-lf-command");
+    const runs = reaching.flatMap(({ binding, to }) => {
       const aria = ariaBindings(binding);
-      return aria.length && aria.every((key) => says.has(key))
+      const said = aria.length > 0 && aria.every((key) => says.has(key));
+      return said || (command !== null && to.command === command)
         ? [[spell(binding)]]
         : [];
     });
-    // A control that names a command it doesn't run itself, as a menu row or a tab, until
-    // its view draws that command's keys as its own.
-    const command = control.getAttribute("data-lf-command");
-    const named = reaching
-      .filter(({ to }) => command !== null && to.command === command)
-      .map(({ binding }) => spell(binding));
-    const door = reading.commands.find(({ at }) => at.command === command)?.through;
-    const reached = named.length ? named : (door ?? []).map(spell);
-    return [...own, ...(reached.length ? [reached] : [])].filter(
+    const named = reaching.some(({ to }) => to.command === command);
+    const door = named
+      ? []
+      : (reading.commands.find(({ at }) => at.command === command)?.through ?? []);
+    return [...runs, ...(door.length ? [door.map(spell)] : [])].filter(
       (steps) => !steps.every((key) => drawn.has(key)),
     );
   },
 });
 
 // The document's root and the state it hosts for every view it draws.
-const LeafRoot = Component.provide(LeafDocument, [
-  ...keyboardProviders,
-  TooltipDismissal,
-]);
+const LeafRoot = Component.provide(LeafDocument, [TooltipDismissal]);
 
 const coreFoundationLayer = Layer.mergeAll(
   tooltipReadingLayer,

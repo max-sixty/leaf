@@ -221,7 +221,7 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
                     keys: [through.binding],
                     does: back ? "unavailable" : does,
                     travels: true,
-                    // The owner's row says it ran (keyboard.ts, `PressedKeys`).
+                    // The owner's row says it ran (key-scopes.ts, `askKey`).
                     through,
                   },
                 ]
@@ -349,16 +349,16 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
     const readPageKeys = (): ReachedKeys => {
       const current = keyReading(read);
       const around = new Set(
-        current?.input.scopes.flatMap(({ scope, stands }) =>
+        current.input.scopes.flatMap(({ scope, stands }) =>
           stands === "around" ? [scope] : [],
         ),
       );
       const byCommand = Map.groupBy(
-        current?.reading.bindings.map(({ binding, to }) => ({
+        current.reading.bindings.map(({ binding, to }) => ({
           command: to.command,
           binding,
           around: around.has(to.scope) ? to.scope : null,
-        })) ?? [],
+        })),
         ({ command }) => command,
       );
       return { byCommand, entered: commentBox(read) };

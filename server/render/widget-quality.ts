@@ -110,7 +110,17 @@ const readExamplePage = (
       yield* tryPlaywright(() => page.goto(askedAgain(url)));
       const state = yield* servedJson<HeldServerState>(page, url, "/api/state");
       yield* waitUntilReady(page, state, { fixedServer: true });
-      yield* waitForProbe(page, "pageSettled");
+      yield* waitForProbe(page, "pageSettled").pipe(
+        Effect.catchTag("ProbeTimeoutError", () =>
+          Effect.fail(
+            new UnreadablePageError({
+              message:
+                "an example never finished drawing: a widget kept its aria-busy, or" +
+                " an animation or a scroll never ended",
+            }),
+          ),
+        ),
+      );
       if (errors.length > 0) {
         return yield* new UnreadablePageError({
           message: errors.map(formatConsoleFinding).join("; "),

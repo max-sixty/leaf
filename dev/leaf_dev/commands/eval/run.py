@@ -54,7 +54,6 @@ import yaml
 from click.core import ParameterSource
 
 from leaf_dev import ROOT, state_home
-from leaf_dev.antigravity_judge import antigravity_judge
 from leaf_dev.arms import (
     HARNESSES,
     JUDGE_MODELS,
@@ -69,13 +68,26 @@ from leaf_dev.arms import (
 from leaf_dev.browser import WINDOWS
 from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition
 from leaf_dev.eval_records import run_samples
-from leaf_dev.page_io import ANTIGRAVITY, CLAUDE_CODE, CODEX, claude_code_config
+from leaf_dev.page_io import (
+    ANTIGRAVITY,
+    CLAUDE_CODE,
+    CODEX,
+    bun_executable,
+    claude_code_config,
+)
 from leaf_dev.regrade import DEFINITION as REGRADE
 from leaf_dev.regrade import REPLAY, judgment
-from leaf_dev.screenshot_judge import screenshot_judge
 from leaf_dev.sessions import WORKFLOW_LIMIT
 
-PROMPTFOO = ROOT / "node_modules/.bin/promptfoo"
+PROMPTFOO = ROOT / "node_modules/promptfoo/dist/src/entrypoint.js"
+HARNESS_MODULES = ROOT / "dev/ts/lib/harnesses"
+
+
+def promptfoo_command() -> list[str]:
+    """Run Promptfoo on Bun so TypeScript assertions can import `server/` directly."""
+    return [bun_executable(), "--bun", str(PROMPTFOO)]
+
+
 # Where people find this checkout's runs: each a link to the run in the state home.
 RUNS = ROOT / ".tmp/eval"
 SKILL_PREFIX = definition("eval")["skill_prefix"]
@@ -211,13 +223,8 @@ def workflow_provider(
 
 def _uses_author_harness(test: dict) -> bool:
     """Whether a case invokes an author on a requested harness (false for fixed
-    controls and executors declaring `AUTHORLESS = True`)."""
-    if test.get("providerOutput") is not None:
-        return False
-    executor = test.get("metadata", {}).get("executor")
-    if not executor:
-        return True
-    return not getattr(import_module(executor), "AUTHORLESS", False)
+    controls)."""
+    return test.get("providerOutput") is None
 
 
 def _agent_judge_harness(judge_harness: str | None) -> str:
@@ -237,31 +244,40 @@ def _default_judge_harness(
     return ANTIGRAVITY if set(harnesses) == {ANTIGRAVITY} else None
 
 
+def _rubric_provider(harness: str, screenshots: Path | None, model: str | None) -> dict:
+    """The Promptfoo provider that grades a rubric on `harness`, able to read only
+    `screenshots`. Codex's and Antigravity's isolate each call themselves."""
+    model = model or JUDGE_MODELS[harness]
+    if harness == CLAUDE_CODE:
+        return {
+            "id": "anthropic:claude-agent-sdk",
+            "config": {
+                "model": model,
+                "apiKeyRequired": False,
+                "persist_session": False,
+                **({"working_dir": str(screenshots)} if screenshots else {}),
+                "output_format": {"type": "json_schema", "schema": VERDICT},
+            },
+        }
+    return {
+        "id": (HARNESS_MODULES / f"{harness}-judge.ts").as_uri(),
+        "config": {
+            "model": model,
+            "screenshots": str(screenshots) if screenshots else None,
+            "output_schema": VERDICT,
+        },
+    }
+
+
 def _agent_judge(
     screenshots: Path,
-    login: Path,
     *,
     judge_harness: str | None = None,
     judge_model: str | None = None,
 ) -> dict:
-    effective = _agent_judge_harness(judge_harness)
-    if effective == ANTIGRAVITY:
-        return antigravity_judge(screenshots, model=judge_model, output_schema=VERDICT)
-    if effective == CLAUDE_CODE:
-        return {
-            "id": "anthropic:claude-agent-sdk",
-            "config": {
-                "model": judge_model or JUDGE_MODELS[CLAUDE_CODE],
-                "apiKeyRequired": False,
-                "persist_session": False,
-                "working_dir": str(screenshots),
-                "output_format": {"type": "json_schema", "schema": VERDICT},
-            },
-        }
-    provider = screenshot_judge(screenshots, login)
-    if judge_model:
-        provider["config"]["model"] = judge_model
-    return provider
+    return _rubric_provider(
+        _agent_judge_harness(judge_harness), screenshots, judge_model
+    )
 
 
 # Whether one of a sample's `checks` holds, and any reason it gives for failing.
@@ -359,7 +375,6 @@ def prepare(
     judge = cache(
         lambda: _agent_judge(
             screenshots,
-            scratch / "judge-login",
             judge_harness=effective_judge,
         )
     )
@@ -486,7 +501,6 @@ def prepare(
     return promptfoo_config(
         list(providers.values()),
         tests,
-        scratch,
         selected_harnesses or set(harnesses),
         judge_harness=effective_judge,
     )
@@ -495,31 +509,15 @@ def prepare(
 def promptfoo_config(
     providers: list[dict],
     tests: list[dict],
-    scratch: Path,
     harnesses: set[str],
     *,
     judge_harness: str | None = None,
     judge_model: str | None = None,
 ) -> dict:
     """A Promptfoo config of these columns and tests, with the pinned text judge."""
-    effective = _text_judge_harness(harnesses, judge_harness)
-    if effective == ANTIGRAVITY:
-        text_judge = antigravity_judge(None, model=judge_model, output_schema=VERDICT)
-    elif effective == CODEX:
-        text_judge = screenshot_judge(None, scratch / "text-judge-login")
-        text_judge["config"]["output_schema"] = VERDICT
-        if judge_model:
-            text_judge["config"]["model"] = judge_model
-    else:
-        text_judge = {
-            "id": "anthropic:claude-agent-sdk",
-            "config": {
-                "model": judge_model or JUDGE_MODELS[CLAUDE_CODE],
-                "apiKeyRequired": False,
-                "persist_session": False,
-                "output_format": {"type": "json_schema", "schema": VERDICT},
-            },
-        }
+    text_judge = _rubric_provider(
+        _text_judge_harness(harnesses, judge_harness), None, judge_model
+    )
     return {
         "prompts": [{"raw": "{{prompt}}", "label": "task"}],
         "providers": providers,
@@ -621,7 +619,6 @@ def saved_config(
         judges = cache(
             lambda shots: _agent_judge(
                 shots,
-                Path(tempfile.mkdtemp(dir=scratch)) / "login",
                 judge_harness=effective_judge,
                 judge_model=model,
             )
@@ -677,7 +674,6 @@ def saved_config(
     return promptfoo_config(
         providers,
         tests,
-        scratch,
         selected_harnesses,
         judge_harness=effective_judge,
         judge_model=model,
@@ -846,7 +842,8 @@ def eval(
             _uses_author_harness(case) for case in cases.values()
         ):
             base = None
-    if not PROMPTFOO.is_file():
+    command = promptfoo_command()
+    if not Path(command[-1]).is_file():
         raise click.ClickException(
             "Install development dependencies first: pnpm install --frozen-lockfile"
         )
@@ -902,7 +899,7 @@ def eval(
         env.pop("CLAUDE_CONFIG_DIR", None)
         status = subprocess.run(
             [
-                str(PROMPTFOO),
+                *command,
                 "eval",
                 "-c",
                 str(config_file),

@@ -94,7 +94,6 @@ import {
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
 import { focused } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
-import { AnchorTravel } from "../../features/anchor-travel.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Caret } from "../../base/held-place.js";
@@ -116,13 +115,8 @@ import {
   strictRef,
 } from "../../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import { Keyboard } from "../../dom/keyboard/keyboard.js";
-import {
-  KeyPresses,
-  KeyPressesMessage,
-  KeyScopeRows,
-  pageCommand,
-} from "../../dom/keyboard/key-scopes.js";
+import { Keyboard } from "../../dom/keyboard/shown-keys.js";
+import { AskKey, KeyScopeRows, pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   KeyAddress,
@@ -146,6 +140,7 @@ import {
 } from "../../records/dialog-opening.js";
 import type { WorkingPlace } from "../../base/held-place.js";
 import { ReadingRegions } from "../../readings/reading-regions.js";
+import { AnchorTravel } from "../../records/app-services.js";
 
 // ---------------------------------------------------------------------------
 // The catalog: what works where `?` was pressed
@@ -543,7 +538,6 @@ const RowRef = Html.ref("CommandReference.row", "button");
 const SEARCH = searchFieldMarks("lf-command-reference-search", {
   name: "shortcut-search",
   label: "Search commands",
-  placeholder: "Find…",
 });
 
 /** Read where the user stands, before the dialog takes focus, and set it on the opening
@@ -848,8 +842,7 @@ const handedBack = UiCommand.map((picked: KeyAddress | null) =>
 // Ask the pick's owner to run it once it offers it, where the user now stands.
 const offered = (reading: KeyReading, picked: KeyAddress) =>
   reading.commands.some(({ at, runs }) => runs && sameAddress(at, picked));
-const ask = (picked: KeyAddress) =>
-  KeyPressesMessage.Pressed({ to: picked, binding: null });
+const ask = (picked: KeyAddress) => AskKey.make({ to: picked, binding: null });
 
 const unmodified = (key: Html.KeyPayload) =>
   !key.shift && !key.ctrl && !key.alt && !key.meta && !key.composing;
@@ -1059,12 +1052,12 @@ export const CommandReference = Html.component({
     // is offered no longer.
     HandedBack: ($, { picked }) =>
       offered($.reads.keyboard.reading, picked)
-        ? $.send(KeyPresses, ask(picked))
+        ? $.run(ask(picked))
         : $.evolve({ picked }),
     ReadKeys: ($) => {
       const { picked } = $.model;
       return picked && offered($.reads.keyboard.reading, picked)
-        ? $.evolve({ picked: null }).send(KeyPresses, ask(picked))
+        ? $.evolve({ picked: null }).run(ask(picked))
         : $.model;
     },
     // The other catalog the opening read shows at once. The choice stands where it still

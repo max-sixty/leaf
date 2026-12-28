@@ -905,7 +905,7 @@ test("Next question rings its card or embedded options whole", async ({
     await page.keyboard.press("q");
     const options = page.locator(".lf-margin-preview lf-options#merge");
     await expect(options).toBeFocused();
-    await expect(options).toHaveAttribute("data-lf-question", "1");
+    await expect(options).toHaveAttribute("data-lf-in-question", "1");
     const drawn = await ringsDrawn(page);
     const expectedWho = await controlName.call("named", options);
     expect(
@@ -1396,6 +1396,30 @@ test("a card send grows the card down past what the user read", async ({
   expect(rest.turns[1]!).toBeGreaterThan(stood.turns[0]! + 10);
   expect(restHeight).toBeGreaterThan(stoodHeight + 10);
   expect(await overflowOf(transcript)).toBeLessThanOrEqual(0);
+});
+
+test("a reply finished after a reload leaves what the user read where it is as it is sent", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
+  const words = "And the mobile cohort too.";
+  const begun = await openCardOnOpen(page, served);
+  await writeField(textField(begun.preview, { name: "Reply", exact: true }), words);
+  await rendered(page);
+  await openPage(page, served.url);
+  const { preview } = await openCardOnOpen(page, served);
+  const editor = textField(preview, { name: "Reply", exact: true });
+  await expect(editor).toHaveJSProperty("value", words);
+  await editor.click();
+  await rendered(page);
+  const stood = await readFullCardDrawn(preview);
+  await sending(page, "the reply", () => editor.press("Enter"));
+  await expect(preview.locator(".lf-msg")).toHaveCount(2);
+  await cardAtRest(page);
+  const rest = await readFullCardDrawn(preview);
+  expectNear(rest.outline, stood.outline, 1, { stood, rest });
+  expectNear(rest.turns[0]!, stood.turns[0]!, 1, { stood, rest });
 });
 
 test("a send from a full card rides its turns and names up", async ({

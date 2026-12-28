@@ -7,6 +7,7 @@ import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
+  rendered,
   resized,
   scrollSettled,
   told,
@@ -14,6 +15,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { nextControl } from "./helpers.ts";
 
 const FEATURE_GALLERY = path.join(
   REPO_ROOT,
@@ -66,6 +68,52 @@ test("filter combines fields and search without closing rows", async ({
   await expect(reply).toBeVisible();
 });
 
+test(
+  "the arrows go on through a filter's menu longer than it shows",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve, browserName }) => {
+    const rows = Array.from(
+      { length: 60 },
+      (_, i) =>
+        `<details data-status="Status ${i}"><summary>Row ${i}</summary></details>`,
+    ).join("");
+    const served = await serve(
+      leafPage("Statuses", `<lf-filter id="statuses" by="Status">${rows}</lf-filter>`),
+    );
+    await openPage(page, served.url);
+    await page.getByRole("button", { name: "Filter by Status" }).focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("group", { name: "Filter by Status" });
+    const first = menu.getByRole("checkbox").first();
+    await first.focus();
+    const scrolled = () => menu.evaluate((box) => box.scrollTop);
+    const press = async (key: string) => {
+      const was = await scrolled();
+      await page.keyboard.press(key);
+      await expect.poll(scrolled).toBeGreaterThan(was);
+      await scrollSettled(page);
+      await rendered(page);
+    };
+
+    // Under Playwright, WebKit on a Mac scrolls nothing at an arrow key, on any page.
+    const arrows = !(browserName === "webkit" && process.platform === "darwin");
+    if (arrows) for (let i = 0; i < 6; i += 1) await press("ArrowDown");
+    else await press("PageDown");
+    await expect(first).not.toBeInViewport();
+    await expect(menu.locator(":focus")).toHaveCount(1);
+    await press("Space");
+    await expect(menu.getByRole("checkbox", { checked: true })).toHaveCount(0);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+
+    const read = await scrolled();
+    await page.keyboard.press(nextControl(browserName));
+    await expect(
+      menu.getByRole("checkbox").and(page.locator(":focus")),
+    ).toBeInViewport();
+    expect(await scrolled()).toBeGreaterThan(read / 2);
+  },
+);
+
 test("a number typed in Find finds the numbers that start with it", async ({
   page,
   serve,
@@ -91,6 +139,7 @@ test("a number typed in Find finds the numbers that start with it", async ({
     ["9:30", ["Choir"]],
     ["09:30", ["Choir"]],
     ["1,200", ["Chess"]],
+    ["６", ["Choir", "Yoga"]],
     ["03-06", ["Yoga"]],
   ] as const) {
     await search.fill(typed);
@@ -646,6 +695,21 @@ class Bars {
     await expect(this.page.locator("#runs").getByRole("status")).toHaveText(rows);
   }
 }
+
+test(
+  "Undo takes back words typed in Search",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(runsPage());
+    await openPage(page, served.url);
+    const search = page.getByRole("searchbox", { name: "Find", exact: true });
+    await search.focus();
+    await page.keyboard.insertText("api");
+    await expect(page.getByRole("status")).toHaveText("6 of 11");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(search).toHaveValue("");
+  },
+);
 
 test("a range of numbers is dragged, moved, pressed, typed, and cleared", async ({
   page,

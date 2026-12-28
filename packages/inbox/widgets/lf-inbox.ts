@@ -153,7 +153,6 @@ const StageMount = makeInboxStageMount<InboxMessage>(() => InboxMessage.FrameRet
 const SEARCH_MARKS = searchFieldMarks("lf-inbox-search-wrap", {
   name: "inbox-filter",
   label: "Find a question",
-  placeholder: "Find…",
 });
 
 /** The listed decisions, in the open and snoozed lists the filter leaves, and `walk`, the
@@ -419,6 +418,7 @@ const Inbox = Html.component({
       return h.button
         .key(decision.key)
         .attrs(pressAttributes("row", "lf-inbox-row"))
+        .attr("data-lf-echo", "")
         .attr("data-lf-pill", "")
         .attr("aria-current", selected ? "true" : undefined)
         .attr("tabindex", decision === stop ? "0" : "-1")

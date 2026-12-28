@@ -334,6 +334,28 @@ test("a tab set whose module could not load shows every panel", async ({
   await consumeBrowserErrors(page, "lf-tabs.js", "net::ERR_FAILED", "Failed to fetch");
 });
 
+test("a deck whose module could not load shows its cards one after another", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "deck",
+      '<h1 id="t">Deck</h1>\n<lf-deck id="cards">' +
+        '<section id="one"><h2>One</h2><p>First.</p></section>' +
+        '<section id="two"><h2>Two</h2><p>Second.</p></section></lf-deck>',
+    ),
+    { packages: ["deck"] },
+  );
+  await page.route("**/widgets/lf-deck.js", (route) => route.abort());
+  await page.goto(askedAgain(served.url), { waitUntil: "load" });
+  await expect(page.locator("#cards")).toHaveAttribute("data-lf-failed", "");
+  const one = (await page.locator("#one").boundingBox())!;
+  const two = (await page.locator("#two").boundingBox())!;
+  expect(two.y).toBeGreaterThanOrEqual(one.y + one.height);
+  await consumeBrowserErrors(page, "lf-deck.js", "net::ERR_FAILED", "Failed to fetch");
+});
+
 for (const [id, write] of [
   [
     "restatement",

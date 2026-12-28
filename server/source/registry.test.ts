@@ -371,7 +371,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       props["restated"] = false;
       named["refers"] = { about: {} };
       named["inputs"] = { feed: { contract: "text-document", source: "source" } };
-      named["awaits"] = { value: "submit" };
+      named["question"] = { answer: "submit" };
       named["verbs"] = {
         submit: {
           unit: "widget",
@@ -510,7 +510,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         }),
       );
       assert.strictEqual(pageLayer.code, "page-layer");
-      assert.include(pageLayer.text, "$layer belongs to the selected layer");
+      assert.include(pageLayer.text, "leave it out of this registry");
     });
 
     it("resolves valid attribute $refs in exhibit.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
@@ -1018,13 +1018,13 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       }
 
       // Structured finding omits empty `at` / `values` in CLI JSON while carrying full `text`
-      const bareFinding = registryFinding("awaits-value", {}, "lf-x");
+      const bareFinding = registryFinding("question-answer", {}, "lf-x");
       assert.deepStrictEqual(findingToJson(bareFinding), {
-        code: "awaits-value",
+        code: "question-answer",
         severity: "error",
         at: "<lf-x>",
       });
-      assert.include(bareFinding.text, "`awaits` value");
+      assert.include(bareFinding.text, "`question.answer`");
     });
 
     it("refuses non-empty or non-object refers entries, invalid record keys, and routes bad detail keywords to verb-detail-schema", () => {

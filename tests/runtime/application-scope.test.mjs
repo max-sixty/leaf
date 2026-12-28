@@ -85,7 +85,7 @@ const unframed = {
 // The commands the owners' keys offer, and the page's controls they add, as the
 // keyboard and the panel's menu read them.
 const commands = () =>
-  keyReading((atom) => documentRuntime.registry.get(atom))?.input.scopes.flatMap(
+  keyReading((atom) => documentRuntime.registry.get(atom)).input.scopes.flatMap(
     ({ rows }) => rows.map(({ command }) => command),
   );
 const rows = () =>

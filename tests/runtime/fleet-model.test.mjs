@@ -14,7 +14,7 @@ import test from "node:test";
 import {
   addressedPage,
   agentOrder,
-  agentReason,
+  agentSays,
   buildPageTargetUrl,
   buildRailSections,
   dedupedUnreadThreads,
@@ -36,6 +36,7 @@ import {
   rowTooltipDetail,
   rowSubtitle,
   steppingOrder,
+  summaryEntries,
   sweepStopLeft,
   sweepStops,
   syncRailOrder,
@@ -275,7 +276,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
       { session: "s1", title: "Prose", why: "One pick", waiting: session.waiting },
     ],
   });
-  assert.equal(agentReason("s1", order, session.waiting), "One pick");
+  assert.equal(agentSays("why", "s1", order, session.waiting), "One pick");
   const [asked] = railEntries(
     normalizePages(
       pages.map((page) =>
@@ -284,7 +285,50 @@ test("a session's pages make one entry, standing where its most urgent page woul
       BASE,
     ),
   );
-  assert.equal(agentReason("s1", order, asked.waiting), null);
+  assert.equal(agentSays("why", "s1", order, asked.waiting), null);
+});
+
+test("the summary says the agent's sentence, else what waits or the work under way", () => {
+  const pages = normalizePages(
+    [
+      livePage({ page_key: "asks", title: "Asks", questions: [QUESTION] }),
+      livePage({ page_key: "told", title: "Told", questions: [QUESTION] }),
+      livePage({
+        page_key: "works",
+        title: "Works",
+        activity: { state: "running", detail: "counting photos" },
+      }),
+      livePage({ page_key: "quiet", title: "Quiet", activity: { presence: "away" } }),
+    ],
+    BASE,
+  );
+  const [told] = railEntries(pages.filter(({ page_key }) => page_key === "told"));
+  const order = agentOrder({
+    order: [
+      {
+        session: told.key,
+        title: "Told",
+        why: "One pick",
+        summary: "It needs a name.",
+        waiting: told.waiting,
+      },
+    ],
+  });
+  assert.deepEqual(
+    summaryEntries(sections(pages, {}, order), order).map(
+      ({ title, mark, counters, says }) => [title, mark, counters.length, says],
+    ),
+    [
+      ["Told", told.lead.standing.mark, 1, "It needs a name."],
+      ["Asks", told.lead.standing.mark, 1, QUESTION.title],
+      ["Works", "running", 0, "counting photos"],
+    ],
+  );
+  const held = { waiting: {}, says: { works: "counting feeders" } };
+  assert.equal(
+    summaryEntries(sections(pages, {}, order), order, held).at(-1).says,
+    "counting feeders",
+  );
 });
 
 const OPTIONS = {
@@ -511,19 +555,22 @@ test("a row shows the agent's reason until what waits on the user there changes"
       },
     ],
   });
-  assert.equal(agentReason(page.page_key, order, read), "Unblocks the push");
+  assert.equal(agentSays("why", page.page_key, order, read), "Unblocks the push");
   // Reading the thread keeps the reason; a new question hides it.
   assert.equal(
-    agentReason(page.page_key, order, { ...read, unread: [] }),
+    agentSays("why", page.page_key, order, { ...read, unread: [] }),
     "Unblocks the push",
   );
   assert.equal(
-    agentReason(page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
+    agentSays("why", page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
     null,
   );
   // With nothing waiting, no reason, and no reason for a row the agent didn't rank.
-  assert.equal(agentReason(page.page_key, order, { questions: [], unread: [] }), null);
-  assert.equal(agentReason("other", order, read), null);
+  assert.equal(
+    agentSays("why", page.page_key, order, { questions: [], unread: [] }),
+    null,
+  );
+  assert.equal(agentSays("why", "other", order, read), null);
 
   // The reason stands in for a running agent's status line, not for a terminal question.
   assert.deepEqual(rowSubtitle(page, "attention", "Unblocks the push"), {
@@ -570,7 +617,7 @@ test("standing words are the panel's, a silence dated by the page's live age", (
     describeStanding(normalizePages([livePage({ activity })], BASE)[0]);
   assert.deepEqual(standing({ state: "stalled", reason: "quiet" }), {
     mark: "stalled",
-    text: "Last checked in",
+    text: "Claude went quiet",
     dated: true,
   });
   assert.deepEqual(standing({ state: "stalled", reason: "stopped" }), {
@@ -923,7 +970,8 @@ test("a request stands from its press until the thread answering it is resolved"
       section.fold?.count,
       [...section.requests, ...section.entries].map(({ title }) => title),
     ]);
-  const asked = ["New session", "End Old survey", "Reword the docs"];
+  // The end of a session has no row of its own, since that session's row says it.
+  const asked = ["New session", "Reword the docs"];
   const quiet = ["Quiet", 1, ["Codex port"]];
   assert.deepEqual(sections(), [
     ["Requests", undefined, asked],
@@ -932,16 +980,24 @@ test("a request stands from its press until the thread answering it is resolved"
   ]);
   // While the reader is in the sidebar, a request stays where they last saw it, and a
   // launch they make then stays where it was drawn.
-  assert.deepEqual(sections({ heldRequests: { r5: false } }), [
+  assert.deepEqual(sections({ heldRequests: {} }), [
     ["Requests", undefined, [...asked, "Fix the flake"]],
     ["Needs attention", undefined, ["Importer"]],
     quiet,
   ]);
-  // One about a listed page, which says it there, joins once they leave.
-  assert.deepEqual(sections({ heldRequests: {} })[0], [
-    "Requests",
+  // Once its answer needs the user, it has one, as they leave the sidebar.
+  data.answers.r5 = answer("t5", "End it? Unpushed commits");
+  threads.t5 = thread({ onUser: true });
+  const waiting = { requests: fleetRequests(state, data, threads) };
+  assert.deepEqual(sections(waiting)[1], [
+    "Needs attention",
     undefined,
-    ["New session", "Reword the docs", "Fix the flake"],
+    ["End Old survey", "Fix the flake", "Importer"],
+  ]);
+  assert.deepEqual(sections({ ...waiting, heldRequests: { r1: true } })[1], [
+    "Needs attention",
+    undefined,
+    ["Fix the flake", "Importer"],
   ]);
   assert.deepEqual(sections({ group: "repo" })[0], [
     "Requests",

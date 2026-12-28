@@ -225,7 +225,7 @@
       "role": { "pane": "region", "group": "group" }
     },
     "views": { "attribute": "data-lf-views", "message": true },
-    "awaits": { "attribute": "data-lf-awaits", "presence": true, "message": true }
+    "question": { "attribute": "data-lf-question", "presence": true, "message": true }
   },
   "$passages": {
     "description": "How the browser (`runtime/state/kernel-facts.js`) turns a page into text, which the server (`server/source/passages.ts`) reads the page's files by too, so the words Leaf tells the agent a page says read as the page shows them. Both read the serving Leaf's copy.",
@@ -423,7 +423,7 @@
               }
             }
           },
-          "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-comment-field`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and note the package change on the stamp. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Commands\"). Your reply names the stamped version that carries the fix."
+          "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-comment-field`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and say so in your reply. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Commands\")."
         },
         {
           "when": {
@@ -480,7 +480,7 @@
           "when": {
             "required": ["waiting"]
           },
-          "text": "Your questions in `waiting`, asked with a widget in this thread, still wait on the user's pick. Judge from each one's `text` whether the user's words answer it. If their words answer every one and nothing else in the thread waits on them, close the thread with `--resolve` on your reply (or `leaf thread resolve <page> <message>`). Otherwise leave it open."
+          "text": "Your questions in `waiting`, asked with a widget in this thread, still wait on the user's pick, even where their words answer them. Judge from each one's `text` whether the words do. If they answer every one and nothing else in the thread waits on the user, close the thread: `--resolve` on a `--done` reply, or `leaf thread resolve <page> <message>` after any other. Otherwise leave it open, and take each answered one off Questions by rewriting the message that asks it, with its widget retired: `leaf thread edit <page> <message>`, with `settled` on an `lf-options`, for example."
         }
       ],
       "edit": [
@@ -540,7 +540,7 @@
             "required": ["detail"],
             "properties": { "detail": { "required": ["unmerged"] } }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. Leave out one their words have overtaken."
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated` without `required`, which would ask them again. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
         },
         {
           "when": {
@@ -568,6 +568,12 @@
                       }
                     }
                   }
+                }
+              },
+              {
+                "not": {
+                  "required": ["detail"],
+                  "properties": { "detail": { "required": ["unmerged"] } }
                 }
               }
             ]
@@ -671,7 +677,7 @@
       ],
       "undo": [
         {
-          "text": "The user withdrew the event in `withdrawn`: don't answer or record it, and if you have already acted on it, undo or redo what depended on it. Undoing an action that answered or closed a thread reopens that thread, and undoing an `edit` takes that rewrite of its message back."
+          "text": "The user withdrew the event in `withdrawn`: don't answer or record it, and if you have already acted on it, undo or redo what depended on it, and drop a task you opened for it with `leaf task status <page> <id> dropped --text \"<why>\"`. A pick they undo asks its question again, unless you have closed the thread that asks it: then reopen it with `leaf thread reopen <page> <message>`. Undoing an `edit` takes that rewrite of its message back."
         }
       ],
       "report": [
@@ -681,7 +687,7 @@
       ],
       "error": [
         {
-          "text": "The page's runtime reported a failure the user saw. Fix the page or widget and save the fix. Reply only if the user asked about it."
+          "text": "The page's runtime reported a failure in the user's browser. Fix the page or widget and save the fix. Reply only if the user asked about it."
         }
       ],
       "render": [
@@ -693,7 +699,7 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. First do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. Read every waiting event, then answer each in words as soon as you have tried the case most likely to prove your answer wrong, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply in Questions even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, which a later session isn't told about, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. Read every waiting event, then answer each in words as soon as you have tried the case most likely to prove your answer wrong, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply in Questions even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, which a later session isn't told about, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
         },
         {
           "when": { "required": ["discussed"] },

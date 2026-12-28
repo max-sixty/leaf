@@ -1026,7 +1026,9 @@ test("Questions shows the explanation after a choice label", async ({
   await expect(box!.locator(".lf-fp-choice-name")).toHaveText(
     "Wrap the blocks in one box",
   );
-  await expect(box!.locator(".lf-fp-choice-tag")).toHaveText("recommended");
+  await expect(box!).toHaveAccessibleName(
+    /^Wrap the blocks in one box\W+recommended\b/,
+  );
   await expect(box!.locator(".lf-fp-choice-says")).toHaveText(
     "One mechanism for any number of blocks.",
   );
@@ -1437,6 +1439,10 @@ test("work views follow the same answer and its delivery", async ({
   await expect(agent).toContainText("Checking access");
   await expect(shared).toContainText("Checking access");
   await expect(mine.getByRole("button")).toContainText("Who goes first?");
+  await page.emulateMedia({ media: "print" });
+  await expect(mine.getByText("Who goes first?")).toBeVisible();
+  await expect(shared.getByText("Who goes first?")).toBeVisible();
+  await page.emulateMedia({ media: "screen" });
 
   const card = (await openQuestions(page)).locator('[data-lf-key="widget:pilot"]');
   await card.getByRole("button", { name: "Staff only" }).click();

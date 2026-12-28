@@ -97,7 +97,7 @@ test("the dial's sheets follow the depth pointed at, and the press that chooses 
 test("Skim keeps open awaiting widgets and their enclosing groups without .gist, and folds them once answered", () => {
   adoptRegistry({
     "lf-group": { reading_role: "group" },
-    "lf-options": { awaits: { value: "choose" } },
+    "lf-options": { question: { answer: "choose" } },
   });
   const tpl = document.createElement("template");
   tpl.innerHTML = `
@@ -185,7 +185,7 @@ test("a dial restored at Skim draws folded the question its first reading answer
         id: "pick-answered",
         tag: "lf-options",
         document: { kind: "page", revision: 1 },
-        declaration: { awaits: { value: "choose" } },
+        declaration: { question: { answer: "choose" } },
       },
     ],
     [
@@ -194,7 +194,7 @@ test("a dial restored at Skim draws folded the question its first reading answer
         id: "pick-open",
         tag: "lf-options",
         document: { kind: "page", revision: 1 },
-        declaration: { awaits: { value: "choose" } },
+        declaration: { question: { answer: "choose" } },
       },
     ],
   ]);
@@ -224,7 +224,7 @@ test("a dial restored at Skim draws folded the question its first reading answer
   adoptRegistry({
     "lf-dial": {},
     "lf-group": { reading_role: "group" },
-    "lf-options": { awaits: { value: "choose" } },
+    "lf-options": { question: { answer: "choose" } },
     $modules: { "lf-dial": true },
   });
   documentRuntime.registry.set(

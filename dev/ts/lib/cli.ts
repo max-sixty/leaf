@@ -1,25 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DateTime, Effect, FileSystem, Schema } from "effect";
-import { CliError } from "effect/cli";
+import type { CliError } from "effect/cli";
 import { DeliveryReadResultSchema } from "../../../server/commands/delivery.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
+import { asUserError, tryAsync, tryUser, userError } from "./errors.ts";
 
-/** Build a `CliError.UserError` with a user-facing message and optional cause. */
-export const userError = (userMessage: string, cause?: unknown): CliError.UserError =>
-  new CliError.UserError({ cause, userMessage });
-
-/** Convert any error into a `CliError.UserError`, preserving existing user errors. */
-export const asUserError = (cause: unknown): CliError.UserError =>
-  cause instanceof CliError.UserError ? cause : userError(errorMessage(cause), cause);
-
-export const tryUser = <A>(fn: () => A): Effect.Effect<A, CliError.UserError> =>
-  Effect.try({ try: fn, catch: asUserError });
-
-export const tryAsync = <A>(
-  fn: () => Promise<A>,
-): Effect.Effect<A, CliError.UserError> =>
-  Effect.tryPromise({ try: fn, catch: asUserError });
+export { asUserError, tryAsync, tryUser, userError };
 
 /** Decode a JSON string against an Effect Schema synchronously, throwing `CliError.UserError`. */
 export const decodeJsonSync = <

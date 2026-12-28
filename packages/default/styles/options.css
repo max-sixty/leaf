@@ -71,6 +71,7 @@ lf-option {
   --lf-block-frame: 1;
   position: relative;
   display: flow-root;
+  break-inside: avoid;
   box-sizing: border-box;
   padding: var(--lf-option-pad) var(--lf-option-pad-inline);
   border: 1px solid var(--lf-border);
@@ -195,29 +196,17 @@ lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
     margin-inline: 6px 0;
   }
 }
-/* The option the page advises wears a chip after the name's last word, in the agent's blue,
- * since only the user picks in green. A card with no `strong` of its own floats it to the end
- * of the first line, which keeps the name level with the mark, or sets a wide opening picture
- * under it.
- *
- * After a name, the chip is inline text opening with a zero-width space, which stays on the
- * name's line and takes the margin with it, so a chip that wraps starts at the name's edge.
- * Its own no-break spaces pad it, since an inline box's padding would stay behind too. */
-lf-option[label][recommended] > strong:first-of-type::after,
-lf-option[label][recommended]:not(:has(> strong))::before,
-lf-option:not([label])[recommended]::after {
-  content: "\200b\a0\a0recommended\a0\a0";
-  margin-inline-start: 0.85em;
-  padding-block: 0.2em;
-  border-radius: var(--lf-r-s);
-  background: var(--lf-accent-tint);
-  color: var(--lf-accent);
-  font: var(--lf-font-chip);
-}
-lf-option[label][recommended]:not(:has(> strong))::before {
+/* The recommendation (`.lf-recommended`, idioms.css) follows the card's title. A card with
+ * no `strong` of its own floats it to the end of the first line, which keeps the name level
+ * with the mark, or sets a wide opening picture under it. */
+lf-option > .lf-recommended:empty {
   float: inline-end;
+  font: var(--lf-font-chip);
   margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
-  padding-block: 0;
+  &::after {
+    display: block;
+    padding-block: 0;
+  }
 }
 /* A `dl.lf-facts` list docks at the card's end where the card holds it beside a measure
  * of about 46 characters, so figures align down the group, and stacks where it doesn't. */
@@ -288,7 +277,8 @@ lf-options > [part~="write"]::before {
 }
 /* A frame's trim reaches its first child alone (rendered.css), and the mark stands before
  * the author's words. */
-lf-option > [part~="mark"] + * {
+lf-option > [part~="mark"] + *,
+lf-option > .lf-recommended:empty + * {
   margin-block-start: 0;
 }
 /* The digit that answers with an option, opens the field or presses Done stands in the

@@ -107,9 +107,10 @@
    redo brings it back (`writtenIn`; records/draft-delivery.js, `giveBackWords`): a
    comment's words, and its drawing, go back to its passage's draft or the page's, a
    reply's to its thread's reply box, a rewrite's to the message's rewrite, and a
-   widget's action's to the widget's draft for its verb, wherever the verb declares the
-   words it records (a body record or `words`), so any package's widget gets them back
-   with no code of its own. Where the verb declares none, as one with a `detail` of its
+   widget's action's to the widget's draft for its verb, or, for a body record, to wait
+   beside it for Resume writing (`undoneDraft`), wherever the verb declares the words it
+   records (a body record or `words`), so any package's widget gets them back with no
+   code of its own. Where the verb declares none, as one with a `detail` of its
    own, the log can't say which field holds words, so the tab gives back the draft it
    sent the action from. From another tab they stay in the log alone. Rejected: a
    declaration of `words` on such a verb, which loses them wherever an author doesn't
@@ -176,8 +177,7 @@ import {
 
 } from "../dom/keyboard/key-reading.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { askKey } from "../dom/keyboard/outside-keys.js";
+import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { typesText } from "../dom/focus-targets.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { valueDigest } from "../lib/digest.js";
@@ -224,9 +224,11 @@ import {
   RESUME_WRITING,
   resumeWritingPlace,
   saveDraft,
-  takeSending,
   rewriteContext,
   threadDraft,
+  undoneDraft,
+  undoneDrafts,
+  undoneFrom,
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
@@ -237,7 +239,7 @@ import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
 import { answerWordsWith } from "./questions/answer.js";
 import { readWork } from "./work/place.js";
-import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
+import { giveBackWords, keepDiscardsWith, settleSent } from "./draft-delivery.js";
 import { aimTargetAt, memberElement } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -257,8 +259,7 @@ import {
 
 
 
-
-
+import { AnchorTravel, Sending, Undo, WritingResume } from "./app-services.js";
 
 
 
@@ -359,11 +360,23 @@ function gestureWords(get          , event           )         {
         ({ id }) => id === event.message,
       );
       const was = message?.edited?.id === event.id ? message.edited.was : null;
-      return `${event.text ? "edited" : "deleted"} ${was ? quoted(was, 48) : "a message"}`;
+      return joinInline(
+        [
+          event.text ? "edited " : "deleted ",
+          was ? quoted(messageWords({ text: was }), 48) : "a message",
+        ],
+        "",
+      );
     }
     case "comment":
     case "reply":
-      return `${event.kind === "comment" ? "commented" : "replied"} ${event.text ? quoted(event.text, 48) : "with a drawing"}`;
+      return joinInline(
+        [
+          event.kind === "comment" ? "commented " : "replied ",
+          event.text ? quoted(messageWords(event), 48) : "with a drawing",
+        ],
+        "",
+      );
     default:
       return `recorded “${event.verb}”`;
   }
@@ -478,19 +491,13 @@ const wordsBox = (get          , event           ) => {
   const words = actionWrote(get, event);
   return words && (words.sent || words.wrote.length) ? words.ctx : null;
 };
-// An edit kept in `ctx` and begun from what the undo takes back holds those words
-// already, so it stays as it is, over what stands `now`. A rewrite begun from one still
-// being sent names it by its pending id.
-function moveEditOver(
-  ctx        ,
-  from                                              ,
-  now                    ,
-) {
+// An edit kept in `ctx` and begun from what the undo takes back, by any name it goes by
+// (`from`), stays as it is, over what stands `now`. A rewrite begun from one still being
+// sent names it by its pending id.
+function moveEditOver(ctx        , from                   , now                    ) {
   const kept = activeDraftRecord(ctx);
   const edit = kept?.payload                                 ;
-  const begun =
-    edit?.over === from.id ||
-    (from.attempt !== undefined && edit?.over === `${PENDING}${from.attempt}`);
+  const begun = from.some((name) => name === edit?.over);
   if (now === undefined || !kept?.text || !begun) return false;
   saveDraft(ctx, kept.text, { ...edit, over: now });
   return true;
@@ -512,17 +519,22 @@ function settleActionWords(
   const held = standing?.detail
     ? declaredWords({ detail: standing.detail, meaning })
     : [];
-  if (!wrote.length && sent) {
-    giveBackWords(sent.ctx, sent.text, sent.payload                      );
-    return;
-  }
+  if (!wrote.length && sent)
+    return giveBackWords(sent.ctx, sent.text, sent.payload                      );
   const lost = wrote.filter((said) => !held.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");
-    if (over === null) giveBackWords(ctx, text);
-    else if (!moveEditOver(ctx, { id: text }, over))
-      giveBackWords(ctx, text, { over, undone: text });
-    return;
+    if (over === null) return giveBackWords(ctx, text);
+    // What the action said beside its words goes back beside them.
+    const { value: _value, ...beside } = event.detail                           ;
+    // The box's edit may hold them still, whole, and one waiting stands for them.
+    moveEditOver(ctx, [text], over);
+    const waiting = undoneDrafts(ctx).filter((each) =>
+      moveEditOver(each, [text], over),
+    );
+    const kept = activeDraftRecord(ctx)?.text;
+    if (waiting.length || `\n\n${kept}\n\n`.includes(`\n\n${text}\n\n`)) return;
+    return giveBackWords(undoneDraft(ctx, event), text, { ...beside, over });
   }
   // Words that stand again leave the box, where they went ahead of what is written there.
   const back = held.filter((said) => !wrote.includes(said)).join("\n\n");
@@ -541,17 +553,17 @@ const seen = (where                                    ) => {
   );
 };
 
-// Whether the log holds `event`, and no undo of it is there or on its way.
+// The id of each event an undo takes back, in the log or on its way there.
+const undoneAtom = Atom.make((get) => {
+  const logged = get(runtimeAtoms.state)?.events.map(({ undoes }) => undoes) ?? [];
+  return new Set([...logged, ...get(runtimeAtoms.undone).keys()]);
+});
+// Whether the log holds `event`, and no undo takes it back.
 const inForce = (get          , { id, attempt }           ) => {
-  const events = get(runtimeAtoms.state)?.events ?? [];
-  const held = events.find(
+  const held = get(runtimeAtoms.state)?.events.find(
     (one) => one.id === id || (attempt && one.attempt === attempt),
   );
-  return (
-    held !== undefined &&
-    !get(runtimeAtoms.undone).has(held.id) &&
-    !events.some(({ undoes }) => undoes === held.id)
-  );
+  return held !== undefined && !get(undoneAtom).has(held.id);
 };
 
 const UNDO_KEYS = ["Mod+z"];
@@ -612,18 +624,18 @@ const gestures = tabEntry({
   schema: Schema.Record(Schema.String, GestureFacts),
   defaultValue: () => ({}),
 });
-const retained = () => readAtom(gestures);
-const setGestures = (kept                                        ) =>
-  documentRuntime.registry.set(gestures, kept);
+
+const updateGestures = (update                              ) =>
+  documentRuntime.registry.update(gestures, update);
 const gestureOf = (get          , { attempt }                                  ) =>
   attempt === undefined ? undefined : get(gestures)[attempt];
 function retainGesture(attempt        , facts              ) {
   const live = takeableWith(readAtom);
-  const kept = Object.entries(retained()).filter(([held]) => !live || live.has(held));
-  setGestures({
-    ...Object.fromEntries(kept),
-    [attempt]: { ...retained()[attempt], ...facts },
-  });
+  const stands = ([held]                   ) => !live || live.has(held);
+  updateGestures((kept) => ({
+    ...Object.fromEntries(Object.entries(kept).filter(stands)),
+    [attempt]: { ...kept[attempt], ...facts },
+  }));
 }
 // What a discard was an edit of: a rewrite's message by its words, as taking a
 // rewrite back says it, else the element its box stood in, as an action's undo names
@@ -686,12 +698,11 @@ const unlogged = (get          ) => {
 const newestLogged = (get          ) => {
   if (!get(runtimeAtoms.view)) return null;
   const [first] = get(runtimeAtoms.undo);
-  const undone = new Set(get(runtimeAtoms.undone).keys());
+  const undone = get(undoneAtom);
   if (first?.newest && !undone.has(first.event.id)) return first.event;
-  return get(runtimeAtoms.state)?.events.findLast((event) => {
-    if (event.kind === "undo") undone.add(event.undoes);
-    return event.author === "user" && event.kind !== "undo" && !undone.has(event.id);
-  });
+  return get(runtimeAtoms.state)?.events.findLast(
+    ({ author, kind, id }) => author === "user" && kind !== "undo" && !undone.has(id),
+  );
 };
 // That gesture where this document can take it back: one the server lists, or a message in
 // words, which it lists only while that is the newest.
@@ -788,8 +799,8 @@ const UndoScopes = UiAtom.share(undoScopes, {
   schema: Schema.Array(KeyScope),
 });
 
-/** A press of ⌘Z: the last thing the user did to this page, put back (`createUndo`'s
- *  `undoLast`, whose layer the application provides). */
+/** A press of ⌘Z: the last thing the user did to this page, put back (`makeUndo`'s
+ *  `undoLast`). */
 class UndoLast extends Command.Service          ()("leaf/UndoLast") {}
 const UndoKeysMessage = UiSchema.TaggedEnum({ Pressed: {} });
 /** ⌘Z, reported while the chrome draws it (document-root.js). */
@@ -901,151 +912,145 @@ const standingAnswer = (get          , widget        ) => {
   const words = asked?.answered && inlineText(answerWordsWith(get, asked));
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
-const unsentLayer = (show                                             , post      ) =>
-  Layer.effectDiscard(
-    Effect.gen(function* () {
-      if (offlineInteractive) return;
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const errors = yield* Errors;
-      const { sessionIsActive, requestJson, pageUrl } = yield* ServerClient;
-      const browser = KeyValueStore.toSchemaStore(
-        yield* KeyValueStore.KeyValueStore,
-        Unsent,
-      );
-      const run = yield* FiberSet.makeRuntime       ();
-      const attempts = yield* browser.keys.pipe(Effect.orElseSucceed(() => []));
-      const left = (yield* Effect.forEach(attempts, (attempt) =>
-        browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none         ())),
-      ))
-        .flatMap(Option.toArray)
-        .sort((a, b) => a.at - b.at);
-      const forget = (attempt        ) => run(Effect.ignore(browser.remove(attempt)));
+const unsentLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    if (offlineInteractive) return;
+    const { post } = yield* Sending;
+    const { show } = yield* Undo;
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const errors = yield* Errors;
+    const { sessionIsActive, requestJson, pageUrl } = yield* ServerClient;
+    const browser = KeyValueStore.toSchemaStore(
+      yield* KeyValueStore.KeyValueStore,
+      Unsent,
+    );
+    const run = yield* FiberSet.makeRuntime       ();
+    const attempts = yield* browser.keys.pipe(Effect.orElseSucceed(() => []));
+    const left = (yield* Effect.forEach(attempts, (attempt) =>
+      browser.get(attempt).pipe(Effect.orElseSucceed(() => Option.none         ())),
+    ))
+      .flatMap(Option.toArray)
+      .sort((a, b) => a.at - b.at);
+    const forget = (attempt        ) => run(Effect.ignore(browser.remove(attempt)));
 
-      let kept                      = new Set();
-      const keep = () => {
-        const { unresolved, effective } = registry.get(applicationState.atom);
-        const acts = unresolved.flatMap((one) => {
-          const act =
-            effective.undone.has(one.localId) || fromDraft(one.event.attempt)
-              ? null
-              : notSent((atom) => registry.get(atom), one);
-          return act ? [act] : [];
-        });
-        const last = new Map(acts.map((act) => [act.undoes ?? act.place, act]));
-        const standing = new Set([...last.values()].map(({ attempt }) => attempt));
-        for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
-        for (const one of last.values()) {
-          if ([...kept, ...left.map((each) => each.attempt)].includes(one.attempt))
-            continue;
-          const over =
-            one.typed && overIn((atom) => registry.get(atom), one.act             );
-          run(Effect.ignore(browser.set(one.attempt, { ...one, over })));
-        }
-        kept = standing;
-      };
-      // A send names its draft just after its gesture joins the ledger, in the same task.
-      yield* registered(() =>
-        registry.subscribe(runtimeAtoms.unresolved, () => queueMicrotask(keep)),
-      );
+    let kept                      = new Set();
+    const keep = () => {
+      const { unresolved, effective } = registry.get(applicationState.atom);
+      const acts = unresolved.flatMap((one) => {
+        const act =
+          effective.undone.has(one.localId) || fromDraft(one.event.attempt)
+            ? null
+            : notSent((atom) => registry.get(atom), one);
+        return act ? [act] : [];
+      });
+      const last = new Map(acts.map((act) => [act.undoes ?? act.place, act]));
+      const standing = new Set([...last.values()].map(({ attempt }) => attempt));
+      for (const attempt of kept) if (!standing.has(attempt)) forget(attempt);
+      for (const one of last.values()) {
+        if ([...kept, ...left.map((each) => each.attempt)].includes(one.attempt))
+          continue;
+        const over =
+          one.typed && overIn((atom) => registry.get(atom), one.act             );
+        run(Effect.ignore(browser.set(one.attempt, { ...one, over })));
+      }
+      kept = standing;
+    };
+    // A send names its draft just after its gesture joins the ledger, in the same task.
+    yield* registered(() =>
+      registry.subscribe(runtimeAtoms.unresolved, () => queueMicrotask(keep)),
+    );
 
-      if (!left.length) return;
-      const ask = (path        ) =>
-        requestJson             (
-          pageUrl(path),
-          { cache: "no-store" },
-          "what the log holds",
-        );
-      yield* Effect.gen(function* () {
-        const state = yield* firstReading((get) => get(runtimeAtoms.state));
-        // leaf.page's published page isn't the user's own until they ask it for
-        // something of theirs, such as their drafts.
-        const own = sessionIsActive()
-          ? state
-          : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
-        void afterPresentation(() => {
-          const read           = (atom) => registry.get(atom);
-          const settle = async (one         , at        ) => {
-            const { attempt, undoes, widget, place, words } = one;
-            const held = undoes && own.events.find((event) => event.attempt === undoes);
-            const act = (held || one.act)             ;
-            const settled = (events                       ) =>
-              events.some((event) =>
-                held ? event.undoes === held.id : event.attempt === attempt,
-              );
-            if ((undoes && !held) || settled(own.events)) {
-              forget(attempt);
-              return;
-            }
-            const last = lastIn(read, act);
-            // As the server tells another browser's act this one hadn't seen.
-            const unread =
-              Number(last?.seq) > Number(one.act["through_seq"]) &&
-              last?.attempt?.startsWith(attempt.slice(0, -32)) === false;
-            const moved = unread || one.over !== overIn(read, act);
-            const answer = widget ? standingAnswer(read, widget) : "";
-            const here = read(runtimeAtoms.unresolved).map((other) =>
-              notSent(read, other),
+    if (!left.length) return;
+    const ask = (path        ) =>
+      requestJson             (
+        pageUrl(path),
+        { cache: "no-store" },
+        "what the log holds",
+      );
+    yield* Effect.gen(function* () {
+      const state = yield* firstReading((get) => get(runtimeAtoms.state));
+      // leaf.page's published page isn't the user's own until they ask it for
+      // something of theirs, such as their drafts.
+      const own = sessionIsActive()
+        ? state
+        : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
+      void afterPresentation(() => {
+        const read           = (atom) => registry.get(atom);
+        const settle = async (one         , at        ) => {
+          const { attempt, undoes, widget, place, words } = one;
+          const held = undoes && own.events.find((event) => event.attempt === undoes);
+          const act = (held || one.act)             ;
+          const settled = (events                       ) =>
+            events.some((event) =>
+              held ? event.undoes === held.id : event.attempt === attempt,
             );
-            const later = [...left.slice(at + 1), ...here].some(
-              (other) => other && !other.undoes && other.place === place,
-            );
-            // One that would open an answered question again is the agent's to hear of.
-            const wakes = answer && !one.act["answered"];
-            if (one.typed && !moved && !later && !wakes) {
-              const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
-              if ((await post(event                  )) !== null) return;
-              run(Effect.ignore(browser.set(attempt, one)));
-            }
-            const typed = one.typed?.filter((it) => !holds(last?.detail)(it)) ?? [];
-            const { id, clear } = errors.raiseError(
-              `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
-              {
-                stays: true,
-                press: {
-                  action: "show",
-                  command: null,
-                  anywhere: true,
-                  stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
-                  // The error then waits in the menu, as one the user has come to.
-                  run: () => {
-                    errors.passErrors([id]);
-                    return show(act, retainUserIntent());
-                  },
+          if ((undoes && !held) || settled(own.events)) {
+            forget(attempt);
+            return;
+          }
+          const last = lastIn(read, act);
+          // As the server tells another browser's act this one hadn't seen.
+          const unread =
+            Number(last?.seq) > Number(one.act["through_seq"]) &&
+            last?.attempt?.startsWith(attempt.slice(0, -32)) === false;
+          const moved = unread || one.over !== overIn(read, act);
+          const answer = widget ? standingAnswer(read, widget) : "";
+          const here = read(runtimeAtoms.unresolved).map((other) =>
+            notSent(read, other),
+          );
+          const later = [...left.slice(at + 1), ...here].some(
+            (other) => other && !other.undoes && other.place === place,
+          );
+          // One that would open an answered question again is the agent's to hear of.
+          const wakes = answer && !one.act["answered"];
+          if (one.typed && !moved && !later && !wakes) {
+            const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
+            if ((await post(event                  )) !== null) return;
+            run(Effect.ignore(browser.set(attempt, one)));
+          }
+          const typed = one.typed?.filter((it) => !holds(last?.detail)(it)) ?? [];
+          const { id, clear } = errors.raiseError(
+            `${typed.length ? `Not sent: “${typed.join("”, “")}”` : `${undoes ? "Not undone" : "Not sent"}: ${words}`}${answer}`,
+            {
+              stays: true,
+              press: {
+                action: "show",
+                command: null,
+                anywhere: true,
+                stands: (get) => !act.widget || widgetNode(get, act.widget) !== null,
+                // The error then waits in the menu, as one the user has come to.
+                run: () => {
+                  errors.passErrors([id]);
+                  return show(act, retainUserIntent());
                 },
               },
-            );
-            // Each later opening names it too, until the user has gone to it.
-            void until(
-              (get) =>
-                !get(errorsAtom).some((error) => error.id === id && !error.passed) ||
-                null,
-            ).then(() => forget(attempt));
-            // The log can take it late, and the user can act there again.
-            const over = (get          ) =>
-              settled(get(runtimeAtoms.state)?.events ?? []) ||
-              get(runtimeAtoms.unresolved).some((one) =>
-                [place, ...typed].every(holds(notSent(get, one))),
-              ) ||
-              null;
-            void until(over).then(clear);
-          };
-          left.forEach(settle);
-        });
-      }).pipe(Effect.ignore, Effect.forkScoped);
-    }),
-  );
+            },
+          );
+          // Each later opening names it too, until the user has gone to it.
+          void until(
+            (get) =>
+              !get(errorsAtom).some((error) => error.id === id && !error.passed) ||
+              null,
+          ).then(() => forget(attempt));
+          // The log can take it late, and the user can act there again.
+          const over = (get          ) =>
+            settled(get(runtimeAtoms.state)?.events ?? []) ||
+            get(runtimeAtoms.unresolved).some((one) =>
+              [place, ...typed].every(holds(notSent(get, one))),
+            ) ||
+            null;
+          void until(over).then(clear);
+        };
+        left.forEach(settle);
+      });
+    }).pipe(Effect.ignore, Effect.forkScoped);
+  }),
+);
 
-export function createUndo({
-  post,
-  openThread,
-  showElement,
-  resumeDraft,
-}
-
-
-
-
- ) {
+export const makeUndo = Effect.gen(function* () {
+  const { post } = yield* Sending;
+  const { openPageThread, showElement } = yield* AnchorTravel;
+  const { resumeDraft } = yield* WritingResume;
   const notify = (...said                                                ) =>
     getService(Notifications).notice(...said);
   // The one withdrawal door. Returns the delivery, which yields the admitted undo or null.
@@ -1053,23 +1058,36 @@ export function createUndo({
     const undone = undoneSays(readAtom, event);
     const written = writtenIn(event);
     const wrote = written ? null : actionWrote(readAtom, event);
-    const ctx = written?.ctx ?? wrote?.ctx;
-    const boxes = [ctx, written?.under].filter((box) => box != null);
+    const boxes = (
+      wrote
+        ? [wrote.ctx, undoneDraft(wrote.ctx, event), ...undoneDrafts(wrote.ctx)]
+        : [written?.ctx, written?.under]
+    ).filter((box) => box != null);
     const held = boxes.map(activeDraftRecord);
     const answer = post({ kind: "undo", undoes: event.id });
     if (!answer) return null;
     if (wrote) settleActionWords(event, wrote);
     else if (
       written &&
-      !(event.kind === "edit" && moveEditOver(written.ctx, event, event.base))
+      !(
+        event.kind === "edit" &&
+        moveEditOver(written.ctx, [event.id, `${PENDING}${event.attempt}`], event.base)
+      )
     )
       giveBackWords(written.ctx, written.text, written.payload, written.under);
     const given = boxes.map(activeDraftRecord);
     // Words given back are no longer their send's, which a refusal would give back again.
-    if (event.attempt && given[0]) takeSending(event.attempt);
-    const gave = given[0] && given[0].attempt !== held[0]?.attempt;
-    const resumes =
-      gave && ctx && !shownIn(ctx) && resumeWritingPlace()?.context === ctx;
+    if (event.attempt && given.some(Boolean)) settleSent(event.attempt);
+    const next = resumeWritingPlace()?.context;
+    // Words that wait behind an unsent edit aren't what Resume writing opens.
+    const behind = next && undoneFrom(next) && given[0]?.text;
+    const resumes = boxes.some(
+      (box, i) =>
+        box === next &&
+        given[i]?.attempt !== held[i]?.attempt &&
+        !behind &&
+        !shownIn(box),
+    );
     const notice = (words        ) =>
       notify(inlineWords(words), {
         holds: true,
@@ -1081,10 +1099,8 @@ export function createUndo({
     return answer.then((accepted) => {
       if (accepted) {
         if (accepted.attention && event.attention === false) notice(undone.told);
-        if (event.attempt) {
-          const { [event.attempt]: _taken, ...kept } = retained();
-          setGestures(kept);
-        }
+        const { attempt } = event;
+        if (attempt) updateGestures(({ [attempt]: _taken, ...kept }) => kept);
       } else if (
         inForce(readAtom, event) &&
         boxes.every((box, i) => activeDraftRecord(box)?.attempt === given[i]?.attempt)
@@ -1132,7 +1148,7 @@ export function createUndo({
     { travel = true }                       = {},
   ) {
     const drawn = drawingsOf(id).some((node) => node && !inChrome(node) && seen(node));
-    return openThread(id, {
+    return openPageThread(id, {
       part: "thread",
       intent,
       travel: travel && !drawn,
@@ -1161,7 +1177,7 @@ export function createUndo({
     const thread = threadOf(event, place);
     if (thread) return returnToThread(thread, intent, { travel });
     if (place.message)
-      return openThread(place.message, {
+      return openPageThread(place.message, {
         part: "message",
         intent,
         travel,
@@ -1274,41 +1290,43 @@ export function createUndo({
     });
   }
   keepDiscardsWith(keepDiscard);
-  // Its row among the page's controls says how long ago the gesture it takes was made,
-  // read where the menu paints, so it follows the clock; the menu's row cuts long words,
-  // so the age stands at its end rather than after them.
-  const registerRow = () =>
-    registerPageControl({
-      key: `command:${UNDO.command}`,
-      rank: PAGE_CONTROL_RANK.commands,
-      command: UNDO.command,
-      label: (get) => {
-        const event = get(nextAtom);
-        return event ? inlineText(undoSays(get, "Undo", event, said)) : "Undo";
-      },
-      foundBy: "Undo",
-      value: (get) => {
-        const event = get(nextAtom);
-        return event ? ago(get, event.ts) : "";
-      },
-      group: "page",
-      offered: () => true,
-      disabled: (get) => !available(get),
-      press: () => askKey(UNDO),
-    });
+  return { offerUndo, returnToThread, retainGesture, show, undoLast, withdraw };
+});
 
-  return {
-    // ⌘Z's Commands, which the application provides, and its row of the page's controls.
-    layer: Layer.mergeAll(
-      Layer.effectDiscard(registered(registerRow)),
-      unsentLayer(show, post).pipe(Layer.provide(unsentActStore)),
-      UndoLast.toLayer(() => undoLast),
-      keepTypingLayer,
+// Its row among the page's controls says how long ago the gesture it takes was made,
+// read where the menu paints, so it follows the clock; the menu's row cuts long words,
+// so the age stands at its end rather than after them.
+const registerRow = () =>
+  registerPageControl({
+    key: `command:${UNDO.command}`,
+    rank: PAGE_CONTROL_RANK.commands,
+    command: UNDO.command,
+    label: (get) => {
+      const event = get(nextAtom);
+      return event ? inlineText(undoSays(get, "Undo", event, said)) : "Undo";
+    },
+    foundBy: "Undo",
+    value: (get) => {
+      const event = get(nextAtom);
+      return event ? ago(get, event.ts) : "";
+    },
+    group: "page",
+    offered: () => true,
+    disabled: (get) => !available(get),
+    press: () => askKey(UNDO),
+  });
+
+/** Undo, ⌘Z's Commands and its row of the page's controls. */
+export const undoLayer = Layer.mergeAll(
+  Layer.effectDiscard(registered(registerRow)),
+  unsentLayer.pipe(Layer.provide(unsentActStore)),
+  UndoLast.toLayer(
+    Effect.map(
+      Undo,
+      ({ undoLast }) =>
+        () =>
+          undoLast,
     ),
-    offerUndo,
-    returnToThread,
-    retainGesture,
-    undoLast,
-    withdraw,
-  };
-}
+  ),
+  keepTypingLayer,
+).pipe(Layer.provideMerge(Layer.effect(Undo, makeUndo)));

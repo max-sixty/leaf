@@ -33,7 +33,7 @@ import {
   setPanelRest,
   viewTitle,
 } from "./panel-nav.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal, type Effect } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
@@ -75,7 +75,7 @@ const announce = (words: string) => getService(Notifications).announce(words);
 
 export function createPanelKeys(
   icon: ReturnType<typeof createIcon>,
-  workLists: ReturnType<typeof createWorkLists>,
+  workLists: Effect.Success<typeof createWorkLists>,
 ) {
   // What stands open above the row, the menu as any view, is a step of the page's Escape;
   // with nothing open, the page's own foot of the ladder takes the user from the panel

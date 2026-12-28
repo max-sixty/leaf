@@ -19,7 +19,7 @@
  * Single-tree Effect UI:
  * - The view draws `<lf-deck>` itself (`drawRoot`), with the authored cards as its
  *   children via `drawSource`, toggling `hidden` and `inert` synchronously on `open`
- *   alongside `data-lf-view`, `tabindex`, and `data-lf-deck-settling`.
+ *   alongside `tabindex` and `data-lf-deck-settling`.
  * - Card and recap transitions run in CSS (`defaults.css`) via
  *   `transition-behavior: allow-discrete` and `@starting-style`, driven by
  *   `data-lf-deck-dir` (plus `data-lf-deck-answered` while an answer move is in flight
@@ -1064,7 +1064,7 @@ export const Deck = Html.component({
       .attr("aria-hidden", exhibit ? "true" : undefined);
     const canBack = !exhibit && (open ?? cards) > 0;
     const canForward = !exhibit && open !== null;
-    // Back and Next each wear the key that presses them, on their corner (defaults.css).
+    // Back and Next each stand in a key's box while their key works (defaults.css).
     const deckKeys: DrawnKeys<typeof Msg.Type> = {
       title: "In a deck",
       at: "host",
@@ -1203,7 +1203,6 @@ export const Deck = Html.component({
           : child.attrs.tabindex;
       return drawSource(h, child, {
         attrs: {
-          "data-lf-view": "",
           ...(leaving === idx &&
             leavingDisplay && {
               style: `${child.attrs.style ? `${child.attrs.style};` : ""}display: ${leavingDisplay} !important`,

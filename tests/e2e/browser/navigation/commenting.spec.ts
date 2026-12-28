@@ -715,7 +715,7 @@ test("c comments on what the user is located in", async ({ page, serve }) => {
 
   await page.keyboard.press("q");
   await expect(page.locator("#shape-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
   await page.keyboard.press("c");
@@ -736,7 +736,7 @@ test("c comments on what the user is located in", async ({ page, serve }) => {
   const rewriteAction = suggestionControl(page, "sug-window", "accept");
   await rewriteAction.focus();
   await expect(rewriteAction).toBeFocused();
-  await expect(page.locator("#sug-window")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#sug-window")).toHaveAttribute("data-lf-in-question", "1");
   await page.keyboard.press("c");
   await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
   await expect(page.locator(".lf-anchored-comment-box-draft")).toContainText("rewrite");
@@ -1167,7 +1167,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
 
   await page.locator("#shape .lf-settle").focus();
   await expect(page.locator("#shape-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
   await expectQuestionsAnswered(page, "1/3");
@@ -1177,7 +1177,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
   await expectQuestionsAnswered(page, "1/3");
   await expect(page.locator("#shape .lf-settle")).toBeFocused();
   await expect(page.locator("#shape-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
 
@@ -1195,7 +1195,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
 
   await page.locator("#picked .lf-pick").first().focus();
   await rendered(page);
-  expect(await page.locator("[data-lf-question]").count()).toBe(0);
+  expect(await page.locator("[data-lf-in-question]").count()).toBe(0);
 });
 
 test("c in a thread reaches that thread's own box", async ({ page, serve }) => {
@@ -1625,7 +1625,7 @@ test("g C focuses the comment field from every context", async ({ page, serve })
   };
 
   await page.keyboard.press("q");
-  await expect(page.locator("#pick-group")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#pick-group")).toHaveAttribute("data-lf-in-question", "1");
   await expect(
     page.locator(".lf-anchored-comment-box-rest"),
   ).toHaveAccessibleDescription("Comment on group · Direction");

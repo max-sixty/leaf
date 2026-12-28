@@ -50,7 +50,7 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
-import { CommandDispatch, PageNavigation } from "/runtime/host/app-services.js";
+import { CommandDispatch, PageNavigation } from "/runtime/records/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import {
   documentContextFor,
@@ -94,10 +94,9 @@ import {
   textNodesUnder,
 } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
-import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
-import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
+import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { choicesOf, pressAnswer } from "/runtime/records/questions/offered.js";
 import { servedState } from "../served.mjs";
@@ -2633,8 +2632,8 @@ test("withKeys names its scope on <tag> where its keys stand at the host, and on
 });
 
 const Answering = UiSchema.TaggedEnum({ Picked: { id: Schema.String } });
-// A widget asking a question: two answers by digit, the first the page advises and the
-// second the user gave, and a commit no key reaches, which waits on a pick.
+// A widget asking a question: two answers, the first the page advises and the second the
+// user gave, and a commit, which waits on a pick.
 const Asking = Html.component({
   name: "Asking",
   props: Schema.Struct({ ...widgetProps }),
@@ -2651,11 +2650,10 @@ const Asking = Html.component({
           {
             title: "In the question",
             rows: [
-              ...["yes", "no"].map((id, at) => ({
+              ...["yes", "no"].map((id) => ({
                 id: `ask.${id}`,
                 title: id,
-                decision: true,
-                contextKeys: [String(at + 1)],
+                answer: true,
                 recommended: id === "yes",
                 chosen: picked.includes(id),
                 message: Answering.Picked({ id }),
@@ -2663,7 +2661,7 @@ const Asking = Html.component({
               {
                 id: "ask.done",
                 title: "Done",
-                decision: true,
+                answer: true,
                 commits: true,
                 when: picked.includes("yes"),
                 message: Answering.Picked({ id: "done" }),
@@ -2676,7 +2674,7 @@ const Asking = Html.component({
     ),
 });
 
-test("a widget offers its question's answers wherever the user is, and their keys to a user in the question", async () => {
+test("a widget offers its question's answers wherever the user is, and their digits to a user in the question", async () => {
   const tag = registerWidget(`lf-asking-${++tags}`, Asking);
   const id = `asking-${tags}`;
   const item = /** @type {any} */ ({ id: `widget:${id}` });
@@ -2691,7 +2689,7 @@ test("a widget offers its question's answers wherever the user is, and their key
   // The keys the question offers, as the keyboard beside the tree reads them.
   const keyed = () =>
     keyReading(readAtom)
-      ?.input.scopes.find(({ scope }) => scope === question)
+      .input.scopes.find(({ scope }) => scope === question)
       ?.rows.map(({ command, keys }) => [command, keys]);
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
   try {
@@ -2729,12 +2727,92 @@ test("a widget offers its question's answers wherever the user is, and their key
     assert.deepEqual(keyed(), [
       ["ask.yes", ["1"]],
       ["ask.no", ["2"]],
+      ["ask.done", ["3"]],
     ]);
   } finally {
     mountedTree.close();
   }
   await settled();
   assert.equal(choicesOf(readAtom, item), null);
+});
+
+const listed = Atom.make(/** @type {readonly string[]} */ ([]));
+// A widget whose answers are the ids the atom above holds, as a revision changes them.
+const Listed = Html.component({
+  name: "Listed",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Null,
+  message: Answering,
+  reads: { ids: UiAtom.share(listed, { name: "Listed.ids" }) },
+}).make({
+  init: () => null,
+  update: { Picked: ($) => $.model },
+  view: (h) =>
+    drawRoot(h, (root) =>
+      root.children(
+        withKeys(
+          h,
+          {
+            title: "In the question",
+            rows: h.reads.ids.map((id) => ({
+              id: `pick.${id}`,
+              title: id,
+              answer: true,
+              message: Answering.Picked({ id }),
+            })),
+          },
+          () => h.output,
+        ),
+      ),
+    ),
+});
+
+test("an answer keeps its digit as others come and go, and one that arrives takes the first digit no other has", async () => {
+  const tag = registerWidget(`lf-listed-${++tags}`, Listed);
+  const id = `listed-${tags}`;
+  const digits = () =>
+    keyReading(readAtom)
+      ?.input.scopes.find(({ scope }) => scope === `question:widget:${id}`)
+      ?.rows.map(({ title, keys }) => [title, ...keys]);
+  const answers = async (/** @type {readonly string[]} */ ids) => {
+    documentRuntime.registry.set(listed, ids);
+    await settled();
+    return digits();
+  };
+  documentRuntime.registry.set(listed, ["tea", "coffee"]);
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    el.tabIndex = -1;
+    el.focus();
+    await settled();
+    assert.deepEqual(digits(), [
+      ["tea", "1"],
+      ["coffee", "2"],
+    ]);
+    assert.deepEqual(await answers(["milk", "tea", "coffee"]), [
+      ["milk", "3"],
+      ["tea", "1"],
+      ["coffee", "2"],
+    ]);
+    // A question whose options are replaced again and again, beside answers that stay.
+    for (const [one, other] of [
+      ["juice", "water"],
+      ["soup", "bread"],
+    ])
+      assert.deepEqual(await answers([one, other, "coffee"]), [
+        [one, "1"],
+        [other, "3"],
+        ["coffee", "2"],
+      ]);
+    assert.deepEqual(await answers(["undo"]), [["undo", "1"]]);
+    const ids = Array.from({ length: 10 }, (_, at) => `answer-${at}`);
+    assert.deepEqual((await answers(ids))?.at(-1), ["answer-9"]);
+  } finally {
+    mountedTree.close();
+  }
 });
 
 test("a question drawn twice is answered away from its widget through the drawing that offered first", async () => {
@@ -2788,7 +2866,7 @@ const Advised = Html.component({
             rows: ["yes", "no"].map((id) => ({
               id: `ask.${id}`,
               title: id,
-              decision: true,
+              answer: true,
               recommended: id === h.props.advised,
               message: Answering.Picked({ id }),
             })),
@@ -2827,9 +2905,9 @@ test("a question's drawing that goes in the task that drew it offers nothing, an
   const at = document.createElement("div");
   document.body.append(at);
   const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Page.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
+    Layer.launch(BrowserHost.mount(Page, {}, at)).pipe(
+      Effect.provide(documentRuntime.layer),
+    ),
   );
   t.after(async () => {
     await Effect.runPromise(Fiber.interrupt(root));
@@ -2907,11 +2985,7 @@ test("a key pressed away from a page's questions and with no tooltip standing re
   document.body.append(at);
   const root = Effect.runFork(
     Layer.launch(
-      BrowserHost.mount(
-        Page.pipe(Component.provide([...keyboardProviders, TooltipDismissal])),
-        {},
-        at,
-      ),
+      BrowserHost.mount(Page.pipe(Component.provide([TooltipDismissal])), {}, at),
     ).pipe(
       Effect.provide(documentRuntime.layer),
       Effect.provideService(MessageLog, log),
@@ -2925,9 +2999,8 @@ test("a key pressed away from a page's questions and with no tooltip standing re
   updated.length = 0;
   askKey({ scope: "page", command: "page.fold" });
   await settled();
-  // The keyboard, the page's own commands and the page that runs the one pressed.
+  // The page's own commands and the page that runs the one pressed.
   assert.deepEqual(updated.map((path) => path.split("/").at(-1)).sort(), [
-    "KeyPresses[%provider]",
     "KeyScopeRows[page]",
     "Page",
   ]);
@@ -3813,18 +3886,34 @@ test("a views widget's activeView names no member until one is shown, and keeps 
     await settled();
     assert.equal(shown(el), `${id}-b`);
     // A show of the member already shown changes nothing.
-    Effect.runSync(
-      viewsOf(el).show(el.querySelector(`#${id}-b`), el.querySelector(`#${id}-a`)),
-    );
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-b`)));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
-    Effect.runSync(viewsOf(el).show(null, el.querySelector(`#${id}-b`)));
+    Effect.runSync(viewsOf(el).show(null));
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(el), `${id}-b`);
   } finally {
     close();
+  }
+});
+
+test("a page's views widget that shows another member once a revision takes its own away adds no step for Back", async () => {
+  const { el, id, close } = await viewer();
+  const before = location.href;
+  el.setAttribute("data-lf-page-views", "");
+  const [a, b] = el.querySelectorAll("section");
+  try {
+    Effect.runSync(viewsOf(el).show(b));
+    const steps = history.length;
+    b.remove();
+    Effect.runSync(viewsOf(el).show(a));
+    assert.equal(history.length, steps);
+    assert.equal(location.hash, `#${id}-b`);
+  } finally {
+    close();
+    history.replaceState(null, "", before);
   }
 });
 
@@ -3842,6 +3931,8 @@ test("a views widget opens on the member the address names wherever its selector
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(mountedTree.host.querySelector(tag)), `${id}-b`);
+    // Leaf marks each member, which travel to a hidden one reads.
+    assert.equal(mountedTree.host.querySelectorAll("[data-lf-view]").length, 2);
   } finally {
     mountedTree.close();
     history.replaceState(null, "", before);
@@ -3937,23 +4028,22 @@ test("a view holder a widget draws with no id shows the member asked for, reveal
 });
 
 const FlowMessage = UiSchema.TaggedEnum({
-  Asked: { steps: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
+  Asked: { steps: Schema.Array(Schema.String) },
 });
 const FlowRoot = Renderer.ref("Flow.root");
 
-// Tells Leaf of each switch in `steps`, `[member, from]` by suffix, one after another
+// Tells Leaf of each member shown in `steps`, by suffix, one after another
 // before the set draws again, from the set's own Command, as lf-tabs does.
 const ShowSteps = Command.make(
   "ShowFlowSteps",
-  { args: { steps: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) } },
+  { args: { steps: Schema.Array(Schema.String) } },
   ({ steps }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(FlowRoot));
       if (!host) return Component.noop;
       const member = (suffix) => host.querySelector(`[id="${host.id}-${suffix}"]`);
-      for (const [to, from] of steps)
-        yield* viewsOf(host).show(member(to), member(from));
+      for (const to of steps) yield* viewsOf(host).show(member(to));
       return Component.noop;
     }),
 );
@@ -3988,20 +4078,12 @@ const FlowViews = Html.component({
         h.button
           .attr("type", "button")
           .attr("data-past-b", "")
-          .on(
-            "click",
-            FlowMessage.Asked({
-              steps: [
-                ["b", "a"],
-                ["c", "b"],
-              ],
-            }),
-          )
+          .on("click", FlowMessage.Asked({ steps: ["b", "c"] }))
           .children("To C by B"),
         h.button
           .attr("type", "button")
           .attr("data-back-to-b", "")
-          .on("click", FlowMessage.Asked({ steps: [["b", "c"]] }))
+          .on("click", FlowMessage.Asked({ steps: ["b"] }))
           .children("Back to B"),
       ),
     ),
@@ -4020,6 +4102,7 @@ test("a page-flow switch a later one supersedes before the set draws restores no
     await whenApplicationPresented();
     await settled();
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
+    Effect.runSync(viewsOf(el).show(el.querySelector(`#${id}-a`)));
     document.body.style.height = "5000px";
     pageScroller.scrollTop = 100;
     // A→B, then B→C before the set draws: B's switch no longer stands when it does.

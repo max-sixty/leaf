@@ -465,8 +465,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           (name !== null ? runtimes[name].runAck?.(command) : undefined) ??
           `start \`${command}\` as the next background task`,
         inputUnpicked: (harness, pageDir, listening) =>
-          runtimes[harness.name].inputUnpicked?.(pageDir, listening) ??
-          `Start \`leaf wait ${pageDir}\` to receive updates.`,
+          runtimes[harness.name].inputUnpicked(pageDir, listening),
         nothingListening: (harness, pageDir, listening) =>
           runtimes[harness.name].nothingListening?.(pageDir, listening) ??
           `no watcher listening on ${pageDir}.`,

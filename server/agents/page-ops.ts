@@ -215,14 +215,14 @@ export const agentFindings = {
     makeStructuredFinding(
       "not-owned",
       "advice",
-      `stopped watching ${pages.join(", ")}: this session no longer owns ${pages.length === 1 ? "it" : "them"}`,
+      `not watching ${pages.join(", ")}: this session doesn't hold ${pages.length === 1 ? "it" : "them"}; \`leaf page claim ${pages.length === 1 ? pages[0] : "<page>"}\` takes ${pages.length === 1 ? "it" : "one"}`,
       { pages },
     ),
   heldForSession: (page: string, holder: string): StructuredFinding =>
     makeStructuredFinding(
       "held-for-a-session",
       "advice",
-      `stopped watching ${page}: ${holder} holds it, and this Leaf acts for no session; \`leaf page claim ${page}\` in an agent session takes it over`,
+      `not watching ${page}: ${holder} holds it, and this command runs outside any agent session; \`leaf page claim ${page}\` in one takes it over`,
       { page, holder },
     ),
   nothingToWatch: (page: string | null): StructuredFinding =>
@@ -458,7 +458,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "move-refused",
       "advice",
-      `${page}: this Leaf can't serve the page, which the server it has goes on serving: ${error}`,
+      `${page}: another copy of Leaf still serves this page, since this one can't: ${error}`,
       { page, error },
     ),
   droppedPackages: (packages: ReadonlyArray<string>): StructuredFinding =>
@@ -1179,7 +1179,7 @@ export const threadMessage = (
 
 /**
  * The action in force at each coordinate key, plus the ids of those the user hasn't
- * sent: at the verb whose value a widget's question takes (`awaits.value`), while the
+ * sent: at the verb that answers a widget's question (`question.answer`), while the
  * widget last said its question was open. A verb that declares `attention` is sent as
  * input of its own, so its acts aren't among them.
  */
@@ -1211,11 +1211,11 @@ export const actionsInForce = (
     actions.set(key, event);
     const origin = event.meaning.state?.origin;
     const asks =
-      origin !== undefined ? elementDeclaration(registry, origin)?.awaits : undefined;
+      origin !== undefined ? elementDeclaration(registry, origin)?.question : undefined;
     if (
       !asksAgent(registry, event) &&
       answered.get(event.widget) === false &&
-      asks?.value === event.verb
+      asks?.answer === event.verb
     ) {
       unsent.add(event.id);
     }
@@ -1356,8 +1356,8 @@ export const formatRunningList = (
     })
     .join("; ");
   return (
-    `${items.length} item${one ? "" : "s"} you marked running read${one ? "s" : ""} ` +
-    `On it until you answer or settle ${one ? "it" : "each"}: ${named}`
+    `the page shows ${items.length} item${one ? "" : "s"} you marked running as “On it” ` +
+    `until you answer or end ${one ? "it" : "each"}: ${named}`
   );
 };
 

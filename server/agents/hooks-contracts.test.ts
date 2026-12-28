@@ -536,7 +536,7 @@ const saveLetter = Effect.fnUntraced(function* (pageDir: string, words: string) 
 });
 
 const runningListed = (item: string) =>
-  `1 item you marked running reads On it until you answer or settle it: ${item}`;
+  `the page shows 1 item you marked running as “On it” until you answer or end it: ${item}`;
 
 const workingStart = Effect.fnUntraced(function* (pageDir: string, text: string) {
   const task = yield* cmdTaskCreate(pageDir, "page", "Current work", {
@@ -3323,7 +3323,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
         FileSystem.FileSystem.use((fs) => fs.remove(copy, { recursive: true })),
     },
     {
-      label: "awaits unknown verb",
+      label: "question names an unknown verb",
       installed: false,
       named: "<lf-verdict>",
       damage: (copy: string) =>
@@ -3335,7 +3335,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             string,
             Record<string, unknown>
           >;
-          declared["lf-verdict"]!["awaits"] = { value: "nope" };
+          declared["lf-verdict"]!["question"] = { answer: "nope" };
           yield* fs.writeFileString(regPath, JSON.stringify(declared));
         }),
     },

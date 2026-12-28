@@ -318,6 +318,7 @@ const encoder = new window.TextEncoder();
 const KEEPALIVE_BYTES = 60_000;
 const KEY_REFUSED = 401;
 const NO_SERVER = "no agent or server is available in an interactive export";
+const NO_ANSWER = "the page's server did not answer";
 
 // How long a request may go unanswered before it ends on time alone, where no failed news
 // stream ends it first. It is no shorter than the hosted deploy gate's 120-second
@@ -783,7 +784,12 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
                   },
                 ),
               () => Effect.sync(() => traffic.count("acked")),
-            ).pipe(Effect.map(({ path }) => path));
+            ).pipe(
+              Effect.map(({ path }) => path),
+              Effect.catchTag("HttpError", () =>
+                Effect.fail(new EventPostError({ message: NO_ANSWER })),
+              ),
+            );
 
       function reportPageError(reason: unknown, context: string = "") {
         if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);

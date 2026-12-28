@@ -442,6 +442,42 @@ test("a reload and a fresh visit both leave a kept draft shut", async ({
   await expect(first.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
 });
 
+test(
+  "a reload keeps the user typing in a widget's search field",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const patch = ["docs/beta.py", "src/alpha.py"]
+      .map(
+        (path) =>
+          `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old\n+new\n`,
+      )
+      .join("");
+    const served = await serve(
+      leafPage(
+        "Search fields",
+        `<h1>Search fields</h1>
+<lf-filter id="rows"><ul><li>Alpha</li><li>Beta</li></ul></lf-filter>
+<lf-group id="which" label="Which one?"><lf-filter id="answers"><lf-options id="pick"><lf-option id="a">Alpha</lf-option><lf-option id="b">Beta</lf-option></lf-options></lf-filter></lf-group>
+<lf-diff id="patch"><pre>${patch}</pre></lf-diff>`,
+      ),
+    );
+    await openPage(page, served.url);
+    for (const id of ["rows", "answers", "patch"])
+      await test.step(id, async () => {
+        const widget = page.locator(`#${id}`);
+        const search = widget.locator("input[type=search]");
+        await search.click();
+        await page.keyboard.type("bea");
+        await page.keyboard.press("ArrowLeft");
+        await reloadSettled(page);
+        await expect(search).toBeFocused();
+        await page.keyboard.type("t");
+        await expect(search).toHaveValue("beta");
+        await expect(widget.getByText("1 of 2")).toBeVisible();
+      });
+  },
+);
+
 test("a reload keeps focus on a control in a comment box", async ({ page, serve }) => {
   await openPage(page, (await serve(LONG_PAGE)).url);
   const target = page.locator("#p3");

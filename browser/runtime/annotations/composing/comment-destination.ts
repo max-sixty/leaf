@@ -58,7 +58,7 @@ import { ThreadActions } from "../../records/thread/actions.js";
 import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
-import { ThreadsHere, threadsHereAtom } from "../../records/thread/thread-keys.js";
+import { threadsHereAtom } from "../../records/thread/thread-keys.js";
 import {
   box,
   boxAnchor,
@@ -82,19 +82,15 @@ import {
   offeredWords,
   pressSelecting,
 } from "./page-selection.js";
+import { ThreadDestinations } from "../../records/app-services.js";
 
-/** The page's own comment field, the floating panel's, which the panel opens. */
-export class PageField extends Context.Service<
-  PageField,
-  Readonly<{ open: () => unknown }>
->()("leaf/PageField") {}
-type Here = Context.Service.Shape<typeof ThreadsHere>;
+type Here = ThreadDestinations["Service"];
 type Comment = Context.Service.Shape<typeof CommentBox>;
 // What a destination's press acts by: the comment box, the page's field, and the thread
 // acts that open a thread's reply.
 type Acting = Readonly<{
   comment: Comment;
-  field: Context.Service.Shape<typeof PageField>;
+  openPageField: () => unknown;
   threads: Context.Service.Shape<typeof ThreadActions>;
 }>;
 
@@ -214,7 +210,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
   return {
     ...commenting("page"),
     box: pageField(),
-    go: ({ field }) => field.open(),
+    go: ({ openPageField }) => openPageField(),
   };
 }
 const pageField = () =>
@@ -343,7 +339,7 @@ export const CommentKeys = reportedKeys(
 const presses: Record<string, (here: Here, acting: Acting) => unknown> = {
   "comment.create": (here, acting) =>
     commentDestination(readAtom, here, true).go(acting),
-  "comment.page": (_here, { field }) => field.open(),
+  "comment.page": (_here, { openPageField }) => openPageField(),
   "comment.options": (_here, { comment }) => comment.toggleOptions(),
   "comment.box.close": (_here, { comment }) => dismissSelection(comment),
   "selection.dismiss": (_here, { comment }) => dismissSelection(comment),
@@ -356,27 +352,29 @@ const lastDraft = Atom.make(
 );
 /** What every page keeps for as long as the document's root stands: the last box's editing
  *  session, so its passage opened again takes up its caret and history; and what the keys
- *  of `c` and of the box do. */
-export const commentLayer = PressComment.toLayer(
-  Effect.gen(function* () {
-    const { keep } = yield* EditorSessions;
-    // Kept in the task that opens the box, whose history a drawing's first stroke joins
-    // before any field stands.
-    yield* Atom.mount(
-      Atom.make((get) => {
-        const draft = get(lastDraft);
-        return draft === null ? Effect.void : keep(draft);
-      }),
-    );
-    const here = yield* ThreadsHere;
-    const acting = {
-      comment: yield* CommentBox,
-      field: yield* PageField,
-      threads: yield* ThreadActions,
-    };
-    return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
-  }),
-);
+ *  of `c` and of the box do. `openPageField` opens the page's own comment field, the
+ *  floating panel's. */
+export const commentLayer = (openPageField: () => unknown) =>
+  PressComment.toLayer(
+    Effect.gen(function* () {
+      const { keep } = yield* EditorSessions;
+      // Kept in the task that opens the box, whose history a drawing's first stroke
+      // joins before any field stands.
+      yield* Atom.mount(
+        Atom.make((get) => {
+          const draft = get(lastDraft);
+          return draft === null ? Effect.void : keep(draft);
+        }),
+      );
+      const here = yield* ThreadDestinations;
+      const acting = {
+        comment: yield* CommentBox,
+        openPageField,
+        threads: yield* ThreadActions,
+      };
+      return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
+    }),
+  );
 
 // ---------------------------------------------------------------------------
 // What shows it
@@ -432,7 +430,7 @@ function letBoxRest(comment: Comment, next: Target | null | undefined) {
 export const showWhereCommentGoes = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const here = yield* ThreadsHere;
+    const here = yield* ThreadDestinations;
     const comment = yield* CommentBox;
     const reach = reachFrom(here);
     const shown = shownFrom(here);

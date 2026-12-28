@@ -22,7 +22,7 @@ import {
   Runtime,
   Schema,
 } from "effect";
-import { errorCode, stdoutStderrApart, systemErrorMessage } from "./fs-ops";
+import { errorCode, stdoutStderrApart, systemErrorMessage } from "./fs-ops.ts";
 
 export const SourceFindingSchema = Schema.Struct({
   code: Schema.String,

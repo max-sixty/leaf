@@ -6,18 +6,13 @@ import * as fsSync from "node:fs";
 import * as path from "node:path";
 import { Console, Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
+import { MODELS } from "../../lib/arms.ts";
+import { asUserError, requireValue } from "../../lib/errors.ts";
+import { stopLeftRunning } from "../../lib/harnesses/sandbox.ts";
 import { runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { claudeCodeEnvironment, makeClaudeCode } from "./claude-code.ts";
-import {
-  makeIsolationPaths,
-  makeLeafState,
-  MODELS,
-  prepareReviewPage,
-  requireValue,
-  stopLeftRunning,
-  toUserError,
-} from "./shared.ts";
+import { makeIsolationPaths, makeLeafState, prepareReviewPage } from "./shared.ts";
 
 const RECORD = path.join(REPO_ROOT, ".tmp", "journey-session.json");
 
@@ -44,26 +39,25 @@ export const sessionCommand = Command.make(
   Effect.fn(function* ({ stop }) {
     yield* stopRecorded();
     if (stop) return;
-    const fs = yield* FileSystem.FileSystem;
-    const rawRoot = yield* toUserError(
-      fs.makeTempDirectory({ prefix: "leaf-claude-code-session-" }),
-    );
-    const root = fsSync.realpathSync(rawRoot);
+    const root = yield* FileSystem.FileSystem.use((fs) =>
+      fs
+        .makeTempDirectory({ prefix: "leaf-claude-code-session-" })
+        .pipe(Effect.flatMap((made) => fs.realPath(made))),
+    ).pipe(Effect.mapError(asUserError));
     const place = makeIsolationPaths(root, REPO_ROOT, root);
     const env = yield* claudeCodeEnvironment(place);
 
     yield* Effect.scoped(
       Effect.gen(function* () {
-        const leaf = yield* makeLeafState(env);
-        yield* prepareReviewPage(REPO_ROOT, place.state, place.page);
+        const leaf = yield* makeLeafState(env, place.page);
+        yield* prepareReviewPage(place.state, place.page);
         const cc = makeClaudeCode(place, leaf);
         fsSync.mkdirSync(path.dirname(RECORD), { recursive: true });
         fsSync.writeFileSync(RECORD, JSON.stringify({ pane: cc.pane, root }));
         yield* cc.launch(env, MODELS["journey-session"]);
-        yield* cc.setup(place.page);
-        const state = yield* leaf.readPageState(place.page);
+        yield* cc.setup;
         const server = yield* requireValue(
-          state.server,
+          yield* leaf.server,
           "session page has no running server",
         );
         yield* Console.log(

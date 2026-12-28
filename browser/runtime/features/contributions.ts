@@ -66,9 +66,9 @@ type ContributionRegistration = {
 };
 const text = (value: unknown) => String(value ?? "").trim();
 // The question a contribution's source asks, where it is a widget that declares it asks
-// (`awaits`): the scope of that widget's question, `widget:<id>`.
+// (`question`): the scope of that widget's question, `widget:<id>`.
 const askedBy = (source: Element | null) =>
-  source?.id && declarationFor(source)?.awaits
+  source?.id && declarationFor(source)?.question
     ? questionScope(`widget:${source.id}`)
     : null;
 function readPublication(

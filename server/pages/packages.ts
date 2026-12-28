@@ -448,13 +448,13 @@ const starterWidgets = Effect.fnUntraced(function* (
     }
     if (Object.hasOwn(composed, widget)) {
       return yield* new RefusedError({
-        reason: `widget tag <${widget}> already exists in the composed layer`,
+        reason: `Leaf, the default package or this one already declares <${widget}>; give the widget another tag`,
       });
     }
     const module = `widgets/${widget}.js`;
     if (modules.includes(module)) {
       return yield* new RefusedError({
-        reason: `widget module ${module} already exists in the composed layer`,
+        reason: `Leaf, the default package or this one already has ${module}; give the widget another tag`,
       });
     }
     registry[widget] = starterElementDeclaration(widget);

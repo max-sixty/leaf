@@ -756,16 +756,13 @@ export function showVersion(
  *  chrome out again once a revision has drawn (annotations/page-geometry.js). The open
  *  thread and the reply in it are the thread opening's, which outlives the revision
  *  (records/thread/destination.js). */
-export type RevisionHostService = Readonly<{
+export type RevisionHost = Readonly<{
   midComposition: (
     get: AtomRead,
     intact?: (node: Element | null | undefined) => boolean,
   ) => boolean;
   refreshLayout: () => unknown;
 }>;
-export class RevisionHost extends Context.Service<RevisionHost, RevisionHostService>()(
-  "leaf/RevisionHost",
-) {}
 
 // A press lands on what is under it at its release, so the revision waits for its click.
 // A user moving the pointer is on their way to a press, whose control the revision may
@@ -839,12 +836,11 @@ export type VersionsService = Readonly<{
 export class Versions extends Context.Service<Versions, VersionsService>()(
   "leaf/Versions",
 ) {
-  static readonly layer = (initialDocument: InitialDocument) =>
+  static readonly layer = (initialDocument: InitialDocument, host: RevisionHost) =>
     Layer.effect(
       Versions,
       Effect.gen(function* () {
         const registry = yield* AtomRegistry.AtomRegistry;
-        const host = yield* RevisionHost;
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
         const { edited } = yield* UserInputs;

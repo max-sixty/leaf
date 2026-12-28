@@ -33,7 +33,7 @@ export const waitCommand = resultCommand(
     page: Argument.optional(
       Argument.String("page").pipe(
         Argument.withDescription(
-          "The one page to wait on, of those this session holds.",
+          "The page to read first, of those this session holds. Outside a session, the one page to wait on.",
         ),
       ),
     ),
@@ -52,7 +52,7 @@ export const waitCommand = resultCommand(
   { exitCode: (result) => ("batches" in result ? 0 : 2) },
 ).pipe(
   Command.withDescription(
-    "Wait for the user's next updates on the pages this session holds, or on PAGE alone. Prints one page's updates, as a delivery.\n\n" +
+    "Wait for the user's next updates on any page this session holds, or outside a session on PAGE. Prints one page's updates, as a delivery.\n\n" +
       "Its `acknowledge` says how to confirm it; `leaf delivery read <id>` prints it again. Exits 2 without a delivery where the wait can't go on, with the reason in `findings`, as for a PAGE this session doesn't hold. `leaf page events PAGE --follow` watches one another session holds.",
   ),
   Command.withShortDescription("Wait for the user's next updates."),

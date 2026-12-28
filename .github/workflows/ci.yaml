@@ -14,7 +14,8 @@ name: ci
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
 #   with those arguments in place of the suite.
 # The daily schedule also runs the developer-tool tests in dev/tests and a new user's
-# first run on a bare machine, which no other event runs.
+# first run on a bare machine, and keeps a compiled Leaf for each platform to download
+# (`executable`), which no other event does.
 # No event here builds the website: publish-site builds it on each push to main that
 # changes it, and deploys only a build its checks pass.
 on:
@@ -152,7 +153,7 @@ jobs:
           (success() || failure()) && hashFiles('.tmp/test-results/playwright-results.json',
           '.tmp/test-results/server-results.json') != ''
         run: |
-          uv run leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
+          dev/leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
           { echo '```'; cat .tmp/test-results/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test results
@@ -193,7 +194,40 @@ jobs:
       - name: 🧪 A new user's first run on a bare machine
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        run: uv run leaf-dev journey first-run
+        run: dev/leaf-dev journey first-run
+
+  # Leaf with its server and Bun compiled into one program (`server/platform/build.ts`),
+  # tried on each platform it could ship for, and kept a week to download and try. No
+  # user gets it.
+  executable:
+    if: *daily
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: pnpm install --frozen-lockfile
+      - name: Try a compiled copy with no Bun on its PATH
+        run: pnpm run test:server server/platform/build.test.ts -t "needs no Bun"
+      # In an archive, since an artifact keeps no file's permission to run.
+      - name: Compile the copy to download
+        run: |
+          dev/leaf-dev site distribution --output "$RUNNER_TEMP/leaf"
+          bun "$RUNNER_TEMP/leaf/server/platform/build.ts" executable
+          tar -czf leaf.tar.gz -C "$RUNNER_TEMP" leaf
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leaf-${{ runner.os }}-${{ runner.arch }}
+          path: leaf.tar.gz
+          compression-level: 0
+          retention-days: 7
 
   # The daily benchmark: `leaf-dev bench` on its generated pages, in the browser and
   # on the server, on a runner of its own so the suite's tests don't share its cores.
@@ -231,7 +265,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench --rounds 2 | tee .tmp/bench-report/browser.txt
+          dev/leaf-dev bench --rounds 2 | tee .tmp/bench-report/browser.txt
           { echo '```'; cat .tmp/bench-report/browser.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       # The page of tabs of large text documents, reading only the inputs that need its
@@ -244,7 +278,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench documents --rounds 2 \
+          dev/leaf-dev bench documents --rounds 2 \
             --input design --input inspect --input pick --input part \
             --input draw --input capture \
             --input data --input reveal --input search --input matches --input browse \
@@ -261,7 +295,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench asks asktabs documents --browser firefox --rounds 2 \
+          dev/leaf-dev bench asks asktabs documents --browser firefox --rounds 2 \
             --input click --input hover --input scroll \
             | tee .tmp/bench-report/firefox.txt
           { echo '```'; cat .tmp/bench-report/firefox.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -282,7 +316,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p .tmp/bench-report
-          uv run leaf-dev bench --read server | tee .tmp/bench-report/server.txt
+          dev/leaf-dev bench --read server | tee .tmp/bench-report/server.txt
           { echo '```'; cat .tmp/bench-report/server.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the report
@@ -372,7 +406,7 @@ jobs:
         if: ${{ inputs.flake }}
         env:
           FLAKE: ${{ inputs.flake }}
-        run: printf '%s' "$FLAKE" | xargs uv run leaf-dev suite flake
+        run: printf '%s' "$FLAKE" | xargs dev/leaf-dev suite flake
 
       - name: Upload test results
         if: always()

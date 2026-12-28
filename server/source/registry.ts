@@ -155,7 +155,7 @@ export const GOAL_ATTRIBUTE = "goal";
 export const NAME_ATTRIBUTE = "label";
 const ID_REQUIRING_KEYS = [
   "verbs",
-  "awaits",
+  "question",
   "views",
   "reading-role",
   "visual",
@@ -395,11 +395,11 @@ export const ElementDeclarationSchema = Schema.Struct({
     Schema.Literals(["markup", "members", "data", "markdown", "empty"]),
   ),
   verbs: Schema.optionalKey(nonEmptyRecord(HtmlName, VerbSpecSchema)),
-  awaits: Schema.optionalKey(
+  question: Schema.optionalKey(
     Schema.Struct({
       when: Schema.optionalKey(AwaitingConditionSchema),
       submits: OptTrue,
-      value: HtmlName,
+      answer: HtmlName,
       all: OptHtml,
       receipt: OptTrue,
     }),
@@ -538,7 +538,7 @@ export const GUARANTEES = {
 } as const;
 
 const MOVE_UNDER_PAGE =
-  "move the file into page/ beside index.html and name it by that path, such as page/style.css or page/app.js";
+  "move the file into page/ beside index.html and name it by that path, such as /page/style.css or /page/app.js";
 
 export const quoteSingle = (value: string): string =>
   `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
@@ -611,7 +611,8 @@ const CAPTURE_FINDING_TEMPLATES = {
       `a page's own files (stylesheets, scripts, images, data) live under page/ or media/; ${MOVE_UNDER_PAGE}`,
   ),
   "dependency-symlink": capture(
-    () => "dependency escapes its source directory through a symlink",
+    () =>
+      "dependency escapes its source directory through a symlink; put the file itself there",
     GUARANTEES.confined,
   ),
   "dependency-unreadable": capture(
@@ -623,11 +624,11 @@ const CAPTURE_FINDING_TEMPLATES = {
       `a module the page imports is a public entry point such as /runtime/widget-api.js, a declared layer widget module under /widgets/, an http(s) URL, or the page's own file under page/; ${MOVE_UNDER_PAGE}`,
   ),
   "script-not-utf8": capture(() => "JavaScript is not UTF-8"),
-  "stylesheet-type": capture(() => "a stylesheet dependency must have CSS MIME type"),
+  "stylesheet-type": capture(() => "a stylesheet dependency must be a .css file"),
   "css-not-utf8": capture(() => "CSS is not UTF-8"),
   "unserved-media": plain(
     (v: { readonly ref: string }) =>
-      `${v.ref} isn't a name \`leaf page media\` gives, so the page never serves it`,
+      `${v.ref} isn't a name \`leaf page media\` gives, so the page never serves it; run \`leaf page media <page> <file>\` and write the \`path\` it prints`,
     GUARANTEES.shows,
   ),
   "missing-media": plain(
@@ -647,7 +648,8 @@ const FINDING_TEMPLATES = {
       `registry declarations must be objects: ${JSON.stringify(v.names)}`,
   ),
   "page-layer": declared(
-    () => "$layer belongs to the selected layer",
+    () =>
+      "Leaf writes $layer when it selects the page's packages; leave it out of this registry",
     GUARANTEES.selected,
   ),
   "layer-unavailable": plain(
@@ -692,7 +694,7 @@ const FINDING_TEMPLATES = {
     (v: { readonly selector: string; readonly restates: boolean }) =>
       v.restates
         ? `${formatQuoted(v.selector)} is one of Leaf's idioms, which only Leaf declares: leave it out of this registry`
-        : `${formatQuoted(v.selector)} names no widget (\`lf-\` and lowercase words), and only Leaf declares a selector idiom: describe a package's own classes in its \`instructions/author.md\``,
+        : `${formatQuoted(v.selector)} names no widget (\`lf-\` and lowercase words), and only Leaf declares a selector idiom: leave it out, and describe a package's own classes in its \`instructions/author.md\``,
   ),
   "contract-schema": declared(
     (v: SchemaReading & { readonly contract: string }) =>
@@ -701,7 +703,7 @@ const FINDING_TEMPLATES = {
   "contract-reference": declared(
     (v: { readonly contract: string; readonly reference: string }) =>
       `$data contract ${formatQuoted(v.contract)} schema reference ${formatQuoted(v.reference)}` +
-      " does not resolve within the package; data contracts must be self-contained",
+      " names nothing in the contract's own `schema`, where every reference must resolve",
   ),
   "invalid-declaration": declared((v: DeclarationIssue) => {
     const loc = v.path.length > 0 ? ` at \`${formatJsonPath(v.path)}\`` : "";
@@ -717,12 +719,12 @@ const FINDING_TEMPLATES = {
   "unnamed-module": declared(
     (v: { readonly modules: ReadonlyArray<string> }) =>
       `no declared tag has the name of ${v.modules.join(", ")};` +
-      " a page widget's module is page/widgets/<tag>.js, and a helper module stands elsewhere under page/",
+      " declare each tag in this registry, or move a helper module out of page/widgets/",
     GUARANTEES.shows,
   ),
   "needs-module": declared(
     (v: { readonly keys: ReadonlyArray<string>; readonly module: string }) =>
-      `declares ${v.keys.join(", ")}, which a module provides, and has none at ${v.module}`,
+      `declares ${v.keys.join(", ")}, which a module provides, and has none at ${v.module} beside this registry`,
   ),
   "undeclared-attributes": declared(
     (v: { readonly key: string; readonly names: ReadonlyArray<string> }) =>
@@ -730,7 +732,8 @@ const FINDING_TEMPLATES = {
   ),
   "reading-role-attr": declared(
     (v: { readonly role: "pane" | "group"; readonly attr: string }) =>
-      `\`reading-role\` ${v.role} instances require a string ${v.attr}`,
+      `\`reading-role\` ${v.role} needs \`${v.attr}\` declared a string in \`attributes.properties\`` +
+      (v.role === "pane" ? " and listed in `attributes.required`" : ""),
   ),
   "predicate-schema": declared(
     (
@@ -745,14 +748,14 @@ const FINDING_TEMPLATES = {
   ),
   "binding-written": declared(
     (v: { readonly attrs: ReadonlyArray<string> }) =>
-      `\`inputs\` binding attributes are authored, but ${JSON.stringify(v.attrs)} are written by value records`,
+      `\`inputs\` binds by ${JSON.stringify(v.attrs)}, which the author writes, and a verb's \`record\` writes the same attribute; record the value in another`,
   ),
-  "awaits-value": declared(
-    () => "`awaits` value must name a user-written verb (`verbs`)",
+  "question-answer": declared(
+    () => "`question.answer` must name a user-written verb (`verbs`)",
   ),
-  "awaits-blanket": declared(
+  "question-blanket": declared(
     (v: { readonly outcome: string }) =>
-      `\`awaits\` blanket answer \`${v.outcome}\` is not an outcome of a deciding verb that answers its question`,
+      `\`question.all\` is \`${v.outcome}\`, but no verb here declares \`decides: true\` with \`${v.outcome}\` among its \`outcome\` values`,
   ),
   "verb-detail-schema": declared(
     (v: SchemaReading & { readonly verb: string }) =>
@@ -799,7 +802,7 @@ const FINDING_TEMPLATES = {
   "body-content": declared(
     (v: { readonly verb: string }) =>
       `verb \`${v.verb}\` (\`verbs\`) records its body, so content must be` +
-      " data or markdown; projection states text rather than a prose subtree",
+      " data or markdown",
   ),
   "record-type": declared(
     (v: { readonly verb: string; readonly attr: string }) =>
@@ -813,8 +816,8 @@ const FINDING_TEMPLATES = {
   "deciding-verb": declared(
     (v: { readonly verb: string }) =>
       `verb \`${v.verb}\` (\`verbs\`) declares \`decides: true\`:` +
-      " the deciding verb folds by widget, is written by the user," +
-      " and requires `outcome` as a string enum",
+      " leave out its `unit` and `writer`, and declare `outcome` in its `detail`" +
+      " as a string enum listed in `required`",
   ),
   "verb-contract": declared(
     (v: {
@@ -1510,7 +1513,7 @@ const stampDerivedStates = (
         }
       }
     }
-    if (decl.awaits !== undefined && rawProps !== undefined) {
+    if (decl.question !== undefined && rawProps !== undefined) {
       rawProps[GOAL_ATTRIBUTE] = { type: "string" };
     }
   }
@@ -1703,7 +1706,8 @@ const validateWidgetRelationsEntry = (
 
   // Predicates (dereferenced against the full `attributes` resource graph so attribute $refs resolve)
   const conditions: Array<readonly [string, AwaitingCondition]> = [];
-  if (decl.awaits?.when !== undefined) conditions.push(["awaits", decl.awaits.when]);
+  if (decl.question?.when !== undefined)
+    conditions.push(["question", decl.question.when]);
   for (const markKey of ["exhibit", "flow"] as const) {
     const value = decl[markKey];
     if (Predicate.isObject(value)) conditions.push([markKey, value.when]);
@@ -1762,14 +1766,14 @@ const validateWidgetRelationsEntry = (
 
   // Interactions & module presence
   const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
-  if (decl.awaits !== undefined && !userVerbs.has(decl.awaits.value)) {
-    return fail("awaits-value", {});
+  if (decl.question !== undefined && !userVerbs.has(decl.question.answer)) {
+    return fail("question-answer", {});
   }
   if (
-    decl.awaits?.all !== undefined &&
-    !decidingOutcomes(decl).includes(decl.awaits.all)
+    decl.question?.all !== undefined &&
+    !decidingOutcomes(decl).includes(decl.question.all)
   ) {
-    return fail("awaits-blanket", { outcome: decl.awaits.all });
+    return fail("question-blanket", { outcome: decl.question.all });
   }
   const needsModule: Array<string> = [];
   if (decl.verbs !== undefined) needsModule.push("verbs");

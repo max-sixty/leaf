@@ -41,7 +41,7 @@ A started session stays started. Run a request again only once its error shows t
 
 ## End requests
 
-End session, in the `···` of a session's row, which says how many pages it takes where the session holds several, sends an `end` action on `lf-fleet` asking you to end that session in its harness. Its `detail` names one of the session's pages by `page_key`, and the session by `title`, and `leaf page list` gives the session holding that page (`claim_session`, `harness`, `session_cwd`) and the other pages it holds, whose rows go with it.
+End session, in the `···` of a session's row, which says how many pages it takes where the session holds several, sends an `end` action on `lf-fleet` asking you to end that session in its harness. The session's row says "End requested" and then your words, and the request has a row of its own only where it failed or asks the user something; close and ask requests show the same way. Its `detail` names one of the session's pages by `page_key`, and the session by `title`, and `leaf page list` gives the session holding that page (`claim_session`, `harness`, `session_cwd`) and the other pages it holds, whose rows go with it.
 
 Fleet asks the user for no confirmation, so you are the check between the press and the end. Ending a session keeps its conversation, but what it leaves unfinished loses the one agent that knows what it is for until someone resumes it: changes in its directory not committed or not pushed, work it is in the middle of, or a question or task on its pages still waiting on the user. Where none of that is at stake, end it. Where some is, tell the user what ending it would leave behind, and end it once they confirm.
 
@@ -63,7 +63,7 @@ printf '%s' "<message>" | leaf package run fleet sessions.ts send <harness> <cla
 
 The message says it comes from Fleet at the user's request, names the page by title and directory, and asks the session to settle what the page still owes and then run `leaf page close <directory>`, which refuses while an answer, a report or a task of the session's own is open there. Where the page is the last the session holds, end the session instead, as for an end request, since that is what closing its last page leaves.
 
-Answer as for an ask request: with how the script sent the message (`sent`) and words such as "Asked it to close the page", or with `--failed`, its `error` and how the user can reach the session themselves.
+Answer as for an ask request: with how the script sent the message (`sent`) and words such as "Asked it to close", which share one line with the page's title, or with `--failed`, its `error` and how the user can reach the session themselves.
 
 ## Ask requests
 
@@ -81,9 +81,15 @@ printf '%s' "<message>" | leaf package run fleet sessions.ts send <harness> <ses
 
 The script prints its result as JSON. Answer as for a launch: with how it sent the message (`sent`) and words such as "Asked it for a page", or with `--failed`, its `error` and how the user can reach the session themselves. A Claude Code session takes the message as its next prompt where its settings accept messages from other sessions, and otherwise holds it behind a prompt in its terminal, which nothing tells the sender. Codex runs it once the chat's current turn ends, in the user's name, and Antigravity as a message from another agent.
 
+## The summary
+
+Summary, the sidebar's first row, shows a sentence on each session that needs the user or is at work, and beside them this page's own threads as questions. Fleet draws the entries from the listing and from your order ("Ordering the sidebar"), so there is nothing to write there beyond that order.
+
+The user asks quick questions there, about one session or across all of them. A question asked on an entry carries that session's id as its anchor's `datum`. The list shows your answer beside the question, cut to about three lines, so open with the answer itself in one or two sentences, and put what it rests on in a paragraph of its own after them. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked.
+
 ## Ordering the sidebar
 
-As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. You rank sessions, each with every page it holds; Fleet orders a session's pages beneath it itself, and keeps a page no session holds in a band of its own. Fleet moves a session between groups the moment its listing says so: out of Needs attention once nothing waits on the user in any of its pages, and above the working sessions while it sits idle until they answer. You rank the sessions within each group by what answering each is worth, with a few words on why, which a session in Needs attention shows as its second line until what waits on the user in its pages changes. It then shows the title of a question or thread waiting there, until your next order. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.ts` writes.
+As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. You rank sessions, each with every page it holds; Fleet orders a session's pages beneath it itself, and keeps a page no session holds in a band of its own. Fleet moves a session between groups the moment its listing says so: out of Needs attention once nothing waits on the user in any of its pages, and above the working sessions while it sits idle until they answer. You rank the sessions within each group by what answering each is worth, with a few words on why, which a session in Needs attention shows as its second line, and a sentence that Summary shows for it, both until what waits on the user in its pages changes. It then shows the title of a question or thread waiting there, until your next order. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.ts` writes.
 
 Once the page is yours, and before you end your turn, start both watchers with the page's directory, each as a background command whose exit wakes you, as a background Bash command does in Claude Code:
 
@@ -103,6 +109,6 @@ It exits when a page asks the user a question, and prints what changed in each s
   >
   > 1. Run `leaf package run fleet order.ts rows <page>`. It prints how to order the sessions, then the sessions in your last order, each with its pages, what its agent is doing on each, what waits on the user there and your last reason, and marks what changed.
   > 2. If a marked session's listing doesn't tell you enough to place it, you may look closer (`leaf page list` gives each page's directory, and `leaf page state <directory>` its open questions), but most changes need no look.
-  > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<a few words to the user>"}]}` with every session once, ranked and worded as the printed instructions say, to `leaf package run fleet order.ts set <page>`, which writes the order to Fleet.
+  > 3. Pipe your answer, `{"order": [{"row": <number as listed>, "why": "<a few words to the user>", "summary": "<a sentence for the summary>"}]}` with every session once, ranked and worded as the printed instructions say, words on the marked sessions alone, to `leaf package run fleet order.ts set <page>`, which writes the order to Fleet.
   >
   > Reply with one line: which sessions moved and why.

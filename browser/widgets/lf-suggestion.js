@@ -14,7 +14,7 @@
  * The suggestion owns only those entries and their semantics. It contributes an immutable
  * reading through `registerContribution`; the margin projection joins it to comment threads,
  * decisions, delivery status, activity, and temporary reaction controls for this same
- * target. Accept, Reject and Undo are its question's answers (`withKeys`, `decision`),
+ * target. Accept, Reject and Undo are its question's answers (`withKeys`, `answer`),
  * whose digits answer it wherever the user is in the question, its margin controls
  * included, and which each entry wears as its widget's answer would (`keys`); a digit
  * presses the answer's margin entry, as a click on it would.
@@ -80,7 +80,7 @@ const WORDS                         = {
   undo: "Undo",
 };
 
-// The answers offered now, in the order their digits count: Accept and Reject while
+// The answers offered now, in order: Accept and Reject while
 // the suggestion is undecided, else the Undo of the decision in force while it can be
 // withdrawn.
 const offeredFor = (outcome                , undoable         )           =>
@@ -308,13 +308,13 @@ const SuggestionMount = Mount.makeStream(
         const newSlot = () => host.querySelector(":scope > lf-new");
 
         // What the change is about, for the button's label and failure receipt: the
-        // proposal where there is one, since that is what accepting brings about —
-        // a deletion has only the markup it would remove.
+        // proposal where there is one, since that is what accepting brings about.
+        // A deletion has only the words it would remove, so it says it is one.
         const label = () => {
-          const slot =
-            slotIn(current.children, "lf-new") || slotIn(current.children, "lf-old");
+          const put = slotIn(current.children, "lf-new");
+          const slot = put || slotIn(current.children, "lf-old");
           const text = (slot && inlineText(named(readAtom, slot))) || current.id;
-          return text.length > 48 ? text.slice(0, 48) + "…" : text;
+          return `${put ? "change" : "deletion"}: ${text.length > 48 ? text.slice(0, 48) + "…" : text}`;
         };
 
         const subject = () => changeSubject(current.children, current.id, readAtom);
@@ -346,7 +346,7 @@ const SuggestionMount = Mount.makeStream(
             key: "undo",
             action: "undo",
             label: "Undo",
-            accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested change: ${change()}`,
+            accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested ${change()}`,
             rank: "primary",
             activation: "undo",
             command: commandOf("undo"),
@@ -357,7 +357,7 @@ const SuggestionMount = Mount.makeStream(
             key: kind,
             ...FACE[kind],
             label: WORDS[kind],
-            accessibleLabel: `${WORDS[kind]} the suggested change: ${change()}`,
+            accessibleLabel: `${WORDS[kind]} the suggested ${change()}`,
             disabled: !current.available,
             activation: kind,
             command: commandOf(kind),
@@ -576,7 +576,7 @@ export const Suggestion = Html.component({
         RecordAction.make({
           verb: "decide",
           detail: { outcome },
-          says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change: ${label}`,
+          says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
         }).pipe(Command.asNoop),
       );
     },
@@ -596,20 +596,13 @@ export const Suggestion = Html.component({
     const available = Boolean(decide?.available);
     const undoable = Boolean(decide && "undoable" in decide && decide.undoable);
     const children = h.props.children ?? [];
-    // The question's answers, each live while the reading offers it, with the digit of
-    // its place among those offered.
-    const offered = offeredFor(outcome, undoable);
-    const answers = AnswerSchema.literals.map((answer) => {
-      const at = offered.indexOf(answer);
-      return {
-        id: commandOf(answer),
-        title: WORDS[answer],
-        decision: true,
-        contextKeys: at === -1 ? [] : [String(at + 1)],
-        when: at !== -1 && (answer === "undo" || available),
-        message: SuggestionMessage.Asked({ answer }),
-      };
-    });
+    const answers = offeredFor(outcome, undoable).map((answer) => ({
+      id: commandOf(answer),
+      title: WORDS[answer],
+      answer: true,
+      when: answer === "undo" || available,
+      message: SuggestionMessage.Asked({ answer }),
+    }));
     // The Mount on `<lf-suggestion>` names the keys that run each answer, so the
     // element is drawn inside the keys' view.
     return withKeys(h, { title: "On a suggested change", rows: answers }, (keys) =>

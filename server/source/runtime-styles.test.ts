@@ -932,7 +932,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         const marksCss = yield* fs.readFileString(
           pathService.join(browserDir, "styles", "components", "element-marks.css"),
         );
-        const questionAttr = `[${literals[pagePaintPath]!.constants["RUNTIME_PAINT_ATTRIBUTE.question"]}]`;
+        const questionAttr = `[${literals[pagePaintPath]!.constants["RUNTIME_PAINT_ATTRIBUTE.inQuestion"]}]`;
         assert.include(baseCss + marksCss, questionAttr);
 
         const served = pageDelivery(
@@ -974,6 +974,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "interaction-log.js": 1,
           "block-controls.js": 1,
           "controls.js": 1,
+          "control-labels.js": 1,
           "field-keys.js": 2,
           "command-reference.js": 1,
           "panel-view.js": 1,

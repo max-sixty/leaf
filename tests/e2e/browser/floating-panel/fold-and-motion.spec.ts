@@ -3,7 +3,12 @@
 import { type Browser, firefox, type Locator, type Page } from "playwright/test";
 import { openQuestions, openThreads, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
+import {
+  leafPage,
+  LONG_PAGE,
+  runLeaf,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import {
   oneFrame,
   panelMenu,
@@ -617,6 +622,40 @@ test("the row folds off a covered Tab stop on that page alone, until the user wr
   await expect(viewOf(page, "thread")).toHaveCount(0);
   await expectRest(page, "row");
 });
+
+test(
+  "the row stays as a walk glides to a question whose card opens beside it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve, isolatedSession }) => {
+    await resized(page, 1100, 800);
+    // The question starts below the window, and its card, which opens higher, level with
+    // the row, before the glide has carried either.
+    const served = await serve(
+      leafPage(
+        "walked",
+        '<div style="height: 830px"></div><p id="low">We leave at nine.</p><div style="height: 1200px"></div>',
+      ),
+    );
+    const asks = ["--element", "low", "--title", "Start", "--question"];
+    await runLeaf(
+      ["thread", "create", served.pageDir, ...asks, "--text", "Is nine too early?"],
+      isolatedSession.env,
+    );
+    await floating(page, served.url);
+    const low = page.locator("#low");
+    const start = (await boxOf(low)).y;
+    const row = await boxOf(page.locator(".lf-fp-card"));
+    await fromBody(page, "q");
+    const message = page.locator(".lf-margin-preview .lf-msg");
+    await expect(message).toBeVisible();
+    await scrollSettled(page);
+    const carried = start - (await boxOf(low)).y;
+    const opened = (await boxOf(message)).y + carried;
+    expect(opened).toBeGreaterThan(row.y);
+    expect(opened).toBeLessThan(row.y + row.height);
+    await expectRest(page, "row");
+  },
+);
 
 test("a comment box in the row holds a folded panel up until the box goes", async ({
   page,

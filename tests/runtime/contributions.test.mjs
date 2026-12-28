@@ -143,7 +143,7 @@ test("a margin entry refuses what its grammar and its owner cannot state", async
   // vocabulary reaches a call site, would otherwise state nothing and say nothing.
   assert.throws(
     () => contributionEntry({ ...entry, role: "escape" }),
-    /^TypeError: Unknown contribution entry option: role$/,
+    /^TypeError: Unknown contribution entry option: role; its options are key, /,
   );
   // One owner plus one entry key identifies one activation source.
   const target = document.createElement("section");

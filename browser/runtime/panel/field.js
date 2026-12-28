@@ -7,14 +7,12 @@
    field as `c` and `g C` open it (`writeOnPage`), and whether the user goes on to the
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
-
 import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
-import { Atom, Component,               Effect, Mount } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
-
 import {
   commentOnWords,
   offeredWords,
@@ -44,7 +42,7 @@ import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { sameAddress } from "../dom/keyboard/key-reading.js";
-import { askKey } from "../dom/keyboard/outside-keys.js";
+import { askKey } from "../dom/keyboard/key-scopes.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
 import { latestOffered, versionsAtom } from "../features/version-picker.js";
 import {
@@ -52,7 +50,6 @@ import {
   comparisonChangesAtom,
   showLatest,
 } from "../features/version.js";
-
 import { actionName } from "../lib/symbols.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { sectionsInView } from "../readings/reading-place.js";
@@ -69,7 +66,7 @@ import {
 } from "../records/drafts.js";
 import { registerDraftHost, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
-import { parkPageDraft,                          } from "../records/draft-resume.js";
+import { parkPageDraft } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {
@@ -111,8 +108,10 @@ import { goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes,                 } from "./panel-helpers.js";
 import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes.js";
-
-
+import { PageModes } from "../dom/page-modes.js";
+import { ThreadActions } from "../records/thread/actions.js";
+import { WritingResume } from "../records/app-services.js";
+import { CommentBox } from "../annotations/composing/box.js";
 
 // The page's box among the field's, and its name where no selection is offered.
 const PAGE_BOX = ".lf-fp-box";
@@ -218,7 +217,7 @@ const SHOWN_FOLDED                      = new Set([
 function activeWalk(get          , read = shownWalk) {
   const walk = read(get);
   if (!walk) return null;
-  const mode = keyReading(get)?.reading.mode?.exit.command ?? null;
+  const mode = keyReading(get).reading.mode?.exit.command ?? null;
   return !mode || walk.mode === mode ? walk : null;
 }
 
@@ -232,9 +231,10 @@ export const fieldWalk = (get          , read = shownWalk) =>
 // out: the page field's words say each fact `standing` does (`STANDING`), the page beside
 // the folded icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
 // end may offer the notice's press (`noticeRuns`), which those words don't say, on touch
-// as on desktop, so the notice then shows. The icon's peek draws no press (`pressless`),
-// so nothing there keeps a notice past its time (`held`). A walk over its list says its
-// place alone.
+// as on desktop, so the notice then shows. A notice stands past its time (`held`) to keep
+// its press under the user's hand, so not where there is none: on the icon's peek, which
+// draws no press (`pressless`), or once the press no longer acts (`noticeActs`). A walk
+// over its list says its place alone.
 function passingFacts(
   says                     ,
   get          ,
@@ -244,7 +244,8 @@ function passingFacts(
   const goTo = goToWords(get);
   const offers = !pressless && notice.press !== null && noticeRuns(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);
-  const over = pressless && notice.held;
+  const acts = !notice.press || noticeActs(notice.press, get);
+  const over = notice.held && (pressless || !acts);
   return {
     notice: notice.visible && !said && !over ? notice : null,
     goTo,
@@ -285,20 +286,14 @@ const ABSENT               = Object.freeze({
 const whereTo = (thread                              ) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
-export function createField({
-  comment,
-  modes,
-  threadActions,
-  resumeDraft,
-  showThread,
-}
-
-
-
-
-
-
- ) {
+export const createField = Effect.fnUntraced(function* (
+  // The thread a page comment starts, shown in the panel (threads.js).
+  showThread                          ,
+) {
+  const comment = yield* CommentBox;
+  const modes = yield* PageModes;
+  const { threadActions } = yield* ThreadActions;
+  const { resumeDraft } = yield* WritingResume;
   // Whether the user can see what the field reads (`reading`): it holds no words, the
   // panel stands unfolded, and neither a search nor the seated comment box, which an open
   // view keeps out (floating-panel.css, `.lf-fp-response`), has its place. What the field
@@ -427,12 +422,12 @@ export function createField({
   // stands only where the page shows keys. It reads the mode from the keyboard's
   // reading, as `fieldExit` does.
   function modeClose(get          )                  {
-    const held = keyReading(get)?.reading.mode;
+    const held = keyReading(get).reading.mode;
     const exit = held
       ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
       : null;
     if (!held || !exit) return null;
-    const reading = keyReading(get)?.reading;
+    const reading = keyReading(get).reading;
     const ends =
       reading?.closes && reading.mode
         ? sameAddress(reading.closes, reading.mode.exit)
@@ -951,4 +946,4 @@ export function createField({
     bind,
     leavesReply,
   };
-}
+});

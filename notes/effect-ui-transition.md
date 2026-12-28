@@ -32,18 +32,10 @@ seat is judged before the box moves there.
 
 ## What's left
 
-In order. `leaf-dev effect-census --check` guards the count of old forms. It isn't a list
-to work through, since most sites it counts are one read as the user acts.
-
-1. **One reading of the keys**, in place of two and a copy (`dom/keyboard/`), if it's
-   still worth its size.
-2. **Owners that make themselves**, in place of `application.ts`'s factories: sending,
-   undo and Resume writing as Layers.
-3. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
-   fiber, tooltips' order.
-4. **Back and Forward** on Effect UI's Router, tried on one real page first.
-5. **A last look.** For each boundary still standing, name what a user or a package relies
-   on it for, and take out any that nobody does. An outside review checks the answer.
+**A last look.** For each boundary still standing, name what a user or a package relies on
+it for, and take out any that nobody does. An outside review checks the answer.
+`leaf-dev effect-census --check` guards the count of old forms. It isn't a list to work
+through, since most sites it counts are one read as the user acts.
 
 ## Decisions
 
@@ -73,7 +65,10 @@ Decisions about one module are in that module's header.
 **Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
 (`host/state-feed.ts`, `host/delivery.ts`), apart from what the list above names; the
 algorithms that read the authored page; CodeMirror's editing; the frame pass and the test
-harness.
+harness; Copy as a button component, the live sample as a scoped fiber and tooltips'
+order, which are small; and Back and Forward on Effect UI's Router, which keeps an
+entry's address and the window's scroll offset and nothing else that Leaf's entry holds
+(`records/history.ts`).
 
 ## How the work runs
 

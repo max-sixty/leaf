@@ -995,7 +995,7 @@ body { max-width: 768px; margin-inline: auto; }
   expect(naming("inner-word")).toEqual([]);
   expect(
     reported("clipped-out", "<div id=off-window>").filter(
-      (f) => f.values["container"] === "<root scrollport>",
+      (f) => f.values["container"] === "the window",
     ),
     JSON.stringify(findings),
   ).not.toEqual([]);

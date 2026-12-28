@@ -61,7 +61,6 @@ import {
   urlThreadId,
 
 } from "./records/thread/address.js";
-import { AnchorTravel } from "./features/anchor-travel.js";
 import { focusModeLayer } from "./features/focus-mode.js";
 import { Versions,                      } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
@@ -82,13 +81,14 @@ import { ServerClient,                          } from "./transport/server-clien
 import { Margin } from "./annotations/overlay.js";
 
 import { arrivalFocusIn } from "./features/question-view.js";
-
-
+import {
+  ThreadDestinations,
+  AnchorTravel,
+  WritingResume,
+} from "./records/app-services.js";
 
 /** The owners the page's boot and startup act through. */
 export class Application extends Context.Service
-
-
 
 
 
@@ -149,7 +149,9 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
       const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
       const read           = (atom) => registry.get(atom);
-      const { floatingPanel, writingResume, threadDestinations } = yield* Application;
+      const { floatingPanel } = yield* Application;
+      const writingResume = yield* WritingResume;
+      const threadDestinations = yield* ThreadDestinations;
       const margin = yield* Margin;
       const comment = yield* CommentBox;
       const modes = yield* PageModes;

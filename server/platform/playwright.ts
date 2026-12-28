@@ -19,11 +19,12 @@ import {
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type * as Playwright from "playwright-core";
+import { BROWSER_EXECUTABLE_VAR } from "./env";
 import { sandboxRemedy } from "./sandbox";
 
 export type PlaywrightModule = typeof import("playwright-core");
 
-export const BROWSER_EXECUTABLE_VAR = "LEAF_BROWSER_EXECUTABLE";
+export { BROWSER_EXECUTABLE_VAR };
 export const BROWSER_EXECUTABLE_VARS = [
   BROWSER_EXECUTABLE_VAR,
   "CHROME_PATH",

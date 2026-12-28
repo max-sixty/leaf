@@ -97,6 +97,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-agent-order", "fleet", fleet.fleetAgentOrder, {
     region: ".lf-fleet-list",
   }),
+  makeState("fleet-summary", "fleet", fleet.fleetSummary, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-session-menu", "fleet", fleet.fleetSessionMenu, {
     region: ".lf-fleet-popover:visible",
   }),
@@ -522,6 +525,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("side-tab-drawer", "alert-review", widgets.sideTabDrawer, {
     window: win(603, 800),
   }),
+  makeState("pane-at-work", "alert-review", cards.paneAtWork),
   makeState("alert-narrow-pane", "alert-review", undefined, {
     window: win(640, 900),
   }),
@@ -879,6 +883,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
       region: "#security-vendor-table",
     },
   ),
+  makeState("table-row-aim", "table", widgets.tableRowAim, { region: "#findings" }),
+  makeState("table-row-focus", "table", widgets.tableRowFocus, { region: "#findings" }),
+  makeState("table-row-stacked", "table", widgets.tableRowFocus, {
+    window: WINDOWS.phone,
+    region: "#findings",
+  }),
   makeState("triage-grabbed", "triage-board", widgets.cardGrabbed),
   makeState("triage-dragged", "triage-board", widgets.cardDragged),
   makeState("walkthrough-body", "pr-walkthrough", widgets.intoTheBody),

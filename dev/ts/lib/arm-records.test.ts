@@ -7,7 +7,8 @@ import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readEvents } from "../../../server/records/events.ts";
 import { armMissingMedia, armRecords } from "./arm-records.ts";
-import { runArmLeaf } from "./arms.ts";
+import { copyWorkingTree, runArmLeaf } from "./arms.ts";
+import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 let scratch: string;
@@ -70,7 +71,34 @@ describe("armRecords", () => {
 describe("armMissingMedia", () => {
   it("refuses a page without a layer rather than reporting nothing missing", async () => {
     await expect(
-      armMissingMedia({ armDir: REPO_ROOT, pageDir, documents: ["<p>Words</p>"] }),
-    ).rejects.toThrow(`no layer.json in ${pageDir}; run \`leaf page init\` first`);
+      armMissingMedia({
+        armDir: REPO_ROOT,
+        pageDir,
+        documents: ["<p>Words</p>"],
+      }),
+    ).rejects.toThrow(
+      `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
+    );
+  });
+});
+
+describe("loadArm", () => {
+  it("loads an arm outside the checkout with the packages it ships", async () => {
+    const arm = path.join(scratch, "arm");
+    const load =
+      `const { loadArm } = await import(${JSON.stringify(path.join(REPO_ROOT, "dev/ts/lib/arm-records.ts"))});` +
+      `const { LiveAgentsLayer } = await loadArm(${JSON.stringify(arm)}, "agents/live-layer.ts");` +
+      `console.log(typeof LiveAgentsLayer);`;
+    // As `eval run` starts Promptfoo, but for `--no-install`: Bun would otherwise hide
+    // an unresolved package by downloading one.
+    const said = await Effect.runPromise(
+      copyWorkingTree(arm, ["server", "browser"]).pipe(
+        Effect.andThen(
+          runChecked(process.execPath, ["--bun", "--no-install", "-e", load]),
+        ),
+        Effect.provide(BunServices.layer),
+      ),
+    );
+    expect(said.trim()).toBe("object");
   });
 });

@@ -101,8 +101,7 @@
 import type { DataOrigin } from "../../../types/domain.js";
 import { closedOver } from "../../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
-import { isWidgetHost } from "../../base/ui-marks.js";
-import { drawingWidget } from "../../base/widget-roots.js";
+import { widgetAt } from "../../base/widget-roots.js";
 import { dataRefusal } from "../../readings/anchor-resolution.js";
 import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { PageWalk } from "../../readings/passages.js";
@@ -142,8 +141,7 @@ export function datumMarks(
 // The widget whose data `node` is part of, or holds where `node` is that widget: a
 // change the page's reader hears stands on an item, or on the element its items come
 // and go under.
-const ownerAt = (node: Node) =>
-  !(node instanceof Element) ? null : isWidgetHost(node) ? node : drawingWidget(node);
+const ownerAt = (node: Node) => (node instanceof Element ? widgetAt(node) : null);
 
 /** The data projection's hearing of the page's walk (readings/passages.js,
  *  `PageWalk`): a Layer whose scope keeps it hearing where widgets' data changed. */

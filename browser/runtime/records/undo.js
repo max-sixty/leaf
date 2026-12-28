@@ -231,6 +231,7 @@ import {
 } from "./drafts.js";
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
+import { stateCoordinate } from "../state/projection/model.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
@@ -837,6 +838,12 @@ const Unsent = Schema.Struct({
   at: Schema.Number,
 });
 
+// What an act on a thread sets there: whether the thread is resolved, a message's words, or
+// one reaction to it. Null for one that starts a message.
+const threadPlace = ({ thread, message, parent, emoji }           ) => {
+  const sets = thread ?? message ?? (emoji && parent);
+  return sets ? stateCoordinate("", sets, emoji ?? "") : null;
+};
 const holds = (value         ) => (words        ) =>
   JSON.stringify([value]).includes(JSON.stringify(words));
 const lastIn = (get          , act           ) =>
@@ -878,7 +885,7 @@ export const notSent = (get          , one            )                 => {
     attempt: one.event.attempt,
     undoes,
     widget: act.widget,
-    place: one.coordinate ?? what,
+    place: one.coordinate ?? threadPlace(act) ?? what,
     act,
     words: what,
     ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),

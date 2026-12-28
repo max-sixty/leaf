@@ -1785,7 +1785,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const htmlWithSignal = BASE_HTML.replace(
           "</section>",
           '<lf-diff id="patch" source="review-patch" collapsed></lf-diff>' +
-            '<lf-signal id="signal"></lf-signal></section>',
+            '<lf-group id="ask" label="Go ahead?"><lf-signal id="signal"></lf-signal></lf-group></section>',
         );
         yield* fs.writeFileString(
           pathService.join(canonDir, "index.html"),
@@ -1804,7 +1804,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const regPath = pathService.join(pkgDir, "registry.json");
         yield* fs.writeFileString(
           regPath,
-          (yield* fs.readFileString(regPath)).replace('"choose"', '"pick"'),
+          (yield* fs.readFileString(regPath)).replaceAll('"choose"', '"pick"'),
         );
         yield* cmdInit(canonDir, { selected: ["default", "diff", sel] });
         const renamedLayer = (yield* c.json<{ layer: { identity: string } }>(

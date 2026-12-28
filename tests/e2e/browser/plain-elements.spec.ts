@@ -232,7 +232,7 @@ test("the starter package init writes draws and records", async ({
   const served = await serve(
     leafPage(
       "Starter",
-      '<h1 id="title">Starter</h1><lf-thing id="thing"></lf-thing>' +
+      '<h1 id="title">Starter</h1><lf-group id="ask" label="Go ahead?"><lf-thing id="thing"></lf-thing></lf-group>' +
         '<lf-sample id="quoted" label="A quoted starter"><lf-thing id="quoted-thing"></lf-thing></lf-sample>',
     ),
     { packages: [starterDir] },

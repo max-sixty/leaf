@@ -211,7 +211,7 @@ describe("commands/page-export (page init, media and export)", () => {
       yield* leaf("page", "init", at("p"), "--package", relPkg(yield* Path.Path, kit));
       yield* fs.writeFileString(
         at("p/index.html"),
-        '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-far id="far"></lf-far></main></body></html>',
+        '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-group id="ask" label="Go ahead?"><lf-far id="far"></lf-far></lf-group></main></body></html>',
       );
       const { answer, exitCode } = yield* leaf(
         "page",

@@ -298,7 +298,7 @@ const DrawTrees = Mount.makeStream(
           keeps(
             search,
             "aria-label",
-            next.label ? `Search ${next.label}` : "Search files",
+            next.label ? `Find in ${next.label}` : "Find a file",
           );
           keeps(search, "name", "files");
           keeps(search, "placeholder", "Find…");

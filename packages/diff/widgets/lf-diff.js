@@ -1678,7 +1678,7 @@ const SearchRef = Html.ref("Diff.search", "input");
 
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
   name: "diff-search",
-  label: "Filter diff files",
+  label: "Find a file",
   placeholder: "Find…",
 });
 

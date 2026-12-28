@@ -55,10 +55,10 @@ Map a framework's design tokens onto Leaf's three colours so Leaf's surfaces fol
 Every Leaf custom property starts with `--lf-`, so framework variables such as `--accent`
 or `--muted` do not collide. Set tokens on `[part~="card"]` to restyle one chrome surface
 (`extending-leaf.md`, "Leaf's chrome"). For a page-specific inset, set `--lf-block-frame: 1`
-on the box so Leaf trims its edge margins and keeps wide content inside; on any flex or
-grid container laying blocks side by side at the edge of a framed or Layout box (any
-`--lf-block-frame` container), set `--lf-holds-edge: 1` so edge-margin trimming stops at
-the container and sibling top margins stay level.
+on the box so Leaf trims its edge margins; on any flex or grid container laying blocks
+side by side at the edge of a framed or Layout box (any `--lf-block-frame` container), set
+`--lf-holds-edge: 1` so edge-margin trimming stops at the container and sibling top margins
+stay level.
 
 On themed pages, plain HTML controls (`button`, `input`, `select`) and labels take
 Leaf's faces. Any page rule that selects them overrides those faces, but a font set on a

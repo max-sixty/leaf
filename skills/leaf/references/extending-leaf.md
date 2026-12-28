@@ -94,7 +94,7 @@ attribute as `h.props.attrs.NAME`.
 
 ### Connection and Effect lifetimes
 
-These mistakes pass every check:
+Checks can miss these mistakes:
 
 - **Draw the tag with `drawRoot`.** Without it the page holds no `<lf-…>` element, so
   its `id` and its CSS are gone.
@@ -120,7 +120,7 @@ These mistakes pass every check:
 
 Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them.
 Its Effect returns a message or `Component.noop`: one that returns nothing fails the
-widget at a later draw. Draw a custom element with `Html.customElement({ tag })`. Draw
+widget. Draw a custom element with `Html.customElement({ tag })`. Draw
 `Busy` while something is still loading, which the page then waits for, and `ShowFailure`
 while the widget can't draw what it was given: Leaf then shows the reason and tells the
 agent. For a failure that leaves the drawing whole, tell the agent with `reportFailure`
@@ -149,7 +149,7 @@ rest in the tab.
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                          |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent  |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                       |
-| Which of the author's views is showing   | `views`, with `viewsOf`, so that the address, Back and links into a hidden view work |
+| Which of the author's views is showing   | `views`, with `viewsOf`, so that links to it work, and `data-lf-page-views` for Back |
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                         |
 | How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`         |
 
@@ -273,7 +273,7 @@ comes from the input's reading, or is `null` for data the page didn't bind. Then
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Declare its prop as `Schema.optional(InputReading())`, since it is `undefined` where the
-page binds nothing. Leaf shows the user why data is missing. Values are frozen, so copy
+page binds nothing. Leaf shows the user why a source fails. Values are frozen, so copy
 before you sort. A widget that draws a value late, as after parsing it, draws it with
 the `origin` it came with. A widget that shows one part of a large value names it in
 `defineWidget`'s `select`, so that other parts changing doesn't redraw it.

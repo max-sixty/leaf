@@ -18,6 +18,6 @@ Place `<lf-inbox id="inbox"></lf-inbox>` inside `<main class="layout-workspace">
 </lf-inbox>
 ```
 
-- `layout="queue"` (default) opens on a full-width queue and steps into one focused decision; `layout="split"` keeps the queue beside the active decision on wide viewports and collapses into Queue on narrow viewports.
+- `layout="queue"` (default) opens on a full-width queue and steps into one focused decision; `layout="split"` keeps the queue beside the active decision on wide viewports and shows one at a time on narrow viewports.
 - Include an optional `<lf-icon>` child to seat the icon in the top-left header bar.
 - Snoozed items are recorded with the `snooze` (`unsent: true`) verb and automatically resurface if the underlying question's id or prompt changes.

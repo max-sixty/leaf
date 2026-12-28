@@ -8,7 +8,11 @@ lf-playground {
 
 /* A field changed since the choice was sent, and what a preset under the pointer or the
  * keys would change. A radio wears either on its option. */
-[data-lf-playground-changed]:not([type="hidden"], :focus-visible) {
+[data-lf-playground-changed]:not(
+    [type="hidden"],
+    [type="radio"]:not(:checked),
+    :focus-visible
+  ) {
   outline: 2px dotted var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
 }

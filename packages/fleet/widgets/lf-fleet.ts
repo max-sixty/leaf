@@ -1349,7 +1349,9 @@ function renderPageRow(
   const closing = requests.find(
     ({ verb, about }) => verb === "close" && about === page.page_key,
   );
-  const closeLine = closing ? requestLine(closing, "Close requested") : null;
+  const request = ending ?? closing;
+  const asked =
+    request && requestLine(request, ending ? "End requested" : "Close requested");
   return drawRow(
     h,
     page.page_key,
@@ -1359,12 +1361,9 @@ function renderPageRow(
         title: page.title,
         unread: page.threads.unread,
         counters: priorityCounters(page),
-        subtitle: entry
-          ? ending
-            ? requestLine(ending, "End requested")
-            : rowSubtitle(page, group, entry.options.reason)
-          : closeLine,
-        ts: (ending ?? closing)?.asked ?? (entry ? page.activity.ts : null),
+        subtitle:
+          asked ?? (entry ? rowSubtitle(page, group, entry.options.reason) : null),
+        ts: request?.asked ?? (entry ? page.activity.ts : null),
         changes: entry ? changesOf(entry.entry, options.running) : [],
       },
       place: entry ? undefined : "beneath",
@@ -1375,7 +1374,9 @@ function renderPageRow(
         held: entry?.options.held,
         own: true,
         // One line has little room for the agent's words.
-        says: [closeLine?.text, rowTooltipDetail(page)].filter(Boolean).join(" · "),
+        says: [entry ? null : asked?.text, rowTooltipDetail(page)]
+          .filter(Boolean)
+          .join(" · "),
       },
       meta: pageMetaParts(page),
       lead,
@@ -1383,13 +1384,13 @@ function renderPageRow(
       items: (popId) => pageMenuItems(h, page, popId, exhibit),
       acts: (popId) => [
         ...(entry
-          ? entryActs(h, popId, entry.entry, entry.options, ending)
+          ? entryActs(h, popId, entry.entry, entry.options, request)
           : requestActs(
               h,
               popId,
               "Close page",
               FleetMessage.ClosePage({ pageKey: page.page_key }),
-              { exhibit, request: closing },
+              { exhibit, request },
             )),
         openTab(h, page),
       ],

@@ -63,7 +63,7 @@ printf '%s' "<message>" | leaf package run fleet sessions.ts send <harness> <cla
 
 The message says it comes from Fleet at the user's request, names the page by title and directory, and asks the session to settle what the page still owes and then run `leaf page close <directory>`, which refuses while an answer, a report or a task of the session's own is open there. Where the page is the last the session holds, end the session instead, as for an end request, since that is what closing its last page leaves.
 
-Answer as for an ask request: with how the script sent the message (`sent`) and words such as "Asked it to close the page", or with `--failed`, its `error` and how the user can reach the session themselves.
+Answer as for an ask request: with how the script sent the message (`sent`) and words such as "Asked it to close", which share one line with the page's title, or with `--failed`, its `error` and how the user can reach the session themselves.
 
 ## Ask requests
 

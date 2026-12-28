@@ -798,6 +798,29 @@ test.describe("as the rows move", () => {
     await page.keyboard.press("j");
     await expect(shownRow(page)).toHaveText(/^Survey notes/);
   });
+
+  test("the last page of a session still says it was asked to close", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(FLEET, ON_FLEET);
+    const prose = { session: "prose", name: "Campaign: prose", state: "running" };
+    const pages = [
+      listed("b".repeat(32), "Fit the baffles", prose),
+      listed("d".repeat(32), "Mount the poles", prose),
+    ];
+    await listPages(page, pages);
+    await openPage(page, served.url);
+    const row = page.locator(".lf-fleet-row-shell", { hasText: "Mount the poles" });
+    const actions = await openRowMenu(page, row, "Mount the poles");
+    await sending(page, "the close request", () =>
+      actions.getByRole("button", { name: "Close page" }).click(),
+    );
+
+    pages.shift();
+    await expect(page.locator('lf-fleet [data-lf-row="session"]')).toHaveCount(0);
+    await expect(row).toContainText("Close requested");
+  });
 });
 
 test.describe("under a finger", () => {

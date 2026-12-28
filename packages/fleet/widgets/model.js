@@ -621,8 +621,8 @@ const inAttention = (
 ) => (held ? held[request.id] === true : requestNeedsUser(request));
 
 /** Whether a request has a row of its own: one for a new session does, and one about a
- *  page or session only where it needs the user, since until then the row it is about
- *  says how it stands. */
+ *  page or session only where it needs the user. Until then the row it is about says how
+ *  it stands, and that row leaving the list is what the user asked for. */
 export const requestJoins = (
   request              ,
   held                                          ,

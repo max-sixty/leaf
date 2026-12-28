@@ -209,7 +209,7 @@ function quoteView(
   model: { quoteOpen: boolean; quoteCut: boolean },
 ) {
   const { quote, quoteShown, quoteTrail, quoteId } = props;
-  const head = h.header
+  const head = h.div
     .key("quote")
     .class("lf-thread-quote-head")
     .attr("hidden", quoteShown ? undefined : "")

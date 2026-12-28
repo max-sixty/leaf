@@ -359,11 +359,23 @@ function gestureWords(get: AtomRead, event: UndoEvent): Inline {
         ({ id }) => id === event.message,
       );
       const was = message?.edited?.id === event.id ? message.edited.was : null;
-      return `${event.text ? "edited" : "deleted"} ${was ? quoted(was, 48) : "a message"}`;
+      return joinInline(
+        [
+          event.text ? "edited " : "deleted ",
+          was ? quoted(messageWords({ text: was }), 48) : "a message",
+        ],
+        "",
+      );
     }
     case "comment":
     case "reply":
-      return `${event.kind === "comment" ? "commented" : "replied"} ${event.text ? quoted(event.text, 48) : "with a drawing"}`;
+      return joinInline(
+        [
+          event.kind === "comment" ? "commented " : "replied ",
+          event.text ? quoted(messageWords(event), 48) : "with a drawing",
+        ],
+        "",
+      );
     default:
       return `recorded “${event.verb}”`;
   }

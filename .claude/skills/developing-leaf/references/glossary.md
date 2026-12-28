@@ -99,7 +99,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer |
 |---|---|---|
-| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
+| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Waiting to send”, “Queued for Claude”, “Still queued for Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
 | **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |

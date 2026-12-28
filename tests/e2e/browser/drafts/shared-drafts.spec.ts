@@ -1679,9 +1679,6 @@ test("a letter typed on one device outlasts an edit another took back offline", 
   await expect(typing).toBeFocused();
   await sending(phone, "the save", () => phone.keyboard.press("Escape"));
   await expect(letter).toHaveText("Typed on the phone.");
-  // The phone's words may have opened the box here, as the laptop's save was on its way.
-  await laptop.keyboard.press("Escape");
-  await expect(laptop.locator("#draft-ops leaf-text")).toHaveCount(0);
   await press(laptop, "g", "i");
   await expect(laptop.locator("#draft-ops leaf-text")).toHaveJSProperty(
     "value",

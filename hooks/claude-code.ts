@@ -390,7 +390,7 @@ async function sessionOf($: EngineInterface) {
     } catch {
       return refuse(
         "Update Claude Code to 2.1.326 or later.",
-        "works only in part in this version of Claude Code: a page can say Claude is away when it isn't. Update Claude Code to 2.1.326 or later, then start Claude again.",
+        "works only in part in this version of Claude Code: your comments reach Claude, but a page can say it's away when it isn't. Update Claude Code to 2.1.326 or later, then start Claude again.",
       );
     }
     claudePid = (

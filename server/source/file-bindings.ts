@@ -347,7 +347,11 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
   filePath: string,
   label: string,
 ): Effect.fn.Return<
-  { readonly snapshot: FileSnapshot; readonly stat: NoFollowFileStat },
+  {
+    readonly snapshot: FileSnapshot;
+    readonly stat: NoFollowFileStat;
+    readonly crlf: boolean;
+  },
   FileBindingError,
   FileSystem.FileSystem | Path.Path
 > {
@@ -390,7 +394,7 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
   if (snap instanceof FileBindingError) {
     return yield* snap;
   }
-  return { snapshot: snap, stat: read.stat };
+  return { snapshot: snap, stat: read.stat, crlf: read.bytes.includes(13) };
 });
 
 const validateBindingId = (binding: string): Effect.Effect<void, FileBindingError> =>
@@ -538,40 +542,15 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
           return yield* fileLock
             .withLock(lockPath, () =>
               Effect.gen(function* () {
-                const { snapshot: current } = yield* readBound(
-                  pageDir,
-                  filePath,
-                  label,
-                );
-                if (revision !== current.revision) {
-                  return yield* new StaleFileError({
-                    message: "The file changed since this editor read it.",
-                    current,
-                  });
-                }
                 if (text.includes("\r")) {
                   return yield* new FileBindingError({
                     message: "Editor text must use LF line endings.",
                     access: false,
                   });
                 }
-                const beforeRead = yield* readRegularFileNoFollow(
-                  filePath,
-                  MAX_FILE_BYTES + 1,
-                ).pipe(
-                  Effect.mapError(
-                    (err) =>
-                      new FileBindingError({
-                        message: err.message,
-                        access: err.kind === "os",
-                      }),
-                  ),
-                );
-                const hasCrlf = new TextDecoder("utf-8", { fatal: false })
-                  .decode(beforeRead.bytes)
-                  .includes("\r\n");
+                const { crlf } = yield* readBound(pageDir, filePath, label);
                 const raw = textEncoder.encode(
-                  hasCrlf ? text.replaceAll("\n", "\r\n") : text,
+                  crlf ? text.replaceAll("\n", "\r\n") : text,
                 );
                 const root = yield* canonicalPath(pageDir).pipe(
                   Effect.mapError(mapLockErr),
@@ -580,15 +559,21 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
                 if (submitted instanceof FileBindingError) {
                   return yield* submitted;
                 }
-                const { snapshot: latest } = yield* readBound(pageDir, filePath, label);
-                if (latest.revision !== current.revision) {
-                  return yield* new StaleFileError({
-                    message: "The file changed since this editor read it.",
-                    current: latest,
-                  });
-                }
-                yield* atomicReplaceFiles([{ path: filePath, data: raw }]).pipe(
-                  Effect.mapError(mapLockErr),
+                const unchanged = readBound(pageDir, filePath, label).pipe(
+                  Effect.flatMap(({ snapshot: current }) =>
+                    current.revision === revision
+                      ? Effect.void
+                      : new StaleFileError({
+                          message: "The file changed since this editor read it.",
+                          current,
+                        }),
+                  ),
+                );
+                yield* atomicReplaceFiles(
+                  [{ path: filePath, data: raw }],
+                  unchanged,
+                ).pipe(
+                  Effect.catchTag("PlatformError", (e) => Effect.fail(mapLockErr(e))),
                 );
                 return submitted;
               }),

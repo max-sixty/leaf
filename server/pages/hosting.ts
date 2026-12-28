@@ -18,7 +18,6 @@ import {
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import type { ServedReading } from "../../browser/types/contract";
 import { stoppedActions } from "../agents/advice";
 import { Claims, claimantMatches } from "../agents/claims";
 import { preparingAdapter } from "../agents/codex-adapter";
@@ -53,6 +52,7 @@ import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
+import type { ServedReading } from "../serving/served-state";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";

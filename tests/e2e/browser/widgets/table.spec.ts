@@ -3,7 +3,7 @@
  *  preserve answers on their rows while `restated` rows ask again; filtered rows count
  *  as they stand; and every answer stays in the window at any width. */
 import type { Page } from "playwright/test";
-import { undo } from "../../harness/actions.ts";
+import { saveSource, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -11,9 +11,12 @@ import {
   resized,
   sending,
   tabOnto,
+  told,
   waitForRevision,
   wordPoint,
 } from "../../harness/waits.ts";
+import { drainBrowserErrors } from "../../harness/watches.ts";
+import { appendComment, cardAtRest, marginCard } from "../threads/support.ts";
 import { boxOf, nextControl } from "./helpers.ts";
 
 type RowSpec = readonly [name: string, proposal: string | null];
@@ -186,6 +189,44 @@ test(
     await page.keyboard.press("Escape");
     await expect(card).toBeHidden();
     await expect(page.locator("#nav")).not.toBeFocused();
+  },
+);
+
+test(
+  "Escape goes back to the row once its thread has moved to other words",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const source = branches(...FOUR);
+    const served = await serve(source, { packages: ["table"] });
+    const root = appendComment(served, "Is it merged?", { anchor: { element: "nav" } });
+    await openPage(page, served.baseUrl);
+    await page.keyboard.press("t");
+    await expect(marginCard(page, root)).toBeFocused();
+    await cardAtRest(page);
+    const words = "Merged branches go to the archive.";
+    await saveSource(
+      served,
+      page,
+      source.replace("</lf-group>", `</lf-group><p id="archive">${words}</p>`),
+    );
+    await expect(page.locator("#archive")).toBeAttached();
+    served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      parent: root,
+      revision: 2,
+      text: "Yes, see the note.",
+      anchor: { element: "archive", quote: words },
+    });
+    await told(page);
+    await cardAtRest(page);
+    drainBrowserErrors(page, { code: "moved-without-input" });
+
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#nav")).toBeFocused();
+    await page.keyboard.press("2");
+    await stands(page, { nav: ["changed", "Keep"] });
   },
 );
 

@@ -19,13 +19,18 @@ function editorOf(text) {
 const type = (view, from, to, insert) =>
   view.dispatch({ changes: { from, to, insert }, userEvent: "input.type" });
 
-/** Undo once on `state`, as Mod-z does; the state after it, or null where nothing is
- * left to undo. */
-function undo(state) {
-  const binding = historyKeymap.find(({ key }) => key === "Mod-z");
-  assert.ok(binding?.run);
+/** Press `key` once on `state`, Undo's unless named; the state after it, or null where
+ * nothing is left to undo or redo. */
+function undo(state, key = "Mod-z") {
+  const command = historyKeymap
+    .flatMap((binding) => [
+      [binding.key, binding.run],
+      [`Shift-${binding.key}`, binding.shift],
+    ])
+    .find(([name, run]) => name === key && run)?.[1];
+  assert.ok(command);
   let next = null;
-  binding.run({
+  command({
     state,
     dispatch(transaction) {
       next = transaction.state;
@@ -41,42 +46,105 @@ function undone(state) {
   return texts;
 }
 
-test("Undo after a write followed into a kept file never corrupts its text", () => {
-  const { editor, view } = editorOf("one\n");
-  type(view, 0, 3, "user");
-  const kept = followKept(editor.suspend(), "agent\n");
-  assert.deepEqual(undone(kept.state), ["agent\n"]);
-});
+/** Every text Redo walks `state` on through, from `state` itself. */
+function redone(state) {
+  const texts = [];
+  for (let at = state; at; at = undo(at, "Mod-y")) texts.push(at.doc.toString());
+  return texts;
+}
 
-// The reader changed line one and saved it, then typed on line three; the agent then
-// rewrites line one, which the draft doesn't touch relative to what is on disk.
-const saved = "user\n\nthree\n";
-const draft = (view) => {
-  type(view, 0, 3, "user");
-  type(view, saved.length - 1, saved.length - 1, "!");
+/** `text`, written elsewhere, taken into the open file and into one kept while another
+ * is open: the state each leaves. */
+const taken = (editor, view, text) => {
+  const kept = followKept(editor.suspend(), text).state;
+  editor.follow(text);
+  return [view.state, kept];
 };
 
-test("Undo after a write merged into a kept file never corrupts a line the reader saved", () => {
-  const { editor, view } = editorOf("one\n\nthree\n");
-  draft(view);
-  const { text } = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");
-  const kept = followKept(editor.suspend(), text);
-  assert.deepEqual(undone(kept.state), ["agent\n\nthree!\n"]);
+test("Undo after a write on other lines takes back the reader's typing alone", () => {
+  for (const [to, texts] of [
+    // Above, below, and both.
+    ["new\none\nuser\nthree\n", ["new\none\ntwo\nthree\n"]],
+    ["one\nuser\nthree\nnew\n", ["one\ntwo\nthree\nnew\n"]],
+    ["ONE\nuser\nTHREE\n", ["ONE\ntwo\nTHREE\n"]],
+  ]) {
+    const { editor, view } = editorOf("one\ntwo\nthree\n");
+    type(view, 4, 7, "user");
+    for (const state of taken(editor, view, to)) {
+      assert.deepEqual(undone(state), [to, ...texts]);
+      assert.deepEqual(redone(undo(state)), [...texts, to]);
+    }
+  }
 });
 
-test("Undo after a write merged into the open file never corrupts a line the reader saved", () => {
+test("Undo after a write elsewhere puts back a clause the reader cut", () => {
+  const { editor, view } = editorOf("4.1\n4.2\n4.3\n4.4\n");
+  view.dispatch({ changes: { from: 4, to: 8 }, userEvent: "delete.cut" });
+  for (const state of taken(editor, view, "4.1\n4.3\nFOUR\n"))
+    assert.deepEqual(undone(state), ["4.1\n4.3\nFOUR\n", "4.1\n4.2\n4.3\nFOUR\n"]);
+});
+
+test("Undo after a write on a line the reader typed in brings back that line, then takes back their typing", () => {
   const { editor, view } = editorOf("one\n\nthree\n");
-  draft(view);
-  const { text } = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");
-  editor.follow(text);
-  assert.deepEqual(undone(view.state), ["agent\n\nthree!\n"]);
+  type(view, 0, 3, "user");
+  for (const state of taken(editor, view, "agent\n\nthree\n"))
+    assert.deepEqual(undone(state), [
+      "agent\n\nthree\n",
+      "user\n\nthree\n",
+      "one\n\nthree\n",
+    ]);
+  // What they type at once beside it is a step of its own.
+  type(view, 5, 5, "!");
+  assert.deepEqual(undone(view.state).slice(0, 3), [
+    "agent!\n\nthree\n",
+    "agent\n\nthree\n",
+    "user\n\nthree\n",
+  ]);
+});
+
+test("Each of two writes in a row on a line the reader typed in is a step of its own", () => {
+  const { editor, view } = editorOf("one\n\nthree\n");
+  type(view, 0, 3, "user");
+  editor.follow("agent\n\nthree\n");
+  editor.follow("agent\n\nTHREE\n");
+  editor.follow("other\n\nTHREE\n");
+  assert.deepEqual(undone(view.state), [
+    "other\n\nTHREE\n",
+    "agent\n\nTHREE\n",
+    "user\n\nTHREE\n",
+    "one\n\nTHREE\n",
+  ]);
+});
+
+test("No Undo or Redo mixes a write with typing the reader had taken back on its line", () => {
+  const pressed = editorOf("one\n");
+  type(pressed.view, 0, 3, "user");
+  const kept = pressed.editor.suspend();
+  const after = followKept({ ...kept, state: undo(kept.state) }, "agent\n").state;
+  assert.deepEqual(redone(after), ["agent\n"]);
+  assert.deepEqual(undone(after), ["agent\n", "one\n"]);
+
+  const deleted = editorOf("one\n");
+  type(deleted.view, 3, 3, " more");
+  deleted.view.dispatch({ changes: { from: 3, to: 8 }, userEvent: "delete.backward" });
+  deleted.editor.follow("agent\n");
+  for (const text of undone(deleted.view.state).slice(1))
+    assert.ok(!text.includes("agent"), text);
 });
 
 test("Undo after the reader takes the file's version gives their words back", () => {
   const { editor, view } = editorOf("one\n\nthree\n");
-  draft(view);
+  type(view, 0, 3, "user");
   editor.choose("agent\n\nthree\n");
-  assert.deepEqual(undone(view.state), ["agent\n\nthree\n", "user\n\nthree!\n"]);
+  assert.deepEqual(undone(view.state), [
+    "agent\n\nthree\n",
+    "user\n\nthree\n",
+    "one\n\nthree\n",
+  ]);
+  // Words an earlier page kept were typed there, and Undo gives them back all the same.
+  const recovered = editorOf("kept\n");
+  recovered.editor.choose("agent\n");
+  assert.deepEqual(undone(recovered.view.state), ["agent\n", "kept\n"]);
 });
 
 test("A merge takes in every line the reader left alone, and a line whole or not at all", () => {

@@ -20,12 +20,7 @@ import {
   Path,
   Result,
 } from "effect";
-import type {
-  ServedBrowser,
-  ServedThread,
-  ServedView,
-  ServedWorkflow,
-} from "../../browser/types/contract";
+import type { ServedBrowser, ServedThread, ServedView } from "../serving/served-state";
 import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
 import { Harnesses } from "../agents/harnesses/index";
@@ -68,6 +63,7 @@ import {
 import { AdmissionReadings, admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, readEvents, toEventRecord, unacknowledged } from "./events";
 import { history as logHistory } from "./facts";
+import type { ServedWorkflow } from "./served-readings";
 import { collection, leading, on } from "./standing";
 import { type AnswerAddress, type UpdateTaskRecord, answerRef } from "./tasks";
 import { attentionReading, pageWork } from "./workflows";

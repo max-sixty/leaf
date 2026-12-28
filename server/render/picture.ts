@@ -9,12 +9,12 @@ import { StateHome } from "../storage/state-home";
 import { servedJson } from "./console";
 import {
   askedAgain,
-  type HeldServerState,
   rendered,
   scopedRenderPage,
   tryPlaywright,
   waitUntilReady,
 } from "./probes";
+import { type HeldServerState } from "./readiness";
 import { pageFilesDir } from "./screens";
 
 /** CSS pixels of page context preserved around each side of the drawing ink. */

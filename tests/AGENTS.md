@@ -71,8 +71,9 @@ reproduces a concrete Worker or container failure.
 Run the tests that hold the behavior you changed, in any tier, including consumers of a
 changed API, selector or shared primitive in files the change leaves untouched, since
 the pull request's gate selects later-tier tests only by edits to them or to a module a
-spec imports. Keep to the plausible failures the change introduces, and update the tests
-whose expectation an intended change replaces, keeping the guarantees they still protect.
+spec imports, and none for an edit in `tests/in_page/`. Keep to the plausible failures
+the change introduces, and update the tests whose expectation an intended change
+replaces, keeping the guarantees they still protect.
 
 On a host other sessions share, each browser test you run by hand takes time from their
 work. While iterating, run the browser tests you name in Chromium alone, unless the

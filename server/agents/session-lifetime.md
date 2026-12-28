@@ -255,12 +255,12 @@ harnesses the prompt alone does.
 A nudge is a message to a session that nothing is watching (`wake.ts`). Leaf sends one
 only once something saw the session's turn end, since a turn it merely stopped believing
 in may be in the middle of a long step. It sends one when input arrives that nothing
-else will carry, when an interrupt or the session's end leaves
-input behind, or, on a harness with no watch, when a turn ends with something still
-owed. What a Claude Code turn took and left unanswered as it was interrupted or its
-session ended waits for the user's next prompt, since they may have stopped it on
-purpose. Where the session's end moved its conversation to the background, the new
-session is woken for that too, since the user left it there to go on. Leaf sends one
+else will carry, when an interrupt or the session's end leaves input behind, or, on a
+harness with no watch, when a turn ends with something still owed. What a Claude Code
+turn took and left unanswered as it was interrupted or its session ended waits for the
+user's next prompt, since they may have stopped it on purpose. A session that goes on
+with nobody at its prompt is woken for that too: a background job whose process ended,
+and the background session that an ended one's conversation moved to. Leaf sends one
 nudge for each ending of a turn, across all the session's pages. A wake that opened no
 turn of Leaf's, as where its hooks fail, isn't used up: once the harness says the
 session has gone idle again, input that has had no wake of its own may wake it, on any

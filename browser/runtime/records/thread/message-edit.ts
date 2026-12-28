@@ -545,13 +545,17 @@ export async function sendRewrite(
   const ctx = rewriteContext(id);
   const deleting = !raw.trim();
   const over = rewriteBase(id, base);
-  const flight = sendDraft(
-    ctx,
-    () => rewriteWords(id, said) === raw,
-    (attempt) => send(deleting ? "" : raw, { attempt, base: over }),
-    { back },
-  );
-  leave(id, false, saved, deleting ? "Message deleted" : null);
+  // The message takes the words as its editor goes, in one change, so no draw has neither.
+  let flight: ReturnType<SendRewrite> | null = null;
+  Atom.batch(() => {
+    flight = sendDraft(
+      ctx,
+      () => rewriteWords(id, said) === raw,
+      (attempt) => send(deleting ? "" : raw, { attempt, base: over }),
+      { back },
+    );
+    leave(id, false, saved, deleting ? "Message deleted" : null);
+  });
   await flight;
 }
 

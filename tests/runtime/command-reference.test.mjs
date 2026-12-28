@@ -10,8 +10,8 @@ import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { QuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
-import { Keyboard } from "/runtime/dom/keyboard/keyboard.js";
-import { KeyPresses } from "/runtime/dom/keyboard/key-scopes.js";
+import { Keyboard } from "/runtime/dom/keyboard/shown-keys.js";
+import { AskKey } from "/runtime/dom/keyboard/key-scopes.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import {
   CaptureReference,
@@ -244,7 +244,10 @@ test("a command picked for a thread runs there once its owner offers it again", 
       // The user is handed back before the keyboard has read that they are.
       s.resolve(CloseReference, RESOLVE);
       s.shared(Keyboard, onThread());
-      s.sent(KeyPresses, { _tag: "Pressed", to: RESOLVE, binding: null });
+      s.expectExact(AskKey.make({ to: RESOLVE, binding: null })).resolve(
+        AskKey,
+        Component.noop,
+      );
       s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
     },
     {},

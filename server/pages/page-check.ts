@@ -815,7 +815,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             for (const ref of [...doc.authoring.mediaRefs].sort()) {
               if (!SERVED_MEDIA_RE.test(ref)) {
                 return yield* new RefusedError({
-                  reason: `${ref} isn't a media name a page serves`,
+                  reason: `${ref} isn't a media name a page serves; write a path \`leaf page media\` prints, such as /media/0f2c91a4b7de3105.png`,
                 });
               }
               const target = pathService.join(tmpPage, ref.slice(1));

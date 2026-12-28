@@ -284,8 +284,8 @@ const replacing = (record                     ) => ({
 });
 
 // What a draft keeps beside its words is its widget's or box's to name, so the joined
-// draft is the other copy's with each field this document changed since `before`: a
-// letter's words that an undo took back, a launch's repository, or the words of a
+// draft is the other copy's with each field this document changed since `before`: the
+// words a letter's edit began from, a launch's repository, or the words of a
 // file that each device keeps in a field of its own. A comment keeps the local
 // passage and mode. Undo and a refused send bring back independent work, so neither
 // copy started from the other. Competing saves can also erase the shared drawing when
@@ -936,6 +936,17 @@ export const rewriteContext = (id        ) => PREFIX.rewrite + id;
 // name holds no colon and an id no space, so the context names one box.
 export const widgetDraft = (widget        , verb        , unit         ) =>
   `${PREFIX.widget}${verb}:${widget}${unit === undefined ? "" : ` ${unit}`}`;
+// Words an undo took back from a widget's record wait in a draft for each act, so no box
+// opens on them and no typing replaces them, until Resume writing moves them to the box's
+// (draft-resume.js). No verb's name holds a space.
+const UNDONE = /^widget:undone \S+ /;
+export const undoneDraft = (ctx        , act                                  ) =>
+  ctx.replace(PREFIX.widget, `widget:undone ${act.attempt ?? act.id} `);
+/** The box's draft that the words waiting at `ctx` go to, or null where none wait there. */
+export const undoneFrom = (ctx        ) =>
+  UNDONE.test(ctx) ? ctx.replace(UNDONE, PREFIX.widget) : null;
+export const undoneDrafts = (ctx        ) =>
+  readAtom(contexts).filter((each) => undoneFrom(each) === ctx);
 const widgetIn = (name        ) => name.slice(name.indexOf(":") + 1).split(" ", 1)[0] ;
 
 
@@ -1194,7 +1205,7 @@ export const draftsAtom = Atom.make((get) => {
 }).pipe(Atom.withEquality(sameFields));
 /** Whether the document shown has the widget the draft `ctx` is written in, with its verb. */
 export const standsInWidget = (ctx        ) => {
-  const { part, name } = draftSubject(ctx) ?? {};
+  const { part, name } = draftSubject(undoneFrom(ctx) ?? ctx) ?? {};
   if (part !== "widget" || !name) return false;
   const widget = readAtom(widgets.atom)?.get(widgetIn(name));
   return Boolean(widget?.specs.has(name.split(":", 1)[0] ));

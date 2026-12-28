@@ -52,6 +52,7 @@
  * A visual's declaration says which ids its parts may have (`visual.prefixes`). Each
  * reading here gives only the parts it admits, so nothing anchors to another. */
 
+import { describeFailure } from "../lib/exception.js";
 import { labelWords } from "../lib/words.js";
 import { under, upFrom } from "../lib/shadow-tree.js";
 import { registry } from "./registry.js";
@@ -121,7 +122,13 @@ export function revealVisualPart(source: Element, id: string) {
  * be in, and the picture is then one target. */
 export function visualPartProblems(source: Element) {
   if (!prefixesOf(source)) return [];
-  const outside = inventoryOf(source)
+  let inventory: VisualPart[];
+  try {
+    inventory = inventoryOf(source);
+  } catch (error) {
+    return [describeFailure(error)];
+  }
+  const outside = inventory
     .map(({ id }) => id)
     .filter((id) => !admitsVisualPart(source, id));
   return outside.length ? [{ kind: "unadmitted-parts", parts: outside }] : [];

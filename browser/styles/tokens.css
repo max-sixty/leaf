@@ -462,6 +462,8 @@
   --lf-quote-inset: 18px;
   --lf-pre-inset: 14px;
   --lf-list-inset: 24px;
+  /* Never less than `--lf-focus-ring-room` or `--lf-raise-1-blur`: a table clips at its
+     own edges, and this is the room its outer cells have for a ring or a picture's lift. */
   --lf-cell-inset: 14px;
   --lf-link-underline-offset: 2px;
   --lf-serif: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, ui-serif, serif;

@@ -833,7 +833,13 @@ const AttachEditor = Mount.makeStream(
               else editor.value = text;
             };
             yield* Effect.acquireRelease(
-              Effect.sync(() => registry.subscribe(reading, (now) => follow(now))),
+              Effect.sync(() =>
+                registry.subscribe(reading, (now) => {
+                  // Words sent over the owner's stand until the view says what the owner's
+                  // are now, since those it said last are the ones these replace.
+                  if (!now?.sending || !current.blank.text) follow(now);
+                }),
+              ),
               (stop) => Effect.sync(stop),
             );
             // The box stood holding what its draft held, which were the user's words.

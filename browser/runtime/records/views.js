@@ -37,7 +37,6 @@ import { Views } from "../base/views.js";
 import { setScroll } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
-import { reveal } from "../dom/widget-elements.js";
 import { under } from "../lib/shadow-tree.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -421,21 +420,4 @@ function open(holder         , member         , from        ) {
     )
       scrollIntoView(active, { block: "nearest" });
   }
-}
-
-export function entryView(url     , mayReveal               , folded         ) {
-  const marked = document.querySelector(`[${PAGE_VIEWS}]`);
-  const holder = marked?.closest("[data-lf-views]") ?? marked;
-  const target = elementNamed(readAtom, url.hash);
-  const member =
-    holder && target && viewMembers(holder).find((each) => under(target, each));
-  const shut =
-    !folded && target?.matches("details:not([open])")
-      ? target
-      : member?.hasAttribute("hidden") && member;
-  if (!shut) return null;
-  return async () => {
-    await reveal(shut, mayReveal).ready;
-    return false;
-  };
 }

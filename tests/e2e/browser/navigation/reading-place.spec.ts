@@ -1504,15 +1504,22 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await openPage(page, `${served.baseUrl}#items:b/3`);
     await landed("b", 3);
 
+    const link = page.locator("#to-part");
     await page.locator("#top").scrollIntoViewIfNeeded();
-    await page.locator("#to-part").click();
+    await scrollSettled(page);
+    const stood = (await link.boundingBox())!.y;
+    await link.click();
     await page.waitForURL(/#items:a\/2$/);
     await expect(part("a", 2)).toBeFocused();
     await landed("a", 2);
 
+    // Back draws the part again and returns the reader to the link they pressed.
     await page.goBack();
     await page.waitForURL(/#items:b\/3$/);
-    await landed("b", 3);
+    await expect(part("b", 3)).toBeVisible();
+    await waitNavIdle(page);
+    await scrollSettled(page);
+    expect(Math.abs((await link.boundingBox())!.y - stood)).toBeLessThan(2);
     await page.goForward();
     await page.waitForURL(/#items:a\/2$/);
     await landed("a", 2);
@@ -1587,8 +1594,11 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     const b3 = page.locator('#items [data-item="b"][data-part="3"]');
     await page.locator("#to-part").click();
     await expect(b3).toBeInViewport();
-    await page.locator('#items [data-show="a"]').click();
+    const pressed = page.locator('#items [data-show="a"]');
+    await pressed.click();
     await expect(b3).toHaveCount(0);
+    await scrollSettled(page);
+    const stood = (await pressed.boundingBox())!.y;
     await page
       .locator("#views")
       .getByRole("tab", { name: "Second", exact: true })
@@ -1596,49 +1606,106 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await page.waitForURL(/#second$/);
     await page.goBack();
     await page.waitForURL(/#items:b\/3$/);
-    await expect(b3).toBeInViewport();
+    await expect(b3).toBeVisible();
+    await waitNavIdle(page);
+    await scrollSettled(page);
+    expect(Math.abs((await pressed.boundingBox())!.y - stood)).toBeLessThan(2);
   });
 
-  test(
-    "back returns to the list a second link was pressed in",
-    { tag: ["@firefox", "@webkit"] },
-    async ({ page, serve }) => {
-      const line = (n: number) =>
-        encodeURIComponent(JSON.stringify(["a.py", "source", "new", n]));
-      const patch =
-        "diff --git a/a.py b/a.py\nnew file mode 100644\n--- /dev/null\n+++ b/a.py\n" +
-        `@@ -0,0 +1,200 @@\n${times(200, (n) => `+line ${n + 1}\n`)}`;
-      const served = await serve(
-        leafPage(
-          "Faults",
-          `<h1 id="top">Faults</h1>${times(20, (n) => `<p>Before ${n}.</p>`)}` +
-            `<p id="list"><a href="#patch:${line(20)}">First</a> ` +
-            `<a href="#patch:${line(180)}">Second</a></p>` +
-            `${times(30, (n) => `<p>After ${n}.</p>`)}` +
-            `<lf-diff id="patch"><pre>${patch}</pre></lf-diff>`,
-        ),
-        { packages: ["default", "diff"] },
-      );
-      await openPage(page, served.baseUrl);
-      const list = page.locator("#list");
-      const row = (n: number) =>
-        page.locator(`#patch [data-lf-datum-label="a.py · new line ${n}"]`);
-      await list.getByRole("link", { name: "First" }).click();
-      await expect(row(20)).toBeInViewport();
-      await list.scrollIntoViewIfNeeded();
-      await scrollSettled(page);
-      const stood = await list.evaluate((node) => node.getBoundingClientRect().top);
-      await list.getByRole("link", { name: "Second" }).click();
-      await expect(row(180)).toBeInViewport();
-      await page.goBack();
-      await waitNavIdle(page);
-      await scrollSettled(page);
-      expect(page.url()).toContain(line(20));
-      // WebKit scrolls to whole pixels.
-      const stands = await list.evaluate((node) => node.getBoundingClientRect().top);
-      expect(Math.abs(stands - stood)).toBeLessThan(2);
-    },
-  );
+  for (const meanwhile of ["", " after a reload", " after a version redraws the diff"])
+    test(
+      `back returns to the list a second link was pressed in${meanwhile}`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const line = (n: number) =>
+          encodeURIComponent(JSON.stringify(["a.py", "source", "new", n]));
+        const patch =
+          "diff --git a/a.py b/a.py\nnew file mode 100644\n--- /dev/null\n+++ b/a.py\n" +
+          `@@ -0,0 +1,200 @@\n${times(200, (n) => `+line ${n + 1}\n`)}`;
+        const faults = (diff: string) =>
+          leafPage(
+            "Faults",
+            `<h1 id="top">Faults</h1>${times(20, (n) => `<p>Before ${n}.</p>`)}` +
+              `<p id="list"><a href="#patch:${line(20)}">First</a> ` +
+              `<a href="#patch:${line(180)}">Second</a></p>` +
+              `${times(30, (n) => `<p>After ${n}.</p>`)}` +
+              diff,
+          );
+        const diff = `<lf-diff id="patch"><pre>${patch}</pre></lf-diff>`;
+        const served = await serve(faults(diff), { packages: ["default", "diff"] });
+        await openPage(page, served.baseUrl);
+        const list = page.locator("#list");
+        const row = (n: number) =>
+          page.locator(`#patch [data-lf-datum-label="a.py · new line ${n}"]`);
+        await list.getByRole("link", { name: "First" }).click();
+        await expect(row(20)).toBeInViewport();
+        await list.scrollIntoViewIfNeeded();
+        await scrollSettled(page);
+        const stood = await list.evaluate((node) => node.getBoundingClientRect().top);
+        await list.getByRole("link", { name: "Second" }).click();
+        await expect(row(180)).toBeInViewport();
+        await waitNavIdle(page);
+        if (meanwhile.includes("reload")) await page.reload();
+        if (meanwhile.includes("version")) {
+          await served.publish(2, faults(`<section>${diff}</section>`), "in a section");
+          await waitForRevision(page, 2);
+        }
+        await waitUntilReady(page);
+        await expect(row(180)).toBeInViewport();
+        await page.goBack();
+        await waitNavIdle(page);
+        await scrollSettled(page);
+        expect(page.url()).toContain(line(20));
+        // WebKit scrolls to whole pixels.
+        const stands = await list.evaluate((node) => node.getBoundingClientRect().top);
+        expect(Math.abs(stands - stood)).toBeLessThan(2);
+      },
+    );
+
+  for (const hidden of [true, false])
+    test(
+      `back goes to the place where the block read is gone (hidden since=${hidden})`,
+      { tag: ["@firefox", "@webkit"] },
+      async ({ page, serve }) => {
+        const lines = (id: string) =>
+          times(30, (n) => `<p id="${id}-${n}">${id} ${n}.</p>`);
+        const plan = (read: string) =>
+          leafPage(
+            "Plan",
+            '<h1>Plan</h1><p><a href="#place">Place</a></p><section><lf-tabs id="views">' +
+              '<lf-tab id="one" label="One"><p>One.</p></lf-tab><lf-tab id="two" label="Two">' +
+              `${lines("before")}<p id="place">The place.</p></lf-tab></lf-tabs></section>` +
+              `${lines("between")}${read}${lines("after")}<p id="end">End.</p>${lines("last")}`,
+          );
+        const served = await serve(
+          plan(
+            '<section id="read"><p>Read here.</p><p><a href="#end">End</a></p></section>',
+          ),
+        );
+        await openPage(page, served.baseUrl);
+        const place = page.locator("#place");
+        await page.getByRole("link", { name: "Place" }).click();
+        await expect(place).toBeInViewport();
+        await scrollSettled(page);
+        const landed = (await place.boundingBox())!.y;
+        await page
+          .locator("#read")
+          .evaluate((node) => node.scrollIntoView({ block: "start" }));
+        await scrollSettled(page);
+        await page.getByRole("link", { name: "End" }).click();
+        await expect(page.locator("#end")).toBeInViewport();
+        if (hidden) await page.getByRole("tab", { name: "One" }).click();
+        await page.locator("#last-9").scrollIntoViewIfNeeded();
+        await served.publish(2, plan(""), "without the block read");
+        await waitForRevision(page, 2);
+
+        await page.goBack();
+        await expect(place).toBeVisible();
+        await waitNavIdle(page);
+        await scrollSettled(page);
+        expect(Math.abs((await place.boundingBox())!.y - landed)).toBeLessThan(12);
+      },
+    );
 
   test("a trip that puts a thread away leaves an entry naming none", async ({
     page,

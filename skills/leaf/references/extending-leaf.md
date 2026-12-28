@@ -371,9 +371,9 @@ on the widget's own words.
 
 In a widget that asks, mark each answer's row `answer: true`, with `recommended`,
 `chosen` and `commits` from the Model. Leaf numbers them 1 to 9 and offers them in
-Questions and the question's thread. Draw each digit with `keys.badge`. Where the widget
-draws a recommended answer, give the element that holds the answer's name the class
-`lf-recommended`, which adds the “recommended” chip that Questions shows.
+Questions and the question's thread. Draw each digit with `keys.badge`. Give a recommended
+answer's name the class `lf-recommended`, which adds the “recommended” chip that Questions
+shows.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from

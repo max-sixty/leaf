@@ -54,7 +54,7 @@ import { inChrome } from "../base/ui-marks.js";
 import { watchScrollEnds } from "../dom/arrivals.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { onLetGo } from "../dom/focus-layers.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onCurrentLocation, pressedAt } from "../dom/focus.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { answers,           } from "../dom/keyboard/bindings.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
@@ -135,16 +135,18 @@ export const locationAt = (
   thread: threadOf(node),
 });
 
-// Each node the user's place can be read from, nearest first. A caret in Leaf's chrome
-// or in inert content is one the user has left: a send leaves the caret in a card's
-// reply for a moment after Escape has moved focus out. The panel's hold keeps its node
-// weakly, so the thread comes from the id read with it once a card put away is gone.
+// Each node the user's place can be read from, nearest first. A control they pressed is
+// one whether or not the browser focused it (dom/focus.ts, `pressedAt`), so Resolve goes
+// on from its thread in Safari too. A caret in Leaf's chrome or in inert content is one
+// the user has left: a send leaves the caret in a card's reply for a moment after Escape
+// has moved focus out. The panel's hold keeps its node weakly, so the thread comes from
+// the id read with it once a card put away is gone.
 function* locations(get          )
 
 
 
   {
-  const at = focused(get);
+  const at = get(pressedAt) ?? focused(get);
   get(selectionAtom);
   const caret = userCaret()?.element;
   for (const node of [

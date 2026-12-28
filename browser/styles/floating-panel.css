@@ -926,6 +926,13 @@
   .lf-fp-field .lf-stops:not([data-lf-interactive]) {
     pointer-events: none;
   }
+  /* So does every strip under a finger, whose tap at the start of a reply box means to
+     write there, and whose tip covers several pips. */
+  @media (pointer: coarse) {
+    .lf-fp-field .lf-stops {
+      pointer-events: none;
+    }
+  }
   /* Interactive walk pips absorb the inter-pip gap as horizontal padding on each
      `.lf-stop-press` button wrapper (opting out of the per-button aim floor like
      `lf-deck-pip`) so there are no dead clicks between pips while the strip keeps its

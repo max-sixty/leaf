@@ -813,18 +813,17 @@ test("two drafts in one paragraph stand apart and reply draft outlasts resolve",
   await writeField(reply, "A reply left unsent.");
   await page.locator(".lf-margin-preview .lf-resolve").click();
 
+  // The walk goes on to its next stop, the first draft, in its box.
+  await expect(field).toHaveJSProperty("value", "About the first passage.");
+  await expect(page.locator(".lf-margin-preview")).toBeHidden();
   const threadMarker = page.locator('.lf-margin-face[data-lf-kinds~="comment"]');
   await expect(threadMarker).toHaveCount(1);
-  await expect(threadMarker).toHaveAccessibleName(/Resolved, /);
-  await expect(threadMarker.locator(".lf-unread-dot")).toHaveCount(0);
-  await expect(drafts).toHaveCount(2);
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".lf-margin-preview")).toBeHidden();
   await expect(threadMarker).toHaveAccessibleName(/Resolved · Draft/);
   await expect(threadMarker.locator(".lf-unread-dot")).toHaveAttribute(
     "data-lf-drafts",
     "",
   );
+  await page.keyboard.press("Escape");
   await expect(drafts).toHaveCount(2);
 });
 

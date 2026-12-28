@@ -67,6 +67,7 @@ import { currentLocationIn } from "../../dom/focus.js";
 import { elementById } from "../../readings/passages.js";
 import { REPLY_HINT } from "../../base/voice.js";
 import { ThreadActions } from "./actions.js";
+import { answerIn } from "./answers.js";
 import { ThreadCard } from "./card.js";
 import { ReplyBox } from "./reply-box.js";
 import { landAnswer, landSend, SendFootSchema } from "./reply-landing.js";
@@ -331,9 +332,7 @@ const ReplyPart = Html.component({
     const { shown, laidOut } = h.reads;
     const { thread, notice } = h.props;
     if (!shown) return contents(h, []);
-    const said = shown.messages.filter(({ progress }) => !progress);
-    const last = said.findLastIndex(({ author }) => author === "user");
-    const answer = said[last + 1]?.key ?? null;
+    const answer = answerIn(shown.messages);
     return h.div
       .class("lf-page-thread lf-ui lf-primary-part")
       .attr("data-lf-focus-face", "over")

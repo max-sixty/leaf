@@ -923,7 +923,8 @@ test("a request stands from its press until the thread answering it is resolved"
       section.fold?.count,
       [...section.requests, ...section.entries].map(({ title }) => title),
     ]);
-  const asked = ["New session", "End Old survey", "Reword the docs"];
+  // The end of a session has no row of its own, since that session's row says it.
+  const asked = ["New session", "Reword the docs"];
   const quiet = ["Quiet", 1, ["Codex port"]];
   assert.deepEqual(sections(), [
     ["Requests", undefined, asked],
@@ -932,16 +933,24 @@ test("a request stands from its press until the thread answering it is resolved"
   ]);
   // While the reader is in the sidebar, a request stays where they last saw it, and a
   // launch they make then stays where it was drawn.
-  assert.deepEqual(sections({ heldRequests: { r5: false } }), [
+  assert.deepEqual(sections({ heldRequests: {} }), [
     ["Requests", undefined, [...asked, "Fix the flake"]],
     ["Needs attention", undefined, ["Importer"]],
     quiet,
   ]);
-  // One about a listed page, which says it there, joins once they leave.
-  assert.deepEqual(sections({ heldRequests: {} })[0], [
-    "Requests",
+  // Once its answer needs the user, it has one, as they leave the sidebar.
+  data.answers.r5 = answer("t5", "End it? Unpushed commits");
+  threads.t5 = thread({ onUser: true });
+  const waiting = { requests: fleetRequests(state, data, threads) };
+  assert.deepEqual(sections(waiting)[1], [
+    "Needs attention",
     undefined,
-    ["New session", "Reword the docs", "Fix the flake"],
+    ["End Old survey", "Fix the flake", "Importer"],
+  ]);
+  assert.deepEqual(sections({ ...waiting, heldRequests: { r1: true } })[1], [
+    "Needs attention",
+    undefined,
+    ["Fix the flake", "Importer"],
   ]);
   assert.deepEqual(sections({ group: "repo" })[0], [
     "Requests",

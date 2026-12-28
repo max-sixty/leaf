@@ -277,10 +277,9 @@ const choiceView =      (
         .children(
           told
             ? [
-                h.span.class("lf-fp-choice-name").children(name),
-                ...(recommended
-                  ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
-                  : []),
+                h.span
+                  .class(`lf-fp-choice-name${recommended ? " lf-recommended" : ""}`)
+                  .children(name),
                 description &&
                   h.span
                     .class("lf-fp-choice-says")

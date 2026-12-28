@@ -322,6 +322,7 @@ for (const change of ["remove", "insert"] as const) {
   }) => {
     await openServed(page, serve, NATIVE_FRAME_PAGE);
     await drawOver(page, page.locator("#visuals svg").nth(1));
+    await expect(page.locator(PENDING)).toHaveCount(1);
     const before = await markBox(page, PENDING);
     await page.locator("#visuals").evaluate((el, mode) => {
       const svg = el.querySelectorAll("svg")[1]!;

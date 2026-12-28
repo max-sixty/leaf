@@ -55,7 +55,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  type DrawnKeys,
   drawRoot,
   drawSource,
   Navigate,
@@ -308,7 +307,8 @@ export const DeckMessage = UiSchema.TaggedEnum({
 });
 const Msg = DeckMessage;
 const Again = Html.ref("Deck.again", "button");
-const Forward = Html.ref("Deck.forward", "button");
+const StepPress = Html.ref("Deck.step", "button");
+const Forward = StepPress.at("forward");
 const End = Html.ref("Deck.end", "div");
 // The deck's own element, `<lf-deck>`.
 const DeckRoot = Renderer.ref<HTMLElement>("Deck.root");
@@ -346,17 +346,11 @@ const ShowCards = Command.make(
       if (!deck) return route === "opening" ? Msg.ReadingChanged() : Component.noop;
       const { host } = deck;
       const next = cardAt(deck.cards, index);
-      if (route === "opening") {
-        yield* viewsOf(host).show(next);
-        return Msg.ReadingChanged();
-      } else if (route === "revealed") {
-        return Msg.HeldFloor({ floor: measuredFloor(host, 0) });
-      } else {
-        yield* viewsOf(host).show(next);
-        const floor = measuredFloor(host, 0);
-        layoutChanged(host);
-        return Msg.HeldFloor({ floor });
-      }
+      if (route !== "revealed") yield* viewsOf(host).show(next);
+      if (route === "opening") return Msg.ReadingChanged();
+      const floor = measuredFloor(host, 0);
+      if (route === "waiting") layoutChanged(host);
+      return Msg.HeldFloor({ floor });
     }),
 );
 
@@ -436,14 +430,13 @@ const WatchDeck = Mount.makeStream(
                 (child) =>
                   (child.hasAttribute("data-lf-view") ||
                     child.classList.contains("lf-deck-end")) &&
-                  (child
-                    .getAnimations?.()
+                  child
+                    .getAnimations()
                     .some(
                       (animation) =>
                         animation.playState === "running" ||
                         animation.playState === "paused",
-                    ) ??
-                    false),
+                    ),
               );
             const needsDisplayHold = !initial.exhibit && !animatesDisplay();
             const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -810,6 +803,8 @@ const DeckModel = Schema.Struct({
 type Props = typeof DeckProps.Type;
 type DeckStep = Component.Step<typeof DeckModel.Type, typeof Msg.Type, never>;
 
+const AT_REST = { move: null, settling: false, cooling: false, moving: false };
+
 function showCard(
   $: DeckStep,
   open: number,
@@ -823,10 +818,7 @@ function showCard(
     waitedIds: waitingIdsAt(reading, open),
     open: key,
     defaulted: false,
-    move: null,
-    settling: false,
-    cooling: false,
-    moving: false,
+    ...AT_REST,
   }).run(ShowCards.make({ next: open, route }));
 }
 
@@ -924,10 +916,8 @@ function revise($: DeckStep, keys: readonly string[], before: readonly string[])
   if (!moved && !ended) return $;
   const kept = $.evolve({
     open: shown,
-    ...(shown !== open && { waitedIds: [] }),
-    ...(moved || ended
-      ? { move: null, settling: false, cooling: false, moving: false }
-      : {}),
+    ...(moved && { waitedIds: [] }),
+    ...AT_REST,
   });
   const at = shown === null ? -1 : keys.indexOf(shown);
   return moved && at >= 0
@@ -964,12 +954,9 @@ export const Deck = Html.component({
       rtl,
       openDisplay: null,
       waitedIds: [],
-      move: null,
       floor: null,
-      settling: false,
-      cooling: false,
-      moving: false,
       serial: 0,
+      ...AT_REST,
     }).run(ShowCards.make({ next: open, route: "opening" }));
   },
   // A revision that keeps the deck drawn may reorder or remove its cards.
@@ -1064,64 +1051,33 @@ export const Deck = Html.component({
       .attr("role", exhibit ? undefined : "group")
       .attr("aria-label", exhibit ? undefined : "Cards")
       .attr("aria-hidden", exhibit ? "true" : undefined);
-    const canBack = !exhibit && (open ?? cards) > 0;
-    const canForward = !exhibit && open !== null;
-    // Back and Next each wear the key that presses them, on their corner (defaults.css).
-    const deckKeys: DrawnKeys<typeof Msg.Type> = {
-      title: "In a deck",
-      at: "host",
-      rows: [
-        {
-          id: "deck.back",
-          keys: [arrows.previous],
-          title: "Back",
-          when: canBack,
-          message: Msg.Back(),
-        },
-        {
-          id: "deck.forward",
-          keys: [arrows.next],
-          title: word,
-          when: canForward,
-          message: Msg.Forward(),
-        },
-      ],
+    const back = {
+      id: "deck.back",
+      keys: [arrows.previous],
+      title: "Back",
+      when: !exhibit && (open ?? cards) > 0,
+      message: Msg.Back(),
     };
-    const backPress = (keys: WidgetKeys) =>
-      actionPress(
-        h,
-        "symbol",
-        "lf-deck-back",
-        "Back",
-        { action: "previous", key: "back" },
-        (press) => {
-          const keyed = keys
-            .control(press, "deck.back")
-            .children(keys.badge(h.span, "deck.back"));
-          return exhibit
-            ? keyed
-            : canBack
-              ? keyed.on("click", Msg.Back())
-              : keyed.attr("aria-disabled", "true");
-        },
-      );
-    const forwardPress = (keys: WidgetKeys) =>
-      actionPress(
-        h,
-        "symbol",
-        "lf-deck-forward",
-        word,
-        { action: "next", key: "forward" },
-        (press) => {
-          const named = keys
-            .control(press.ref(Forward), "deck.forward")
-            .children(keys.badge(h.span, "deck.forward"));
-          return exhibit
-            ? named
-            : canForward
-              ? named.on("click", Msg.Forward())
-              : named.attr("aria-disabled", "true");
-        },
+    const forward = {
+      id: "deck.forward",
+      keys: [arrows.next],
+      title: word,
+      when: !exhibit && open !== null,
+      message: Msg.Forward(),
+    };
+    // Back and Next each wear the key that presses them, on their corner (defaults.css).
+    const stepPress = (
+      keys: WidgetKeys,
+      way: "back" | "forward",
+      action: "previous" | "next",
+      { id, title, when, message }: typeof back | typeof forward,
+    ) =>
+      actionPress(h, "symbol", `lf-deck-${way}`, title, { action, key: way }, (press) =>
+        keys
+          .control(press.ref(StepPress.at(way)), id)
+          .attr("aria-disabled", exhibit || when ? undefined : "true")
+          .on("click", () => (when ? message : undefined))
+          .children(keys.badge(h.span, id)),
       );
     const position = open === null ? "Summary" : `${open + 1} of ${cards}`;
     const countWords = reading?.count ? `${position} · ${reading.count}` : position;
@@ -1148,7 +1104,7 @@ export const Deck = Html.component({
     );
     const bar = (keys: WidgetKeys) =>
       h.div.attrs(offerAttributes("div", "lf-deck-bar")).children(
-        backPress(keys),
+        stepPress(keys, "back", "previous", back),
         h.span.class("lf-deck-status").children(
           pips.children(
             cardNodes.map((card, index) => {
@@ -1185,7 +1141,7 @@ export const Deck = Html.component({
           count.children(countWords),
         ),
         summaryPress,
-        forwardPress(keys),
+        stepPress(keys, "forward", "next", forward),
       );
 
     const moving = dir !== null && model.moving;
@@ -1293,7 +1249,11 @@ export const Deck = Html.component({
             floor,
           }),
         )
-        .children(withKeys(h, deckKeys, bar), authoredCards, end);
+        .children(
+          withKeys(h, { title: "In a deck", at: "host", rows: [back, forward] }, bar),
+          authoredCards,
+          end,
+        );
     });
   },
 });

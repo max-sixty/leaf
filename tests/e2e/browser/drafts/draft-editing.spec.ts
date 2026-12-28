@@ -3999,6 +3999,38 @@ test("Mod+s saves in an open draft and leaves the browser shortcut outside", asy
   expect(await actionValues(served)).toEqual(["Saved with Mod+s."]);
 });
 
+test("a save keeps the draft where it stood as the page moves under it", async ({
+  page,
+  serve,
+}) => {
+  await serveDraft(
+    serve,
+    page,
+    "Draft kept still",
+    `<h1>Draft</h1>${"<p>Before the letter.</p>".repeat(60)}` +
+      `<lf-draft id="note"><pre>${"One line of it.\n\n".repeat(20)}</pre></lf-draft>`,
+  );
+  const draft = page.locator("#note");
+  const editor = draft.locator("leaf-text");
+  await draftControl(page, "edit", "note").click();
+  await writeField(editor, "A letter as short as this.\n\n".repeat(20));
+  await editor.press("End");
+  // Safari on an iPhone moves the page as the editor goes. This moves it as far.
+  await page.evaluate(() => {
+    const { removeChild } = Node.prototype;
+    Node.prototype.removeChild = function <T extends Node>(child: T) {
+      const gone = removeChild.call(this, child) as T;
+      if (child instanceof Element && child.localName === "leaf-text")
+        scrollBy({ top: -300, behavior: "instant" });
+      return gone;
+    };
+  });
+  const stood = await boxOf(draft);
+  await sending(page, "the save", () => page.keyboard.press("Meta+s"));
+  await expect(editor).toHaveCount(0);
+  expectNear((await boxOf(draft)).y, stood.y, 1);
+});
+
 test("a drag holds the draft preview until release", async ({ page, serve }) => {
   const paragraph =
     "Context windows became much longer in [March 2026](https://claude.com/resources/articles/1m-context-ga) — should I compact when switching task?";

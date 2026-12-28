@@ -1138,7 +1138,7 @@ test("Leaf's own reload counts changes only for a user who was away", async ({
     document.hasFocus = () => sessionStorage.getItem("test-away") === null;
     const say = (window as Window & { leafSaid?: (words: string) => void }).leafSaid!;
     new MutationObserver(() => {
-      const words = document.querySelector(".lf-live")?.textContent;
+      const words = document.querySelector(".lf-live")?.textContent?.trim();
       if (words) say(words);
     }).observe(document, { childList: true, characterData: true, subtree: true });
   });

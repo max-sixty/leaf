@@ -74,7 +74,6 @@ const exactClosures = {
   "records/thread/state.js": applicationState,
   "records/thread/workflow.js": ["base/sample-port.js", "base/voice.js"],
   "state/pending/model.js": ["state/thread/identity.js", "state/kernel-facts.js"],
-  "records/pending/state.js": applicationState,
 };
 
 const applicationOwners = [
@@ -82,7 +81,6 @@ const applicationOwners = [
   "host/delivery.js",
   "panel/page-keys/go-to-sequence.js",
   "panel/page-keys/controller.js",
-  "records/pending/state.js",
   "records/undo.js",
   "host/state-application.js",
   "host/state-feed.js",

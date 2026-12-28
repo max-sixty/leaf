@@ -98,6 +98,13 @@ export const untold = (
   return out;
 };
 
+type HandoverError =
+  | RefusedError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError;
+
 const hasRead = (reading: RenderReadingRecord | null, digest: string): boolean =>
   reading !== null && reading.digest === digest;
 
@@ -118,11 +125,7 @@ const unreadDigest = Effect.fnUntraced(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string | null,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  HandoverError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
   const activation = yield* activateSource(pageDir);
@@ -140,11 +143,7 @@ const tellFindings = Effect.fn("handover.tellFindings")(function* (
   visuals: Readonly<Record<string, DrawnVisual>>,
 ): Effect.fn.Return<
   ReadonlyArray<Readonly<Record<string, unknown>>>,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  HandoverError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | WakeNotifier
 > {
   const wake = yield* WakeNotifier;
@@ -278,7 +277,7 @@ export interface HandoverPassHandle {
   /** Signal that page inputs or presence moved (`PageListingPublisher.moved`). */
   readonly notifyMoved: Effect.Effect<void>;
   /** Inspect once whether a handover render pass is due right now (returns ms to wait or null). */
-  readonly look: Effect.Effect<number | null, unknown>;
+  readonly look: Effect.Effect<number | null, HandoverError>;
 }
 
 /**
@@ -315,7 +314,7 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
     const movedQueue = yield* Queue.sliding<void>(1);
     let settledSource: string | null = null;
 
-    const look: Effect.Effect<number | null, unknown> = Effect.gen(function* () {
+    const look: Effect.Effect<number | null, HandoverError> = Effect.gen(function* () {
       const sourceToken = yield* sourceReading(options.pageDir);
       if (sourceToken === settledSource) return null;
       const events = yield* readEvents(options.pageDir);

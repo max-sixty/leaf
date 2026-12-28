@@ -119,6 +119,7 @@ test("a registry that never arrives releases every authored tab", async ({
     "registry.json",
     "net::ERR_FAILED",
     "Failed to fetch",
+    "NetworkError when attempting to fetch resource",
   );
 });
 

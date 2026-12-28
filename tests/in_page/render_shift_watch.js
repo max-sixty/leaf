@@ -1,5 +1,4 @@
-/* Compiled from render_shift_watch.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/render-shift-watch.spec.ts and
-   tests/journeys/test_render_shift_watch.py run inside the page: the runtime's own work
+/* Compiled from render_shift_watch.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/render-shift-watch.spec.ts runs inside the page: the runtime's own work
    the shift watch judges, as a press or nothing at all sets it off. The watch itself
    (tests/shift_watch.js) is the harness's. */
 import { Effect, Fiber, Scope } from "/vendor/effect-ui.js";

@@ -1,5 +1,5 @@
 /**
- * Integration tests for `leaf-dev suite` (`bugback`, `flake`, `profile`).
+ * Integration tests for `leaf-dev suite` (`flake`, `profile`).
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -18,7 +18,6 @@ import { BunServices } from "@effect/platform-bun";
 import { Config, Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPO_ROOT } from "../lib/repo.ts";
-import { runBugback } from "./_suite/bugback.ts";
 import { BACKGROUND, type FlakeOptions, runFlake } from "./_suite/flake.ts";
 import { formatProfileReport } from "./_suite/profile.ts";
 
@@ -163,57 +162,7 @@ test.describe("probe", () => {
   });
 });
 
-it("suite bugback distinguishes caught and blind tests and refuses an unchanged tree", async () => {
-  write("app.txt", "buggy\n");
-  write(
-    "dev/tests/test_app.py",
-    `from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
-def test_catches():
-    assert (ROOT / "app.txt").read_text().strip() == "fixed"
-def test_blind():
-    assert True
-`,
-  );
-  commitAll();
-  git("update-ref", "refs/remotes/origin/main", "HEAD");
-  const catches = "dev/tests/test_app.py::test_catches";
-  await expect(run(runBugback([catches], dir))).rejects.toThrow(
-    "changes nothing outside",
-  );
-
-  // The fix is an uncommitted edit.
-  write("app.txt", "fixed\n");
-  expect(await run(runBugback([catches], dir))).toBe(true);
-  expect(printed).toContain(`| \`${catches}\` | caught |`);
-  expect(await run(runBugback(["dev/tests/test_app.py"], dir))).toBe(false);
-  expect(printed).toContain(`| \`${catches}\` | caught |`);
-  expect(printed).toContain("| `dev/tests/test_app.py::test_blind` | blind |");
-  expect(printed).toContain(`reverted, \`${catches}\`:`);
-});
-
 describe("suite profile", () => {
-  it("sums results.xml by file, a test's failure and teardown error together", async () => {
-    write(
-      "results.xml",
-      `<testsuites><testsuite>
-<testcase classname="dev.tests.model.test_slow" name="test_a@g1" time="6"/>
-<testcase classname="dev.tests.model.test_slow" name="test_b" time="8"><failure message="boom"/></testcase>
-<testcase classname="dev.tests.model.test_slow" name="test_b" time="4"><error message="teardown"/></testcase>
-<testcase classname="" name="dev.tests.test_broken" time="0.1"><error message="import"/></testcase>
-</testsuite></testsuites>`,
-    );
-    const { status, stdout: report } = spawnSync(
-      path.join(REPO_ROOT, "dev/leaf-dev"),
-      ["suite", "profile", dir],
-      { encoding: "utf8" },
-    );
-    expect(status).toBe(0);
-    expect(report).toContain("3 pytest tests, 0.3 worker-minutes");
-    expect(report).toContain("    0.3      2       9.0  dev/tests/model/test_slow.py");
-    expect(report).toContain("dev/tests/test_broken.py");
-  });
-
   it("summarizes playwright-results.json files and browser/journeys budgets", async () => {
     write(
       "playwright-results.json",

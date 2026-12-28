@@ -849,7 +849,7 @@ export async function observeLiveRegion(page: Page): Promise<() => Promise<strin
     const changes: string[] = [];
     (window as LiveRegionWindow).__lfLiveRegionChanges = changes;
     new MutationObserver(() => {
-      changes.push(live.textContent ?? "");
+      changes.push((live.textContent ?? "").trim());
     }).observe(live, { childList: true, characterData: true, subtree: true });
   });
   return () =>

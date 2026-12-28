@@ -1414,6 +1414,48 @@ test("words change wherever they stand across divs, wrappers, lists, and form co
   await expect(page.locator("#lf-change-card del")).toHaveText(["Ana", "Monday"]);
 });
 
+test(
+  "writing on the page leaves a comparison standing, and writing in the panel's field ends it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const letter = (side: string) =>
+      leafPage(
+        "Letter",
+        `<h1 id="t">Letter</h1><p id="a">The border runs down the ${side} side.</p>` +
+          `<lf-draft id="note"><pre>The border is on the ${side} side.</pre></lf-draft>` +
+          '<p><input id="own" aria-label="Notes" /></p>',
+      );
+    const served = await serve(letter("south"));
+    await openPage(page, served.baseUrl);
+    await served.publish(2, letter("north"), "moved the border");
+    await waitForRevision(page, 2);
+    await compareWith(page, 1);
+    const mode = page.locator(".lf-fp-mode");
+    await expect(mode).toHaveText("Changes");
+    await expect(changeBars(page)).toHaveCount(2);
+
+    const note = page.locator("#note");
+    await note.hover();
+    await note.getByRole("button", { name: "Edit", exact: true }).click();
+    const editor = note.locator("leaf-text");
+    await expect(editor).toBeFocused();
+    await page.keyboard.type("Dear Ana, ");
+    await expect
+      .poll(() => editor.evaluate((box) => (box as HTMLInputElement).value))
+      .toContain("Dear Ana, ");
+    await page.locator("#own").click();
+    await page.keyboard.type("ask Bo");
+    await expect(page.locator("#own")).toHaveValue("ask Bo");
+    await expect(mode).toHaveText("Changes");
+    await expect(changeBars(page)).toHaveCount(2);
+
+    await panelField(page).click();
+    await expect(panelField(page)).toBeFocused();
+    await expect(mode).toBeHidden();
+    await expect(changeBars(page)).toHaveCount(0);
+  },
+);
+
 test("drawings, charts, pictures, and authored controls mark changes from their source", async ({
   page,
   serve,

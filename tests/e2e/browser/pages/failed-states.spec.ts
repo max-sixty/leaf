@@ -312,7 +312,7 @@ test("a reply notice survives a failed state and keeps its agent", async ({
   expect(await page.locator(".lf-live").textContent()).not.toContain("this one does");
 
   await deliver();
-  await expect(page.locator(".lf-live")).toHaveText("this one does");
+  await expect(page.locator(".lf-live")).toHaveText("Codex: this one does");
   await expect(field).not.toHaveAttribute("placeholder", /this one does/);
   view = await openPanelThread(page, root.id);
   await expect(view.locator(agentWords)).toHaveText("this one does");

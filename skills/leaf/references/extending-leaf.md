@@ -232,10 +232,13 @@ WidgetField(h, {
 })
 ```
 
+Where a press opens the field, start it open on kept words:
+`open: Boolean(draft(id, "answer").read()?.text)` in `init`.
+
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
-own: pass `unit`, the value the action's `detail` will name, in `WidgetField`'s props
-and as the third argument of each `draft`, or every row shows the same words. Leave it
-out only where a field's words start a new unit.
+own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s props and as
+the third argument of each `draft`, or every row shows the same words. Omit it only
+where a field's words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused or, in the tab that sent it, undone. Undo in another tab puts them back
@@ -243,10 +246,10 @@ only where the verb declares `record: { kind: "body" }`, or `words: true` for wo
 beside what it records.
 
 In a field of your own, call `save(value)` on input and pass the field to
-`watch(callback, { input: field })`, so that Resume writing (`g i`) finds it. Set it
-from `draft(id, verb).read()?.text` as it mounts, since `watch` calls back only with
-later changes, and a key pressed in the empty field would replace the words kept. A
-Discard button calls `discard()`, which Undo reverses. `clear()` can't be undone.
+`watch(callback, { input: field })`, so Resume writing (`g i`) finds it. Set it from
+`draft(id, verb).read()?.text` as it mounts, or the next key there replaces the words
+kept: `watch` calls back only with later changes. A Discard button calls `discard()`,
+which Undo reverses, unlike `clear()`.
 
 **Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
 `.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of

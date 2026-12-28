@@ -23,6 +23,7 @@ const page = (kind: "product" | "example") => ({
   image: "/media/0123456789abcdef.jpg",
   kind,
   layer: "layer",
+  revisions: [],
   state: "/_leaf/state/page.json",
   states: { "1": "/_leaf/state/page.json" },
   title: "The page",

@@ -1,5 +1,4 @@
-/* Compiled from render_application_boundary.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/application-boundary/ and
-   tests/journeys/test_render_application_boundary.py do inside the page. */
+/* Compiled from render_application_boundary.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/application-boundary/ does inside the page. */
 import {
   dispatchWidget,
   getService,

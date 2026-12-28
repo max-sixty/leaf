@@ -167,6 +167,29 @@ test("Design mode leaves the chrome working", async ({ page, serve }) => {
   await expect(page.locator(panelView("threads"))).toBeVisible();
 });
 
+test("a reaction pressed in Design mode goes to what the comment box is on", async ({
+  page,
+  serve,
+}) => {
+  const served = await openSource(page, serve, REPLAYED_PAGE);
+  await page.keyboard.press("l");
+  await expectDesignMode(page);
+  await page.locator("#t").click();
+  await expect(page.locator(DRAFT)).toBeVisible();
+  await page.getByRole("button", { name: "Other responses" }).click();
+  const reaction = page.locator(".lf-react-palette button").first();
+  await reaction.hover();
+  await expect(page.locator(".lf-inspect")).toBeHidden();
+  await sending(page, "the reaction", () => reaction.click());
+  expect((await served.readEvents()).at(-1)).toMatchObject({
+    kind: "comment",
+    anchor: { element: "t" },
+    emoji: expect.any(String),
+    about: "design",
+  });
+  await expectDesignMode(page);
+});
+
 test("Design mode from the menu names what a still pointer is over", async ({
   page,
   serve,

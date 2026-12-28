@@ -225,8 +225,8 @@ export async function walkTargets(
     const previous = (await said.textContent())!;
     await page.keyboard.press("Tab");
     await expect(said).not.toHaveText(previous);
-    await expect(said).toHaveText(/^Hint .*Enter choose target$/);
-    const words = (await said.textContent())!;
+    await expect(said).toHaveText(/^Hint .*Enter choose target\s*$/);
+    const words = (await said.textContent())!.trim();
     if (heard.includes(words)) return heard;
     heard.push(words);
     if (wanted(words)) return heard;

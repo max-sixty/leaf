@@ -260,7 +260,7 @@ class RequestLost extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RequestLost", {}) {}
 
-/** The structured HTTP failure produced by requestJsonEffect, including a file conflict. */
+/** The structured HTTP failure produced by requestJson, including a file conflict. */
 export class RequestError extends Schema.TaggedError<
   RequestError,
   { readonly brand: unique symbol }
@@ -350,7 +350,7 @@ export type ServerClientService = Readonly<{
   deliveryReloading: () => boolean;
   takeReload: () => boolean;
   documentHeaders: (headers?: HeadersInit) => Headers;
-  requestJsonEffect: <T>(
+  requestJson: <T>(
     url: string,
     init: RequestInit,
     what: string,
@@ -366,7 +366,7 @@ export type ServerClientService = Readonly<{
     request: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | RequestLost | Cause.TimeoutError, R>;
   abandonRequests: Effect.Effect<unknown>;
-  postEventEffect: (
+  postEvent: (
     event: BrowserCommand,
   ) => Effect.Effect<
     EventAnswer,
@@ -661,7 +661,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         Effect.forkScoped({ startImmediately: true }),
       );
 
-      const requestJsonEffect = <T>(url: string, init: RequestInit, what: string) =>
+      const requestJson = <T>(url: string, init: RequestInit, what: string) =>
         request(
           url,
           init,
@@ -692,7 +692,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         }
       };
 
-      const postEventEffect: ServerClientService["postEventEffect"] = (event) =>
+      const postEvent: ServerClientService["postEvent"] = (event) =>
         Effect.gen(function* () {
           if (config.offlineInteractive)
             return yield* new EventPostError({
@@ -797,7 +797,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           reportedErrors.add(site);
           // Outside the document's scope, which a startup fault closes as it is reported.
           Effect.runPromise(
-            postEventEffect({
+            postEvent({
               kind: "error",
               text,
               ...(runtime.currentRevision != null && {
@@ -877,7 +877,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           return owed;
         },
         documentHeaders,
-        requestJsonEffect,
+        requestJson,
         sameLayer,
         admitResponse,
         admitReading,
@@ -895,7 +895,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         writeLaunchesAgent: () => registry.get(agentStopped),
         whileAnswering,
         abandonRequests: answersFail.release,
-        postEventEffect,
+        postEvent,
         uploadMedia,
         reportPageError,
         reportCarried,

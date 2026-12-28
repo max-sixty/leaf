@@ -35,12 +35,9 @@ import {
   createQuestionView,
   stampQuestionHere,
 } from "./records/questions/view.js";
+import { Errors } from "./transport/errors.js";
 import { Traffic } from "./transport/traffic.js";
-import {
-  createCommandDispatch,
-  createCommandLedger,
-  createSender,
-} from "./records/pending/dispatch.js";
+import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { CommandDispatch, PageNavigation } from "./host/app-services.js";
 import { syncScheduler } from "./base/effect-runtime.js";
 import { Delivery } from "./host/delivery.js";
@@ -111,6 +108,7 @@ import { midComposition } from "./annotations/composing/engagement.js";
 import {
   boxAnchor,
   boxDraftOnPage,
+  boxField,
   boxOnWidget,
   CommentBox,
   commentSeatAtom,
@@ -158,6 +156,7 @@ import { PageMapDoor, pageMapRow, pressMapItemLayer } from "./panel/page-map-dia
 import { walkKeysLayer } from "./panel/page-walk-keys.js";
 import { createQuestionWalk } from "./panel/question-walk.js";
 import { sampleStepsLayer } from "./panel/reading-steps.js";
+import { createChangeWalk } from "./panel/change-walk.js";
 import { createThreadWalk } from "./panel/thread-walk.js";
 import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
 import {
@@ -167,16 +166,20 @@ import {
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
 import { elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
-import { elementById } from "./readings/passages.js";
+import { elementById, leafOwn } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
-import { PageModes } from "./dom/page-modes.js";
+import { panelNodes } from "./panel/panel-nodes.js";
+import { TEXT_FIELD } from "./dom/control-selectors.js";
+import { onCurrentLocation } from "./dom/focus.js";
+import { takesWords } from "./dom/focus-targets.js";
+import { PageModes, pageModesStand, pageModeStands } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex } from "./state/widget-output.js";
 import { sourceHolds } from "./state/page-source.js";
 import { ServerClient } from "./transport/server-client.js";
 import { Application } from "./page-startup.js";
-import type { Anchor, ContentVersion } from "../types/domain.js";
+import type { Anchor, ContentVersion, PendingCommand } from "../types/domain.js";
 import { immutable } from "./base/snapshot.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
@@ -275,6 +278,27 @@ function readThreadsWithComposing(get: AtomRead, region?: ThreadRegion) {
   }) satisfies RegionThreadsReading;
 }
 
+// Going to write ends the modes (dom/page-modes.js).
+const writingEndsModes = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const modes = yield* PageModes;
+    const get: AtomRead = (atom) => registry.get(atom);
+    yield* registered(() =>
+      onCurrentLocation((at) => {
+        if (
+          pageModesStand(get) &&
+          takesWords(at) &&
+          (at.matches(TEXT_FIELD) || !leafOwn(at)) &&
+          at !== get(boxField) &&
+          (!pageModeStands(get, "changes") || panelNodes(get)?.editorSeat.contains(at))
+        )
+          modes.leaveAll();
+      }),
+    );
+  }),
+);
+
 const trafficWatchLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const traffic = yield* Traffic;
@@ -303,7 +327,6 @@ export function applicationLayer({
   initialDocument,
   annotationRenderer,
 }: ApplicationOptions) {
-  const ledger = createCommandLedger();
   const threadDestinations = createThreadDestinations({
     threadIdsAt: annotationInventory.threadIdsAt,
   });
@@ -333,11 +356,12 @@ export function applicationLayer({
   );
   const stateLayer = Layer.mergeAll(
     StateFeed.layer,
-    Delivery.layer({ ledger, accountRefused: drawnAnswers }),
+    Delivery.layer({ accountRefused: drawnAnswers }),
   ).pipe(
     Layer.provideMerge(
       StateApplication.layer({
-        accountPending: (events) => drawnAnswers(ledger.present(events)),
+        accountPending: (events) =>
+          drawnAnswers(events.flatMap(({ attempt }) => attempt ?? [])),
       }),
     ),
     Layer.provideMerge(versionsLayer),
@@ -353,6 +377,7 @@ export function applicationLayer({
       const pageMap = yield* PageMapDoor;
       const comment = yield* CommentBox;
       const serverClient = yield* ServerClient;
+      const errors = yield* Errors;
       const modes = yield* PageModes;
       const { arrive, moveThread, openPageThread, showElement } = travel;
 
@@ -412,27 +437,30 @@ export function applicationLayer({
       });
       const margin = overlay?.margin ?? (yield* Margin);
 
-      const { send, post } = createSender({
-        ledger,
-        afterEnqueue: (entry) => {
-          // Enqueue has already published, and each owner that draws what it published
-          // reports a failed draw of its own. The entry's answer describes the server's
-          // durable decision, so a local announcement failure is reported here rather
-          // than turning an accepted gesture into an apparent refusal, and it cannot strand
-          // the gesture before transport or leave later sends behind an unanswered entry.
-          try {
-            // A reaction announces its own emoji and place as it is sent
-            // (records/thread/actions.js).
-            if (isThreadEvent(entry.event) && !entry.event.emoji)
-              notifications.announce("Message added");
-            if (entry.event.kind === "edit") notifications.announce("Message edited");
-          } catch (error) {
-            serverClient.reportPageError(error, "optimistic presentation");
-          } finally {
-            delivery.drain(entry);
-          }
-        },
-      });
+      const send = (event: PendingCommand) => {
+        const entry = delivery.enqueue(event);
+        if (!entry) {
+          errors.raiseError(`Not sent — attempt ${event.attempt} is already in use`);
+          return null;
+        }
+        // The gesture is drawn, and each owner that draws it reports a failed draw of its
+        // own. Its answer describes the server's durable decision, so a local announcement
+        // failure is reported here rather than turning an accepted gesture into an
+        // apparent refusal, and it cannot strand the gesture before transport.
+        try {
+          // A reaction announces its own emoji and place as it is sent
+          // (records/thread/actions.js).
+          if (isThreadEvent(entry.event) && !entry.event.emoji)
+            notifications.announce("Message added");
+          if (entry.event.kind === "edit") notifications.announce("Message edited");
+        } catch (error) {
+          serverClient.reportPageError(error, "optimistic presentation");
+        } finally {
+          delivery.drain(entry);
+        }
+        return entry;
+      };
+      const post = (event: PendingCommand) => send(event)?.answer ?? null;
       const undo = createUndo({
         post,
         openThread: openPageThread,
@@ -631,7 +659,7 @@ export function applicationLayer({
         ),
         keepRepliedThreads,
         // The revision a visible tab showed, sent as the user leaves; the event door
-        // keeps a send alive past its document (transport/server-client.js, `postEventEffect`).
+        // keeps a send alive past its document (transport/server-client.js, `postEvent`).
         // Nothing draws it ahead of the answer.
         sinceSeenLayer({
           markSeen: (revision) =>
@@ -642,7 +670,7 @@ export function applicationLayer({
         openThreadLayer,
         pressMapItemLayer(actOn),
         visualActionsLayer(comment.commentOn),
-        walkKeysLayer(threadWalk, questionWalk.walk),
+        walkKeysLayer(threadWalk, questionWalk.walk, createChangeWalk(arrive)),
         pickerLayer,
         searchMarksLayer,
         // The surfaces that give way to page modes, each by its own close.
@@ -658,6 +686,7 @@ export function applicationLayer({
             }),
           ),
         ),
+        writingEndsModes,
         // The presses Leaf takes from the page.
         pointerClaimLayer,
         designModeLayer,

@@ -38,7 +38,7 @@ test("a reply asking the user is heard whole and counted on the leaf", async ({
   await told(page);
   // One fact: the question is the reply, not a second clause beside it.
   await expect(page.locator(".lf-live")).toHaveText(
-    /^I changed the route\. Does this answer your question\?(?! ·)/,
+    /^Claude: I changed the route\. Does this answer your question\?(?! ·)/,
   );
   await expect(toggle.locator(".lf-fp-badge")).toHaveText("1");
   await expect(toggle.locator(".lf-fp-news-dot")).toHaveAttribute("data-lf-shown", "");
@@ -71,7 +71,9 @@ test("a new agent comment is announced without moving focus", async ({
     isolatedSession.env,
   );
   await told(page);
-  await expect(page.locator(".lf-live")).toHaveText(/^A new page-wide agent note\./);
+  await expect(page.locator(".lf-live")).toHaveText(
+    /^Claude: A new page-wide agent note\./,
+  );
   await expect(panelField(page)).not.toHaveAttribute(
     "placeholder",
     /page-wide agent note/,
@@ -126,7 +128,7 @@ test("an edited agent message is heard as an edit", async ({
   );
   await told(page);
 
-  await expect(page.locator(".lf-live")).toHaveText(/^Edited: Current note\./);
+  await expect(page.locator(".lf-live")).toHaveText(/^Claude, edited: Current note\./);
   await page.keyboard.press("Escape");
   await expect(panelField(page)).not.toHaveAttribute("placeholder", /Current note/);
 });

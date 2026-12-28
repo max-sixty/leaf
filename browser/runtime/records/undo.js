@@ -550,17 +550,17 @@ const seen = (where                                    ) => {
   );
 };
 
-// Whether the log holds `event`, and no undo of it is there or on its way.
+// The id of each event an undo takes back, in the log or on its way there.
+const undoneAtom = Atom.make((get) => {
+  const logged = get(runtimeAtoms.state)?.events.map(({ undoes }) => undoes) ?? [];
+  return new Set([...logged, ...get(runtimeAtoms.undone).keys()]);
+});
+// Whether the log holds `event`, and no undo takes it back.
 const inForce = (get          , { id, attempt }           ) => {
-  const events = get(runtimeAtoms.state)?.events ?? [];
-  const held = events.find(
+  const held = get(runtimeAtoms.state)?.events.find(
     (one) => one.id === id || (attempt && one.attempt === attempt),
   );
-  return (
-    held !== undefined &&
-    !get(runtimeAtoms.undone).has(held.id) &&
-    !events.some(({ undoes }) => undoes === held.id)
-  );
+  return held !== undefined && !get(undoneAtom).has(held.id);
 };
 
 const UNDO_KEYS = ["Mod+z"];
@@ -695,12 +695,11 @@ const unlogged = (get          ) => {
 const newestLogged = (get          ) => {
   if (!get(runtimeAtoms.view)) return null;
   const [first] = get(runtimeAtoms.undo);
-  const undone = new Set(get(runtimeAtoms.undone).keys());
+  const undone = get(undoneAtom);
   if (first?.newest && !undone.has(first.event.id)) return first.event;
-  return get(runtimeAtoms.state)?.events.findLast((event) => {
-    if (event.kind === "undo") undone.add(event.undoes);
-    return event.author === "user" && event.kind !== "undo" && !undone.has(event.id);
-  });
+  return get(runtimeAtoms.state)?.events.findLast(
+    ({ author, kind, id }) => author === "user" && kind !== "undo" && !undone.has(id),
+  );
 };
 // That gesture where this document can take it back: one the server lists, or a message in
 // words, which it lists only while that is the newest.

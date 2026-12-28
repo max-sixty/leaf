@@ -147,7 +147,7 @@ both.
   as the person typed there, so two marks ran together and the player didn't know them.
   Every letter is in the box, though the two sentences are mixed. `bothWords` joins as
   `main` does.
-- **800812 stays, and the store still holds the words.** One device types on in a letter
+- **800812 stayed when this was written; #12305 has since mended it.** One device types on in a letter
   while the other saves the same draft and undoes that save. The first device's editor then
   closes without its save, with nothing said, and the letter shows the text that stands.
   The words are in the draft, where Resume writing reaches them, but as words an undo gave

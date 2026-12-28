@@ -18,6 +18,9 @@ to play that one. A run that loses the words prints `STOPPED words lost` and wha
 | `main` at f761b91eed, the newest when this was written | 5 of 5         |
 | the rebuilt draft store, on 44ebbaf2d                  | 5 of 5         |
 
+#12305 mended it. `main` at e478ba9880 and this branch at cc9246de2b, which has #12305,
+each held 5 of 5. What follows is what happened before.
+
 Device A types on in a letter while device B, back on the network, saves the same draft and
 undoes that save. A's editor closes without saving, and nothing is said. The draft still
 holds A's words, but the letter's Edit opens on the text that stands, and typing there

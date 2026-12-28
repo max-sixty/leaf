@@ -236,14 +236,13 @@ const steered = createStateAtom(0);
 export const steeredSince = (count        ) => steered.peek() > count;
 // How many moves Leaf has started in `box` (`startScroll`).
 export const scrollStarts = (box         ) => starts.get(box) ?? 0;
-// Record a landing before native scroll events, even if it coincides with layout.
-// One that glides to where focus went steers as it ends, since until it paints, focus may
-// still stand out of sight.
-export function startScroll(box         , { glides = false } = {}) {
+// Record a landing before native scroll events, even if it coincides with layout. It
+// steers here and never as it ends, since the focus it lands is heard in between.
+export function startScroll(box         ) {
   started.add(box);
   starts.set(box, (starts.get(box) ?? 0) + 1);
   chooseScroll(box);
-  if (!glides) steered.set(choices);
+  steered.set(choices);
 }
 // The browser's travel into hidden content, until the sequence it starts has ended,
 // which is before the second frame after.
@@ -411,7 +410,7 @@ watchScrollEnds((box) => {
       !changedExtent(extents.get(box), extent));
   if (chosenHere && kept.get(box) !== box.scrollTop) {
     chooseScroll(box);
-    if (travelled) steered.set(choices);
+    if (travelled && !leafStarted) steered.set(choices);
   }
   ended.set(box, box.scrollTop);
   layoutMoved.delete(box);

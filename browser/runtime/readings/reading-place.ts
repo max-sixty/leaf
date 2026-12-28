@@ -21,8 +21,8 @@
  *   stays put, and the words above it move. A control a version draws anew is the same one
  *   by its name (control-name.js). What follows stands in once the control is gone,
  *   hidden or left, and where the control can't mark a place: where it rides a
- *   stuck box (dom/geometry.js, `stuckBox`) or a margin row Leaf anchors to words
- *   (scroll-containers.js, `scrollersOf`), or holds the passage being read, as a section a
+ *   stuck box (dom/geometry.js, `stuckBox`) or a margin row, which the margin seats by
+ *   its words only after they have moved, or holds the passage being read, as a section a
  *   fragment landed on does.
  * - While focus is on a surface floating over the page, as the comment box and a thread's
  *   card are, the top of what that surface is about (off-flow.js, `subjectOf`). That marks
@@ -214,6 +214,7 @@ const LANDMARK_CAP = 160;
 // Navigation as HTML and ARIA declare it, whose words name no reading place
 // (`capturePlace`).
 const NAVIGATION = "nav, [role='navigation']";
+const MARGIN_ROW = "[data-lf-margin-row]";
 
 // What the reader can see of a region, or with none given of the page: null where they
 // see none of it. A flowing region is read through the part of the window the page
@@ -698,6 +699,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
     !stuckBox(currentLocation) &&
     (!about || seenAtRest(about)) &&
     [...scrollersOf(mark)].includes(box) &&
+    !closestAcross(currentLocation, MARGIN_ROW) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {

@@ -712,6 +712,8 @@ lf-fleet {
 
   .lf-fleet-stage-wrap {
     position: relative;
+    /* Covers Fleet's own focus ring where the summary fades out at its foot. */
+    background: var(--lf-ground);
     flex: 1 1 0;
     min-inline-size: 0;
     min-block-size: 18rem;

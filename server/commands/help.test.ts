@@ -3,7 +3,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { pluginRoot } from "../storage/files";
-import { runMainCli } from "./cli-test-helpers";
+import { runMainCli, runMainProcess } from "./cli-test-helpers";
 
 const rows = (help: string, section: string): ReadonlyArray<string> =>
   help
@@ -29,8 +29,8 @@ describe("leaf --help", () => {
         const refused = yield* runMainCli(["page", "list", flag]);
         assert.strictEqual(refused.exitCode, 2, refused.stdout);
         assert.include(JSON.parse(refused.stdout).error, `Unrecognized flag: ${flag}`);
-        const alone = yield* runMainCli([flag]);
-        assert.deepStrictEqual(yield* runMainCli([flag, "extra"]), alone);
+        const alone = yield* runMainProcess([flag]);
+        assert.deepStrictEqual(yield* runMainProcess([flag, "extra"]), alone);
       }
     }).pipe(Effect.provide(BunServices.layer)),
   );

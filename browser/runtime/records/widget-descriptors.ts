@@ -10,7 +10,8 @@
    no descriptor behind. A message's markup is bound when each wording is prepared,
    before the thread mounts it, so a module connecting there finds its widget at once. */
 import { runtime } from "../state/context.js";
-import { declaredElements, exhibits } from "../state/registry.js";
+import { holdsFor } from "../lib/declared-fact.js";
+import { declaredElements } from "../state/registry.js";
 import { inPage } from "../readings/passages.js";
 import { selectPart } from "../state/semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
@@ -19,13 +20,19 @@ import type { WidgetDescriptor } from "../state/semantic-application.js";
 
 const adoptedDescriptors = selectPart((root) => root.document.descriptors).atom;
 
+const attributesOf = (element: Element) =>
+  Object.fromEntries([...element.attributes].map(({ name, value }) => [name, value]));
+
 // Whether an element stands strictly inside an `exhibit` widget in the authored
 // document, so what it holds is quoted material rather than controls (`quoted` below).
-// The exhibit itself is no mention, as the server reads it (server/source/html.ts,
-// `quotedIn`); `tests/exhibit_cases.json` holds both runtimes to one set of cases.
+// The exhibit itself is no mention. The server climbs its parse the same way
+// (server/source/html.ts, `quotedIn`), and `tests/exhibit_cases.json` holds both climbs
+// to one set of cases.
 const quotedBy = (element: Element) => {
-  for (let node = element.parentElement; node; node = node.parentElement)
-    if (exhibits(node, runtime.registry[node.localName])) return true;
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const rule = runtime.registry[node.localName]?.exhibit;
+    if (rule && holdsFor(attributesOf(node), rule)) return true;
+  }
   return false;
 };
 

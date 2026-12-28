@@ -8,9 +8,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { runMainCli, runProcess } from "../commands/cli-test-helpers";
+import { runMainCli } from "../commands/cli-test-helpers";
 import { addTestWidget, WIDGET_FIXTURES } from "../source/journey-test-helpers";
-import { launcher } from "../storage/files";
 
 interface PackageCheckReport {
   readonly status: number;
@@ -75,16 +74,12 @@ describe("render/widget-quality (`package check --render`)", () => {
       yield* fs.writeFileString(registryPath, JSON.stringify(registry));
 
       const headlessShell = yield* chromiumExecutable;
-      const ran = yield* runProcess(
-        yield* launcher(),
-        ["package", "check", pkg, "--render"],
-        {
-          env: {
-            XDG_STATE_HOME: pathService.join(tmp, "state"),
-            LEAF_BROWSER_EXECUTABLE: headlessShell,
-          },
+      const ran = yield* runMainCli(["package", "check", pkg, "--render"], {
+        env: {
+          XDG_STATE_HOME: pathService.join(tmp, "state"),
+          LEAF_BROWSER_EXECUTABLE: headlessShell,
         },
-      );
+      });
       assert.strictEqual(ran.exitCode, 0, ran.stderr || ran.stdout);
       const report = JSON.parse(ran.stdout) as PackageCheckReport;
       assert.strictEqual(report.status, 0);

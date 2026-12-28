@@ -220,52 +220,6 @@ export const DATA_CONTENT                                          = [
 export const bodyIsData = (entry                               ) =>
   DATA_CONTENT.includes(entry?.content);
 
-// Every declared attribute holds one of the admitted values. A boolean asks whether a
-// flag is present; other values compare with the attribute's text. The lint holds each
-// value to the attribute's schema.
-const matchesWhen = (
-  readAttr                                 ,
-  when                                                                  ,
-) =>
-  Object.entries(when ?? {}).every(([attr, values]) => {
-    const actual = readAttr(attr);
-    return values.some((value) =>
-      typeof value === "boolean" ? (actual !== null) === value : actual === value,
-    );
-  });
-
-const evaluateRule = (
-  readAttr                                 ,
-  rule         ,
-)          =>
-  typeof rule === "object" &&
-  rule !== null &&
-  "when" in rule &&
-  Object.keys(rule).length === 1
-    ? matchesWhen(readAttr, rule.when                                     )
-    : rule;
-
-// A declared fact as it holds for one occurrence over plain authored attributes
-// (`readings/declared-marks.js`, `readings/authored-tree.js`).
-export const holdsForAttrs = (
-  attrs                                  ,
-  rule         ,
-)          =>
-  evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]  : null), rule);
-
-// A declared fact as it holds for one occurrence. A fact declared with
-// `{when: {attribute: [values]}}` is `true` while the element's attributes match and
-// `false` otherwise; any other declaration is returned as declared. A reader asking
-// whether the tag declares the fact at all reads the declaration instead. The
-// declaration schema says which facts may take that form; the server's is
-// `holdsFor` in server/source/registry.ts.
-const holdsFor = (el         , rule         )          =>
-  evaluateRule((name) => el.getAttribute(name), rule);
-
-// An occurrence quotes its descendants only while its declared condition holds.
-export const exhibits = (el         , entry                                      ) =>
-  !!holdsFor(el, entry?.exhibit);
-
 // The layer's reactions, each its emoji, in declared order. The bar, a reply's strip,
 // the page row and the keyboard accelerators all read this one list, so a layer that
 // adds or removes an emoji moves every surface at once, and core never names one.

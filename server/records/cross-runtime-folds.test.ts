@@ -1,13 +1,12 @@
 /**
  * Cross-runtime JSON fixture parity tests for `server/records/`:
  * - `tests/rank_cases.json` (`authoredRank`, `byRank`, `rankAt`, `RANK`, `detailSchema`, `foldedPositions`)
- * - `tests/thread_count_cases.json` (`threadCounts`)
  * - `tests/turn_cases.json` (`buildThreads` + `exchange` + `turnMessage`)
  */
 import { describe, expect, test } from "vitest";
 import { authoredRank, byRank, rankAt } from "../../browser/runtime/lib/rank";
+import { turnMessage } from "../../browser/runtime/lib/thread-readings";
 import rankFixture from "../../tests/rank_cases.json";
-import threadCountFixture from "../../tests/thread_count_cases.json";
 import turnFixture from "../../tests/turn_cases.json";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
@@ -20,10 +19,9 @@ import {
   stateDefinition,
 } from "../source/registry";
 import { schemaComplaint } from "../source/schema";
-import { threadCounts } from "./activity";
 import { type EventRecord, toEventRecord } from "./events";
 import { AuthoredOrders, foldedPositions, stateProjection } from "./projection";
-import { buildThreads, exchange, turnMessage } from "./threads";
+import { buildThreads, exchange } from "./threads";
 
 const BOARD_REGISTRY: ComposedRegistry = {
   ...EMPTY_COMPOSED_REGISTRY,
@@ -177,18 +175,6 @@ describe("tests/rank_cases.json", () => {
       const orders = AuthoredOrders.read(reading);
       const folded = foldedPositions("board", "move", spec.record, orders, projection);
       expect(Object.fromEntries(folded)).toEqual(foldCase.order);
-    });
-  }
-});
-
-describe("tests/thread_count_cases.json", () => {
-  for (const c of threadCountFixture) {
-    test(c.name, () => {
-      const mapped = c.threads.map((t) => ({
-        resolved: t.resolved,
-        unread: Object.fromEntries(t.unread.map((m) => [m, "v1"])),
-      }));
-      expect(threadCounts(mapped)).toEqual(c.counts);
     });
   }
 });

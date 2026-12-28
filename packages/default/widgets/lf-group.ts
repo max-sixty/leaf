@@ -21,7 +21,7 @@ const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const visibleElement = (node: SourceNode): node is SourceElement =>
   typeof node !== "string" && !Object.hasOwn(node.attrs, "hidden");
 
-// Matches `readings/declared-marks.js`'s `openingGroupHeading` on visible elements so
+// Matches `lib/element-title.js`'s `openingTitle` of a group on visible elements so
 // the Thread button appears only where `group.css` pads the opening heading clear of it.
 const hasOpeningHeading = (children: readonly SourceNode[]): boolean => {
   for (const child of children) {

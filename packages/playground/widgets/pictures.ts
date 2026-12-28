@@ -201,25 +201,24 @@ function changesIn(
         (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))));
     if (other || differ(paints) || stands) {
       const drawn = union(room());
-      if (drawn) {
-        const inner = looks.slice(look);
-        const as = boxes.map((box, at) =>
-          [
-            tags[at],
-            paints[at],
-            said[at],
-            stands &&
-              [
-                box.left - before[at]!.left,
-                box.top - before[at]!.top,
-                wideOf(box),
-                tallOf(box),
-              ].map(Math.round),
-            ...inner.map((child) => child.as[at]),
-          ].join("\0"),
-        );
-        looks.splice(look, Infinity, { box: drawn, as });
-      }
+      // Ahead of what is in it, so where both tell as many apart the whole comes first.
+      if (drawn)
+        looks.splice(look, 0, {
+          box: drawn,
+          as: boxes.map((box, at) =>
+            [
+              tags[at],
+              paints[at],
+              stands &&
+                [
+                  box.left - before[at]!.left,
+                  box.top - before[at]!.top,
+                  wideOf(box),
+                  tallOf(box),
+                ].map(Math.round),
+            ].join("\0"),
+          ),
+        });
     }
     return boxes;
   };
@@ -308,28 +307,23 @@ export function hang(
   const tells = (some: readonly Change[]) =>
     new Set(copies.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
   const ordered = [...changes].sort((a, b) => tells([b]) - tells([a]));
-  const first = ordered[0]!;
-  const taken = [first];
-  let part = first.box;
-  const keep = (next: Change, frame: { y: number; down: number }) =>
-    shown(next.box, frame) && taken.every((each) => shown(each.box, frame));
-  for (const next of changes) {
-    if (tells([...taken, next]) === tells(taken)) continue;
-    const both = union([part, next.box]);
-    if (!keep(next, frameOf(both))) continue;
-    part = both;
-    taken.push(next);
-  }
-  const anchor = scaleOf(first.box);
-  for (const next of ordered) {
-    if (taken.includes(next)) continue;
-    const both = union([part, next.box]);
-    const frame = frameOf(both);
-    if (frame.scale * 2 >= anchor && keep(next, frame)) {
-      part = both;
-      taken.push(next);
+  let taken = ordered.slice(0, 1);
+  let part = taken[0]!.box;
+  const anchor = scaleOf(part);
+  const bring = (
+    from: readonly Change[],
+    worth: (more: readonly Change[], scale: number) => boolean,
+  ) => {
+    for (const next of from) {
+      const more = [...taken, next];
+      const both = union([part, next.box]);
+      const frame = frameOf(both);
+      if (worth(more, frame.scale) && more.every(({ box }) => shown(box, frame)))
+        [taken, part] = [more, both];
     }
-  }
+  };
+  bring(changes, (more) => tells(more) > tells(taken));
+  bring(ordered, (_, scale) => scale * 2 >= anchor);
 
   const { scale, tall, x, y } = frameOf(part);
   for (const [at, copy] of copies.entries()) {

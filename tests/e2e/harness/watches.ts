@@ -581,7 +581,9 @@ export function createWatchedBrowser(
     const unrouteAndClose: BrowserContext["close"] = async (closeOptions) => {
       if (!ownedContexts.delete(context)) return;
       for (const page of context.pages()) {
-        await page.unrouteAll({ behavior: "ignoreErrors" });
+        // The handlers have stopped by the time Playwright's Firefox fails here, as it
+        // does once a page has navigated away from a request it held.
+        await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
         clearInPageRoutes(page);
       }
       await context.unrouteAll({ behavior: "ignoreErrors" });

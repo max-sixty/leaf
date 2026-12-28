@@ -62,6 +62,7 @@ import {
   makeRealLiveLayer,
   makeRealServingLayer,
   promptHook,
+  runHook,
   runLeaf,
   runningServerUrl,
   serverPidsFor,
@@ -542,7 +543,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               session_id: "s1",
               prompt_id: `${outage}-resumed`,
             });
-            const hook = yield* runLeaf(["hook", "--harness", "claude-code"], {
+            const hook = yield* runHook(["hook", "--harness", "claude-code"], {
               env,
               stdin,
             });

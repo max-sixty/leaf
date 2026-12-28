@@ -1982,7 +1982,8 @@ test("only a press on a marker opens its card, which keeps its draft through clo
   await expect(reply).toBeFocused();
   await expect(marker).toHaveAttribute("aria-expanded", "true");
   expect(await scrolled()).toBe(stood);
-  await marker.click();
+  // The card stands on the rail, over its own marker, so a press away closes it.
+  await page.locator("h1").click();
   await expect(preview).toBeHidden();
 
   await test.step("a press puts Questions away for the card", async () => {

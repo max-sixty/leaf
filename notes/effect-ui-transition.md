@@ -35,10 +35,8 @@ seat is judged before the box moves there.
 In order. `leaf-dev effect-census --check` guards the count of old forms. It isn't a list
 to work through, since most sites it counts are one read as the user acts.
 
-1. **Unsent words.** One draft store as an Atom that its sync follows
-   (`records/drafts.ts`), and one step that settles a sent draft's words or gives them
-   back with the error (`host/delivery.ts`). Then opening a rewrite of a message is
-   state, not a DOM event (`records/thread/message-edit.ts`).
+1. **Opening a rewrite of a message** is state, not a DOM event
+   (`records/thread/message-edit.ts`).
 2. **One reading of the keys**, in place of two and a copy (`dom/keyboard/`), if it's
    still worth its size.
 3. **Owners that make themselves**, in place of `application.ts`'s factories: one service

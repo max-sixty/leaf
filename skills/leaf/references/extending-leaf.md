@@ -232,6 +232,9 @@ WidgetField(h, {
 })
 ```
 
+Where a press opens the field, `open: Boolean(draft(id, "answer").read()?.text)` in
+`init` puts the user back in their words after a reload.
+
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
 own: pass `unit`, the value the action's `detail` will name, in `WidgetField`'s props
 and as the third argument of each `draft`, or every row shows the same words. Leave it

@@ -15,7 +15,8 @@
    Each feature derives its answer from that target: the question view finds the
    question source or the group it stands at alone; `c` and `e` use its semantic
    target; walks use its position in page order. An open question represented by its
-   card still wears its ring and takes its digits. At an element represented by its own
+   card still wears its ring, though only a card that draws its options, as one asked in a
+   thread does, takes its digits. At an element represented by its own
    thread, `c` continues the thread, `r` settles it, and `q` and `t` step from the target.
    A thread's view stands at the thread's target but is in the question the thread asks
    now, where it asks one (`questionAsked`): that question wears the ring, takes the

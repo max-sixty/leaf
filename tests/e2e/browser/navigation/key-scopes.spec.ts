@@ -395,7 +395,9 @@ test("a view reached from another view leaves both of them shut", async ({
 
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+q");
-  const row = page.locator(".lf-fp-work-item[data-lf-key='widget:second-options']");
+  const row = page.locator(
+    ".lf-fp-work-item[data-lf-key='widget:second-options'] .lf-fp-work-go",
+  );
   await expect(row).toBeVisible();
   await row.focus();
   await expect(row).toBeFocused();

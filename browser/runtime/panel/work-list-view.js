@@ -19,10 +19,13 @@
      below the scroll fade. On a line opened into its card, Show stands at the end of its
      answers. Chosen over the end of a card's answers, where under a long message both
      stood far from the question.
-   - A widget's question is answered at the widget, which Show goes to. A card with
-     answer buttons of its own would need the widget to describe each answer to Leaf.
+   - A widget's question is answered at the widget, which its row goes to: a press on the
+     row's words, Enter on the row, or Show. A card with answer buttons of its own would
+     need the widget to describe each answer to Leaf.
    - The question leads. A recorded answer stays in place with the delivery
-     status of the update that exact answer created, while it is owed.
+     status of the update that exact answer created, while it is owed. On the row of a
+     question on the page they stand at the end of its first line, in room it keeps
+     before the answer too, so an answer moves no row.
    - Running line on agent rows: an agent line shows its running step under its name (one
      line per step, wrapping with the text). Chosen over showing name and stage alone, which hid
      the work until opened and showed only the newest running item in page status.
@@ -49,17 +52,8 @@ import {
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/work/source.js";
 
-import {
-
-  Component,
-  Effect,
-
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import {            Effect,            Mount } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
-import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { drawInline,             } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
@@ -76,10 +70,6 @@ import {
   VoiceWord,
 } from "./panel-helpers.js";
 
-// An item that asks a question carries the question's name, so its digits answer it from
-// the item as from the thread asking it (state/work/source.ts, `questionScope`).
-const askedHere = ({ questionId }                               ) =>
-  questionId === null ? undefined : questionScope(questionId);
 /** A step of the agent's plan as it is drawn, with the steps under it. */
 
 
@@ -239,8 +229,8 @@ const itemPress =      (
     words ? press.on("click", event).children(words) : press.on("click", event),
   );
 
-// What answers the item, or says how it was answered or ended, with the presses that
-// follow from that (work-lists.js, `CardAnswers`).
+// How the item was answered or ended, and the presses that follow from that
+// (work-lists.js, `CardAnswers`).
 const answersNodes =      (h                           , item              ) => {
   const { key, answers } = item;
   const said = (words               , ended                  = null) =>
@@ -254,26 +244,30 @@ const answersNodes =      (h                           , item              ) => 
   switch (answers.kind) {
     case "none":
     case "reply":
-      return [];
+      return { words: [] };
     case "ending":
-      return [said(answers.outcome, answers.ended)];
+      return { words: [said(answers.outcome, answers.ended)] };
     case "answered": {
       const { ending, handoff, canUndo, waitingThread } = answers;
-      return [
-        said(ending),
-        handoff &&
-          h.span
-            .key("handoff")
-            .class("lf-fp-handoff")
-            .children("→ ", voicedNodes(h, handoff)),
-        canUndo &&
+      return {
+        words: [
+          said(ending),
+          handoff &&
+            h.span
+              .key("handoff")
+              .class("lf-fp-handoff")
+              .children(" → ", voicedNodes(h, handoff)),
+        ],
+        undo:
+          canUndo &&
           itemPress(
             h,
             "",
             { action: "undo", key: `undo:${key}` },
             PanelEvents.PressedUndo({ key }),
           ),
-        waitingThread &&
+        reply:
+          waitingThread &&
           itemPress(
             h,
             "lf-fp-reply",
@@ -281,43 +275,10 @@ const answersNodes =      (h                           , item              ) => 
             PanelEvents.PressedReply({ key: waitingThread }),
             "Reply",
           ),
-      ].filter((node) => node !== null && node !== false);
+      };
     }
   }
 };
-
-/** Holds each open card at the height it first stood at, so what an answer takes
- *  away, as a reply box, moves nothing below it. `open` names the cards drawn, so a card drawn anew is
- *  measured. Every new card is read before any is written, in the frame that first draws
- *  them. */
-export const HoldCardSeats = Mount.make(
-  "FloatingPanel.holdCardSeats",
-  { args: { open: Schema.Array(Schema.String) } },
-  (view             , _args, changes) => {
-    const held = new Set             ();
-    return Stream.runForEach(changes, () =>
-      Effect.sync(() => {
-        const cards = new Set(
-          view.querySelectorAll             (
-            ".lf-fp-work-item:is([data-lf-card], [data-lf-open])",
-          ),
-        );
-        for (const card of held) {
-          if (cards.has(card)) continue;
-          card.style.minHeight = "";
-          held.delete(card);
-        }
-        const heights = [...cards]
-          .filter((card) => !held.has(card))
-          .map((card) => [card, elementBorderFrame(card).height]         );
-        for (const [card, height] of heights) {
-          card.style.minHeight = `${height}px`;
-          held.add(card);
-        }
-      }),
-    ).pipe(Effect.as(Component.noop));
-  },
-);
 
 // The card of the stop the `q` walk reached, which the view brings into sight as it
 // rings it. While the panel hides the stop on the page, the user stands at its card:
@@ -407,7 +368,7 @@ const workListItemView =      (
 ) => {
   const { key, message, answers: offered, discussThread, commentTarget } = item;
   const answered = offered.kind === "answered";
-  const answers = answersNodes(h, item);
+  const { words: said, undo = null, reply = null } = answersNodes(h, item);
   const discuss =
     discussThread &&
     itemPress(
@@ -433,7 +394,13 @@ const workListItemView =      (
     .key(key)
     .class("lf-fp-work-item")
     .attrs({
-      [KEY_SCOPE]: askedHere(item),
+      // The digits of a question asked in a thread answer it from the item, which draws its
+      // options (state/work/source.ts, `questionScope`). A widget on the page is answered
+      // there, where the user sees what they pick.
+      [KEY_SCOPE]:
+        item.questionId === null || item.onPage
+          ? undefined
+          : questionScope(item.questionId),
       "data-lf-list": item.list,
       "data-lf-key": key,
       "data-lf-question-id": item.questionId ?? undefined,
@@ -446,17 +413,50 @@ const workListItemView =      (
     const title = h.h3.key("title").class("lf-fp-work-title").children(words);
     const body = message ? asked() : prompt;
     const alone = h.p.key("prompt").class("lf-fp-prompt").children(words);
-    const [first, rest] = !body
-      ? [alone, null]
-      : item.titled || !message
-        ? [title, body]
-        : [body, null];
+    // A question on the page is one press, which goes to it: its words, and at the line's
+    // end its place, or once answered the answer, cut to that room so the row keeps its
+    // height.
+    const end = said.length ? said : item.where && drawInline(h, item.where);
+    const press =
+      item.onPage &&
+      h.h3
+        .key("title")
+        .class("lf-fp-work-title")
+        .children(
+          tooltip(
+            h,
+            h.button
+              .ref(PanelRowRef.at(`card:${key}`))
+              .attrs(pressAttributes("row", "lf-fp-work-go"))
+              .attrs(walkRow(`card:${key}`, stop === `card:${key}`))
+              .attr("aria-disabled", item.canShow ? undefined : "true")
+              .on("click", PanelEvents.PressedShow({ key }))
+              .children(
+                h.span.children(words),
+                " ",
+                h.span.class("lf-fp-work-place").children(end),
+              ),
+            {
+              key: `card:${key}`,
+              side: "inline-end",
+              ...(said.length && { name: h.span.children(words), detail: [said] }),
+            },
+          ),
+        );
+    const [first, rest] = press
+      ? [press, body]
+      : !body
+        ? [alone, null]
+        : item.titled || !message
+          ? [title, body]
+          : [body, null];
     const head = h.div
       .key("head")
       .class("lf-fp-work-head")
       .children(
         first,
-        item.where &&
+        !item.onPage &&
+          item.where &&
           h.span.class("lf-fp-work-place").children(drawInline(h, item.where)),
         commentTarget &&
           itemPress(
@@ -472,12 +472,20 @@ const workListItemView =      (
             { action: "reply", key: `reply:${key}` },
             PanelEvents.PressedReply({ key: offered.thread }),
           ),
+        item.onPage && undo,
         show,
       );
-    return place
-      .ref(PanelRowCardRef.at(`card:${key}`))
+    const answers = [...(item.onPage ? [] : [...said, undo]), reply, discuss].filter(
+      Boolean,
+    );
+    return (
+      item.onPage
+        ? place
+        : place
+            .ref(PanelRowCardRef.at(`card:${key}`))
+            .attrs(walkRow(`card:${key}`, stop === `card:${key}`))
+    )
       .attrs({
-        ...walkRow(`card:${key}`, stop === `card:${key}`),
         "data-lf-card": "",
         "data-lf-answered": answered ? "" : undefined,
       })
@@ -489,14 +497,15 @@ const workListItemView =      (
             ? askedMessage(h, threadKey, messageKey, drawn, "carried")
             : h.p.key(`carried-prompt:${index}`).class("lf-fp-prompt").children(text),
         ),
-        answers.length || discuss
-          ? h.div.key("answers").class("lf-fp-answers").children(answers, discuss)
+        answers.length
+          ? h.div.key("answers").class("lf-fp-answers").children(answers)
           : null,
       );
   }
   const { end, previewAt } = item;
+  const answers = [...said, undo, reply, discuss].filter(Boolean);
   const carded =
-    item.opened && Boolean(message || item.prompt || answers.length || discuss || show);
+    item.opened && Boolean(message || item.prompt || answers.length || show);
   // The line's tooltip says its name whole, and when its status began or ended, which the
   // line gives only as an age.
   const lineWords = previewAt &&
@@ -549,10 +558,7 @@ const workListItemView =      (
             .class("lf-fp-work-body")
             .children(
               message ? asked() : prompt,
-              h.div
-                .key("answers")
-                .class("lf-fp-answers")
-                .children(answers, discuss, show),
+              h.div.key("answers").class("lf-fp-answers").children(answers, show),
             )
         : null,
     );
@@ -594,18 +600,10 @@ export const workListView =      (
     thread,
     messages,
   }));
-  const open = groups.flatMap((group) =>
-    group.folds && !group.open
-      ? []
-      : group.items.flatMap((item) =>
-          "steps" in item || !(item.card || item.opened) ? [] : [item.key],
-        ),
-  );
   const list = h.div.key("list").class("lf-fp-work-list lf-rows lf-rows-group");
   return h.div
     .key("work-list")
     .class("lf-fp-work")
-    .onMount(HoldCardSeats({ open }))
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       // The list measures the news of the threads it draws parts of, while it draws any.

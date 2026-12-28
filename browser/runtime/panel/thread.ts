@@ -423,8 +423,8 @@ export const createPanelThread = Effect.gen(function* () {
     // A thread's view, its head and its reply stand at what the thread is about, and a
     // work-list card at the question it shows (records/current-target.js, `declareSide`),
     // as the side panel's thread cards and work-list rows did. So an ask a thread or card
-    // in the panel is about wears its ring and takes its digits there, whether the thread
-    // is open or resolved. In a thread's view the thread's own keys stay its own, so only
+    // in the panel is about wears its ring there, whether the thread is open or resolved,
+    // and one a thread is about takes its digits there. In a thread's view the thread's own keys stay its own, so only
     // `q`, where the thread is not a stop of its own, steps from the ask; from a
     // work-list card `q`, `t`, `c` and `e` all start at its question. An ask in a reply
     // stands for itself. The panel shows them beside the page, so the user in it has not

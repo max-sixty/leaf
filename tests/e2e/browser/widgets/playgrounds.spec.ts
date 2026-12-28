@@ -3435,13 +3435,13 @@ test("a number out of range is held back by the browser", async ({ page, serve }
     (await actions(served))
       .filter((e) => e.verb === "choose")
       .map((e) => e.detail.values["pounds"]);
-  // Questions comes first, since the digit there gives the answer only until one stands.
+  // Questions comes first, since a digit gives the answer only until one stands.
   const routes = [
     [
       "Questions",
       3500,
       async () => {
-        await (await openQuestions(page)).locator(".lf-fp-work-item").focus();
+        await (await openQuestions(page)).locator(".lf-fp-work-go").press("Enter");
         await page.keyboard.press("1");
       },
     ],
@@ -4305,7 +4305,7 @@ for (const when of ["input", "submit", "neither"] as const) {
         }
         await sending(page, "the answer", async () => {
           if (send === "Questions") {
-            await (await openQuestions(page)).locator(".lf-fp-work-item").focus();
+            await (await openQuestions(page)).locator(".lf-fp-work-go").press("Enter");
             await page.keyboard.press("1");
           } else {
             await btn(page, "Book it").click();
@@ -4358,7 +4358,7 @@ for (const when of ["input", "submit", "neither"] as const) {
   });
 }
 
-test("a digit on a form's card answers it only where the card hides nothing it would send", async ({
+test("a digit round a form answers it only where it would send nothing they have yet to set", async ({
   page,
   serve,
 }) => {
@@ -4385,29 +4385,29 @@ test("a digit on a form's card answers it only where the card hides nothing it w
       Object.entries(asks)
         .map(
           ([name, form]) =>
-            `<lf-playground id="${name}" label="The ${name}?"><form>${form}</form></lf-playground>`,
+            `<lf-group id="${name}-ask"><h2>The ${name}?</h2><lf-playground id="${name}"><form>${form}</form></lf-playground></lf-group>`,
         )
         .join(""),
   );
-  const cards = (await openQuestions(page)).locator(".lf-fp-work-item");
-  const card = (name: string) => cards.filter({ hasText: `The ${name}?` });
-  await expect(cards).toHaveCount(5);
+  const goTo = async (name: string) => {
+    const rows = (await openQuestions(page)).locator(".lf-fp-work-go");
+    await rows.filter({ hasText: `The ${name}?` }).press("Enter");
+    await expect(page.locator(`#${name}-ask`)).toBeFocused();
+  };
 
   for (const name of ["budget", "survey", "mixed"]) {
-    await card(name).focus();
+    await goTo(name);
     await page.keyboard.press("1");
   }
   await roundTrip(page);
   expect(await actions(served)).toEqual([]);
-  await card("approve").focus();
+  await goTo("approve");
   await sending(page, "the approval", () => page.keyboard.press("1"));
   expect((await lastAction(served)).widget).toBe("approve");
 
-  // A digit gives the answer the page's own button gives, and the card then takes it back
-  // with its Undo.
+  // A digit gives the answer the page's own button gives.
   const third = page.locator('#ticket [value="escalate"]');
-  const ticket = card("ticket");
-  await ticket.focus();
+  await goTo("ticket");
   await sending(page, "the third answer", () => page.keyboard.press("3"));
   expect((await lastAction(served)).detail).toEqual({
     values: { note: "", act: "escalate" },
@@ -4416,13 +4416,11 @@ test("a digit on a form's card answers it only where the card hides nothing it w
   });
   await expect(third).toHaveAttribute("aria-pressed", "true");
   expect(await onUser(page)).toHaveLength(3);
-  await expect(ticket).toContainText("Answered: Escalate");
-  await sending(page, "the undo", () => btn(ticket, "Undo").click());
+  await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
   await expect(third).toHaveAttribute("aria-pressed", "false");
   expect(await onUser(page)).toHaveLength(4);
 
-  // On the page the digit gives the answer beside the settings it goes with.
-  await page.keyboard.press("Escape");
+  // In the form the digit gives the answer beside the settings it goes with.
   await page.getByLabel("Pounds").focus();
   await sending(page, "budget answer", () => page.keyboard.press("2"));
   expect((await lastAction(served)).detail.values).toEqual({

@@ -1564,9 +1564,8 @@ for (const theme of ["reading", "ui"] as const) {
     // A question's prompt; the answer given is the plain words its press logged.
     await page.locator(".lf-fp-exit").click();
     const card = (await openQuestions(page)).locator('[data-lf-key="widget:opt-open"]');
-    await echoes(card.locator(".lf-fp-prompt"));
-    await card.focus();
-    await page.keyboard.press("1");
+    await echoes(card.locator(".lf-fp-work-go > span").first());
+    await page.locator("#opt-open .lf-pick").first().dispatchEvent("click");
     await expect(card.locator(".lf-fp-said")).toHaveText(
       "Answered: Run page check --render",
     );

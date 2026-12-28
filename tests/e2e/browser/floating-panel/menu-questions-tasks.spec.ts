@@ -771,11 +771,6 @@ test("Questions shows message questions, holds thread news, returns on Back, and
     await expect(card.locator(".lf-msg")).toHaveCount(1);
     await expect(card.locator("li")).toHaveCount(2);
     await expect(card).toContainText("#4812 manual");
-    const [least, height] = await card.evaluate((c) => [
-      parseFloat((c as HTMLElement).style.minHeight),
-      c.getBoundingClientRect().height,
-    ]);
-    expectClose(least, height, 1);
 
     await card.locator(".lf-fp-work-head .lf-fp-reply").click();
     await expect(viewOf(page, "thread")).toBeVisible();
@@ -842,7 +837,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
   });
 });
 
-test("Questions answers by digit at its card, with Undo, and Comment opens the anchored comment box", async ({
+test("Questions shows an answer in its row, with Undo, and Comment opens the anchored comment box", async ({
   page,
   serve,
 }) => {
@@ -860,8 +855,9 @@ test("Questions answers by digit at its card, with Undo, and Comment opens the a
   await test.step("answering keeps Show where it stood and Undo asks again", async () => {
     const show = cards.first().locator(".lf-fp-show");
     const shown = await boxOf(show);
-    await cards.first().focus();
-    await sending(page, "the answer", () => page.keyboard.press("1"));
+    await sending(page, "the answer", () =>
+      page.locator("#schema .lf-pick").first().dispatchEvent("click"),
+    );
     const answer = (await served.readEvents()).at(-1)!;
     expect([answer.kind, answer["widget"]]).toEqual(["action", "schema"]);
     await expect(cards.first().locator(".lf-fp-said")).toHaveText(

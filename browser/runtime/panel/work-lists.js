@@ -255,9 +255,9 @@ const emptyListText = (owner               , get           = readAtom) =>
   `${emptyWorkList(get(workListsAtom).phase, owner)}.`;
 
 // The stop the `q` walk stands on while the field shows it (records/walk-position.js,
-// `shownWalk`): its row in Questions wears the ring a focused row wears, and the list
-// brings it into view as the walk reaches it (work-list-view.js, `WalkedCard`), so the
-// list follows the walk rather than standing where it was.
+// `shownWalk`): its row in Questions wears a wash, and the list brings it into view as
+// the walk reaches it (work-list-view.js, `WalkedCard`), so the list follows the walk
+// rather than standing where it was.
 const walkedStop = (get           = readAtom) => {
   const walk = shownWalk(get);
   return walk?.kind === "work-list" ? walk.target : null;
@@ -426,19 +426,16 @@ export const createWorkLists = Effect.gen(function* () {
     const answered = Boolean(record && record.state === "ended");
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = arrivesAtWith(get, item);
+    // A question a widget on the page asks, rather than one in a thread's message.
+    const onPage = record?.source.kind === "widget" && record.thread === null;
     const commentPlace =
-      !offlineInteractive &&
-      card &&
-      list === "user" &&
-      canShow &&
-      record &&
-      record.thread === null &&
-      record.source.kind === "widget"
+      !offlineInteractive && card && list === "user" && canShow && onPage
         ? questionPlace(record, pageWork ?? get(workAtom), null, get)
         : null;
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
     // What the card offers for an answer (`CardAnswers`). Discuss leads to the item's
-    // thread but where the answer's own presses do.
+    // thread but where the answer's own presses do, and stays on an answered question of
+    // the page's, whose row keeps its height.
     const ending = !record && item.record.state === "ended" ? itemEnding(item) : null;
     const next = answered && record ? deliveryFor(get, record.id) : null;
     const answers              = ending
@@ -508,6 +505,7 @@ export const createWorkLists = Effect.gen(function* () {
       card: card !== null,
       opened,
       questionId: record?.id ?? null,
+      onPage,
       walked,
       where,
       kind,
@@ -533,7 +531,8 @@ export const createWorkLists = Effect.gen(function* () {
       commentTarget,
       answers,
       discussThread:
-        answers.kind === "answered" || answers.kind === "reply"
+        answers.kind === "reply" ||
+        (answers.kind === "answered" && (!onPage || answers.waitingThread))
           ? null
           : (conversation?.key ?? null),
       end,

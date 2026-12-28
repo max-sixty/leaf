@@ -12,11 +12,7 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
-import {
-  HoldCardSeats,
-  workListView,
-  WalkedCard,
-} from "/runtime/panel/work-list-view.js";
+import { workListView, WalkedCard } from "/runtime/panel/work-list-view.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { NamePending } from "/runtime/records/thread/messages.js";
 import { Exposure } from "/runtime/records/thread/read.js";
@@ -419,7 +415,6 @@ test("WorkListView draws Questions cards with Show, answered undo/reply, outlets
       ],
     },
     (s) => {
-      s.expectMount(HoldCardSeats({ open: ["ob-1", "ob-2"] }));
       s.expectMount(WalkedCard());
       const card1 = s.get(Locator.attr("data-lf-key", "ob-1"));
       assert.equal(card1.attrs["data-lf-card"], "");
@@ -438,6 +433,34 @@ test("WorkListView draws Questions cards with Show, answered undo/reply, outlets
       s.emitted({ _tag: "PressedReply", key: "t-wait" });
       s.click(Locator.attr("data-lf-band", ""));
       s.emitted({ _tag: "ToggledGroup", key: "done:user" });
+    },
+  );
+
+  // A question on the page is one press, which goes to it and says its place or its
+  // answer; the row gives its keys no question to answer.
+  const onPage = {
+    ...answeredCard,
+    key: "ob-4",
+    message: null,
+    onPage: true,
+    canShow: true,
+  };
+  scene(
+    WorkListView,
+    {
+      kind: "list",
+      empty: null,
+      groups: [
+        { key: "page", title: "Page", folds: false, open: true, items: [onPage] },
+      ],
+    },
+    (s) => {
+      const row = s.get(Locator.attr("data-lf-key", "ob-4"));
+      assert.equal(row.attrs["data-lf-key-scope"], undefined);
+      const press = s.get(Locator.attr("data-lf-walk-key", "card:ob-4"));
+      assert.equal(press.tag, "button");
+      s.click(Locator.attr("data-lf-walk-key", "card:ob-4"));
+      s.emitted({ _tag: "PressedShow", key: "ob-4" });
     },
   );
 
@@ -468,7 +491,6 @@ test("WorkListView draws Questions cards with Show, answered undo/reply, outlets
       ],
     },
     (s) => {
-      s.expectMount(HoldCardSeats({ open: ["ob-3"] }));
       const head = s.get(Locator.attr("class", "lf-fp-work-head"));
       const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
       assert.ok(Locator.get(reply, Locator.attr("data-lf-symbol", "reply")));
@@ -556,7 +578,6 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
       ],
     },
     (s) => {
-      s.expectMount(HoldCardSeats({ open: ["task-1"] }));
       s.expect(Locator.text("Ship migration")).toExist();
       s.expect(Locator.text("1 of 2")).toExist();
       s.expect(Locator.text("Running runtime tests")).toExist();

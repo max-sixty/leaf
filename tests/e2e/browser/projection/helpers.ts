@@ -1,13 +1,11 @@
 /** Shared helpers, page fixtures, and CLI wrappers for projection browser specs. */
-import fs from "node:fs";
-import path from "node:path";
 import { expect, type Frame, type Locator, type Page } from "playwright/test";
 import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as QuestionCounts from "../../../in_page/question_counts.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
+import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   availableCommands,
   closePanelMenu,
@@ -17,6 +15,7 @@ import {
   panelView,
   rendered,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 
 export { saveSource } from "../../harness/actions.ts";
 export { expectPanelSays } from "../../harness/waits.ts";
@@ -26,12 +25,6 @@ const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const questionCountsInPage = inPage<typeof QuestionCounts>(
   "tests/in_page/question_counts.js",
 );
-
-/** The compiled module of a widget in `tests/fixtures/widgets/`. */
-export function widgetFixture(name: string): string {
-  const file = path.join(REPO_ROOT, "tests", "fixtures", "widgets", `${name}.js`);
-  return fs.readFileSync(file, "utf8");
-}
 
 /** Wait for the runtime's shared clock to tick once. */
 export async function ticked(target: Page | Frame): Promise<void> {

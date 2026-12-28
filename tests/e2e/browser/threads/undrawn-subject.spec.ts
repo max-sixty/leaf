@@ -11,13 +11,10 @@ import {
   told,
   wordBox,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { COMMENT_FIELD, lastComment } from "../aim/helpers.ts";
 import { commentIds, threadHead } from "../anchors/helpers.ts";
-import {
-  DATA_PROJECTION_FILES,
-  DATA_PROJECTION_HTML,
-  widgetFixture,
-} from "../startup/helpers.ts";
+import { DATA_PROJECTION_FILES, DATA_PROJECTION_HTML } from "../startup/helpers.ts";
 import { marginCard, markerFor, serveMonthItems } from "./support.ts";
 
 test.use({ watchShifts: false });
@@ -74,7 +71,7 @@ test("a passage across two rows keeps its whole name once its last row has gone"
   const served = await serve(DATA_PROJECTION_HTML, {
     files: {
       ...DATA_PROJECTION_FILES,
-      "page/widgets/lf-feed.js": widgetFixture("labelled-rows.js"),
+      "page/widgets/lf-feed.js": widgetFixture("labelled-rows"),
     },
   });
   const api = { key: "api", value: "Ready since Monday" };

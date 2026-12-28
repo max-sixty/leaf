@@ -51,6 +51,7 @@ import {
   httpErrorConsole,
   takeBrowserErrors,
 } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   afterWake,
   answerAsAnotherRuntime,
@@ -61,7 +62,6 @@ import {
   pagePath,
   setVisibility,
   wakePage,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -723,7 +723,7 @@ test("visual comment controls wait for all charts and report invalid visual part
               example: '<lf-test-visual id="visual"></lf-test-visual>',
             },
           }),
-          "page/widgets/lf-test-visual.js": widgetFixture("visual-fixture.js"),
+          "page/widgets/lf-test-visual.js": widgetFixture("visual-fixture"),
         },
       },
     );

@@ -1,5 +1,5 @@
-/** Shared startup-spec helpers: widget fixtures, readiness/path utilities, SSE news
- *  peek, visibility toggles, aria-details comment notes, and hover previews. */
+/** Shared startup-spec helpers: readiness/path utilities, SSE news peek,
+ *  visibility toggles, aria-details comment notes, and hover previews. */
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -13,14 +13,10 @@ import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { holdRoutes } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-
-const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 
 export const askedAgain = (url: string) =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
-
-export const widgetFixture = (name: string) =>
-  fs.readFileSync(path.join(WIDGET_FIXTURES, name), "utf8");
 
 export const pagePath = (url: string) =>
   new URL(url).pathname.replace(/^\/[0-9a-f]{16}(?=\/)/, "");
@@ -191,7 +187,7 @@ export const DATA_PROJECTION_FILES = {
       },
     },
   }),
-  "page/widgets/lf-feed.js": widgetFixture("data-feed.js"),
+  "page/widgets/lf-feed.js": widgetFixture("data-feed"),
 };
 
 export async function serveDataProjection(serve: ServeFixture) {

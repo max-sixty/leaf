@@ -55,7 +55,6 @@ lf-trace-bookmark {
   --lf-head-inset: var(--lf-sp-1);
   z-index: 3;
   background: var(--lf-ground);
-  margin-block-end: var(--lf-sp-2);
 }
 .lf-trace-toolbar {
   padding-block: var(--lf-sp-1);
@@ -123,7 +122,10 @@ lf-trace-bookmark {
   --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-ground));
   display: grid;
   grid-template-columns: 4.75rem minmax(0, 1fr);
-  margin-block-end: var(--lf-focus-region-room);
+  margin-block: var(--lf-focus-region-room);
+  scroll-margin-block-start: calc(
+    var(--lf-trace-control-size) + 2 * var(--lf-sp-1) + var(--lf-focus-region-room)
+  );
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   font: var(--lf-font-small);

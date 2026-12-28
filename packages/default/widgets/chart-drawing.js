@@ -219,6 +219,8 @@ function drawPlot(
     named.dataset.lfPlot = label;
     named.removeAttribute("aria-label");
   }
+  for (const swatch of built.querySelectorAll('[class$="-swatch"] > svg'))
+    swatch.setAttribute("aria-hidden", "true");
   if (!(drawing instanceof SVGSVGElement))
     throw new Error("Plot did not draw its labelled SVG");
   drawing.setAttribute("role", "img");

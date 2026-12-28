@@ -53,9 +53,10 @@ import {
   confirmingResizeNotices,
   consumeBrowserErrors,
 } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { lineKey, panelSays } from "../drafts/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "../threads/support.ts";
-import { displayed, pageWidgets, widgetFixture } from "./helpers.ts";
+import { displayed, pageWidgets } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -1478,7 +1479,7 @@ test("a diff whose text cannot be read shows no rows as current and draws as its
             outputs: { text: { contract: "text-document" } },
           },
         },
-        { "lf-note-source.js": widgetFixture("breakable-note.js") },
+        { "lf-note-source.js": widgetFixture("breakable-note") },
       ),
     },
   );
@@ -3490,6 +3491,49 @@ test("comments on code open with their starts beside the line numbers", async ({
     }, starts);
     expect(start!).toBeGreaterThanOrEqual(numbers!);
   }
+});
+
+test("a listener hears whether a call was added or removed, and no tree drawing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Calls",
+      '<h1 id="title">Calls</h1><lf-call-diff id="calls" source="calls" for="patch"></lf-call-diff>' +
+        '<lf-diff id="patch"><pre>\ndiff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-old\n+new\n</pre></lf-diff>',
+    ),
+    { packages: ["diff"] },
+  );
+  const call = (label: string, status: string) => ({
+    key: label,
+    label,
+    status,
+    children: [],
+  });
+  await served.setData("calls", {
+    mode: "diff",
+    from: "a",
+    to: "b",
+    trees: [
+      {
+        entry: "main",
+        tree: {
+          ...call("main()", "same"),
+          children: [
+            call("charge()", "added"),
+            call("refund()", "removed"),
+            call("log()", "same"),
+          ],
+        },
+      },
+    ],
+  });
+  await openPage(page, served.url);
+
+  await expect(page.locator("#calls .lf-call-group-body")).toMatchAriaSnapshot(
+    "- text: + charge() − refund() log()",
+  );
 });
 
 test("a comment on a call says so once its capture no longer has the call", async ({

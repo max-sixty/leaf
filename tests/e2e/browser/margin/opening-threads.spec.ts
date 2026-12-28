@@ -1218,14 +1218,19 @@ test("a card opens on its first unread reply in LTR and RTL", async ({
         await rendered(page);
       }
       await expect(transcript.locator(".lf-msg-new")).toHaveCount(0);
-      const marked = new Set(
-        (await served.readEvents())
-          .filter((e) => e.kind === "read")
-          .flatMap((e) =>
-            (e["messages"] as Array<{ message: string }>).map((m) => m.message),
-          ),
-      );
-      expect(marked).toEqual(new Set([longReply.id, shortReply.id]));
+      // The page drops New as the user reaches a reply, before the server has logged it.
+      await expect
+        .poll(
+          async () =>
+            new Set(
+              (await served.readEvents())
+                .filter((e) => e.kind === "read")
+                .flatMap((e) =>
+                  (e["messages"] as Array<{ message: string }>).map((m) => m.message),
+                ),
+            ),
+        )
+        .toEqual(new Set([longReply.id, shortReply.id]));
     });
   }
 });

@@ -1882,6 +1882,7 @@ test("Alt takes a chart's axis, legend entry, or text", async ({ page, serve }) 
 
   const chart = page.locator("#p-parts");
   await expect(chart.locator("svg[role=img]")).toBeVisible();
+  await expect(chart.getByRole("img")).toHaveCount(1);
   await rendered(page);
   await expect(page.locator(".lf-visual-action")).toHaveText([
     "Respond to chart",

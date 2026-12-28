@@ -1063,10 +1063,7 @@ export function createUndo({
       written &&
       !(event.kind === "edit" && moveEditOver(written.ctx, event, event.base))
     )
-      giveBackWords(written.ctx, written.text, written.payload, {
-        under: written.under ?? null,
-        selected: event.kind === "comment",
-      });
+      giveBackWords(written.ctx, written.text, written.payload, written.under);
     const given = boxes.map(activeDraftRecord);
     // Words given back are no longer their send's, which a refusal would give back again.
     if (event.attempt && given[0]) takeSending(event.attempt);

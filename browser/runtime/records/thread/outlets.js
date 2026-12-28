@@ -97,33 +97,27 @@ export const ThreadOutlets = Component.sharedKey({
 });
 
 const NONE         = Object.freeze([]);
-// What a seat offers now, or withdraws with none. A seat replaces only its own offers, so
-// one that leaves as a newer seat stands under the same id, as a revision's does,
-// withdraws none of the newer seat's.
+// What a seat offers now, or withdraws with none. A widget's outlets are its newest
+// seat's, so one that leaves as a newer seat stands under the same id, as a revision's
+// does, withdraws none of the newer seat's.
 
-
-const offered = (held            , { seat, offers }          )             => {
-  if (!offers.length && !held.has(seat)) return held;
-  const next = new Map(held);
-  if (offers.length) next.set(seat, offers);
-  else next.delete(seat);
-  return next;
-};
-/** The outlets each page widget's seats hold, by the widget's id, each seat's by its key;
- *  written with an `Offering`. */
+/** The outlets each page widget's seat holds, by the widget's id; written with an
+ *  `Offering`. */
 export const widgetOutletsAtom = Atom.family((_widget        ) => {
-  const held                                      = Atom.writable(
-    ()             => new Map(),
-    (ctx, offering) => ctx.setSelf(offered(ctx.get(held), offering)),
-  );
-  return held.pipe(Atom.keepAlive);
+  const held                                    = Atom.writable(
+    ()           => ({ seat: "", offers: NONE }),
+    (ctx, offering          ) => {
+      if (offering.offers.length || ctx.get(held).seat === offering.seat)
+        Atom.batch(() => ctx.setSelf(offering));
+    },
+  ).pipe(Atom.keepAlive);
+  return held;
 });
 const WidgetOutlets = UiAtom.family(widgetOutletsAtom, { name: "WidgetOutlets" });
 const outletsAtom = Atom.family((widget        ) =>
-  Atom.make((get)         => {
-    const held = get(widgetOutletsAtom(widget));
-    return held.size ? [...held.values()].flat() : NONE;
-  }).pipe(Atom.withEquality(Equal.equals)),
+  Atom.make((get)         => get(widgetOutletsAtom(widget)).offers).pipe(
+    Atom.withEquality(Equal.equals),
+  ),
 );
 // The first outlet offered for each datum the widget draws, and for the widget itself
 // (null).

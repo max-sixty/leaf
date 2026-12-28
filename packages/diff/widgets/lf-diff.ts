@@ -1041,19 +1041,6 @@ function lineFromAttrs(attrs: Attributes): {
   };
 }
 
-function hasNestedLine(
-  nodes: readonly HastContent[],
-  attributeFor: PierreModule["attributeFor"],
-): boolean {
-  for (const node of nodes) {
-    if (node.type !== "element") continue;
-    for (const [key, value] of Object.entries(node.properties))
-      if (attributeFor(key, value)?.name === "data-line") return true;
-    if (hasNestedLine(node.children, attributeFor)) return true;
-  }
-  return false;
-}
-
 // The file as its renderer draws it in `lang`. Pierre keeps the words it last marked up
 // for as long as it is asked for the same `cacheKey`.
 const inLanguage = (file: ParsedFile, lang: string): FileDiffMetadata => ({
@@ -1083,8 +1070,6 @@ function drawRows(
   let matchedHeads = 0;
   const rows: Row[] = [];
   for (const { content: node } of result.columns.unified ?? []) {
-    if (hasNestedLine(node.children, attributeFor))
-      throw new Error(`Pierre nested a line of ${file.name}`);
     const attrs = rowAttrs(node.properties, attributeFor);
     if ("data-line" in attrs) {
       const line = lineFromAttrs(attrs);

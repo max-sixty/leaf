@@ -93,7 +93,7 @@ jobs:
         run: |
           release=$(printf '%s:%s:%s' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | sha256sum | cut -d' ' -f1)
           echo "LEAF_SITE_RELEASE=$release" >> "$GITHUB_ENV"
-          LEAF_SITE_RELEASE="$release" uv run leaf-dev site build
+          LEAF_SITE_RELEASE="$release" dev/leaf-dev site build
 
       - name: Check website worker
         run: pnpm run check:worker
@@ -101,7 +101,7 @@ jobs:
       # Exercise the bundled graph through the same Worker and container boundary
       # before a deployment can make it public.
       - name: Verify the bundled release locally in a browser
-        run: uv run leaf-dev site verify website-worker
+        run: dev/leaf-dev site verify website-worker
 
       # Saved before the deploy, so a release that goes live has its files here even where
       # this run stops after it.
@@ -125,7 +125,7 @@ jobs:
         timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
-        run: uv run leaf-dev site carry
+        run: dev/leaf-dev site carry
 
       - name: Deploy public Leaf pages
         working-directory: worker
@@ -145,8 +145,8 @@ jobs:
           BUN_OPTIONS: --preload=${{ github.workspace }}/dev/leaf_dev/http_transport.cjs
         run: |
           release=$(jq --raw-output .release .tmp/site/_leaf/site.json)
-          uv run leaf-dev site verify --release "$release" --wait 900
-          uv run leaf-dev journey run https://leaf.page --release "$release"
+          dev/leaf-dev site verify --release "$release" --wait 900
+          dev/leaf-dev journey run https://leaf.page --release "$release"
 
       - name: Report a deploy that carried no release
         if: ${{ !cancelled() && steps.carry.outcome == 'failure' }}

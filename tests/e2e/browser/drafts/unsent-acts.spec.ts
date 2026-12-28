@@ -5,10 +5,10 @@ import { openPanelThread } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  loseSignal,
   openPage,
   panelControl,
   panelView,
-  refuse,
   roundTrip,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
@@ -53,12 +53,11 @@ async function closedOn(
   act: (page: Page) => Promise<void>,
 ) {
   const page = await openPage(await user.newPage(), url);
-  await user.route("**/api/event", refuse);
+  await loseSignal(page, "/api/event");
   await act(page);
   await expect.poll(() => keptActs(page)).toBeGreaterThan(0);
   await page.close();
   takeBrowserErrors(page);
-  await user.unroute("**/api/event", refuse);
   return openPage(await user.newPage(), url);
 }
 

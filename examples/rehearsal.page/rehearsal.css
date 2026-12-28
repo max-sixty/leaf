@@ -114,7 +114,9 @@ lf-rehearsal {
   gap: 0 2.25rem;
   block-size: var(--head);
   background: var(--lf-paper);
-  border-block-end: 1px solid var(--faint);
+  /* The rule stands inside the head, so --head is all of it and the side column starts
+     where the rule ends. The desk's does the same. */
+  box-shadow: inset 0 -1px var(--faint);
 
   & h1 {
     font: 700 1.5rem/1.05 var(--title);
@@ -446,6 +448,8 @@ lf-rehearsal .singer.talked {
   box-sizing: border-box;
   overflow-y: auto;
   --lf-holds-height: 1;
+  /* Firefox stops Tab on a scroller; the header and the desk stand flush with this one. */
+  --lf-ring-at: var(--lf-focus-ring-inset);
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   padding-block: 1rem 1.5rem;
@@ -806,8 +810,9 @@ lf-rehearsal .exchange {
   z-index: 3;
   block-size: var(--desk);
   background: var(--lf-paper);
-  border-block-start: 1px solid var(--faint);
-  box-shadow: 0 1rem 0 var(--lf-paper);
+  box-shadow:
+    inset 0 1px var(--faint),
+    0 1rem 0 var(--lf-paper);
 }
 .evening {
   display: grid;

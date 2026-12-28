@@ -269,11 +269,8 @@ one-time verification rather than a standing CI test in `test:server`.
 
 ### Remaining TypeScript -> Python calls
 
-No new TypeScript -> Python calls are added. The temporary calls still in the tree are
-tracked for removal:
-
-- Inline Pillow scripts in `dev/ts/commands/_site/demo.ts` and
-  `dev/ts/commands/_site/previews.ts`.
+`dev/ts/` holds no inline Python, and no new TypeScript -> Python calls are added.
+`leaf-dev suite flake` runs pytest until `dev/tests/` is gone.
 
 ### Temporary Python -> Bun `dev/ts/server-bridge.ts` sunset
 

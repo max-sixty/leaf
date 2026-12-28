@@ -69,6 +69,9 @@ const bundled = (root: string) =>
   (fs.statSync(path.join(root, "server/platform/start.js.jsc"), {
     throwIfNoEntry: false,
   })?.size ?? 0) > 0;
+/** Whether a build has begun writing in this copy's folder, or finished. */
+const building = (root: string) =>
+  fs.existsSync(path.join(root, "server/platform/start.js.tmp")) || bundled(root);
 const settled = { timeout: 60_000 };
 const listed = { code: 0, out: '{"pages":[]}\n' };
 /** The installed files, each with a hash of what it holds. */
@@ -148,6 +151,9 @@ describe("an installed copy", () => {
 
     expect((await leaf("--help")).out).toContain("The old version");
     await follow();
+    // The hook starts the build in the background, which settles on its folder only when
+    // it first writes there. Replacing the folder before then leaves the old copy unbuilt.
+    await vi.waitUntil(() => building(root), settled);
     const before = path.join(home, "before");
     fs.renameSync(root, before);
     fs.renameSync(path.join(home, "next"), root);

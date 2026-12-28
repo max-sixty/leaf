@@ -2218,6 +2218,17 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-radio-thumb);
   color: var(--lf-accent);
 }
+/* A forced palette drops a chosen face's tint, so a toggle or a radio inverts. */
+@media (forced-colors: active) {
+  .lf-btn:is([aria-pressed="true"], [aria-checked="true"]),
+  .lf-btn.lf-commit[aria-pressed="true"],
+  .lf-radio-group > [aria-checked="true"] {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    color: Canvas;
+    background: CanvasText;
+  }
+}
 .lf-radio-group > [role="radio"]:focus-visible {
   z-index: 2;
 }

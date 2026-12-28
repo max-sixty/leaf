@@ -1,7 +1,7 @@
 /** Floating-panel folding, corner minimize, fold/badge/focus-ring paint motion,
  *  More/Less room transitions, send/close/tab height motion, and tall thread expand. */
 import { type Browser, firefox, type Locator, type Page } from "playwright/test";
-import { openQuestions, openThreads, writeField } from "../../harness/actions.ts";
+import { openQuestions, openThreads, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
@@ -15,6 +15,7 @@ import {
   resized,
   scrollSettled,
   sending,
+  waitUntilReady,
 } from "../../harness/waits.ts";
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
 import { pasteImage, solidPng } from "../drafts/helpers.ts";
@@ -493,6 +494,89 @@ test("a comment on the page leaves a folded panel folded once it is done", async
   await expect(viewOf(page, "thread")).toHaveCount(0);
   await expectRest(page, "mark");
   expect(await preferredRest(page)).toBe(rest);
+});
+
+test("a folded panel shows the page's unsent words, until the user folds it over them", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE)).url);
+  await fromBody(page, ".");
+  await fromBody(page, "c");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("Half a thought");
+  await press(page, "Shift+Tab");
+  await expect(field(page)).not.toBeFocused();
+
+  await test.step("after a view over them closes", async () => {
+    await leafBtn(page).click();
+    await expect(viewOf(page, "threads")).toBeVisible();
+    await leafBtn(page).click();
+    await panelSettled(page, false);
+    await expectRest(page, "row");
+  });
+
+  await test.step("after a reload", async () => {
+    await page.reload();
+    await waitUntilReady(page);
+    await expectRest(page, "row");
+    await expectValue(page, "Half a thought");
+    await expect(field(page)).toBeVisible();
+  });
+
+  await test.step("after a mode that held the row", async () => {
+    await fromBody(page, "w");
+    const mode = page.locator(".lf-fp-mode", { hasText: "Draw" });
+    await expect(mode).toBeVisible();
+    await press(page, "Escape");
+    await expect(mode).toHaveCount(0);
+    await expectRest(page, "row");
+  });
+
+  await test.step("until a fold, which a view leaves standing", async () => {
+    await fromBody(page, ".");
+    await expectRest(page, "mark");
+    await panelSettled(page, false);
+    await leafBtn(page).click();
+    await expect(viewOf(page, "threads")).toBeVisible();
+    await leafBtn(page).click();
+    await panelSettled(page, false);
+    await expectRest(page, "mark");
+  });
+
+  await test.step("and again once the user goes back to write in them", async () => {
+    await fromBody(page, "c");
+    await expect(field(page)).toBeFocused();
+    await openThreads(page);
+    await leafBtn(page).click();
+    await panelSettled(page, false);
+    await expectRest(page, "row");
+  });
+});
+
+test("a comment taken back stands its words in a folded panel, folded over before or not", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE)).url);
+  await fromBody(page, ".");
+  await fromBody(page, "c");
+  await page.keyboard.type("Keep the earlier one");
+  await press(page, "Escape");
+  await expectRest(page, "mark");
+  await panelSettled(page, false);
+
+  await fromBody(page, "c");
+  await expect(field(page)).toBeFocused();
+  await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
+  await expect(viewOf(page, "thread")).toBeVisible();
+  await page.locator(".lf-fp-close").click();
+  await expectRest(page, "mark");
+  await panelSettled(page, false);
+  await undo(page);
+  await expectRest(page, "row");
+  await expectValue(page, "Keep the earlier one");
+  await expect(field(page)).toBeVisible();
 });
 
 test("the row folds off a covered Tab stop on that page alone, until the user writes", async ({

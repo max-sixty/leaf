@@ -49,7 +49,12 @@ import {
   retirementSlots,
   stateSpecs,
 } from "../source/registry";
-import { type JsonSchema, jsonValidationErrors, schemaReading } from "../source/schema";
+import {
+  type JsonSchema,
+  type SchemaReading,
+  jsonValidationErrors,
+  schemaReading,
+} from "../source/schema";
 import { isAbsentError } from "../storage/files";
 import {
   type CheckFinding,
@@ -127,9 +132,7 @@ const documentDeclarationErrors = (document: SourceDocument): Array<CheckFinding
 
 export const pageBoundaryErrors = (document: SourceDocument): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
-  const directHeads = document.authoring.headElements
-    .filter((head) => head.direct)
-    .map((head) => head.line);
+  const directHeads = document.authoring.headElements.filter((head) => head.direct);
   if (
     document.authoring.headLines.length !== 1 ||
     document.authoring.headElements.length !== 1 ||
@@ -137,16 +140,14 @@ export const pageBoundaryErrors = (document: SourceDocument): Array<CheckFinding
   ) {
     errors.push(
       makeCheckFinding("head-count", "", {
-        tags: document.authoring.headLines.length,
-        parsed: document.authoring.headElements.length,
-        direct: directHeads.length,
+        lines: document.authoring.headLines,
       }),
     );
   }
   if (document.authoring.bodyLines.length !== 1) {
     errors.push(
       makeCheckFinding("body-count", "", {
-        tags: document.authoring.bodyLines.length,
+        lines: document.authoring.bodyLines,
       }),
     );
   }
@@ -576,8 +577,26 @@ export const attributeSlotErrors = (
   return errors;
 };
 
-const ADDITIONAL_PROP_RE =
-  /^Property "([\s\S]*)" does not match additional properties schema\.$/;
+const isFlag = (prop: unknown): boolean =>
+  Predicate.isObject(prop) && prop["type"] === "boolean";
+
+const attributeReason = (
+  { keyword, path, reason }: SchemaReading,
+  props: Readonly<Record<string, unknown>>,
+): string => {
+  if (keyword === "additionalProperties" || keyword === "required") {
+    // The validator gives the attribute's name only in its sentence, in quotes.
+    const name = formatQuoted(/"([\s\S]*)"/.exec(reason)![1]!);
+    return keyword === "required"
+      ? `needs the attribute ${name}`
+      : `unknown attribute ${name}`;
+  }
+  if (path.length === 0) return reason;
+  const attr = String(path[0]);
+  return keyword === "type" && isFlag(props[attr])
+    ? `${formatQuoted(attr)} takes no value: write it alone to turn it on, or leave it off`
+    : `${formatQuoted(attr)}: ${reason}`;
+};
 
 const widgetErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
@@ -604,7 +623,6 @@ const widgetErrors = (
     }
     const attributes = entry.attributes as JsonSchema;
     const props = entry.attributes.properties ?? {};
-    const required = [...(entry.attributes.required ?? [])];
     const example = conciseExample(tag, entry, registry);
 
     const instance: Record<string, unknown> = {};
@@ -615,27 +633,18 @@ const widgetErrors = (
       ) {
         continue;
       }
-      const prop = props[name];
-      const isFlag = Predicate.isObject(prop) && prop["type"] === "boolean";
-      instance[name] = value === "" && isFlag ? true : value;
+      instance[name] = value === "" && isFlag(props[name]) ? true : value;
     }
 
     const schemaErrs = jsonValidationErrors(attributes, instance);
     for (const err of schemaErrs) {
       const reading = schemaReading(err);
-      const rawReason = reading.reason;
-      const addProp =
-        err.keyword === "additionalProperties"
-          ? ADDITIONAL_PROP_RE.exec(rawReason)
-          : null;
-      const reason =
-        addProp !== null ? `unknown attribute ${formatQuoted(addProp[1]!)}` : rawReason;
+      const reason = attributeReason(reading, props);
       errors.push(
         makeCheckFinding("attribute-schema", elementAt(rec.tag), {
           line: rec.line,
           ...reading,
           reason,
-          ...(required.length > 0 ? { required } : {}),
           ...(err.keyword === "additionalProperties" && Object.keys(props).length > 0
             ? { allowed: Object.keys(props) }
             : {}),

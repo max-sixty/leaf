@@ -36,6 +36,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectNear } from "../margin/helpers.ts";
 import {
   activeDigitBindings,
@@ -48,7 +49,6 @@ import {
   expectKeyFaces,
   pageWidgets,
   QUESTION_WITH_CONTEXT_PAGE,
-  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -913,7 +913,7 @@ test("a widget digit shadows only the matching question alias", async ({
             question: SEATED_QUESTION,
           },
         },
-        { "lf-keyboard-probe.js": widgetFixture("digit-answer-probe.js") },
+        { "lf-keyboard-probe.js": widgetFixture("digit-answer-probe") },
       ),
     },
   );
@@ -1306,7 +1306,7 @@ test("a seat thread leaves the pick it is about live", async ({ page, serve }) =
             example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
           },
         },
-        { "lf-verdict.js": widgetFixture("seated-ask.js") },
+        { "lf-verdict.js": widgetFixture("seated-ask") },
       ),
       events: [
         {

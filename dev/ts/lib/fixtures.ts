@@ -883,9 +883,9 @@ export const preparePage = (
 export const recordRunContext = (
   pageDir: string,
   options: {
-    readonly purpose: "user-review" | "author-preview";
+    readonly purpose: "user-review" | "author-preview" | "automated";
     readonly run: string;
-    readonly authoredSource: string;
+    readonly authoredSource?: string;
   },
 ): Effect.Effect<
   void,
@@ -898,6 +898,8 @@ export const recordRunContext = (
       type: "run_context",
       purpose: options.purpose,
       run: safeRealPath(options.run),
-      authored_source: safeRealPath(options.authoredSource),
+      ...(options.authoredSource !== undefined
+        ? { authored_source: safeRealPath(options.authoredSource) }
+        : {}),
     },
   ]).pipe(Effect.asVoid, Effect.mapError(asUserError));

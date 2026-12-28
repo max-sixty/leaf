@@ -196,7 +196,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       const chain = (yield* proc.ancestry()).map((a) => a.name).join(" → ");
       return yield* new RefusedError({
         reason:
-          "LEAF_SESSION_ID names a Codex session but no codex process runs " +
+          "this command's environment names a Codex session but no codex process runs " +
           `above this one (${chain}); leaf takes the session's owner from it`,
       });
     });

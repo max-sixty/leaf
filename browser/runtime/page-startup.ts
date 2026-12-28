@@ -61,7 +61,6 @@ import {
   urlThreadId,
   type OpenThread,
 } from "./records/thread/address.js";
-import { AnchorTravel } from "./features/anchor-travel.js";
 import { focusModeLayer } from "./features/focus-mode.js";
 import { Versions, type InitialDocument } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
@@ -82,16 +81,17 @@ import { ServerClient, type ServerClientService } from "./transport/server-clien
 import { Margin } from "./annotations/overlay.js";
 import type { createPanel } from "./panel/panel.js";
 import { arrivalFocusIn } from "./features/question-view.js";
-import type { createWritingResume } from "./records/draft-resume.js";
-import type { createThreadDestinations } from "./records/thread/destination.js";
+import {
+  ThreadDestinations,
+  AnchorTravel,
+  WritingResume,
+} from "./records/app-services.js";
 
 /** The owners the page's boot and startup act through. */
 export class Application extends Context.Service<
   Application,
   Readonly<{
-    floatingPanel: ReturnType<typeof createPanel>;
-    writingResume: ReturnType<typeof createWritingResume>;
-    threadDestinations: ReturnType<typeof createThreadDestinations>;
+    floatingPanel: Effect.Success<typeof createPanel>;
   }>
 >()("leaf/Application") {}
 
@@ -149,7 +149,9 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
       const versions = yield* Versions;
       const anchorTravel = yield* AnchorTravel;
       const read: AtomRead = (atom) => registry.get(atom);
-      const { floatingPanel, writingResume, threadDestinations } = yield* Application;
+      const { floatingPanel } = yield* Application;
+      const writingResume = yield* WritingResume;
+      const threadDestinations = yield* ThreadDestinations;
       const margin = yield* Margin;
       const comment = yield* CommentBox;
       const modes = yield* PageModes;

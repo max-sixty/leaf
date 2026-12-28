@@ -605,8 +605,7 @@ export function viewsOf(holder         )              {
       return viewMembers(holder);
     },
     opening: () => Effect.sync(() => views.opening(holder)),
-    show: (member                , from                 = null) =>
-      views.show(holder, member, from),
+    show: (member) => views.show(holder, member),
     reveals: views.reveals(holder),
   };
 }

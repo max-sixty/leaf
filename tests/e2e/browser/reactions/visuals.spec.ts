@@ -21,10 +21,11 @@ import {
   select,
   sending,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
 import { commentOn, expectNear } from "../margin/helpers.ts";
 import { widgetFiles } from "../threads/support.ts";
-import { boxOf, widgetFixture } from "../widgets/helpers.ts";
+import { boxOf } from "../widgets/helpers.ts";
 import {
   BAR,
   button,
@@ -302,7 +303,7 @@ test("a visual fallback yields to stable targets inside the picture", async ({
             example: '<lf-projecting id="example"></lf-projecting>',
           },
         }),
-        "page/widgets/lf-projecting.js": widgetFixture("authored-wrapper.js"),
+        "page/widgets/lf-projecting.js": widgetFixture("authored-wrapper"),
       },
     },
   );

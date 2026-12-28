@@ -510,7 +510,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         }),
       );
       assert.strictEqual(pageLayer.code, "page-layer");
-      assert.include(pageLayer.text, "$layer belongs to the selected layer");
+      assert.include(pageLayer.text, "leave it out of this registry");
     });
 
     it("resolves valid attribute $refs in exhibit.when predicates and refuses invalid values or non-schema $refs cleanly", () => {

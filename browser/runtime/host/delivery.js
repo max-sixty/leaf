@@ -54,6 +54,7 @@ import { widgetAnswered } from "../records/questions/answer.js";
 import { messageText } from "../records/thread/messages.js";
 
 
+import { Sending } from "../records/app-services.js";
 
 const RETRY_MS = 2000;
 
@@ -375,3 +376,38 @@ export class Delivery extends Context.Service                           ()(
       }),
     );
 }
+
+/** Sends the user's acts through `Delivery`'s queue, saying what each did. */
+export const sendingLayer = Layer.effect(
+  Sending,
+  Effect.gen(function* () {
+    const delivery = yield* Delivery;
+    const errors = yield* Errors;
+    const notifications = yield* Notifications;
+    const serverClient = yield* ServerClient;
+    const send = (event                ) => {
+      const entry = delivery.enqueue(event);
+      if (!entry) {
+        errors.raiseError(`Not sent — attempt ${event.attempt} is already in use`);
+        return null;
+      }
+      // The gesture is drawn, and each owner that draws it reports a failed draw of its
+      // own. Its answer describes the server's durable decision, so a local announcement
+      // failure is reported here rather than turning an accepted gesture into an
+      // apparent refusal, and it cannot strand the gesture before transport.
+      try {
+        // A reaction announces its own emoji and place as it is sent
+        // (records/thread/actions.js).
+        if (isThreadEvent(entry.event) && !entry.event.emoji)
+          notifications.announce("Message added");
+        if (entry.event.kind === "edit") notifications.announce("Message edited");
+      } catch (error) {
+        serverClient.reportPageError(error, "optimistic presentation");
+      } finally {
+        delivery.drain(entry);
+      }
+      return entry;
+    };
+    return { send, post: (event) => send(event)?.answer ?? null };
+  }),
+);

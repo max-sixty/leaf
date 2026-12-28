@@ -38,6 +38,7 @@ lf-metric[view="spark"] {
 
 .lf-metric-bar {
   display: block;
+  print-color-adjust: exact;
   box-sizing: border-box;
   block-size: 100%;
   border-radius: var(--lf-r-s);

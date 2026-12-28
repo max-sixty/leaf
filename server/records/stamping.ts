@@ -123,6 +123,7 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
   checked: SourceCheck,
   body: string,
   voice?: AgentVoice,
+  source = "index.html",
 ): Effect.fn.Return<
   EventRecord,
   RefusedError | PlatformError.PlatformError,
@@ -130,7 +131,7 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
 > {
   if (checked.errors.length > 0) {
     return yield* new RefusedError({
-      reason: `refusing to stamp index.html: ${checked.errors.map((e) => e.text).join("; ")}`,
+      reason: `refusing to stamp ${source}: ${checked.errors.map((e) => e.text).join("; ")}`,
       findings: [...checked.errors],
     });
   }
@@ -139,11 +140,6 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
   if (existing !== null) {
     return yield* new RefusedError({
       reason: `revision r${revision} is already stamped as v${existing}`,
-    });
-  }
-  if (checked.registry === null) {
-    return yield* new RefusedError({
-      reason: "refusing to stamp index.html: the page has no registry.json",
     });
   }
 
@@ -217,13 +213,22 @@ export const cmdStamp = Effect.fn("stamping.cmdStamp")(function* (
           const previous = yield* authoredFiles(roots.source, roots.companions);
           if (authoredDigest(previous) !== expectedDigest) {
             return yield* new RefusedError({
-              reason: "authored inputs changed; reconcile them before retrying",
+              reason:
+                "the page's source isn't the one DIGEST names, so another save may be lost: " +
+                `bring what changed in ${tx.pageDir} into ${candidateDir}, then pass the ` +
+                "`source.digest` that `leaf page state` prints now",
             });
           }
           return yield* Effect.gen(function* () {
             yield* writeAuthoredFiles(tx.pageDir, incoming, previous);
             const checked = yield* checkSource(tx.pageDir, tx.events);
-            return yield* stampLocked(tx, checked, body, options?.voice);
+            return yield* stampLocked(
+              tx,
+              checked,
+              body,
+              options?.voice,
+              `${candidateDir} as the page's source`,
+            );
           }).pipe(
             Effect.onError(() =>
               Effect.gen(function* () {

@@ -17,6 +17,7 @@ lf-text-document {
 lf-tab::before {
   content: attr(label);
   display: block;
+  break-after: avoid;
   flex: 1 0 100%;
   margin: 18px 0 8px;
   font: var(--lf-font-heading);

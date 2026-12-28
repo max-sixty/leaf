@@ -1,29 +1,29 @@
 /**
- * Browser measurement passes (`cpuPass`, `countPass`, `paintPass`, `measurePage`)
- * and per-pass page serving (`serving`) for `leaf-dev bench`.
+ * Browser measurement passes (`cpuPass`, `countPass`, `paintPass`), each of which adds
+ * its readings to a round's record, and the serving of each pass's page (`measurePage`)
+ * for `leaf-dev bench`.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { Effect, type Scope } from "effect";
-import type { CliError } from "effect/cli";
+import { median, sum } from "d3";
+import { Effect } from "effect";
 import type * as Playwright from "playwright-core";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
-import { type ArmName, type Arms, armSource } from "../../lib/arms.ts";
+import { armEntries, type ArmName, type Arms, armSource } from "../../lib/arms.ts";
 import { loadPage, openTab, WINDOWS } from "../../lib/browser.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { dataFile, namedSource } from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   type LongFrame,
+  MAIN_THREAD_SCRIPT,
   mainThread,
   serveArmSource,
-  type VisitsServices,
+  type ServedPage,
 } from "../../lib/visits.ts";
 import { type MainThreadClock, openMainThreadClock } from "./clock.ts";
 import { openCounter } from "./counts.ts";
 import {
-  type BenchPage,
-  createBenchPage,
   createTab,
   DEADLINE_MS,
   ended,
@@ -35,27 +35,14 @@ import {
   until,
 } from "./inputs.ts";
 import { COLLECTIONS, collectionSources } from "./pages.ts";
-import {
-  attribute,
-  makeSpanProfiler,
-  type TracedRecording,
-  withTraced,
-} from "./profile.ts";
+import { attribute, profiledSpan, withPaintRecording } from "./profile.ts";
 import {
   type BenchRecord,
   createRecord,
   interleaved,
-  median,
   type PaintWindow,
-  sizeArmKey,
 } from "./report.ts";
-import {
-  type CdpLoadingEndedEvent,
-  type CdpRequestWillBeSentEvent,
-  createTraffic,
-  epochMs,
-  type Traffic,
-} from "./traffic.ts";
+import { createTraffic, epochMs, type Traffic } from "./traffic.ts";
 
 // A half second in which the page's main thread spends under this is quiet; two in a
 // row end the load (`cpuPass`), or QUIET_TRIES half seconds on a host too busy for two.
@@ -65,23 +52,23 @@ const QUIET_TRIES = 20;
 // How many rounds the count pass takes at least.
 const COUNT_ROUNDS = 2;
 
-const MAIN_THREAD_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "main_thread.js");
 const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "in_page", "painted.js");
 
-const eventPostsFn = (): Array<{ readonly ms: number; readonly kb: number }> =>
-  (
-    performance.getEntriesByType(
-      "resource",
-    ) as unknown as ReadonlyArray<PerformanceResourceTiming>
-  )
+const eventPostsFn = () =>
+  performance
+    .getEntriesByType("resource")
+    .filter((entry) => entry instanceof PerformanceResourceTiming)
     .filter((entry) => new URL(entry.name).pathname.endsWith("/api/event"))
     .map((entry) => ({
       ms: entry.responseStart - entry.requestStart,
       kb: entry.encodedBodySize / 1024,
     }));
 
-const setResourceBufferFn = (): void => {
-  performance.setResourceTimingBufferSize(100_000);
+/** Run `act` and return its value with the event posts the page made during it. */
+const withPosts = async <T>(page: Playwright.Page, act: () => Promise<T>) => {
+  const before = (await page.evaluate(eventPostsFn)).length;
+  const value = await act();
+  return [value, (await page.evaluate(eventPostsFn)).slice(before)] as const;
 };
 
 const idleRate = async (tab: Tab, clock: MainThreadClock): Promise<number> => {
@@ -97,418 +84,281 @@ const idleRate = async (tab: Tab, clock: MainThreadClock): Promise<number> => {
   return (spent.at(-2)! + spent.at(-1)!) / 1000;
 };
 
+/**
+ * Make input `name` as often as its declaration says, summing what `read` measures
+ * around each window of it into `readings`, per time it is made.
+ */
 const perInput = async (
   tab: Tab,
   name: string,
-  read: (name: string, act: () => Promise<void>) => Promise<Record<string, number>>,
-): Promise<Record<string, number>> => {
+  readings: Record<string, number>,
+  read: (act: () => Promise<void>) => Promise<Record<string, number>>,
+): Promise<void> => {
   const each = INPUTS[name]!;
-  const page = tab.page;
-  let goals: Goals = {};
+  const { page } = tab;
 
-  const one = async (): Promise<void> => {
-    if (Object.values(goals).some(([fact]) => fact === "delivered")) {
-      await Promise.all([
+  const one = async (goals: Goals): Promise<void> => {
+    const facts = Object.values(goals);
+    await Promise.all([
+      facts.some(([fact]) => fact === "delivered") &&
         page.waitForResponse((r) => r.url().endsWith("/api/event")),
-        each.act(tab),
-      ]);
-    } else {
-      await each.act(tab);
-    }
-    for (const [fact, arg] of Object.values(goals)) {
+      each.act(tab),
+    ]);
+    for (const [fact, arg] of facts) {
       if (fact === "delivered") continue;
-      try {
-        await page.waitForFunction(
-          ([f, a]: readonly [string, unknown]) => window.__leafBench.met(f, a),
-          [fact, arg] as const,
-        );
-      } catch (error) {
-        if (error instanceof Error && error.name === "TimeoutError") {
+      await page
+        .waitForFunction(([f, a]) => window.__leafBench.met(f, a), [fact, arg] as const)
+        .catch((error: unknown) => {
           throw userError(
-            `${page.url()}: ${name} never met its goal ${fact} ${JSON.stringify(arg)} within the deadline`,
+            `never met its goal ${fact} ${JSON.stringify(arg)}: ${errorMessage(error)}`,
             error,
           );
-        }
-        throw error;
-      }
+        });
     }
     await tab.quiet(each.after);
     tab.sample += 1;
   };
 
-  const runWindow = async (samples: number, after: number): Promise<void> => {
-    for (let i = 0; i < samples; i++) await one();
-    await tab.quiet(after);
-  };
-
   tab.sample = 0;
-  if (!each.each) goals = await each.ready(tab);
-  const totals: Record<string, number> = {};
-  const windows: Array<readonly [number, number]> = each.each
-    ? Array.from({ length: each.count }, () => [1, 0] as const)
-    : [[each.count, 600]];
-  for (const [samples, after] of windows) {
-    if (each.each) goals = await each.ready(tab);
-    const measured = await read(name, () => runWindow(samples, after));
+  const [windows, samples] = each.each ? [each.count, 1] : [1, each.count];
+  for (let i = 0; i < windows; i++) {
+    const goals = (await each.ready(tab)) ?? {};
+    const measured = await read(async () => {
+      for (let j = 0; j < samples; j++) await one(goals);
+      if (!each.each) await tab.quiet(600);
+    });
     for (const [measure, value] of Object.entries(measured)) {
-      totals[measure] = (totals[measure] ?? 0) + value;
+      const reading = `${name} ${measure}`;
+      readings[reading] = (readings[reading] ?? 0) + value / each.count;
     }
-    if (each.each) await each.leave(tab);
+    await each.leave(tab);
   }
-  if (!each.each) await each.leave(tab);
-
-  const out: Record<string, number> = {};
-  for (const [measure, total] of Object.entries(totals)) {
-    out[`${name} ${measure}`] = total / each.count;
-  }
-  return out;
 };
 
-export interface PassContext {
-  readonly page: string;
-  readonly size: number | null;
-  readonly arm: ArmName;
-}
+export type BrowserRead = "count" | "cpu" | "paint";
 
 /** Run `fn` for one input, tagging any failure with page, size, arm, pass, and input name. */
-export const runBenchInput = async <T>(
-  context: PassContext,
+export const runBenchInput = async (
+  record: Pick<BenchRecord, "page" | "size" | "arm">,
   pass: BrowserRead,
   input: string,
-  fn: () => Promise<T>,
-): Promise<T> => {
+  fn: () => Promise<void>,
+): Promise<void> => {
   try {
-    return await fn();
+    await fn();
   } catch (error) {
-    const size = context.size === null ? "authored" : `size ${context.size}`;
+    const size = record.size === null ? "authored" : `size ${record.size}`;
     throw userError(
-      `${context.page} (${context.arm}, ${size}) ${pass} input ${input}: ${errorMessage(error)}`,
+      `${record.page} (${record.arm}, ${size}) ${pass} input ${input}: ${errorMessage(error)}`,
       error,
     );
   }
 };
 
-const cpuPass = (
-  browser: Playwright.Browser,
-  bench: BenchPage,
-  inputs: ReadonlyArray<string>,
-  profiles: string | null,
-  context: PassContext,
-): Effect.Effect<
-  readonly [elements: number, readings: Record<string, number>, missing: Array<string>],
-  CliError.UserError
-> =>
+interface Pass {
+  readonly browser: Playwright.Browser;
+  readonly served: ServedPage;
+  readonly inputs: ReadonlyArray<string>;
+  readonly record: BenchRecord;
+  /** Where to keep profiles of the pass, or `null` to take none. */
+  readonly profiles: string | null;
+}
+
+/** Run `act` on a blank tab ready to load the pass's page. */
+const onTab = ({ browser, served }: Pass, act: (tab: Tab) => Promise<void>) =>
   Effect.scoped(
-    Effect.gen(function* () {
-      const engine = browser.browserType().name();
-      const page = yield* openTab(browser, WINDOWS.macbook);
-      return yield* tryAsync(async () => {
-        page.setDefaultTimeout(DEADLINE_MS);
-        const clock = await openMainThreadClock(engine, page);
-        try {
-          const profiled = makeSpanProfiler(page, profiles);
-          const current = createTab(page, bench);
-          const timed = async (
-            name: string,
-            act: () => Promise<void>,
-          ): Promise<readonly [number, number]> =>
-            profiled(name, async () => {
-              const start = await clock.read();
-              const began = performance.now();
-              await act();
-              return [(await clock.read()) - start, performance.now() - began] as const;
-            });
-
-          await page.addInitScript(setResourceBufferFn);
-          await page.addInitScript({ path: PAINTED_SCRIPT });
-          let idle = 0;
-
-          const [loadCpu] = await timed("load", async () => {
-            await loadPage(page, bench.served.address);
-            idle = await idleRate(current, clock);
-          });
-          const readings: Record<string, number> = { "load cpu": loadCpu };
-          if (clock.confirm !== undefined) await clock.confirm();
-          const elements = await page.evaluate(
-            () => document.querySelectorAll("*").length,
+    openTab(browser, WINDOWS.macbook).pipe(
+      Effect.flatMap((page) =>
+        tryAsync(async () => {
+          page.setDefaultTimeout(DEADLINE_MS);
+          await page.addInitScript(() =>
+            performance.setResourceTimingBufferSize(100_000),
           );
-          const posts: Array<{ readonly ms: number; readonly kb: number }> = [];
-
-          const read = async (
-            name: string,
-            act: () => Promise<void>,
-          ): Promise<Record<string, number>> => {
-            const posted = (await page.evaluate(eventPostsFn)).length;
-            const [cpu, elapsed] = await timed(name, act);
-            posts.push(...(await page.evaluate(eventPostsFn)).slice(posted));
-            return { cpu: cpu - idle * elapsed };
-          };
-
-          const missing: Array<string> = [];
-          for (const name of inputs) {
-            await runBenchInput(context, "cpu", name, async () => {
-              if (!(await holds(current, name))) {
-                missing.push(name);
-                return;
-              }
-              posts.length = 0;
-              Object.assign(readings, await perInput(current, name, read));
-              if (posts.length > 0) {
-                readings[`${name} event`] = median(posts.map((p) => p.ms));
-              }
-            });
-          }
-          return [elements, readings, missing] as const;
-        } finally {
-          await clock.close();
-        }
-      });
-    }),
-  );
-
-const countPass = (
-  browser: Playwright.Browser,
-  bench: BenchPage,
-  inputs: ReadonlyArray<string>,
-  context: PassContext,
-): Effect.Effect<
-  readonly [
-    readings: Record<string, number>,
-    functions: Record<string, Record<string, number>>,
-    missing: Array<string>,
-  ],
-  CliError.UserError
-> =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const origin = new URL(bench.served.address).origin;
-      const page = yield* openTab(browser, WINDOWS.macbook);
-      return yield* tryAsync(async () => {
-        page.setDefaultTimeout(DEADLINE_MS);
-        const clock = await openMainThreadClock("chromium", page);
-        const counter = await openCounter(page, origin);
-        try {
-          await page.addInitScript(setResourceBufferFn);
           await page.addInitScript({ path: PAINTED_SCRIPT });
-          const current = createTab(page, bench);
-
-          const [loadCounts, loadFunctions] = await counter.counted(async () => {
-            await loadPage(page, bench.served.address);
-            await idleRate(current, clock);
-          });
-          const readings: Record<string, number> = {};
-          for (const [measure, value] of Object.entries(loadCounts)) {
-            readings[`load ${measure}`] = value;
-          }
-          const functions: Record<string, Record<string, number>> = {
-            load: loadFunctions,
-          };
-          let hottest: Record<string, number> = {};
-
-          const read = async (
-            _name: string,
-            act: () => Promise<void>,
-          ): Promise<Record<string, number>> => {
-            const posted = (await page.evaluate(eventPostsFn)).length;
-            const [counts, each] = await counter.counted(async () => {
-              await act();
-              await told(page);
-            });
-            for (const [fn, n] of Object.entries(each)) {
-              hottest[fn] = (hottest[fn] ?? 0) + n;
-            }
-            const posts = (await page.evaluate(eventPostsFn)).slice(posted);
-            if (posts.length > 0) {
-              counts["event KB"] = posts.reduce((sum, p) => sum + p.kb, 0);
-            }
-            return counts;
-          };
-
-          const missing: Array<string> = [];
-          for (const name of inputs) {
-            await runBenchInput(context, "count", name, async () => {
-              if (!(await holds(current, name))) {
-                missing.push(name);
-                return;
-              }
-              hottest = {};
-              Object.assign(readings, await perInput(current, name, read));
-              const count = INPUTS[name]!.count;
-              functions[name] = Object.fromEntries(
-                Object.entries(hottest).map(([fn, n]) => [fn, n / count]),
-              );
-            });
-          }
-          return [readings, functions, missing] as const;
-        } finally {
-          await counter.close();
-          await clock.close();
-        }
-      });
-    }),
+          const tab = createTab(page, served);
+          await tab.leaf(["page", "claim", served.directory]);
+          await act(tab);
+        }),
+      ),
+    ),
   );
+
+/** Measure each of the pass's inputs the page holds what it needs for. */
+const eachInput = async (
+  { inputs, record }: Pass,
+  pass: BrowserRead,
+  tab: Tab,
+  measure: (name: string) => Promise<void>,
+): Promise<void> => {
+  for (const name of inputs) {
+    await runBenchInput(record, pass, name, async () => {
+      if (await holds(tab, name)) await measure(name);
+      else if (!record.missing.includes(name)) record.missing.push(name);
+    });
+  }
+};
+
+const cpuPass = (pass: Pass) =>
+  onTab(pass, async (tab) => {
+    const { page } = tab;
+    const { readings } = pass.record;
+    const clock = await openMainThreadClock(pass.browser.browserType().name(), page);
+    const timed = (name: string, act: () => Promise<void>) =>
+      profiledSpan(page, pass.profiles, name, async () => {
+        const start = await clock.read();
+        const began = performance.now();
+        await act();
+        const cpu = (await clock.read()) - start;
+        return { cpu, elapsed: performance.now() - began };
+      });
+
+    let idle = 0;
+    const load = await timed("load", async () => {
+      await loadPage(page, pass.served.address);
+      idle = await idleRate(tab, clock);
+    });
+    readings["load cpu"] = load.cpu;
+    await clock.confirm?.();
+    readings["elements"] = await page.evaluate(
+      () => document.querySelectorAll("*").length,
+    );
+
+    await eachInput(pass, "cpu", tab, async (name) => {
+      const answers: Array<number> = [];
+      await perInput(tab, name, readings, async (act) => {
+        const [{ cpu, elapsed }, posts] = await withPosts(page, () => timed(name, act));
+        answers.push(...posts.map(({ ms }) => ms));
+        return { cpu: cpu - idle * elapsed };
+      });
+      if (answers.length > 0) readings[`${name} event`] = median(answers)!;
+    });
+  });
+
+const countPass = (pass: Pass) =>
+  onTab(pass, async (tab) => {
+    const { page } = tab;
+    const { readings, functions } = pass.record;
+    const clock = await openMainThreadClock("chromium", page);
+    const counted = await openCounter(page, new URL(pass.served.address).origin);
+
+    const [loadCounts, loadFunctions] = await counted(async () => {
+      await loadPage(page, pass.served.address);
+      await idleRate(tab, clock);
+    });
+    for (const [measure, value] of Object.entries(loadCounts)) {
+      readings[`load ${measure}`] = value;
+    }
+    functions["load"] = loadFunctions;
+
+    await eachInput(pass, "count", tab, async (name) => {
+      const hottest: Record<string, number> = {};
+      await perInput(tab, name, readings, async (act) => {
+        const [[counts, runs], posts] = await withPosts(page, () =>
+          counted(async () => {
+            await act();
+            await told(page);
+          }),
+        );
+        for (const [fn, n] of Object.entries(runs)) {
+          hottest[fn] = (hottest[fn] ?? 0) + n / INPUTS[name]!.count;
+        }
+        return posts.length > 0
+          ? { ...counts, "event KB": sum(posts, ({ kb }) => kb) }
+          : counts;
+      });
+      functions[name] = hottest;
+    });
+  });
 
 const measurePaint = async (
   tab: Tab,
   traffic: Traffic,
   name: string,
-  goals: Goals,
   profiles: string | null,
 ): Promise<PaintWindow> => {
-  const page = tab.page;
-  const armedGoals = Object.entries(goals).map(([goal, [fact, arg]]) => ({
-    name: goal,
-    fact,
-    arg,
-  }));
-  await page.evaluate((gs) => window.__leafBench.arm(gs), armedGoals);
-  let opened = 0;
-  let start = 0;
-  let watch: {
-    readonly goals: ReadonlyArray<{
-      readonly name: string;
-      readonly at: number;
-      readonly attempt?: string;
-    }>;
+  const { page } = tab;
+  const goals = Object.entries((await INPUTS[name]!.ready(tab)) ?? {}).map(
+    ([goal, [fact, arg]]) => ({ name: goal, fact, arg }),
+  );
+  await page.evaluate((armed) => window.__leafBench.arm(armed), goals);
+  const run = async () => {
+    const opened = epochMs();
+    const start =
+      (await INPUTS[name]!.act(tab)) ??
+      (await until(page, () => window.__leafBench.input(), "no input seen"));
+    const met = await until(
+      page,
+      () => {
+        const armed = window.__leafBench.watch()?.goals;
+        return armed?.every((goal) => goal.at !== null) && armed;
+      },
+      `${name} was never shown`,
+    );
+    return { opened, start, met: met.map((goal) => ({ ...goal, at: goal.at! })) };
   };
-  let recorded: TracedRecording | null = null;
-  let trips: {
-    readonly install: string;
-    readonly sends: number;
-    readonly asked: number;
-  };
-  let frames: ReadonlyArray<LongFrame>;
-  try {
-    const run = async () => {
-      opened = epochMs();
-      const returned = await INPUTS[name]!.act(tab);
-      start =
-        returned ??
-        (await until(page, () => window.__leafBench.input(), "no input seen"));
-      watch = await until(
-        page,
-        () => {
-          const w = window.__leafBench.watch();
-          return w !== null && w.goals.every((g) => g.at !== null)
-            ? (w as typeof watch)
-            : null;
-        },
-        `${name} was never shown`,
-      );
-    };
-    if (profiles !== null) {
-      recorded = await withTraced(page, profiles, name, run);
-    } else {
-      await run();
-    }
-    await ended(page);
-    trips = await page.evaluate(() => window.__leafBench.traffic());
-    frames =
-      (await page.evaluate(
-        () => window.__leafBench.frames() as ReadonlyArray<LongFrame> | undefined,
-      )) ?? [];
-  } finally {
-    await page.evaluate(() => window.__leafBench.disarm());
-  }
-  const end = Math.max(...watch!.goals.map((g) => g.at));
-  let answered: number | null = null;
-  for (const goal of watch!.goals) {
-    if (goal.attempt !== undefined) {
-      const at = traffic.answered(goal.attempt);
-      if (at !== null) {
-        answered = at;
-        break;
-      }
-    }
-  }
-  const goalTimes: Record<string, number> = {};
-  for (const goal of watch!.goals) {
-    goalTimes[goal.name] = goal.at - start;
-  }
-  const attributed = mainThread(frames, start, end);
+  const [{ opened, start, met }, recording] =
+    profiles === null
+      ? [await run(), null]
+      : await withPaintRecording(page, profiles, name, run);
+  await ended(page);
+  const [trips, frames] = await page.evaluate(() => {
+    const bench = window.__leafBench;
+    const read = [bench.traffic(), bench.frames()] as const;
+    bench.disarm();
+    return read;
+  });
+  const answered = met
+    .map(({ attempt }) => attempt && traffic.answered(attempt))
+    .find((at) => typeof at === "number");
   return {
     input: name,
     start,
     opened,
     closed: epochMs(),
-    ...goalTimes,
-    ...(answered !== null ? { answered: answered - start } : {}),
-    ...attributed,
+    ...Object.fromEntries(met.map((goal) => [goal.name, goal.at - start])),
+    ...(answered === undefined ? {} : { answered: answered - start }),
+    ...mainThread(
+      (frames ?? []) as ReadonlyArray<LongFrame>,
+      start,
+      Math.max(...met.map(({ at }) => at)),
+    ),
     ...trips,
-    ...(recorded !== null
-      ? {
-          profiled: attribute(
-            recorded.tracePath,
-            recorded.profile,
-            start,
-            watch!.goals,
-          ),
-        }
-      : {}),
+    ...(recording === null ? {} : { profiled: attribute(recording, start, met) }),
   };
 };
 
-const paintPass = (
-  browser: Playwright.Browser,
-  bench: BenchPage,
-  traffic: Traffic,
-  inputs: ReadonlyArray<string>,
-  profiles: string | null,
-  context: PassContext,
-): Effect.Effect<
-  readonly [windows: Array<PaintWindow>, missing: Array<string>],
-  CliError.UserError
-> =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const page = yield* openTab(browser, WINDOWS.macbook);
-      return yield* tryAsync(async () => {
-        page.setDefaultTimeout(DEADLINE_MS);
-        await page.context().addInitScript({ path: MAIN_THREAD_SCRIPT });
-        await page.context().addInitScript({ path: PAINTED_SCRIPT });
-        const network = await page.context().newCDPSession(page);
-        network.on("Network.requestWillBeSent", (ev: unknown) =>
-          traffic.started(ev as CdpRequestWillBeSentEvent),
-        );
-        network.on("Network.loadingFinished", (ev: unknown) =>
-          traffic.ended(ev as CdpLoadingEndedEvent),
-        );
-        network.on("Network.loadingFailed", (ev: unknown) =>
-          traffic.ended(ev as CdpLoadingEndedEvent),
-        );
-        await network.send("Network.enable");
-        try {
-          await loadPage(page, bench.served.address);
-          await ended(page);
-          await traffic.alone();
-          const current = createTab(page, bench);
-          const windows: Array<PaintWindow> = [];
-          const missing: Array<string> = [];
-          for (const name of inputs) {
-            const each = INPUTS[name]!;
-            if (!each.paints) continue;
-            await runBenchInput(context, "paint", name, async () => {
-              if (!(await holds(current, name))) {
-                missing.push(name);
-                return;
-              }
-              for (let sample = 0; sample < each.count; sample++) {
-                current.sample = sample;
-                const goals = await each.ready(current);
-                windows.push(
-                  await measurePaint(current, traffic, name, goals, profiles),
-                );
-                await each.leave(current);
-              }
-            });
-          }
-          return [windows, missing] as const;
-        } finally {
-          await network.detach().catch(() => undefined);
-        }
-      });
-    }),
-  );
+const paintPass = (pass: Pass, traffic: Traffic) =>
+  onTab(pass, async (tab) => {
+    const { page } = tab;
+    await page.addInitScript({ path: MAIN_THREAD_SCRIPT });
+    const network = await page.context().newCDPSession(page);
+    network.on("Network.requestWillBeSent", traffic.started);
+    network.on("Network.loadingFinished", traffic.ended);
+    network.on("Network.loadingFailed", traffic.ended);
+    await network.send("Network.enable");
+    await loadPage(page, pass.served.address);
+    await ended(page);
+    await traffic.alone();
+    const inputs = pass.inputs.filter((name) => INPUTS[name]!.paints);
+    await eachInput({ ...pass, inputs }, "paint", tab, async (name) => {
+      const each = INPUTS[name]!;
+      for (tab.sample = 0; tab.sample < each.count; tab.sample++) {
+        pass.record.windows.push(await measurePaint(tab, traffic, name, pass.profiles));
+        await each.leave(tab);
+      }
+    });
+  });
+
+/** Add each input's median paint times and traffic to the readings of its `record`. */
+const readWindows = (record: BenchRecord): void => {
+  for (const [input, taken] of Map.groupBy(record.windows, (w) => w.input)) {
+    for (const measure of ["painted", "answered", "shown", "requests"] as const) {
+      const value = median(taken, (w) => w[measure]);
+      if (value !== undefined) record.readings[`${input} ${measure}`] = value;
+    }
+    record.readings[`${input} KB`] = median(taken, (w) => w.bytes)! / 1000;
+  }
+};
 
 /** Build and serve page `name` (generated at `n`, or authored when `n === null`) from `arm`. */
 const serving = Effect.fn("bench.serving")(function* (
@@ -518,174 +368,100 @@ const serving = Effect.fn("bench.serving")(function* (
   arm: ArmName,
   scratch: string,
   authored: boolean,
-): Effect.fn.Return<BenchPage, CliError.UserError, Scope.Scope | VisitsServices> {
-  const version = arm === "base" ? arms.base! : arms.head;
-  let source: string;
-  let seed: string | null = null;
+) {
+  const { directory } = arms[arm]!;
+  const served = path.join(scratch, "page");
   if (n === null) {
-    source = yield* armSource(arms, arm, yield* namedSource(name), authored);
-  } else {
-    const collection = COLLECTIONS[name]!;
-    const allSources = collectionSources(collection, n);
-    const earlier = allSources.slice(0, -1);
-    const currentMarkup = allSources.at(-1)!;
-    source = path.join(scratch, "source", "page.html");
-    yield* tryUser(() => {
-      const versionsDir = path.join(path.dirname(source), "versions");
-      fs.mkdirSync(versionsDir, { recursive: true });
-      fs.writeFileSync(source, currentMarkup, "utf8");
-      earlier.forEach((markup, idx) => {
-        fs.writeFileSync(
-          path.join(versionsDir, `page.v${idx + 1}.html`),
-          markup,
-          "utf8",
-        );
-      });
-      if (collection.files !== undefined) {
-        collection.files(source, n, version.directory);
-      }
-      const values = collection.data(n);
-      if (Object.keys(values).length > 0) {
-        fs.writeFileSync(dataFile(source), JSON.stringify(values), "utf8");
-      }
-      const events = collection.log(n);
-      if (events.length > 0) {
-        seed = path.join(scratch, "seed.jsonl");
-        fs.writeFileSync(
-          seed,
-          events.map((event) => `${JSON.stringify(event)}\n`).join(""),
-          "utf8",
-        );
-      }
-    });
+    const source = yield* armSource(arms, arm, yield* namedSource(name), authored);
+    return yield* serveArmSource(directory, source, served);
   }
-  const served = yield* serveArmSource(
-    version.directory,
-    source,
-    path.join(scratch, "page"),
-    seed,
-  );
-  const bench = createBenchPage(served);
-  yield* tryAsync(() => bench.claim());
-  return bench;
+  const collection = COLLECTIONS[name]!;
+  const source = path.join(scratch, "source", "page.html");
+  const seed = path.join(scratch, "seed.jsonl");
+  yield* tryUser(() => {
+    const versions = path.join(path.dirname(source), "versions");
+    fs.mkdirSync(versions, { recursive: true });
+    const earlier = collectionSources(collection, n);
+    fs.writeFileSync(source, earlier.pop()!, "utf8");
+    earlier.forEach((markup, i) => {
+      fs.writeFileSync(path.join(versions, `page.v${i + 1}.html`), markup, "utf8");
+    });
+    collection.files?.(source, n, directory);
+    fs.writeFileSync(dataFile(source), JSON.stringify(collection.data(n)), "utf8");
+    fs.writeFileSync(
+      seed,
+      collection
+        .log(n)
+        .map((event) => `${JSON.stringify(event)}\n`)
+        .join(""),
+      "utf8",
+    );
+  });
+  return yield* serveArmSource(directory, source, served, seed);
 });
-
-const mergeMissing = (
-  existing: ReadonlyArray<string>,
-  added: ReadonlyArray<string>,
-): Array<string> => [...new Set([...existing, ...added])];
-
-export type BrowserRead = "count" | "cpu" | "paint";
 
 /** Measure every round of page `name` at `sizes` (or once for an authored page) across `arms`. */
 export const measurePage = Effect.fn("bench.measurePage")(function* (
   browser: Playwright.Browser,
   arms: Arms,
   name: string,
-  sizes: ReadonlyArray<number>,
-  inputs: ReadonlyArray<string>,
-  reads: ReadonlySet<BrowserRead>,
-  rounds: number,
-  run: string,
-  profile: boolean,
-  authored: boolean,
-): Effect.fn.Return<Array<BenchRecord>, CliError.UserError, VisitsServices> {
-  const sized: Array<number | null> = Object.hasOwn(COLLECTIONS, name)
-    ? [...sizes].sort((a, b) => a - b)
+  options: {
+    readonly sizes: ReadonlyArray<number>;
+    readonly inputs: ReadonlyArray<string>;
+    readonly reads: ReadonlySet<string>;
+    readonly rounds: number;
+    readonly run: string;
+    readonly profile: boolean;
+    readonly authored: boolean;
+  },
+) {
+  const { inputs, reads, rounds } = options;
+  const sizes = Object.hasOwn(COLLECTIONS, name)
+    ? options.sizes.toSorted((a, b) => a - b)
     : [null];
-  const armNames: Array<ArmName> = arms.base ? ["base", "head"] : ["head"];
-  const keys = sized.flatMap((n) => armNames.map((arm) => [n, arm] as const));
-  const trafficByKey = new Map<string, Traffic>(
-    keys.map(([n, arm]) => [sizeArmKey(n, arm), createTraffic()]),
+  const keys = sizes.flatMap((size) =>
+    armEntries(arms).map(([arm]) => ({
+      size,
+      arm,
+      traffic: createTraffic(),
+      records: [] as Array<BenchRecord>,
+    })),
   );
-  const records: Array<BenchRecord> = [];
   const counted = reads.has("count") ? Math.max(rounds, COUNT_ROUNDS) : 0;
-  const engine = browser.browserType().name();
-  const largest = sized.at(-1)!;
 
-  for (const [number, [n, arm]] of interleaved(Math.max(rounds, counted), keys)) {
-    const record = createRecord(name, n, arm, number, engine);
-    const sizeLabel = n === null ? "None" : String(n);
-    const pageDir = path.join(run, `${name}-${arm}-${sizeLabel}`);
-    const profiles = profile && number === 0 && n === largest ? pageDir : null;
-
-    const built = <A>(
-      pass: string,
-      read: (bench: BenchPage) => Effect.Effect<A, CliError.UserError>,
-    ) =>
-      Effect.scoped(
-        serving(
-          name,
-          n,
-          arms,
-          arm,
-          path.join(pageDir, `${pass}-${number}`),
-          authored,
-        ).pipe(Effect.flatMap(read)),
-      );
-
-    const context: PassContext = { page: name, size: n, arm };
-    if (reads.has("cpu") && number < rounds) {
-      [record.elements, record.readings, record.missing] = yield* built(
-        "cpu",
-        (bench) => cpuPass(browser, bench, inputs, profiles, context),
-      );
-    }
-    if (number < counted) {
-      const [counts, functions, missing] = yield* built("count", (bench) =>
-        countPass(browser, bench, inputs, context),
-      );
-      record.readings = { ...record.readings, ...counts };
-      record.functions = functions;
-      record.missing = mergeMissing(record.missing, missing);
-    }
-    if (reads.has("paint") && number < rounds) {
-      const [windows, missing] = yield* built("paint", (bench) =>
-        paintPass(
-          browser,
-          bench,
-          trafficByKey.get(sizeArmKey(n, arm))!,
-          inputs,
-          profiles,
-          context,
+  const order = interleaved(Math.max(rounds, counted), keys);
+  for (const [round, { size, arm, traffic, records }] of order) {
+    const record = createRecord(name, size, arm, round, browser.browserType().name());
+    records.push(record);
+    const pageDir = path.join(options.run, `${name}-${arm}-${size}`);
+    const profiles =
+      options.profile && round === 0 && size === sizes.at(-1) ? pageDir : null;
+    const passes = {
+      cpu: [rounds, cpuPass],
+      count: [counted, countPass],
+      paint: [rounds, (pass: Pass) => paintPass(pass, traffic)],
+    } as const;
+    for (const [read, [times, pass]] of Object.entries(passes)) {
+      if (!reads.has(read) || round >= times) continue;
+      const scratch = path.join(pageDir, `${read}-${round}`);
+      yield* Effect.scoped(
+        serving(name, size, arms, arm, scratch, options.authored).pipe(
+          Effect.flatMap((served) =>
+            pass({ browser, served, inputs, record, profiles }),
+          ),
         ),
       );
-      record.windows = windows;
-      record.missing = mergeMissing(record.missing, missing);
     }
-
-    records.push(record);
   }
 
   if (reads.has("paint")) {
-    for (const [n, arm] of keys) {
-      const seen = trafficByKey.get(sizeArmKey(n, arm))!;
-      const own = records.filter((r) => r.size === n && r.arm === arm);
-      seen.split(own.flatMap((r) => r.windows));
-      for (const record of own) {
-        record.alone = seen.leftAlone();
-        const inputNames = [...new Set(record.windows.map((w) => w.input))];
-        for (const inputName of inputNames) {
-          const taken = record.windows.filter((w) => w.input === inputName);
-          for (const measureName of [
-            "painted",
-            "answered",
-            "shown",
-            "requests",
-          ] as const) {
-            const values = taken
-              .map((w) => w[measureName])
-              .filter((v): v is number => typeof v === "number");
-            if (values.length > 0) {
-              record.readings[`${inputName} ${measureName}`] = median(values);
-            }
-          }
-          const kb = median(taken.map((w) => w.bytes ?? 0)) / 1000;
-          record.readings[`${inputName} KB`] = kb;
-        }
+    for (const { traffic, records } of keys) {
+      traffic.split(records.flatMap((record) => record.windows));
+      for (const record of records) {
+        record.alone = traffic.leftAlone();
+        readWindows(record);
       }
     }
   }
-
-  return records;
+  return order.map(([round, { records }]) => records[round]!);
 });

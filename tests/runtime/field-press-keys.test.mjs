@@ -16,6 +16,7 @@ import { servedState, servedWorkListRow } from "../served.mjs";
 import { hostKeyboard, offerKeys, settled } from "./keyboard-host.mjs";
 import { restPanel } from "/runtime/panel/panel-state.js";
 import { standingBox, standingPanel } from "./panel-fixtures.mjs";
+import { answering } from "./acts.mjs";
 import { byUser } from "./user-event.mjs";
 import "./first-answer.mjs";
 
@@ -23,10 +24,7 @@ import "./first-answer.mjs";
 async function pageField() {
   await standingPanel();
   restPanel("row");
-  return createField({
-    threadActions: {},
-    showThread: () => {},
-  });
+  return answering(createField(() => {}));
 }
 
 test("the field offers a notice's press once its owner says the command runs", async (t) => {

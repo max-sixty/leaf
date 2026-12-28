@@ -8,6 +8,7 @@ import * as path from "node:path";
 import type { BunServices } from "@effect/platform-bun";
 import { BunHttpClient } from "@effect/platform-bun";
 import {
+  type Cause,
   Clock,
   ConfigProvider,
   Console,
@@ -20,8 +21,8 @@ import {
   Path,
   Predicate,
   Queue,
-  type Scope,
   Stream,
+  Struct,
 } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -29,7 +30,6 @@ import type * as Playwright from "playwright";
 import { Claims } from "../../../../server/agents/claims.ts";
 import { inlineDelivery, selectPickups } from "../../../../server/agents/delivery.ts";
 import { Harnesses } from "../../../../server/agents/harnesses/index.ts";
-import type { ResolvedClaim } from "../../../../server/agents/schemas.ts";
 import {
   isSessionLive,
   isTurnClosed,
@@ -44,7 +44,6 @@ import { ProcessInfo } from "../../../../server/platform/process-info.ts";
 import { errorMessage, localNowIso } from "../../../../server/platform/refusals.ts";
 import { type EventRecord, readEvents } from "../../../../server/records/events.ts";
 import {
-  noteObservation,
   type ObservationInstant,
   readObservations,
 } from "../../../../server/records/observations.ts";
@@ -54,11 +53,9 @@ import {
   loggedFragment,
 } from "../../../../server/records/threads.ts";
 import type { RenderFinding } from "../../../../server/render/findings.ts";
-import { spliceText } from "../../../../server/serving/delivery.ts";
 import { PageServices, pageUrl } from "../../../../server/serving/service-record.ts";
 import {
   elementAttrs,
-  type HtmlElement,
   type HtmlNode,
   isHtmlElement,
   isHtmlTemplate,
@@ -76,16 +73,29 @@ import {
 import { StateHome, stateHomeRoot } from "../../../../server/storage/state-home.ts";
 import armsPins from "../../../arms.json";
 import distributionPayload from "../../../distribution-payload.json";
-import { armEnvironment, copyWorkingTree } from "../../lib/arms.ts";
-import { decodeJson, evidenceDirectory, userError } from "../../lib/cli.ts";
-import { makePageClient } from "../../lib/page-client.ts";
+import { armCommit, armEnvironment, copyWorkingTree } from "../../lib/arms.ts";
+import {
+  asUserError,
+  decodeJson,
+  evidenceDirectory,
+  userError,
+} from "../../lib/cli.ts";
+import {
+  makePageClient,
+  type PageClient,
+  type PageStateSnapshot,
+} from "../../lib/page-client.ts";
 import {
   pageTimings,
   type SampleRow,
   type SessionRecordsLoader,
 } from "../../lib/page-timings.ts";
 import { runChecked, runProcess } from "../../lib/process.ts";
-import { instantUs, type PhaseRecord } from "../../lib/reply-phases.ts";
+import {
+  type ContentPart,
+  instantUs,
+  type PhaseRecord,
+} from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
 // ============================================================================
@@ -93,32 +103,45 @@ import { REPO_ROOT } from "../../lib/repo.ts";
 // ============================================================================
 
 export type JourneyServices = BunServices.BunServices;
+export type JourneyEffect<A> = Effect.Effect<A, CliError.UserError, JourneyServices>;
 export type JsonRecord = Readonly<Record<string, unknown>>;
+
+/** The user, and the rest of the journey once the harness has served the page. */
+export type AnsweringTarget = readonly [user: User, steps: JourneyEffect<void>];
 
 export const asRecord = (value: unknown): JsonRecord =>
   Predicate.isObject(value) ? (value as JsonRecord) : {};
-
-export const toUserError = <A, E, R>(
-  eff: Effect.Effect<A, E, R>,
-): Effect.Effect<A, CliError.UserError, R> =>
-  Effect.mapError(eff, (e) => userError(errorMessage(e), e));
 
 export const clockS: Effect.Effect<number> = Effect.map(
   Clock.currentTimeMillis,
   (ms) => ms / 1000,
 );
 
-export interface HarnessTarget {
-  readonly title: string;
-  readonly harness: "claude-code" | "codex" | "pi" | "antigravity";
-}
+/** Repeat `pause` until `done` holds, for at most `limit` seconds. Whether it came to hold. */
+export const holdsWithin = Effect.fnUntraced(function* <E, R, E2, R2>(
+  done: Effect.Effect<boolean, E, R>,
+  limit: number,
+  pause: Effect.Effect<unknown, E2, R2>,
+) {
+  const deadline = (yield* clockS) + limit;
+  while (!(yield* done)) {
+    if ((yield* clockS) >= deadline) return false;
+    yield* pause;
+  }
+  return true;
+});
 
-export const HARNESS_TARGETS: Readonly<Record<string, HarnessTarget>> = {
-  "claude-code": { title: "Claude Code", harness: "claude-code" },
-  codex: { title: "Codex", harness: "codex" },
-  pi: { title: "Pi", harness: "pi" },
-  antigravity: { title: "Antigravity", harness: "antigravity" },
-};
+/** Each harness target, and its name in a chart. */
+export const HARNESS_TITLES = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  pi: "Pi",
+  antigravity: "Antigravity",
+} as const;
+export type HarnessTarget = keyof typeof HARNESS_TITLES;
+
+export const isHarnessTarget = (target: string): target is HarnessTarget =>
+  Object.hasOwn(HARNESS_TITLES, target);
 
 export const CASES = ["waiting", "working"] as const;
 export type JourneyCase = (typeof CASES)[number];
@@ -129,14 +152,14 @@ const PAYLOAD: ReadonlyArray<string> = distributionPayload;
 
 const TURN_PATIENCE = 300;
 const TURN_LIMIT = 600;
-export const VISIBLE_REPLY_PATIENCE = 30_000;
+export const VISIBLE_REPLY_PATIENCE = 30;
 export const VISIBLE_MESSAGE_PATIENCE = 2;
 // Title retry window (120 s) + inference request timeout (60 s).
 const TITLE_PATIENCE = 180;
 export const STEP_LIMIT = 300;
 const QUIET = 10;
 
-export const REQUEST =
+const REQUEST =
   "I wrote a Leaf page at ./page. Serve it so I can review it in my browser, " +
   "and handle the comments I leave on it.";
 
@@ -302,86 +325,37 @@ export const releaseAsk = (marker: string): string =>
   `Release ${marker} passed its deployment checks. Record that on the page, ` +
   "and tell me when it's done.";
 
-const findInTree = (
-  node: HtmlNode,
-  predicate: (el: HtmlElement) => boolean,
-): HtmlElement | undefined => {
-  if (isHtmlElement(node)) {
-    if (predicate(node)) return node;
-    if (isHtmlTemplate(node)) {
-      for (const child of node.content.childNodes) {
-        const hit = findInTree(child, predicate);
-        if (hit !== undefined) return hit;
-      }
-    }
-  }
-  if ("childNodes" in node && Array.isArray(node.childNodes)) {
-    for (const child of node.childNodes) {
-      const hit = findInTree(child, predicate);
-      if (hit !== undefined) return hit;
-    }
-  }
-  return undefined;
-};
+const SKIP_TAGS = new Set(["head", "script", "style", "noscript"]);
 
-/** Remove `<template id="lf-source">...</template>` so HTML parsers index the body directly. */
-const unwrapSourceTemplate = (source: string): string => {
-  const doc = parseSourceDocument(source);
-  const tpl = findInTree(
-    doc.tree as unknown as HtmlNode,
-    (el) => el.tagName === "template" && elementAttrs(el)["id"] === "lf-source",
-  );
-  const loc = tpl?.sourceCodeLocation;
-  if (!loc?.startTag || !loc.endTag) return source;
-  return spliceText(source, [
-    [loc.startTag.startOffset, loc.startTag.endOffset, ""],
-    [loc.endTag.startOffset, loc.endTag.endOffset, ""],
-  ]);
-};
-
-const SKIP_TEXT_TAGS = new Set(["script", "style", "noscript"]);
-
-/** Read board text and widget labels, excluding release-scoped resource URLs and script/style text. */
+/** Whether a page's text or a widget's label names the release, wherever the page's
+ *  source stands: in its own body, or in a served document's `lf-source` template. */
 export const boardNamesRelease = (html: string, marker: string): boolean => {
-  const doc = parseSourceDocument(unwrapSourceTemplate(html));
-  const body = findInTree(
-    doc.tree as unknown as HtmlNode,
-    (el) => el.tagName === "body",
-  );
-  if (body === undefined) return false;
-  const textParts: Array<string> = [];
-  let labelMatched = false;
+  const text: Array<string> = [];
+  const labels: Array<string> = [];
   const walk = (node: HtmlNode): void => {
-    if (isHtmlText(node)) {
-      textParts.push(node.value);
-      return;
+    if (isHtmlText(node)) text.push(node.value);
+    if (isHtmlElement(node)) {
+      if (SKIP_TAGS.has(node.tagName)) return;
+      const attrs = elementAttrs(node);
+      if (attrs["label"] !== undefined) labels.push(attrs["label"]);
+      if (isHtmlTemplate(node) && attrs["id"] === "lf-source") walk(node.content);
     }
-    if (!isHtmlElement(node)) return;
-    if (SKIP_TEXT_TAGS.has(node.tagName)) return;
-    const label = elementAttrs(node)["label"];
-    if (typeof label === "string" && namesRelease(label, marker)) {
-      labelMatched = true;
-    }
-    for (const child of node.childNodes) walk(child);
+    if ("childNodes" in node) node.childNodes.forEach(walk);
   };
-  for (const child of body.childNodes) walk(child);
-  return labelMatched || namesRelease(textParts.join(""), marker);
+  walk(parseSourceDocument(html).tree);
+  return [text.join(""), ...labels].some((words) => namesRelease(words, marker));
 };
 
 /** Where `marker`'s words stand in a revision's source, for missing-activation diagnostics. */
 export const releaseWordsIn = (html: string, marker: string): string => {
   const words = marker.split("-");
   const re = new RegExp(words.map(escapeRegex).join("|"), "gi");
-  const found: Array<string> = [];
-  for (const match of html.matchAll(re)) {
-    const start = match.index ?? 0;
-    const snippet = html
-      .slice(Math.max(0, start - 80), start + match[0].length + 80)
+  const found = [...html.matchAll(re)].map((match) =>
+    html
+      .slice(Math.max(0, match.index - 80), match.index + match[0].length + 80)
       .trim()
-      .split(/\s+/)
-      .join(" ");
-    found.push(snippet);
-  }
+      .replace(/\s+/g, " "),
+  );
   if (found.length === 0) {
     return `its source holds no ‘${words.join("’ or ‘")}’`;
   }
@@ -394,57 +368,42 @@ export const releaseWordsIn = (html: string, marker: string): string => {
   );
 };
 
-export const stillAnswering = (state: JsonRecord, eventId: string): boolean => {
-  const activity = asRecord(state["activity"]);
-  const answers = Array.isArray(activity["answers"]) ? activity["answers"] : [];
-  return activity["state"] === "running" && answers.includes(eventId);
-};
+export const stillAnswering = (
+  state: Pick<PageStateSnapshot, "activity">,
+  eventId: string,
+): boolean =>
+  state.activity.state === "running" && state.activity.answers.includes(eventId);
 
-export const turnFailed = (
-  replies: ReadonlyArray<Readonly<Record<string, unknown>>>,
-): boolean => replies.some((r) => "failure" in r && r["failure"] !== undefined);
+export const turnFailed = (replies: ReadonlyArray<EventRecord>): boolean =>
+  replies.some((reply) => reply.failure !== undefined);
+
+const threadsOf = (events: ReadonlyArray<EventRecord>) =>
+  buildThreads(events, { within: new Map() });
 
 /** Successful agent answers to `responds`, folded through `buildThreads` so edits appear. */
 const successfulReplies = (
   events: ReadonlyArray<EventRecord>,
   responds: string,
-): Array<Record<string, unknown>> => {
-  const replies: Array<Record<string, unknown>> = [];
-  for (const thread of buildThreads(events, { within: new Map() }).values()) {
-    const folded = new Map<string, Record<string, unknown>>(
-      thread.msgs.map((m) => [m.id, m as unknown as Record<string, unknown>]),
-    );
-    for (const turn of thread.turns) {
-      if (isAnswer(turn) && turn.responds === responds) {
-        replies.push(
-          folded.get(turn.id) ?? (turn as unknown as Record<string, unknown>),
-        );
-      }
-    }
-  }
-  return replies;
-};
+): Array<EventRecord> =>
+  [...threadsOf(events).values()].flatMap((thread) =>
+    thread.turns
+      .filter((turn) => isAnswer(turn) && turn.responds === responds)
+      .map((turn) => thread.msgs.find((message) => message.id === turn.id) ?? turn),
+  );
 
 export const deploymentAnswer = (
   events: ReadonlyArray<EventRecord>,
   forEvent: string,
-): Record<string, unknown> | null => successfulReplies(events, forEvent)[0] ?? null;
+): EventRecord | null => successfulReplies(events, forEvent)[0] ?? null;
 
 export const titleOf = (
   events: ReadonlyArray<EventRecord>,
   thread: string,
-): string | null =>
-  buildThreads(events, { within: new Map() }).get(thread)?.title ?? null;
-
-export interface TurnReading {
-  readonly state: Readonly<Record<string, unknown>>;
-  readonly activated: Readonly<Record<string, unknown>> | null;
-  readonly replies: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  readonly answer: Readonly<Record<string, unknown>> | null;
-}
+): string | null => threadsOf(events).get(thread)?.title ?? null;
 
 export class AgentProfile {
   started: number;
+  eventId = "";
   visibleReplyStartedMs: number | null = null;
   readonly acknowledged: Array<number> = [];
   visibleReplyS: number | null = null;
@@ -452,7 +411,6 @@ export class AgentProfile {
   visibleMessageS: number | null = null;
   readonly activities: Array<readonly [number, string, string]> = [];
   reference: string | null = null;
-  readonly eventIds: Array<string> = [];
 
   constructor(started = 0) {
     this.started = started;
@@ -471,146 +429,132 @@ export class AgentProfile {
     }
   }
 
-  acknowledge(now: number): void {
-    this.acknowledged.push(now - this.started);
-  }
-
-  observe(state: JsonRecord, now: number): void {
-    const act = asRecord(state["activity"]);
-    const s =
-      typeof act["state"] === "string" && act["state"] ? act["state"] : "unknown";
-    const d = typeof act["detail"] === "string" ? act["detail"] : "";
+  observe({ activity }: Pick<PageStateSnapshot, "activity">, now: number): void {
     const last = this.activities.at(-1);
-    if (last !== undefined && last[1] === s && last[2] === d) return;
-    this.activities.push([now - this.started, s, d]);
+    if (last?.[1] === activity.state && last[2] === activity.detail) return;
+    this.activities.push([now - this.started, activity.state, activity.detail]);
   }
 }
 
-export interface AgentAsks {
-  readonly turn: TurnReading;
+type Milestones = SampleRow["milestones"];
+
+export const agentProfile = (profile: AgentProfile, milestones: Milestones) => ({
+  sessionReference: profile.reference,
+  eventId: profile.eventId,
+  milestones,
+  activity: profile.activities.map(([at, state, detail]) => ({
+    atMs: at * 1000,
+    state,
+    detail,
+  })),
+});
+
+/** What came of the release ask, last read `state` included. */
+export interface ReleaseTurn {
+  readonly state: PageStateSnapshot;
+  /** The revision the page stood on when the user asked. */
   readonly revision: number;
+  readonly activated: { readonly revision: number } | null;
+  readonly replies: ReadonlyArray<EventRecord>;
+  readonly answer: EventRecord | null;
   readonly profile: AgentProfile;
 }
 
-export const agentProfile = (
-  profile: AgentProfile,
-  milestones: Readonly<Record<string, unknown>>,
-): Record<string, unknown> => {
-  const ms = (s: number | null): number | null => (s === null ? null : s * 1000);
-  return {
-    sessionReference: profile.reference,
-    eventIds: [...profile.eventIds],
-    milestones,
-    sinceSendMs: {
-      acknowledged: profile.acknowledged.map((at) => at * 1000),
-      responseVisible: ms(profile.visibleReplyS),
-      responseMessageVisible: ms(profile.visibleMessageS),
-    },
-    responseShownBy: profile.visibleReplyBy,
-    activity: profile.activities.map(([at, state, detail]) => ({
-      atMs: at * 1000,
-      state,
-      detail,
-    })),
-  };
-};
-
-export const checkTurnAnswered = (
+export const checkTurnAnswered = Effect.fnUntraced(function* (
   url: string,
   marker: string,
-  turn: TurnReading,
-  revision: number,
+  { state, revision, activated, replies, answer }: ReleaseTurn,
   found: string | null = null,
-): Effect.Effect<readonly [JsonRecord, JsonRecord], CliError.UserError> =>
-  Effect.gen(function* () {
-    const { state, activated, replies, answer } = turn;
-    const activityObj = asRecord(state["activity"]);
-    const reading =
-      (typeof activityObj["state"] === "string" && activityObj["state"]) ||
-      "no activity";
-    const said =
-      "; it replied: " + replies.map((ev) => String(ev["text"] ?? "")).join(" / ");
-    const activeObj = asRecord(state["active"]);
-    const sourceError =
-      typeof state["source_error"] === "string" && state["source_error"]
-        ? state["source_error"]
-        : "no error";
-    const okActivated = yield* requireValue(
-      activated,
-      `${url} agent did not publish a revision naming ‘${marker}’; it ` +
-        `reached revision ${String(activeObj["revision"])} from ${revision} with the page ` +
-        `reading ${reading}` +
-        (replies.length > 0 ? said : " and did not reply") +
-        `; source validation: ${sourceError}` +
-        (found === null ? "" : `; ${found}`),
-    );
-    yield* checkFlag(
-      replies.length > 0,
-      `${url} agent activated but did not reply; the page read ${reading}`,
-    );
-    const okAnswer = yield* requireValue(
-      answer,
-      `${url} agent returned an unexpected reply${said}`,
-    );
-    return [okActivated, okAnswer] as const;
-  });
+) {
+  const reading = state.activity.state;
+  const said = `; it replied: ${replies.map((reply) => reply.text ?? "").join(" / ")}`;
+  const okActivated = yield* requireValue(
+    activated,
+    `${url} agent did not publish a revision naming ‘${marker}’; it ` +
+      `reached revision ${state.active.revision} from ${revision} with the page ` +
+      `reading ${reading}` +
+      (replies.length > 0 ? said : " and did not reply") +
+      `; source validation: ${state.source_error ?? "no error"}` +
+      (found === null ? "" : `; ${found}`),
+  );
+  yield* checkFlag(
+    replies.length > 0,
+    `${url} agent activated but did not reply; the page read ${reading}`,
+  );
+  const okAnswer = yield* requireValue(
+    answer,
+    `${url} agent returned an unexpected reply${said}`,
+  );
+  return [okActivated, okAnswer] as const;
+});
+
+/** The latest line fork Leaf ran on `inputId`, or `undefined` where none ran. */
+export const lineFork = (pageDir: string, inputId: string | undefined) =>
+  readObservations(pageDir, { types: ["fork_outcome"] }).pipe(
+    Effect.map((forks) =>
+      forks.findLast(({ inputs }) => Array.isArray(inputs) && inputs.includes(inputId)),
+    ),
+    Effect.mapError(asUserError),
+  );
 
 export const forkSummary = (record: JsonRecord): string => {
   const usage = asRecord(record["usage"]);
   const tokens = FORK_TOKENS.flatMap(([key, name]) =>
-    key in usage && usage[key] !== undefined ? [`${String(usage[key])} ${name}`] : [],
+    usage[key] !== undefined ? [`${String(usage[key])} ${name}`] : [],
   ).join(", ");
-  const elapsed =
-    typeof record["elapsedMs"] === "number"
-      ? ` after ${record["elapsedMs"].toFixed(0)} ms`
-      : "";
-  const why = typeof record["why"] === "string" ? `: ${record["why"]}` : "";
-  const text = typeof record["text"] === "string" ? `: "${record["text"]}"` : "";
+  const { outcome, elapsedMs, why, text } = record;
   return (
-    `a fork's ${String(record["outcome"])}` +
-    elapsed +
+    `a fork's ${String(outcome)}` +
+    (typeof elapsedMs === "number" ? ` after ${elapsedMs.toFixed(0)} ms` : "") +
     (tokens ? ` on ${tokens} tokens` : "") +
-    why +
-    text
+    (typeof why === "string" ? `: ${why}` : "") +
+    (typeof text === "string" ? `: "${text}"` : "")
   );
 };
 
+/** A record of what a session read, whether a hook's output or a message. */
+export interface ContextRecord {
+  readonly type?: string | undefined;
+  readonly subtype?: string | undefined;
+  readonly hook_event?: unknown;
+  readonly output?: unknown;
+  readonly isCompactSummary?: boolean | undefined;
+  readonly message?:
+    | {
+        readonly content?:
+          | string
+          | ReadonlyArray<ContentPart & { readonly content?: unknown }>
+          | undefined;
+      }
+    | undefined;
+}
+
 function* contextRead(
-  records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  records: ReadonlyArray<ContextRecord>,
 ): Generator<readonly [string, string]> {
   const calls = new Map<string, string>();
   for (const record of records) {
-    if (record["subtype"] === "hook_response") {
-      yield [`${String(record["hook_event"])} hook`, String(record["output"] ?? "")];
+    if (record.subtype === "hook_response") {
+      yield [`${String(record.hook_event)} hook`, String(record.output ?? "")];
     }
-    const type = record["type"];
-    if (type !== "user" && type !== "assistant") continue;
-    const message = asRecord(record["message"]);
-    const content = message["content"];
-    const parts: ReadonlyArray<JsonRecord> =
-      typeof content === "string"
-        ? [{ type: "text", text: content }]
-        : Array.isArray(content)
-          ? content.filter(Predicate.isObject)
-          : [];
+    if (record.type !== "user" && record.type !== "assistant") continue;
+    const content = record.message?.content ?? [];
+    const parts =
+      typeof content === "string" ? [{ type: "text", text: content }] : content;
     for (const part of parts) {
-      if (part["type"] === "tool_use" && typeof part["id"] === "string") {
-        const input = asRecord(part["input"]);
-        const args = input["args"];
-        const label = Array.isArray(args)
-          ? args.map(String).join(" ")
-          : typeof input["command"] === "string" && input["command"]
-            ? input["command"]
-            : String(part["name"] ?? "");
-        calls.set(part["id"], label);
-      } else if (part["type"] === "tool_result") {
-        const id = typeof part["tool_use_id"] === "string" ? part["tool_use_id"] : "";
-        const call = (calls.get(id) ?? "a tool").trim().split(/\s+/).join(" ");
-        yield [`\`${call}\``, JSON.stringify(part["content"])];
-      } else if (part["type"] === "text" && type === "user") {
+      if (part.type === "tool_use" && part.id !== undefined) {
+        const { args, command } = part.input ?? {};
+        calls.set(
+          part.id,
+          Array.isArray(args) ? args.join(" ") : String(command || part.name),
+        );
+      } else if (part.type === "tool_result") {
+        const call = calls.get(part.tool_use_id ?? "") ?? "a tool";
+        yield [`\`${call.trim().replace(/\s+/g, " ")}\``, JSON.stringify(part.content)];
+      } else if (part.type === "text" && record.type === "user") {
         yield [
-          record["isCompactSummary"] ? "the compaction's summary" : "a message",
-          String(part["text"] ?? ""),
+          record.isCompactSummary ? "the compaction's summary" : "a message",
+          part.text ?? "",
         ];
       }
     }
@@ -619,14 +563,9 @@ function* contextRead(
 
 const DELIVERY_REF_RE = /(?:<leaf-delivery id="|delivery read )([0-9a-f]{16})/;
 
-const deliveryIn = (text: string): string | null => {
+const deliveryIn = (text: string): string | undefined => {
   const inline = inlineDelivery(text);
-  if (inline !== undefined) {
-    const id = inline[0]["id"];
-    return typeof id === "string" ? id : null;
-  }
-  const match = DELIVERY_REF_RE.exec(text);
-  return match?.[1] ?? null;
+  return inline ? String(inline[0]["id"]) : DELIVERY_REF_RE.exec(text)?.[1];
 };
 
 // ============================================================================
@@ -641,103 +580,37 @@ export const samplesPath = Effect.fn("journey.samplesPath")(function* () {
 /** Clean subprocess environment stripped of any parent agent session identity or repo paths. */
 export const cleanEnv = armEnvironment;
 
-/** Run `<arm>/bin/leaf` with a clean environment (and optional state home). */
-export const runLeaf = Effect.fn("journey.runLeaf")(function* (
-  arm: string,
-  state: string | null,
+/** Run this checkout's `bin/leaf` with exactly `env`. */
+export const runLeaf = (
+  env: Readonly<Record<string, string>>,
   args: ReadonlyArray<string>,
-  options?: {
-    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-    readonly input?: string | undefined;
-  },
-) {
-  const base = options?.env ? { ...options.env } : cleanEnv();
-  if (state !== null) base["XDG_STATE_HOME"] = state;
-  return yield* runChecked(path.join(arm, "bin", "leaf"), args, {
-    env: base,
-    extendEnv: false,
-    ...(options?.input !== undefined ? { stdin: options.input } : {}),
+  stdin?: string,
+) =>
+  runChecked(path.join(REPO_ROOT, "bin", "leaf"), args, {
+    env,
+    ...(stdin !== undefined ? { stdin } : {}),
   });
-});
-
-/** Extract the working tree's plugin `PAYLOAD` into `dest`, preserving symlinks. */
-export const extractPayload = Effect.fn("journey.extractPayload")(function* (
-  dest: string,
-  paths: ReadonlyArray<string> = PAYLOAD,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  yield* fs
-    .remove(dest, { recursive: true, force: true })
-    .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-  yield* copyWorkingTree(dest, paths);
-});
 
 /** HEAD commit hash, marked `+working-tree` when the working tree's plugin payload differs. */
 export const checkoutVersion = Effect.fn("journey.checkoutVersion")(function* () {
-  const commit = (yield* runChecked("git", [
-    "-C",
-    REPO_ROOT,
-    "rev-parse",
-    "HEAD^{commit}",
-  ])).trim();
-  const changed = (yield* runChecked("git", [
-    "-C",
-    REPO_ROOT,
-    "status",
-    "--porcelain",
-    "--",
-    ...PAYLOAD,
-  ])).trim();
-  return changed.length > 0 ? `${commit}+working-tree` : commit;
+  const commit = yield* armCommit();
+  const changed = yield* runChecked("git", ["status", "--porcelain", "--", ...PAYLOAD]);
+  return changed.trim() ? `${commit}+working-tree` : commit;
 });
 
-/** Prepare the shared release-review starting page using `arm`'s launcher. */
+/** Prepare the shared release-review starting page in the state home `state`. */
 export const prepareReviewPage = Effect.fn("journey.prepareReviewPage")(function* (
-  arm: string,
   state: string,
   pageDir: string,
 ) {
-  const fs = yield* FileSystem.FileSystem;
-  yield* runLeaf(arm, state, ["page", "init", "--package", "reading", pageDir]);
-  yield* fs
-    .copyFile(
-      path.join(REPO_ROOT, "examples", "triage-board.html"),
-      path.join(pageDir, "index.html"),
-    )
-    .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-  yield* runLeaf(arm, state, [
-    "page",
-    "stamp",
-    pageDir,
-    "--text",
-    "Release triage for review.",
-  ]);
-});
-
-/** Record a developer run's declared purpose in the page's observations log. */
-export const recordRunContext = Effect.fn("journey.recordRunContext")(function* (
-  pageDir: string,
-  options: {
-    readonly purpose: "test" | "automated" | "user-review" | "author-preview";
-    readonly run: string;
-    readonly authoredSource?: string | undefined;
-    readonly test?: string | undefined;
-  },
-) {
-  const resolvedRun = path.resolve(options.run);
-  yield* noteObservation(
-    pageDir,
-    {
-      type: "run_context",
-      purpose: options.purpose,
-      run: resolvedRun,
-      ...(options.authoredSource !== undefined
-        ? { authored_source: path.resolve(options.authoredSource) }
-        : {}),
-      ...(options.test !== undefined ? { test: options.test } : {}),
-    },
-    { source: "developer" },
-  ).pipe(Effect.provide(FileLock.layer));
+  const env = cleanEnv({ XDG_STATE_HOME: state });
+  yield* runLeaf(env, ["page", "init", "--package", "reading", pageDir]);
+  fsSync.copyFileSync(
+    path.join(REPO_ROOT, "examples", "triage-board.html"),
+    path.join(pageDir, "index.html"),
+  );
+  const note = ["--text", "Release triage for review."];
+  yield* runLeaf(env, ["page", "stamp", pageDir, ...note]);
 });
 
 /** Copy `events.jsonl`, `observations.jsonl`, and `observations/` into `evidence`. */
@@ -746,23 +619,18 @@ export const copyPageLogs = Effect.fn("journey.copyPageLogs")(function* (
   evidence: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const copyIfPresent = (name: string) =>
-    fs
-      .copy(path.join(pageDir, name), path.join(evidence, name), {
-        overwrite: true,
-      })
+  for (const name of [EVENTS_FILE, OBSERVATIONS_FILE, OBSERVATIONS_ARCHIVE_DIR]) {
+    yield* fs
+      .copy(path.join(pageDir, name), path.join(evidence, name), { overwrite: true })
       .pipe(
         Effect.catchIf(isAbsentError, () => Effect.void),
         Effect.catch((err) =>
           Console.error(`Failed to copy ${name} to evidence: ${errorMessage(err)}`),
         ),
       );
-  yield* copyIfPresent(EVENTS_FILE);
-  yield* copyIfPresent(OBSERVATIONS_FILE);
-  yield* copyIfPresent(OBSERVATIONS_ARCHIVE_DIR);
+  }
 });
 
-/** Find and stop processes whose `HOME` or `XDG_STATE_HOME` lies under `root`. */
 export const sendSignal = (pid: number, signal: NodeJS.Signals | 0): boolean => {
   try {
     process.kill(pid, signal);
@@ -772,53 +640,82 @@ export const sendSignal = (pid: number, signal: NodeJS.Signals | 0): boolean => 
   }
 };
 
-/** Decode newline-delimited JSON objects from a byte stream into a queue. */
-const readJsonLines = <E, R>(
-  stream: Stream.Stream<Uint8Array, E, R>,
-  queue: Queue.Queue<Record<string, unknown>>,
-): Effect.Effect<void, never, R> => {
-  let buf = "";
-  const decoder = new TextDecoder();
-  const parseLine = (line: string): Record<string, unknown> | null => {
-    try {
-      return JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      return null;
-    }
-  };
-  return stream.pipe(
-    Stream.runForEach((chunk) =>
-      Effect.gen(function* () {
-        buf += decoder.decode(chunk, { stream: true });
-        let nl = buf.indexOf("\n");
-        while (nl !== -1) {
-          const line = buf.slice(0, nl).trim();
-          buf = buf.slice(nl + 1);
-          if (line.length > 0) {
-            const parsed = parseLine(line);
-            if (parsed !== null) yield* Queue.offer(queue, parsed);
-          }
-          nl = buf.indexOf("\n");
-        }
+/** Every process on the machine, with its parent and command line. */
+export const listProcesses = runProcess("ps", ["-ww", "-eo", "pid=,ppid=,args="]).pipe(
+  Effect.map(({ stdout }) =>
+    [...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.*)$/gm)].map(
+      ([, pid, parent, args]) => ({
+        pid: Number(pid),
+        parent: Number(parent),
+        args: args!,
       }),
     ),
-    Effect.ignore,
-  );
+  ),
+  Effect.orElseSucceed(() => []),
+);
+
+/** The shell commands a session is running, and those it has run. */
+export const makeCommands = () => {
+  const open = new Map<string, string>();
+  const finished: Array<string> = [];
+  return {
+    finished,
+    start: (id: string, command: unknown): void => {
+      if (typeof command === "string" && command) open.set(id, command);
+    },
+    end: (id: string): void => {
+      const command = open.get(id);
+      if (command !== undefined) finished.push(command);
+      open.delete(id);
+    },
+    clear: () => open.clear(),
+    running: (text: string) =>
+      Effect.sync(() => [...open.values()].some((command) => command.includes(text))),
+    failure: (what: string, limit: number) =>
+      Effect.sync(() =>
+        userError(
+          `${what} within ${limit.toFixed(0)} s. The agent's last commands:\n` +
+            finished
+              .slice(-8)
+              .map((command) => `  ${command}`)
+              .join("\n"),
+        ),
+      ),
+  };
 };
 
-/** Scope-managed JSON-lines child process shared by `pi` and `antigravity`. */
-export interface JsonLinesChild {
-  readonly sendLine: (payload: JsonRecord) => Effect.Effect<void, CliError.UserError>;
-  readonly receive: (
-    seconds: number,
-    onExit?: () => CliError.UserError,
-  ) => Effect.Effect<JsonRecord | null, CliError.UserError>;
-  readonly closeStdin: Effect.Effect<void>;
-  readonly isAlive: Effect.Effect<boolean>;
-  readonly waitExit: Effect.Effect<void>;
-  readonly terminate: Effect.Effect<void>;
-}
+export const toolUse = (
+  id: string,
+  name: string,
+  input: JsonRecord,
+  received_at: string,
+): PhaseRecord => ({
+  type: "assistant",
+  message: { content: [{ type: "tool_use", id, name, input }] },
+  received_at,
+});
 
+export const toolResult = (tool_use_id: string, received_at: string): PhaseRecord => ({
+  type: "user",
+  message: { content: [{ type: "tool_result", tool_use_id }] },
+  received_at,
+});
+
+/** Hear whatever arrives over the next `seconds`. */
+export const hearWith = <E, R>(
+  receive: (seconds: number) => Effect.Effect<unknown, E, R>,
+) =>
+  Effect.fnUntraced(function* (seconds: number) {
+    const deadline = (yield* clockS) + seconds;
+    for (let left = seconds; left > 0; left = deadline - (yield* clockS)) {
+      yield* receive(left);
+    }
+  });
+
+export type JsonLinesChild = Effect.Success<ReturnType<typeof spawnJsonLinesChild>>;
+
+/** Scope-managed JSON-lines child process shared by `pi` and `antigravity`. `hear` takes
+ *  every record it writes, with the time it arrived. */
 export const spawnJsonLinesChild = Effect.fn("journey.spawnJsonLinesChild")(function* (
   command: string,
   args: ReadonlyArray<string>,
@@ -826,32 +723,30 @@ export const spawnJsonLinesChild = Effect.fn("journey.spawnJsonLinesChild")(func
     readonly cwd: string;
     readonly env: Readonly<Record<string, string>>;
     readonly stderrPath: string;
+    readonly hear: (record: JsonRecord, at: string) => void;
   },
-): Effect.fn.Return<JsonLinesChild, CliError.UserError, JourneyServices | Scope.Scope> {
+) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const stdinQueue = yield* Queue.unbounded<Uint8Array | null>();
-  const stdinStream = Stream.fromQueue(stdinQueue).pipe(
-    Stream.takeWhile((chunk): chunk is Uint8Array => chunk !== null),
-  );
-  const handle = yield* toUserError(
-    spawner.spawn(
+  const name = path.basename(command);
+  const written = yield* Queue.unbounded<string, Cause.Done>();
+  const handle = yield* spawner
+    .spawn(
       ChildProcess.make(command, args, {
         cwd: options.cwd,
         env: options.env,
         extendEnv: false,
-        stdin: stdinStream,
-        stdout: "pipe",
-        stderr: "pipe",
+        stdin: Stream.fromQueue(written).pipe(Stream.encodeText),
+        forceKillAfter: "10 seconds",
       }),
-    ),
-  );
+    )
+    .pipe(Effect.mapError(asUserError));
 
-  let stderrChunks = "";
+  let stderr = "";
   yield* handle.stderr.pipe(
-    Stream.runForEach((chunk) =>
+    Stream.decodeText(),
+    Stream.runForEach((text) =>
       Effect.sync(() => {
-        const text = new TextDecoder().decode(chunk);
-        stderrChunks += text;
+        stderr += text;
         fsSync.appendFileSync(options.stderrPath, text);
       }),
     ),
@@ -859,195 +754,150 @@ export const spawnJsonLinesChild = Effect.fn("journey.spawnJsonLinesChild")(func
     Effect.forkScoped,
   );
 
-  const heard = yield* Queue.unbounded<Record<string, unknown>>();
-  yield* readJsonLines(handle.stdout, heard).pipe(Effect.forkScoped);
-
-  let closed = false;
-  const closeStdin = Effect.gen(function* () {
-    if (closed) return;
-    closed = true;
-    yield* Queue.offer(stdinQueue, null);
-  });
-
-  const isAlive = handle.isRunning.pipe(Effect.orElseSucceed(() => false));
-  const waitExit = handle.exitStatus.pipe(Effect.asVoid, Effect.ignore);
-
-  const terminate = Effect.gen(function* () {
-    yield* closeStdin;
-    if (!(yield* isAlive)) return;
-    yield* handle.kill({ killSignal: "SIGTERM" }).pipe(Effect.ignore);
-    const deadline = (yield* clockS) + 10;
-    while ((yield* isAlive) && (yield* clockS) < deadline) {
-      yield* Effect.sleep(Duration.millis(100));
-    }
-    if (yield* isAlive) {
-      yield* handle.kill({ killSignal: "SIGKILL" }).pipe(Effect.ignore);
-    }
-  });
-
-  yield* Effect.addFinalizer(() => terminate);
-
-  const encoder = new TextEncoder();
-  return {
-    sendLine: (payload) =>
-      Queue.offer(stdinQueue, encoder.encode(`${JSON.stringify(payload)}\n`)).pipe(
-        Effect.asVoid,
+  const heard = yield* Queue.unbounded<JsonRecord>();
+  yield* handle.stdout.pipe(
+    Stream.decodeText(),
+    Stream.splitLines,
+    Stream.runForEach((line) =>
+      Effect.try(() => JSON.parse(line) as JsonRecord).pipe(
+        Effect.flatMap((record) => Queue.offer(heard, record)),
+        Effect.ignore,
       ),
-    receive: (seconds, onExit) =>
-      Effect.gen(function* () {
-        const deadline = (yield* clockS) + seconds;
-        while (true) {
-          const left = deadline - (yield* clockS);
-          const item = yield* Queue.take(heard).pipe(
-            Effect.timeoutOption(Duration.millis(Math.max(1, Math.round(left * 1000)))),
-          );
-          if (item._tag === "Some") return item.value;
-          if (!(yield* isAlive)) {
-            return yield* onExit
-              ? onExit()
-              : userError(
-                  `${command} exited before replying\n${stderrChunks.slice(-4000)}`,
-                );
-          }
-          if ((yield* clockS) >= deadline) return null;
-        }
+    ),
+    Effect.ignore,
+    Effect.forkScoped,
+  );
+
+  const receive = Effect.fnUntraced(function* (seconds: number) {
+    const record = yield* Queue.take(heard).pipe(
+      Effect.timeoutOrElse({
+        duration: Duration.seconds(seconds),
+        orElse: () => Effect.succeed(null),
       }),
-    closeStdin,
-    isAlive,
-    waitExit,
-    terminate,
+    );
+    if (record !== null) {
+      options.hear(record, yield* localNowIso);
+    } else if (!(yield* handle.isRunning.pipe(Effect.orElseSucceed(() => false)))) {
+      return yield* userError(`${name} exited\n${stderr.slice(-4000)}`);
+    }
+    return record;
+  });
+
+  const send = (record: JsonRecord) =>
+    Queue.offer(written, `${JSON.stringify(record)}\n`).pipe(Effect.asVoid);
+
+  return {
+    send,
+    receive,
+    /** Send `record` and hear the child until a record that `answers` it. */
+    request: Effect.fnUntraced(function* (
+      record: JsonRecord,
+      answers: (heard: JsonRecord) => boolean,
+    ) {
+      yield* send(record);
+      const deadline = (yield* clockS) + STEP_LIMIT;
+      while ((yield* clockS) < deadline) {
+        const answer = yield* receive(0.5);
+        if (answer !== null && answers(answer)) return answer;
+      }
+      return yield* userError(`${name} did not answer ${JSON.stringify(record)}`);
+    }),
+    closeStdin: Queue.end(written),
+    exited: handle.exitStatus.pipe(Effect.ignore),
+    terminate: handle.kill({ forceKillAfter: "10 seconds" }).pipe(Effect.ignore),
   };
 });
 
 const resolvePath = (target: string): string => {
-  const abs = path.resolve(target);
   const tail: Array<string> = [];
-  let cur = abs;
+  let cur = path.resolve(target);
   while (!fsSync.existsSync(cur)) {
-    const parent = path.dirname(cur);
-    if (parent === cur) return abs;
-    tail.push(path.basename(cur));
-    cur = parent;
+    tail.unshift(path.basename(cur));
+    cur = path.dirname(cur);
   }
-  return path.join(fsSync.realpathSync(cur), ...tail.reverse());
+  return path.join(fsSync.realpathSync(cur), ...tail);
 };
+
+const isUnder = (target: string, root: string): boolean =>
+  `${resolvePath(target)}${path.sep}`.startsWith(`${resolvePath(root)}${path.sep}`);
 
 /** Parse `ps axeww -o pid=,args=` output for processes whose env `HOME`/`XDG_STATE_HOME` lies under `root`. */
-export const leftRunningPidsFromPs = (
-  psOutput: string,
-  root: string,
-  selfPid: number = process.pid,
-): Array<{ readonly pid: number; readonly name: string }> => {
-  const resolved = resolvePath(root);
-  const envRe = /(?:^|\s)(?:HOME|XDG_STATE_HOME)=(\S+)/g;
-  const matches: Array<{ readonly pid: number; readonly name: string }> = [];
-  for (const line of psOutput.split("\n")) {
-    const m = /^\s*(\d+)\s+(\S+)(.*)$/.exec(line);
-    if (!m) continue;
-    const pid = Number(m[1]!);
-    if (pid === selfPid) continue;
-    const rest = m[3] ?? "";
-    let hit = false;
-    for (const match of rest.matchAll(envRe)) {
-      // Ignore `-e HOME=<root>` / `-e XDG_STATE_HOME=<root>` passed on a command
-      // line (e.g. the shared `tmux` server's `new-session -e HOME=...` args).
-      if (/(?:^|\s)-e$/.test(rest.slice(0, match.index))) continue;
-      const r = resolvePath(match[1]!);
-      if (r === resolved || r.startsWith(`${resolved}${path.sep}`)) {
-        hit = true;
-        break;
-      }
-    }
-    if (hit) matches.push({ pid, name: path.basename(m[2]!) });
-  }
-  return matches;
-};
+export const leftRunningPidsFromPs = (psOutput: string, root: string) =>
+  psOutput.split("\n").flatMap((line) => {
+    const [, pid, command, rest] = /^\s*(\d+)\s+(\S+)(.*)$/.exec(line) ?? [];
+    if (pid === undefined) return [];
+    // Ignore `-e HOME=<root>` / `-e XDG_STATE_HOME=<root>` passed on a command
+    // line (e.g. the shared `tmux` server's `new-session -e HOME=...` args).
+    const homes = rest!.matchAll(/(?<!(?:^|\s)-e)\s(?:HOME|XDG_STATE_HOME)=(\S+)/g);
+    return [...homes].some(([, home]) => isUnder(home!, root))
+      ? [{ pid: Number(pid), name: path.basename(command!) }]
+      : [];
+  });
 
+const leftRunningPidsFromProc = (root: string) =>
+  fsSync.readdirSync("/proc").flatMap((entry) => {
+    if (!/^\d+$/.test(entry)) return [];
+    try {
+      const environ = fsSync.readFileSync(`/proc/${entry}/environ`, "utf8");
+      const homes = environ
+        .split("\0")
+        .flatMap((line) => /^(?:HOME|XDG_STATE_HOME)=(.+)$/s.exec(line)?.[1] ?? []);
+      if (!homes.some((home) => isUnder(home, root))) return [];
+      const name = fsSync.readFileSync(`/proc/${entry}/comm`, "utf8").trim();
+      return [{ pid: Number(entry), name }];
+    } catch {
+      return []; // It exited, or belongs to another user.
+    }
+  });
+
+/** Find and stop processes whose `HOME` or `XDG_STATE_HOME` lies under `root`. */
 export const stopLeftRunning = Effect.fn("journey.stopLeftRunning")(function* (
   root: string,
 ) {
-  const resolved = resolvePath(root);
-  const selfPid = process.pid;
-  const matches: Array<{ readonly pid: number; readonly name: string }> = [];
-
-  if (process.platform === "linux") {
-    yield* Effect.sync(() => {
-      for (const entry of fsSync.readdirSync("/proc")) {
-        if (!/^\d+$/.test(entry)) continue;
-        const pid = Number(entry);
-        if (pid === selfPid) continue;
-        try {
-          const envRaw = fsSync.readFileSync(`/proc/${pid}/environ`, "utf8");
-          const envMap = new Map<string, string>();
-          for (const kv of envRaw.split("\0")) {
-            const eq = kv.indexOf("=");
-            if (eq > 0) envMap.set(kv.slice(0, eq), kv.slice(eq + 1));
-          }
-          const inside = ["HOME", "XDG_STATE_HOME"].some((k) => {
-            const v = envMap.get(k);
-            if (!v) return false;
-            const r = resolvePath(v);
-            return r === resolved || r.startsWith(`${resolved}${path.sep}`);
-          });
-          if (inside) {
-            const comm = fsSync.readFileSync(`/proc/${pid}/comm`, "utf8").trim();
-            matches.push({ pid, name: comm || "process" });
-          }
-        } catch {
-          // Process exited or access denied.
-        }
-      }
-    });
-  } else {
-    const out = yield* runProcess("ps", ["axeww", "-o", "pid=,args="]).pipe(
-      Effect.orElseSucceed(() => ({ exitCode: 1, stdout: "", stderr: "" })),
-    );
-    matches.push(...leftRunningPidsFromPs(out.stdout, root, selfPid));
-  }
-
-  const stopped: Array<string> = [];
-  for (const { pid, name } of matches) {
-    if (sendSignal(pid, "SIGTERM")) {
-      stopped.push(`${name} (pid ${pid})`);
-    }
-  }
-  if (matches.length > 0) {
-    const deadline = (yield* clockS) + 10;
-    while ((yield* clockS) < deadline && matches.some((m) => sendSignal(m.pid, 0))) {
-      yield* Effect.sleep(Duration.millis(100));
-    }
-    for (const { pid } of matches) {
-      if (sendSignal(pid, 0)) sendSignal(pid, "SIGKILL");
-    }
-  }
-  return stopped;
+  const found =
+    process.platform === "linux"
+      ? leftRunningPidsFromProc(root)
+      : leftRunningPidsFromPs(
+          (yield* runProcess("ps", ["axeww", "-o", "pid=,args="])).stdout,
+          root,
+        );
+  const signalled = found.filter(
+    ({ pid }) => pid !== process.pid && sendSignal(pid, "SIGTERM"),
+  );
+  yield* holdsWithin(
+    Effect.sync(() => !signalled.some(({ pid }) => sendSignal(pid, 0))),
+    10,
+    Effect.sleep("100 millis"),
+  );
+  for (const { pid } of signalled) sendSignal(pid, "SIGKILL");
+  return signalled.map(({ pid, name }) => `${name} (pid ${pid})`);
 });
 
-export const postComment = (
-  url: string,
-  step: string,
-  text?: string,
-): Effect.Effect<string, CliError.UserError> =>
-  Effect.gen(function* () {
-    const entry = COMMENTS[step];
-    const [section, body] =
-      text === undefined ? [entry?.[0], entry?.[1] ?? ""] : [undefined, text];
-    const event = yield* makePageClient(url).post({
+/** Post `step`'s comment (`COMMENTS`), or `text` on the page as a whole. */
+export const postComment = (client: PageClient, step: string, text?: string) => {
+  const [section, words] = COMMENTS[step] ?? [];
+  return client
+    .post({
       kind: "comment",
       attempt: attempt(step),
-      text: body,
-      ...(section !== undefined ? { anchor: { element: section } } : {}),
-    });
-    return String(event["id"]);
-  });
+      ...(text === undefined
+        ? { text: words, anchor: { element: section } }
+        : { text }),
+    })
+    .pipe(Effect.map((event) => event.id));
+};
 
 // ============================================================================
-// Direct server/ Leaf state access scoped to an isolated environment
+// A page and its state home, read through `server/`
 // ============================================================================
 
-/** Build direct `server/` services scoped to `env` (never mutating global `process.env`). */
+export const readPageEvents = (pageDir: string) =>
+  readEvents(pageDir).pipe(Effect.mapError(asUserError));
+
+/** Read the page at `pageDir` under `env` (never mutating global `process.env`). */
 export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
-  env: Readonly<Record<string, string | undefined>>,
+  env: Readonly<Record<string, string>>,
+  pageDir: string,
 ) {
   const infraLayer = Layer.mergeAll(
     StateHome.layer,
@@ -1055,66 +905,65 @@ export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
     ProcessInfo.layer,
     BunHttpClient.layerOptions({ proxy: false }),
   );
-  const baseLayer = Layer.mergeAll(
-    Leases.layerNoDeps,
-    Sessions.layer,
-    PageServices.layer,
-  ).pipe(Layer.provideMerge(infraLayer));
-  const envRecord: Record<string, string> = {};
-  for (const [k, v] of Object.entries(env)) {
-    if (v !== undefined) envRecord[k] = v;
-  }
-  const fullLayer = Claims.layer.pipe(
-    Layer.provideMerge(Harnesses.layer),
-    Layer.provideMerge(baseLayer),
-    Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: envRecord }))),
-  );
-  const ctx = yield* Layer.build(fullLayer).pipe(
-    Effect.mapError((e) =>
-      userError(`building Leaf state layer: ${errorMessage(e)}`, e),
+  const ctx = yield* Layer.build(
+    Claims.layer.pipe(
+      Layer.provideMerge(Harnesses.layer),
+      Layer.provideMerge(
+        Layer.mergeAll(Leases.layerNoDeps, Sessions.layer, PageServices.layer),
+      ),
+      Layer.provideMerge(infraLayer),
+      Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
     ),
-  );
+  ).pipe(Effect.mapError(asUserError));
   const home = Context.get(ctx, StateHome);
   const claims = Context.get(ctx, Claims);
   const sessions = Context.get(ctx, Sessions);
   const pageServices = Context.get(ctx, PageServices);
-  const leases = Context.get(ctx, Leases);
-  const fileLock = Context.get(ctx, FileLock);
 
+  const events = readPageEvents(pageDir);
+  const claim = claims.read(pageDir).pipe(Effect.mapError(asUserError));
   return {
-    runningServer: (pageDir: string) =>
-      Effect.gen(function* () {
-        const canonical = yield* canonicalPath(pageDir);
-        const service = yield* pageServices.runningServer(canonical);
-        if (service === undefined) return null;
-        const token = yield* pageServices.readHostKey;
-        if (token === undefined) return null;
-        return {
-          url: pageUrl(canonical, service.host, service.port, token),
-          server_id: service.serverId,
-          service,
-        };
-      }).pipe(toUserError),
-    pageClaim: (pageDir: string) => toUserError(claims.read(pageDir)),
-    claimIsActive: (resolved: ResolvedClaim | null | undefined) =>
-      claims.isActive(resolved),
+    pageDir,
+    server: Effect.gen(function* () {
+      const canonical = yield* canonicalPath(pageDir);
+      const service = yield* pageServices.runningServer(canonical);
+      const token = yield* pageServices.readHostKey;
+      if (service === undefined || token === undefined) return null;
+      const url = pageUrl(canonical, service.host, service.port, token);
+      return { url, serverId: service.serverId, bind: service.bind };
+    }).pipe(Effect.mapError(asUserError)),
+    claim,
+    claimed: claim.pipe(
+      Effect.flatMap((found) => requireValue(found, "the page has no claim")),
+    ),
+    claimIsActive: claim.pipe(Effect.flatMap((found) => claims.isActive(found))),
     sessionRecord: (sessionId: string) =>
-      toUserError(sessions.readLifecycle(sessionId)),
+      sessions.readLifecycle(sessionId).pipe(Effect.mapError(asUserError)),
     hooksRan: (sessionId: string) =>
       sessions.readState(sessionId).pipe(
         Effect.map((s) => s?.hooksRan === true),
         Effect.orElseSucceed(() => false),
       ),
     waitIsLive: (sessionId: string) =>
-      leases.leaseSpeaksHere(home.sessionLeasePath(sessionId, "wait")),
+      Context.get(ctx, Leases).leaseSpeaksHere(
+        home.sessionLeasePath(sessionId, "wait"),
+      ),
     adapterIsLive: (sessionId: string) =>
-      fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
-    readPageState: (pageDir: string) =>
-      runLeaf(REPO_ROOT, env["XDG_STATE_HOME"] ?? null, ["page", "state", pageDir], {
-        env,
-      }).pipe(
-        Effect.flatMap((out) =>
-          decodeJson(WholePageStateSchema, out, "invalid page state JSON"),
+      Context.get(ctx, FileLock).probeHeld(home.sessionLeasePath(sessionId, "adapter")),
+    pageState: runLeaf(env, ["page", "state", pageDir]).pipe(
+      Effect.flatMap((out) =>
+        decodeJson(WholePageStateSchema, out, "invalid page state JSON"),
+      ),
+    ),
+    events,
+    answersFor: (inputId: string) =>
+      events.pipe(Effect.map((log) => successfulReplies(log, inputId))),
+    pickedUpTurns: (inputId: string) =>
+      events.pipe(
+        Effect.map((log) =>
+          selectPickups(log, { phase: "opened", inputId }).flatMap(
+            ({ turn }) => turn ?? [],
+          ),
         ),
       ),
   };
@@ -1122,128 +971,30 @@ export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
 
 export type LeafState = Effect.Success<ReturnType<typeof makeLeafState>>;
 
-// ============================================================================
-// Page state readings shared across harnesses
-// ============================================================================
-
-export const readPageEvents = (
-  pageDir: string,
-): Effect.Effect<
-  ReadonlyArray<EventRecord>,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> => readEvents(pageDir).pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-
-export const answersFor = (
-  pageDir: string,
-  commentId: string,
-): Effect.Effect<
-  Array<Record<string, unknown>>,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> => readPageEvents(pageDir).pipe(Effect.map((ev) => successfulReplies(ev, commentId)));
-
-export const pickedUpTurns = (
-  pageDir: string,
-  commentId: string,
-): Effect.Effect<
-  Array<string>,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> =>
-  readPageEvents(pageDir).pipe(
-    Effect.map((ev) =>
-      selectPickups(ev, { phase: "opened", inputId: commentId })
-        .map((p) => p["turn"])
-        .filter((t): t is string => typeof t === "string"),
-    ),
-  );
-
-export const claimedOf = (
-  leaf: LeafState,
-  pageDir: string,
-): Effect.Effect<ResolvedClaim, CliError.UserError> =>
-  leaf
-    .pageClaim(pageDir)
-    .pipe(Effect.flatMap((claim) => requireValue(claim, "the page has no claim")));
-
-export const activityOf = (
-  leaf: LeafState,
-  pageDir: string,
-): Effect.Effect<
-  readonly [string, string],
-  CliError.UserError,
-  ChildProcessSpawner.ChildProcessSpawner
-> =>
-  leaf
-    .readPageState(pageDir)
-    .pipe(
-      Effect.map((state) => [state.activity.presence, state.activity.state] as const),
-    );
-
-const settledBetween = Effect.fn("journey.settledBetween")(function* (
-  leaf: LeafState,
-  pageDir: string,
-  sessionId: string,
-  sent: Readonly<Record<string, string>>,
-) {
-  for (const [step, commentId] of Object.entries(sent)) {
-    const replies = yield* answersFor(pageDir, commentId);
-    yield* checkFlag(
-      replies.length === 1,
-      `comment \`${step}\` has ${replies.length} replies, not one`,
-    );
-    const turns = yield* pickedUpTurns(pageDir, commentId);
-    yield* checkFlag(
-      turns.length > 0,
-      `comment \`${step}\` has a reply but never entered the harness context`,
-    );
-  }
-  const resolved = yield* claimedOf(leaf, pageDir);
-  yield* checkFlag(
-    resolved.claim.id === sessionId,
-    `the page is claimed by ${resolved.claim.id}, not the task ${sessionId}`,
-  );
-  yield* checkFlag(
-    isTurnClosed(resolved.session),
-    `turn ${String(turnIdOf(resolved.session))} has ended, but the claim holds it open`,
-  );
-  return resolved;
-});
-
-export const noRecord: SessionRecordsLoader = () => Effect.undefined;
+const noRecord: SessionRecordsLoader = () => Effect.undefined;
 
 export const inputRows = Effect.fn("journey.inputRows")(function* (
   pageDir: string,
   until: ObservationInstant,
   records: SessionRecordsLoader = noRecord,
-): Effect.fn.Return<
-  Record<string, SampleRow>,
-  CliError.UserError,
-  FileSystem.FileSystem | Path.Path
-> {
+) {
   const reading = yield* pageTimings(pageDir, {
     since: undefined,
     until,
     records,
-  }).pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
+  }).pipe(Effect.mapError(asUserError));
   return Object.fromEntries(reading.samples.map((row) => [row.input_id, row]));
 });
+
+/** `inputRows` of a page on this machine, up to now. */
+export const localRows = (pageDir: string, records?: SessionRecordsLoader) =>
+  localNowIso.pipe(
+    Effect.flatMap((now) => inputRows(pageDir, instantUs(now), records)),
+  );
 
 // ============================================================================
 // Isolation
 // ============================================================================
-
-export interface Isolation {
-  readonly root: string;
-  readonly state: string;
-  readonly work: string;
-  readonly page: string;
-  readonly payload: string;
-  readonly evidence: string;
-  readonly env: Record<string, string>;
-  readonly leaf: LeafState;
-}
 
 export const makeIsolationPaths = (root: string, payload: string, evidence: string) => {
   const work = path.join(root, "work");
@@ -1258,44 +1009,45 @@ export const makeIsolationPaths = (root: string, payload: string, evidence: stri
   };
 };
 
+export type IsolationPaths = ReturnType<typeof makeIsolationPaths>;
+
+export interface Isolation extends IsolationPaths {
+  readonly env: Readonly<Record<string, string>>;
+  readonly leaf: LeafState;
+}
+
 /**
  * Scope-managed harness isolation: allocates temp root & evidence dir, extracts
- * plugin payload, builds isolated `LeafState`, and on release stops server and
- * stray processes, copies page logs into evidence, and deletes root only if passed.
+ * plugin payload, builds the environment and the review page, and on release stops
+ * server and stray processes, copies page logs into evidence, and deletes root only
+ * if passed.
  */
 export const withIsolated = Effect.fn("journey.withIsolated")(function* (
-  target: string,
-  makeEnv: (
-    paths: ReturnType<typeof makeIsolationPaths>,
-  ) => Effect.Effect<Record<string, string>, CliError.UserError, JourneyServices>,
-): Effect.fn.Return<Isolation, CliError.UserError, JourneyServices | Scope.Scope> {
+  target: HarnessTarget,
+  makeEnv: (paths: IsolationPaths) => JourneyEffect<Record<string, string>>,
+) {
   const fs = yield* FileSystem.FileSystem;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const evidence = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "journey"));
-  const rawRoot = yield* fs
-    .makeTempDirectory({ prefix: `leaf-journey-${target}-` })
-    .pipe(Effect.mapError((e) => userError(errorMessage(e), e)));
-  const root = fsSync.realpathSync(rawRoot);
+  const root = yield* fs.makeTempDirectory({ prefix: `leaf-journey-${target}-` }).pipe(
+    Effect.flatMap((made) => fs.realPath(made)),
+    Effect.mapError(asUserError),
+  );
   const paths = makeIsolationPaths(root, path.join(root, "plugin"), evidence);
-  yield* extractPayload(paths.payload);
+  yield* copyWorkingTree(paths.payload, PAYLOAD);
   const env = yield* makeEnv(paths);
-  const leaf = yield* makeLeafState(env);
+  const leaf = yield* makeLeafState(env, paths.page);
 
   yield* Effect.addFinalizer((exit) =>
     Effect.gen(function* () {
-      yield* runLeaf(REPO_ROOT, paths.state, ["server", "stop", paths.page], {
-        env,
-      }).pipe(Effect.ignore);
-      const left = yield* stopLeftRunning(paths.root).pipe(
-        Effect.orElseSucceed(() => [] as Array<string>),
-      );
+      yield* runLeaf(env, ["server", "stop", paths.page]).pipe(Effect.ignore);
+      const left = yield* stopLeftRunning(root).pipe(Effect.orElseSucceed(() => []));
       if (left.length > 0) {
         yield* Console.error(
           "Stopped what the session left running:\n" +
             left.map((c) => `  ${c}`).join("\n"),
         );
       }
-      yield* copyPageLogs(paths.page, paths.evidence);
+      yield* copyPageLogs(paths.page, evidence);
       if (Exit.isSuccess(exit)) {
         yield* fs.remove(root, { recursive: true, force: true }).pipe(Effect.ignore);
       } else {
@@ -1304,13 +1056,11 @@ export const withIsolated = Effect.fn("journey.withIsolated")(function* (
         );
       }
       yield* Console.error(`The run's evidence is in ${evidence}`);
-    }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-    ),
+    }),
   );
+  yield* prepareReviewPage(paths.state, paths.page);
 
-  return { ...paths, env, leaf };
+  return { ...paths, env, leaf } satisfies Isolation;
 });
 
 // ============================================================================
@@ -1323,277 +1073,170 @@ export interface BrowserSession {
   readonly failures: Array<RenderFinding>;
   readonly url: string;
   readonly stateUrl: string;
-  readonly state: JsonRecord;
   readonly headers: Readonly<Record<string, string>>;
-  readonly afterPost:
-    | ((
-        comment: JsonRecord,
-      ) => Effect.Effect<void, CliError.UserError, JourneyServices>)
-    | null;
-  readonly pause: (
-    seconds: number,
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+  readonly afterPost: ((commentId: string) => JourneyEffect<void>) | null;
+  readonly pause: (seconds: number) => JourneyEffect<void>;
 }
 
 export interface UserEnd {
   readonly name: "http" | "browser";
   readonly url: string;
-  readonly pause: (
-    seconds: number,
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly state: Effect.Effect<
-    Record<string, unknown>,
-    CliError.UserError,
-    JourneyServices
-  >;
-  readonly events: Effect.Effect<
-    ReadonlyArray<EventRecord>,
-    CliError.UserError,
-    JourneyServices
-  >;
+  readonly pause: (seconds: number) => JourneyEffect<void>;
+  readonly state: JourneyEffect<PageStateSnapshot>;
+  readonly events: JourneyEffect<ReadonlyArray<EventRecord>>;
+  /** The HTML of the revision `active` names, or `null` where it isn't served. */
   readonly source: (
-    active: JsonRecord,
-  ) => Effect.Effect<string | null, CliError.UserError, JourneyServices>;
-  readonly names: (
-    active: JsonRecord,
-    marker: string,
-  ) => Effect.Effect<boolean, CliError.UserError, JourneyServices>;
-  readonly ask: (
-    marker: string,
-    profile: AgentProfile,
-  ) => Effect.Effect<Record<string, unknown>, CliError.UserError, JourneyServices>;
-  readonly opening: Effect.Effect<
-    Record<string, unknown>,
-    CliError.UserError,
-    JourneyServices
-  >;
-  readonly closing: (
-    activated: JsonRecord,
-    answer: JsonRecord,
-    marker: string,
-  ) => Effect.Effect<Record<string, unknown>, CliError.UserError, JourneyServices>;
-  readonly write: (
-    name: string,
-  ) => Effect.Effect<
-    () => Effect.Effect<
-      readonly [string, AgentProfile],
-      CliError.UserError,
-      JourneyServices
-    >,
-    CliError.UserError,
-    JourneyServices
-  >;
-  readonly wait: (
-    comment: string,
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
+    active: PageStateSnapshot["active"],
+  ) => JourneyEffect<string | null>;
+  /** Send the release ask, and return its comment's id. */
+  readonly ask: (marker: string, profile: AgentProfile) => JourneyEffect<string>;
+  readonly opening: JourneyEffect<JsonRecord>;
+  readonly closing: (revision: number, marker: string) => JourneyEffect<JsonRecord>;
+  /** Write the step's comment, and return the effect that sends it. */
+  readonly write: (name: string) => JourneyEffect<JourneyEffect<AgentProfile>>;
+  readonly wait: (comment: string) => JourneyEffect<void>;
   readonly timings: (
     records?: SessionRecordsLoader,
-  ) => Effect.Effect<Record<string, SampleRow>, CliError.UserError, JourneyServices>;
+  ) => JourneyEffect<Record<string, SampleRow>>;
   readonly reading: (
     profile: AgentProfile,
-    milestones: JsonRecord,
-    answer: JsonRecord,
-  ) => Effect.Effect<Record<string, unknown>, CliError.UserError, JourneyServices>;
-  readonly close: Effect.Effect<void, never, JourneyServices>;
+    milestones: Milestones,
+    answer: EventRecord,
+  ) => JourneyEffect<ReturnType<typeof agentProfile>>;
+  readonly close: Effect.Effect<void>;
 }
 
 export const makeHttpEnd = (
   url: string,
   pageDir: string,
-  pause: (seconds: number) => Effect.Effect<void, CliError.UserError, JourneyServices>,
+  pause: UserEnd["pause"],
 ): UserEnd => {
   const client = makePageClient(url);
-  const source = (active: JsonRecord) =>
-    toUserError(
-      loadRevision(pageDir, Number(active["revision"])).pipe(
-        Effect.provide(RevisionCache.layer),
-        Effect.map((loaded) => new TextDecoder().decode(loaded.artifact.html)),
-      ),
-    );
-
+  const { state } = client;
   return {
     name: "http",
     url,
     pause,
-    state: client.state,
+    state,
     events: readPageEvents(pageDir),
-    source,
-    names: (active, marker) =>
-      source(active).pipe(Effect.map((html) => boardNamesRelease(html, marker))),
-    ask: (marker, profile) =>
-      Effect.gen(function* () {
-        profile.started = yield* clockS;
-        const posted = yield* postComment(url, "release", releaseAsk(marker));
-        const state = yield* client.state;
-        profile.observe(state, yield* clockS);
-        profile.eventIds.push(posted);
-        const events = Array.isArray(state["events"])
-          ? (state["events"] as ReadonlyArray<Record<string, unknown>>)
-          : [];
-        return yield* requireValue(
-          events.find((e) => e["id"] === posted),
-          `admitted release comment ${posted} missing from state`,
-        );
-      }),
+    source: ({ revision }) =>
+      loadRevision(pageDir, revision).pipe(
+        Effect.provide(RevisionCache.layer),
+        Effect.map((loaded) => new TextDecoder().decode(loaded.artifact.html)),
+        Effect.mapError(asUserError),
+      ),
+    ask: Effect.fnUntraced(function* (marker, profile) {
+      profile.started = yield* clockS;
+      profile.eventId = yield* postComment(client, "release", releaseAsk(marker));
+      profile.observe(yield* state, yield* clockS);
+      return profile.eventId;
+    }),
     opening: Effect.succeed({}),
     closing: () => Effect.succeed({}),
     write: (name) =>
-      Effect.succeed(() =>
+      Effect.succeed(
         Effect.gen(function* () {
           const profile = new AgentProfile(yield* clockS);
-          const id = yield* postComment(url, name);
-          profile.eventIds.push(id);
-          return [id, profile] as const;
+          profile.eventId = yield* postComment(client, name);
+          return profile;
         }),
       ),
     wait: () => Effect.void,
-    timings: (records = noRecord) =>
-      Effect.gen(function* () {
-        const until = instantUs(yield* localNowIso);
-        return yield* inputRows(pageDir, until, records);
-      }),
-    reading: (profile, milestones) =>
-      Effect.sync(() => {
-        const r = agentProfile(profile, milestones);
-        delete r["sinceSendMs"];
-        delete r["responseShownBy"];
-        return r;
-      }),
+    timings: (records) => localRows(pageDir, records),
+    reading: (profile, milestones) => Effect.succeed(agentProfile(profile, milestones)),
     close: Effect.void,
   };
 };
 
-const markerFound = (
+/** Whether the revision `active` names shows `marker` at `end`. */
+export const namesOn = (
   end: UserEnd,
-  state: JsonRecord,
+  active: PageStateSnapshot["active"],
   marker: string,
-): Effect.Effect<string, CliError.UserError, JourneyServices> =>
-  Effect.gen(function* () {
-    const active = asRecord(state["active"]);
-    const source = yield* end.source(active);
-    if (source === null) {
-      return `revision ${String(active["revision"])} was not served`;
-    }
-    return releaseWordsIn(source, marker);
-  });
+): JourneyEffect<boolean> =>
+  end
+    .source(active)
+    .pipe(Effect.map((html) => html !== null && boardNamesRelease(html, marker)));
 
-export const awaitTurn = Effect.fn("journey.awaitTurn")(function* (
-  end: UserEnd,
-  comment: JsonRecord,
-  revision: number,
-  marker: string,
-  initialActivated: JsonRecord | null,
-  deadline: number,
-  profile: AgentProfile,
-): Effect.fn.Return<TurnReading, CliError.UserError, JourneyServices> {
-  const started = yield* clockS;
-  const commentId = String(comment["id"]);
-  let activated = initialActivated;
-  let replies: ReadonlyArray<JsonRecord> = [];
-  let answer: JsonRecord | null = null;
-  let current: Record<string, unknown> = {};
-  while (true) {
-    current = yield* end.state;
-    const now = yield* clockS;
-    profile.observe(current, now);
-    const events = yield* end.events;
-    replies = events.filter(
-      (ev) => ev.kind === "reply" && ev.parent === commentId,
-    ) as unknown as ReadonlyArray<JsonRecord>;
-    answer = deploymentAnswer(events, commentId);
-    const active = asRecord(current["active"]);
-    if (
-      activated === null &&
-      Number(active["revision"]) > revision &&
-      (yield* end.names(active, marker))
-    ) {
-      activated = active;
-    }
-    if (activated !== null && answer !== null) break;
-    if (turnFailed(replies)) break;
-    if (now >= deadline) break;
-    if (now - started >= TURN_PATIENCE && !stillAnswering(current, commentId)) break;
-    yield* end.pause(2);
-  }
-  return { state: current, activated, replies, answer };
-});
-
-export const awaitTitle = Effect.fn("journey.awaitTitle")(function* (
-  end: UserEnd,
-  thread: string,
-) {
-  const deadline = (yield* clockS) + TITLE_PATIENCE;
-  while (titleOf(yield* end.events, thread) === null && (yield* clockS) < deadline) {
-    yield* end.pause(1);
-  }
-});
+export const awaitTitle = (end: UserEnd, thread: string) =>
+  holdsWithin(
+    end.events.pipe(Effect.map((events) => titleOf(events, thread) !== null)),
+    TITLE_PATIENCE,
+    end.pause(1),
+  );
 
 export const askUntilAnswered = Effect.fn("journey.askUntilAnswered")(function* (
   end: UserEnd,
   marker: string,
-): Effect.fn.Return<AgentAsks, CliError.UserError, JourneyServices> {
-  const state = yield* end.state;
-  const revision = Number(asRecord(state["active"])["revision"]);
+): Effect.fn.Return<ReleaseTurn, CliError.UserError, JourneyServices> {
+  const { revision } = (yield* end.state).active;
   const profile = new AgentProfile(yield* clockS);
-  const deadline = (yield* clockS) + TURN_LIMIT;
-  const comment = yield* end.ask(marker, profile);
-  const turn = yield* awaitTurn(
-    end,
-    comment,
-    revision,
-    marker,
-    null,
-    deadline,
-    profile,
-  );
-  return { turn, revision, profile };
+  const commentId = yield* end.ask(marker, profile);
+  const started = yield* clockS;
+  let activated: ReleaseTurn["activated"] = null;
+  while (true) {
+    const state = yield* end.state;
+    const now = yield* clockS;
+    profile.observe(state, now);
+    const events = yield* end.events;
+    const replies = events.filter(
+      (ev) => ev.kind === "reply" && ev.parent === commentId,
+    );
+    const answer = deploymentAnswer(events, commentId);
+    if (
+      activated === null &&
+      state.active.revision > revision &&
+      (yield* namesOn(end, state.active, marker))
+    ) {
+      activated = state.active;
+    }
+    if (
+      (activated !== null && answer !== null) ||
+      turnFailed(replies) ||
+      now - started >= TURN_LIMIT ||
+      (now - started >= TURN_PATIENCE && !stillAnswering(state, commentId))
+    ) {
+      return { state, revision, activated, replies, answer, profile };
+    }
+    yield* end.pause(2);
+  }
 });
 
-export interface RunJourneyDeps {
-  readonly releaseName?: () => string;
-  readonly askUntilAnswered?: (
-    end: UserEnd,
-    marker: string,
-  ) => Effect.Effect<AgentAsks, CliError.UserError, JourneyServices>;
-}
-
+/** Ask for a release to be recorded, and read what the agent and the page did. */
 export const runJourney = Effect.fn("journey.runJourney")(function* (
   end: UserEnd,
   version: string,
-  deps?: RunJourneyDeps,
-): Effect.fn.Return<Record<string, unknown>, CliError.UserError, JourneyServices> {
-  const marker = (deps?.releaseName ?? releaseName)();
+  marker: string = releaseName(),
+  ask: typeof askUntilAnswered = askUntilAnswered,
+) {
   const opening = yield* end.opening;
-  const { turn, revision, profile } = yield* (
-    deps?.askUntilAnswered ?? askUntilAnswered
-  )(end, marker);
-  const found = turn.activated ? null : yield* markerFound(end, turn.state, marker);
-  const [activated, answer] = yield* checkTurnAnswered(
-    end.url,
-    marker,
-    turn,
-    revision,
-    found,
-  );
-  yield* awaitTitle(end, String(answer["parent"]));
+  const turn = yield* ask(end, marker);
+  let found: string | null = null;
+  if (turn.activated === null) {
+    const source = yield* end.source(turn.state.active);
+    found =
+      source === null
+        ? `revision ${turn.state.active.revision} was not served`
+        : releaseWordsIn(source, marker);
+  }
+  const [{ revision }, answer] = yield* checkTurnAnswered(end.url, marker, turn, found);
+  yield* awaitTitle(end, answer.parent!);
   const rows = yield* end.timings();
-  const responds = String(answer["responds"]);
-  const comment = yield* end.reading(profile, rows[responds]?.milestones ?? {}, answer);
+  const comment = yield* end.reading(
+    turn.profile,
+    rows[answer.responds!]?.milestones ?? {},
+    answer,
+  );
   yield* Console.error(JSON.stringify(comment, null, 2));
   yield* Console.error(
-    `✓ the agent activated revision ${String(activated["revision"])} and replied: ` +
-      String(answer["text"] ?? ""),
+    `✓ the agent activated revision ${revision} and replied: ${answer.text ?? ""}`,
   );
   return {
     version,
     ...opening,
     comment,
-    change: {
-      marker,
-      revision: activated["revision"],
-      reply: answer["text"],
-    },
-    ...(yield* end.closing(activated, answer, marker)),
+    change: { marker, revision, reply: answer.text },
+    ...(yield* end.closing(revision, marker)),
   };
 });
 
@@ -1604,741 +1247,548 @@ export const runJourney = Effect.fn("journey.runJourney")(function* (
 export interface TerminalView {
   readonly session: string;
   readonly approved: Array<string>;
-  readonly records: Effect.Effect<
-    ReadonlyArray<PhaseRecord>,
-    CliError.UserError,
-    JourneyServices
-  >;
+  readonly records: JourneyEffect<ReadonlyArray<PhaseRecord>>;
 }
 
-export interface User {
-  readonly end: UserEnd;
-  readonly version: string;
-  readonly pageDir: string | null;
-  readonly terminal: TerminalView | null;
-  case: JourneyCase;
-  readonly ids: Record<string, string>;
-  readonly profiles: Record<string, AgentProfile>;
-  sent: Array<string>;
-  readonly steps: Array<Record<string, unknown>>;
-  releaseReading: Record<string, unknown>;
-  readonly release: (
-    deps?: RunJourneyDeps,
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly releaseAlone: (
-    deps?: RunJourneyDeps,
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly write: (
-    name: string,
-  ) => Effect.Effect<
-    () => Effect.Effect<string, CliError.UserError, JourneyServices>,
-    CliError.UserError,
-    JourneyServices
-  >;
-  readonly comment: (
-    name: string,
-  ) => Effect.Effect<string, CliError.UserError, JourneyServices>;
-  readonly answered: (
-    name: string,
-  ) => Effect.Effect<boolean, CliError.UserError, JourneyServices>;
-  readonly fork: (
-    name: string,
-  ) => Effect.Effect<JsonRecord | null, CliError.UserError, JourneyServices>;
-  readonly timing: (
-    name: string,
-  ) => Effect.Effect<string, CliError.UserError, JourneyServices>;
-  readonly passed: (
-    name: string,
-    started: number,
-    ...details: ReadonlyArray<string>
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly sample: Effect.Effect<
-    Record<string, unknown>,
-    CliError.UserError,
-    JourneyServices
-  >;
+interface Step {
+  readonly step: string;
+  readonly seconds: number;
+  readonly comments: ReadonlyArray<string>;
+  readonly approved?: ReadonlyArray<string>;
 }
 
+export type User = ReturnType<typeof makeUser>;
+
+/** The user at `end`, whose first step began at `started`. A harness target's user also
+ *  has the page's directory and the session's terminal. */
 export const makeUser = (
   end: UserEnd,
   version: string,
-  pageDir: string | null = null,
-  terminal: TerminalView | null = null,
-): User => {
+  started: number,
+  harness: {
+    readonly pageDir: string;
+    readonly terminal: TerminalView;
+  } | null = null,
+) => {
   const ids: Record<string, string> = {};
   const profiles: Record<string, AgentProfile> = {};
-  const steps: Array<Record<string, unknown>> = [];
+  const steps: Array<Step> = [];
+  let sent: Array<string> = [];
+  let stepStarted = started;
 
-  const fork = Effect.fnUntraced(function* (
-    name: string,
-  ): Effect.fn.Return<JsonRecord | null, CliError.UserError, JourneyServices> {
-    if (pageDir === null) return null;
-    const obs = yield* toUserError(
-      readObservations(pageDir, { types: ["fork_outcome"] }),
-    );
-    const target = ids[name];
-    for (let i = obs.length - 1; i >= 0; i--) {
-      const record = obs[i]!;
-      const inputs = record["inputs"];
-      if (Array.isArray(inputs) && inputs.includes(target)) return record;
-    }
-    return null;
-  });
+  const fork = (name: string) =>
+    harness === null ? Effect.undefined : lineFork(harness.pageDir, ids[name]);
 
-  const timing = Effect.fnUntraced(function* (
-    name: string,
-  ): Effect.fn.Return<string, CliError.UserError, JourneyServices> {
-    const rows = yield* end.timings();
-    const milestones = rows[ids[name]!]?.milestones ?? {};
+  const timing = Effect.fnUntraced(function* (name: string) {
+    const { opened, answered } = (yield* end.timings())[ids[name]!]?.milestones ?? {};
     const forked = yield* fork(name);
-    const opened = milestones["opened"];
-    const answered = milestones["answered"];
     return (
       `\`${name}\` ` +
       (opened !== undefined
         ? `picked up after ${opened.elapsed_s.toFixed(1)} s`
         : "never picked up") +
-      `, answered after ${answered !== undefined ? answered.elapsed_s.toFixed(1) : "—"} s` +
-      (forked !== null ? `; ${forkSummary(forked)}` : "")
+      `, answered after ${answered?.elapsed_s.toFixed(1) ?? "—"} s` +
+      (forked !== undefined ? `; ${forkSummary(forked)}` : "")
     );
   });
 
-  const write = Effect.fnUntraced(function* (
-    name: string,
-  ): Effect.fn.Return<
-    () => Effect.Effect<string, CliError.UserError, JourneyServices>,
-    CliError.UserError,
-    JourneyServices
-  > {
+  const write = Effect.fnUntraced(function* (name: string) {
     const send = yield* end.write(name);
-    return Effect.fnUntraced(function* () {
-      const [id, profile] = yield* send();
-      ids[name] = id;
-      profiles[name] = profile;
-      user.sent.push(name);
-      return id;
-    });
+    return send.pipe(
+      Effect.map((profile) => {
+        ids[name] = profile.eventId;
+        profiles[name] = profile;
+        sent.push(name);
+        return profile.eventId;
+      }),
+    );
   });
 
+  /** Record the step that began when the last one passed. */
   const passed = Effect.fnUntraced(function* (
     name: string,
-    started: number,
-    ...details: ReadonlyArray<string>
-  ): Effect.fn.Return<void, CliError.UserError, JourneyServices> {
-    const approved = terminal ? terminal.approved : [];
-    const seconds = (yield* clockS) - started;
-    const step: Record<string, unknown> = {
+    details: ReadonlyArray<string> = [],
+  ) {
+    const seconds = (yield* clockS) - stepStarted;
+    const approved = harness?.terminal.approved.splice(0) ?? [];
+    const timings = yield* Effect.forEach(sent, timing);
+    steps.push({
       step: name,
       seconds: Math.round(seconds * 10) / 10,
-      comments: [...user.sent],
-    };
-    if (approved.length > 0) {
-      step["approved"] = [...approved];
-      approved.length = 0;
-    }
-    steps.push(step);
-    const timings: Array<string> = [];
-    for (const s of user.sent) timings.push(yield* timing(s));
-    user.sent = [];
-    const approvedLines = (
-      (step["approved"] as ReadonlyArray<string> | undefined) ?? []
-    )
-      .map((p) => `\n  approved: ${p}`)
-      .join("");
-    const detailLines = [...timings, ...details].map((l) => `\n  ${l}`).join("");
+      comments: sent,
+      ...(approved.length > 0 ? { approved } : {}),
+    });
+    sent = [];
     yield* Console.error(
-      `${name}: passed in ${seconds.toFixed(0)} s${approvedLines}${detailLines}`,
+      [
+        `${name}: passed in ${seconds.toFixed(0)} s`,
+        ...approved.map((prompt) => `approved: ${prompt}`),
+        ...timings,
+        ...details,
+      ].join("\n  "),
     );
+    stepStarted = yield* clockS;
   });
 
-  const release = Effect.fnUntraced(function* (
-    deps?: RunJourneyDeps,
-  ): Effect.fn.Return<void, CliError.UserError, JourneyServices> {
-    user.releaseReading = yield* runJourney(end, version, deps);
-    const comment = asRecord(user.releaseReading["comment"]);
-    const eventIds = comment["eventIds"] as ReadonlyArray<string>;
-    ids["release"] = eventIds.at(-1)!;
-  });
-
-  const user: User = {
+  const user = {
+    /** Whether the release ask reaches the session waiting or on the user's own turn. */
+    case: "waiting" as JourneyCase,
+    releaseReading: {} as JsonRecord,
+  };
+  return Object.assign(user, {
     end,
-    version,
-    pageDir,
-    terminal,
-    case: "waiting",
     ids,
     profiles,
-    sent: [],
-    steps,
-    releaseReading: {},
-    release,
-    releaseAlone: Effect.fnUntraced(function* (deps?: RunJourneyDeps) {
-      const started = yield* clockS;
-      yield* release(deps);
-      yield* passed("release", started);
+    release: Effect.gen(function* () {
+      const reading = yield* runJourney(end, version);
+      user.releaseReading = reading;
+      ids["release"] = reading.comment.eventId;
     }),
     write,
-    comment: (name) => write(name).pipe(Effect.flatMap((send) => send())),
+    comment: (name: string) => write(name).pipe(Effect.flatten),
     answered: Effect.fnUntraced(function* (name: string) {
-      const id = ids[name]!;
-      yield* end.wait(id);
-      const events =
-        pageDir !== null ? yield* readPageEvents(pageDir) : yield* end.events;
-      return deploymentAnswer(events, id) !== null;
+      yield* end.wait(ids[name]!);
+      return deploymentAnswer(yield* end.events, ids[name]!) !== null;
     }),
     fork,
     timing,
     passed,
+    /** What the journey measured, for `journey.jsonl`. */
     sample: Effect.gen(function* () {
-      const events = pageDir !== null ? yield* readPageEvents(pageDir) : [];
-      let rows: Record<string, SampleRow> = {};
-      if (terminal !== null) {
-        const session = terminal.session;
-        const records = yield* terminal.records;
-        rows = yield* end.timings((milestone) =>
-          Effect.succeed(milestone.session === session ? records : undefined),
-        );
-      }
+      const events = harness === null ? [] : yield* end.events;
+      const records = harness === null ? [] : yield* harness.terminal.records;
+      const rows =
+        harness === null
+          ? {}
+          : yield* end.timings(({ session }) =>
+              Effect.succeed(
+                session === harness.terminal.session ? records : undefined,
+              ),
+            );
 
-      const replied = Effect.fnUntraced(function* (name: string) {
+      const inHarness = Effect.fnUntraced(function* (name: string, step?: Step) {
         const forked = yield* fork(name);
-        const reading: Record<string, unknown> = {};
-        if (forked !== null) {
-          const kept: Record<string, unknown> = {};
-          for (const key of FORK_READING) {
-            if (key in forked && forked[key] !== undefined) kept[key] = forked[key];
-          }
-          reading["fork"] = kept;
-        }
-        if (terminal !== null) {
-          reading["reply"] = rows[ids[name]!]?.reply ?? null;
-        }
-        return reading;
+        return {
+          ...(forked !== undefined ? { fork: Struct.pick(forked, FORK_READING) } : {}),
+          ...(harness !== null ? { reply: rows[ids[name]!]?.reply ?? null } : {}),
+          ...(step?.approved !== undefined ? { approved: step.approved } : {}),
+        };
       });
 
-      const comments: Record<string, Record<string, unknown>> = {};
-      for (const [name, profile] of Object.entries(profiles)) {
-        const answer = yield* requireValue(
-          deploymentAnswer(events, ids[name]!),
-          `\`${name}\` has no answer`,
-        );
-        const reading = yield* end.reading(
-          profile,
-          rows[ids[name]!]?.milestones ?? {},
-          answer,
-        );
-        comments[name] = { ...reading, ...(yield* replied(name)) };
-      }
-
-      let releaseObj: Record<string, unknown> = { ...user.releaseReading };
-      if ("release" in ids && Predicate.isObject(releaseObj["comment"])) {
-        releaseObj = {
-          ...releaseObj,
-          comment: {
-            ...(releaseObj["comment"] as Record<string, unknown>),
-            ...(yield* replied("release")),
-          },
-        };
-      }
-      for (const step of steps) {
-        const approved = step["approved"];
-        const names = (step["comments"] as ReadonlyArray<string>) ?? [];
-        if (approved !== undefined) {
-          for (const name of names) {
-            if (comments[name]) comments[name]!["approved"] = approved;
-          }
-          if (step["step"] === "release" && Predicate.isObject(releaseObj["comment"])) {
-            releaseObj = {
-              ...releaseObj,
-              comment: {
-                ...(releaseObj["comment"] as Record<string, unknown>),
-                approved,
-              },
+      const { comment, ...release } = user.releaseReading;
+      const released = steps.find(({ step }) => step === "release");
+      const read = yield* Effect.forEach(steps, (step) =>
+        Effect.gen(function* () {
+          const comments: Record<string, JsonRecord> = {};
+          for (const name of step.comments) {
+            const id = ids[name]!;
+            const answer = yield* requireValue(
+              deploymentAnswer(events, id),
+              `\`${name}\` has no answer`,
+            );
+            comments[name] = {
+              ...(yield* end.reading(
+                profiles[name]!,
+                rows[id]?.milestones ?? {},
+                answer,
+              )),
+              ...(yield* inHarness(name, step)),
             };
           }
-        }
-      }
-      const mappedSteps = steps.map((step) => ({
-        ...step,
-        comments: Object.fromEntries(
-          ((step["comments"] as ReadonlyArray<string>) ?? []).map((n) => [
-            n,
-            comments[n]!,
-          ]),
-        ),
-      }));
+          return { ...step, comments };
+        }),
+      );
       return {
         userEnd: end.name,
         case: user.case,
-        ...releaseObj,
-        steps: mappedSteps,
+        ...release,
+        ...(comment !== undefined
+          ? {
+              comment: {
+                ...asRecord(comment),
+                ...(yield* inHarness("release", released)),
+              },
+            }
+          : {}),
+        steps: read,
       };
     }),
-  };
-
-  return user;
+  });
 };
+
+type Done = JourneyEffect<boolean>;
 
 export interface TerminalDriver {
   readonly session: string;
   readonly leaf: LeafState;
+  /** The permission prompts approved since the last step passed. */
   readonly approved?: Array<string>;
-  readonly trace?: Array<PhaseRecord>;
-  readonly runningCommands?: Map<string, string>;
-  readonly commands?: Array<string>;
-  readonly records?: Effect.Effect<
-    ReadonlyArray<PhaseRecord>,
-    CliError.UserError,
-    JourneyServices
-  >;
-  readonly hear: (
-    seconds: number,
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly idle: Effect.Effect<boolean, CliError.UserError, JourneyServices>;
-  readonly say: (
-    text: string,
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly work?: (
-    turn?: string,
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly workStartMessage?: string;
-  readonly listening?: Effect.Effect<boolean, CliError.UserError, JourneyServices>;
-  readonly failure?: (
+  readonly records: JourneyEffect<ReadonlyArray<PhaseRecord>>;
+  readonly hear: (seconds: number) => JourneyEffect<void>;
+  readonly idle: Done;
+  readonly say: (text: string) => JourneyEffect<void>;
+  /** Whether the session is running a shell command that contains `text`. */
+  readonly running: (text: string) => Done;
+  /** Whether Leaf listens for the session between turns (default: its watch runs). */
+  readonly listening?: Done;
+  readonly failure: (
     what: string,
     limit: number,
   ) => Effect.Effect<CliError.UserError, never, JourneyServices>;
-  readonly awaitCommand?: (
-    text: string,
-    what: string,
-  ) => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly pressEscape?: () => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly compact?: () => Effect.Effect<
-    () => Effect.Effect<ReadonlyArray<JsonRecord>, CliError.UserError, JourneyServices>,
-    CliError.UserError,
-    JourneyServices
-  >;
-  readonly leave?: () => Effect.Effect<void, CliError.UserError, JourneyServices>;
-  readonly afterBetween?: (
-    pageDir: string,
-    name: string,
-  ) => Effect.Effect<ReadonlyArray<string>, CliError.UserError, JourneyServices>;
-  readonly afterPassed?: (user: User) => void;
+  readonly pressEscape?: JourneyEffect<void>;
+  /** Start compacting, and return what the session has read since it did. */
+  readonly compact?: JourneyEffect<JourneyEffect<ReadonlyArray<ContextRecord>>>;
+  readonly leave?: JourneyEffect<void>;
+  /** The harness's own checks between steps, and the lines to print for them. */
+  readonly afterBetween?: (name: string) => JourneyEffect<ReadonlyArray<string>>;
 }
 
 export type Terminal = ReturnType<typeof makeTerminal>;
 
 /** Compose a harness's primitive `TerminalDriver` record with the shared journey steps. */
 export const makeTerminal = (driver: TerminalDriver) => {
-  const { session, leaf, hear, idle, say } = driver;
-  const trace = driver.trace ?? [];
+  const { session, leaf, hear, idle, say, running } = driver;
+  const { pageDir } = leaf;
   const approved = driver.approved ?? [];
-  const runningCommands = driver.runningCommands ?? new Map<string, string>();
-  const commands = driver.commands ?? [];
+  const listening = driver.listening ?? leaf.waitIsLive(session);
   const counted: Record<string, string> = {};
-
-  const listening = driver.listening ?? Effect.suspend(() => leaf.waitIsLive(session));
-
-  const failure: NonNullable<TerminalDriver["failure"]> =
-    driver.failure ??
-    ((what, limit) =>
-      Effect.succeed(
-        userError(
-          `${what} within ${limit.toFixed(0)} s. The agent's last commands:\n` +
-            commands
-              .slice(-8)
-              .map((c) => `  ${c}`)
-              .join("\n"),
-        ),
-      ));
-
-  type Done = () => Effect.Effect<boolean, CliError.UserError, JourneyServices>;
 
   const until = Effect.fnUntraced(function* (
     done: Done,
     what: string,
     limit: number = STEP_LIMIT,
   ) {
-    const deadline = (yield* clockS) + limit;
-    while (!(yield* done())) {
-      if ((yield* clockS) >= deadline) return yield* yield* failure(what, limit);
-      yield* hear(0.5);
+    if (!(yield* holdsWithin(done, limit, hear(0.5)))) {
+      return yield* yield* driver.failure(what, limit);
     }
   });
 
   const settle = Effect.fnUntraced(function* (done: Done, what: string) {
-    const deadline = (yield* clockS) + STEP_LIMIT;
-    while ((yield* clockS) < deadline) {
-      yield* hear(0.5);
-      if ((yield* idle) && (yield* done())) {
-        yield* hear(QUIET);
-        if ((yield* idle) && (yield* done())) return;
-      }
-    }
-    return yield* yield* failure(what, STEP_LIMIT);
-  });
-
-  const titled = Effect.fnUntraced(function* (
-    pageDir: string,
-    name: string,
-    thread: string,
-  ) {
-    const deadline = (yield* clockS) + TITLE_PATIENCE;
-    while (true) {
-      const obs = yield* toUserError(
-        readObservations(pageDir, {
-          types: ["thread_title_generated", "thread_title_failed"],
-        }),
-      );
-      for (const record of obs) {
-        if (record["thread"] !== thread) continue;
-        if (record.type === "thread_title_failed") {
-          const detail = typeof record["detail"] === "string" ? record["detail"] : "";
-          return yield* userError(
-            `the page server failed to title \`${name}\`'s thread: ` +
-              `${String(record["error"] ?? "")} ${detail}`.trim(),
-          );
-        }
-        const cost =
-          typeof record["costUsd"] === "number"
-            ? `, $${record["costUsd"].toFixed(5)}`
-            : "";
-        return (
-          `titled in ${String(record["durationMs"])} ms by ${String(record["model"])}, ` +
-          `${String(record["inputTokens"])} input tokens${cost}`
-        );
-      }
-      if ((yield* clockS) > deadline) {
-        return yield* userError(`the page server did not title \`${name}\`'s thread`);
-      }
-      yield* hear(0.5);
-    }
-  });
-
-  const awaitCommand: NonNullable<TerminalDriver["awaitCommand"]> =
-    driver.awaitCommand ??
-    ((text, what) =>
-      until(
-        () =>
-          Effect.sync(() =>
-            [...runningCommands.values()].some((cmd) => cmd.includes(text)),
-          ),
-        what,
-      ));
-
-  const work: NonNullable<TerminalDriver["work"]> =
-    driver.work ??
-    Effect.fnUntraced(function* (turn: string = USER_TURN) {
-      yield* say(turn);
-      yield* awaitCommand(
-        SLEEP,
-        driver.workStartMessage ?? "the user's turn did not start its command",
-      );
+    const settled = Effect.gen(function* () {
+      return (yield* idle) && (yield* done);
     });
+    yield* hear(0.5);
+    yield* until(
+      Effect.gen(function* () {
+        if (!(yield* settled)) return false;
+        yield* hear(QUIET);
+        return yield* settled;
+      }),
+      what,
+    );
+  });
+
+  const titled = Effect.fnUntraced(function* (name: string, thread: string) {
+    const titles = readObservations(pageDir, {
+      types: ["thread_title_generated", "thread_title_failed"],
+    }).pipe(
+      Effect.map((found) => found.find((record) => record["thread"] === thread)),
+      Effect.mapError(asUserError),
+    );
+    yield* until(
+      titles.pipe(Effect.map((title) => title !== undefined)),
+      `the page server did not title \`${name}\`'s thread`,
+      TITLE_PATIENCE,
+    );
+    const title = (yield* titles)!;
+    if (title.type === "thread_title_failed") {
+      return yield* userError(
+        `the page server failed to title \`${name}\`'s thread: ` +
+          `${String(title["error"] ?? "")} ${String(title["detail"] ?? "")}`.trim(),
+      );
+    }
+    const cost = title["costUsd"];
+    return (
+      `\`${name}\` titled in ${String(title["durationMs"])} ms by ` +
+      `${String(title["model"])}, ${String(title["inputTokens"])} input tokens` +
+      (typeof cost === "number" ? `, $${cost.toFixed(5)}` : "")
+    );
+  });
+
+  /** Every comment counted so far has one answer, and the session's turn has closed. */
+  const settledBetween = Effect.gen(function* () {
+    for (const [step, commentId] of Object.entries(counted)) {
+      const replies = yield* leaf.answersFor(commentId);
+      yield* checkFlag(
+        replies.length === 1,
+        `comment \`${step}\` has ${replies.length} replies, not one`,
+      );
+      yield* checkFlag(
+        (yield* leaf.pickedUpTurns(commentId)).length > 0,
+        `comment \`${step}\` has a reply but never entered the harness context`,
+      );
+    }
+    const claimed = yield* leaf.claimed;
+    yield* checkFlag(
+      claimed.claim.id === session,
+      `the page is claimed by ${claimed.claim.id}, not the task ${session}`,
+    );
+    yield* checkFlag(
+      isTurnClosed(claimed.session),
+      `turn ${String(turnIdOf(claimed.session))} has ended, but the claim holds it open`,
+    );
+  });
 
   const between = Effect.fnUntraced(function* (
-    pageDir: string,
     name: string,
     comments: Readonly<Record<string, string>> = {},
   ) {
     Object.assign(counted, comments);
-    const holds = () =>
-      settledBetween(leaf, pageDir, session, counted).pipe(
+    yield* settle(
+      settledBetween.pipe(
         Effect.as(true),
         Effect.orElseSucceed(() => false),
-      );
-    yield* settle(holds, `${name}: the session did not settle`).pipe(
-      Effect.catch(() =>
-        settledBetween(leaf, pageDir, session, counted).pipe(
-          Effect.andThen(Effect.fail(userError(`${name}: the session did not settle`))),
-        ),
       ),
+      `${name}: the session did not settle`,
+    ).pipe(Effect.tapError(() => settledBetween));
+    yield* until(listening, `${name}: Leaf does not listen for the session`, 60);
+    const lines = yield* Effect.forEach(Object.entries(comments), ([step, thread]) =>
+      titled(step, thread),
     );
-    yield* until(() => listening, `${name}: Leaf does not listen for the session`, 60);
-    const lines: Array<string> = [];
-    for (const [step, thread] of Object.entries(comments)) {
-      lines.push(`\`${step}\` ${yield* titled(pageDir, step, thread)}`);
-    }
-    if (driver.afterBetween !== undefined) {
-      lines.push(...(yield* driver.afterBetween(pageDir, name)));
-    }
-    return lines;
+    return [...lines, ...(yield* driver.afterBetween?.(name) ?? Effect.succeed([]))];
   });
 
-  const passed = Effect.fnUntraced(function* (
-    user: User,
-    pageDir: string,
-    name: string,
-    started: number,
-    comments: ReadonlyArray<string> = [],
-    detail?: string,
-  ) {
-    const map = Object.fromEntries(comments.map((each) => [each, user.ids[each]!]));
-    const lines = yield* between(pageDir, name, map);
-    yield* user.passed(
-      name,
-      started,
-      ...lines,
-      ...(detail !== undefined ? [detail] : []),
+  const awaitCommand = (text: string, what: string) => until(running(text), what);
+
+  const work = Effect.fnUntraced(function* (turn: string = USER_TURN) {
+    yield* until(
+      running(SLEEP).pipe(Effect.map((still) => !still)),
+      "an earlier turn's command still runs",
     );
-    driver.afterPassed?.(user);
+    yield* say(turn);
+    yield* awaitCommand(SLEEP, "the user's turn did not start its command");
   });
 
-  const userTurn = Effect.fnUntraced(function* (
-    pageDir: string,
-    turn: string = USER_TURN,
-  ) {
+  /** Start a turn of the user's own, and return its id once the claim holds it open. */
+  const userTurn = Effect.fnUntraced(function* (turn?: string) {
     yield* work(turn);
     yield* until(
-      () => leaf.pageClaim(pageDir).pipe(Effect.map((c) => isTurnOpen(c?.session))),
+      leaf.claim.pipe(Effect.map((claim) => isTurnOpen(claim?.session))),
       "the page's claim did not hold the user's turn open",
     );
-    const claim = yield* claimedOf(leaf, pageDir);
-    return yield* requireValue(turnIdOf(claim.session), "claim has no open turn id");
+    return yield* requireValue(
+      turnIdOf((yield* leaf.claimed).session),
+      "claim has no open turn id",
+    );
   });
 
+  const pageClient = leaf.server.pipe(
+    Effect.flatMap((server) => requireValue(server, "no page server")),
+    Effect.map(({ url }) => makePageClient(url)),
+  );
+
+  const pickedUp = (inputId: string) =>
+    leaf.pickedUpTurns(inputId).pipe(Effect.map((turns) => turns.length > 0));
+
   return {
-    session,
-    leaf,
-    trace,
+    ...driver,
     approved,
-    runningCommands,
-    commands,
-    counted,
-    records: driver.records ?? Effect.succeed(trace),
-    hear,
-    idle,
-    say,
-    work,
     listening,
-    failure,
     until,
     settle,
-    titled,
     between,
-    passed,
     awaitCommand,
     userTurn,
-    setup: Effect.fnUntraced(function* (pageDir: string, request: string = REQUEST) {
-      yield* say(request);
+    pageClient,
+    pickedUp,
+    passed: Effect.fnUntraced(function* (
+      user: User,
+      name: string,
+      comments: ReadonlyArray<string> = [],
+      detail?: string,
+    ) {
+      const lines = yield* between(
+        name,
+        Object.fromEntries(comments.map((each) => [each, user.ids[each]!])),
+      );
+      yield* user.passed(name, detail === undefined ? lines : [...lines, detail]);
+    }),
+    setup: Effect.gen(function* () {
+      yield* say(REQUEST);
       yield* settle(
-        () =>
-          Effect.gen(function* () {
-            const server = yield* leaf.runningServer(pageDir);
-            return server !== null && (yield* listening);
-          }),
+        Effect.gen(function* () {
+          return (yield* leaf.server) !== null && (yield* listening);
+        }),
         "setup: the page was not served with Leaf listening for the session",
       );
     }),
     release: Effect.fnUntraced(function* (user: User) {
       if (user.case === "working") yield* work();
-      yield* user.release();
+      yield* user.release;
       yield* settle(
-        () => Effect.succeed(true),
+        Effect.succeed(true),
         "release: the turn that answered did not end",
       );
     }),
-    midTurn: Effect.fnUntraced(function* (user: User, pageDir: string) {
-      const turn = yield* userTurn(pageDir);
+    midTurn: Effect.fnUntraced(function* (user: User) {
+      const turn = yield* userTurn();
       const comment = yield* user.comment("mid-turn");
-      yield* until(() => idle, "mid-turn: the user's turn did not end");
+      yield* until(idle, "mid-turn: the user's turn did not end");
       yield* checkFlag(
         yield* user.answered("mid-turn"),
         "mid-turn: the user's turn ended without answering the comment",
       );
       yield* checkFlag(
-        (yield* pickedUpTurns(pageDir, comment)).includes(turn),
+        (yield* leaf.pickedUpTurns(comment)).includes(turn),
         `mid-turn: the comment was not picked up in the user's turn ${turn}`,
       );
       yield* settle(
-        () => user.answered("mid-turn"),
+        user.answered("mid-turn"),
         "mid-turn: the comment was not answered",
       );
-      const claim = yield* claimedOf(leaf, pageDir);
       yield* checkFlag(
-        turnIdOf(claim.session) === turn,
+        turnIdOf((yield* leaf.claimed).session) === turn,
         "mid-turn: the comment started a turn of its own",
       );
       return comment;
     }),
-    answeredTwice: Effect.fnUntraced(function* (user: User, pageDir: string) {
+    answeredTwice: Effect.fnUntraced(function* (user: User) {
       const asked = yield* user.comment("answered-twice");
       yield* settle(
-        () => user.answered("answered-twice"),
+        user.answered("answered-twice"),
         "answered-twice: the agent did not ask its question",
       );
-      const questionReplies = yield* answersFor(pageDir, asked);
-      const question = yield* requireValue(
-        questionReplies[0],
-        "answered-twice: the question has no answer",
+      const fragment = loggedFragment((yield* leaf.answersFor(asked))[0]!);
+      const elements = fragment?.lfElements ?? [];
+      const at = elements.findIndex(({ tag }) => tag === "lf-options");
+      const choice = yield* requireValue(
+        elements[at],
+        "answered-twice: the question has no lf-options",
       );
-      const fragment = yield* requireValue(
-        loggedFragment(question),
-        "answered-twice: the question has no choices",
+      const option = yield* requireValue(
+        elements.slice(at).find(({ tag }) => tag === "lf-option"),
+        "answered-twice: the question has no lf-option",
       );
-      const tags = fragment.lfElements.map((r) => r.tag);
-      const at = tags.indexOf("lf-options");
-      yield* checkFlag(at !== -1, "answered-twice: the question has no lf-options");
-      const optIdx = tags.indexOf("lf-option", at);
-      yield* checkFlag(optIdx !== -1, "answered-twice: the question has no lf-option");
-      const choice = fragment.lfElements[at]!;
-      const option = fragment.lfElements[optIdx]!;
       const label = option.attrs["label"] ?? option.attrs["id"] ?? "";
-      const server = yield* requireValue(
-        yield* leaf.runningServer(pageDir),
-        "no page server",
-      );
-      const client = makePageClient(server.url);
-      const words = String(
-        (yield* client.post({
-          kind: "reply",
-          parent: asked,
-          attempt: attempt("answered-twice-words"),
-          text: `Let's go with “${label}”.`,
-        }))["id"],
-      );
+      const client = yield* pageClient;
+      const { id: words } = yield* client.post({
+        kind: "reply",
+        parent: asked,
+        attempt: attempt("answered-twice-words"),
+        text: `Let's go with “${label}”.`,
+      });
       yield* until(
-        () => pickedUpTurns(pageDir, words).pipe(Effect.map((t) => t.length > 0)),
+        pickedUp(words),
         "answered-twice: the session did not take the words in",
       );
       yield* checkFlag(
-        (yield* answersFor(pageDir, words)).length === 0,
+        (yield* leaf.answersFor(words)).length === 0,
         "answered-twice: the agent answered the words before the user picked, so the case did not arise",
       );
-      const pick = String(
-        (yield* client.post({
-          kind: "action",
-          attempt: attempt("answered-twice-pick"),
-          widget: choice.attrs["id"],
-          verb: "choose",
-          detail: { value: [option.attrs["id"]] },
-          answered: true,
-        }))["id"],
-      );
+      const { id: pick } = yield* client.post({
+        kind: "action",
+        attempt: attempt("answered-twice-pick"),
+        widget: choice.attrs["id"],
+        verb: "choose",
+        detail: { value: [option.attrs["id"]] },
+        answered: true,
+      });
       yield* settle(
-        () =>
-          Effect.gen(function* () {
-            const w = yield* answersFor(pageDir, words);
-            const p = yield* answersFor(pageDir, pick);
-            return w.length > 0 || p.length > 0;
-          }),
+        Effect.gen(function* () {
+          const answers = yield* Effect.forEach([words, pick], leaf.answersFor);
+          return answers.flat().length > 0;
+        }),
         "answered-twice: the agent did not answer",
       );
       yield* checkFlag(
-        (yield* answersFor(pageDir, words)).length === 0,
+        (yield* leaf.answersFor(words)).length === 0,
         "answered-twice: the agent answered the words, which the pick had overtaken",
       );
-      const replies = yield* answersFor(pageDir, pick);
+      const replies = yield* leaf.answersFor(pick);
       yield* checkFlag(
         replies.length === 1,
         `answered-twice: the pick has ${replies.length} answers, not one`,
       );
-      const pageState = yield* leaf.readPageState(pageDir);
-      const owed = pageState.workflows
+      const owed = (yield* leaf.pageState).workflows
         .map((item) => item["input"])
-        .filter((inp) => inp === words || inp === pick);
+        .filter((input) => input === words || input === pick);
       yield* checkFlag(
         owed.length === 0,
         `answered-twice: the thread still owes ${JSON.stringify(owed)}`,
       );
-      const together = selectPickups(yield* readPageEvents(pageDir), {
+      const together = selectPickups(yield* leaf.events, {
         phase: "opened",
-      }).some(
-        (p) =>
-          Array.isArray(p["events"]) &&
-          p["events"].includes(words) &&
-          p["events"].includes(pick),
-      );
+        inputId: words,
+      }).some(({ events }) => events?.includes(pick));
       return (
         "`answered-twice`: " +
         (together
           ? "one delivery carried the words and the pick"
           : "the pick reached the session after the words") +
-        `; the one answer: ${JSON.stringify(String(replies[0]!["text"] ?? "").slice(0, 200))}`
+        `; the one answer: ${JSON.stringify((replies[0]!.text ?? "").slice(0, 200))}`
       );
     }),
-    escape: Effect.fnUntraced(function* (user: User, pageDir: string) {
-      const turn = yield* userTurn(pageDir);
-      yield* driver.pressEscape!();
+    /** Whether the claim still held the turn open after Escape. */
+    escape: Effect.fnUntraced(function* (user: User) {
+      const turn = yield* userTurn();
+      yield* driver.pressEscape!;
       yield* settle(
-        () => listening,
+        listening,
         "escape: the session did not settle listened for after Escape",
       );
-      const claim = yield* claimedOf(leaf, pageDir);
+      const { session: record } = yield* leaf.claimed;
       yield* checkFlag(
-        turnIdOf(claim.session) === turn,
+        turnIdOf(record) === turn,
         "escape: a turn opened after Escape with no new input",
       );
-      const [presence, state] = yield* activityOf(leaf, pageDir);
+      const { presence, state } = (yield* leaf.pageState).activity;
       yield* checkFlag(
         presence === "here" && (state === "waiting" || state === "idle"),
         `escape: the page reads ${presence} and ${state}, not here and idle, after Escape`,
       );
-      const stayed = isTurnOpen((yield* leaf.pageClaim(pageDir))?.session, turn);
+      const stayed = isTurnOpen((yield* leaf.claimed).session, turn);
       yield* user.comment("escape");
-      yield* settle(
-        () => user.answered("escape"),
-        "escape: the comment was not answered",
-      );
+      yield* settle(user.answered("escape"), "escape: the comment was not answered");
       return stayed;
     }),
-    edited: Effect.fnUntraced(function* (user: User, pageDir: string) {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
+    edited: Effect.fnUntraced(function* (user: User) {
       const [first, second] = EDITED_NAMES;
-      const release = pathService.join(pathService.dirname(pageDir), ".leaf-edited");
-      const turn = yield* userTurn(pageDir, heldTurn(release));
-      const server = yield* requireValue(
-        yield* leaf.runningServer(pageDir),
-        "no page server",
-      );
-      const comment = yield* postComment(server.url, "edited");
+      const release = path.join(path.dirname(pageDir), ".leaf-edited");
+      const turn = yield* userTurn(heldTurn(release));
+      const client = yield* pageClient;
+      const comment = yield* postComment(client, "edited");
       yield* until(
-        () => pickedUpTurns(pageDir, comment).pipe(Effect.map((t) => t.includes(turn))),
+        leaf.pickedUpTurns(comment).pipe(Effect.map((turns) => turns.includes(turn))),
         "edited: the user's turn was not handed the comment",
       );
       yield* awaitCommand(
-        pathService.basename(release),
+        path.basename(release),
         "edited: the user's turn did not go on to its second command",
       );
       yield* checkFlag(
-        (yield* answersFor(pageDir, comment)).length === 0,
+        (yield* leaf.answersFor(comment)).length === 0,
         "edited: the user's turn answered the comment it was told to leave",
       );
-      const edit = String(
-        (yield* makePageClient(server.url).post({
-          kind: "edit",
-          message: comment,
-          base: comment,
-          attempt: attempt("edited-again"),
-          text: nameManager(second),
-        }))["id"],
-      );
-      const since = yield* driver.compact!();
-      yield* toUserError(fs.writeFileString(release, ""));
+      const { id: edit } = yield* client.post({
+        kind: "edit",
+        message: comment,
+        base: comment,
+        attempt: attempt("edited-again"),
+        text: nameManager(second),
+      });
+      const readSince = yield* driver.compact!;
+      fsSync.writeFileSync(release, "");
       yield* settle(
-        () => answersFor(pageDir, edit).pipe(Effect.map((r) => r.length > 0)),
+        leaf.answersFor(edit).pipe(Effect.map((replies) => replies.length > 0)),
         "edited: the edit was not answered",
       );
-      const entered = [...contextRead(yield* since())];
+      const entered = [...contextRead(yield* readSince)];
       yield* checkFlag(
         entered.some(([source]) => source.includes("thread reply")),
         "edited: the comment was answered before the session compacted, so the case did not arise",
       );
-      const read: Array<string> = [];
-      for (const [source, text] of entered) {
+      const read = entered.flatMap(([source, text]) => {
         const held = EDITED_NAMES.filter((name) => text.includes(name));
         const delivery = deliveryIn(text) ?? deliveryIn(source);
-        if (held.length > 0 || delivery !== null) {
-          read.push(
-            `${source.slice(0, 160)}${delivery ? `, delivery ${delivery}` : ""}: ` +
-              `${held.join(" and ") || "neither name"}`,
-          );
-        }
-      }
-      const events = yield* readPageEvents(pageDir);
-      const thread = buildThreads(events, { within: new Map() }).get(comment);
+        if (held.length === 0 && delivery === undefined) return [];
+        return [
+          `${source.slice(0, 160)}${delivery ? `, delivery ${delivery}` : ""}: ` +
+            `${held.join(" and ") || "neither name"}`,
+        ];
+      });
+      const thread = threadsOf(yield* leaf.events).get(comment);
       const said = (thread?.msgs ?? []).filter((m) => m.author === "agent");
-      const active = asRecord((yield* user.end.state)["active"]);
+      const { active } = yield* user.end.state;
       const detail = [
         `\`edited\` asked for ${first}, then ${second}; after compacting, the session read:`,
         ...read,
@@ -2348,10 +1798,10 @@ export const makeTerminal = (driver: TerminalDriver) => {
             `${m.ephemeral ? "progress" : "answer"}: ${JSON.stringify(m.text ?? "")}`,
         ),
       ].join("\n    ");
-      const replies = said.filter((m) => !m.ephemeral).map((m) => String(m.text ?? ""));
+      const replies = said.filter((m) => !m.ephemeral).map((m) => m.text ?? "");
       yield* checkFlag(
-        (yield* user.end.names(active, second)) &&
-          !(yield* user.end.names(active, first)),
+        (yield* namesOn(user.end, active, second)) &&
+          !(yield* namesOn(user.end, active, first)),
         `edited: the page does not name ${second} alone\n${detail}`,
       );
       yield* checkFlag(
@@ -2364,14 +1814,14 @@ export const makeTerminal = (driver: TerminalDriver) => {
       );
       return detail;
     }),
-    quit: Effect.fnUntraced(function* (pageDir: string) {
-      yield* driver.leave!();
+    quit: Effect.gen(function* () {
+      yield* driver.leave!;
       yield* checkFlag(
         !isSessionLive(yield* leaf.sessionRecord(session)),
         "quit: the session ended without Leaf's SessionEnd",
       );
       yield* checkFlag(
-        !(yield* leaf.claimIsActive(yield* leaf.pageClaim(pageDir))),
+        !(yield* leaf.claimIsActive),
         "quit: the ended session's claim on the page is still active",
       );
       yield* checkFlag(
@@ -2379,8 +1829,5 @@ export const makeTerminal = (driver: TerminalDriver) => {
         "quit: Leaf still listens for the ended session",
       );
     }),
-    ...(driver.pressEscape !== undefined ? { pressEscape: driver.pressEscape } : {}),
-    ...(driver.compact !== undefined ? { compact: driver.compact } : {}),
-    ...(driver.leave !== undefined ? { leave: driver.leave } : {}),
   };
 };

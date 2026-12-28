@@ -586,8 +586,10 @@ function scrollIntoReadingBand(
       land(box, { top: local }, { kept, held });
       // Past the page's end, what an on-screen keyboard covers comes into sight only as the
       // browser pans the visible window. Safari does that for any scroll and Chrome only
-      // for a reveal of its own.
-      if (box.scrollTop < Math.floor(top))
+      // for a reveal of its own. A box a pixel short of the aim was cut off by its range
+      // (`moveScrollerBy`); less is Firefox rounding its end, and its native reveal
+      // would go on to scroll the page around a sample's frame.
+      if (top - box.scrollTop >= 1)
         holderOf(landingNode(target))?.scrollIntoView({
           block: "nearest",
           inline: "nearest",

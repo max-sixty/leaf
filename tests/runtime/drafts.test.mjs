@@ -100,7 +100,8 @@ const {
 } = await import("/runtime/records/draft-editors.js");
 const { giveBackWords, keepRefusedWords, sendDraft, sendMessage, settleSent } =
   await import("/runtime/records/draft-delivery.js");
-const { createWritingResume, parkPageDraft } =
+const { answering } = await import("./acts.mjs");
+const { makeWritingResume, parkPageDraft } =
   await import("/runtime/records/draft-resume.js");
 
 /** Sends the draft at `ctx`, for the test to answer as Delivery does: its words settled or
@@ -674,7 +675,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     assert.equal(closed, true);
 
     let arrivedVia = null;
-    const resume = createWritingResume({
+    const resume = answering(makeWritingResume, {
       arriveEditor: async (resolve, { onFrame }) => {
         arrivedVia = resolve();
         return onFrame ? (arrivedVia?.frame?.() ?? null) : null;
@@ -883,7 +884,7 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
       resume: () => ({ where: field, input: () => field }),
     },
   );
-  const resume = createWritingResume({
+  const resume = answering(makeWritingResume, {
     arriveEditor: async (resolve) => resolve()?.input() ?? null,
   });
   try {
@@ -1172,7 +1173,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   assert.equal(savedWritingSelection(ctxB), null);
   /** @type {unknown} */
   let arrivedCaret = null;
-  const resume = createWritingResume({
+  const resume = answering(makeWritingResume, {
     arriveEditor: async (_resolve, { caret }) => {
       arrivedCaret = caret;
       return null;

@@ -7,7 +7,7 @@
    `FloatingPanelView` (`panel/panel-view.ts`). Its props carry the already-held row sets
    and counts from `threads.ts` (`threadsListing`, `draftsListing`), plus
    pre-computed relative resolved ages, so the panel's reading follows the clock. */
-import type { Html } from "/vendor/effect-ui.js";
+import type { Effect, Html } from "/vendor/effect-ui.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
 import { drawInline, inlineText } from "../lib/inline.js";
@@ -28,7 +28,7 @@ import {
 import { PanelEvents } from "./panel-events.js";
 import type { createThreads } from "./threads.js";
 
-export type ThreadsListProps = ReturnType<ReturnType<typeof createThreads>["list"]>;
+export type ThreadsListProps = ReturnType<Effect.Success<typeof createThreads>["list"]>;
 type DraftRow = Pick<
   ThreadsListProps["drafts"][number],
   "key" | "context" | "said" | "about" | "gone" | "kind"

@@ -5,6 +5,7 @@
  * alone for `ALONE_S` so background starters name themselves, and splits each input
  * window's requests into those the input caused and the page's own (`Traffic.split`).
  */
+import { max } from "d3";
 import { DateTime } from "effect";
 
 // How long each paint pass leaves the page alone once it has loaded, so the requests it
@@ -15,18 +16,6 @@ const ALONE_S = 2;
 // top frame of every request the runtime sends.
 const TRANSPORT = "http.js";
 
-interface CdpCallFrame {
-  readonly functionName: string;
-  readonly url: string;
-  readonly lineNumber: number;
-  readonly columnNumber: number;
-}
-
-interface CdpInitiator {
-  readonly type: string;
-  readonly stack?: { readonly callFrames?: ReadonlyArray<CdpCallFrame> };
-}
-
 export interface CdpRequestWillBeSentEvent {
   readonly requestId: string;
   readonly wallTime: number;
@@ -35,10 +24,20 @@ export interface CdpRequestWillBeSentEvent {
     readonly url: string;
     readonly postData?: string;
   };
-  readonly initiator: CdpInitiator;
+  readonly initiator: {
+    readonly type: string;
+    readonly stack?: {
+      readonly callFrames: ReadonlyArray<{
+        readonly functionName: string;
+        readonly url: string;
+        readonly lineNumber: number;
+        readonly columnNumber: number;
+      }>;
+    };
+  };
 }
 
-export interface CdpLoadingEndedEvent {
+interface CdpLoadingEndedEvent {
   readonly requestId: string;
   readonly timestamp: number;
   readonly encodedDataLength?: number;
@@ -51,20 +50,11 @@ interface TrackedRequest {
   readonly start: number;
   // Seconds the browser's clock for request events stands behind the epoch.
   readonly offset: number;
-  // The attempt an event POST carries, which `Traffic.answered` looks for.
-  readonly attempt: string | null;
+  // The attempt an event POST carries, which `answered` looks for.
+  readonly attempt: string | undefined;
   bytes: number;
   end: number | null;
   failed: boolean;
-}
-
-interface TrafficEntry {
-  readonly url: string;
-  readonly starter: string;
-  readonly own: boolean;
-  readonly bytes: number;
-  readonly start: number;
-  readonly end: number | null;
 }
 
 export interface LeftAloneSummary {
@@ -81,74 +71,60 @@ export interface TrafficWindow {
   bytes?: number;
   own_requests?: number;
   own_bytes?: number;
-  entries?: Array<TrafficEntry>;
-  [key: string]: unknown;
+  entries?: Array<
+    Pick<TrackedRequest, "url" | "starter" | "bytes" | "start" | "end"> & {
+      readonly own: boolean;
+    }
+  >;
 }
 
 /** The wall clock CDP's `wallTime` reads, which keeps going while the machine sleeps. */
 export const epochMs = (): number => DateTime.nowUnsafe().epochMilliseconds;
 
-const urlPath = (url: string): string => {
-  try {
-    return new URL(url).pathname;
-  } catch {
-    return url.split(/[?#]/, 1)[0] ?? "";
-  }
+const fileName = (url: string): string =>
+  url
+    .replace(/[?#].*/, "")
+    .split("/")
+    .at(-1)!;
+
+const route = (url: string): string =>
+  /\/(api\/[^/?#]*)/.exec(url)?.[1] ?? fileName(url);
+
+const starter = ({ initiator, request }: CdpRequestWillBeSentEvent): string => {
+  const frame = initiator.stack?.callFrames[0];
+  if (frame === undefined) return `${initiator.type} ${fileName(request.url)}`;
+  const file = fileName(frame.url);
+  return (
+    `${frame.functionName || "(anonymous)"} ${file}` +
+    `:${frame.lineNumber + 1}:${frame.columnNumber + 1}` +
+    (file === TRANSPORT ? ` ${route(request.url)}` : "")
+  );
 };
 
-const fileName = (url: string): string => urlPath(url).split("/").at(-1) ?? "";
+const totalBytes = (requests: ReadonlyArray<TrackedRequest>): number =>
+  requests.reduce((total, request) => total + request.bytes, 0);
 
-const route = (url: string): string => {
-  const parts = urlPath(url).split("/");
-  const at = parts.indexOf("api");
-  if (at === -1) return fileName(url);
-  return parts.slice(at, at + 2).join("/");
-};
+export type Traffic = ReturnType<typeof createTraffic>;
 
-const starter = (initiator: CdpInitiator, url: string): string => {
-  const frames = initiator.stack?.callFrames ?? [];
-  const frame = frames[0];
-  if (frame !== undefined) {
-    const file = fileName(frame.url);
-    let name =
-      `${frame.functionName || "(anonymous)"} ${file}` +
-      `:${frame.lineNumber + 1}:${frame.columnNumber + 1}`;
-    if (file === TRANSPORT) name += ` ${route(url)}`;
-    return name;
-  }
-  return `${initiator.type} ${fileName(url)}`;
-};
-
-export interface Traffic {
-  readonly requests: Map<string, TrackedRequest>;
-  readonly aloneSpans: Array<readonly [number, number]>;
-  started(event: CdpRequestWillBeSentEvent): void;
-  ended(event: CdpLoadingEndedEvent): void;
-  answered(attempt: string): number | null;
-  alone(): Promise<void>;
-  leftAlone(): LeftAloneSummary;
-  split(windows: ReadonlyArray<TrafficWindow>): void;
-}
-
-export const createTraffic = (): Traffic => {
+export const createTraffic = () => {
   const requests = new Map<string, TrackedRequest>();
   const aloneSpans: Array<readonly [number, number]> = [];
 
+  const startedWithin = (from: number, to: number): Array<TrackedRequest> =>
+    [...requests.values()].filter(({ start }) => from <= start && start < to);
+
   const started = (event: CdpRequestWillBeSentEvent): void => {
-    const url = event.request.url;
+    const { url, postData } = event.request;
     if (requests.has(event.requestId) || !url.startsWith("http")) return;
-    const body = event.request.postData;
-    let attempt: string | null = null;
-    if (body && url.endsWith("/api/event")) {
-      const parsed = JSON.parse(body) as { readonly attempt?: unknown };
-      attempt = typeof parsed.attempt === "string" ? parsed.attempt : null;
-    }
     requests.set(event.requestId, {
       url,
-      starter: starter(event.initiator, url),
+      starter: starter(event),
       start: event.wallTime * 1000,
       offset: event.wallTime - event.timestamp,
-      attempt,
+      attempt:
+        postData && url.endsWith("/api/event")
+          ? (JSON.parse(postData) as { readonly attempt?: string }).attempt
+          : undefined,
       bytes: 0,
       end: null,
       failed: false,
@@ -163,15 +139,11 @@ export const createTraffic = (): Traffic => {
     request.failed = event.errorText !== undefined;
   };
 
-  const answered = (attempt: string): number | null => {
-    let latest: number | null = null;
-    for (const request of requests.values()) {
-      if (request.attempt === attempt && request.end !== null && !request.failed) {
-        latest = latest === null ? request.end : Math.max(latest, request.end);
-      }
-    }
-    return latest;
-  };
+  /** When the last request to carry `attempt` was answered, if one was. */
+  const answered = (attempt: string): number | undefined =>
+    max(requests.values(), (request) =>
+      request.attempt === attempt && !request.failed ? request.end : null,
+    );
 
   const alone = async (): Promise<void> => {
     const began = epochMs();
@@ -181,57 +153,39 @@ export const createTraffic = (): Traffic => {
 
   const leftAlone = (): LeftAloneSummary => {
     const seconds =
-      aloneSpans.reduce((total, [began, endedAt]) => total + (endedAt - began), 0) /
-      1000;
-    const seen: Array<TrackedRequest> = [];
-    for (const request of requests.values()) {
-      if (
-        aloneSpans.some(
-          ([began, endedAt]) => began <= request.start && request.start < endedAt,
-        )
-      ) {
-        seen.push(request);
-      }
-    }
+      aloneSpans.reduce((total, [from, to]) => total + to - from, 0) / 1000;
+    const seen = aloneSpans.flatMap(([from, to]) => startedWithin(from, to));
     const starters: Record<string, number> = {};
-    let totalBytes = 0;
     for (const request of seen) {
-      totalBytes += request.bytes;
       starters[request.starter] = (starters[request.starter] ?? 0) + 1;
     }
     return {
       seconds,
       requests: seen.length / seconds,
-      bytes: totalBytes / seconds,
+      bytes: totalBytes(seen) / seconds,
       starters,
     };
   };
 
   const split = (windows: ReadonlyArray<TrafficWindow>): void => {
-    const ownStarters = new Set(Object.keys(leftAlone().starters));
+    const { starters } = leftAlone();
     for (const win of windows) {
-      const inside: Array<TrackedRequest> = [];
-      for (const request of requests.values()) {
-        if (win.opened <= request.start && request.start < win.closed) {
-          inside.push(request);
-        }
-      }
-      const caused = inside.filter((r) => !ownStarters.has(r.starter));
-      const own = inside.filter((r) => ownStarters.has(r.starter));
-      win.requests = caused.length;
-      win.bytes = caused.reduce((sum, r) => sum + r.bytes, 0);
+      const inside = startedWithin(win.opened, win.closed);
+      const own = inside.filter((r) => r.starter in starters);
       win.own_requests = own.length;
-      win.own_bytes = own.reduce((sum, r) => sum + r.bytes, 0);
-      win.entries = inside.map((r) => ({
-        url: r.url,
-        starter: r.starter,
-        own: ownStarters.has(r.starter),
-        bytes: r.bytes,
-        start: r.start,
-        end: r.end,
+      win.own_bytes = totalBytes(own);
+      win.requests = inside.length - own.length;
+      win.bytes = totalBytes(inside) - win.own_bytes;
+      win.entries = inside.map(({ url, starter, bytes, start, end }) => ({
+        url,
+        starter,
+        own: starter in starters,
+        bytes,
+        start,
+        end,
       }));
     }
   };
 
-  return { requests, aloneSpans, started, ended, answered, alone, leftAlone, split };
+  return { aloneSpans, started, ended, answered, alone, leftAlone, split };
 };

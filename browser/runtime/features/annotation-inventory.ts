@@ -21,15 +21,14 @@
    An item says what a press on it does as data (`ItemAct`), beside what it is: the
    thread it opens, the draft it resumes and the package reading it runs are its own,
    and the act adds the question it walks to or what to say as it reveals its target.
-   `createItemActs` runs an act through the owners application.js hands it, so the
-   margin and the Page Map run every press the same way.
+   `makeItemActs` runs an act through the owners that do it, so the margin and the Page
+   Map run every press the same way.
 
    Each collection reads the whole page's records, and the words of each target its
    threads quote a passage of (`passageRows`). An entry stays the same object from one
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
-import { Atom, Equal, Option } from "/vendor/effect-ui.js";
-import type { PageModesService } from "../dom/page-modes.js";
+import { Atom, Equal, Option, Effect } from "/vendor/effect-ui.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -119,9 +118,14 @@ import {
 } from "../records/thread/placement.js";
 import type { Segment } from "../readings/passages.js";
 import type { Change } from "./version.js";
-import type { OpenThread } from "../records/thread/destination.js";
 import type { Said, Words } from "../base/voice.js";
 import type { ListedDraft } from "../records/drafts.js";
+import { PageModes } from "../dom/page-modes.js";
+import {
+  AnchorTravel,
+  PageNavigation,
+  WritingResume,
+} from "../records/app-services.js";
 export type { AnnotationItem };
 
 // The words of every question's row, one reading for all of them, so a collection
@@ -1120,17 +1124,11 @@ export const annotationInventory = createAnnotationInventory();
  *  or bring the entry's target into view with what to say there, a change's toggling
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */
-export function createItemActs({
-  modes,
-  openThread,
-  goTo,
-  resumeDraft,
-}: {
-  modes: PageModesService;
-  openThread: OpenThread;
-  goTo: (id: string) => Promise<boolean>;
-  resumeDraft: (context: string, route?: { travel?: boolean }) => Promise<void>;
-}) {
+export const makeItemActs = Effect.gen(function* () {
+  const modes = yield* PageModes;
+  const { openPageThread } = yield* AnchorTravel;
+  const { goTo } = yield* PageNavigation;
+  const { resumeDraft } = yield* WritingResume;
   function reveal(entry: InventoryRow, account: string) {
     const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
@@ -1149,7 +1147,7 @@ export function createItemActs({
     const { act } = item;
     switch (act.kind) {
       case "thread":
-        return item.thread && openThread(item.thread.id);
+        return item.thread && openPageThread(item.thread.id);
       case "draft": {
         const context = item.kind === "draft" ? item.draft : undefined;
         if (!context) return undefined;
@@ -1174,5 +1172,5 @@ export function createItemActs({
         return reveal(entry, act.account);
     }
   };
-}
-export type RunItemAct = ReturnType<typeof createItemActs>;
+});
+export type RunItemAct = Effect.Success<typeof makeItemActs>;

@@ -62,6 +62,7 @@ import {
   errorMessage,
 } from "./refusals";
 import { type SignalExit, runMain } from "./run-main";
+import { RecordCorruptError } from "../storage/records";
 import { sandboxRefusal } from "./sandbox";
 
 export interface CliRunResult {
@@ -177,6 +178,7 @@ type AnsweredError =
   | ServerChangingError
   | ExitStatusError
   | FileLockError
+  | RecordCorruptError
   | PlatformError.PlatformError;
 
 /**
@@ -337,7 +339,9 @@ const utf8Encoder = new TextEncoder();
 
 /** What the OS said of a file a command couldn't use, after the file's path. */
 const fileErrorReason = (error: unknown): string | undefined =>
-  error instanceof FileLockError || PlatformError.isPlatformError(error)
+  error instanceof FileLockError ||
+  error instanceof RecordCorruptError ||
+  PlatformError.isPlatformError(error)
     ? errorMessage(error)
     : undefined;
 

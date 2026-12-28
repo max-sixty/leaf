@@ -208,13 +208,14 @@ export const bindConnection = Effect.fn("connections.bindConnection")(function* 
 
   if (!ENV_NAME_RE.test(options.credentialEnv)) {
     return yield* new ConnectionError({
-      reason: "Credential environment variable must be a variable name.",
+      reason: "--credential-env takes the variable's name, not its value.",
       status: 400,
     });
   }
   if (!HEADER_NAME_RE.test(header) || FORBIDDEN_HEADERS.has(header.toLowerCase())) {
     return yield* new ConnectionError({
-      reason: "Choose a credential header, not a transport header.",
+      reason:
+        "--header takes one header's name, such as X-API-Key, and none that HTTP itself uses, such as Host.",
       status: 400,
     });
   }
@@ -236,7 +237,8 @@ export const bindConnection = Effect.fn("connections.bindConnection")(function* 
   const credential = Option.isSome(credentialOpt) ? credentialOpt.value : "";
   if (credential.length === 0) {
     return yield* new ConnectionError({
-      reason: "The binding environment has no credential in that variable.",
+      reason:
+        "The variable --credential-env names is unset or empty where this command runs.",
       status: 400,
     });
   }

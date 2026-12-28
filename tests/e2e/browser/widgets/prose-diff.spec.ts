@@ -195,6 +195,19 @@ test("prose diff renders coalesced Markdown, preserves tables, typesets math, fo
     },
   ]);
 
+  await page.emulateMedia({ media: "print" });
+  const signs = await mathDiff.locator(".lf-prose-diff-block").evaluateAll((blocks) =>
+    blocks.map((block) => {
+      const { content } = getComputedStyle(block, "::before");
+      return [block.localName, content, getComputedStyle(block).borderBottomStyle];
+    }),
+  );
+  expect(signs).toEqual([
+    ["del", '"−"', "solid"],
+    ["ins", '"+"', "solid"],
+  ]);
+  await page.emulateMedia({ media: "screen" });
+
   const codeBlock = mathDiff.locator("pre > code.language-python");
   await expect(codeBlock).toHaveAttribute("data-lf-syntax", "python");
   expect(

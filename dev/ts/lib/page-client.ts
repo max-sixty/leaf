@@ -10,6 +10,7 @@ import kernelRegistry from "../../../browser/runtime/kernel-registry.json";
 import type { ServedEvent, ServedState } from "../../../browser/types/contract.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { userError } from "./cli.ts";
+import { asRecord } from "./harnesses/child.ts";
 
 const KERNEL_KINDS = kernelRegistry.$events.kinds as Readonly<
   Record<
@@ -128,11 +129,6 @@ export async function readState(
 // How long a gesture the page sent may take to reach the log.
 const ADMISSION_LIMIT_S = 120;
 
-const attemptOf = (body: unknown): unknown =>
-  body !== null && typeof body === "object" && !Array.isArray(body)
-    ? (body as Record<string, unknown>)["attempt"]
-    : undefined;
-
 /** The admitted event and the `/api/state` reading that observed it. */
 export interface AdmittedGesture {
   readonly event: ServedEvent;
@@ -160,11 +156,11 @@ export async function sentGesture(
       (sent) =>
         sent.method() === "POST" &&
         new URL(sent.url()).pathname.endsWith("/api/event") &&
-        attemptOf(sent.postDataJSON()) !== undefined,
+        asRecord(sent.postDataJSON())["attempt"] !== undefined,
     ),
     send(),
   ]);
-  const attempt = attemptOf(request.postDataJSON());
+  const { attempt } = asRecord(request.postDataJSON());
   const refused: Array<Response> = [];
   void request.response().then(
     (response) => {

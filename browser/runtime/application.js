@@ -20,7 +20,7 @@
 
    TODO(2026-12-06): Consolidate chrome custom elements (`LeafText`) into the document's
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
-import { Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import { readAtom,               } from "./base/state-atom.js";
 import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
@@ -111,6 +111,7 @@ import { midComposition } from "./annotations/composing/engagement.js";
 import {
   boxAnchor,
   boxDraftOnPage,
+  boxOnWidget,
   CommentBox,
   commentSeatAtom,
 } from "./annotations/composing/box.js";
@@ -347,6 +348,8 @@ export function applicationLayer({
   const owners = Layer.unwrap(
     Effect.gen(function* () {
       const travel = yield* AnchorTravel;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const get           = (atom) => registry.get(atom);
       const delivery = yield* Delivery;
       const notifications = yield* Notifications;
       const pageMap = yield* PageMapDoor;
@@ -526,7 +529,12 @@ export function applicationLayer({
           readThreads: readThreadsWithComposing,
           composeThread: (caller, datum) =>
             composeThreadAt(caller, datum, comment.commentOn),
-          pressMark: margin.pressMark,
+          pressMark: (widget) => {
+            if (margin.pressMark(widget)) return true;
+            if (!boxOnWidget(get, widget)) return false;
+            comment.putAway();
+            return true;
+          },
           registerThreadPresentation: (owner, open) =>
             attachPrimary({ owner, open, reader: readerAt(owner) }),
           // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the

@@ -712,7 +712,7 @@ test("an answer past a full view waits behind New reply, with the user's turn wh
     await settled(page);
   };
   await answered(
-    `That too. ${"The same person stays on call through the holiday. ".repeat(40)}`,
+    `That too. ${"The same person stays on call through the holiday. ".repeat(80)}`,
     4,
   );
   await expect(page.locator(".lf-fp-peek").filter({ visible: true })).toHaveCount(0);

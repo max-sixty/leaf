@@ -55,9 +55,8 @@ a per-test budget on CI's runner (`BUDGETS` in `dev/ts/commands/_suite/profile.t
 Put a new test in the directory of the boundary it crosses, choosing between `model/`
 and `process/` by its subject. Put new browser and journey tests in
 `tests/e2e/smoke/`, `tests/e2e/browser/`, or `tests/e2e/journeys/` rather than Python
-`tests/browser/` or `tests/journeys/` (which hold only existing unmigrated tests until
-`#10097` retires them), tagging a Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }`
-or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every four hours
+`tests/browser/` (which holds only what is left until `#10097` retires it), tagging a
+Firefox-specific or WebKit-specific regression `{ tag: "@firefox" }` or `{ tag: "@webkit" }` so `firefox-main` and `webkit-main` run it every four hours
 on `main` and on a pull request that changes its file. Move a test earlier by making it
 cheaper.
 

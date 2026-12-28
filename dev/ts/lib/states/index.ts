@@ -764,6 +764,20 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("plan-marks", "review-a-plan", cards.planMarks),
   makeState("plan-marks-draft", "review-a-plan", cards.planMarksDraft),
   makeState(
+    "group-thread-mark-draft",
+    "review-a-plan",
+    cards.groupThreadMarkOpenDraft,
+    {
+      region: "#plan-shared",
+    },
+  ),
+  makeState(
+    "group-thread-mark-put-away",
+    "review-a-plan",
+    cards.groupThreadMarkPutAway,
+    { region: "#plan-shared" },
+  ),
+  makeState(
     "plan-card-reply-resolved-elsewhere",
     "review-a-plan",
     cards.cardReplyResolvedElsewhere,

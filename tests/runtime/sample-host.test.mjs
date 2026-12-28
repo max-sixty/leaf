@@ -167,7 +167,10 @@ for (const [responseType, body, contentType, expectedMessage] of [
         });
       }
       if (init?.method === "HEAD")
-        return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+        return new Response(null, {
+          status: 200,
+          headers: { "Leaf-Document": "1" },
+        });
       if (url.includes("api/release")) {
         return failRelease
           ? new Response(body, {
@@ -226,10 +229,16 @@ test("departed allocation settling after reset does not clear the newer allocati
           releaseSecondSamples = resolve;
         });
       }
-      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+      return jsonResponse({
+        url: `/s/${allocCount}/`,
+        page: `p-${allocCount}`,
+      });
     }
     if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     if (url.includes("api/release")) return jsonResponse({});
     return new Response(null, { status: 404 });
   };
@@ -271,7 +280,10 @@ test("a departing page releases its sample and leaves the frame standing", async
   fetchHandler = async (url, init) => {
     if (url.includes("api/samples")) return jsonResponse({ url: "/s/1/", page: "p-1" });
     if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     if (url.includes("api/release")) {
       released.push(new URL(url, location.href).pathname);
       return jsonResponse({});
@@ -301,10 +313,16 @@ test("child AbortError during drawing still retires the allocation and clears ar
   fetchHandler = async (url, init) => {
     if (url.includes("api/samples")) {
       allocCount++;
-      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+      return jsonResponse({
+        url: `/s/${allocCount}/`,
+        page: `p-${allocCount}`,
+      });
     }
     if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     if (url.includes("api/release")) {
       releaseCount++;
       return jsonResponse({});
@@ -340,10 +358,16 @@ test("reset during a post-ready child failure release allocates a fresh sample i
   fetchHandler = async (url, init) => {
     if (url.includes("api/samples")) {
       allocCount++;
-      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+      return jsonResponse({
+        url: `/s/${allocCount}/`,
+        page: `p-${allocCount}`,
+      });
     }
     if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     if (url.includes("api/release")) {
       if (url.includes("/s/1/")) {
         releaseStarted.resolve();
@@ -397,10 +421,16 @@ test("destroy waits for an in-flight reload failure release before resolving", a
   fetchHandler = async (url, init) => {
     if (url.includes("api/samples")) {
       allocCount++;
-      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+      return jsonResponse({
+        url: `/s/${allocCount}/`,
+        page: `p-${allocCount}`,
+      });
     }
     if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     if (url.includes("api/release")) {
       releaseStarted.resolve();
       await new Promise((resolve) => {
@@ -445,6 +475,55 @@ test("destroy waits for an in-flight reload failure release before resolving", a
   assert.equal(destroyResolved, true);
 });
 
+test("resets asked for at once are one, and destroying the host ends it and its allocation", async (t) => {
+  const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
+  let allocCount = 0;
+  /** @type {string[]} */
+  const released = [];
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples"))
+      return jsonResponse({
+        url: `/s/${++allocCount}/`,
+        page: `p-${allocCount}`,
+      });
+    if (init?.method === "HEAD")
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
+    if (url.includes("api/release")) {
+      released.push(new URL(url).pathname);
+      return jsonResponse({});
+    }
+    return new Response(null, { status: 404 });
+  };
+
+  const firstSrc = waitForSrc("/s/1/");
+  const host = mountSample(frame, { template: "demo", signal });
+  await firstSrc;
+  const child = connectChild(fakeWindow, posted, "/s/1/", "n1");
+  await child.send({ type: "connected", nonce: "n1" });
+  await child.send({ type: "ready", detail: { block: true, height: 100 } });
+  await host.ready;
+  await child.send({ type: "arrived" });
+
+  const secondSrc = waitForSrc("/s/2/");
+  const resets = Promise.allSettled([host.reset(), host.reset()]);
+  await secondSrc;
+  assert.equal(allocCount, 2);
+  // The former child is let go before its replacement's document arrives.
+  assert.deepEqual(released, ["/s/1/api/release"]);
+
+  await host.destroy();
+  assert.deepEqual(
+    (await resets).map((reset) => reset.status === "rejected" && reset.reason.name),
+    ["AbortError", "AbortError"],
+  );
+  assert.deepEqual(released, ["/s/1/api/release", "/s/2/api/release"]);
+  assert.equal(frame.hasAttribute("src"), false);
+  assert.equal(frame.isConnected, true);
+});
+
 // Must stay last in this file: `startNearWork()` flips module-global `allNear = true`
 // in `readings/presentation.js`.
 test("DocumentState ignores duplicate ready, withholds near-work until ready, and resets askedNear on reload", async (t) => {
@@ -453,10 +532,16 @@ test("DocumentState ignores duplicate ready, withholds near-work until ready, an
   fetchHandler = async (url, init) => {
     if (url.includes("api/samples")) {
       allocCount++;
-      return jsonResponse({ url: `/s/${allocCount}/`, page: `p-${allocCount}` });
+      return jsonResponse({
+        url: `/s/${allocCount}/`,
+        page: `p-${allocCount}`,
+      });
     }
     if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     if (url.includes("api/release")) return jsonResponse({});
     return new Response(null, { status: 404 });
   };
@@ -528,7 +613,10 @@ test("mountSample honors AbortSignal before dispatch, during import, and after a
       return jsonResponse({});
     }
     if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     return new Response(null, { status: 404 });
   };
 
@@ -601,7 +689,10 @@ test("late canceled sample allocation releases once without blanking a replaceme
       return jsonResponse({});
     }
     if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     return new Response(null, { status: 404 });
   };
 
@@ -661,7 +752,10 @@ test("mountSample leaks no abort listeners across repeated shared-signal mount/d
       return jsonResponse({ url: "/s/shared/", page: "p-shared" });
     if (url.includes("api/release")) return jsonResponse({});
     if (init?.method === "HEAD")
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     return new Response(null, { status: 404 });
   };
   for (let i = 0; i < 3; i++) {
@@ -696,7 +790,10 @@ test("mountSample bounds concurrent loads to 3, aborts queued waiters without le
       if (headGates.size === 3) threeAtHead.resolve();
       if (headGates.size === 4) fourthAtHead.resolve();
       await gate.promise;
-      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+      return new Response(null, {
+        status: 200,
+        headers: { "Leaf-Document": "1" },
+      });
     }
     return new Response(null, { status: 404 });
   };

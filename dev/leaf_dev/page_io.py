@@ -469,11 +469,6 @@ def turn_open(record: Mapping[str, object] | None) -> bool:
     return isinstance(record.get("turn"), str) and record.get("turn_closed") is None
 
 
-def turn_closed(record: Mapping[str, object] | None) -> bool:
-    """Whether `record` holds a closed turn."""
-    return bool(record and record.get("turn_closed") is not None)
-
-
 class _HeldLease:
     """A lease held by `dev/ts/server-bridge.ts` until closed or context-exited."""
 

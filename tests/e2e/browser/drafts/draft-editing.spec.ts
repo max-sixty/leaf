@@ -2426,30 +2426,29 @@ test("saved words stand over a rewrite by an agent that hasn't read them, until 
   await expect(shown).toHaveText("Rent rises by ten.");
 });
 
-test(
-  "a save holds the user's words and a version's changes",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(emailPage(PRICE_EMAIL));
-    await openPage(page, served.baseUrl);
-    const editor = await editEmail(page, "We open la");
-    await page.keyboard.type("XX");
-    const own = PRICE_EMAIL.replace("late", "laXXte");
-    await expectVal(editor, own);
-    const revised = `${PRICE_EMAIL.replace(BOARD, "")}\n\nAsk us anything.`;
-    await served.publish(2, emailPage(revised), "Board out");
-    await waitForRevision(page, 2);
-    await expectVal(editor, own);
-    await page.keyboard.type("YY");
-    await expectVal(editor, own.replace("XX", "XXYY"));
-    await roundTrip(page);
-    await page.reload();
-    await waitUntilReady(page);
-    await pressDraftControl(page, "save", "email");
-    await roundTrip(page);
-    expect(await actionValues(served)).toEqual([revised.replace("late", "laXXYYte")]);
-  },
-);
+test("a save holds the user's words and a version's changes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage(PRICE_EMAIL));
+  await openPage(page, served.baseUrl);
+  const editor = await editEmail(page, "We open la");
+  await page.keyboard.type("XX");
+  const own = PRICE_EMAIL.replace("late", "laXXte");
+  await expectVal(editor, own);
+  const revised = `${PRICE_EMAIL.replace(BOARD, "")}\n\nAsk us anything.`;
+  await served.publish(2, emailPage(revised), "Board out");
+  await waitForRevision(page, 2);
+  await expectVal(editor, own);
+  await page.keyboard.type("YY");
+  await expectVal(editor, own.replace("XX", "XXYY"));
+  await roundTrip(page);
+  await page.reload();
+  await waitUntilReady(page);
+  await pressDraftControl(page, "save", "email");
+  await roundTrip(page);
+  expect(await actionValues(served)).toEqual([revised.replace("late", "laXXYYte")]);
+});
 
 test("a change to one paragraph keeps the others", async ({ page, serve }) => {
   const served = await serve(emailPage(PRICE_EMAIL));
@@ -2741,24 +2740,19 @@ async function returnToKeptWords(page: Page, serve: ServeFixture) {
   return { served, editor };
 }
 const clickAway = (page: Page) => page.mouse.click(5, 450);
-const KEPT_WORDS_ENGINES = { tag: ["@firefox", "@webkit"] };
 
-test(
-  "a click away saves words kept from an earlier visit",
-  KEPT_WORDS_ENGINES,
-  async ({ page, serve }) => {
-    const { served, editor } = await returnToKeptWords(page, serve);
-    // A sliver of the box counts as in the window.
-    await page.locator("#email").evaluate((box) => {
-      scrollTo(0, scrollY + box.getBoundingClientRect().bottom - 4);
-    });
-    await scrollSettled(page);
-    await sending(page, "the save", () => clickAway(page));
-    await expect(editor).toHaveCount(0);
-    await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
-    expect(await actionValues(served)).toEqual(["With good wishes"]);
-  },
-);
+test("a click away saves words kept from an earlier visit", async ({ page, serve }) => {
+  const { served, editor } = await returnToKeptWords(page, serve);
+  // A sliver of the box counts as in the window.
+  await page.locator("#email").evaluate((box) => {
+    scrollTo(0, scrollY + box.getBoundingClientRect().bottom - 4);
+  });
+  await scrollSettled(page);
+  await sending(page, "the save", () => clickAway(page));
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("With good wishes");
+  expect(await actionValues(served)).toEqual(["With good wishes"]);
+});
 
 for (const [label, hide] of [
   ["scrolled out of the window", () => scrollTo(0, 1500)],
@@ -2767,19 +2761,15 @@ for (const [label, hide] of [
     () => void document.querySelector("details")?.removeAttribute("open"),
   ],
 ] as const)
-  test(
-    `a click away leaves kept words ${label} unsent`,
-    KEPT_WORDS_ENGINES,
-    async ({ page, serve }) => {
-      const { served, editor } = await returnToKeptWords(page, serve);
-      await page.evaluate(hide);
-      await scrollSettled(page);
-      await clickAway(page);
-      await roundTrip(page);
-      await expectVal(editor, "With good wishes");
-      expect(await actionValues(served)).toEqual([]);
-    },
-  );
+  test(`a click away leaves kept words ${label} unsent`, async ({ page, serve }) => {
+    const { served, editor } = await returnToKeptWords(page, serve);
+    await page.evaluate(hide);
+    await scrollSettled(page);
+    await clickAway(page);
+    await roundTrip(page);
+    await expectVal(editor, "With good wishes");
+    expect(await actionValues(served)).toEqual([]);
+  });
 
 test("a click away saves undone words that Resume writing brought back", async ({
   page,

@@ -19,6 +19,7 @@ import {
   scrollFindings,
   stillPage,
   surfaceFindings,
+  tabStopFindings,
   typedBoxFindings,
   unreadSyntax,
   unshownKeyFindings,
@@ -55,6 +56,16 @@ const AXE_RULES_A_DEPENDENCY_FAILS: Readonly<Record<string, readonly string[]>> 
   "file-tree-input": ["label-content-name-mismatch"],
 };
 
+// Pages whose Tab walk meets a ring that isn't whole: in `file-editor`, the tabs stand
+// over the top of the disclosure under them; in `fleet`, the grid fills the window and
+// covers its own ring and the panel icon's; in `playwright-trace-gallery`, the heading
+// stands over the timeline's. Delete an entry once its page draws the ring.
+const RINGS_NOT_WHOLE: ReadonlySet<string> = new Set([
+  "file-editor",
+  "fleet",
+  "playwright-trace-gallery",
+]);
+
 // Leaf's surfaces and comment boxes are the same on every page. What a page changes for
 // them is its layout, its threads and which of its widgets keep keys or focus, so these
 // pages, one of each kind, stand for the rest. A page joins them when it is of a kind none
@@ -70,6 +81,8 @@ const ONE_OF_EACH_KIND: ReadonlySet<string> = new Set([
   "thread-choice-hints", // a thread with news
   "thread-panel-gallery", // pages within the page
 ]);
+
+test.describe.configure({ mode: "parallel" });
 
 for (const source of AUTHORED_SOURCES) {
   const stem = path.basename(source, ".html");
@@ -120,6 +133,11 @@ for (const source of AUTHORED_SOURCES) {
     const standsForRest = ONE_OF_EACH_KIND.has(stem);
     if (standsForRest) findings["closed surfaces"] = await surfaceFindings(page);
     findings["resized from the widest"] = await resizeFindings(page, RESIZE_PATH);
+    const stops = await tabStopFindings(
+      await stillPage(browser, served.url, RESIZE_PATH[0]),
+    );
+    findings["Tab stops"] = stops.unseen;
+    if (!RINGS_NOT_WHOLE.has(stem)) findings["focus rings"] = stops.ringsNotWhole;
     if (standsForRest) {
       findings["resized from the narrowest"] = await resizeFindings(
         await stillPage(browser, served.url, RESIZE_PATH.at(-1)!),

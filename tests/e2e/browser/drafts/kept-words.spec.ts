@@ -227,59 +227,57 @@ const actsOf = async (served: ServedPage) =>
     .map((e) => e.kind);
 const commentsOf = async (served: ServedPage) =>
   (await served.readEvents()).filter((e) => e.kind === "comment").map((e) => e["text"]);
+// What a closing tab leaves in the browser's store, which Firefox and WebKit have each lost.
+const CLOSING_TAB = { tag: ["@firefox", "@webkit"] };
 const unsentKeys = (page: Page) =>
   page.evaluate(() =>
     Object.keys(localStorage).filter((k) => k.includes("lf-unsent:")),
   );
 
-test.describe(
-  "kept unsent words and acts across outages",
-  { tag: ["@firefox", "@webkit"] },
-  () => {
-    for (const sent of [true, false]) {
-      test(`server gone (${sent ? "sent" : "typed"}) returns words as draft`, ({
-        browser,
-        isolatedSession,
-        serve,
-      }) =>
-        withOutage(
-          browser,
-          serve,
-          isolatedSession.env,
-          NOTED_PAGE,
-          async ({ served, user, outage, reopen }) => {
-            const page = await openPage(await user.newPage(), served.url);
-            const url = await outage([page], async () => {
-              await composeWith(page, "#p1", FIRST);
-              if (sent) {
-                await page.keyboard.press(SEND);
-                await expect(page.locator(".lf-msg-sending")).toHaveCount(1);
-                await page.waitForURL("**thread=pending*");
-              }
-              await unanswered(page);
-              return sent ? page.url() : served.url;
-            });
-            const p = await reopen(url);
-            if (sent) await expectPanelSays(p, NOT_SENT);
-            await nothingKept(p);
-            if (!sent) await expect(p.locator(".lf-live")).not.toContainText(NOT_SENT);
-            await press(p, "g", "i");
-            await expect(p.locator(BOX)).toBeFocused();
-            await expect(p.locator(BOX)).toHaveJSProperty("value", FIRST);
-            expect(await draftTexts(p)).toEqual([FIRST]);
-            expect(await commentsOf(served)).toEqual([]);
-            await sending(p, "the comment", () => p.keyboard.press(SEND));
-            expect(await commentsOf(served)).toEqual([FIRST]);
-            await nothingKept(p);
-          },
-        ));
-    }
-
-    test("ENDED tab at unsent comment URL reports no missing thread across reload", ({
+test.describe("kept unsent words and acts across outages", () => {
+  for (const sent of [true, false]) {
+    test(`server gone (${sent ? "sent" : "typed"}) returns words as draft`, ({
       browser,
       isolatedSession,
       serve,
     }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        NOTED_PAGE,
+        async ({ served, user, outage, reopen }) => {
+          const page = await openPage(await user.newPage(), served.url);
+          const url = await outage([page], async () => {
+            await composeWith(page, "#p1", FIRST);
+            if (sent) {
+              await page.keyboard.press(SEND);
+              await expect(page.locator(".lf-msg-sending")).toHaveCount(1);
+              await page.waitForURL("**thread=pending*");
+            }
+            await unanswered(page);
+            return sent ? page.url() : served.url;
+          });
+          const p = await reopen(url);
+          if (sent) await expectPanelSays(p, NOT_SENT);
+          await nothingKept(p);
+          if (!sent) await expect(p.locator(".lf-live")).not.toContainText(NOT_SENT);
+          await press(p, "g", "i");
+          await expect(p.locator(BOX)).toBeFocused();
+          await expect(p.locator(BOX)).toHaveJSProperty("value", FIRST);
+          expect(await draftTexts(p)).toEqual([FIRST]);
+          expect(await commentsOf(served)).toEqual([]);
+          await sending(p, "the comment", () => p.keyboard.press(SEND));
+          expect(await commentsOf(served)).toEqual([FIRST]);
+          await nothingKept(p);
+        },
+      ));
+  }
+
+  test(
+    "ENDED tab at unsent comment URL reports no missing thread across reload",
+    CLOSING_TAB,
+    ({ browser, isolatedSession, serve }) =>
       withOutage(
         browser,
         serve,
@@ -307,181 +305,70 @@ test.describe(
           );
           await expect(reopened.locator(".lf-live")).not.toContainText(NOT_SENT);
         },
-      ));
+      ),
+  );
 
-    test("unreadable localStorage entries leave valid kept words intact", ({
+  test("unreadable localStorage entries leave valid kept words intact", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
       browser,
-      isolatedSession,
       serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        NOTED_PAGE,
-        async ({ served, user, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.url);
-          await outage([page], async () => {
-            await composeWith(page, "#p1", FIRST);
-            await unanswered(page);
-            await page.evaluate(() => {
-              const [k] = Object.keys(localStorage).filter((n) =>
-                n.includes("lf-unsent:"),
-              );
-              localStorage.setItem(k!.replace(/lf-unsent:.*/, "lf-unsent:empty"), "{}");
-              localStorage.setItem(
-                k!.replace(/lf-unsent:.*/, "lf-unsent:bad"),
-                "not JSON",
-              );
-            });
-          });
-          const p = await reopen();
-          await press(p, "g", "i");
-          await expect(p.locator(BOX)).toHaveJSProperty("value", FIRST);
-        },
-      ));
-
-    test("words written on a page that never read /api/state come back", ({
-      browser,
-      isolatedSession,
-      serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        NOTED_PAGE,
-        async ({ served, user, outage, reopen }) => {
-          const page = await user.newPage();
-          await page.route("**/api/**", refuse);
-          await page.goto(served.url);
-          await page.waitForFunction(
-            () => document.body.dataset["lfPresented"] === "1",
-          );
+      isolatedSession.env,
+      NOTED_PAGE,
+      async ({ served, user, outage, reopen }) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await outage([page], async () => {
           await composeWith(page, "#p1", FIRST);
-          await page.keyboard.press(SEND);
-          await writeField(await pageComment(page), SECOND);
-          await unanswered(page, 2);
-          await outage([page], async () => {});
-          const p = await reopen();
-          await nothingKept(p);
-          expect((await draftTexts(p)).sort()).toEqual([FIRST, SECOND]);
-          expect(await commentsOf(served)).toEqual([]);
-        },
-      ));
-
-    for (const thenWords of [null, SECOND] as const) {
-      test(`comment the log already took does not come back (${thenWords ? "then another" : "alone"})`, ({
-        browser,
-        isolatedSession,
-        serve,
-      }) =>
-        withOutage(
-          browser,
-          serve,
-          isolatedSession.env,
-          NOTED_PAGE,
-          async ({ served, user, outage, reopen }) => {
-            const page = await openPage(await user.newPage(), served.url);
-            await page.route("**/api/draft", refuse);
-            await composeWith(page, "#p1", FIRST);
-            await unanswered(page);
-            const taken = Promise.withResolvers<APIResponse>();
-            let saw = false;
-            await page.route("**/api/event", async (route) => {
-              const body = route.request().postDataJSON() as { kind?: string } | null;
-              if (!saw && body?.kind === "comment") {
-                saw = true;
-                taken.resolve(await route.fetch());
-              }
-              await refuse(route);
-            });
-            await page.route("**/api/news*", refuse);
-            await page.route("**/api/state*", refuse);
-            await page.keyboard.press(SEND);
-            if (thenWords) {
-              await composeWith(page, "#p1", thenWords);
-              await unanswered(page, 2);
-            }
-            await taken.promise;
-            await outage([page], async () => {
-              expect(await commentsOf(served)).toEqual([FIRST]);
-            });
-            const p = await reopen();
-            await nothingKept(p);
-            expect(await draftTexts(p)).toEqual(thenWords ? [thenWords] : []);
-            await expect(p.locator(".lf-live")).not.toContainText(NOT_SENT);
-            expect(await commentsOf(served)).toEqual([FIRST]);
-          },
-        ));
-    }
-
-    for (const answered of [false, true])
-      test(`sent words the log never took come back beside those saved after them (saves ${answered ? "answered" : "unanswered"})`, async ({
-        browser,
-        serve,
-      }) => {
-        const served = await serve(NOTED_PAGE);
-        await withContext(browser, async (user) => {
-          const page = await user.newPage();
-          await page.addInitScript(ENDED);
-          await openPage(page, served.url);
-          await writeField(await pageComment(page), FIRST);
-          await storedDrafts(page);
-          await page.route("**/api/event", refuse);
-          await page.route("**/api/drafts*", refuse);
-          let saved = "";
-          await page.route("**/api/draft", async (route) => {
-            const words = route.request().postData()!;
-            if (answered) await route.continue();
-            else {
-              await route.fetch();
-              await refuse(route);
-            }
-            saved = words;
+          await unanswered(page);
+          await page.evaluate(() => {
+            const [k] = Object.keys(localStorage).filter((n) =>
+              n.includes("lf-unsent:"),
+            );
+            localStorage.setItem(k!.replace(/lf-unsent:.*/, "lf-unsent:empty"), "{}");
+            localStorage.setItem(
+              k!.replace(/lf-unsent:.*/, "lf-unsent:bad"),
+              "not JSON",
+            );
           });
-          await page.keyboard.press(SEND);
-          const box = await pageComment(page);
-          await writeField(box, "Then");
-          await expect.poll(() => saved).toContain("Then");
-          await writeField(box, SECOND);
-          await expect.poll(() => saved).toContain(SECOND);
-          if (answered) await storedDrafts(page);
-          takeBrowserErrors(page);
-          await page.close();
-
-          const p = await openPage(await user.newPage(), served.url);
-          await nothingKept(p);
-          const [kept] = await draftTexts(p);
-          // The closing page's retry can reach the server once its route is gone.
-          expect([kept, ...(await commentsOf(served))].join("\n")).toContain(FIRST);
-          expect(kept).toContain(SECOND);
         });
-      });
+        const p = await reopen();
+        await press(p, "g", "i");
+        await expect(p.locator(BOX)).toHaveJSProperty("value", FIRST);
+      },
+    ));
 
-    test("refused comment says not sent once across reload", async ({
-      page,
+  test("words written on a page that never read /api/state come back", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
+      browser,
       serve,
-    }) => {
-      const served = await serve(NOTED_PAGE);
-      await openPage(page, served.url);
-      await page.route("**/api/event", (r) =>
-        r.fulfill({ status: 400, json: { ok: false, final: true, error: "refused" } }),
-      );
-      await composeWith(page, "#p1", FIRST);
-      await page.keyboard.press(SEND);
-      await expect(page.locator(".lf-msg-sending")).toHaveCount(0);
-      await expect(page.locator(BOX)).toHaveJSProperty("value", FIRST);
-      await storedDrafts(page);
-      takeBrowserErrors(page);
-      await restarting(page, () => page.reload());
-      await expectPanelSays(page, NOT_SENT);
-      await restarting(page, () => page.reload());
-      await nothingKept(page);
-      await expect(page.locator(".lf-live")).not.toContainText(NOT_SENT);
-    });
+      isolatedSession.env,
+      NOTED_PAGE,
+      async ({ served, user, outage, reopen }) => {
+        const page = await user.newPage();
+        await page.route("**/api/**", refuse);
+        await page.goto(served.url);
+        await page.waitForFunction(() => document.body.dataset["lfPresented"] === "1");
+        await composeWith(page, "#p1", FIRST);
+        await page.keyboard.press(SEND);
+        await writeField(await pageComment(page), SECOND);
+        await unanswered(page, 2);
+        await outage([page], async () => {});
+        const p = await reopen();
+        await nothingKept(p);
+        expect((await draftTexts(p)).sort()).toEqual([FIRST, SECOND]);
+        expect(await commentsOf(served)).toEqual([]);
+      },
+    ));
 
-    test("cleared comment drafts stay away after outage", ({
+  for (const thenWords of [null, SECOND] as const) {
+    test(`comment the log already took does not come back (${thenWords ? "then another" : "alone"})`, ({
       browser,
       isolatedSession,
       serve,
@@ -493,293 +380,232 @@ test.describe(
         NOTED_PAGE,
         async ({ served, user, outage, reopen }) => {
           const page = await openPage(await user.newPage(), served.url);
-          await writeField(await pageComment(page), FIRST);
-          expect(await storedDraftText(page, "general")).toBe(FIRST);
-          await outage([page], async () => {
-            await writeField(await pageComment(page), "");
-            await composeWith(page, "#p1", SECOND);
+          await page.route("**/api/draft", refuse);
+          await composeWith(page, "#p1", FIRST);
+          await unanswered(page);
+          const taken = Promise.withResolvers<APIResponse>();
+          let saw = false;
+          await page.route("**/api/event", async (route) => {
+            const body = route.request().postDataJSON() as { kind?: string } | null;
+            if (!saw && body?.kind === "comment") {
+              saw = true;
+              taken.resolve(await route.fetch());
+            }
+            await refuse(route);
+          });
+          await page.route("**/api/news*", refuse);
+          await page.route("**/api/state*", refuse);
+          await page.keyboard.press(SEND);
+          if (thenWords) {
+            await composeWith(page, "#p1", thenWords);
             await unanswered(page, 2);
-            await writeField(page.locator(BOX), "");
-            await page.waitForFunction(
-              (w: string) =>
-                !Object.keys(localStorage).some(
-                  (k) => k.includes("lf-unsent:") && localStorage[k]!.includes(w),
-                ),
-              SECOND,
-            );
-          });
-          const p = await reopen();
-          await nothingKept(p);
-          expect((await draftTexts(p)).some(Boolean)).toBe(false);
-        },
-      ));
-
-    test("discarded lf-draft edit stays away after outage", ({
-      browser,
-      isolatedSession,
-      serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        NOTED_PAGE.replace(
-          "</main>",
-          '<lf-draft id="note"><pre>As it was.</pre></lf-draft></main>',
-        ),
-        async ({ served, user, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.url);
-          await draftControl(page, "edit", "note").click();
-          await writeField(page.locator("#note leaf-text"), FIRST);
-          expect(await draftTexts(page)).toEqual([FIRST]);
-          await outage([page], async () => {
-            await pressDraftControl(page, "cancel", "note");
-            await unanswered(page);
-          });
-          const p = await reopen();
-          await nothingKept(p);
-          expect(await storedDrafts(p)).toEqual({});
-        },
-      ));
-
-    for (const finish of ["sends", "clears"] as const) {
-      test(`words finished in another tab stay finished (${finish})`, async ({
-        browser,
-        serve,
-      }) => {
-        const served = await serve(NOTED_PAGE);
-        await withContext(browser, async (user) => {
-          const [first, second] = [
-            await openPage(await user.newPage(), served.url),
-            await openPage(await user.newPage(), served.url),
-          ];
-          await first.bringToFront();
-          await first.route("**/api/draft", async (r) => {
-            await r.fetch();
-            await refuse(r);
-          });
-          for (const pat of ["**/api/news*", "**/api/state*", "**/api/drafts"]) {
-            await first.route(pat, refuse);
           }
-          await writeField(await pageComment(first), FIRST);
-          await unanswered(first);
-          await second.bringToFront();
-          await heardDraft(second, "general", FIRST);
-          await first.close();
-          takeBrowserErrors(first);
-          const box = await pageComment(second);
-          await writeField(box, finish === "sends" ? SECOND : "");
-          await storedDrafts(second);
-          if (finish === "sends")
-            await sending(second, "the page comment", () => box.press(SEND));
-          await second.close();
-          const p = await openPage(await user.newPage(), served.url);
-          await nothingKept(p);
-          expect((await draftTexts(p)).some(Boolean)).toBe(false);
-        });
-      });
-    }
-
-    test("two tabs closed at once merge both drafts", ({
-      browser,
-      isolatedSession,
-      serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        NOTED_PAGE,
-        async ({ served, user, outage, reopen }) => {
-          const [tab1, tab2] = [
-            await openPage(await user.newPage(), served.url),
-            await openPage(await user.newPage(), served.url),
-          ];
-          await outage([tab1, tab2], async () => {
-            await tab1.bringToFront();
-            await writeField(await pageComment(tab1), FIRST);
-            await unanswered(tab1, 1);
-            await tab2.bringToFront();
-            await writeField(await pageComment(tab2), SECOND);
-            await unanswered(tab2, 2);
-          });
-          const p = await reopen();
-          await heardDraft(p, "general", `${FIRST}\n\n${SECOND}`);
-          await nothingKept(p);
-          expect(await storedDraftText(p, "general")).toBe(`${FIRST}\n\n${SECOND}`);
-        },
-      ));
-
-    for (const saved of [false, true]) {
-      test(`two comments sent on one passage merge (${saved ? "saved" : "unsaved"})`, ({
-        browser,
-        isolatedSession,
-        serve,
-      }) =>
-        withOutage(
-          browser,
-          serve,
-          isolatedSession.env,
-          NOTED_PAGE,
-          async ({ served, user, outage, reopen }) => {
-            const page = await openPage(await user.newPage(), served.url);
-            if (saved) {
-              await composeWith(page, "#p1", FIRST);
-              await storedDrafts(page);
-            }
-            await outage([page], async () => {
-              if (!saved) await composeWith(page, "#p1", FIRST);
-              await page.keyboard.press(SEND);
-              await expect(page.locator(".lf-msg-sending")).toHaveCount(1);
-              await composeWith(page, "#p1", SECOND);
-              await page.keyboard.press(SEND);
-              await unanswered(page, 2);
-            });
-            const p = await reopen();
-            await nothingKept(p);
-            expect(await draftTexts(p)).toEqual([`${FIRST}\n\n${SECOND}`]);
-            await expectPanelSays(p, NOT_SENT);
-            await press(p, "g", "i");
-            await expect(p.locator(BOX)).toHaveJSProperty(
-              "value",
-              `${FIRST}\n\n${SECOND}`,
-            );
-            expect(await commentsOf(served)).toEqual([]);
-          },
-        ));
-    }
-
-    test("reply under an unsent comment comes back with it", ({
-      browser,
-      isolatedSession,
-      serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        NOTED_PAGE,
-        async ({ served, user, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.url);
+          await taken.promise;
           await outage([page], async () => {
-            await composeWith(page, "#p1", FIRST);
-            await page.keyboard.press(SEND);
-            await expect(page.locator(".lf-msg-sending")).toHaveCount(1);
-            await page.keyboard.press("c");
-            await page.keyboard.insertText(SECOND);
-            await unanswered(page, 2);
+            expect(await commentsOf(served)).toEqual([FIRST]);
           });
           const p = await reopen();
           await nothingKept(p);
-          expect((await draftTexts(p)).sort()).toEqual([FIRST, SECOND]);
-          await composeWith(p, "#p1");
-          await sending(p, "the comment", () => p.keyboard.press(SEND));
-          await expect(p.locator('leaf-text[name="reply"]:visible')).toHaveJSProperty(
-            "value",
-            SECOND,
-          );
+          expect(await draftTexts(p)).toEqual(thenWords ? [thenWords] : []);
+          await expect(p.locator(".lf-live")).not.toContainText(NOT_SENT);
+          expect(await commentsOf(served)).toEqual([FIRST]);
         },
       ));
+  }
 
-    test("saved words outlive a background drop when server loses drafts.json", async ({
+  for (const answered of [false, true])
+    test(`sent words the log never took come back beside those saved after them (saves ${answered ? "answered" : "unanswered"})`, async ({
       browser,
       serve,
     }) => {
       const served = await serve(NOTED_PAGE);
       await withContext(browser, async (user) => {
         const page = await user.newPage();
-        await page.addInitScript(UNHEARD);
+        await page.addInitScript(ENDED);
         await openPage(page, served.url);
         await writeField(await pageComment(page), FIRST);
-        expect(await storedDraftText(page, "general")).toBe(FIRST);
-        await page.evaluate(() => {
-          Object.defineProperty(document, "visibilityState", {
-            value: "hidden",
-            configurable: true,
-          });
-          document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+        await storedDrafts(page);
+        await page.route("**/api/event", refuse);
+        await page.route("**/api/drafts*", refuse);
+        let saved = "";
+        await page.route("**/api/draft", async (route) => {
+          const words = route.request().postData()!;
+          if (answered) await route.continue();
+          else {
+            await route.fetch();
+            await refuse(route);
+          }
+          saved = words;
         });
+        await page.keyboard.press(SEND);
+        const box = await pageComment(page);
+        await writeField(box, "Then");
+        await expect.poll(() => saved).toContain("Then");
+        await writeField(box, SECOND);
+        await expect.poll(() => saved).toContain(SECOND);
+        if (answered) await storedDrafts(page);
+        takeBrowserErrors(page);
         await page.close();
-        unlinkDrafts(served.pageDir);
-        const reopened = await openPage(await user.newPage(), served.url);
-        await heardDraft(reopened, "general", FIRST);
-        expect(await storedDraftText(reopened, "general")).toBe(FIRST);
-        await nothingKept(reopened);
+
+        const p = await openPage(await user.newPage(), served.url);
+        await nothingKept(p);
+        const [kept] = await draftTexts(p);
+        // The closing page's retry can reach the server once its route is gone.
+        expect([kept, ...(await commentsOf(served))].join("\n")).toContain(FIRST);
+        expect(kept).toContain(SECOND);
       });
     });
 
-    test("words stay kept across a published page that hears of no drafts", async ({
+  test("refused comment says not sent once across reload", async ({ page, serve }) => {
+    const served = await serve(NOTED_PAGE);
+    await openPage(page, served.url);
+    await page.route("**/api/event", (r) =>
+      r.fulfill({ status: 400, json: { ok: false, final: true, error: "refused" } }),
+    );
+    await composeWith(page, "#p1", FIRST);
+    await page.keyboard.press(SEND);
+    await expect(page.locator(".lf-msg-sending")).toHaveCount(0);
+    await expect(page.locator(BOX)).toHaveJSProperty("value", FIRST);
+    await storedDrafts(page);
+    takeBrowserErrors(page);
+    await restarting(page, () => page.reload());
+    await expectPanelSays(page, NOT_SENT);
+    await restarting(page, () => page.reload());
+    await nothingKept(page);
+    await expect(page.locator(".lf-live")).not.toContainText(NOT_SENT);
+  });
+
+  test("cleared comment drafts stay away after outage", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
       browser,
       serve,
-    }) => {
-      const served = await serve(NOTED_PAGE);
-      await withContext(browser, async (user) => {
+      isolatedSession.env,
+      NOTED_PAGE,
+      async ({ served, user, outage, reopen }) => {
         const page = await openPage(await user.newPage(), served.url);
         await writeField(await pageComment(page), FIRST);
         expect(await storedDraftText(page, "general")).toBe(FIRST);
-        await page.close();
-        unlinkDrafts(served.pageDir);
-
-        const published = await user.newPage();
-        await published.addInitScript(UNHEARD);
-        await published.route("**/api/**", refuse);
-        await published.route("**/*", async (route) => {
-          if (route.request().resourceType() !== "document") return route.fallback();
-          const res = await route.fetch();
-          const text = await res.text();
-          const body = text.replace(/<script[^>]*id="lf-drafts"[\s\S]*?<\/script>/, "");
-          expect(body).not.toBe(text);
-          await route.fulfill({ response: res, body });
+        await outage([page], async () => {
+          await writeField(await pageComment(page), "");
+          await composeWith(page, "#p1", SECOND);
+          await unanswered(page, 2);
+          await writeField(page.locator(BOX), "");
+          await page.waitForFunction(
+            (w: string) =>
+              !Object.keys(localStorage).some(
+                (k) => k.includes("lf-unsent:") && localStorage[k]!.includes(w),
+              ),
+            SECOND,
+          );
         });
-        await published.goto(served.url);
-        await published.waitForFunction(
-          () => document.body.dataset["lfPresented"] === "1",
-        );
-        await heardDraft(published, "general", FIRST);
-        expect((await unsentKeys(published)).length).toBe(1);
-        await published.close();
-        takeBrowserErrors(published);
-
-        const p = await openPage(await user.newPage(), served.url);
-        expect(await storedDraftText(p, "general")).toBe(FIRST);
+        const p = await reopen();
         await nothingKept(p);
-      });
-    });
+        expect((await draftTexts(p)).some(Boolean)).toBe(false);
+      },
+    ));
 
-    test("ordinary online session writes zero lf-unsent entries", async ({
-      page,
+  test("discarded lf-draft edit stays away after outage", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
+      browser,
+      serve,
+      isolatedSession.env,
+      NOTED_PAGE.replace(
+        "</main>",
+        '<lf-draft id="note"><pre>As it was.</pre></lf-draft></main>',
+      ),
+      async ({ served, user, outage, reopen }) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await draftControl(page, "edit", "note").click();
+        await writeField(page.locator("#note leaf-text"), FIRST);
+        expect(await draftTexts(page)).toEqual([FIRST]);
+        await outage([page], async () => {
+          await pressDraftControl(page, "cancel", "note");
+          await unanswered(page);
+        });
+        const p = await reopen();
+        await nothingKept(p);
+        expect(await storedDrafts(p)).toEqual({});
+      },
+    ));
+
+  for (const finish of ["sends", "clears"] as const) {
+    test(`words finished in another tab stay finished (${finish})`, async ({
+      browser,
       serve,
     }) => {
       const served = await serve(NOTED_PAGE);
-      await page.addInitScript(
-        'window.keptWrites=0;const s=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(String(k).includes("lf-unsent:"))window.keptWrites+=1;return s.call(this,k,v)};',
-      );
-      await openPage(page, served.url);
-      await composeWith(page, "#p1");
-      await page.keyboard.type("Fifty characters typed one after another, no less.");
-      await sending(page, "the comment", () => page.keyboard.press(SEND));
-      await writeField(await pageComment(page), SECOND);
-      await storedDrafts(page);
-      expect(await unsentKeys(page)).toEqual([]);
-      expect(
-        await page.evaluate(
-          () => (window as Window & { keptWrites?: number }).keptWrites,
-        ),
-      ).toBe(0);
-      await restarting(page, () => page.reload());
-      expect(await tabDrafts.call("holdsWords", page, "general", SECOND)).toBe(true);
-      expect(await unsentKeys(page)).toEqual([]);
-      const box = await pageComment(page);
-      await sending(page, "the page comment", () => box.press(SEND));
-      await heardDraftSettled(page, "general");
-      expect(await unsentKeys(page)).toEqual([]);
-      expect((await commentsOf(served)).sort()).toEqual([
-        "Fifty characters typed one after another, no less.",
-        SECOND,
-      ]);
+      await withContext(browser, async (user) => {
+        const [first, second] = [
+          await openPage(await user.newPage(), served.url),
+          await openPage(await user.newPage(), served.url),
+        ];
+        await first.bringToFront();
+        await first.route("**/api/draft", async (r) => {
+          await r.fetch();
+          await refuse(r);
+        });
+        for (const pat of ["**/api/news*", "**/api/state*", "**/api/drafts"]) {
+          await first.route(pat, refuse);
+        }
+        await writeField(await pageComment(first), FIRST);
+        await unanswered(first);
+        await second.bringToFront();
+        await heardDraft(second, "general", FIRST);
+        await first.close();
+        takeBrowserErrors(first);
+        const box = await pageComment(second);
+        await writeField(box, finish === "sends" ? SECOND : "");
+        await storedDrafts(second);
+        if (finish === "sends")
+          await sending(second, "the page comment", () => box.press(SEND));
+        await second.close();
+        const p = await openPage(await user.newPage(), served.url);
+        await nothingKept(p);
+        expect((await draftTexts(p)).some(Boolean)).toBe(false);
+      });
     });
+  }
 
-    test("pick made while server gone is named once until re-picked", ({
+  test("two tabs closed at once merge both drafts", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
+      browser,
+      serve,
+      isolatedSession.env,
+      NOTED_PAGE,
+      async ({ served, user, outage, reopen }) => {
+        const [tab1, tab2] = [
+          await openPage(await user.newPage(), served.url),
+          await openPage(await user.newPage(), served.url),
+        ];
+        await outage([tab1, tab2], async () => {
+          await tab1.bringToFront();
+          await writeField(await pageComment(tab1), FIRST);
+          await unanswered(tab1, 1);
+          await tab2.bringToFront();
+          await writeField(await pageComment(tab2), SECOND);
+          await unanswered(tab2, 2);
+        });
+        const p = await reopen();
+        await heardDraft(p, "general", `${FIRST}\n\n${SECOND}`);
+        await nothingKept(p);
+        expect(await storedDraftText(p, "general")).toBe(`${FIRST}\n\n${SECOND}`);
+      },
+    ));
+
+  for (const saved of [false, true]) {
+    test(`two comments sent on one passage merge (${saved ? "saved" : "unsaved"})`, ({
       browser,
       isolatedSession,
       serve,
@@ -788,190 +614,354 @@ test.describe(
         browser,
         serve,
         isolatedSession.env,
-        TRIP_PAGE,
-        async ({ served, user, port, outage, reopen }) => {
+        NOTED_PAGE,
+        async ({ served, user, outage, reopen }) => {
           const page = await openPage(await user.newPage(), served.url);
-          await outage([page], () => pick(page, "north"));
-          await leftBehind(user, port, "North");
-          const reopened = await reopen();
-          await expect(lost(reopened)).toContainText("Not sent: Chose “North”");
-          await expect(reopened.locator("#north")).not.toHaveAttribute("selected", "");
-          expect(await actsOf(served)).toEqual([]);
-          await pick(reopened, "north");
-          await expect(lost(reopened)).toHaveCount(0);
-          await roundTrip(reopened);
-          expect(await actsOf(served)).toEqual(["action"]);
-          await restarting(reopened, () => reopened.reload());
-          await roundTrip(reopened);
-          await expect(reopened.locator(".lf-live")).not.toContainText("Not sent");
-        },
-      ));
-
-    test("lost pick says which answer stands and goes to its question", ({
-      browser,
-      isolatedSession,
-      serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        TRIP_PAGE,
-        async ({ served, user, port, baseUrl, outage, reopen }) => {
-          const page = await user.newPage();
-          await page.addInitScript(ENDED);
-          await openPage(page, served.baseUrl);
-          await sending(page, "the first pick", () => pick(page, "south"));
+          if (saved) {
+            await composeWith(page, "#p1", FIRST);
+            await storedDrafts(page);
+          }
           await outage([page], async () => {
-            await pick(page, "north");
-            await composeWith(page, "h1", FIRST);
+            if (!saved) await composeWith(page, "#p1", FIRST);
             await page.keyboard.press(SEND);
-            await unanswered(page);
+            await expect(page.locator(".lf-msg-sending")).toHaveCount(1);
+            await composeWith(page, "#p1", SECOND);
+            await page.keyboard.press(SEND);
+            await unanswered(page, 2);
           });
-          await leftBehind(user, port, "North");
-          await served.publish(
-            2,
-            TRIP_PAGE.replace('label="Where?"', 'label="Which way?"'),
-            "renamed",
-          );
-          const p = await reopen(baseUrl());
-          await expect(lost(p)).toContainText("Not sent: Chose “North”");
-          await expect(p.locator("#south")).toHaveAttribute("selected", "");
-          await resized(p, 390, 400);
-          await lost(p).locator("span").first().click();
-          await expect(lost(p)).toHaveCount(0);
-          await expect(p.locator("#where")).toBeInViewport();
-          await (await panelControl(p, "errors")).click();
-          await expect(
-            p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
-          ).toHaveText([
-            "Not sent: Chose “North” in “Where?”. Claude still has “South”",
-          ]);
-          await p.locator(".lf-fp-close").click();
-          await pick(p, "north");
-          await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
-        },
-      ));
-
-    test("pick that arrives after its page reloads leaves no line", async ({
-      browser,
-      serve,
-    }) => {
-      const served = await serve(TRIP_PAGE);
-      await withContext(browser, async (user) => {
-        const page = await openPage(await user.newPage(), served.url);
-        await user.route("**/api/event", refuse);
-        const sent = page.waitForRequest("**/api/event");
-        await pick(page, "north");
-        const event = (await sent).postDataJSON() as Parameters<
-          typeof postUserEvent
-        >[1];
-        await page.reload();
-        await expect(lost(page)).toContainText("Not sent: Chose “North”");
-        await postUserEvent(served.baseUrl, event);
-        await expect(page.locator("#north")).toHaveAttribute("selected", "");
-        await expect(lost(page)).toHaveCount(0);
-        await expect.poll(() => keptActs(page)).toBe(0);
-      });
-    });
-
-    test("an answer in words still on its way outlives a word selected in an option and a reload", async ({
-      browser,
-      serve,
-    }) => {
-      const served = await serve(TRIP_PAGE);
-      await withContext(browser, async (user) => {
-        const page = await openPage(await user.newPage(), served.url);
-        // The log never answers, and the draft's write is still out as the user goes on.
-        await user.route("**/api/event", refuse);
-        const taken = Promise.withResolvers<void>();
-        const heard = Promise.withResolvers<void>();
-        await user.route(
-          "**/api/draft",
-          async (route) => {
-            const response = await route.fetch();
-            taken.resolve();
-            await heard.promise;
-            await route.fulfill({ response });
-          },
-          { times: 1 },
-        );
-        await page.locator("#where leaf-text").click();
-        await page.keyboard.insertText("By boat");
-        await taken.promise;
-        await page.keyboard.press("Enter");
-        // Selecting a word of an option presses it first, and takes that pick back.
-        await page.getByText("North", { exact: true }).dblclick();
-        await expect(page.locator("#north")).not.toHaveAttribute("selected", "");
-        const putAway = page.waitForResponse((response) =>
-          Boolean(response.request().postData()?.includes('"settled":true')),
-        );
-        heard.resolve();
-        await (await putAway).finished();
-        await page.reload();
-        await expect(page.locator("#where leaf-text")).toHaveJSProperty(
-          "value",
-          "By boat",
-        );
-      });
-    });
-
-    test("picks left unsent in two tabs are both named", ({
-      browser,
-      isolatedSession,
-      serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        TRIP_PAGE,
-        async ({ served, user, port, outage, reopen }) => {
-          const one = await openPage(await user.newPage(), served.url);
-          const two = await openPage(await user.newPage(), served.url);
-          await outage([one, two], async () => {
-            await one.bringToFront();
-            await pick(one, "north");
-            await two.bringToFront();
-            await pick(two, "june");
-          });
-          await leftBehind(user, port, "June", 2);
           const p = await reopen();
-          await (await panelControl(p, "errors")).click();
-          await expect(
-            p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
-          ).toHaveText([/Not sent: Chose “June”/, /Not sent: Chose “North”/]);
+          await nothingKept(p);
+          expect(await draftTexts(p)).toEqual([`${FIRST}\n\n${SECOND}`]);
+          await expectPanelSays(p, NOT_SENT);
+          await press(p, "g", "i");
+          await expect(p.locator(BOX)).toHaveJSProperty(
+            "value",
+            `${FIRST}\n\n${SECOND}`,
+          );
+          expect(await commentsOf(served)).toEqual([]);
         },
       ));
+  }
 
-    test("playground sent while server gone is named by its button", ({
+  test("reply under an unsent comment comes back with it", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
       browser,
-      isolatedSession,
       serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        BADGES_PAGE,
-        async ({ served, user, port, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.url);
-          await outage([page], () =>
-            page.getByRole("button", { name: "Send my picks" }).click(),
-          );
-          await leftBehind(user, port, "Send my picks");
-          const reopened = await reopen();
-          await expect(lost(reopened)).toContainText(
-            "Not sent: Pressed “Send my picks” in “Which badges?”",
-          );
-          expect(await actsOf(served)).toEqual([]);
+      isolatedSession.env,
+      NOTED_PAGE,
+      async ({ served, user, outage, reopen }) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await outage([page], async () => {
+          await composeWith(page, "#p1", FIRST);
+          await page.keyboard.press(SEND);
+          await expect(page.locator(".lf-msg-sending")).toHaveCount(1);
+          await page.keyboard.press("c");
+          await page.keyboard.insertText(SECOND);
+          await unanswered(page, 2);
+        });
+        const p = await reopen();
+        await nothingKept(p);
+        expect((await draftTexts(p)).sort()).toEqual([FIRST, SECOND]);
+        await composeWith(p, "#p1");
+        await sending(p, "the comment", () => p.keyboard.press(SEND));
+        await expect(p.locator('leaf-text[name="reply"]:visible')).toHaveJSProperty(
+          "value",
+          SECOND,
+        );
+      },
+    ));
+
+  test("saved words outlive a background drop when server loses drafts.json", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(NOTED_PAGE);
+    await withContext(browser, async (user) => {
+      const page = await user.newPage();
+      await page.addInitScript(UNHEARD);
+      await openPage(page, served.url);
+      await writeField(await pageComment(page), FIRST);
+      expect(await storedDraftText(page, "general")).toBe(FIRST);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", {
+          value: "hidden",
+          configurable: true,
+        });
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      });
+      await page.close();
+      unlinkDrafts(served.pageDir);
+      const reopened = await openPage(await user.newPage(), served.url);
+      await heardDraft(reopened, "general", FIRST);
+      expect(await storedDraftText(reopened, "general")).toBe(FIRST);
+      await nothingKept(reopened);
+    });
+  });
+
+  test("words stay kept across a published page that hears of no drafts", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(NOTED_PAGE);
+    await withContext(browser, async (user) => {
+      const page = await openPage(await user.newPage(), served.url);
+      await writeField(await pageComment(page), FIRST);
+      expect(await storedDraftText(page, "general")).toBe(FIRST);
+      await page.close();
+      unlinkDrafts(served.pageDir);
+
+      const published = await user.newPage();
+      await published.addInitScript(UNHEARD);
+      await published.route("**/api/**", refuse);
+      await published.route("**/*", async (route) => {
+        if (route.request().resourceType() !== "document") return route.fallback();
+        const res = await route.fetch();
+        const text = await res.text();
+        const body = text.replace(/<script[^>]*id="lf-drafts"[\s\S]*?<\/script>/, "");
+        expect(body).not.toBe(text);
+        await route.fulfill({ response: res, body });
+      });
+      await published.goto(served.url);
+      await published.waitForFunction(
+        () => document.body.dataset["lfPresented"] === "1",
+      );
+      await heardDraft(published, "general", FIRST);
+      expect((await unsentKeys(published)).length).toBe(1);
+      await published.close();
+      takeBrowserErrors(published);
+
+      const p = await openPage(await user.newPage(), served.url);
+      expect(await storedDraftText(p, "general")).toBe(FIRST);
+      await nothingKept(p);
+    });
+  });
+
+  test("ordinary online session writes zero lf-unsent entries", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(NOTED_PAGE);
+    await page.addInitScript(
+      'window.keptWrites=0;const s=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(String(k).includes("lf-unsent:"))window.keptWrites+=1;return s.call(this,k,v)};',
+    );
+    await openPage(page, served.url);
+    await composeWith(page, "#p1");
+    await page.keyboard.type("Fifty characters typed one after another, no less.");
+    await sending(page, "the comment", () => page.keyboard.press(SEND));
+    await writeField(await pageComment(page), SECOND);
+    await storedDrafts(page);
+    expect(await unsentKeys(page)).toEqual([]);
+    expect(
+      await page.evaluate(
+        () => (window as Window & { keptWrites?: number }).keptWrites,
+      ),
+    ).toBe(0);
+    await restarting(page, () => page.reload());
+    expect(await tabDrafts.call("holdsWords", page, "general", SECOND)).toBe(true);
+    expect(await unsentKeys(page)).toEqual([]);
+    const box = await pageComment(page);
+    await sending(page, "the page comment", () => box.press(SEND));
+    await heardDraftSettled(page, "general");
+    expect(await unsentKeys(page)).toEqual([]);
+    expect((await commentsOf(served)).sort()).toEqual([
+      "Fifty characters typed one after another, no less.",
+      SECOND,
+    ]);
+  });
+
+  test("pick made while server gone is named once until re-picked", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
+      browser,
+      serve,
+      isolatedSession.env,
+      TRIP_PAGE,
+      async ({ served, user, port, outage, reopen }) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await outage([page], () => pick(page, "north"));
+        await leftBehind(user, port, "North");
+        const reopened = await reopen();
+        await expect(lost(reopened)).toContainText("Not sent: Chose “North”");
+        await expect(reopened.locator("#north")).not.toHaveAttribute("selected", "");
+        expect(await actsOf(served)).toEqual([]);
+        await pick(reopened, "north");
+        await expect(lost(reopened)).toHaveCount(0);
+        await roundTrip(reopened);
+        expect(await actsOf(served)).toEqual(["action"]);
+        await restarting(reopened, () => reopened.reload());
+        await roundTrip(reopened);
+        await expect(reopened.locator(".lf-live")).not.toContainText("Not sent");
+      },
+    ));
+
+  test("lost pick says which answer stands and goes to its question", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
+      browser,
+      serve,
+      isolatedSession.env,
+      TRIP_PAGE,
+      async ({ served, user, port, baseUrl, outage, reopen }) => {
+        const page = await user.newPage();
+        await page.addInitScript(ENDED);
+        await openPage(page, served.baseUrl);
+        await sending(page, "the first pick", () => pick(page, "south"));
+        await outage([page], async () => {
+          await pick(page, "north");
+          await composeWith(page, "h1", FIRST);
+          await page.keyboard.press(SEND);
+          await unanswered(page);
+        });
+        await leftBehind(user, port, "North");
+        await served.publish(
+          2,
+          TRIP_PAGE.replace('label="Where?"', 'label="Which way?"'),
+          "renamed",
+        );
+        const p = await reopen(baseUrl());
+        await expect(lost(p)).toContainText("Not sent: Chose “North”");
+        await expect(p.locator("#south")).toHaveAttribute("selected", "");
+        await resized(p, 390, 400);
+        await lost(p).locator("span").first().click();
+        await expect(lost(p)).toHaveCount(0);
+        await expect(p.locator("#where")).toBeInViewport();
+        await (await panelControl(p, "errors")).click();
+        await expect(
+          p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
+        ).toHaveText(["Not sent: Chose “North” in “Where?”. Claude still has “South”"]);
+        await p.locator(".lf-fp-close").click();
+        await pick(p, "north");
+        await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
+      },
+    ));
+
+  test("pick that arrives after its page reloads leaves no line", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(TRIP_PAGE);
+    await withContext(browser, async (user) => {
+      const page = await openPage(await user.newPage(), served.url);
+      await user.route("**/api/event", refuse);
+      const sent = page.waitForRequest("**/api/event");
+      await pick(page, "north");
+      const event = (await sent).postDataJSON() as Parameters<typeof postUserEvent>[1];
+      await page.reload();
+      await expect(lost(page)).toContainText("Not sent: Chose “North”");
+      await postUserEvent(served.baseUrl, event);
+      await expect(page.locator("#north")).toHaveAttribute("selected", "");
+      await expect(lost(page)).toHaveCount(0);
+      await expect.poll(() => keptActs(page)).toBe(0);
+    });
+  });
+
+  test("an answer in words still on its way outlives a word selected in an option and a reload", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(TRIP_PAGE);
+    await withContext(browser, async (user) => {
+      const page = await openPage(await user.newPage(), served.url);
+      // The log never answers, and the draft's write is still out as the user goes on.
+      await user.route("**/api/event", refuse);
+      const taken = Promise.withResolvers<void>();
+      const heard = Promise.withResolvers<void>();
+      await user.route(
+        "**/api/draft",
+        async (route) => {
+          const response = await route.fetch();
+          taken.resolve();
+          await heard.promise;
+          await route.fulfill({ response });
         },
-      ));
+        { times: 1 },
+      );
+      await page.locator("#where leaf-text").click();
+      await page.keyboard.insertText("By boat");
+      await taken.promise;
+      await page.keyboard.press("Enter");
+      // Selecting a word of an option presses it first, and takes that pick back.
+      await page.getByText("North", { exact: true }).dblclick();
+      await expect(page.locator("#north")).not.toHaveAttribute("selected", "");
+      const putAway = page.waitForResponse((response) =>
+        Boolean(response.request().postData()?.includes('"settled":true')),
+      );
+      heard.resolve();
+      await (await putAway).finished();
+      await page.reload();
+      await expect(page.locator("#where leaf-text")).toHaveJSProperty(
+        "value",
+        "By boat",
+      );
+    });
+  });
 
-    test("pick left while closing with server up is named", async ({
+  test("picks left unsent in two tabs are both named", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
       browser,
       serve,
-    }) => {
+      isolatedSession.env,
+      TRIP_PAGE,
+      async ({ served, user, port, outage, reopen }) => {
+        const one = await openPage(await user.newPage(), served.url);
+        const two = await openPage(await user.newPage(), served.url);
+        await outage([one, two], async () => {
+          await one.bringToFront();
+          await pick(one, "north");
+          await two.bringToFront();
+          await pick(two, "june");
+        });
+        await leftBehind(user, port, "June", 2);
+        const p = await reopen();
+        await (await panelControl(p, "errors")).click();
+        await expect(
+          p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
+        ).toHaveText([/Not sent: Chose “June”/, /Not sent: Chose “North”/]);
+      },
+    ));
+
+  test("playground sent while server gone is named by its button", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
+      browser,
+      serve,
+      isolatedSession.env,
+      BADGES_PAGE,
+      async ({ served, user, port, outage, reopen }) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await outage([page], () =>
+          page.getByRole("button", { name: "Send my picks" }).click(),
+        );
+        await leftBehind(user, port, "Send my picks");
+        const reopened = await reopen();
+        await expect(lost(reopened)).toContainText(
+          "Not sent: Pressed “Send my picks” in “Which badges?”",
+        );
+        expect(await actsOf(served)).toEqual([]);
+      },
+    ));
+
+  test(
+    "pick left while closing with server up is named",
+    CLOSING_TAB,
+    async ({ browser, serve }) => {
       const served = await serve(TRIP_PAGE);
       const port = Number(new URL(served.baseUrl).port);
       await withContext(browser, async (user) => {
@@ -985,255 +975,250 @@ test.describe(
         await expect(lost(p)).toContainText("Not sent: Chose “North”");
         expect(await actsOf(served)).toEqual([]);
       });
-    });
+    },
+  );
 
-    test("move left offline is named by its card until its place is taken", ({
+  test("move left offline is named by its card until its place is taken", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
       browser,
-      isolatedSession,
       serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        BOARD_PAGE,
-        async ({ served, user, port, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.url);
-          await page.keyboard.press(".");
-          await outage([page], () => toDone(page, "heater"));
-          await leftBehind(user, port, "Moved to Done");
-          const p = await reopen();
-          const words = "Not sent: “Heater” · Moved to Done";
-          await expect(lost(p)).toContainText(words);
-          await restarting(p, () => p.reload());
-          await expect(lost(p)).toContainText(words);
-          await toDone(p, "perch");
-          await roundTrip(p);
-          await expect(lost(p)).toContainText(words);
-          await toDone(p, "heater");
-          await expect(lost(p)).toHaveCount(0);
-        },
-      ));
+      isolatedSession.env,
+      BOARD_PAGE,
+      async ({ served, user, port, outage, reopen }) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await page.keyboard.press(".");
+        await outage([page], () => toDone(page, "heater"));
+        await leftBehind(user, port, "Moved to Done");
+        const p = await reopen();
+        const words = "Not sent: “Heater” · Moved to Done";
+        await expect(lost(p)).toContainText(words);
+        await restarting(p, () => p.reload());
+        await expect(lost(p)).toContainText(words);
+        await toDone(p, "perch");
+        await roundTrip(p);
+        await expect(lost(p)).toContainText(words);
+        await toDone(p, "heater");
+        await expect(lost(p)).toHaveCount(0);
+      },
+    ));
 
-    test("acts lost in closed threads are named over a page comment and open them", ({
+  test("acts lost in closed threads are named over a page comment and open them", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
       browser,
-      isolatedSession,
       serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        TRIP_PAGE,
-        async ({ served, user, port, baseUrl, outage, reopen }) => {
-          const settled = appendComment(served, "Is the harbour open?");
-          const asked = appendComment(served, "Can we sail?");
-          appendAgentReply(served, asked, "Shall I book?", {
-            markup: choice("book", "Yes", "No"),
-            question: true,
-          });
-          const page = await openPage(await user.newPage(), served.baseUrl);
-          await outage([page], async () => {
-            await openPanelThread(page, settled);
-            await page
-              .locator(".lf-fp-head")
-              .getByRole("button", { name: /resolve/i })
-              .first()
-              .click();
-            await openPanelThread(page, asked);
-            await pick(page, "yes");
-            await writeField(await pageComment(page), FIRST);
-            await unanswered(page);
-          });
-          await leftBehind(user, port, "Yes", 2);
-          const p = await reopen(baseUrl());
-          await expect(lost(p)).toContainText("Not sent: Chose “Yes”");
-          await lost(p).getByRole("button", { name: "Show" }).click();
-          await expect(p.locator("#yes")).toBeInViewport();
-          await expect(lost(p)).toContainText(/Not sent: Resolved/);
-          await lost(p).getByRole("button", { name: "Show" }).click();
-          await expect(lost(p)).toHaveCount(0);
-          await expect(p.locator(PANEL_THREAD)).toContainText("Is the harbour open?");
-        },
-      ));
-
-    test("pick left with a page comment is named over its words", ({
-      browser,
-      isolatedSession,
-      serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        TRIP_PAGE,
-        async ({ served, user, port, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.url);
-          await outage([page], async () => {
-            await pick(page, "north");
-            await writeField(await pageComment(page), FIRST);
-            await page.keyboard.press(SEND);
-            await unanswered(page);
-          });
-          await leftBehind(user, port, "North");
-          const p = await reopen();
-          await expect(lost(p)).toContainText("Not sent: Chose “North” in “Where?”");
-          await expect(await pageComment(p)).toHaveJSProperty("value", FIRST);
-          await lost(p).getByRole("button", { name: "Show" }).click();
-          await expect(lost(p)).toHaveCount(0);
-          await expect(p.locator("#where")).toBeInViewport();
-          await pageComment(p);
-          await sending(p, "the comment", () => p.keyboard.press(SEND));
-          expect(await commentsOf(served)).toEqual([FIRST]);
-          await expectErrorWaitsInMenu(
-            p,
-            "Not sent: Chose “North” in “Where?”",
-            "Show",
-          );
-          await pick(p, "north");
-          await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
-        },
-      ));
-
-    test("page revision meanwhile still leaves unsent pick named", ({
-      browser,
-      isolatedSession,
-      serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        TRIP_PAGE,
-        async ({ served, user, port, baseUrl, outage, reopen }) => {
-          await served.postEvent({ kind: "seen", revision: 1 });
-          const page = await openPage(await user.newPage(), served.baseUrl);
-          await outage([page], () => pick(page, "north"));
-          await leftBehind(user, port, "North");
-          await served.publish(
-            2,
-            TRIP_PAGE.replace("<h1>Trip</h1>", "<h1>Trips</h1>"),
-            "renamed",
-          );
-          const p = await reopen(baseUrl());
-          await expect(p.locator(".lf-live")).toHaveText(/^1 change since/);
-          await expect(lost(p)).toContainText("Not sent: Chose “North”");
-        },
-      ));
-
-    test("multiple unsent acts exclude undone and admitted ones", ({
-      browser,
-      isolatedSession,
-      serve,
-    }) =>
-      withOutage(
-        browser,
-        serve,
-        isolatedSession.env,
-        TRIP_PAGE,
-        async ({ served, user, port, baseUrl, outage, reopen }) => {
-          const page = await openPage(await user.newPage(), served.url);
-          await outage([page], async () => {
-            await pick(page, "june");
-            await keyboard.waitFor("undoOffered", page, [true]);
-            await page.keyboard.press("ControlOrMeta+z");
-            await expect(page.locator("#june")).not.toHaveAttribute("selected", "");
-            for (const option of ["south", "july", "train"]) await pick(page, option);
-          });
-          const acts = await leftBehind(user, port, "Train", 4);
-          const south = acts.find(({ words }) => words.includes("South"));
-          await postUserEvent(baseUrl(), {
-            kind: "action",
-            revision: 1,
-            widget: "where",
-            verb: "choose",
-            detail: { value: ["south"] },
-            answered: true,
-            attempt: south!.attempt,
-          });
-          const p = await reopen();
-          await expect(p.locator("#south")).toHaveAttribute("selected", "");
-          await expect(lost(p)).toContainText("Not sent: Chose “Train” in “How?”");
-          await pick(p, "train");
-          await expect(lost(p)).toContainText("Not sent: Chose “July” in “When?”");
-          await (await panelControl(p, "errors")).click();
-          await expect(
-            p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
-          ).toHaveText(["Not sent: Chose “July” in “When?”"]);
-        },
-      ));
-
-    for (const late of [false, true]) {
-      test(`passive visitor first pick (${late ? "late" : "landed"})`, async ({
-        browser,
-        serve,
-      }) => {
-        const served = await serve(TRIP_PAGE);
-        await withContext(browser, async (user) => {
-          let published: APIResponse | null = null;
-          const own: string[] = [];
-          const firstReq = Promise.withResolvers<Request>();
-          const withSession = (
-            route: Route,
-            response: APIResponse,
-            session: "active" | "passive",
-          ) =>
-            route.fulfill({
-              response,
-              headers: { ...response.headers(), "Leaf-Session": session },
-            });
-          const answerActive = async (route: Route) => {
-            own.push(route.request().url());
-            await withSession(route, await route.fetch(), "active");
-          };
-          await user.route(/\/versions\/v1\.html/, async (route) => {
-            const res = await route.fetch();
-            const body = (await res.text()).replace(
-              " data-lf-server",
-              " data-lf-release='r' data-lf-server",
-            );
-            await route.fulfill({ response: res, body });
-          });
-          await user.route("**/api/drafts*", answerActive);
-          await user.route("**/api/state*", async (route) => {
-            if (own.length) return answerActive(route);
-            published ??= await route.fetch();
-            await withSession(route, published, "passive");
-          });
-          await user.route("**/api/event", async (route) => {
-            firstReq.resolve(route.request());
-            await refuse(route);
-          });
-
-          const page = await openPage(await user.newPage(), served.url);
-          await pick(page, "north");
-          const req = await firstReq.promise;
-          expect(own).toEqual([]);
-          const land = async () => {
-            const res = await user.request.post(req.url(), {
-              data: req.postData() ?? undefined,
-              headers: req.headers(),
-            });
-            await res.dispose();
-          };
-          if (!late) await land();
-          await restarting(page, () => page.reload());
-          if (late) {
-            await expect(lost(page)).toContainText("Not sent: Chose “North”");
-            await land();
-          }
-          await expect(page.locator("#north")).toHaveAttribute("selected", "");
-          await told(page);
-          await expect(lost(page)).toHaveCount(0);
-          if (!late)
-            await expect(page.locator(".lf-live")).not.toContainText("Not sent");
-          expect(await actsOf(served)).toEqual(["action"]);
-          takeBrowserErrors(page);
+      isolatedSession.env,
+      TRIP_PAGE,
+      async ({ served, user, port, baseUrl, outage, reopen }) => {
+        const settled = appendComment(served, "Is the harbour open?");
+        const asked = appendComment(served, "Can we sail?");
+        appendAgentReply(served, asked, "Shall I book?", {
+          markup: choice("book", "Yes", "No"),
+          question: true,
         });
+        const page = await openPage(await user.newPage(), served.baseUrl);
+        await outage([page], async () => {
+          await openPanelThread(page, settled);
+          await page
+            .locator(".lf-fp-head")
+            .getByRole("button", { name: /resolve/i })
+            .first()
+            .click();
+          await openPanelThread(page, asked);
+          await pick(page, "yes");
+          await writeField(await pageComment(page), FIRST);
+          await unanswered(page);
+        });
+        await leftBehind(user, port, "Yes", 2);
+        const p = await reopen(baseUrl());
+        await expect(lost(p)).toContainText("Not sent: Chose “Yes”");
+        await lost(p).getByRole("button", { name: "Show" }).click();
+        await expect(p.locator("#yes")).toBeInViewport();
+        await expect(lost(p)).toContainText(/Not sent: Resolved/);
+        await lost(p).getByRole("button", { name: "Show" }).click();
+        await expect(lost(p)).toHaveCount(0);
+        await expect(p.locator(PANEL_THREAD)).toContainText("Is the harbour open?");
+      },
+    ));
+
+  test("pick left with a page comment is named over its words", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
+      browser,
+      serve,
+      isolatedSession.env,
+      TRIP_PAGE,
+      async ({ served, user, port, outage, reopen }) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await outage([page], async () => {
+          await pick(page, "north");
+          await writeField(await pageComment(page), FIRST);
+          await page.keyboard.press(SEND);
+          await unanswered(page);
+        });
+        await leftBehind(user, port, "North");
+        const p = await reopen();
+        await expect(lost(p)).toContainText("Not sent: Chose “North” in “Where?”");
+        await expect(await pageComment(p)).toHaveJSProperty("value", FIRST);
+        await lost(p).getByRole("button", { name: "Show" }).click();
+        await expect(lost(p)).toHaveCount(0);
+        await expect(p.locator("#where")).toBeInViewport();
+        await pageComment(p);
+        await sending(p, "the comment", () => p.keyboard.press(SEND));
+        expect(await commentsOf(served)).toEqual([FIRST]);
+        await expectErrorWaitsInMenu(p, "Not sent: Chose “North” in “Where?”", "Show");
+        await pick(p, "north");
+        await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
+      },
+    ));
+
+  test("page revision meanwhile still leaves unsent pick named", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
+      browser,
+      serve,
+      isolatedSession.env,
+      TRIP_PAGE,
+      async ({ served, user, port, baseUrl, outage, reopen }) => {
+        await served.postEvent({ kind: "seen", revision: 1 });
+        const page = await openPage(await user.newPage(), served.baseUrl);
+        await outage([page], () => pick(page, "north"));
+        await leftBehind(user, port, "North");
+        await served.publish(
+          2,
+          TRIP_PAGE.replace("<h1>Trip</h1>", "<h1>Trips</h1>"),
+          "renamed",
+        );
+        const p = await reopen(baseUrl());
+        await expect(p.locator(".lf-live")).toHaveText(/^1 change since/);
+        await expect(lost(p)).toContainText("Not sent: Chose “North”");
+      },
+    ));
+
+  test("multiple unsent acts exclude undone and admitted ones", ({
+    browser,
+    isolatedSession,
+    serve,
+  }) =>
+    withOutage(
+      browser,
+      serve,
+      isolatedSession.env,
+      TRIP_PAGE,
+      async ({ served, user, port, baseUrl, outage, reopen }) => {
+        const page = await openPage(await user.newPage(), served.url);
+        await outage([page], async () => {
+          await pick(page, "june");
+          await keyboard.waitFor("undoOffered", page, [true]);
+          await page.keyboard.press("ControlOrMeta+z");
+          await expect(page.locator("#june")).not.toHaveAttribute("selected", "");
+          for (const option of ["south", "july", "train"]) await pick(page, option);
+        });
+        const acts = await leftBehind(user, port, "Train", 4);
+        const south = acts.find(({ words }) => words.includes("South"));
+        await postUserEvent(baseUrl(), {
+          kind: "action",
+          revision: 1,
+          widget: "where",
+          verb: "choose",
+          detail: { value: ["south"] },
+          answered: true,
+          attempt: south!.attempt,
+        });
+        const p = await reopen();
+        await expect(p.locator("#south")).toHaveAttribute("selected", "");
+        await expect(lost(p)).toContainText("Not sent: Chose “Train” in “How?”");
+        await pick(p, "train");
+        await expect(lost(p)).toContainText("Not sent: Chose “July” in “When?”");
+        await (await panelControl(p, "errors")).click();
+        await expect(
+          p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
+        ).toHaveText(["Not sent: Chose “July” in “When?”"]);
+      },
+    ));
+
+  for (const late of [false, true]) {
+    test(`passive visitor first pick (${late ? "late" : "landed"})`, async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(TRIP_PAGE);
+      await withContext(browser, async (user) => {
+        let published: APIResponse | null = null;
+        const own: string[] = [];
+        const firstReq = Promise.withResolvers<Request>();
+        const withSession = (
+          route: Route,
+          response: APIResponse,
+          session: "active" | "passive",
+        ) =>
+          route.fulfill({
+            response,
+            headers: { ...response.headers(), "Leaf-Session": session },
+          });
+        const answerActive = async (route: Route) => {
+          own.push(route.request().url());
+          await withSession(route, await route.fetch(), "active");
+        };
+        await user.route(/\/versions\/v1\.html/, async (route) => {
+          const res = await route.fetch();
+          const body = (await res.text()).replace(
+            " data-lf-server",
+            " data-lf-release='r' data-lf-server",
+          );
+          await route.fulfill({ response: res, body });
+        });
+        await user.route("**/api/drafts*", answerActive);
+        await user.route("**/api/state*", async (route) => {
+          if (own.length) return answerActive(route);
+          published ??= await route.fetch();
+          await withSession(route, published, "passive");
+        });
+        await user.route("**/api/event", async (route) => {
+          firstReq.resolve(route.request());
+          await refuse(route);
+        });
+
+        const page = await openPage(await user.newPage(), served.url);
+        await pick(page, "north");
+        const req = await firstReq.promise;
+        expect(own).toEqual([]);
+        const land = async () => {
+          const res = await user.request.post(req.url(), {
+            data: req.postData() ?? undefined,
+            headers: req.headers(),
+          });
+          await res.dispose();
+        };
+        if (!late) await land();
+        await restarting(page, () => page.reload());
+        if (late) {
+          await expect(lost(page)).toContainText("Not sent: Chose “North”");
+          await land();
+        }
+        await expect(page.locator("#north")).toHaveAttribute("selected", "");
+        await told(page);
+        await expect(lost(page)).toHaveCount(0);
+        if (!late) await expect(page.locator(".lf-live")).not.toContainText("Not sent");
+        expect(await actsOf(served)).toEqual(["action"]);
+        takeBrowserErrors(page);
       });
-    }
-  },
-);
+    });
+  }
+});
 
 const SHORT = "2 short, ribbon ran out";
 const NAMED = `Not sent: “${SHORT}”`;
@@ -1292,14 +1277,11 @@ const settledOn = async (page: Page) => {
   await expect(lost(page)).toHaveCount(0);
 };
 
-test.describe(
-  "a form's changes left without a signal",
-  { tag: ["@firefox", "@webkit"] },
-  () => {
-    test("two changes in a row go back in the form, once", async ({
-      browser,
-      serve,
-    }) => {
+test.describe("a form's changes left without a signal", () => {
+  test(
+    "two changes in a row go back in the form, once",
+    CLOSING_TAB,
+    async ({ browser, serve }) => {
       const served = await serve(PACKING_PAGE);
       await withContext(browser, async (user) => {
         const page = await openOrders(user, served);
@@ -1322,254 +1304,254 @@ test.describe(
         await expect(line(p, 14)).toHaveValue(SHORT);
         expect(await valuesIn(served)).toEqual([{ s14: SHORT, o15: "Ready" }]);
       });
-    });
+    },
+  );
 
-    test("a tab that reloads by itself sends each change once", async ({
+  test("a tab that reloads by itself sends each change once", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(PACKING_PAGE);
+    await withContext(browser, async (user) => {
+      const page = await openOrders(user, served);
+      await fillOffline(page);
+      await state(page, 15).selectOption("Ready");
+      await keeps(page, '"o15":"Ready"');
+      await page.unroute("**/api/**", refuse);
+      await restarting(page, () => page.reload());
+      await expect(line(page, 14)).toHaveValue(SHORT);
+      await expect(state(page, 15)).toHaveValue("Ready");
+      const all = [{ s14: SHORT, o15: "Ready" }];
+      await expect.poll(() => valuesIn(served)).toEqual(all);
+      await settledOn(page);
+      await restarting(page, () => page.reload());
+      await roundTrip(page);
+      expect(await valuesIn(served)).toEqual(all);
+    });
+  });
+
+  for (const undone of [false, true])
+    test(`a change the server took, its answer lost, ${undone ? "stays undone from another device" : "goes in once"}`, async ({
       browser,
       serve,
     }) => {
       const served = await serve(PACKING_PAGE);
       await withContext(browser, async (user) => {
         const page = await openOrders(user, served);
-        await fillOffline(page);
-        await state(page, 15).selectOption("Ready");
-        await keeps(page, '"o15":"Ready"');
-        await page.unroute("**/api/**", refuse);
-        await restarting(page, () => page.reload());
-        await expect(line(page, 14)).toHaveValue(SHORT);
-        await expect(state(page, 15)).toHaveValue("Ready");
-        const all = [{ s14: SHORT, o15: "Ready" }];
-        await expect.poll(() => valuesIn(served)).toEqual(all);
-        await settledOn(page);
-        await restarting(page, () => page.reload());
-        await roundTrip(page);
-        expect(await valuesIn(served)).toEqual(all);
-      });
-    });
-
-    for (const undone of [false, true])
-      test(`a change the server took, its answer lost, ${undone ? "stays undone from another device" : "goes in once"}`, async ({
-        browser,
-        serve,
-      }) => {
-        const served = await serve(PACKING_PAGE);
-        await withContext(browser, async (user) => {
-          const page = await openOrders(user, served);
-          const taken = loseAnswer(page);
-          await line(page, 14).fill(SHORT);
-          await keeps(page, SHORT);
-          await taken;
-          await page.close();
-          if (undone)
-            await withContext(browser, async (other) => {
-              const device = await openOrders(other, served);
-              await expect(line(device, 14)).toHaveValue(SHORT);
-              await device.keyboard.press("ControlOrMeta+z");
-              await expect(line(device, 14)).toHaveValue("");
-              await roundTrip(device);
-            });
-          const p = await openOrders(user, served);
-          await settledOn(p);
-          await expect(line(p, 14)).toHaveValue(undone ? "" : SHORT);
-          expect(await valuesIn(served)).toEqual([
-            { s14: SHORT },
-            ...(undone ? ["undo"] : []),
-          ]);
-        });
-      });
-
-    for (const from of ["another device", "another tab"])
-      test(`a later change from ${from} stands, and the words lost are named`, async ({
-        browser,
-        serve,
-      }) => {
-        const served = await serve(PACKING_PAGE);
-        await withContext(browser, (user) =>
-          withContext(browser, async (device) => {
-            const page = await openOrders(user, served);
-            const other = await openOrders(
-              from === "another tab" ? user : device,
-              served,
-            );
-            await page.bringToFront();
-            await fillOffline(page);
-            await page.close();
-            await other.bringToFront();
-            await sending(other, "the later line", () => line(other, 15).fill("Tape"));
-            const p = await openOrders(user, served);
-            for (const again of [false, true]) {
-              if (again) await restarting(p, () => p.reload());
-              await expect(lost(p)).toContainText(NAMED);
-              await expect(line(p, 15)).toHaveValue("Tape");
-              await expect(line(p, 14)).toHaveValue("");
-            }
-            expect(await valuesIn(served)).toEqual([{ s15: "Tape" }]);
-            await line(p, 14).fill("2 short");
-            await expect.poll(async () => (await valuesIn(served)).length).toBe(2);
-            await roundTrip(p);
-            await expect(lost(p)).toContainText(NAMED);
-            await line(p, 14).fill(SHORT);
-            await settledOn(p);
-          }),
-        );
-      });
-
-    test("a change that arrives as the page puts one back stands", async ({
-      browser,
-      serve,
-    }) => {
-      const served = await serve(PACKING_PAGE);
-      await withContext(browser, async (user) => {
-        const page = await openOrders(user, served);
-        await fillOffline(page);
+        const taken = loseAnswer(page);
+        await line(page, 14).fill(SHORT);
+        await keeps(page, SHORT);
+        await taken;
         await page.close();
-        const p = await user.newPage();
-        await p.addInitScript(ENDED);
-        await p.route(
-          "**/api/event",
-          async (route) => {
-            await postUserEvent(served.baseUrl, {
-              kind: "action",
-              revision: 1,
-              widget: "packing",
-              verb: "tune",
-              detail: { values: { s15: "Tape" } },
-              answered: false,
-              attempt: "d".repeat(64),
-            });
-            await route.continue();
-          },
-          { times: 1 },
-        );
-        await openPage(p, served.url);
-        await expect(lost(p)).toContainText(NAMED);
-        expect(await valuesIn(served)).toEqual([{ s15: "Tape" }]);
-        await keeps(p, SHORT);
-        takeBrowserErrors(p);
+        if (undone)
+          await withContext(browser, async (other) => {
+            const device = await openOrders(other, served);
+            await expect(line(device, 14)).toHaveValue(SHORT);
+            await device.keyboard.press("ControlOrMeta+z");
+            await expect(line(device, 14)).toHaveValue("");
+            await roundTrip(device);
+          });
+        const p = await openOrders(user, served);
+        await settledOn(p);
+        await expect(line(p, 14)).toHaveValue(undone ? "" : SHORT);
+        expect(await valuesIn(served)).toEqual([
+          { s14: SHORT },
+          ...(undone ? ["undo"] : []),
+        ]);
       });
     });
 
-    for (const dropped of ["one", "both"])
-      test(`of two tabs without a signal, ${dropped} closed, the later change stands`, async ({
-        browser,
-        serve,
-      }) => {
-        const served = await serve(PACKING_PAGE);
-        await withContext(browser, async (user) => {
-          const one = await openOrders(user, served);
-          const two = await openOrders(user, served);
-          await one.bringToFront();
-          await fillOffline(one);
-          await two.bringToFront();
-          await fillOffline(two, 15, "Tape");
-          await one.close();
-          if (dropped === "both") await two.close();
-          else await two.unroute("**/api/**", refuse);
-          if (dropped === "one")
-            await expect.poll(() => valuesIn(served)).toEqual([{ s15: "Tape" }]);
-          const p = await openOrders(user, served);
-          await expect(lost(p)).toContainText(NAMED);
-          await expect(line(p, 15)).toHaveValue("Tape");
-          await roundTrip(p);
-          expect(await valuesIn(served)).toEqual([{ s15: "Tape" }]);
-        });
-      });
-
-    for (const [how, next, stands] of [
-      ["elsewhere on the page", packing(ORDERS, "<p>Van at four.</p>"), true],
-      ["without the field", packing(order(14, "") + order(15)), false],
-      ["with another form", packing(ORDERS + order(16)), false],
-    ] as const)
-      test(`a version changed ${how} ${stands ? "takes the change" : "names it"}`, async ({
-        browser,
-        serve,
-      }) => {
-        const served = await serve(PACKING_PAGE);
-        await withContext(browser, async (user) => {
+  for (const from of ["another device", "another tab"])
+    test(`a later change from ${from} stands, and the words lost are named`, async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(PACKING_PAGE);
+      await withContext(browser, (user) =>
+        withContext(browser, async (device) => {
           const page = await openOrders(user, served);
+          const other = await openOrders(
+            from === "another tab" ? user : device,
+            served,
+          );
+          await page.bringToFront();
           await fillOffline(page);
           await page.close();
-          await served.publish(2, next, "changed");
-          const p = await openPage(await user.newPage(), served.baseUrl);
-          if (stands) {
-            await expect(line(p, 14)).toHaveValue(SHORT);
-            await settledOn(p);
-          } else await expect(lost(p)).toContainText(NAMED);
-          expect(await valuesIn(served)).toEqual(stands ? [{ s14: SHORT }] : []);
-        });
-      });
+          await other.bringToFront();
+          await sending(other, "the later line", () => line(other, 15).fill("Tape"));
+          const p = await openOrders(user, served);
+          for (const again of [false, true]) {
+            if (again) await restarting(p, () => p.reload());
+            await expect(lost(p)).toContainText(NAMED);
+            await expect(line(p, 15)).toHaveValue("Tape");
+            await expect(line(p, 14)).toHaveValue("");
+          }
+          expect(await valuesIn(served)).toEqual([{ s15: "Tape" }]);
+          await line(p, 14).fill("2 short");
+          await expect.poll(async () => (await valuesIn(served)).length).toBe(2);
+          await roundTrip(p);
+          await expect(lost(p)).toContainText(NAMED);
+          await line(p, 14).fill(SHORT);
+          await settledOn(p);
+        }),
+      );
+    });
 
-    test("an undo of a setting is named, and the setting stands", async ({
+  test("a change that arrives as the page puts one back stands", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(PACKING_PAGE);
+    await withContext(browser, async (user) => {
+      const page = await openOrders(user, served);
+      await fillOffline(page);
+      await page.close();
+      const p = await user.newPage();
+      await p.addInitScript(ENDED);
+      await p.route(
+        "**/api/event",
+        async (route) => {
+          await postUserEvent(served.baseUrl, {
+            kind: "action",
+            revision: 1,
+            widget: "packing",
+            verb: "tune",
+            detail: { values: { s15: "Tape" } },
+            answered: false,
+            attempt: "d".repeat(64),
+          });
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      await openPage(p, served.url);
+      await expect(lost(p)).toContainText(NAMED);
+      expect(await valuesIn(served)).toEqual([{ s15: "Tape" }]);
+      await keeps(p, SHORT);
+      takeBrowserErrors(p);
+    });
+  });
+
+  for (const dropped of ["one", "both"])
+    test(`of two tabs without a signal, ${dropped} closed, the later change stands`, async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(PACKING_PAGE);
+      await withContext(browser, async (user) => {
+        const one = await openOrders(user, served);
+        const two = await openOrders(user, served);
+        await one.bringToFront();
+        await fillOffline(one);
+        await two.bringToFront();
+        await fillOffline(two, 15, "Tape");
+        await one.close();
+        if (dropped === "both") await two.close();
+        else await two.unroute("**/api/**", refuse);
+        if (dropped === "one")
+          await expect.poll(() => valuesIn(served)).toEqual([{ s15: "Tape" }]);
+        const p = await openOrders(user, served);
+        await expect(lost(p)).toContainText(NAMED);
+        await expect(line(p, 15)).toHaveValue("Tape");
+        await roundTrip(p);
+        expect(await valuesIn(served)).toEqual([{ s15: "Tape" }]);
+      });
+    });
+
+  for (const [how, next, stands] of [
+    ["elsewhere on the page", packing(ORDERS, "<p>Van at four.</p>"), true],
+    ["without the field", packing(order(14, "") + order(15)), false],
+    ["with another form", packing(ORDERS + order(16)), false],
+  ] as const)
+    test(`a version changed ${how} ${stands ? "takes the change" : "names it"}`, async ({
       browser,
       serve,
     }) => {
       const served = await serve(PACKING_PAGE);
       await withContext(browser, async (user) => {
         const page = await openOrders(user, served);
-        await sending(page, "the line", () => line(page, 14).fill(SHORT));
-        await roundTrip(page);
-        await loseSignal(page);
-        await page.getByRole("heading", { name: "Orders" }).click();
-        await page.keyboard.press("ControlOrMeta+z");
-        await expect(line(page, 14)).toHaveValue("");
-        await keeps(page, '"undoes":"');
+        await fillOffline(page);
         await page.close();
+        await served.publish(2, next, "changed");
+        const p = await openPage(await user.newPage(), served.baseUrl);
+        if (stands) {
+          await expect(line(p, 14)).toHaveValue(SHORT);
+          await settledOn(p);
+        } else await expect(lost(p)).toContainText(NAMED);
+        expect(await valuesIn(served)).toEqual(stands ? [{ s14: SHORT }] : []);
+      });
+    });
+
+  test("an undo of a setting is named, and the setting stands", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(PACKING_PAGE);
+    await withContext(browser, async (user) => {
+      const page = await openOrders(user, served);
+      await sending(page, "the line", () => line(page, 14).fill(SHORT));
+      await roundTrip(page);
+      await loseSignal(page);
+      await page.getByRole("heading", { name: "Orders" }).click();
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(line(page, 14)).toHaveValue("");
+      await keeps(page, '"undoes":"');
+      await page.close();
+      const p = await openOrders(user, served);
+      await expect(lost(p)).toContainText("Not undone: Changed “Packing”");
+      await expect(line(p, 14)).toHaveValue(SHORT);
+      expect(await valuesIn(served)).toEqual([{ s14: SHORT }]);
+    });
+  });
+
+  test("a form sent goes back in unsent, and its sending is named", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(packing(`${ORDERS}<button>Send orders</button>`));
+    await withContext(browser, async (user) => {
+      const page = await openOrders(user, served);
+      await fillOffline(page);
+      await page.getByRole("button", { name: "Send orders" }).click();
+      await keeps(page, "Pressed");
+      await page.close();
+      const p = await openOrders(user, served);
+      await expect(line(p, 14)).toHaveValue(SHORT);
+      await expect(lost(p)).toContainText("Not sent: Pressed “Send orders”");
+      await roundTrip(p);
+      expect((await changesIn(served)).map((e) => e["verb"])).toEqual(["tune"]);
+    });
+  });
+
+  for (const [reaches, blocked] of [
+    ["nothing", "**/api/**"],
+    ["all but its sends", "**/api/event"],
+  ] as const)
+    test(`a page opened again while ${reaches} gets through puts the change back later`, async ({
+      browser,
+      serve,
+    }) => {
+      const served = await serve(PACKING_PAGE);
+      await withContext(browser, async (user) => {
+        const page = await openOrders(user, served);
+        await fillOffline(page);
+        await page.close();
+        const between = await user.newPage();
+        await between.addInitScript(ENDED);
+        await between.route(blocked, refuse);
+        await between.goto(served.url);
+        await between.waitForFunction(
+          () => document.body.dataset["lfPresented"] === "1",
+        );
+        if (blocked === "**/api/event")
+          await expect(line(between, 14)).toHaveValue(SHORT);
+        await keeps(between, SHORT);
+        await between.close();
+        expect(await valuesIn(served)).toEqual([]);
         const p = await openOrders(user, served);
-        await expect(lost(p)).toContainText("Not undone: Changed “Packing”");
         await expect(line(p, 14)).toHaveValue(SHORT);
+        await settledOn(p);
         expect(await valuesIn(served)).toEqual([{ s14: SHORT }]);
       });
     });
-
-    test("a form sent goes back in unsent, and its sending is named", async ({
-      browser,
-      serve,
-    }) => {
-      const served = await serve(packing(`${ORDERS}<button>Send orders</button>`));
-      await withContext(browser, async (user) => {
-        const page = await openOrders(user, served);
-        await fillOffline(page);
-        await page.getByRole("button", { name: "Send orders" }).click();
-        await keeps(page, "Pressed");
-        await page.close();
-        const p = await openOrders(user, served);
-        await expect(line(p, 14)).toHaveValue(SHORT);
-        await expect(lost(p)).toContainText("Not sent: Pressed “Send orders”");
-        await roundTrip(p);
-        expect((await changesIn(served)).map((e) => e["verb"])).toEqual(["tune"]);
-      });
-    });
-
-    for (const [reaches, blocked] of [
-      ["nothing", "**/api/**"],
-      ["all but its sends", "**/api/event"],
-    ] as const)
-      test(`a page opened again while ${reaches} gets through puts the change back later`, async ({
-        browser,
-        serve,
-      }) => {
-        const served = await serve(PACKING_PAGE);
-        await withContext(browser, async (user) => {
-          const page = await openOrders(user, served);
-          await fillOffline(page);
-          await page.close();
-          const between = await user.newPage();
-          await between.addInitScript(ENDED);
-          await between.route(blocked, refuse);
-          await between.goto(served.url);
-          await between.waitForFunction(
-            () => document.body.dataset["lfPresented"] === "1",
-          );
-          if (blocked === "**/api/event")
-            await expect(line(between, 14)).toHaveValue(SHORT);
-          await keeps(between, SHORT);
-          await between.close();
-          expect(await valuesIn(served)).toEqual([]);
-          const p = await openOrders(user, served);
-          await expect(line(p, 14)).toHaveValue(SHORT);
-          await settledOn(p);
-          expect(await valuesIn(served)).toEqual([{ s14: SHORT }]);
-        });
-      });
-  },
-);
+});

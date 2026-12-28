@@ -7,7 +7,7 @@ import pytest
 from leaf_dev import ROOT, eval_user
 from leaf_dev.browser import WINDOWS
 from leaf_dev.page_io import read_events
-from leaf_dev.serving import serving_source
+from leaf_dev.serving import build_source, serving
 
 from .._support import leaf_page
 
@@ -52,7 +52,9 @@ def test_comment_on_passage_unfolds_a_folded_page_with_questions(
             (("cache ttl stays at five minutes",), "selection", "Selection note."),
         )
     ]
-    with serving_source(ROOT, source, tmp_path) as url:
+    state, page = tmp_path / "state", tmp_path / "page"
+    build_source(ROOT, state, source, page)
+    with serving(ROOT, state, page) as url:
         for window_name, quotes, expected_route, expected_text in cases:
             with subtests.test(window=window_name, route=expected_route):
                 posted = eval_user.comment_on_passage(
@@ -65,7 +67,7 @@ def test_comment_on_passage_unfolds_a_folded_page_with_questions(
                 assert posted["route"] == expected_route, posted
                 matched = [
                     event
-                    for event in read_events(tmp_path / "page")
+                    for event in read_events(page)
                     if event.get("attempt") == posted["attempt"]
                 ]
                 assert len(matched) == 1, matched

@@ -379,14 +379,11 @@ export const optionsOffered = <O extends Offer>(
   primary: Control<O> | null,
 ) => secondaryCount(entry, primary) > RESTING_MARGIN_ENTRY_BUDGET - 1;
 
-// The words a reading's control shows: its kind's word, plural for several items, or
-// the one item's own label where it has one (an item's question). Accessible names keep
-// the kind's word and say the subject beside it.
+// The words a reading's control shows: its kind's word, plural for several items.
+// Accessible names say the subject beside it.
 export function readingLabel(choice: ReadingChoice | null | undefined) {
   const face = readingFace(choice);
-  const items = choice?.items ?? [];
-  if (items.length > 1) return pluralKind(face);
-  return items[0]?.label || face.label;
+  return (choice?.items.length ?? 0) > 1 ? pluralKind(face) : face.label;
 }
 
 export function markerFace<O extends Offer>(entry: MarginRow<O>) {
@@ -703,7 +700,7 @@ export function marginRow<O extends Offer>(
     (item) => item.marker === false && item.represents,
   );
   let items = group.items
-    .filter((item) => !represented || item.marker === false || item.kind !== "question")
+    .filter((item) => !represented || item.act.kind !== "question")
     .sort(
       (left, right) =>
         KINDS[left.kind].priority - KINDS[right.kind].priority ||

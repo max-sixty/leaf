@@ -30,8 +30,8 @@
    one lane, clear of the ring and reference contours Leaf draws round the block and
    round the boxes about it (`barLane`), so none of the user's marks there touches a bar;
    where the agent works on a block that has already changed, its bar covers the change's
-   until the work ends, and the Change entry still names the change. A change's bar covers
-   the part of a waiting question's beside it. The user chose the lane over bars nearer the block, which ran into the user's
+   until the work ends, and the Change entry still names the change. What waits on the
+   user shows over both. The user chose the lane over bars nearer the block, which ran into the user's
    marks and read as one thick line beside them. A change that only took blocks out has
    no block to stand beside, and its bar is the same bar at zero blocks' length: a short
    one in the gap the blocks left, which the user asked for so that nothing breaks where
@@ -120,7 +120,7 @@ import {
   removedAnchor,
 } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
-import { questionNodeHere } from "./question-view.js";
+import { questionHere } from "./question-view.js";
 import { relatedNote } from "./details-shelf.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
@@ -355,9 +355,9 @@ const atWorkAtom = Atom.make((get)                     => {
 // question they are in, which its focus ring and key badges mark.
 const waitingAtom = Atom.make((get)                     => {
   const { entries, targets } = get(annotationInventory.atom);
-  const here = questionNodeHere(get);
+  const here = get(questionHere);
   return entries.flatMap((entry) => {
-    const target = entry.items.some(({ kind }) => kind === "question")
+    const target = entry.items.some(({ act }) => act.kind === "question")
       ? targets.get(entry.key)
       : null;
     return target?.isConnected && target !== here ? [target] : [];
@@ -460,9 +460,8 @@ const round = (key                    , change        )       => ({
   watches: [change.at, ...change.blocks],
 });
 
-// What the view draws over the page, in paint order: the waiting questions' bars, the
-// change's bars, the gaps' bars,
-// the work's bars over them in their shared lane, the outline, the ring round the gap
+// What the view draws over the page, in paint order: the change's bars, the gaps' bars,
+// the work's bars over them in their shared lane, then the waiting questions' bars, the outline, the ring round the gap
 // `ringed` names (which gives way to its change's card, as the outline does,
 // margin-projection.js), and the card over every bar.
 const paintAtom = Atom.family((ringed               ) =>
@@ -476,13 +475,13 @@ const paintAtom = Atom.family((ringed               ) =>
     const gaps = changes.filter((change) => !change.blocks.length);
     const ringedChange = gaps.find((change) => changeKey(change) === ringed) ?? null;
     const items         = [
-      ...get(waitingAtom).map((target) => bar("question", target)),
       ...changes.flatMap((change) =>
         change.blocks.map((block) => bar("change", block, ownRange(block))),
       ),
       ...gaps.map(gapBar),
       ...[...new Set(changes.flatMap(foldLines))].map(foldBar),
       ...get(atWorkAtom).map((target) => bar("work", target)),
+      ...get(waitingAtom).map((target) => bar("question", target)),
       ...(pointed ? [round("outline", pointed)] : []),
       ...(ringedChange && ringedChange !== card?.change
         ? [round("ring", ringedChange)]

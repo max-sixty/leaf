@@ -2452,43 +2452,39 @@ test("a destination replaces the view standing, and the Page Map opens over it",
   await panelSettled(page, false);
 });
 
-test("go to filters keep the margin's questions and threads, and an empty one holds news back", async ({
+test("go to filters keep the margin's entries and threads, and an empty one holds news back", async ({
   page,
   serve,
 }) => {
-  const served = await serve(ADDRESSED_PAGE, {
-    events: [
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        id: "on-question",
-        text: "A visible thread.",
-        anchor: { element: "opts-decision" },
-      },
-    ],
+  const comment = (id: string, element: string) => ({
+    kind: "comment" as const,
+    author: "user" as const,
+    revision: 1,
+    id,
+    text: "A visible thread.",
+    anchor: { element },
   });
-  // Answered, so the question waits on the user again rather than on the agent.
-  appendAgentReply(served, "on-question", "Noted.", { responds: "on-question" });
+  // A paragraph's thread has an entry in the margin, and a question's the group's own mark.
+  const served = await serve(ADDRESSED_PAGE, {
+    events: [comment("on-question", "opts-decision"), comment("on-prose", "p1")],
+  });
   await openPage(page, served.url);
   await resized(page, 1280, 800);
   const live = page.locator(".lf-live");
   const shown = page.locator(`${CHIPS}:visible`);
 
-  await test.step("m keeps the question's entry, t the thread's mark, which its code opens", async () => {
+  await test.step("m keeps the margin's entry, t also the thread's mark, which its code opens", async () => {
     await armGoTo(page);
-    const question = await addressCode(page, "Margin entry", "opts-decision");
-    const thread = await addressCode(page, "Control", "lf-margin-preview");
+    const entry = await addressCode(page, "Margin entry", "p1");
+    const mark = await addressCode(page, "Control", "lf-margin-preview");
     await page.keyboard.press("m");
-    expect(await addressCodes(page)).toEqual([question]);
+    expect(await addressCodes(page)).toEqual([entry]);
     await page.keyboard.press("Escape");
     await page.keyboard.press("t");
-    expect(await addressCodes(page)).toEqual([thread]);
-    await page.keyboard.type(thread);
+    expect((await addressCodes(page)).sort()).toEqual([entry, mark].sort());
+    await page.keyboard.type(mark);
     await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
     await page.keyboard.press("Escape");
-    await goToAddress(page, "Margin entry", "opts-decision");
-    await expect(page.locator("#opts-decision")).toBeFocused();
     await page.keyboard.press("Escape");
   });
 

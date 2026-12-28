@@ -135,8 +135,7 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
     : null;
 }
 /** The node that stands for the question the user is in, or null: what the stamp marks
- *  (`stampQuestionHere`) and Questions' margin entry selects
- *  (annotations/annotation-overlay/margin-projection.js). Read through `get`, it follows
+ *  (`stampQuestionHere`). Read through `get`, it follows
  *  focus, the questions, the elements their ids name (`questionPlace`) and what is drawn
  *  under the node, so a move that carries the focused control out of the question, as
  *  a revision's retained move can with no focus event, reads again. */
@@ -550,8 +549,8 @@ export function createQuestionArrival({
   return arriveAtRecord;
 }
 
-// The question the user is in, as the stamp follows it.
-const questionHere = Atom.make(questionNodeHere);
+// The question the user is in, as the stamp and its margin bar (margin-bars.js) follow it.
+export const questionHere = Atom.make(questionNodeHere);
 
 /** The stamp on the question the user is in, and on each box it shows through
  *  (readings/target-paint.js, `paintLocation`), for as long as a live page stands. The

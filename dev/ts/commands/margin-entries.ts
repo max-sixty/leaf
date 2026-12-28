@@ -149,11 +149,6 @@ const THREADS: ReadonlyArray<Face> = [
   }),
 ];
 
-// An unanswered question, whose row shows that it waits on the user; first on the
-// page of all that waits on the user, so `q` arrives at it and selects its marker.
-const ASKED = face("waiting-question", "A question waiting on the user");
-const SELECTED = face("selected", "The question the user arrived at with q, selected");
-
 const CHOICES: ReadonlyArray<Face> = [
   face("queued", "A choice queued for the agent (Sent, in the old catalogue)", {
     events: [choice("queued-1", "queued-options")],
@@ -241,14 +236,14 @@ const WORKING: ReadonlyArray<string> = [...THREADS, ...CHOICES].flatMap((f) =>
   f.working !== undefined ? [f.working] : [],
 );
 
-const LATER = new Set<string>([SELECTED.name, "pointed", "focused"]);
+const LATER = new Set<string>(["pointed", "focused"]);
 
 const SECTIONS: ReadonlyArray<GallerySection<Face>> = [
   { id: "threads", title: "Threads", items: THREADS },
   {
-    id: "questions-and-choices",
-    title: "Questions and choices",
-    items: [ASKED, SELECTED, ...CHOICES],
+    id: "choices",
+    title: "Choices",
+    items: CHOICES,
   },
   {
     id: "contributed-controls",
@@ -272,7 +267,6 @@ const fixture = (): string => {
     "</lf-options></lf-group>";
 
   const blocks = [
-    question(ASKED.name, `${ASKED.name}-options`, ASKED.says),
     ...CHOICES.map((f) => question(f.name, `${f.name}-options`, f.says)),
     ...THREADS.map((f) => `<p id="${f.name}">${escapeHtml(f.says)}</p>`),
     ...CONTRIBUTED.map((f) => `<p id="${f.name}">${escapeHtml(f.says)}</p>`),
@@ -288,16 +282,6 @@ const fixture = (): string => {
 const LATER_ACTIONS: ReadonlyArray<
   readonly [string, (page: Playwright.Page) => Promise<string>]
 > = [
-  [
-    SELECTED.name,
-    async (page) => {
-      await page.keyboard.press("q");
-      await page.waitForSelector(
-        `[data-lf-margin-for="${ASKED.name}"] [data-lf-target-selected]`,
-      );
-      return ASKED.name;
-    },
-  ],
   [
     "pointed",
     async (page) => {

@@ -45,10 +45,7 @@ interface EntriesWindow extends Window {
 
 const FACES_PAGE = leafPage(
   "Face treatments",
-  '<lf-group id="ask" label="Keep the store?"><h2>Keep the store?</h2>' +
-    '<lf-options id="ask-choice"><lf-option id="keep">Keep</lf-option>' +
-    '<lf-option id="drop">Drop</lf-option></lf-options></lf-group>' +
-    '<p id="open">An open disclosure.</p><p id="shut">A shut disclosure.</p>' +
+  '<p id="open">An open disclosure.</p><p id="shut">A shut disclosure.</p>' +
     '<p id="glyph">A glyph.</p><p id="held">An action that waits.</p>' +
     '<p id="delivered">An entry the agent took in.</p>',
 );

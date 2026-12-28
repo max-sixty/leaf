@@ -52,8 +52,12 @@ const marker = (id, kind, options = {}) => ({
   id,
   kind,
   text: id,
+  act: { kind: "reveal" },
   ...options,
 });
+// The question the inventory files, which its bar marks on the page.
+const waiting = (id, options = {}) =>
+  marker(id, "question", { marker: false, act: { kind: "question", id }, ...options });
 const map = (entries) =>
   marginMapGroups(
     entries,
@@ -181,7 +185,7 @@ test("threads aggregate into one control and retain captured thread order", () =
   const entry = inventory({
     items: [
       marker("z-newest", "comment"),
-      marker("item", "question"),
+      marker("item", "activity"),
       marker("a-older", "comment"),
       marker("revision", "change"),
     ],
@@ -189,7 +193,7 @@ test("threads aggregate into one control and retain captured thread order", () =
   const choices = readingChoices(entry);
   assert.deepEqual(
     choices.map((choice) => choice.kind),
-    ["change", "comment", "question"],
+    ["change", "comment", "activity"],
   );
   assert.deepEqual(
     choices[1].items.map((item) => item.id),
@@ -398,7 +402,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
 
 test("a reading that represents its widget's question folds only Leaf's Waiting on me", () => {
   const generated = [
-    marker("question:ask", "question"),
+    waiting("question:ask"),
     marker("thread", "comment"),
     marker("draft:here", "draft"),
     marker("change", "change"),
@@ -550,7 +554,7 @@ test("placement counts every secondary control beside the primary", () => {
       offer("direct", [control("primary"), control("peer")]),
       offer("after", [control("after-peer")], { side: "after" }),
     ],
-    items: [marker("item", "question")],
+    items: [marker("item", "activity")],
   });
   assert.equal(secondaryCount(entry, choosePrimary(entry)), 3);
   assert.equal(entryHasMarginHost(entry), true);
@@ -663,7 +667,7 @@ test("Page Map orders waiting questions ahead of ordinary threads on the same ta
           reason: "question",
         },
       }),
-      marker("question:q", "question", { text: "Waiting on me" }),
+      waiting("question:q", { text: "Waiting on me" }),
     ],
   });
   // Margin keeps comment disclosures ahead of question markers so threads never fold
@@ -741,7 +745,7 @@ test("railOnlyRow identifies status-only rows while preserving interactive pins"
   assert.equal(
     railOnlyRow(
       inventory({
-        items: [marker("r", "question", { act: { kind: "reading" } })],
+        items: [marker("r", "activity", { act: { kind: "reading" } })],
       }),
     ),
     false,
@@ -750,9 +754,7 @@ test("railOnlyRow identifies status-only rows while preserving interactive pins"
     railOnlyRow(
       inventory({
         offers: [offer("sug", [control("accept")])],
-        items: [
-          marker("question:q", "question", { act: { kind: "question", id: "q" } }),
-        ],
+        items: [marker("s", "sent")],
       }),
     ),
     false,

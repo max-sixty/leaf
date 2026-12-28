@@ -83,7 +83,6 @@ import {
   Mount,
   Option,
   Query,
-  Queue,
   Renderer,
   Schema,
   Semaphore,
@@ -106,6 +105,7 @@ import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
@@ -191,16 +191,8 @@ type Mask = typeof Mask.Type;
 
 function parseFocus(raw: string | null) {
   if (raw === null) return undefined;
-  const parts = raw.trim().split(/\s+/);
-  if (parts.length !== 4) return undefined;
-  const [x = NaN, y = NaN, width = NaN, height = NaN] = parts.map(Number);
-  return Number.isFinite(x + y + width + height) &&
-    x >= 0 &&
-    y >= 0 &&
-    width > 0 &&
-    height > 0
-    ? { x, y, width, height }
-    : undefined;
+  const [x = 0, y = 0, width = 0, height = 0] = raw.split(/ +/).map(Number);
+  return { x, y, width, height };
 }
 
 export function readAttributes(
@@ -226,10 +218,8 @@ export function readAttributes(
 }
 
 const loads = new Set<Promise<unknown>>();
-const reasonOf = (reason: unknown) =>
-  reason instanceof Error ? reason.message : String(reason);
 const attempt = <A>(work: () => Promise<A>) =>
-  Effect.tryPromise({ try: work, catch: reasonOf });
+  Effect.tryPromise({ try: work, catch: describeFailure });
 // Each comparison waits for the last to end, wanted or not, and then for a frame to draw
 // what asked for it.
 const comparing = Semaphore.makeUnsafe(1);
@@ -407,18 +397,13 @@ const AnnounceLayout = Mount.makeStream(
 // Hears which of its two names shot.css shows a capture by, its frame's or the header's;
 // both captures' change together.
 export const WatchName = Mount.makeStream("WatchShotName", {}, (label: HTMLElement) =>
-  Stream.callback<Msg>((queue) =>
-    Effect.gen(function* () {
-      const size = sizeObserver(() =>
-        Queue.offerUnsafe(
-          queue,
-          Message.NamesMoved({ named: label.checkVisibility() }),
-        ),
-      );
-      size.observe(label);
-      yield* Effect.addFinalizer(() => Effect.sync(() => size.disconnect()));
-    }),
-  ),
+  listenEvents<Msg>((send) => {
+    const size = sizeObserver(() =>
+      send(Message.NamesMoved({ named: label.checkVisibility() })),
+    );
+    size.observe(label);
+    return () => size.disconnect();
+  }),
 );
 const SyncPanes = Mount.makeStream("SyncShotPanes", {}, (canvas: HTMLDivElement) =>
   listenEvents<never>((_send, signal) => {

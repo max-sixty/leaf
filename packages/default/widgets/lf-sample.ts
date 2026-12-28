@@ -7,9 +7,9 @@
  * iframe. In a thread message, each place that shows the message owns a disposable
  * sandbox whose in-iframe typed words reset when the message closes and reopens and do
  * not sync across copies (maintainer decision: avoids cross-iframe `Kept` syncing or
- * moving one live iframe between places). Full view keeps the iframe in a native modal
+ * moving one live iframe between places). Expand keeps the iframe in a native modal
  * and reserves its embedded height. The child's last Escape returns to the sample or
- * leaves Full view.
+ * collapses it.
  *
  * `thread-target` (and buttons invoking `command="--show-thread"` with `value`, or
  * `command="--reset"`) control the live child once ready: `"panel"`, `"page"`,
@@ -521,7 +521,7 @@ export const SampleComponent = Html.component({
                   h,
                   "symbol",
                   Action,
-                  expanded ? "Return to page" : "Full view",
+                  undefined,
                   { key: "full", action: expanded ? "collapse" : "expand" },
                   (press) =>
                     press.ref(FullButton).on("click", Message.ClickedFullView()),

@@ -250,7 +250,7 @@ test("the frame shows while keys go to the sample", async ({ page, serve }) => {
   await page.locator("#host-heading").click();
   await expect(edge).toHaveCSS("border-left-color", resting);
 
-  await sample.getByRole("button", { name: "Full view", exact: true }).focus();
+  await sample.getByRole("button", { name: "Expand", exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(edge).toHaveCSS("border-left-color", ringInk);
   await rendered(page);
@@ -267,7 +267,7 @@ test("the frame shows while keys go to the sample", async ({ page, serve }) => {
 
   await page.keyboard.press("Shift+Tab");
   await expect(
-    sample.getByRole("button", { name: "Full view", exact: true }),
+    sample.getByRole("button", { name: "Expand", exact: true }),
   ).toBeFocused();
   await expect(edge).toHaveCSS("border-left-color", resting);
 });
@@ -287,11 +287,11 @@ test("tab walks into and out of a full view sample", async ({
   const ringInk = await tokenColour(page, "--lf-ok");
 
   await expect(sample.locator(".lf-sample-view")).toHaveRole("group");
-  await sample.getByRole("button", { name: "Full view", exact: true }).click();
+  await sample.getByRole("button", { name: "Expand", exact: true }).click();
   await expect(sample.locator(".lf-sample-view")).toHaveRole("dialog");
   const view = sample.locator("dialog.lf-sample-view");
   await expect(
-    sample.getByRole("button", { name: "Return to page", exact: true }),
+    sample.getByRole("button", { name: "Collapse", exact: true }),
   ).toBeFocused();
 
   const readAt = () =>
@@ -338,11 +338,11 @@ test("tab walks into and out of a full view sample", async ({
     true,
   );
   // Chromium wraps forward onto Reset (which opens a preview); Firefox backs onto
-  // Return to page (no preview).
+  // Collapse (no preview).
   if (browserName !== "firefox") await putPreviewAway(page);
   await page.keyboard.press("Escape");
   await expect(
-    sample.getByRole("button", { name: "Full view", exact: true }),
+    sample.getByRole("button", { name: "Expand", exact: true }),
   ).toBeFocused();
 
   await controlsLiveSamples.call("standOnLastStop", child);
@@ -394,7 +394,7 @@ test("reading keys page on from a sample to its page", async ({ page, serve }) =
 
   const windowSample = page.locator("#window");
   await expect(windowSample).toHaveAttribute("data-lf-load-state", "ready");
-  await windowSample.getByRole("button", { name: "Full view", exact: true }).click();
+  await windowSample.getByRole("button", { name: "Expand", exact: true }).click();
   const inside = await contentFrameOf(windowSample.locator("iframe"));
   await inside.locator("#line-59").click();
   await inside.evaluate(() => scrollTo(0, document.scrollingElement!.scrollHeight));

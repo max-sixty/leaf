@@ -841,6 +841,16 @@ test("the input an image shows is marked on it and on the timeline", async ({
   expect(ringFaults([ring!], "the panned trace canvas")).toEqual([]);
 });
 
+test("the timeline's ring stands clear of its heading", async ({ page, serve }) => {
+  await openPage(page, (await serveGallery(serve)).url);
+  const timeline = timelineOf(page.locator("lf-trace"));
+  await tabOnto(timeline);
+  await expect(timeline).toBeFocused();
+  const ring = await currentLocationRing(page);
+  expect(ring).not.toBeNull();
+  expect(ringFaults([ring!], "the timeline")).toEqual([]);
+});
+
 test("trace comparison shows each wrapped recording in one place", async ({
   page,
   serve,

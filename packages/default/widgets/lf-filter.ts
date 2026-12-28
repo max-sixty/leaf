@@ -100,7 +100,7 @@ type Criteria = typeof Criteria.Type;
 
 const searchMarks = searchFieldMarks("lf-filter-search", {
   name: "search",
-  label: "Search",
+  label: "Find",
   placeholder: "Find…",
 });
 

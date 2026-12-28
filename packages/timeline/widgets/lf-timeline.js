@@ -539,6 +539,7 @@ export const Timeline = Html.component({
     const label = h.props.attrs?.label ?? "Timeline";
     const current = reading.steps.findIndex((step) => step.time === model.time);
     const step = reading.steps[current];
+    const stop = model.focusedStep ?? Math.max(current, 0);
     const steps = timelineKeys(
       current,
       reading.steps.length - 1,
@@ -757,7 +758,7 @@ export const Timeline = Html.component({
                       .ref(StepRow.at(index))
                       .attrs(selectableAttributes("button", "lf-timeline-step", "row"))
                       .attr("data-lf-said", "")
-                      .attr("tabindex", "0")
+                      .attr("tabindex", index === stop ? "0" : "-1")
                       .attr("aria-current", index === current ? "step" : undefined)
                       .on("focus", TimelineMessage.FocusedStep({ step: index }))
                       .on("blur", TimelineMessage.BlurredStep({ step: index }))

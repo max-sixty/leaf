@@ -12,7 +12,7 @@ import { letGo } from "/runtime/readings/let-go.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { startScroll } from "/runtime/dom/scrolling.js";
 import { createChangeWalk } from "/runtime/panel/change-walk.js";
-import { restingWalk, retireWalk } from "/runtime/records/walk-position.js";
+import { onward, restingWalk, retireWalk } from "/runtime/records/walk-position.js";
 import { positionOf, stepping, Walks, walkOrigin } from "/runtime/records/walks.js";
 import { getService } from "/runtime/base/document-context.js";
 import { noticeReadingAtom, Notifications } from "/runtime/transport/notifications.js";
@@ -361,12 +361,12 @@ async function walkedOnto({ walks, walk, arrivals, stand }, from) {
 
 test("an act that takes the user's stop out of the walk goes on to the next, and leaves its own notice standing", async (t) => {
   const walked = await walking(t, ["a", "b", "c"]);
-  const { walks, arrivals, keep, said } = walked;
+  const { arrivals, keep, said } = walked;
   await walkedOnto(walked, "a");
-  const onward = walks.onward();
+  const goesOn = onward();
   keep(["a", "c"]);
   getService(Notifications).notice("Put b away");
-  const going = onward()?.go();
+  const going = goesOn()?.go();
   assert.equal(arrivals.at(-1)?.key, "c");
   // The strip marks the stop being arrived at, since the one the user was on is gone.
   assert.equal(positionOf(walked.walk, readAtom)?.position, 2);
@@ -375,7 +375,7 @@ test("an act that takes the user's stop out of the walk goes on to the next, and
   assert.equal(said.at(-1), "Stop 2 of 2, The c");
   assert.equal(readAtom(noticeReadingAtom).message, "Put b away");
   // Past the last stop it comes round.
-  const round = walks.onward();
+  const round = onward();
   keep(["a"]);
   round()?.go();
   assert.equal(arrivals.at(-1)?.key, "a");
@@ -383,15 +383,15 @@ test("an act that takes the user's stop out of the walk goes on to the next, and
 
 test("an act goes nowhere from off the walk, from a stop it left as it was, or from the last", async (t) => {
   const walked = await walking(t, ["a", "b"]);
-  const { walks, keep, stand } = walked;
+  const { keep, stand } = walked;
   stand("a");
-  const unwalked = walks.onward();
+  const unwalked = onward();
   keep(["b"]);
   assert.equal(unwalked(), null);
   keep(["a", "b"]);
   await walkedOnto(walked, "a");
-  assert.equal(walks.onward()(), null);
-  const last = walks.onward();
+  assert.equal(onward()(), null);
+  const last = onward();
   keep([]);
   assert.equal(last(), null);
 });
@@ -399,9 +399,9 @@ test("an act goes nowhere from off the walk, from a stop it left as it was, or f
 test("a newer input than the act keeps the walk from going on", async (t) => {
   const walked = await walking(t, ["a", "b", "c"]);
   await walkedOnto(walked, "a");
-  const onward = walked.walks.onward();
+  const goesOn = onward();
   walked.keep(["a", "c"]);
-  const next = onward();
+  const next = goesOn();
   press("x");
   assert.equal(await next?.go(), false);
   assert.deepEqual(headings(walked.arrivals), ["b"]);

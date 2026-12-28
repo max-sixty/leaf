@@ -23,7 +23,7 @@ import {
   Component,
   Effect,
   Equal,
-  FiberSet,
+  FiberHandle,
   Layer,
   ListNavigation,
   Mount,
@@ -73,9 +73,12 @@ type WalkFacts = {
   jump?: ((index: number) => unknown) | null;
   onward?: Onward | null;
 };
-/** Read as an act that may put away the stop the user is on begins, and again once it
- *  has: how the walk then takes them on, and the press that steps it from there, or null
- *  where it takes them nowhere (walks.ts, `Walks`). */
+/** Where the walk standing goes on to from the stop or seat the user is on, for an act
+ *  that puts it away to land by. It is read as the act begins, since the act can take the
+ *  stop out of the walk, and what that returns is read once the act is made: how the walk
+ *  takes them on, and the press that steps it from there. Null where they are on none,
+ *  where the act leaves the stop as it was, as resolving a thread about a question still
+ *  to answer does, or where no other stop is left (walks.ts, header). */
 export type Onward = () => () => {
   go: () => boolean | Promise<boolean>;
   press: FieldPress | null;
@@ -87,7 +90,7 @@ type Walking = {
   read: WalkReader;
   press: FieldPress | null;
   jump: ((index: number) => unknown) | null;
-  onward: Onward | null;
+  onward?: Onward | null;
   // The way out of the mode the walk began in, which names it.
   mode: string | null;
 };
@@ -164,7 +167,6 @@ export function walkPosition(get: AtomRead = readAtom, walk = get(walking.atom))
     destinations,
     press: walk.press,
     jump: walk.jump,
-    onward: walk.onward,
     mode: walk.mode,
   };
 }
@@ -176,9 +178,9 @@ const resting = createStateAtom<Walking | null>(null);
 export function restWalk(
   key: string,
   read: WalkReader,
-  { press = null, jump = null, onward = null }: Omit<WalkFacts, "list">,
+  { press = null, jump = null }: Omit<WalkFacts, "list">,
 ) {
-  const walk: Walking = { key, read, press, jump, onward, mode: null };
+  const walk: Walking = { key, read, press, jump, mode: null };
   resting.set(walk);
   return () => {
     if (resting.peek() === walk) resting.set(null);
@@ -186,6 +188,9 @@ export function restWalk(
 }
 /** Where the walk at rest stands. */
 export const restingWalk = (get: AtomRead) => walkPosition(get, get(resting.atom));
+
+/** `Onward` in the walk standing. */
+export const onward: Onward = () => walking.peek()?.onward?.() ?? (() => null);
 
 /** Retire whichever walk currently stands, if any. */
 export function retireWalk() {
@@ -239,32 +244,25 @@ const liveWalk = Atom.make((get) => walkPosition(get));
 export const walkPublication = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const run = yield* FiberSet.makeRuntime();
+    const run = yield* FiberHandle.makeRuntime();
     let frame = 0;
-    // The stops have dropped out, over the time their pips take (floating-panel.css).
-    const dropped = (gone: readonly LeftStop[]) => {
+    const dropped = () => {
       const walk = registry.get(shown.atom);
-      if (walk)
-        shown.set(
-          Object.freeze({
-            ...walk,
-            left: walk.left.filter(({ key }) => !gone.some((stop) => stop.key === key)),
-          }),
-        );
+      if (walk) shown.set(Object.freeze({ ...walk, left: [] }));
     };
     const publish = () => {
       try {
         registry.refresh(liveWalk);
         const walk = registry.get(liveWalk);
         if (!walk) retireWalk();
-        const was = registry.get(shown.atom);
-        const left = walk ? stopsLeft(was, walk) : [];
-        const leaving = left.filter((stop) => !was?.left.includes(stop));
+        const left = walk ? stopsLeft(registry.get(shown.atom), walk) : [];
         shown.set(walk && Object.freeze({ ...walk, left }));
-        if (leaving.length)
+        // Their pips take this long to drop out (floating-panel.css), and a field drawn
+        // later would drop them again.
+        if (left.length)
           run(
             Effect.sleep(motionTime("--lf-motion-fold")).pipe(
-              Effect.andThen(Effect.sync(() => dropped(leaving))),
+              Effect.andThen(Effect.sync(dropped)),
             ),
           );
       } finally {
@@ -433,7 +431,6 @@ export const WalkStop = Mount.make(
         read: reading,
         press: null,
         jump: null,
-        onward: null,
         mode: null,
       };
       said = { walk, held: currentLocationIn(readAtom, node) };

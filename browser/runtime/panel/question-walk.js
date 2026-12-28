@@ -141,8 +141,8 @@ const seatsAtom = Atom.make((get)                        => {
 
 // The seat `at` is on, or was let go of at: the question drawn around the user in a
 // thread's view; else the thread; else the item their Questions card shows; else the
-// question a thread asks them, or the innermost holding their place; else the innermost
-// widget an action was handed back on.
+// question the thread asks them, or has asked them, answered or not; else the innermost
+// holding their place; else the innermost widget an action was handed back on.
 function seatAt(get          , at                   ) {
   if (at?.kind !== "current-location" && at?.kind !== "at") return null;
   const seats = get(seatsAtom);
@@ -153,7 +153,9 @@ function seatAt(get          , at                   ) {
     asking(at.question ?? (drawn?.thread === at.thread ? drawn?.id : null)) ||
     seats.find(({ kind, id }) => kind === "thread" && id === at.thread) ||
     asking(closestAcross(at.node, QUESTION_CARD)?.getAttribute("data-lf-key")) ||
-    asking((questionAsked(get, at.node) ?? questionAt(get, at.place))?.id) ||
+    asking(questionAsked(get, at.node)?.id) ||
+    (at.thread && seats.findLast(({ thread }) => thread === at.thread)) ||
+    asking(questionAt(get, at.place)?.id) ||
     seats.findLast((one) => {
       const element = one.kind === "subject" && stopElement(get, one);
       return element && under(at.place, element);
@@ -269,8 +271,8 @@ export const pageNavigationLayer = Layer.effect(
       const arrived = await arriveAt(stop, from && drawnWidget(from));
       if (
         arrived &&
-        stop.kind === "question" &&
         !walks.join(questions, stop.key) &&
+        stop.kind === "question" &&
         (from || record.next_actor === "user")
       ) {
         retireWalk();

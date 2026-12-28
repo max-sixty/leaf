@@ -450,7 +450,6 @@ export function applicationLayer({
           pendingEntries,
           actions: threadActions,
           undo,
-          onward: walks.onward,
           scope: yield* Effect.scope,
         },
         reaction: { actions: threadActions },

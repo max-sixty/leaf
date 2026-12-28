@@ -1,7 +1,7 @@
 /* Compiled from folding.ts by build/typescript.mjs; edit that file. */ /* Resolution command continuations. Thread views own every generated control.
 
    A Resolve goes on to the next stop of the walk the user is in (records/walks.ts,
-   `onward`), which is the same on every surface. Otherwise a resolution's landing is the
+   header), which is the same on every surface. Otherwise a resolution's landing is the
    surface's own: `prepareLanding` returns the step that carries the user where the
    gesture leaves them, which may be away from the thread.
    The press starts the gesture and lands at once, before the page draws it
@@ -41,7 +41,7 @@ import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications,                  } from "../../transport/notifications.js";
-
+import { onward } from "../walk-position.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { inlineWords } from "../../base/voice.js";
 import { joinInline, quotedInline } from "../../lib/inline.js";
@@ -63,13 +63,12 @@ export const NEXT_THREAD = Object.freeze({
 });
 
 // The press a resolution's notice offers outside a walk (the header): `t`'s next open
-// thread after a Resolve while one stands open, standing no longer than the Resolve
-// does, else the resolution's undo.
+// thread after a Resolve while one stands open, else the resolution's undo.
 const nextStep = (resolving         , undo             )              =>
   resolving && anyOpenThread(readAtom)
     ? {
         ...NEXT_THREAD,
-        stands: (get) => undo.stands(get) && anyOpenThread(get),
+        stands: anyOpenThread,
       }
     : undo;
 
@@ -93,10 +92,8 @@ export const changeResolution = Effect.fnUntraced(function* ({
   pendingEntries,
   actions,
   undo,
-  onward,
   scope,
 }
-
 
 
 

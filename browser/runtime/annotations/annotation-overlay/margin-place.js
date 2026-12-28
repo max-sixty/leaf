@@ -13,7 +13,7 @@
    the inventory no longer holds (records/thread/destination.js, `leaveMargin`).
 
    In a walk, Resolve goes on to the walk's next stop, as it does wherever a thread is
-   drawn (records/walks.ts, `onward`), and the card follows the opening there. The rest is
+   drawn (records/walks.ts, header), and the card follows the opening there. The rest is
    for a user in no walk, who opened the card at its passage.
 
    Resolve then moves the card on to the next open thread at its passage, the one after the

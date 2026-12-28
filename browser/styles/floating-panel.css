@@ -1008,6 +1008,14 @@
       inset-inline-start: 0;
     }
   }
+  /* The walk came round to a stop ahead of this one, which took the current pip's width
+     (below) from it and moved the strip's end by the difference. */
+  .lf-fp-field
+    .lf-stop-press[aria-current]
+    ~ .lf-stop-left
+    > .lf-stop[data-lf-current] {
+    margin-inline-start: calc(var(--lf-stop-pitch) * 0.55 - 22px);
+  }
   .lf-fp-field .lf-stop[data-lf-current] {
     inline-size: 22px;
   }

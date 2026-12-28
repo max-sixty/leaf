@@ -142,10 +142,8 @@ question's answers take its widget's digits (`1`–`9`), and they answer it wher
 user is in the question.
 
 An act that puts away the stop the user is on, as `r` does a thread, goes on to the next
-stop of the walk they are in, on whatever surface the stop is drawn. With no walk
-standing it leaves the page where it is, so the walk's pips tell the user which it will
-be. An act that leaves the stop to read or revise, as an answer does, moves nobody
-(`records/walks.ts`, `onward`).
+stop of the walk they are in, and with no walk standing leaves the page where it is
+(`records/walks.ts`, header).
 
 ## Touch routes
 

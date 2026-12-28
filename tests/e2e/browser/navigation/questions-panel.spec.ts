@@ -460,6 +460,44 @@ for (const [next, threads, keys, expected] of [
     ).toEqual([["reply", CUE_ONE], ["resolve", CUE_ONE], ...expected]);
   });
 
+test("Resolve goes on in the question walk from a card's Show, and by its tick once answered", async ({
+  page,
+  serve,
+}) => {
+  const words = [CUE_ONE, CUE_TWO].map((id, at) =>
+    askedThread(id, "Look here.", "Fix this cue?", { element: at ? "two" : "one" }),
+  );
+  const served = await serve(CUES, {
+    events: [...words, ...IN_OPTIONS.map(optionsThread)].flat(),
+  });
+  await openPage(page, served.url);
+  const strip = page.locator(".lf-fp-field .lf-stops");
+  await expectQuestions(page, 6);
+  await openQuestions(page);
+  await page
+    .locator(`${panelView("work-list")} .lf-fp-work-item`, { hasText: "Fix this cue?" })
+    .first()
+    .locator(".lf-fp-show")
+    .click();
+  await expect(strip).toHaveAttribute("aria-label", /^Question \d of 6$/);
+  await sending(page, "the resolve", () => page.keyboard.press("r"));
+  await expect(strip).toHaveAttribute("aria-label", /^Question \d of 5$/);
+
+  // Answered by its digit, the question stays where the user reads it. Its tick, in the
+  // thread but outside the question, then goes on as `r` there does.
+  const drawn = page.locator(".lf-margin-preview .lf-page-thread");
+  for (let step = 0; step < 5; step++) {
+    if (await drawn.locator("lf-options").count()) break;
+    await page.keyboard.press("q");
+  }
+  const answered = await drawn.getAttribute("data-lf-thread");
+  await sending(page, "the answer", () => page.keyboard.press("1"));
+  await expectWalkPosition(page, "4 questions");
+  await sending(page, "the tick", () => drawn.locator(".lf-resolve").click());
+  await expect(strip).toHaveAttribute("aria-label", /^Question \d of 4$/);
+  await expect(drawn).not.toHaveAttribute("data-lf-thread", answered!);
+});
+
 test("q stops again at a thread whose resolve is undone before the log has it", async ({
   page,
   serve,

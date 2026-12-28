@@ -201,7 +201,7 @@
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
  * control the user pressed in a thread stays where it was (browser/AGENTS.md, "The
  * page holds still under the user's aim"). In a `t` or `q` walk, resolving a thread goes
- * on to the next stop (records/walks.ts, `onward`), a view of its own as tall as what it
+ * on to the next stop (records/walks.ts, header), a view of its own as tall as what it
  * holds, so its head line stands where that height puts it: the press took the pressed Resolve away, and the
  * next thread is its result, which the user said is fine. A control
  * that arrives under the pointer takes the next press at once, as the user chose.

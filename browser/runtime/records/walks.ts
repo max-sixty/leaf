@@ -12,7 +12,7 @@
    at the user's place, else at the nearest one in its direction (`stepFrom`).
 
    An act that puts away the stop the user is on, as Resolve does a thread, goes on to
-   the walk's next stop as its key would (`onward`), whichever walk stands and wherever
+   the walk's next stop as its key would (walk-position.ts, `Onward`), whichever walk stands and wherever
    the stop is drawn. A walk stands once its key or a pip has stepped it, or a row of its
    list in the panel has been opened (`join`). With no walk standing the act leaves the
    page where it is, so the strip of pips tells the user which it will be. An answered
@@ -383,11 +383,6 @@ type WalksService = Readonly<{
    *  there, by another way, such as a row of the walk's list in the panel, and answers
    *  whether they are on that stop. */
   join: (walk: Walk, key?: string) => boolean;
-  /** Where the walk standing goes on to from the stop or seat the user is on, for an act
-   *  that puts it away to land by. Nowhere where they are on none, where the act leaves
-   *  the stop as it was, as resolving a thread about a question still to answer does, or
-   *  where no other stop is left. */
-  onward: Onward;
   /** Has the panel's field show `walk` while no other applies, until the returned stop. */
   rest: (walk: Walk) => () => void;
 }>;
@@ -562,7 +557,6 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
           land(walk, stop);
           return true;
         },
-        onward: () => walkPosition(read)?.onward?.() ?? (() => null),
         rest: (walk) => restWalk(walk.id, (get) => positionOf(walk, get), facts(walk)),
       });
     }),

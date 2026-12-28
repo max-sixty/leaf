@@ -12,7 +12,7 @@
    at the user's place, else at the nearest one in its direction (`stepFrom`).
 
    An act that puts away the stop the user is on, as Resolve does a thread, goes on to
-   the walk's next stop as its key would (`onward`), whichever walk stands and wherever
+   the walk's next stop as its key would (walk-position.ts, `Onward`), whichever walk stands and wherever
    the stop is drawn. A walk stands once its key or a pip has stepped it, or a row of its
    list in the panel has been opened (`join`). With no walk standing the act leaves the
    page where it is, so the strip of pips tells the user which it will be. An answered
@@ -386,11 +386,6 @@ export function walkLeads(walk                            , get          ) {
 
 
 
-
-
-
-
-
 export class Walks extends Context.Service                     ()("leaf/Walks") {
   static          layer = Layer.effect(
     Walks,
@@ -562,7 +557,6 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
           land(walk, stop);
           return true;
         },
-        onward: () => walkPosition(read)?.onward?.() ?? (() => null),
         rest: (walk) => restWalk(walk.id, (get) => positionOf(walk, get), facts(walk)),
       });
     }),

@@ -1,2 +1,4 @@
-// What `bin/leaf` runs. An installed copy puts its own bundle here (`build.ts`).
-import "../main.ts";
+// What `bin/leaf` runs.
+import { runCompiled } from "./run-compiled";
+
+if (!(await runCompiled())) await import("../main.ts");

@@ -433,7 +433,6 @@ const ActionWordsOptional = {
   to: Schema.optionalKey(Schema.String),
   value: Schema.optionalKey(Schema.Unknown),
   verb: Schema.optionalKey(Schema.String),
-  says: Schema.optionalKey(Schema.String),
 };
 
 export const ServedActionWords = named(

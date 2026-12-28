@@ -135,7 +135,7 @@ function actionPhrase(action                   )
         : { what: "answered" };
     }
     default:
-      return { what: `recorded ${named(action.says ?? action.verb)} on` };
+      return { what: `recorded ${quoted(action.verb)} on` };
   }
 }
 

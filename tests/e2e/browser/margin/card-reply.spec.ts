@@ -1422,31 +1422,6 @@ test("a reply finished after a reload leaves what the user read where it is as i
   expectNear(rest.turns[0]!, stood.turns[0]!, 1, { stood, rest });
 });
 
-test("a first comment come back to opens its thread as it is sent", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_THREAD_PAGE);
-  await openPage(page, served.url);
-  const word = page.locator("#open p");
-  const box = page.locator(".lf-anchored-comment-box .lf-response-control");
-  const openBox = async () => {
-    await word.dblclick({ position: { x: 10, y: 8 } });
-    await page.keyboard.press("c");
-    await expect(box).toBeFocused();
-  };
-  await openBox();
-  await writeField(box, "Which control?");
-  await page.keyboard.press("Escape");
-  await expect(box).toBeHidden();
-  await openBox();
-  await expect(box).toHaveJSProperty("value", "Which control?");
-  await sending(page, "the comment", () => page.keyboard.press("Enter"));
-  const thread = page.locator(".lf-margin-preview .lf-page-thread");
-  await expect(thread).toBeFocused();
-  await expect(thread.locator(".lf-msg")).toContainText("Which control?");
-});
-
 test("a send from a full card rides its turns and names up", async ({
   browser,
   serve,

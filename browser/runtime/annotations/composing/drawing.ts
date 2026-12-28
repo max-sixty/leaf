@@ -480,7 +480,7 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             },
             undo: (anchor) => {
               const held = draftDrawing(get, anchor);
-              if (!held) return announce("No stroke to undo.");
+              if (!held) return;
               const frame = frameOn(targetOf(anchor), held.frame);
               const strokes = held.strokes.slice(0, -1);
               // Where the element has gone, the words go too, since they spoke for strokes

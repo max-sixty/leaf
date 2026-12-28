@@ -277,7 +277,7 @@ export async function panelRefused(
   );
   await ctx
     .expect(page.locator(".lf-fp-field leaf-text"))
-    .toHaveAttribute("placeholder", /This tab lost access/);
+    .toHaveAttribute("placeholder", /Lost access/);
 }
 
 export async function panelErrorsList(

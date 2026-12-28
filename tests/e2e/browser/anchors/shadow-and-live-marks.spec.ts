@@ -1077,7 +1077,9 @@ test(
       );
       const anchor = await anchorsInPage.call("selectedPassage", page);
       expect(anchor?.quote).toBe(quote);
-      expect(anchor?.detached).toBe(true);
+      expect((await anchorsInPage.call("resolved", page, anchor!.anchor))?.exact).toBe(
+        true,
+      );
     }
   },
 );

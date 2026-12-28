@@ -75,12 +75,6 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   ),
   "console-warning": advice((_at, v) => `warning: ${str(v, "text")}`),
   "page-exception": fails(GUARANTEES.works, (_at, v) => str(v, "text")),
-  "resize-loop": fails(
-    GUARANTEES.works,
-    (_at, v) =>
-      `window error: ${str(v, "text")}` +
-      (v["confirmation"] ? " (recurred on the confirming load)" : ""),
-  ),
   "thread-not-drawn": fails(
     GUARANTEES.reaches,
     (_at, v) =>
@@ -115,7 +109,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     const parts = problems.map((p) =>
       Predicate.isObject(p) && Array.isArray(p["parts"])
         ? `named parts its prefixes do not admit ${p["parts"].map(String).join(", ")}`
-        : String(p),
+        : `gave parts Leaf can't read: ${String(p)}`,
     );
     return `${at} declares addressable visual parts but its module ${parts.join("; ")}`;
   }),
@@ -155,7 +149,9 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   }),
   "outside-part": advice(
     (at, v) =>
-      `${at} stands ${num(v, "past")}px outside the ${str(v, "host")} it is part of`,
+      `${at} stands ${num(v, "past")}px outside the ${str(v, "host")} it is part of;` +
+      " let it shrink to fit, or scroll it sideways in a box inside that one," +
+      ` ${scrollMark(v)}`,
   ),
   "past-column": advice((at, v) => {
     const head = `${at} is set ${num(v, "past")}px past the column, out in the margin; `;
@@ -187,7 +183,9 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   }),
   "past-room": advice(
     (at, v) =>
-      `${at} stands ${num(v, "past")}px past the room the page has for a wide widget`,
+      `${at} stands ${num(v, "past")}px past the room the page has for a wide block;` +
+      " let it shrink to fit, or scroll it sideways in a box of its own" +
+      ` ${scrollMark(v)}`,
   ),
   "over-margin": advice(
     (at, v) =>
@@ -287,7 +285,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   "page-report": fails(GUARANTEES.works, (_at, v) => str(v, "text")),
   "browser-error": unread(
     (_at, v) =>
-      `the browser failed before it finished reading the page: ${str(v, "error")}`,
+      `the check stopped before it finished reading the page: ${str(v, "error")}`,
   ),
   "unreadable-examples": fails(
     GUARANTEES.examples,
@@ -302,15 +300,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   "undrawn-part": fails(GUARANTEES.passage, (_at, v) => {
     const drew = strList(v, "drew");
     const element = str(v, "element");
+    const thread = str(v, "thread");
+    const move = `Move the thread with \`leaf thread reply PAGE ${thread} --element ${element}`;
     return (
-      `open thread ${str(v, "thread")} stands on part ${formatQuoted(str(v, "part"))} of` +
+      `open thread ${thread} stands on part ${formatQuoted(str(v, "part"))} of` +
       ` #${element}, which the visual didn't draw, so the page shows no marker for it; ` +
       (drew.length > 0
-        ? `it drew ${drew.join(", ")}. Move the thread with \`leaf thread` +
-          ` reply --element ${element}\` and --part naming one of those, or` +
-          " without --part for the whole visual"
-        : "it drew no part at all. Move the thread with `leaf thread reply" +
-          ` --element ${element}\` without --part for the whole visual`)
+        ? `it drew ${drew.join(", ")}. ${move} --part PART --text TEXT\`, where PART` +
+          " is one of those, or without --part for the whole visual"
+        : `it drew no part at all. ${move} --text TEXT\`, for the whole visual`)
     );
   }),
 };

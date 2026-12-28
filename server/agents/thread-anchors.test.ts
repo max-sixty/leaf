@@ -988,8 +988,11 @@ describe("agents/thread: visual parts", () => {
           " thread stands on the whole visual until the visual draws that part; it" +
           " drew node:A",
       ]);
-      yield* p.leaveDrawing({ flow: { parts: [], whole: true } });
-      expect(yield* saidOfC).toEqual([]);
+      const edge = { id: "edge:A-B", label: "" };
+      for (const parts of [[], [edge]]) {
+        yield* p.leaveDrawing({ flow: { parts, whole: true } });
+        expect(yield* saidOfC).toEqual([]);
+      }
       yield* p.leaveDrawing({ flow: { parts: [], whole: false } });
       expect(failureText(yield* Effect.flip(onC))).toContain(
         "it drew no part at all. Leave out --part to put the thread on the whole visual",

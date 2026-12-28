@@ -945,7 +945,10 @@ const drawnPart = (
     return Result.succeed(agentFindings.uncheckedPart(element, part));
   }
   const drew = visual.parts.map(({ id }) => id);
-  if (drew.includes(part) || (visual.whole && drew.length === 0)) {
+  // A visual needn't list every kind of part it draws: a chart leaves out its points.
+  const kind = part.slice(0, part.indexOf(":") + 1);
+  const listsKind = drew.some((id) => id.startsWith(kind));
+  if (drew.includes(part) || (visual.whole && !listsKind)) {
     return Result.succeed(null);
   }
   if (visual.whole) {

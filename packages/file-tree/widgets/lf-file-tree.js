@@ -394,9 +394,9 @@ const DrawTrees = Mount.makeStream(
         node.addEventListener(
           "keydown",
           (event) => {
-            if (
+            if (composingKey(event)) event.stopPropagation();
+            else if (
               !event.defaultPrevented &&
-              !composingKey(event) &&
               !event.repeat &&
               event.key === "Enter" &&
               !event.altKey &&

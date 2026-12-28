@@ -4,7 +4,7 @@
  */
 import { Direction, EditorSelection, isolateHistory } from "/vendor/codemirror.esm.js";
 import { openingBefore } from "./field-editor-preview.js";
-import { codeAt, lineParts, reading } from "./field-editor-reading.js";
+import { codeAt, lineParts, reading, type StateTarget } from "./field-editor-reading.js";
 import type { SelectionRange } from "@codemirror/state";
 import type { BlockInfo, EditorView } from "@codemirror/view";
 
@@ -150,30 +150,24 @@ export const rowEdge =
     return true;
   };
 
-// Down from the draft's last line begins a line below the fence that holds it, in
-// place of the blank lines ending its code, after the closing marks an open fence
-// lacks. Nothing else reaches a line below code the draft ends with. Rich editors leave
-// a code block the same way.
-export function leaveCode(view: EditorView) {
+// Return on a blank last line of an open code block closes the block and begins a line
+// below it, in place of the blank lines ending its code, as Return on an empty item ends
+// a list.
+export function leaveCode(view: StateTarget) {
   const { state } = view;
   const { main } = state.selection;
   const at = main.empty ? codeAt(state, main.head) : null;
   if (!at || state.readOnly) return false;
-  const { line, fence, closing, begin, words } = at;
+  const { line, fence, opening, open, begin, words } = at;
+  if (!open || opening || words(line)) return false;
   let last = line;
-  while (!closing && !words(last) && last.number > 1)
-    last = state.doc.line(last.number - 1);
-  const change = closing
-    ? { from: line.to, insert: begin }
-    : {
-        from: last.to,
-        to: line.to,
-        insert: begin + fence.token.markup + begin,
-      };
+  while (!words(last)) last = state.doc.line(last.number - 1);
+  if (last.from <= (fence.markers?.[0]?.[0] ?? 0)) return false;
+  const insert = begin + fence.token.markup + begin;
   view.dispatch(
     state.update({
-      changes: change,
-      selection: { anchor: change.from + change.insert.length },
+      changes: { from: last.to, to: line.to, insert },
+      selection: { anchor: last.to + insert.length },
       scrollIntoView: true,
       userEvent: "input",
       annotations: isolateHistory.of("full"),

@@ -33,12 +33,11 @@ import {
   Transaction,
 } from "/vendor/codemirror.esm.js";
 import { differing } from "../../lib/text-alignment.js";
-import { continueBlocks, nest, newLine, plainLine } from "./field-editor-blocks.js";
-import { deleteAtEdge } from "./field-editor-deletion.js";
+import { continueBlocks, newLine, plainLine } from "./field-editor-blocks.js";
 import { leaveCode, lineSteps, rowEdge } from "./field-editor-motion.js";
 import { pastes } from "./field-editor-paste.js";
 import { livePreview } from "./field-editor-preview.js";
-import { reading } from "./field-editor-reading.js";
+import { lineParts, reading } from "./field-editor-reading.js";
 import { filter as settles } from "./field-editor-settling.js";
 
 
@@ -74,6 +73,21 @@ const attributes = new Compartment();
 
 const nothingSelected = (_event       , view            ) =>
   view.state.selection.main.empty;
+
+// Cmd+Backspace takes a row's words and leaves the line's markers. With none before the
+// caret it takes the markers, as a text box would.
+const takeMarkers = (view            ) => {
+  const { state } = view;
+  const { empty, head } = state.selection.main;
+  const { line, words } = lineParts(state, state.doc.lineAt(head));
+  if (!empty || state.readOnly || head === line.from || head > words) return false;
+  view.dispatch({
+    changes: { from: line.from, to: head },
+    scrollIntoView: true,
+    userEvent: "delete.line",
+  });
+  return true;
+};
 
 const fieldExtensions = (field                    ) => [
   EditorView.inputHandler.of((view, _from, _to, _text, insert) => {
@@ -145,32 +159,19 @@ const fieldExtensions = (field                    ) => [
     // Return begins a line, and in a list the next item, where Shift+Enter begins a line
     // of the same item. Where the owner reserves Return, as a box that sends with it
     // does, Shift+Enter begins both.
-    { key: "Enter", run: (view) => field.returned() && newLine(view) },
+    { key: "Enter", run: (view) => field.returned() && (leaveCode(view) || newLine(view)) },
     {
       key: "Shift-Enter",
-      run: (view) => continueBlocks(view, field.returned() ? false : undefined),
+      run: (view) =>
+        leaveCode(view) || continueBlocks(view, field.returned() ? false : undefined),
     },
     // Tab in a list item nests it (`nestItems`), and stays in the field where
     // the item has nowhere to nest; Shift+Tab outdents nested items and un-bullets
     // depth-1 items or un-quotes blockquotes one level (`unwrapContainers`). On plain
     // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin of
     // a body and moves focus back in message boxes.
-    {
-      key: "Tab",
-      run: nest(true),
-      shift: (view) => nest(false)(view) || (field.body() && !view.state.readOnly),
-      stopPropagation: true,
-    },
     // Outside a list or quote, a plain new line.
     { key: "Shift-Enter", run: plainLine },
-    // Down reaches here only where the caret has no line below (`lineStep`).
-    {
-      key: "ArrowDown",
-      run: leaveCode,
-    },
-    // Keys at the edge of a line's shown words, and of a row (`deleteAtEdge`,
-    // `rowEdge`).
-    { key: "Backspace", run: deleteAtEdge(false) },
     // Elsewhere one press takes one character, a space of a line's indent included.
     {
       key: "Backspace",
@@ -179,8 +180,7 @@ const fieldExtensions = (field                    ) => [
     },
     // Cmd+Backspace takes a row's words, and with none before the caret, what Backspace
     // takes there: its marker whole.
-    { mac: "Cmd-Backspace", run: deleteAtEdge(false) },
-    { key: "Delete", run: deleteAtEdge(true) },
+    { mac: "Cmd-Backspace", run: takeMarkers },
     { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
     { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },
     {

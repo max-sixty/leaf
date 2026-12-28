@@ -12,11 +12,12 @@
    at the user's place, else at the nearest one in its direction (`stepFrom`).
 
    An act that puts away the stop the user is on, as Resolve does a thread, goes on to
-   the walk's next stop as its key would (walk-position.ts, `Onward`), whichever walk stands and wherever
-   the stop is drawn. A walk stands once its key or a pip has stepped it, or a row of its
-   list in the panel has been opened (`join`). With no walk standing the act leaves the
-   page where it is, so the strip of pips tells the user which it will be. An answered
-   question still stands before the user to read or revise, so answering goes nowhere.
+   the walk's next stop as its key would (walk-position.ts, `Onward`), whichever walk
+   stands and wherever the stop is drawn. A walk stands once its key or a pip has stepped
+   it, or a row of its list in the panel has been opened (`join`). With no walk standing
+   the act leaves the page where it is, so the strip of pips tells the user which it will
+   be. An answered question still stands before the user to read or revise, so answering
+   goes nowhere.
 
    Focus can't say two things, and each is an atom that only `Walks` writes:
    - `flight`: the stop an arrival is on its way to, and those its chain of steps has

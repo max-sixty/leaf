@@ -233,10 +233,7 @@ export const TraceComparison = Html.component({
                     h,
                     views.map(({ source, id }) =>
                       drawSource(h, source, {
-                        attrs: {
-                          "data-lf-view": "",
-                          hidden: id === selected ? undefined : "",
-                        },
+                        attrs: { hidden: id === selected ? undefined : "" },
                       }),
                     ),
                   ),

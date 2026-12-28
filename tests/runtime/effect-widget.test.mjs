@@ -3842,6 +3842,8 @@ test("a views widget opens on the member the address names wherever its selector
     await whenApplicationPresented();
     await settled();
     assert.equal(shown(mountedTree.host.querySelector(tag)), `${id}-b`);
+    // Leaf marks each member, which travel to a hidden one reads.
+    assert.equal(mountedTree.host.querySelectorAll("[data-lf-view]").length, 2);
   } finally {
     mountedTree.close();
     history.replaceState(null, "", before);

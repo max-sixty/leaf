@@ -114,7 +114,7 @@ const Chapters = Html.component({
                   return drawSource(h, child);
                 const isOpen = (child.attrs.id ?? "") === activeId;
                 return drawSource(h, child, {
-                  attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
+                  attrs: { hidden: isOpen ? undefined : "" },
                 });
               }),
             ),

@@ -716,17 +716,16 @@ export function patchHolds(patch                               , key        )   
   );
 }
 
-function operationWord(record             ) {
-  return record.operation === "add"
-    ? "added"
-    : record.operation === "delete"
-      ? "deleted"
-      : record.operation === "rename"
-        ? "renamed"
-        : record.operation === "copy"
-          ? "copied"
-          : "";
-}
+const OPERATIONS = {
+  add: "added",
+  delete: "deleted",
+  modify: "modified",
+  rename: "renamed",
+  copy: "copied",
+}         ;
+// A file's counts already say it was modified.
+const operationWord = ({ operation }             ) =>
+  operation && operation !== "modify" ? OPERATIONS[operation] : "";
 
 function evidenceWords(record                     ) {
   const words = [];
@@ -2893,25 +2892,15 @@ const failuresOf = ({ entries }         ) =>
 // patches nor know how a diff encodes a file identity.
 function outputOf(props           , derived         )                      {
   if (!derived.records || "error" in derived.records) return null;
-  const status = (operation                          ) =>
-    operation === "add"
-      ? "added"
-      : operation === "delete"
-        ? "deleted"
-        : operation === "modify"
-          ? "modified"
-          : operation === "rename"
-            ? "renamed"
-            : null;
   return {
     ...(props.singleFile && derived.active !== null ? { current: derived.active } : {}),
     files: derived.entries.map(({ path, record }) => {
-      const said = status(record.operation);
-      const { additions, deletions } = record;
+      const { operation, additions, deletions } = record;
       return {
         path,
         key: fileKey(path),
-        ...(said && { status: said }),
+        // The `file-list` contract has no word for a copy.
+        ...(operation && operation !== "copy" && { status: OPERATIONS[operation] }),
         ...(additions !== undefined && { additions }),
         ...(deletions !== undefined && { deletions }),
       };

@@ -2,6 +2,7 @@
    tests/journeys/test_render_shift_watch.py run inside the page: the runtime's own work
    the shift watch judges, as a press or nothing at all sets it off. The watch itself
    (tests/shift_watch.js) is the harness's. */
+import { Effect, Fiber, Scope } from "/vendor/effect-ui.js";
 import {
   floatingPlacement,
   floatingSelections,
@@ -194,7 +195,7 @@ export function clipping(field: Element): {
 
 // ---------- floating boxes placed beside a subject (floating.ts) ----------
 
-type Owner = ReturnType<typeof floatingPlacement>;
+type Owner = Effect.Success<ReturnType<typeof floatingPlacement>>;
 type Ui = typeof floatingUi;
 type Plane = "page" | "window";
 type Middleware = Parameters<Owner["position"]>[2]["middleware"];
@@ -219,19 +220,27 @@ function standBeside(
 ) {
   const holder = byId("holder");
   const subject = byId("subject");
-  const place = async () => {
-    owner.begin();
-    const answer = await owner.position(
-      ui.computePosition,
-      reference(),
-      { placement: "right-start", middleware },
-      plane,
-      subject,
+  const place = () =>
+    Effect.runPromise(
+      Fiber.await(
+        owner.place(
+          owner
+            .position(
+              ui.computePosition,
+              reference(),
+              { placement: "right-start", middleware },
+              plane,
+              subject,
+            )
+            .pipe(Effect.map((answer) => owner.stand(answer))),
+        ),
+      ),
     );
-    if (answer) owner.stand(answer);
-    return answer;
-  };
-  const owner = floatingPlacement({ floating: holder, update: () => void place() });
+  const owner: Owner = Effect.runSync(
+    floatingPlacement({ floating: holder, update: () => void place() }).pipe(
+      Scope.provide(Scope.makeUnsafe()),
+    ),
+  );
   const watch = () => owner.watch(subject, subject, ui.autoUpdate);
   return { holder, subject, owner, place, watch };
 }

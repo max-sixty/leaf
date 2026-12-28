@@ -1,22 +1,25 @@
 /** `leaf-dev eval`: which tests a run hands Promptfoo, where it keeps them, and one whole
  *  run through the real Promptfoo with a program playing Claude Code. No model runs. */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, Layer, type Scope } from "effect";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { collectPageErrors } from "../../../server/render/console.ts";
 import type { RenderFinding } from "../../../server/render/findings.ts";
+import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
 import { spawnTempServer } from "../lib/arms.ts";
 import { launchHeadlessShell, loadPage, openTab, WINDOWS } from "../lib/browser.ts";
 import { tryAsync } from "../lib/cli.ts";
+import { HOST_CLAUDE_CONFIG_VARIABLE } from "../lib/harnesses/environment.ts";
 import { JUDGE_MODELS, MODELS } from "../lib/harnesses/models.ts";
-import { hostHome } from "../lib/harnesses/sandbox.ts";
+import { hostHome, sendSignal } from "../lib/harnesses/sandbox.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { executeAuthoring } from "./_eval/authoring.ts";
 import { EVAL } from "./_eval/eval-cases.ts";
@@ -173,7 +176,7 @@ const ARMS = {
   base: { directory: "/arms/one", commit: "b" },
   head: { directory: "/arms/two", commit: "h" },
 };
-const PLACES = { samples: "/run/samples", claudeConfig: "/login" };
+const PLACES = { samples: "/run/samples" };
 
 describe("prepare", () => {
   const byLabel = ({ config }: ReturnType<typeof prepare>) =>
@@ -192,8 +195,7 @@ describe("prepare", () => {
     expect(columns["pi/base"]).toMatchObject({
       ...{ harness: "pi", model: MODELS.pi, condition: "leaf", payload: "/arms/one" },
       ...{ samples: "/run/samples", screenshots: "/run/screenshots" },
-      ...{ viewports: EVAL.default_viewports, claude_config_dir: "/login" },
-      maxRetries: 0,
+      ...{ viewports: EVAL.default_viewports, maxRetries: 0 },
     });
     const [leaf, html] = prepared.config.tests;
     const prompt = String(html!.vars!["prompt"]);
@@ -420,7 +422,7 @@ it("keeps a run in the state home for as long as its link stands", async () => {
 // Runs
 // ============================================================================
 
-it("authors samples side by side on their own models and login", async () => {
+it("authors samples side by side on their own models, with the host's login", async () => {
   const seen: Array<readonly [model: string | undefined, login: string]> = [];
   vi.mocked(executeAuthoring).mockImplementation(
     (_prompt, _arm, _work, _test, options) =>
@@ -430,6 +432,7 @@ it("authors samples side by side on their own models and login", async () => {
         return { output: "", metadata: {} } as never;
       }),
   );
+  vi.stubEnv(HOST_CLAUDE_CONFIG_VARIABLE, "/login");
   const before = [{ ...MODELS }, { ...process.env }];
   const samples = path.join(fresh("run"), "samples");
   const author = (model: string) =>
@@ -437,17 +440,18 @@ it("authors samples side by side on their own models and login", async () => {
       id: "columns",
       config: {
         ...{ harness: "claude-code", user_harness: "codex", condition: "html", model },
-        ...{ claude_config_dir: `/login/${model}`, payload: "/arm", viewports: [] },
+        ...{ payload: "/arm", viewports: [] },
         ...{ samples, screenshots: "/shots", timeout: 60_000, maxRetries: 0 },
       } satisfies ColumnConfig,
     }).callApi("Hi", { test: { metadata: { case: "x", authoring: true } } });
   const [a, b] = await Promise.all([author("a"), author("b")]);
   vi.mocked(executeAuthoring).mockReset();
   expect(seen.sort()).toEqual([
-    ["a", "/login/a"],
-    ["b", "/login/b"],
+    ["a", "/login"],
+    ["b", "/login"],
   ]);
   expect([MODELS, process.env]).toEqual(before);
+  vi.unstubAllEnvs();
   const works = [a, b].map(({ metadata }) => path.basename(metadata.work));
   expect(fs.readdirSync(samples).sort()).toEqual(works.sort());
 });
@@ -463,7 +467,12 @@ const { properties = {} } = args.includes("--json-schema")
   : {};
 const page = /Write the page in (\\S+) /.exec(args[1]);
 const role = page ? "author" : "judge";
-fs.appendFileSync(path.join(__dirname, "calls"), role + " " + after("--model") + "\\n");
+const login = path.join(process.env.HOME, ".claude", ".credentials.json");
+const held = fs.existsSync(login) ? fs.readFileSync(login, "utf8") : "no login";
+fs.appendFileSync(
+  path.join(__dirname, "calls"),
+  [role, after("--model"), held].join(" ") + "\\n",
+);
 if (page) {
   const html = '<!doctype html><html lang="en"><title>Plan</title><h1>Plan</h1></html>';
   fs.writeFileSync(path.join(page[1], "index.html"), html);
@@ -478,16 +487,31 @@ console.log(JSON.stringify({
 }));
 `;
 
-it("runs a case through Promptfoo, whose results the report draws", async () => {
+/** A directory of programs where `source` stands in for Claude Code, and the environment
+ *  of a run that finds it on its `PATH`. */
+const playing = (source: string) => {
   const bin = fresh("bin");
-  const program = (name: string, source: string) =>
-    fs.writeFileSync(path.join(bin, name), source, { mode: 0o755 });
-  program("claude", CLAUDE);
-  // The author's own empty \`/tmp\` would hide the program above.
+  const program = (name: string, text: string) =>
+    fs.writeFileSync(path.join(bin, name), text, { mode: 0o755 });
+  program("claude", source);
+  // The author's own empty `/tmp` would hide the program above.
   program(
     "bwrap",
     '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n',
   );
+  const env = {
+    PATH: `${bin}:${Bun.env["PATH"]}`,
+    XDG_STATE_HOME: fresh("state"),
+    CLAUDE_CONFIG_DIR: fresh("login"),
+    PROMPTFOO_CONFIG_DIR: fresh("promptfoo"),
+    ANTHROPIC_API_KEY: "ambient",
+  };
+  return { bin, env };
+};
+
+it("runs a case through Promptfoo, whose results the report draws", async () => {
+  const { bin, env } = playing(CLAUDE);
+  fs.writeFileSync(path.join(env.CLAUDE_CONFIG_DIR, ".credentials.json"), "host-login");
   const judged = (metric: string, file: string) =>
     `  - { type: javascript, metric: ${metric}, value: "file://../dev/ts/commands/_eval/${file}" }`;
   const file = caseFile(
@@ -499,13 +523,6 @@ ${judged("quality", "regrade.ts:authoring")}
 ${judged("no-noticeable-defect", "page-defects.ts")}
 `,
   );
-  const env = {
-    PATH: `${bin}:${Bun.env["PATH"]}`,
-    XDG_STATE_HOME: fresh("state"),
-    CLAUDE_CONFIG_DIR: fresh("login"),
-    PROMPTFOO_CONFIG_DIR: fresh("promptfoo"),
-    ANTHROPIC_API_KEY: "ambient",
-  };
   const own = ["--harness", "claude-code", "--condition", "html", "--model", "a-model"];
   const { stdout, stderr, status } = leafDev(
     // An option of the command's own may follow Promptfoo's.
@@ -519,9 +536,11 @@ ${judged("no-noticeable-defect", "page-defects.ts")}
   expect([status, stderr]).toEqual([0, expect.not.stringContaining("Error")]);
 
   const calls = fs.readFileSync(path.join(bin, "calls"), "utf8").trim().split("\n");
-  const judge = `judge ${JUDGE_MODELS["claude-code"]}`;
+  // The author, and every judge a grader starts, hold the host's login.
+  const author = "author a-model host-login";
+  const judge = `judge ${JUDGE_MODELS["claude-code"]} host-login`;
   expect(calls.sort()).toEqual([
-    ...["author a-model", "author a-model"],
+    ...[author, author],
     ...Array.from({ length: 6 }, () => judge),
   ]);
   const { results } = JSON.parse(
@@ -554,6 +573,49 @@ ${judged("no-noticeable-defect", "page-defects.ts")}
   const report = fs.readFileSync(index, "utf8");
   expect(report).toContain("Author: a-model via claude-code");
   expect(report).toContain("Visual review: 0 defects found");
+});
+
+it("stops what an interrupted run started, and clears its temporary files", async () => {
+  const { bin, env } = playing(`#!/usr/bin/env node
+const fs = require("node:fs");
+fs.writeFileSync(require("node:path").join(__dirname, "started"), String(process.pid));
+setInterval(() => {}, 60_000);
+`);
+  const TMPDIR = fresh("tmp");
+  const file = caseFile(
+    "plan",
+    "metadata: { authoring: true, conditions: [html] }\nvars: { prompt: Write a plan. }\n",
+  );
+  const own = ["--harness", "claude-code", "--condition", "html"];
+  const ran = spawn(
+    path.join(REPO_ROOT, "dev/leaf-dev"),
+    ["eval", "run", file, ...own],
+    { cwd: REPO_ROOT, env: { ...Bun.env, ...env, TMPDIR }, stdio: "pipe" },
+  );
+  let said = "";
+  for (const stream of [ran.stdout, ran.stderr]) {
+    stream.on("data", (chunk: Buffer) => (said += chunk.toString()));
+  }
+  const closed = once(ran, "close");
+  const started = path.join(bin, "started");
+  await vi.waitUntil(
+    () => {
+      if (ran.exitCode !== null) throw new Error(said);
+      return fs.existsSync(started) && fs.readFileSync(started, "utf8") !== "";
+    },
+    { timeout: SERVED_TIMEOUT_MS },
+  );
+  const claude = Number(fs.readFileSync(started, "utf8"));
+  onTestFinished(
+    () => void [ran.pid!, claude].map((pid) => sendSignal(pid, "SIGKILL")),
+  );
+  // The author's home, which the run made, is one of them.
+  expect(fs.readdirSync(TMPDIR)).not.toEqual([]);
+  ran.kill("SIGTERM");
+  await closed;
+  fs.rmSync(/^evidence: (.*)$/m.exec(said)![1]!);
+  expect(sendSignal(claude, 0)).toBe(false);
+  expect(fs.readdirSync(TMPDIR)).toEqual([]);
 });
 
 it.each([

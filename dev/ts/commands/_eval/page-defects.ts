@@ -19,7 +19,6 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
 import { type ViewportWindow, WINDOWS } from "../../lib/browser.ts";
 import { tryUser, userError } from "../../lib/cli.ts";
@@ -32,6 +31,7 @@ import { definition, EVAL, fill, type WindowName } from "./eval-cases.ts";
 import type { ResponseMetadata } from "./eval-records.ts";
 import type { GraderContext } from "./graders/saved-page.ts";
 import type { JudgedWidths } from "./pane-readings.ts";
+import { runPromptfooEffect } from "./promptfoo.ts";
 import { freshEvidence, type JudgedGrade, runJudge } from "./regrade.ts";
 
 interface Definition {
@@ -188,7 +188,7 @@ export default async (
   const verdict = judged.output;
   if (verdict.status === "insufficient_evidence") return unscored(verdict.reason);
 
-  const matched = await Effect.runPromise(
+  const matched = await runPromptfooEffect(
     matchChecks(
       workflow,
       verdict.defects,
@@ -196,10 +196,7 @@ export default async (
       path.join(evidence, "match"),
       harness,
       model,
-    ).pipe(
-      Effect.catch((error) => Effect.succeed(error.message)),
-      Effect.provide(BunServices.layer),
-    ),
+    ).pipe(Effect.catch((error) => Effect.succeed(error.message))),
   );
   if (typeof matched === "string") return unscored(matched);
   const { readings, accounting } = matched;

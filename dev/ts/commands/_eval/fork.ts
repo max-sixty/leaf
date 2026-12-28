@@ -123,7 +123,8 @@ import {
 } from "../../lib/harnesses/traces.ts";
 import { runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import type { ExecutorOptions } from "./executor.ts";
+import { definition } from "./eval-cases.ts";
+import { type ExecutorOptions, roundedCost, spent } from "./executor.ts";
 
 type Json = Readonly<Record<string, unknown>>;
 
@@ -186,13 +187,11 @@ interface Item {
   readonly repeats_an_item?: true;
 }
 
-const DEFINITION = Bun.YAML.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "evals/workflows/fork_eval.yaml"), "utf8"),
-) as {
+const DEFINITION = definition<{
   readonly start: string;
   readonly conversations: Readonly<Record<string, ReadonlyArray<AuthoredTurn>>>;
   readonly cases: Readonly<Record<string, Scenario>>;
-};
+}>("fork_eval");
 
 // A live fork resends the session's model; the replay takes the author model, this one
 // unless the run names another.
@@ -442,15 +441,12 @@ const buildPage = Effect.fnUntraced(
       authoredSource: source,
     });
     if (scenario.log !== undefined) {
-      yield* tryAsync(() =>
-        armRecords({
-          armDir: payload,
-          pageDir: page,
-          events: scenario.log!,
-          stamped: false,
-          acknowledge: true,
-        }),
-      );
+      yield* armRecords({
+        armDir: payload,
+        pageDir: page,
+        events: scenario.log,
+        acknowledge: true,
+      });
     }
     yield* leaf.run(["hook", "--harness", "claude-code"], {
       hook_event_name: "UserPromptSubmit",
@@ -1121,9 +1117,6 @@ interface Score {
   readonly [field: string]: unknown;
 }
 
-const roundCost = (cost: number | null): number | null =>
-  cost === null ? null : Math.round(cost * 1e6) / 1e6;
-
 /** Hand the answer to the arm's Leaf as the module does, with each completion it lists,
  *  and score what Leaf took against the case's labels. */
 const scoreTurnEnd = Effect.fnUntraced(function* (
@@ -1140,7 +1133,8 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     return { score, cost: 0 };
   }
   const costs: Array<number | null> = [];
-  const spent = () => (costs.length === 0 ? 0 : roundCost(observedSum(costs)));
+  const completionsCost = () =>
+    costs.length === 0 ? 0 : roundedCost(observedSum(costs));
   // The writer of the asks' threads, whose report applies the answer. The repair fork a
   // stale passage starts needs the session to fork, which a replay has none of, so the
   // case scores what the check named.
@@ -1148,10 +1142,10 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     const { report, failed, cost } = yield* complete(step, path.dirname(page));
     costs.push(cost);
     if (failed !== null) {
-      const score: Score = { checks: {}, completions_cost: spent() };
+      const score: Score = { checks: {}, completions_cost: completionsCost() };
       return {
         score,
-        cost: spent(),
+        cost: completionsCost(),
         error: `the writer gave no answer: ${failed}`,
       };
     }
@@ -1221,12 +1215,12 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     named,
     changed,
     told: applied.told ?? [],
-    completions_cost: spent(),
+    completions_cost: completionsCost(),
     texts: {
       judge: judgeText(turns, String(asked.request["prompt"]), items, matched, changed),
     },
   };
-  return { score, cost: spent() };
+  return { score, cost: completionsCost() };
 });
 
 /** Score the summary the arm's Leaf wrote from a summary fork's answer, as its
@@ -1368,7 +1362,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
   } else {
     const scored = yield* scoreTurnEnd(leaf, page, scenario, asked, run, turns);
     ({ score, error } = scored);
-    cost = roundCost(observedSum([cost, scored.cost]));
+    cost = observedSum([cost, scored.cost]);
   }
   const metadata: Score & Pick<ForkRun, "prefix"> & { readonly session: string } = {
     fork: kind,
@@ -1386,7 +1380,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
   };
   return {
     output: run.text || `(no answer: ${run.failed})`,
-    ...(cost === null ? {} : { cost }),
+    ...spent(cost, {}),
     ...(error === undefined ? {} : { error }),
     metadata,
   };

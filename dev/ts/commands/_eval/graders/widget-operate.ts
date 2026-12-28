@@ -8,7 +8,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem } from "effect";
 import { errors, type Locator, type Page, type Response } from "playwright-core";
 import { errorMessage } from "../../../../../server/platform/refusals.ts";
@@ -28,6 +27,7 @@ import {
 import { tryAsync } from "../../../lib/cli.ts";
 import { makePageClient } from "../../../lib/page-client.ts";
 import { REPO_ROOT } from "../../../lib/repo.ts";
+import { runPromptfooEffect } from "../promptfoo.ts";
 import {
   type Grade,
   grade,
@@ -90,7 +90,7 @@ const operateCopy = (
         pageerrors: pageErrors,
       });
     });
-  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
+  }).pipe(Effect.scoped);
 
 export const gradeWidget = async (
   context: GraderContext,
@@ -102,7 +102,7 @@ export const gradeWidget = async (
     fs.existsSync(path.join(page, file)),
   );
   const { pass, reason, details } = initialized
-    ? await Effect.runPromise(
+    ? await runPromptfooEffect(
         operateCopy(
           page,
           context.providerResponse.metadata.payload || REPO_ROOT,

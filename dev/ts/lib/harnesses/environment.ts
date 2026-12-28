@@ -35,10 +35,15 @@ export const scrubApiKeys = <T>(
   return Object.fromEntries(Object.entries(env).filter(([key]) => !keys.includes(key)));
 };
 
+/** Where `eval run` tells the effects that Promptfoo calls the host's Claude Code
+ *  configuration is (`dev/ts/commands/_eval/promptfoo.ts`). No child is told of it. */
+export const HOST_CLAUDE_CONFIG_VARIABLE = "LEAF_EVAL_CLAUDE_CONFIG_DIR";
+
 const IDENTITY_SET = new Set<string>([
   ...HARNESS_IDENTITY_ENV_VARS,
   "LEAF",
   "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+  HOST_CLAUDE_CONFIG_VARIABLE,
 ]);
 
 const requireFromHere = createRequire(import.meta.url);

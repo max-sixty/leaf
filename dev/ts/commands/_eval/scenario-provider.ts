@@ -12,16 +12,16 @@
  * random name, since an author, fork or judge reads these paths, and the case, arm and
  * condition each describe what is being measured (`run.ts`).
  *
- * Several columns run in this one process at once, so a call takes its model and the
- * host's login as values of its own, and changes nothing another call reads. A sample that
- * fails is Promptfoo's provider error.
+ * Several columns run in this one process at once, so a call takes its model as a value of
+ * its own, and changes nothing another call reads. A sample that fails is Promptfoo's
+ * provider error.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Duration, Effect, Layer } from "effect";
-import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { RevisionCache } from "../../../../server/source/revisions.ts";
+import type { BunServices } from "@effect/platform-bun";
+import { Duration, Effect } from "effect";
+import type { FileLock } from "../../../../server/platform/file-lock.ts";
+import type { RevisionCache } from "../../../../server/source/revisions.ts";
 import { tryUser, userError } from "../../lib/cli.ts";
 import type { AgentHarness, EvalHarness } from "../../lib/harnesses/models.ts";
 import { type AuthoringCase, executeAuthoring } from "./authoring.ts";
@@ -29,6 +29,7 @@ import * as bun from "./bun.ts";
 import type { WindowName } from "./eval-cases.ts";
 import type { ExecutorOptions } from "./executor.ts";
 import * as fork from "./fork.ts";
+import { runPromptfooEffect } from "./promptfoo.ts";
 import {
   arrangementExpectedChecks,
   deliveryExpectedChecks,
@@ -41,10 +42,6 @@ import * as website from "./website.ts";
 
 /** A column of the results: who authors its samples, on what, and where they go. */
 export interface ColumnConfig {
-  /** The host's Claude Code configuration, which holds its login. Promptfoo's own
-   *  environment leaves the variable out, so that its providers can't read the user's
-   *  settings. */
-  readonly claude_config_dir: string;
   /** `null` in a judge's column, whose fixed answers no harness authors. */
   readonly harness: AgentHarness | null;
   readonly model: string | null;
@@ -171,25 +168,16 @@ export default class ScenarioProvider {
     { test }: { readonly test: { readonly metadata: SampleCase } },
     { abortSignal }: { readonly abortSignal?: AbortSignal } = {},
   ) {
-    const { claude_config_dir, timeout } = this.config;
-    const host = ConfigProvider.fromEnvRecord({
-      CLAUDE_CONFIG_DIR: claude_config_dir,
-    }).pipe(ConfigProvider.orElse(ConfigProvider.fromEnv()));
-    return Effect.runPromise(
+    const { timeout } = this.config;
+    return runPromptfooEffect(
       authorSample(prompt, test.metadata, this.config).pipe(
         Effect.timeoutOrElse({
           duration: Duration.millis(timeout),
           orElse: () =>
             Effect.fail(userError(`the sample ran past ${timeout / 3_600_000} hours`)),
         }),
-        Effect.provide(
-          Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
-            Layer.provideMerge(BunServices.layer),
-            Layer.provideMerge(ConfigProvider.layer(host)),
-          ),
-        ),
       ),
-      abortSignal === undefined ? {} : { signal: abortSignal },
+      abortSignal,
     );
   }
 }

@@ -3,8 +3,8 @@
  * the page a sample's agent works on, read and written by the arm's own `server/`.
  *
  * An arm's modules load into this process (`armModule`), where their bare imports resolve
- * to this checkout's packages: `eval run` links `node_modules` beside the directory that
- * holds its arms. Samples of several arms run here at once, so an arm's code reads its
+ * to the bundles in the arm's own `server/vendor/` (`resolveVendored` in
+ * `arm-records.ts`). Samples of several arms run here at once, so an arm's code reads its
  * environment from a config made for the one call, never from `process.env`, and shares
  * no service with another call.
  */

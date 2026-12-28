@@ -38,7 +38,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Console, Duration, Effect, Option } from "effect";
+import { Console, Duration, Effect, FileSystem, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import {
   armEnvironment,
@@ -52,12 +52,14 @@ import {
 } from "../../lib/arms.ts";
 import { WINDOWS } from "../../lib/browser.ts";
 import {
+  asUserError,
   evidenceDirectory,
   forwardsOptions,
   tryUser,
   userError,
 } from "../../lib/cli.ts";
 import type { JsonRecord } from "../../lib/harnesses/child.ts";
+import { HOST_CLAUDE_CONFIG_VARIABLE } from "../../lib/harnesses/environment.ts";
 import {
   AGENT_HARNESSES,
   type AgentHarness,
@@ -66,7 +68,12 @@ import {
   JUDGE_MODELS,
   MODELS,
 } from "../../lib/harnesses/models.ts";
-import { bunExecutable, hostHome, readVariable } from "../../lib/harnesses/sandbox.ts";
+import {
+  bunExecutable,
+  hostHome,
+  readVariable,
+  stopLeftRunning,
+} from "../../lib/harnesses/sandbox.ts";
 import { runChecked, runInherited } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { DEFAULT_VIEWPORTS, definition, EVAL, type WindowName } from "./eval-cases.ts";
@@ -398,7 +405,6 @@ export const prepare = (
     harnesses,
     conditions,
     samples,
-    claudeConfig,
     viewports = DEFAULT_VIEWPORTS,
     model,
     judge,
@@ -408,7 +414,6 @@ export const prepare = (
     readonly conditions: ReadonlyArray<string>;
     /** Where samples go. Their judged screenshots go beside it, apart from the rest. */
     readonly samples: string;
-    readonly claudeConfig: string;
     readonly viewports?: ReadonlyArray<WindowName>;
     readonly model?: string | undefined;
     readonly judge?: EvalHarness | undefined;
@@ -417,7 +422,6 @@ export const prepare = (
   const screenshots = path.join(path.dirname(samples), "screenshots");
   const judgeHarness = runJudge(harnesses, judge);
   const shared = {
-    claude_config_dir: claudeConfig,
     user_harness: only(harnesses, "antigravity") ? "antigravity" : "codex",
     ...{ samples, screenshots, viewports },
     timeout: Duration.toMillis(SAMPLE_LIMIT),
@@ -844,10 +848,9 @@ export const evalRunCommand = Command.make(
           armEntries(arms).map(([name, { commit }]) => [name, commit]),
         ),
       );
-      const claudeConfig = yield* hostHome("CLAUDE_CONFIG_DIR", ".claude");
       prepared = yield* tryUser(() =>
         prepare(cases, {
-          ...{ arms, conditions, model, judge, claudeConfig },
+          ...{ arms, conditions, model, judge },
           harnesses: [...new Set(harnesses)],
           samples: path.join(out, "samples"),
           ...(given.viewports.length === 0 ? {} : { viewports: given.viewports }),
@@ -864,14 +867,23 @@ export const evalRunCommand = Command.make(
     yield* tryUser(() => {
       const config = { ...prepared.config, description };
       fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
-      // Promptfoo resolves the agent SDK packages from the config's directory, and an
-      // arm's modules their packages from above their own (`executor.ts`).
+      // Promptfoo resolves the agent SDK packages (`@anthropic-ai/claude-agent-sdk` and
+      // the like) from the config's directory. An arm's modules don't use this link, since
+      // they load the packages the arm ships (`resolveVendored` in `arm-records.ts`).
       fs.symlinkSync(
         path.join(REPO_ROOT, "node_modules"),
         path.join(out, "node_modules"),
       );
     });
     yield* Console.log(description);
+    // Promptfoo can exit on a signal before its samples' and judges' finalizers have run,
+    // so their homes and live copies are made under this directory, and whatever still
+    // runs in one is stopped here.
+    const files = yield* FileSystem.FileSystem;
+    const temporary = yield* files
+      .makeTempDirectoryScoped({ prefix: "leaf-run-" })
+      .pipe(Effect.mapError(asUserError));
+    yield* Effect.addFinalizer(() => stopLeftRunning(temporary).pipe(Effect.ignore));
     yield* runInherited(
       bunExecutable(),
       [
@@ -883,7 +895,12 @@ export const evalRunCommand = Command.make(
         cwd: EVALS,
         env: scrubApiKeys(
           armEnvironment({
+            TMPDIR: temporary,
             CLAUDE_CONFIG_DIR: undefined,
+            [HOST_CLAUDE_CONFIG_VARIABLE]: yield* hostHome(
+              "CLAUDE_CONFIG_DIR",
+              ".claude",
+            ),
             PROMPTFOO_DISABLE_TELEMETRY: "1",
             PROMPTFOO_DISABLE_UPDATE_CHECK: "1",
           }),
@@ -892,7 +909,7 @@ export const evalRunCommand = Command.make(
         stdin: "ignore",
       },
     ).pipe(Effect.ensuring(Console.log("view: pnpm run eval:view")));
-  }),
+  }, Effect.scoped),
 ).pipe(
   forwardsOptions,
   Command.withShortDescription("Run eval cases, or grade a saved run's outputs again."),

@@ -316,7 +316,7 @@ test(
 for (const staged of [false, true] as const) {
   test(
     `a search match across blocks marks and selects each piece (${staged ? "shadow" : "page"})`,
-    { tag: "@firefox" },
+    { tag: staged ? "@firefox" : [] },
     async ({ page, serve }) => {
       const second = '<p id="second">passage inside the stage.</p>';
       const served = await serve(

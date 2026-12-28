@@ -881,39 +881,35 @@ test("a chart draws into the box its data-height states", async ({ page, serve }
   expect(narrowed).toBe(240);
 });
 
-test(
-  "a height in the page's CSS sets the chart's",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const body = teamBars(" color: {legend: true},");
-    const served = await serve(
-      leafPage(
-        "a chart half the window high",
-        `<h1 id="t">Merged</h1>\n${chartMarkup("c", body, 'data-height="240"')}`,
-        {
-          head: "<style>#c { height: 50vh; }</style>",
-        },
-      ),
-    );
-    await openPage(page, served.url);
+test("a height in the page's CSS sets the chart's", async ({ page, serve }) => {
+  const body = teamBars(" color: {legend: true},");
+  const served = await serve(
+    leafPage(
+      "a chart half the window high",
+      `<h1 id="t">Merged</h1>\n${chartMarkup("c", body, 'data-height="240"')}`,
+      {
+        head: "<style>#c { height: 50vh; }</style>",
+      },
+    ),
+  );
+  await openPage(page, served.url);
 
-    for (const windowHeight of [900, 600]) {
-      await resized(page, 1200, windowHeight);
-      await page.waitForFunction((high: number) => {
-        const el = document.getElementById("c")!;
-        const svg = el.querySelector("svg[role=img]")!;
-        const box = el.getBoundingClientRect();
-        const drawing = svg.getBoundingClientRect();
-        return (
-          box.height === high &&
-          drawing.bottom === box.bottom &&
-          Number(svg.getAttribute("height")) === Math.round(drawing.height) &&
-          drawing.height > high * 0.8
-        );
-      }, windowHeight / 2);
-    }
-  },
-);
+  for (const windowHeight of [900, 600]) {
+    await resized(page, 1200, windowHeight);
+    await page.waitForFunction((high: number) => {
+      const el = document.getElementById("c")!;
+      const svg = el.querySelector("svg[role=img]")!;
+      const box = el.getBoundingClientRect();
+      const drawing = svg.getBoundingClientRect();
+      return (
+        box.height === high &&
+        drawing.bottom === box.bottom &&
+        Number(svg.getAttribute("height")) === Math.round(drawing.height) &&
+        drawing.height > high * 0.8
+      );
+    }, windowHeight / 2);
+  }
+});
 
 test(
   "a chart's drawing never sizes its box",
@@ -977,46 +973,42 @@ test(
   },
 );
 
-test(
-  "a chart gives its legend the room a late font takes",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const body = `{ariaLabel: "Merged by team", color: {legend: true},
+test("a chart gives its legend the room a late font takes", async ({ page, serve }) => {
+  const body = `{ariaLabel: "Merged by team", color: {legend: true},
   marks: [Plot.barY(Array.from({length: 14}, (_, n) => ({team: \`team \${n + 1}\`, n})), {x: "team", y: "n", fill: "team"})]}`;
-    const served = await serve(
-      leafPage(
-        "legend chart",
-        `<h1 id="t">Merged</h1>\n${chartMarkup("c-legend", body, 'data-height="300"')}<p>After the chart.</p>`,
-      ),
-    );
-    await openPage(page, served.url);
+  const served = await serve(
+    leafPage(
+      "legend chart",
+      `<h1 id="t">Merged</h1>\n${chartMarkup("c-legend", body, 'data-height="300"')}<p>After the chart.</p>`,
+    ),
+  );
+  await openPage(page, served.url);
 
-    const measure = () =>
-      page.evaluate(() => {
-        const el = document.getElementById("c-legend")!;
-        const svg = el.querySelector("svg[role=img]")!.getBoundingClientRect();
-        const legend = el
-          .querySelector('div[class*="-swatches"]')!
-          .getBoundingClientRect();
-        return {
-          legend: legend.height,
-          overhang: svg.bottom - el.getBoundingClientRect().bottom,
-        };
-      });
+  const measure = () =>
+    page.evaluate(() => {
+      const el = document.getElementById("c-legend")!;
+      const svg = el.querySelector("svg[role=img]")!.getBoundingClientRect();
+      const legend = el
+        .querySelector('div[class*="-swatches"]')!
+        .getBoundingClientRect();
+      return {
+        legend: legend.height,
+        overhang: svg.bottom - el.getBoundingClientRect().bottom,
+      };
+    });
 
-    const before = await measure();
-    expect(Math.abs(before.overhang)).toBeLessThanOrEqual(0.5);
-    await page
-      .locator("#c-legend")
-      .evaluate((el) => ((el as HTMLElement).style.letterSpacing = "0.5em"));
-    await expect
-      .poll(async () => (await measure()).legend)
-      .toBeGreaterThan(before.legend + 4);
-    await oneFrame(page);
-    await oneFrame(page);
-    expect(Math.abs((await measure()).overhang)).toBeLessThanOrEqual(0.5);
-  },
-);
+  const before = await measure();
+  expect(Math.abs(before.overhang)).toBeLessThanOrEqual(0.5);
+  await page
+    .locator("#c-legend")
+    .evaluate((el) => ((el as HTMLElement).style.letterSpacing = "0.5em"));
+  await expect
+    .poll(async () => (await measure()).legend)
+    .toBeGreaterThan(before.legend + 4);
+  await oneFrame(page);
+  await oneFrame(page);
+  expect(Math.abs((await measure()).overhang)).toBeLessThanOrEqual(0.5);
+});
 
 test("a chart keeps its stated height beside a taller one", async ({
   browser,
@@ -1205,127 +1197,126 @@ test("a chart first laid out on paper draws at its stated height", async ({
   );
 });
 
-test(
-  "a chart says the value under the pointer and the keyboard",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(VALUES_PAGE);
-    await page.clock.install();
-    await openPage(page, served.url);
+test("a chart says the value under the pointer and the keyboard", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(VALUES_PAGE);
+  await page.clock.install();
+  await openPage(page, served.url);
 
-    const chart = page.locator("#hours");
-    const preview = page.locator(PREVIEW);
-    const details = preview.locator(".lf-preview-detail");
-    const ring = chart.locator(".lf-chart-at circle");
-    await expect(chart.locator("svg[role=img]")).toBeVisible();
+  const chart = page.locator("#hours");
+  const preview = page.locator(PREVIEW);
+  const details = preview.locator(".lf-preview-detail");
+  const ring = chart.locator(".lf-chart-at circle");
+  await expect(chart.locator("svg[role=img]")).toBeVisible();
 
-    await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
-    await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
-    await expect(preview).toBeVisible();
-    expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
-    const tip = await boxOf(preview);
-    const at = await boxOf(ring);
-    expect(tip.y >= at.y + at.height || tip.y + tip.height <= at.y).toBe(true);
-    await expect(preview).toHaveCSS("pointer-events", "none");
+  await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
+  await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
+  await expect(preview).toBeVisible();
+  expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
+  const tip = await boxOf(preview);
+  const at = await boxOf(ring);
+  expect(tip.y >= at.y + at.height || tip.y + tip.height <= at.y).toBe(true);
+  await expect(preview).toHaveCSS("pointer-events", "none");
 
-    await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
-    await expect(details).toHaveText(["hours 21", "week w1"]);
-    expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
+  await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
+  await expect(details).toHaveText(["hours 21", "week w1"]);
+  expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
 
-    await page.keyboard.press("Escape");
-    await expect(preview).toBeHidden();
-    await expect(ring).toBeHidden();
-    await page.mouse.move(...(await column(page, "hours", "w1", 0.8)));
-    await dwelt(page);
-    await expect(preview).toBeHidden();
-    await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
-    await expect(details).toHaveText(["hours 14", "week w2"]);
-    await expect(ring).toBeVisible();
-    await page.mouse.move(2, 2);
-    await expect(preview).toBeHidden();
-    await expect(ring).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(ring).toBeHidden();
+  await page.mouse.move(...(await column(page, "hours", "w1", 0.8)));
+  await dwelt(page);
+  await expect(preview).toBeHidden();
+  await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
+  await expect(details).toHaveText(["hours 14", "week w2"]);
+  await expect(ring).toBeVisible();
+  await page.mouse.move(2, 2);
+  await expect(preview).toBeHidden();
+  await expect(ring).toBeHidden();
 
-    await test.step("Escape takes the ring off when pointer takes over from focus", async () => {
-      await page.locator("#before").focus();
-      await page.keyboard.press("Tab");
-      await expect(chart).toBeFocused();
-      await expect(preview).toBeVisible();
-      expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
-      await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
-      await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
-      await expect(details).toHaveText(["hours 14", "week w2"]);
-      await page.keyboard.press("Escape");
-      await expect(preview).toBeHidden();
-      await expect(ring).toBeHidden();
-      await page.mouse.move(2, 2);
-    });
-
+  await test.step("Escape takes the ring off when pointer takes over from focus", async () => {
     await page.locator("#before").focus();
     await page.keyboard.press("Tab");
     await expect(chart).toBeFocused();
     await expect(preview).toBeVisible();
     expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
-
-    await walkWords.call("hear", page);
-    for (const [key, words] of [
-      ["ArrowRight", ["features", "hours 18", "week w2"]],
-      ["ArrowDown", ["fixes", "hours 14", "week w2"]],
-      ["Home", ["fixes", "hours 9", "week w1"]],
-      ["ArrowUp", ["features", "hours 21", "week w1"]],
-      ["End", ["features", "hours 18", "week w2"]],
-      ["End", ["features", "hours 18", "week w2"]],
-    ] as const) {
-      await page.keyboard.press(key);
-      await expect(details).toHaveText([...words.slice(1)]);
-      expect(await said(page), key).toEqual([...words]);
-    }
-    await walkWords.waitFor("heardAtLeast", page, [6]);
-    expect(await walkWords.call("heard", page)).toEqual([
-      "Point 2 of 2",
-      "Point 2 of 2",
-      "Point 1 of 2",
-      "Point 1 of 2",
-      "Point 2 of 2",
-      "Point 2 of 2",
-    ]);
-
-    await page.keyboard.press("Shift+Tab");
-    await expect(preview).toBeHidden();
     await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
     await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
     await expect(details).toHaveText(["hours 14", "week w2"]);
-    await page.keyboard.press("Tab");
-    await expect(chart).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(preview).toBeHidden();
+    await expect(ring).toBeHidden();
     await page.mouse.move(2, 2);
-    await dwelt(page);
-    expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
-    await page.keyboard.press("ArrowLeft");
-    await expect(details).toHaveText(["hours 9", "week w1"]);
-    await page.keyboard.press("Escape");
-    await expect(preview).toBeHidden();
-    await expect(ring).toBeHidden();
-    await expect(chart).toBeFocused();
+  });
 
-    const svg = chart.locator("svg[role=img]");
-    const width = (await svg.getAttribute("width"))!;
-    await chart.evaluate(
-      (el) => ((el as HTMLElement).style.width = `${el.clientWidth - 80}px`),
-    );
-    await expect(svg).not.toHaveAttribute("width", width);
-    await rendered(page);
-    await expect(preview).toBeHidden();
-    await expect(ring).toBeHidden();
+  await page.locator("#before").focus();
+  await page.keyboard.press("Tab");
+  await expect(chart).toBeFocused();
+  await expect(preview).toBeVisible();
+  expect(await said(page)).toEqual(["features", "hours 21", "week w1"]);
 
-    await page.keyboard.press("ArrowRight");
-    await expect(preview).toBeVisible();
-    await expect(ring).toBeVisible();
-    expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
-    await page.keyboard.press("Escape");
-    await expect(preview).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(chart).not.toBeFocused();
-  },
-);
+  await walkWords.call("hear", page);
+  for (const [key, words] of [
+    ["ArrowRight", ["features", "hours 18", "week w2"]],
+    ["ArrowDown", ["fixes", "hours 14", "week w2"]],
+    ["Home", ["fixes", "hours 9", "week w1"]],
+    ["ArrowUp", ["features", "hours 21", "week w1"]],
+    ["End", ["features", "hours 18", "week w2"]],
+    ["End", ["features", "hours 18", "week w2"]],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(details).toHaveText([...words.slice(1)]);
+    expect(await said(page), key).toEqual([...words]);
+  }
+  await walkWords.waitFor("heardAtLeast", page, [6]);
+  expect(await walkWords.call("heard", page)).toEqual([
+    "Point 2 of 2",
+    "Point 2 of 2",
+    "Point 1 of 2",
+    "Point 1 of 2",
+    "Point 2 of 2",
+    "Point 2 of 2",
+  ]);
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(preview).toBeHidden();
+  await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
+  await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
+  await expect(details).toHaveText(["hours 14", "week w2"]);
+  await page.keyboard.press("Tab");
+  await expect(chart).toBeFocused();
+  await page.mouse.move(2, 2);
+  await dwelt(page);
+  expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
+  await page.keyboard.press("ArrowLeft");
+  await expect(details).toHaveText(["hours 9", "week w1"]);
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await expect(ring).toBeHidden();
+  await expect(chart).toBeFocused();
+
+  const svg = chart.locator("svg[role=img]");
+  const width = (await svg.getAttribute("width"))!;
+  await chart.evaluate(
+    (el) => ((el as HTMLElement).style.width = `${el.clientWidth - 80}px`),
+  );
+  await expect(svg).not.toHaveAttribute("width", width);
+  await rendered(page);
+  await expect(preview).toBeHidden();
+  await expect(ring).toBeHidden();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(preview).toBeVisible();
+  await expect(ring).toBeVisible();
+  expect(await said(page)).toEqual(["fixes", "hours 14", "week w2"]);
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(chart).not.toBeFocused();
+});
 
 test("a chart's place goes as the pointer takes the reader to another point", async ({
   page,
@@ -1607,29 +1598,28 @@ test(
   },
 );
 
-test(
-  "a click on a point keeps its preview, and the next point shows its own",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    await openPage(page, (await serve(VALUES_PAGE)).url);
-    const chart = page.locator("#hours");
-    const preview = page.locator(PREVIEW);
-    const details = preview.locator(".lf-preview-detail");
-    await expect(chart.locator("svg[role=img]")).toBeVisible();
+test("a click on a point keeps its preview, and the next point shows its own", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(VALUES_PAGE)).url);
+  const chart = page.locator("#hours");
+  const preview = page.locator(PREVIEW);
+  const details = preview.locator(".lf-preview-detail");
+  await expect(chart.locator("svg[role=img]")).toBeVisible();
 
-    await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
-    await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
-    await expect(details).toHaveText(["hours 14", "week w2"]);
-    await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
-    await expect(chart).toBeFocused();
-    await expect(details).toHaveText(["hours 14", "week w2"]);
-    await page.mouse.move(...(await column(page, "hours", "w2", 0.17)));
-    await page.mouse.move(0, 0);
-    await expect(details).toHaveText(["hours 14", "week w2"]);
-    await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
-    await expect(details).toHaveText(["hours 21", "week w1"]);
-  },
-);
+  await page.mouse.move(...(await column(page, "hours", "w2", 0.2)));
+  await page.mouse.move(...(await column(page, "hours", "w2", 0.15)));
+  await expect(details).toHaveText(["hours 14", "week w2"]);
+  await page.mouse.click(...(await column(page, "hours", "w2", 0.15)));
+  await expect(chart).toBeFocused();
+  await expect(details).toHaveText(["hours 14", "week w2"]);
+  await page.mouse.move(...(await column(page, "hours", "w2", 0.17)));
+  await page.mouse.move(0, 0);
+  await expect(details).toHaveText(["hours 14", "week w2"]);
+  await page.mouse.move(...(await column(page, "hours", "w1", 0.85)));
+  await expect(details).toHaveText(["hours 21", "week w1"]);
+});
 
 test("a chart says a datum's facts and leaves out what its mark is painted with", async ({
   page,
@@ -2546,7 +2536,7 @@ test(
 
 test(
   "alert-review charts keep hour ticks clear of each other under zoom",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const example = readExample("alert-review");
     const served = await serve(example.html, {

@@ -30,10 +30,11 @@ import {
   Equal,
   Schema,
 } from "/vendor/effect-ui.js";
+import { Margin } from "../../annotations/overlay.js";
 import { inSample } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
 import { TellHost } from "../../host/sample-child.js";
-import { letGo, release } from "../../dom/focus-layers.js";
+import { letGo } from "../../readings/let-go.js";
 import { fingerLed, focusDestination, focused } from "../../dom/focus.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
@@ -175,12 +176,17 @@ class PressPage extends Command.Service<PressPage>()("PageKeys.press", {
   args: { command: Schema.String },
 }) {}
 const pressPage = PressPage.toLayer(
-  Effect.map(AtomRegistry.AtomRegistry, (registry) => {
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const margin = yield* Margin;
     const get: AtomRead = (atom) => registry.get(atom);
     const press = (command: string) => {
       switch (command) {
         case LET_GO:
-          return release();
+          // The card beside what they held goes with it. `g p` or a surface closing lands
+          // them on the page too, and leaves the card beside its target.
+          margin.closeCard();
+          return letGo();
         case BACK_TO_PAGE:
           return letGo();
         case BACK_TO_QUESTION: {

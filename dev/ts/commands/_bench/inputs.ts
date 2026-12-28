@@ -755,7 +755,8 @@ const aimAtResolve = async (tab: Tab): Promise<Goals> => {
   await resolve.waitFor({ state: "visible" });
   await ended(tab.page);
   await tab.page.mouse.move(...(await centreOf(resolve)));
-  // After `pointAt`'s longer rest the page does more work for the press.
+  // Stop short of the 600 ms tooltip rest (`pointAt`), so the click measures resolving
+  // without also dismissing an open tooltip.
   await tab.quiet(400);
   return {
     painted: ["messageLeft", tab.words],

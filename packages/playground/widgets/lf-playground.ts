@@ -21,7 +21,9 @@
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
  * and on live samples), fills `<output for>`, marks what a preset would change, undoes a
- * reset, and records. */
+ * reset, and records. A radio button's label and a preset hold the properties of what they
+ * set, so that a style query, which takes the nearest value, draws what is in them as it
+ * would stand once picked. */
 import {
   Atom,
   AtomRegistry,
@@ -1089,22 +1091,31 @@ function partsOf({ children = [] }: Props): Parts {
   };
 }
 
+/** What `node` sets when picked, as form data, where it is a radio button's label or a
+ *  preset. */
+const setsOf = (node: SourceElement, id: string | undefined): string | null => {
+  if (isPreset(node, id)) return node.attrs.value ?? "";
+  if (node.tag !== "label") return null;
+  const { name, value } =
+    node.children.find(
+      (each): each is SourceElement =>
+        typeof each !== "string" && attrOf(each, "type") === "radio",
+    )?.attrs ?? {};
+  return name && value !== undefined
+    ? new URLSearchParams([[name, value]]).toString()
+    : null;
+};
+
 /** The options of `setting`, a fieldset of radios or presets, with what each sets, as form
  *  data, and the words of its `<small>`. */
 const optionsOf = (setting: SourceElement, id: string | undefined) =>
   setting.children.flatMap((node) => {
-    if (typeof node === "string") return [];
-    const own = node.children.filter((each) => typeof each !== "string");
-    const { name, value } =
-      own.find((each) => attrOf(each, "type") === "radio")?.attrs ?? {};
-    const query = isPreset(node, id)
-      ? (node.attrs.value ?? "")
-      : name && value !== undefined
-        ? new URLSearchParams([[name, value]]).toString()
-        : null;
-    return query === null
-      ? []
-      : [{ node, query, small: own.find(({ tag }) => tag === "small") }];
+    const query = typeof node === "string" ? null : setsOf(node, id);
+    if (typeof node === "string" || query === null) return [];
+    const small = node.children.find(
+      (each): each is SourceElement => typeof each !== "string" && each.tag === "small",
+    );
+    return [{ node, query, small }];
   });
 
 /** The elements that take the words of Leaf's headings (`--lf-playground-part`,
@@ -1877,6 +1888,19 @@ export const Playground = Html.component({
             ),
         );
     };
+    // The style of an option or a preset: what `query` sets, under the author's own.
+    const asPicked = (node: SourceElement, query: string) => {
+      const settings = settingsOf(query, model.fields);
+      const { properties } = appearanceOf(
+        model.fields.flatMap((field) =>
+          field.name in settings ? [{ ...field, value: settings[field.name]! }] : [],
+        ),
+      );
+      return Object.entries(properties)
+        .map(([name, value]) => `${name}: ${value}; `)
+        .join("")
+        .concat(node.attrs.style ?? "");
+    };
     const drawPreset = (node: SourceElement) => {
       const query = node.attrs.value ?? "";
       const settings = Object.entries(settingsOf(query, model.fields));
@@ -1885,6 +1909,7 @@ export const Playground = Html.component({
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
+            style: asPicked(node, query),
             ...(laidOut && { class: actionClass("word", node.attrs.class) }),
             "aria-pressed": String(
               settings.length > 0 &&
@@ -1967,7 +1992,9 @@ export const Playground = Html.component({
             : undefined;
     const draw = (node: SourceNode): ReturnType<typeof drawSource<Msg>> => {
       if (typeof node === "string") return drawSource(h, node);
+      const sets = setsOf(node, props.id);
       const attrs = {
+        ...(sets !== null && { style: asPicked(node, sets) }),
         "data-lf-scroll": scrolls(node),
         "data-lf-playground-aimed-at": node === setting ? "" : undefined,
         ...(named.has(node) && { "aria-label": named.get(node) }),

@@ -5676,6 +5676,53 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
   await expect(early).toHaveAttribute("aria-pressed", "false");
 });
 
+test("what an option or a preset holds is drawn with it picked, and the rest as it stands", async ({
+  page,
+  serve,
+}) => {
+  const sample = '<span class="sample">Aa</span>';
+  const served = await serve(
+    leafPage(
+      "Type",
+      `<h1>Type</h1><style>
+.sample { color: rgb(0, 0, 0); }
+@container style(--lf-playground-field-ink: red) { .sample { color: rgb(200, 0, 0); } }
+@container style(--lf-playground-field-weight: bold) { .sample { font-weight: 700; } }
+</style><lf-playground id="type" label="Which type?"><form>
+<button id="loud" commandfor="type" command="--set" value="ink=red&amp;weight=bold">Loud ${sample}</button>
+<label id="black"><input type="radio" name="ink" value="black" checked> Black ${sample}</label>
+<label id="red"><input type="radio" name="ink" value="red"> Red ${sample}</label>
+<label id="light"><input type="radio" name="weight" value="light" checked> Light ${sample}</label>
+<label id="bold" style="--lf-playground-field-ink: red"><input type="radio" name="weight" value="bold"> Bold ${sample}</label>
+<button>Use it</button></form>
+<p id="proposed">${sample}</p></lf-playground>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const drawn = () =>
+    page.locator(".sample").evaluateAll((all) =>
+      Object.fromEntries(
+        all.map((each) => {
+          const { color, fontWeight } = getComputedStyle(each);
+          const red = color === "rgb(200, 0, 0)" ? "red" : "black";
+          return [each.parentElement!.id, `${red} ${fontWeight}`];
+        }),
+      ),
+    );
+  const start = {
+    loud: "red 700",
+    black: "black 400",
+    red: "red 400",
+    light: "black 400",
+    // The author's own setting stands beside the option's.
+    bold: "red 700",
+    proposed: "black 400",
+  };
+  expect(await drawn()).toEqual(start);
+  await page.getByRole("radio", { name: "Red" }).click();
+  await expect.poll(drawn).toEqual({ ...start, light: "red 400", proposed: "red 400" });
+});
+
 test("a preset pressed again leaves what another one set", async ({ page, serve }) => {
   const served = await serve(
     leafPage(

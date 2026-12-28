@@ -412,10 +412,10 @@ test("the question walk lands on a suggestion the reveal just opened", async ({
   const served = await serve(COLLAPSED_PAGE);
   await openPage(page, served.url);
   await page.keyboard.press("q");
-  await expect(page.locator("#sug-now[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-now[data-lf-in-question]")).toHaveCount(1);
   await page.keyboard.press("q");
   await expect(page.locator("#later")).toHaveAttribute("open", "");
-  await expect(page.locator("#sug-boxes[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-boxes[data-lf-in-question]")).toHaveCount(1);
   await expect(marginBtn(page, "sug-boxes", "accept")).toBeVisible();
 });
 
@@ -745,7 +745,7 @@ test("a refused Undo keeps the outcome and its Undo", async ({ page, serve }) =>
   ]);
   await expect(page.locator("#sug")).toHaveAttribute("data-lf-state", "reject");
   await expect(row.locator(".lf-margin-receipt")).toHaveCount(0);
-  await expect(panelField(page)).toHaveAttribute("placeholder", /Not undone/);
+  await expect(panelField(page)).toHaveAttribute("placeholder", /Undo failed/);
   await consumeBrowserErrors(page, httpErrorConsole(400));
 
   await sending(page, "the repeated withdrawal", () =>

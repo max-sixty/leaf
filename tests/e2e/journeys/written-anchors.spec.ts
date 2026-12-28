@@ -152,7 +152,7 @@ test.describe("shipped logs", () => {
 
       const registry = (await page.evaluate(() =>
         fetch("/registry.json").then((answer) => answer.json()),
-      )) as Record<string, { awaits?: object }>;
+      )) as Record<string, { question?: object }>;
       const attached = threads.filter(({ anchor, resolved }) => anchor && !resolved);
       const openTargets = new Set(attached.map(({ anchor }) => anchor!.element));
       // The thread each agent reply stands in, up its parents.
@@ -165,8 +165,17 @@ test.describe("shipped logs", () => {
       const widgets = elements.filter((one) => one.thread && one.id);
       expect(widgets.length > 0).toBe(shipped.some(carriesWidget));
 
+      // A page whose own widget draws its threads shows each one there, and none in the
+      // panel.
+      const drawsOwn = (await page.locator(".lf-primary-part").count()) > 0;
       const detached: string[] = [];
       for (const { id, anchor, resolved } of threads) {
+        if (drawsOwn) {
+          await expect(
+            page.locator(`.lf-primary-part[data-lf-thread="${id}"]`),
+          ).not.toHaveCount(0);
+          continue;
+        }
         const view = await openPanelThread(page, id);
         if (await view.locator(".lf-thread-quote-head[data-lf-detached]").count())
           detached.push(id);
@@ -184,7 +193,7 @@ test.describe("shipped logs", () => {
         for (const one of carried) {
           const shown = view.locator(`#${one.id}`);
           await expect(shown).toBeVisible();
-          if ("value" in (registry[one.tag]!.awaits ?? {}))
+          if ("answer" in (registry[one.tag]!.question ?? {}))
             await expect(shown.locator("[data-lf-offer]")).not.toHaveCount(0);
         }
         if (carried.length)

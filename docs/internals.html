@@ -611,7 +611,7 @@ leaf thread reply &lt;answer.ref&gt; --done --text "The importer policy is updat
 leaf thread create ./review --title "Revised policy" --question --text "Does the revised policy match the workload?"</code></pre>
                 <p id="answers-kinds">
                   A comment needs a thread reply. A widget that asks, any widget whose
-                  registry entry declares <code>awaits</code>, asks the user a
+                  registry entry declares <code>question</code>, asks the user a
                   <em>question</em> with a prompt, typed answer, and lifecycle, which
                   Questions lists; the <code>lf-group</code> the author puts around it
                   supplies the prompt in its <code>label</code>. The log carries the
@@ -1078,12 +1078,15 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Check and stamp</strong><br />Validate the source, stamp
-                        a version, or export an offline copy.
+                        <strong>Check and stamp</strong><br />Validate the source, run a
+                        browser script on a copy, stamp a version, or export an offline
+                        copy.
                       </td>
                       <td>
-                        <code>leaf page check</code><br /><code>leaf page stamp</code
-                        ><br /><code>leaf page export</code>
+                        <code>leaf page check</code><br /><code>leaf page try</code
+                        ><br /><code>leaf page stamp</code><br /><code
+                          >leaf page export</code
+                        >
                       </td>
                     </tr>
                     <tr>
@@ -2234,8 +2237,8 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >Stages<span popover
                           >Queued, Delivered, On it, or a stalled reason such as Stopped
-                          or Gone quiet; names its thread or widget and the task it
-                          serves.</span
+                          or Claude went quiet; names its thread or widget and the task
+                          it serves.</span
                         ></lf-gloss
                       >
                     </td>
@@ -2821,8 +2824,8 @@ flowchart TD
     }}
   }
 },
-"awaits": {
-  "value": "choose",
+"question": {
+  "answer": "choose",
   "when": {"settled": [false]},
   "receipt": true
 }
@@ -3142,7 +3145,7 @@ flowchart TD
                 </li>
                 <li>
                   <a href="/extending/#verbs">Registry keys</a>: how a package declares
-                  <code>verbs</code>, <code>awaits</code> and agent-written verbs.
+                  <code>verbs</code>, <code>question</code> and agent-written verbs.
                 </li>
                 <li>
                   <a
@@ -3529,7 +3532,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="stages-stale">
-                    <th scope="row"><em>Gone quiet</em></th>
+                    <th scope="row"><em>Claude went quiet</em></th>
                     <td>
                       Another session's start is 15 minutes old without renewal, or a
                       <em>Delivered</em>
@@ -3778,7 +3781,7 @@ flowchart TD
                 The user answers a question in the widget or thread that asks it, or on
                 its card in Questions; Leaf adds no control of its own for ending one. A
                 widget’s question is answered when the widget says so
-                (<code>awaits</code>): after a pick, or after Done on a multi-select
+                (<code>question</code>): after a pick, or after Done on a multi-select
                 choice. A question in a thread is answered by the user’s reply there, in
                 words or a reaction such as 👍. The agent ends its own tasks with
                 <code>leaf task status ... done|failed|dropped</code>, settles the
@@ -6584,7 +6587,7 @@ flowchart TD
               <p id="browser-updates-questions">
                 The server computes whether a question is answered from the whole log. A
                 user’s answer changes the widget and its answer in the tabbed view
-                immediately, and a question whose widget declares <code>awaits</code>
+                immediately, and a question whose widget declares <code>question</code>
                 leaves the list in the same press; server state confirms it. Replies to
                 thread questions take effect locally at once. Thread turns also come
                 from the server, with local adjustments for a comment being sent or
@@ -7206,7 +7209,7 @@ flowchart LR
     "verbs": {
       "decide": { "record": { "attr": "verdict" } }
     },
-    "awaits": { "value": "decide" },
+    "question": { "answer": "decide" },
     "visual": { "prefixes": ["choice:"] },
     "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
@@ -7247,10 +7250,10 @@ flowchart LR
                   >
                   <lf-note at="12"
                     >The widget asks the user something, where one that only records
-                    would leave <code>awaits</code> out. The question is the heading of
-                    the group around the widget, and it stays in Questions, the user’s
-                    list of everything waiting on them, until it is answered.
-                    <code>value</code> names the verb whose value is the answer, so the
+                    would leave <code>question</code> out. The question is the heading
+                    of the group around the widget, and it stays in Questions, the
+                    user’s list of everything waiting on them, until it is answered.
+                    <code>answer</code> names the verb whose value is the answer, so the
                     question is answered once <code>decide</code> has one. Leaf then
                     delivers that answer to the agent.</lf-note
                   >
@@ -7477,7 +7480,7 @@ export default defineWidget("lf-verdict", Verdict);
                   <tr id="form-declaration">
                     <th scope="row">Server-known schema &amp; questions</th>
                     <td>Registry declaration key</td>
-                    <td><code class="nowrap">awaits</code></td>
+                    <td><code class="nowrap">question</code></td>
                   </tr>
                   <tr id="form-protocol">
                     <th scope="row">Runtime state, actions, keys &amp; parts</th>

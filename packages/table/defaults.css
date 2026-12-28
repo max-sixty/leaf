@@ -49,10 +49,16 @@ lf-table > table > * > tr > :where(:first-child) {
   position: static;
   max-inline-size: none;
 }
+/* A group's heading stands nearer the rows it heads than the group above it. */
+lf-table > table > tbody > tr:where(:not([data-lf-row])) > th {
+  padding-block-start: var(--lf-sp-3);
+}
 /* The room over the names holds each answer's key, whatever padding the page gives its
- * cells. */
+ * cells. A theme sets the author's names smaller than the answers', so they share a
+ * baseline rather than a top. */
 lf-table > table > thead > tr > th {
   padding-block-start: 20px !important;
+  vertical-align: baseline;
 }
 :where(th.lf-table-answer) {
   position: relative;
@@ -83,11 +89,10 @@ lf-table > table > caption {
   min-inline-size: 3.5rem;
   padding: 0;
   border-block-end: 1px solid var(--lf-rule);
-  vertical-align: top;
   text-align: center;
-  white-space: nowrap;
 }
 td.lf-table-answer {
+  vertical-align: top;
   font: var(--lf-font-widget);
 }
 /* A theme's column-head look stops at a generated cell, so this one says it again. */
@@ -96,6 +101,7 @@ th.lf-table-answer {
   border-block-end-color: var(--lf-border);
   color: var(--lf-muted);
   font-weight: 600;
+  white-space: nowrap;
 }
 /* The header's one word on the marks, in the room over the names, before the columns it
  * speaks for. */
@@ -134,9 +140,13 @@ th.lf-table-answer {
   translate: -50%;
 }
 /* A mark's disc stands level with its row's first line, and its press covers the cell,
- * however many lines the row runs to. */
+ * however many lines the row runs to. A positioned cell paints over its row's ring, so its
+ * rule gives way to the ring. */
 .lf-table-answer[data-lf-answer] {
   position: relative;
+  tr:focus-visible > & {
+    border-block-end-color: transparent;
+  }
 }
 .lf-table-mark::after {
   content: "";
@@ -260,10 +270,13 @@ th.lf-table-answer {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    column-gap: var(--lf-sp-3);
-    padding-block: var(--lf-sp-2);
-    --lf-ring-at: var(--lf-focus-ring-gap);
+    column-gap: calc(var(--lf-sp-2) + var(--lf-sp-1));
+    /* A line's leading adds to the room above and below, so the sides take a step more. */
+    padding: var(--lf-sp-2) calc(var(--lf-sp-2) + var(--lf-sp-1));
     border-block-end: 1px solid var(--lf-rule);
+    &:not([data-lf-row]) {
+      padding-block-start: var(--lf-sp-3);
+    }
   }
   lf-table > table > tbody > tr > :is(td, th) {
     min-inline-size: 0;
@@ -296,7 +309,6 @@ th.lf-table-answer {
   lf-table > table > tbody > tr > .lf-table-answer {
     order: 1;
     margin-block-start: var(--lf-sp-1);
-    padding: 0;
     border: 0;
   }
   /* A row with no marks, as a group's heading, needs no room for them. */
@@ -305,7 +317,7 @@ th.lf-table-answer {
   }
   .lf-table-mark {
     grid-template-columns: var(--lf-table-disc) auto;
-    column-gap: var(--lf-sp-2);
+    column-gap: var(--lf-sp-1);
     block-size: auto;
     min-block-size: var(--lf-aim-floor);
   }

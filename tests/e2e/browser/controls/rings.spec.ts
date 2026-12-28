@@ -532,7 +532,7 @@ test("a modifier key after clicking a decision option shows its focus ring immed
   );
   await openPage(page, served.url);
   await page.locator("#left .lf-pick").click();
-  await expect(page.locator("#decision")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#decision")).toHaveAttribute("data-lf-in-question", "1");
   await rendered(page);
   expect(
     await page.locator("#decision").evaluate((el) => getComputedStyle(el).outlineStyle),
@@ -715,7 +715,7 @@ test("hovering inside a commented element draws no contour under the pointer", a
 });
 
 test(
-  "a thread contour stands flush on an option and clear of a paragraph",
+  "a thread contour stands clear of a paragraph, flush on an option and inside a table's row",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(
@@ -726,11 +726,13 @@ test(
 <lf-group id="pick-q" label="Where do the words go?"><lf-options id="pick">
   <lf-option id="keep">Keep the words alone</lf-option>
   <lf-option id="place" selected>Place them in the line</lf-option>
-</lf-options></lf-group>`,
+</lf-options></lf-group>
+<table><tr id="row"><td>First</td></tr><tr><td>Second</td></tr></table>`,
       ),
+      { reading: false },
     );
     const ids: Record<string, string> = {};
-    for (const ident of ["said", "place"] as const) {
+    for (const ident of ["said", "place", "row"] as const) {
       const created = await served.postEvent({
         kind: "comment",
         revision: 1,
@@ -741,9 +743,10 @@ test(
     }
     await openPage(page, served.url);
 
-    for (const [ident, onEdge] of [
-      ["said", false],
-      ["place", true],
+    for (const [ident, side] of [
+      ["said", 1],
+      ["place", 0],
+      ["row", -1],
     ] as const) {
       await openPanelThread(page, ids[ident]!);
       await page
@@ -758,8 +761,7 @@ test(
       expect(mark!.style).toBe("solid");
       expect([1, 1.5]).toContain(mark!.width);
       expect(mark!.brackets).toBe(true);
-      expect(mark!.offset).toBeGreaterThanOrEqual(0);
-      expect(mark!.offset === 0).toBe(onEdge);
+      expect(Math.sign(mark!.offset)).toBe(side);
     }
   },
 );

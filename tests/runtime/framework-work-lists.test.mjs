@@ -65,7 +65,7 @@ test("the browser publishes the work lists the server selected", () => {
   assert.deepEqual([...new Set(onAgent.map(source))].sort(), ["task", "update"]);
 });
 
-test("a start gone quiet holds nothing, so its task reads Gone quiet, not On it", () => {
+test("a start gone quiet holds nothing, so its task reads Claude went quiet, not On it", () => {
   const { app } = adopted("quiet start");
   const words = Object.fromEntries(
     published(app).tasks.map(({ record }) => [
@@ -74,7 +74,7 @@ test("a start gone quiet holds nothing, so its task reads Gone quiet, not On it"
     ]),
   );
   assert.deepEqual(words, {
-    "Rebuild the chart": "Gone quiet",
+    "Rebuild the chart": "Claude went quiet",
     "Check the colours": "On it",
   });
 });

@@ -821,7 +821,7 @@ test("thread widget question walk orders by page passage and leaves its card on 
 
   await test.step("q reaches a thread reply's question through its margin card and Escape dismisses it", async () => {
     await page.keyboard.press("q");
-    const item = page.locator(`${CARD} lf-group[data-lf-question]`);
+    const item = page.locator(`${CARD} lf-group[data-lf-in-question]`);
     await expect(item).toBeFocused();
     await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -839,7 +839,7 @@ test("thread widget question walk orders by page passage and leaves its card on 
     await panelSettled(second, true, "threads");
     await second.locator("h1").focus();
     await second.keyboard.press("q");
-    await expect(second.locator(`${CARD} lf-group[data-lf-question]`)).toBeFocused();
+    await expect(second.locator(`${CARD} lf-group[data-lf-in-question]`)).toBeFocused();
 
     // Escape leaves one layer a press: the card beside its passage, then Threads.
     await second.keyboard.press("Escape");
@@ -914,8 +914,8 @@ test("questions sharing context keep their source identity", async ({
   const rowBox = (await page.locator(".lf-fp-row").boundingBox())!;
   expect(secondBox.y).toBeGreaterThanOrEqual(0);
   expect(secondBox.y + secondBox.height).toBeLessThanOrEqual(rowBox.y);
-  await expect(page.locator("#second")).toHaveAttribute("data-lf-question", "1");
-  await expect(page.locator("#shared")).not.toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#second")).toHaveAttribute("data-lf-in-question", "1");
+  await expect(page.locator("#shared")).not.toHaveAttribute("data-lf-in-question", "1");
 
   await page.keyboard.press("Shift+q");
   await expect(page.locator("#first")).toBeFocused();
@@ -1642,7 +1642,7 @@ test("a question and its thread are one current target", async ({ page, serve })
   await expect(questionThread.locator("leaf-text")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(questionThread).toBeFocused();
-  await expect(item).toHaveAttribute("data-lf-question", "1");
+  await expect(item).toHaveAttribute("data-lf-in-question", "1");
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
@@ -1660,7 +1660,7 @@ test("a question and its thread are one current target", async ({ page, serve })
   ).toBeFocused();
   await page.keyboard.press("Shift+t");
   await expect(questionThread).toBeFocused();
-  await expect(item).toHaveAttribute("data-lf-question", "1");
+  await expect(item).toHaveAttribute("data-lf-in-question", "1");
 
   // The thread on the task leaves the question inside it with the user.
   for (const next of ["#ship-ask", "#retry-ask", "#cache-ask"]) {
@@ -1719,7 +1719,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
   await page.keyboard.press("Escape");
   await expect(thread).toBeFocused();
   await sending(page, "the answer", () => page.keyboard.press("1"));
-  await expect(ask).not.toHaveAttribute("data-lf-question", "1");
+  await expect(ask).not.toHaveAttribute("data-lf-in-question", "1");
   await rendered(page);
   await expectWalkPosition(page, "2 questions");
 });
@@ -1840,8 +1840,11 @@ test("a question in a reply is where the user stands once answered", async ({
   await expect(contributed).toBeVisible();
   await contributed.focus();
   expect(await navigationQuestionWalk.call("placeFor", contributed)).toBe("cache-ask");
-  await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-question", "1");
-  await expect(page.locator("#cache-ask")).not.toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-in-question", "1");
+  await expect(page.locator("#cache-ask")).not.toHaveAttribute(
+    "data-lf-in-question",
+    "1",
+  );
   await page.keyboard.press("q");
   await expect(page.locator("#ship-ask")).toBeFocused();
   await openPanelThread(page, aboutQuestion);
@@ -1851,25 +1854,31 @@ test("a question in a reply is where the user stands once answered", async ({
   await expect(option).toHaveAttribute("selected", "");
   await roundTrip(page);
   await option.locator(".lf-pick").focus();
-  await expect(page.locator("#cache-ask")).not.toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#cache-ask")).not.toHaveAttribute(
+    "data-lf-in-question",
+    "1",
+  );
   await page.keyboard.press("1");
   await roundTrip(page);
   await expect(page.locator("#cache-disk")).not.toHaveAttribute("selected", "");
 
   await expect(option).not.toHaveAttribute("selected", "");
   await contributed.focus();
-  await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-in-question", "1");
   await page.keyboard.press("1");
   await roundTrip(page);
   await expect(option).toHaveAttribute("selected", "");
 
-  await expect(page.locator("#cache-ask")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#cache-ask")).toHaveAttribute("data-lf-in-question", "1");
   await page.keyboard.press("1");
   await roundTrip(page);
   await expect(page.locator("#cache-disk")).toHaveAttribute("selected", "");
   await expect(page.locator("#follow-yes")).toHaveAttribute("selected", "");
   await expect(contributed).toBeFocused();
-  await expect(page.locator("#cache-ask")).not.toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#cache-ask")).not.toHaveAttribute(
+    "data-lf-in-question",
+    "1",
+  );
 });
 
 test("a thread takes the digits of the questions it asks in turn", async ({
@@ -1923,14 +1932,14 @@ test("a thread takes the digits of the questions it asks in turn", async ({
   await page.keyboard.press("t");
   const thread = page.locator(`${CARD} .lf-page-thread[data-lf-thread="ask"]`);
   await expect(thread).toBeFocused();
-  await expect(page.locator("#second")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#second")).toHaveAttribute("data-lf-in-question", "1");
   await expectKeyFaces(page.locator("#second-here .lf-key-badge"), "2");
   await page.keyboard.press("2");
   await expect(page.locator("#second-here")).toHaveAttribute("selected", "");
   await roundTrip(page);
   await expect(page.locator("#first lf-option[selected]")).toHaveCount(0);
   await expect(thread).toBeFocused();
-  await expect(page.locator("#third")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#third")).toHaveAttribute("data-lf-in-question", "1");
 
   await openPanelThread(page, "ask");
   await expect(panelField(page)).toBeFocused();
@@ -2333,7 +2342,7 @@ test("a question landed in a pane keeps its ring inside the pane", async ({
   await page.keyboard.press("q");
   const item = page.locator("#pane-decision");
   await expect(item).toBeFocused();
-  await expect(item).toHaveAttribute("data-lf-question", "1");
+  await expect(item).toHaveAttribute("data-lf-in-question", "1");
   await scrollSettled(page, "#ask-detail > :not(header, footer)");
   await expect(item).toBeInViewport();
   const [focused, scrolled] = await page.evaluate(
@@ -2379,7 +2388,7 @@ test("the ring round a question stands clear of its words", async ({
   await page.keyboard.press("q");
   let question = page.locator("#rollout");
   await expect(question).toBeFocused();
-  await expect(question).toHaveAttribute("data-lf-question", "1");
+  await expect(question).toHaveAttribute("data-lf-in-question", "1");
   let ring = await ringGeometry(question);
   expect(ring.ringLeft + ring.width).toBeLessThan(await askWordsLeft(page));
   const regionGap = await page.evaluate(() =>
@@ -2400,7 +2409,7 @@ test("the ring round a question stands clear of its words", async ({
   await workspacePage.keyboard.press("q");
   question = workspacePage.locator("#rollout");
   await expect(question).toBeFocused();
-  await expect(question).toHaveAttribute("data-lf-question", "1");
+  await expect(question).toHaveAttribute("data-lf-in-question", "1");
   ring = await ringGeometry(question);
   expect(ring.offset).toBeGreaterThan(0);
   expect(ring.ringTop).toBeGreaterThanOrEqual(0);

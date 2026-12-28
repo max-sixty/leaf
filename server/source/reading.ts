@@ -33,19 +33,19 @@ export interface QuestionSources {
 
 /** Whether a widget declaration can originate a question when its predicate holds. */
 const entryAsks = (entry: ElementDeclaration | undefined): boolean =>
-  entry?.awaits !== undefined;
+  entry?.question !== undefined;
 
 /**
  * Whether a widget's markup makes it ask the user: its authored attributes
- * match `awaits.when` and, when `awaits.submits` is set, it holds a form the
+ * match `question.when` and, when `question.submits` is set, it holds a form the
  * user can send.
  */
 export const asks = (record: LfElementRecord, registry: ComposedRegistry): boolean => {
-  const awaits = elementDeclaration(registry, record.tag)?.awaits;
-  if (awaits === undefined) return false;
+  const question = elementDeclaration(registry, record.tag)?.question;
+  if (question === undefined) return false;
   return (
-    matchesWhen(record.attrs, awaits.when) &&
-    (awaits.submits !== true || sendsForm(record, registry))
+    matchesWhen(record.attrs, question.when) &&
+    (question.submits !== true || sendsForm(record, registry))
   );
 };
 

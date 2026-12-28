@@ -9,7 +9,9 @@ Write what the reader is deciding in a form with a submit button: those are the 
 and a press sends them to you. Write how the preview is seen, such as its width, its
 theme or which case it shows, in a second form with no submit button: that is the scene.
 It is recorded, so `leaf page state` has it, and it is never part of the answer. A
-playground that only explores has no submit button at all, and asks nothing.
+playground that only explores has no submit button at all, and asks nothing. In page
+state, `scripted` names the settings of either form that your script worked out, not the
+reader.
 
 A preset is a whole proposal, set by one button with `command="--set"`. In Leaf's
 layout, give each setting a `<fieldset>` of its own with radio buttons, all in view,
@@ -98,7 +100,7 @@ A script draws once as it starts and again on the form's `input` event, which Le
 sends when it fills a field in. Draw at once: Leaf compares the pictures of a setting's
 options as soon as each is set. Fill a field as the script starts, before any `await`,
 `fetch` or timer, for example from JSON in the page. A value a script sets later counts
-as the reader's edit, and replaces theirs after a reload.
+as a change, though as the page reloads it never replaces one the reader set by hand.
 
 Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change: a preview that changes height moves what

@@ -17,17 +17,11 @@ and at every captured width when it leaves sizes open.
 screens down, so look at the end of a longer page yourself. The widest window, the
 page's other colour scheme and up to three widths where the arrangement changes get one
 screen each. Open the ones at the sizes that count, and the other colour scheme's. Then
-try the reader's task from the first screen, by pointer and by keyboard. What takes
-hunting, scrolling back or remembering? Can they tell what an action did, and still see
-what they need for their next move? For what waits on the user, look at the first eight
-`q` stops (`authoring-questions.md`, "On the page"). Check the page against the request and
-its evidence. After a fix, reopen only the captures it could change.
-
-Try controls on a copy of the page (`SKILL.md`, "Check and review"). Leaf ships
-`playwright-core` under `$(leaf --root)/server/vendor/` for Bun scripts run with
-`--tsconfig-override="$(leaf --root)/server/vendor/tsconfig.json"`. A visible served page holds a request
-open for its updates, so a `networkidle` wait times out; wait for the element you are
-checking instead.
+try the reader's task from the first screen with `leaf page try`, by pointer and by
+keyboard. What takes hunting, scrolling back or remembering? Can they tell what an action
+did, and still see what they need for their next move? For what waits on the user, look at
+the first eight `q` stops (`authoring-questions.md`, "On the page"). Check the page against
+the request and its evidence. After a fix, reopen only the captures it could change.
 
 A fresh reader given just the request, the captures and the working page can spot what
 your own knowledge fills in. Use one for a durable record, a shared page, or an argument

@@ -1,5 +1,6 @@
-# The page-defect grader for authoring cases (`dev/leaf_dev/page_defects.py`).
-# The judge uses the page in each of these windows (`leaf_dev.browser.WINDOWS`).
+# The page-defect grader for authoring cases (`dev/ts/commands/_eval/page-defects.ts`).
+# The judge uses the page in each of these windows (`WINDOWS` in `dev/ts/lib/browser.ts`),
+# unless the sample's diagnostics name others, which then replace the schema's `viewports`.
 widths: &windows [large, middle, phone]
 judge: |-
   A user asked an agent for this page:
@@ -8,7 +9,7 @@ judge: |-
   {request}
   </request>
 
-  Use the page as that user would, at each of the three viewports. Read it from the
+  Use the page as that user would, at each required viewport. Read it from the
   top, scroll through it, and open the disclosures, tabs, items and controls the
   request needs; operate the controls the user would. Then select a sentence of the
   page's text, comment on it through the page's comment route, and move between

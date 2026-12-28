@@ -1,5 +1,5 @@
 /** Whole-page journey readings: stillness at rest, scrolling, surface round-trips,
- *  resize continuity, typed boxes, unshown context keys, held scrollers, syntax contrast,
+ *  resize continuity, typed boxes, unshown digits, held scrollers, syntax contrast,
  *  axe accessibility, Tab stops and their rings, cascade order, coarse-pointer aims, print styling, arrival
  *  transitions, and reader state. */
 import fs from "node:fs";
@@ -801,14 +801,17 @@ async function forEachLeafFrame(
   return findings;
 }
 
-/** Commands in widgets declaring context keys that draw no key for them. */
-export function unshownKeyFindings(page: Page, sourcePath: string): Promise<string[]> {
+/** Answers of widgets that draw no key for the digit Leaf gives them. */
+export function unshownDigitFindings(
+  page: Page,
+  sourcePath: string,
+): Promise<string[]> {
   return forEachLeafFrame(page, sourcePath, async (frame, tags, where) => {
-    const missing = await widgetAudit.call("unshownContextKeys", frame, tags);
+    const missing = await widgetAudit.call("unshownDigits", frame, tags);
     return missing.map(
       (c) =>
-        `<${c.tag} id=${JSON.stringify(c.id)}> ${c.command} declares context keys and ` +
-        `draws no key for it${where}`,
+        `<${c.tag} id=${JSON.stringify(c.id)}> draws no key for its answer ` +
+        `${c.command}${where}`,
     );
   });
 }

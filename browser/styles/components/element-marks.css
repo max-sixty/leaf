@@ -59,6 +59,12 @@
 :where([role="treeitem"]) {
   --lf-band-gap: var(--lf-flush-at, var(--lf-ring-at, var(--lf-focus-ring-gap)));
 }
+/* Rows and cells are packed edge to edge, so their marks stand inside their own edges. */
+:where(tr),
+:where(th),
+:where(td) {
+  --lf-ring-at: var(--lf-focus-ring-inset);
+}
 /* A drawing's marks follow the contour of each shape, or stand on the edge of a part
    that draws none (below), so the room they take past a part is the band at most. */
 :where(svg) :where(:not(foreignObject *)) {
@@ -101,10 +107,10 @@
   outline: none;
 }
 /* A boxless question wrapper (`display: contents`, such as an inline `lf-suggestion`)
-   draws no outline of its own when focused; `paintLocation` stamps `data-lf-question`
+   draws no outline of its own when focused; `paintLocation` stamps `data-lf-in-question`
    onto each shown part (`lf-old`, `lf-new`), which carries the focus ring while the
    wrapper itself holds visible focus. */
-:where([data-lf-question]:focus-visible) > :where([data-lf-question]) {
+:where([data-lf-in-question]:focus-visible) > :where([data-lf-in-question]) {
   outline: var(--lf-focus-ring);
   outline-offset: var(--lf-band-gap);
 }
@@ -451,13 +457,13 @@
       var(--lf-landing-room, 0px)
   );
 }
-/* The unanswered decision the user is in (`data-lf-question`, `paintLocation`) keeps
+/* The unanswered decision the user is in (`data-lf-in-question`, `paintLocation`) keeps
    focus-ring room at its scroller's edge, as a margin entry's does (controls.css): a question
    landed at the top of a scrolling pane stood flush with it, the top of its ring cut
    off under the pane's header rule. At no weight, in the theme's tier, so a widget
    whose box wears the mark keeps a margin of its own, as a deck's card keeps its
    bar in view above it. */
-:where([data-lf-question]) {
+:where([data-lf-in-question]) {
   scroll-margin-block-start: var(--lf-focus-ring-landing);
   scroll-margin-block-end: var(--lf-focus-ring-landing);
 }

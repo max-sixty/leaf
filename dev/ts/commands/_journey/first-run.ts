@@ -9,7 +9,9 @@ import type { CliError } from "effect/cli";
 import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ServerStartResultSchema } from "../../../../server/commands/server.ts";
-import { asUserError, decodeDeliveryJson, decodeJson } from "../../lib/cli.ts";
+import { decodeDeliveryJson, decodeJson } from "../../lib/cli.ts";
+import { asUserError, checkFlag, requireValue } from "../../lib/errors.ts";
+import { clockS } from "../../lib/harnesses/child.ts";
 import { makePageClient } from "../../lib/page-client.ts";
 import {
   collectText,
@@ -17,7 +19,6 @@ import {
   runCheckedBytes,
   runProcess,
 } from "../../lib/process.ts";
-import { checkFlag, clockS, requireValue } from "./shared.ts";
 
 const ClaudeHookOutputSchema = Schema.Struct({
   hookSpecificOutput: Schema.Struct({

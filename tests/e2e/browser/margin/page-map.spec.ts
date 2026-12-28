@@ -199,7 +199,7 @@ test("current question marks its margin reading and chrome names it by its headi
     const first = page.locator("#jobs-decision");
     await expect(first).toBeFocused();
     const firstMarker = rowFor(page, "jobs-decision").locator("> .lf-margin-marker");
-    await expect(first).toHaveAttribute("data-lf-question", "1");
+    await expect(first).toHaveAttribute("data-lf-in-question", "1");
     await expect(firstMarker).toHaveAttribute("data-lf-target-selected", "");
     const [ringStyle, , ringColor] = await first.evaluate((el) => {
       const s = getComputedStyle(el);

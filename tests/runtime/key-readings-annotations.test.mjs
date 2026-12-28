@@ -13,7 +13,7 @@ import { Atom, Layer, Stream } from "/vendor/effect-ui.js";
 import { getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { handKey } from "/runtime/base/field-keys.js";
-import { askKey } from "/runtime/dom/keyboard/outside-keys.js";
+import { askKey } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { PageNavigation } from "/runtime/records/app-services.js";
@@ -116,7 +116,7 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
 // The page's row an owner reports for `command`, as the keyboard takes it.
 const pageRow = (get, command) =>
   keyReading(get)
-    ?.input.scopes.filter(({ scope }) => scope === "page")
+    .input.scopes.filter(({ scope }) => scope === "page")
     .flatMap(({ rows }) => rows)
     .find((row) => row.command === command);
 

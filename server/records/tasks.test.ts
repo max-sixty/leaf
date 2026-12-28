@@ -105,7 +105,7 @@ const leafPage = (title: string, body: string): string =>
 const QUEUE_BOARD_DECL: RegistryObject = {
   "lf-board": {
     ...(defaultRegistryJson["lf-board"] as RegistryObject),
-    awaits: { value: "move" },
+    question: { answer: "move" },
   },
 };
 

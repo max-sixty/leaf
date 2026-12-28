@@ -11,10 +11,9 @@
  *   concrete user task.
  *
  * `ask` gives the reader none of the host's settings and nothing to read but the image
- * (`dev/leaf_dev/ask.mjs`).
+ * (`dev/ts/lib/harnesses/ask.ts`).
  */
-import { MODELS } from "../../dev/leaf_dev/arms.mjs";
-import { ask, evalHarness } from "../../dev/leaf_dev/ask.mjs";
+import { ask, evalHarness, MODELS } from "../../dev/ts/lib/harnesses/ask.ts";
 
 /** Extract the outermost JSON array or object from a model's answer. */
 export function answerJson(text, kind = "array") {

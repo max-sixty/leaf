@@ -572,7 +572,7 @@ test("errors stand in the field until edited and wait in Errors", async ({
 
   await fromBody(page, ".");
   await expectRest(page, "mark");
-  await raise("That selected passage is unavailable");
+  await raise("The selected passage is unavailable");
   await expect(dot).toBeVisible();
 });
 

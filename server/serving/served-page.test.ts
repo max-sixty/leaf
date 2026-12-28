@@ -52,7 +52,7 @@ const CHOICE_REGISTRY: ComposedRegistry = {
         picked: { type: "string", enum: ["a", "b"] },
       },
     },
-    awaits: { value: "pick" },
+    question: { answer: "pick" },
     verbs: {
       pick: {
         unit: "widget",
@@ -67,7 +67,7 @@ const OPTIONS_REGISTRY: ComposedRegistry = {
   "lf-options": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },
-    awaits: { value: "choose" },
+    question: { answer: "choose" },
     verbs: {
       choose: {
         unit: "widget",

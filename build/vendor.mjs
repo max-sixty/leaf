@@ -1267,6 +1267,8 @@ export async function serverVendorOutputs(
       const raw = sourceText
         .slice(imp.moduleRequest.start, imp.moduleRequest.end)
         .trim();
+      // A file the user names, which no bundle could hold.
+      if (raw.startsWith("pathToFileURL(")) continue;
       const literal = /^(["'])([^"']+)\1$/.exec(raw);
       if (!literal)
         throw new Error(

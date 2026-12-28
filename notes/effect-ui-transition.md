@@ -44,8 +44,8 @@ to work through, since most sites it counts are one read as the user acts.
 3. **Owners that make themselves**, in place of `application.ts`'s factories: one service
    for going to a question or task; then sending, read marks, undo and Resume writing as
    Layers; letting go without functions handed down.
-4. **Arriving.** A reload's arrival returns to its record in one function, a route's waits
-   end with its gesture, and the settling window is one fiber.
+4. **Arriving.** A reload's arrival returns to its record in one function, and the settling
+   window is one fiber.
 5. **The margin.** A floating placement as one fiber.
 6. **Smaller ones, each alone:** Copy as a button component, the live sample as a scoped
    fiber, tooltips' order.

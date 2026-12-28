@@ -276,6 +276,7 @@ export const Summary = Html.component({
               h.h2.children(
                 h.button
                   .attrs(pressAttributes("inline", "lf-fleet-entry-open"))
+                  .attr("data-lf-hint", "")
                   .on("click", Message.OpenedSession({ pageKey }))
                   .children(title),
               ),

@@ -806,8 +806,6 @@ lf-fleet {
   }
 
   .lf-fleet-entry-open {
-    color: var(--lf-ink);
-    font: inherit;
     text-align: start;
   }
 
@@ -848,6 +846,8 @@ lf-fleet {
 
   .lf-fleet-asked-list {
     --lf-top: 3.5rem;
+    /* What was asked, in a message's words, strong. */
+    --lf-fleet-asked-font: 600 var(--lf-font-message);
     isolation: isolate;
     list-style: none;
     margin: 0;
@@ -866,14 +866,15 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-asked {
-    --lf-font-message: var(--lf-font-goal);
+  .lf-fleet-asked,
+  .lf-fleet-asked-title {
+    --lf-font-message: var(--lf-fleet-asked-font);
   }
 
   .lf-fleet-asked-title {
     margin: 0;
     padding: 0.25rem 3px;
-    font: var(--lf-font-goal);
+    font: var(--lf-font-message);
   }
 
   /* A name, the first lines and the top of the next, with a line for More below them,

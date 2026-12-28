@@ -92,6 +92,7 @@ import {
 } from "../lib/frame-pass.js";
 import { enqueueWork, runWork } from "../lib/queued-work.js";
 import { frameVisibility, onFrameVisibility } from "./frame-visibility.js";
+import { createStateAtom } from "./state-atom.js";
 
 import type { Work } from "../lib/queued-work.js";
 type ScriptWork = Work<[], unknown>;
@@ -105,7 +106,10 @@ type PreparationObserver = (
 let heard = false;
 let quiet = false;
 let checking = false;
-let preparations = 0;
+
+const preparing = createStateAtom(false);
+/** Whether a finite preparation is pending (`holdRendering`). */
+export const preparingAtom = preparing.atom;
 
 const preparationObservers: Set<PreparationObserver> = new Set();
 
@@ -117,9 +121,9 @@ export function observePreparations(observer: PreparationObserver) {
 
 /** Keep finite preparation pending until it commits or its owner retires. */
 export function holdRendering() {
-  preparations++;
   const serial = ++begun;
   pending.add(serial);
+  preparing.set(true);
   unsettle();
   const identity = Object.freeze({});
   const observers = [...preparationObservers];
@@ -128,8 +132,8 @@ export function holdRendering() {
   return (phase: Exclude<PreparationPhase, "begin"> = "settle") => {
     if (released) return;
     released = true;
-    preparations--;
     pending.delete(serial);
+    preparing.set(pending.size > 0);
     // Its commit owes a whole quiet update, even where a check is already waiting on
     // an update that ran before the release.
     if (updateChecking) heard = true;
@@ -190,7 +194,7 @@ export const renderingState = () => {
   const visible = rendered();
   return {
     updatesSettled: quiet || !visible,
-    preparationsSettled: preparations === 0 || !visible,
+    preparationsSettled: !pending.size || !visible,
   };
 };
 

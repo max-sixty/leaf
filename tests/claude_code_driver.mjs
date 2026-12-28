@@ -16,7 +16,7 @@
 // as `{"environ": {<name>: <value or null>}}`; `mode`, the permission mode the
 // engine's state holds, `default` where it isn't given; and `promptId`, the prompt
 // `$.session.info` says the session is on, none where it isn't given; and
-// `withoutInfo`, for a Claude Code too old to have that call;
+// `old`, for a Claude Code without that call or `$.fs.remove`;
 // and `pluginOptions`, the values of the plugin's `userConfig` fields that
 // `register` takes, none where it isn't given; and `cwd`, the session's directory,
 // where each `$.process.run` and `$.process.spawn` starts unless it names its own,
@@ -171,7 +171,7 @@ const $ = {
   session: {
     id: async () => session,
     cwd: async () => options.cwd ?? process.cwd(),
-    info: options.withoutInfo
+    info: options.old
       ? undefined
       : async () => ({
           transcriptPath: "",
@@ -279,7 +279,7 @@ const $ = {
         ...(options?.resolve ? { realPath: await fs.realpath(target) } : {}),
       };
     },
-    remove: (file) => fs.unlink(file),
+    remove: options.old ? undefined : (file) => fs.unlink(file),
   },
   state: {
     get: async ({ plugin, key }) =>

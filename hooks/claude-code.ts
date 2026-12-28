@@ -479,10 +479,9 @@ function worked(by: string) {
 }
 
 /** Whether the module makes no launch for `event`: a pause leaves the prompt's to try,
- * but where the module can't run (`unable`), `claudePid` is never read and none can
- * start. */
+ * but where the module can't run (`unable`) none can start. */
 const stopped = (event: string) =>
-  paused && (event !== "UserPromptSubmit" || !claudePid);
+  paused && (event !== "UserPromptSubmit" || unable !== "");
 
 /** Start the launches over after a pause. The next turn's start starts the follower. */
 async function resume($: EngineInterface) {
@@ -1167,9 +1166,9 @@ export const register: Register = (on, options) => {
         h(
           Text,
           { color: "warning" },
-          claudePid
-            ? "Leaf paused · Tries again at your next message or /reload-plugins."
-            : `Leaf · ${unable}`,
+          unable
+            ? `Leaf · ${unable}`
+            : "Leaf paused · Tries again at your next message or /reload-plugins.",
         ),
         beneath,
       ) as RenderElement;
@@ -1284,6 +1283,8 @@ export const register: Register = (on, options) => {
   });
 
   on("session.end", async ($, e, next) => {
+    // Nothing ran, so there is nothing to end.
+    if (unable) return next(e);
     if (holding || (await $.env.get("LEAF_CLEARED")))
       await $.env.set("LEAF_CLEARED", e.reason === "clear" ? e.sessionId : "");
     named = wanted = undefined;

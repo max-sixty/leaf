@@ -767,7 +767,7 @@ describe("agents/claude-code-module", () => {
       },
       {
         where: "an old Claude Code",
-        options: { withoutInfo: true },
+        options: { old: true },
         said: "Leaf works only in part in this version of Claude Code",
         band: "Leaf · Update Claude Code to 2.1.326 or later.",
       },
@@ -775,11 +775,12 @@ describe("agents/claude-code-module", () => {
     "a session where the module can't run is told why once ($where)",
     function* ({ options, said, band }) {
       const { dir, cc } = yield* withPlugin("cc-unable", recordLauncher, options);
-      for (const _ of ["one turn", "the next"]) {
+      for (const _ of ["one session", "the one after /clear"]) {
         yield* cc.emit("prompt.submit", { text: "hi" });
         yield* cc.emit("turn.start");
         yield* cc.emit("tool.call", call("leaf page state x"));
         yield* cc.emit("turn.complete", { reason: "answer", answer: "Done." });
+        yield* cc.emit("session.end", { reason: "clear", sessionId: cc.session });
       }
       expect(yield* take(cc.diagnostics)).toContain(said);
       yield* waitPause(cc, band);

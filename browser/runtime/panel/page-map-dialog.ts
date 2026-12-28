@@ -97,6 +97,7 @@ import {
   type InventoryRow as Entry,
   type PageMapCommands,
   type SpilledOption,
+  actGoes,
   makeItemActs,
 } from "../features/annotation-inventory.js";
 import type { ContributionOffer as Offer } from "../features/contributions.js";
@@ -429,9 +430,11 @@ export const pressMapItemLayer = PressMapItem.toLayer(
     return ({ item, entry, target, returnTo }) =>
       Effect.gen(function* () {
         releaseForMap(entry);
-        const goes = ["thread", "draft", "question"].includes(item.act.kind);
         yield* handOn(readAtom, DialogRef, () =>
-          handBack(goes ? null : (mapFocusTarget(entry) ?? target), returnTo),
+          handBack(
+            actGoes(item.act) ? null : (mapFocusTarget(entry) ?? target),
+            returnTo,
+          ),
         );
         act(item, entry);
       });

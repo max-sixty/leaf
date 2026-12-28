@@ -433,7 +433,7 @@ const Inbox = Html.component({
               decision.kind !== "widget"
                 ? h.span
                     .class("lf-inbox-chip")
-                    .children(decision.kind === "message" ? "Thread" : "Reply")
+                    .children(decision.kind === "message" ? "Reply" : "Send it again")
                 : null,
             ),
         );

@@ -9,6 +9,7 @@ import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { openPage, refuse, sending } from "../harness/waits.ts";
+import { appendComment } from "./threads/support.ts";
 
 test.use({ watchShifts: false });
 
@@ -278,6 +279,28 @@ test("an inbox with nothing to show says so once", async ({ browser, serve }) =>
     await expect(body).toHaveText("Nothing matches.", { useInnerText: true });
     await page.close();
   }
+});
+
+test("a row says whether it takes a reply or the message sent again", async ({
+  browser,
+  serve,
+}) => {
+  const open = (html: string, ...extra: string[]) =>
+    serve(html, { packages: ["ui", ...extra], reading: false, lifetime: "persistent" });
+  const bench = await open(SECTION_PAGE_HTML);
+  const comment = (text: string) =>
+    appendComment(bench, text, { anchor: { element: "roaring-fig" } });
+  await bench.postReply({ responds: comment("Is it warm?") }, "Which run?", {
+    question: true,
+  });
+  await bench.failAnswer(comment("Is it cold?"));
+  const queue = await open(INBOX_QUEUE_HTML, "inbox");
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await openPage(page, queue.baseUrl);
+  await expect(page.locator("lf-inbox .lf-inbox-chip")).toHaveText([
+    "Reply",
+    "Send it again",
+  ]);
 });
 
 test("a double tap that opens a question answers nothing in it", async ({

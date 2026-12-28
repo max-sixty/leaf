@@ -1032,6 +1032,9 @@ describe("usability", () => {
       hastened(executeUsabilityScenario("render-after-handover", REPO_ROOT, work)),
     );
     expect(response.metadata.checks).toEqual({ completed: true, delivered: false });
+    expect(response.metadata.diagnostics.driver).toContainEqual(
+      expect.objectContaining({ type: "eval_received", round: 1, events: [] }),
+    );
     expect(response.error).toMatch(/^Not tested: .* nothing for Leaf to tell/);
     expect(response.metadata.reasons!.delivered).toBe(
       response.error!.slice("Not tested: ".length),

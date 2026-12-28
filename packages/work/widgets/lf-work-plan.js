@@ -72,11 +72,11 @@ const WorkPlanReading = UiAtom.share(
               ? "Send it again"
               : "Answer";
       } else if (held) {
-        status = `Waiting on ${agent}`;
+        status = needed ? null : `Waiting on ${agent}`;
         detail = needed
           ? joinInline(
               [
-                "Blocked by ",
+                "Waiting on ",
                 joinInline(
                   needed.map((gate) => quotedInline(gate, Infinity)),
                   ", ",
@@ -252,13 +252,15 @@ const WorkPlan = Html.component({
               : preview,
           ),
           h.span.class("lf-plan-owner").children(owner),
-          h.span
-            .class("lf-plan-status")
-            .attr("data-lf-voice", voice)
-            .children(
-              status,
-              act ? h.span.attr("aria-hidden", "true").children(" →") : null,
-            ),
+          status
+            ? h.span
+                .class("lf-plan-status")
+                .attr("data-lf-voice", voice)
+                .children(
+                  status,
+                  act ? h.span.attr("aria-hidden", "true").children(" →") : null,
+                )
+            : null,
         );
       };
       const steps = h.ol.class("lf-plan-steps");

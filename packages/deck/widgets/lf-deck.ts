@@ -104,6 +104,7 @@ const RAPID_MS = 220;
 // Brief pointer-shield and exit-completion fallback window after an answer, matching
 // `--lf-motion-disclosure` (120 ms hold) + `--lf-motion-fold` (220 ms deal-off).
 const SETTLE_MS = 340;
+const PIP = ":scope > .lf-deck-bar .lf-deck-pip";
 const EMPTY_CHILDREN: readonly SourceNode[] = Object.freeze([]);
 type CardMark = "" | "waiting" | "agent" | "done";
 const TOUCH_CONTROLS =
@@ -757,6 +758,9 @@ const WatchDeck = Mount.makeStream(
                   );
                   lastBlock = floor;
                   if (floor !== next.floor) send(Msg.HeldFloor({ floor }));
+                  const pips = [...host.querySelectorAll(PIP)];
+                  if (here && pips.includes(here))
+                    focusDestination(pips[move.next ?? pips.length - 1]!, "move");
                   if (inside && under(here, host) && canMove())
                     send(Msg.FocusReady({ id: move.id }));
                   layoutChanged(host);
@@ -1171,6 +1175,7 @@ export const Deck = Html.component({
                   press
                     .attr("aria-label", pipLabel(index, mark))
                     .attr("aria-current", current)
+                    .attr("tabindex", index === (open ?? cards - 1) ? "0" : "-1")
                     .attr("data-lf-state", mark)
                     .on("click", Msg.Jump({ card: index }))
                     .children(pipMark),

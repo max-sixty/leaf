@@ -1573,7 +1573,11 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   await expect(
     note!.getByRole("button", { name: /contact after hours/ }),
   ).toBeVisible();
-  await expect(plan).toContainText("Blocked by “Check access after a member leaves”");
+  const waiting = checks!.locator(".lf-plan-line", { hasText: "Start the pilot?" });
+  await expect(waiting).toContainText(
+    "Waiting on “Check access after a member leaves”",
+  );
+  await expect(waiting.locator(".lf-plan-status")).toHaveCount(0);
   const launch = plan.getByRole("button", { name: /Start the pilot/ });
   await expect(launch).toHaveCount(0);
 
@@ -1583,7 +1587,7 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   );
   await expect(checks!).toContainText("2 of 6 done");
   await expect(plan).toContainText("Access revoked");
-  await expect(plan).not.toContainText("Blocked by");
+  await expect(plan).not.toContainText("Waiting on “");
   await expect(launch).toContainText("Done · Check access after a member leaves");
   await launch.click();
   await expect(page.locator("#wr-ship")).toBeVisible();

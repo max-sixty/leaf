@@ -27,8 +27,8 @@
  * published through `WidgetOutput` (`filesOf`, `textOf`). A reveal of a
  * binding (`Navigate`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
- * no log; a reload opens the one its address names, else the first, and puts the reader
- * back at their caret and scroll where it was open as the page went away (`Place`).
+ * no log; a reload opens the one its address names, else the one open as the page went
+ * away, where it puts the reader back at their caret and scroll (`Place`), else the first.
  * Each file keeps its own text, selection, history and scroll while another is open,
  * and leaving a file, or the words, saves what it holds at once, since a version that
  * waited for the reader to leave may take the editor out. A file the reader has left
@@ -189,6 +189,7 @@ const Props = Schema.Struct({
   id: Schema.optional(Schema.String),
   scope: Schema.optional(Schema.String),
   bindings: Schema.NonEmptyArray(Schema.String),
+  left: Schema.optional(Schema.String),
   labels: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   writable: Schema.Boolean,
 });
@@ -585,10 +586,10 @@ function ended(
       adoptions: { ...updated.adoptions, [file.binding]: { ...adoption, id } },
     };
   }
-  if (file.binding === props.bindings[0]) updated = { ...updated, initialRead: "done" };
   if (open) {
     updated = {
       ...updated,
+      initialRead: "done",
       opening: false,
       heldText: model.typing ? model.heldText : published(settled),
       // Where focus still stands on a status control as a reply arrives whose draw
@@ -717,7 +718,13 @@ export const FileEditor = Html.component({
 }).make({
   init: ($) => {
     const { props } = $;
-    const [binding, ...bindings] = props.bindings;
+    const [at, named] = location.hash.slice(1).split(":");
+    const among = (key         ) => props.bindings.find((each) => each === key);
+    const binding =
+      among(at === props.id ? named : undefined) ??
+      among(props.left) ??
+      props.bindings[0];
+    const bindings = props.bindings.filter((key) => key !== binding);
     const drafts = keptWords(props, props.bindings);
     let model        = {
       open: initialFile(binding, drafts[binding]),
@@ -918,7 +925,7 @@ export const FileEditor = Html.component({
         return $.set({
           ...withFile($.model, { ...file, loading: true }),
           initialRead:
-            binding === $.props.bindings[0] && $.model.initialRead === "waiting"
+            file === $.model.open && $.model.initialRead === "waiting"
               ? "loading"
               : $.model.initialRead,
         });
@@ -1022,6 +1029,7 @@ const BindEditor = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             window.removeEventListener("pagehide", leave);
+            leave();
             stopLanding();
             editor.destroy();
           }),
@@ -1325,7 +1333,11 @@ function draw(h             , model       , props       ) {
   );
 }
 
-const FileEditorHostProps = Schema.Struct(widgetProps);
+const KeptPlace = Schema.Struct({ binding: Schema.String });
+const FileEditorHostProps = Schema.Struct({
+  ...widgetProps,
+  kept: Schema.optional(Schema.Struct({ place: Schema.optional(KeptPlace) })),
+});
 
 
 
@@ -1379,6 +1391,7 @@ const FileEditorHost = Html.component({
             ...(h.props.id !== undefined && { id: h.props.id }),
             ...(h.props.scope !== undefined && { scope: h.props.scope }),
             bindings: bound.bindings,
+            left: h.props.kept?.place?.binding,
             labels: bound.labels,
             writable: bound.writable,
           },
@@ -1388,4 +1401,4 @@ const FileEditorHost = Html.component({
   },
 });
 
-export default defineWidget("lf-file-editor", FileEditorHost);
+export default defineWidget("lf-file-editor", FileEditorHost, { kept: ["place"] });

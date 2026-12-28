@@ -141,8 +141,6 @@ import {
   ShowFailure,
   type SourceElement,
   SourceElementRef,
-  type SourceNode,
-  SourceNodes,
   WalkStop,
   type WidgetKeys,
   WidgetOutput,
@@ -158,12 +156,18 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { contents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import {
+  contents,
+  listenEvents,
+  noop,
+  strictRef,
+} from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { counted } from "/runtime/lib/words.js";
 import {
   applyPatch,
   hydratePartialDiff,
@@ -717,17 +721,16 @@ export function patchHolds(patch: InputReading<DataUnifiedDiff>, key: string): b
   );
 }
 
-function operationWord(record: FileSummary) {
-  return record.operation === "add"
-    ? "added"
-    : record.operation === "delete"
-      ? "deleted"
-      : record.operation === "rename"
-        ? "renamed"
-        : record.operation === "copy"
-          ? "copied"
-          : "";
-}
+const OPERATIONS = {
+  add: "added",
+  delete: "deleted",
+  modify: "modified",
+  rename: "renamed",
+  copy: "copied",
+} as const;
+// A file's counts already say it was modified.
+const operationWord = ({ operation }: FileSummary) =>
+  operation && operation !== "modify" ? OPERATIONS[operation] : "";
 
 function evidenceWords(record: Partial<FileRecord>) {
   const words = [];
@@ -1042,19 +1045,6 @@ function lineFromAttrs(attrs: Attributes): {
   };
 }
 
-function hasNestedLine(
-  nodes: readonly HastContent[],
-  attributeFor: PierreModule["attributeFor"],
-): boolean {
-  for (const node of nodes) {
-    if (node.type !== "element") continue;
-    for (const [key, value] of Object.entries(node.properties))
-      if (attributeFor(key, value)?.name === "data-line") return true;
-    if (hasNestedLine(node.children, attributeFor)) return true;
-  }
-  return false;
-}
-
 // The file as its renderer draws it in `lang`. Pierre keeps the words it last marked up
 // for as long as it is asked for the same `cacheKey`.
 const inLanguage = (file: ParsedFile, lang: string): FileDiffMetadata => ({
@@ -1084,8 +1074,6 @@ function drawRows(
   let matchedHeads = 0;
   const rows: Row[] = [];
   for (const { content: node } of result.columns.unified ?? []) {
-    if (hasNestedLine(node.children, attributeFor))
-      throw new Error(`Pierre nested a line of ${file.name}`);
     const attrs = rowAttrs(node.properties, attributeFor);
     if ("data-line" in attrs) {
       const line = lineFromAttrs(attrs);
@@ -1241,15 +1229,6 @@ async function renderFile(
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 const RenderingSchema = strictRef((value): value is Rendering => isObject(value));
-// An authored note's address, its `SourceElement`, and its index in `props.children`.
-const Note = Schema.Struct({
-  place: Schema.Number,
-  node: SourceElementRef,
-  file: Schema.NullOr(Schema.String),
-  side: Schema.NullOr(Schema.String),
-  at: Schema.String,
-});
-type Note = typeof Note.Type;
 
 const DiffProps = Schema.Struct({
   ...widgetProps,
@@ -1261,7 +1240,6 @@ const DiffProps = Schema.Struct({
   commentable: Schema.Boolean,
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
-  notes: Schema.Array(Note),
   value: Schema.optional(InputReading<DataUnifiedDiff>()),
   beforeText: Schema.optional(InputReading<DataTextDocument>()),
   afterText: Schema.optional(InputReading<DataTextDocument>()),
@@ -1273,13 +1251,8 @@ type DiffProps = typeof DiffProps.Type;
 // the tab (`Kept`, extending-leaf.md, "Where a widget keeps its state"), so a diff that
 // mounts again, on reload or in a thread view closed and opened again, comes back as
 // they left it. The first draw starts from what the tab kept of each (`kept`).
-function keptFolds(kept: unknown): Record<string, boolean> {
-  return isObject(kept)
-    ? Object.fromEntries(
-        Object.entries(kept).filter(([, open]) => typeof open === "boolean"),
-      )
-    : {};
-}
+const FoldRecord = Schema.Record(Schema.String, Schema.Boolean);
+const decodeFolds = Schema.decodeUnknownOption(FoldRecord);
 const LineRangeSchema = Schema.Struct({
   start: Schema.Number,
   end: Schema.Number,
@@ -1287,17 +1260,6 @@ const LineRangeSchema = Schema.Struct({
 const ExpandedRecord = Schema.Record(Schema.String, Schema.Array(LineRangeSchema));
 const decodeExpanded = Schema.decodeUnknownOption(ExpandedRecord);
 const ExpansionDirection = Schema.Literals(["up", "down", "both"]);
-
-function keptExpanded(kept: unknown): Record<string, readonly LineRange[]> {
-  const decoded = Option.getOrNull(decodeExpanded(kept));
-  if (!decoded) return {};
-  const result: Record<string, readonly LineRange[]> = {};
-  for (const [path, ranges] of Object.entries(decoded)) {
-    const merged = mergeRanges(ranges, EMPTY_EXPANSION);
-    if (merged.length) result[path] = merged;
-  }
-  return result;
-}
 
 const Unit = Schema.Literals(["hunk", "file"]);
 /** A stop of a walk, numbered so one step tells itself from the next. */
@@ -1335,7 +1297,7 @@ const DiffModel = Schema.Struct({
   query: Schema.String,
   hold: Schema.String,
   active: Schema.NullOr(Schema.String),
-  folds: Schema.Record(Schema.String, Schema.Boolean),
+  folds: FoldRecord,
   expanded: ExpandedRecord,
   threadExpanded: ExpandedRecord,
   rendered: Schema.Record(Schema.String, RenderingSchema),
@@ -1405,8 +1367,6 @@ type Entry = {
   readonly textual: boolean;
   /** Why the file can't be drawn, which the view shows in place of its lines. */
   readonly error: string | null;
-  /** The failure Leaf hears of, which stands whether or not the view shows it yet. */
-  readonly failure: string | null;
   /** Hidden-line regions expanded for this file (user clicks, reveals, notes, and
    *  unresolved threads). */
   readonly expanded: FileExpansion;
@@ -1441,33 +1401,32 @@ type Derived = {
 
 const needleOf = (query: string) => query.trim().toLocaleLowerCase();
 
-const noteCoordinate = ({ file, side, at }: Note) =>
-  file !== null && side !== null
-    ? readDiffCoordinate(diffLocationKey(file, side, Number(at)))
-    : null;
+// The notes the author wrote in the diff, whose declaration requires each one's address.
+const authoredNotes = ({ children = [] }: DiffProps) =>
+  children.filter(
+    (child): child is SourceElement =>
+      typeof child !== "string" && child.tag === "lf-diff-note",
+  );
+const noteCoordinate = ({ attrs: { file = "", side = "", at } }: SourceElement) =>
+  readDiffCoordinate(diffLocationKey(file, side, Number(at)));
 
 /** Hidden-line expansions implied by coordinates targeting lines outside initial hunks. */
 function coordinateExpansions(
   coordinates: Iterable<DiffCoordinate | null>,
-  files: readonly { path: string; file: ParsedFile; record: FileRecord }[],
+  files: readonly SourceFile[],
 ): Map<string, FileExpansion> {
-  const map = new Map<string, LineRange[]>();
+  const parsed = files.flatMap((source) =>
+    "file" in source ? [{ ...source, record: source.file.record }] : [],
+  );
+  const map = new Map<string, FileExpansion>();
   for (const coordinate of coordinates) {
     if (!coordinate || coordinate.file) continue;
-    const owner = findDiffFile(files, coordinate);
+    const owner = findDiffFile(parsed, coordinate);
     if (!owner) continue;
     const found = expansionForLine(owner.file, numbered(owner.file, coordinate));
-    if (!found) continue;
-    const ranges = map.get(owner.path) ?? [];
-    ranges.push(found);
-    map.set(owner.path, ranges);
+    if (found) map.set(owner.path, mergeRanges(map.get(owner.path), [found]));
   }
-  return new Map(
-    [...map.entries()].map(([path, ranges]) => [
-      path,
-      mergeRanges(ranges, EMPTY_EXPANSION),
-    ]),
-  );
+  return map;
 }
 
 // What `derive` last made of each Model, with the props it made it from. One update of
@@ -1491,18 +1450,9 @@ function derive(props: DiffProps, model: DiffModel): Derived {
     ? model.active
     : (files[0]?.path ?? null);
   const needle = needleOf(model.query);
-  const parsedEntries = files.flatMap((source) =>
-    "file" in source
-      ? [{ path: source.path, file: source.file, record: source.file.record }]
-      : [],
-  );
   const fromNotes = coordinateExpansions(
-    props.notes.map(noteCoordinate),
-    parsedEntries,
-  );
-  const fromThreads = coordinateExpansions(
-    (props.unresolvedDatums ?? []).map(readDiffCoordinate),
-    parsedEntries,
+    authoredNotes(props).map(noteCoordinate),
+    files,
   );
   const highlighted = new Set(model.highlighted);
   const entries = files.map((source): Entry => {
@@ -1529,11 +1479,8 @@ function derive(props: DiffProps, model: DiffModel): Derived {
             .includes(needle),
         );
     const expanded = mergeRanges(
-      mergeRanges(
-        mergeRanges(model.expanded[path], model.threadExpanded[path]),
-        fromNotes.get(path),
-      ),
-      open && !filtered ? fromThreads.get(path) : undefined,
+      mergeRanges(model.expanded[path], model.threadExpanded[path]),
+      fromNotes.get(path),
     );
     const expKey = fileExpandedKey(parsed?.file ?? null, expanded);
     const drawn = model.rendered[path] ?? null;
@@ -1552,7 +1499,6 @@ function derive(props: DiffProps, model: DiffModel): Derived {
       record,
       textual,
       error,
-      failure: error,
       expanded,
       expandedKey: expKey,
       open,
@@ -1626,38 +1572,29 @@ function keptWalk(props: DiffProps, model: DiffModel): DiffModel {
 }
 
 // Where a note stands: after its line, at its file's foot, or at the diff's foot, and
-// the address it lost where its line or file is absent. `place` is its index in
-// `props.children`, and `node` is its authored `SourceElement`.
+// the address it lost where its line or file is absent.
 type NotePlace = {
-  readonly place: number;
   readonly node: SourceElement;
   readonly path: string | null;
   readonly after: string | null;
   readonly unmatched: string | null;
 };
-function placeNotes(notes: readonly Note[], entries: readonly Entry[]): NotePlace[] {
-  return notes.map((note) => {
-    const { place, node, file, side, at } = note;
-    const coordinate = noteCoordinate(note);
+// The line of a file's rows that a numbered coordinate names.
+const drawnLine = ({ rows }: Rendering, coordinate: DiffCoordinate | null) =>
+  findDiffLine(
+    rows.filter((row) => row.kind === "line"),
+    coordinate,
+  );
+function placeNotes(props: DiffProps, entries: readonly Entry[]): NotePlace[] {
+  return authoredNotes(props).map((node) => {
+    const { file, side, at } = node.attrs;
+    const coordinate = noteCoordinate(node);
     const entry = findDiffFile(entries, coordinate);
     // Rows drawn, current or not, are the file's lines until its next parse is drawn.
     const loaded = entry?.rendering != null && entry.error === null && entry.textual;
-    const lines = (entry?.rendering?.rows ?? []).filter(
-      (row): row is LineRow => row.kind === "line",
-    );
-    const line = loaded
-      ? findDiffLine(
-          lines.map((row) => ({
-            ...row,
-            oldLine: row.oldLine ?? undefined,
-            newLine: row.newLine ?? undefined,
-          })),
-          coordinate,
-        )
-      : null;
+    const line = loaded ? drawnLine(entry.rendering, coordinate) : null;
     const unmatched = !entry || (loaded && !line);
     return {
-      place,
       node,
       path: entry?.textual ? entry.path : null,
       after: line?.key ?? null,
@@ -1678,7 +1615,7 @@ const SearchRef = Html.ref("Diff.search", "input");
 
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
   name: "diff-search",
-  label: "Filter diff files",
+  label: "Find a file",
   placeholder: "Find…",
 });
 
@@ -1972,14 +1909,16 @@ const Connect = Mount.makeStream(
           event.preventDefault();
           control.click();
         };
-        body.addEventListener("beforematch", matched);
-        body.addEventListener("touchend", lifted, { passive: false });
-        body.addEventListener("click", meetRow);
-        body.addEventListener("focusin", answering);
-        body.addEventListener("pointerdown", answering);
+        const signal = yield* Effect.abortSignal;
+        body.addEventListener("beforematch", matched, { signal });
+        body.addEventListener("touchend", lifted, { passive: false, signal });
+        body.addEventListener("click", meetRow, { signal });
+        body.addEventListener("focusin", answering, { signal });
+        body.addEventListener("pointerdown", answering, { signal });
         body.addEventListener("pointerenter", entered, {
           capture: true,
           passive: true,
+          signal,
         });
         // The node the user stands on in a file, and the file's path. Leaf carries them
         // itself where they stand in a thread.
@@ -2019,12 +1958,6 @@ const Connect = Mount.makeStream(
           Effect.sync(() => {
             stopStanding();
             stopPresses();
-            body.removeEventListener("beforematch", matched);
-            body.removeEventListener("touchend", lifted);
-            body.removeEventListener("click", meetRow);
-            body.removeEventListener("focusin", answering);
-            body.removeEventListener("pointerdown", answering);
-            body.removeEventListener("pointerenter", entered, true);
           }),
         );
 
@@ -2046,27 +1979,22 @@ const Connect = Mount.makeStream(
 // from under the caret. Mounted on the field's container, which holds its Expand all
 // control too.
 const Search = Mount.makeStream("SearchDiffFiles", {}, (box: HTMLElement) =>
-  Stream.callback<DiffMessage>((queue) =>
-    Effect.gen(function* () {
-      const field = box.querySelector<HTMLInputElement>("input");
-      if (!field) return;
-      asSearchField(field);
-      const typed = () => {
-        const query = field.value ?? "";
-        const body = field.closest(".lf-diff-body");
-        let hold = "";
-        if (body && needleOf(query)) {
-          const { top, height } = body.getBoundingClientRect();
-          hold = layoutPx(Math.max(0, Math.min(height, innerHeight - top)));
-        }
-        Queue.offerUnsafe(queue, DiffMessage.Searched({ query, hold }));
-      };
-      field.addEventListener("input", typed);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => field.removeEventListener("input", typed)),
-      );
-    }),
-  ),
+  listenEvents<DiffMessage>((send, signal) => {
+    const field = box.querySelector<HTMLInputElement>("input");
+    if (!field) return;
+    asSearchField(field);
+    const typed = () => {
+      const query = field.value ?? "";
+      const body = field.closest(".lf-diff-body");
+      let hold = "";
+      if (body && needleOf(query)) {
+        const { top, height } = body.getBoundingClientRect();
+        hold = layoutPx(Math.max(0, Math.min(height, innerHeight - top)));
+      }
+      send(DiffMessage.Searched({ query, hold }));
+    };
+    field.addEventListener("input", typed, { signal });
+  }),
 );
 
 /** A failure the root reports, once each time it arrives. */
@@ -2287,20 +2215,8 @@ const drawNote = (h: H, node: SourceElement, unmatched: string | null = null) =>
       unmatched === null ? undefined : `--lf-diff-unmatched: ${cssString(unmatched)}`,
     )
     .children(drawSource(h, node));
-const noteNodeAt = (
-  children: readonly SourceNode[] | undefined,
-  place: number,
-): SourceElement | null => {
-  const node = children?.[place];
-  return node && typeof node !== "string" ? node : null;
-};
 const cssString = (text: string) =>
   `"${text.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, "\\a ")}"`;
-
-// Lists `h.lazy` compares as one value each: lines joined, and a pair's halves by a tab,
-// which a datum key, being JSON, never holds unescaped.
-const joined = (items: readonly string[]) => items.join("\n");
-const listed = (text: string) => (text ? text.split("\n") : []);
 
 // An expandable separator bar between or around hunks, drawn with Leaf's native inline
 // controls rather than Pierre's stripped icon divs.
@@ -2378,17 +2294,15 @@ function separatorRow(h: H, row: SeparatorRow, path: string) {
     );
 }
 
-// A file's rows: each line, the notes under it (`notes`, each a note's index in
-// `children` and the line it follows) and its threads' outlet (`ThreadCards`).
+// A file's rows: each line, the notes under it and its threads' outlet (`ThreadCards`).
 function fileRows(
   h: H,
   rendering: Rendering,
   path: string,
   opener: boolean,
   origins: Origins,
-  seats: string,
-  notes: string,
-  children: readonly SourceNode[] | undefined,
+  seats: readonly string[],
+  notes: FileProps["lineNotes"],
   walk: FileWalk | null,
 ) {
   const { digits, columns } = rendering;
@@ -2400,11 +2314,8 @@ function fileRows(
       : key === walk?.heads?.[1]
         ? walk.list[1]
         : undefined;
-  const seated = new Set(listed(seats));
-  const under = Map.groupBy(
-    listed(notes).map((note) => note.split("\t")),
-    ([, after]) => after,
-  );
+  const seated = new Set(seats);
+  const under = Map.groupBy(notes, ({ after }) => after);
   let chrome = 0;
   type Row = View.Content<
     DiffMessage,
@@ -2417,10 +2328,7 @@ function fileRows(
         h.div.key(`chrome:${chrome++}`).attrs(row.attrs).prop("innerHTML", row.html),
       ];
     const seat = seated.has(row.key);
-    const docked = (under.get(row.key) ?? []).flatMap(([place = ""]) => {
-      const node = noteNodeAt(children, Number(place));
-      return node ? [node] : [];
-    });
+    const docked = (under.get(row.key) ?? []).map(({ node }) => node);
     const noteIds =
       docked
         .map((node) => node.attrs.id)
@@ -2487,7 +2395,7 @@ function fileNoted(h: H, count: number) {
   return h.span
     .class("lf-diff-noted")
     .attr("data-lf-gen", "1")
-    .children(`${count} ${count === 1 ? "note" : "notes"}`);
+    .children(counted(count, "note"));
 }
 
 // A file's entry: its row, a disclosure or a metadata line, beside its comment
@@ -2517,20 +2425,16 @@ function fileEntry(h: H, props: FileProps) {
     seats,
     lineNotes,
     footNotes,
-    children,
   } = props;
   const { path } = source;
   const summary: FileSummary = "file" in source ? source.file.record : { path };
-  const verified = error === null;
   const head = datumMarks(fileKey(path), after === null ? null : { source: after }, {
     label: fileLabel({ path }),
   });
   const fileSeat = fileKey(path);
-  const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
-  const counted = verified;
-  const words = counted ? evidenceWords(summary) : "";
-  const noted = listed(lineNotes).length + listed(footNotes).length;
-  const textual = !verified || "error" in source || summary.hunkCount !== 0;
+  const words = error === null ? evidenceWords(summary) : "";
+  const noted = lineNotes.length + footNotes.length;
+  const textual = error !== null || summary.hunkCount !== 0;
   const fold = h.details.key("fold").class("lf-diff-fold");
   const body = textual
     ? fold
@@ -2545,9 +2449,9 @@ function fileEntry(h: H, props: FileProps) {
             .class("lf-diff-head lf-disclosure-marker")
             .attrs(head)
             .children(
-              filePath(h, counted ? summary : { path }),
+              filePath(h, error === null ? summary : { path }),
               noted > 0 ? fileNoted(h, noted) : null,
-              counted ? fileStat(h, summary) : null,
+              error === null ? fileStat(h, summary) : null,
             ),
           // Header counts and the short operation keep their columns. Longer mode and
           // binary evidence belongs with the disclosed text, where it can wrap without
@@ -2574,17 +2478,12 @@ function fileEntry(h: H, props: FileProps) {
                   path,
                   opener,
                   { before, after },
-                  lineSeats,
+                  seats,
                   lineNotes,
-                  children,
                   walk,
                 )
               : null,
-          listed(footNotes).map((note) => {
-            const [place, unmatched] = JSON.parse(note) as [number, string | null];
-            const node = noteNodeAt(children, place);
-            return node ? drawNote(h, node, unmatched) : null;
-          }),
+          footNotes.map(({ node, unmatched }) => drawNote(h, node, unmatched)),
         )
     : h.div
         .key("metadata")
@@ -2631,7 +2530,7 @@ function fileEntry(h: H, props: FileProps) {
               : null,
           ),
         body,
-        listed(seats).includes(fileSeat)
+        seats.includes(fileSeat)
           ? threadOutlet(h, fileSeat, { path, file: true })
           : null,
       )
@@ -2649,7 +2548,7 @@ const placeOf = ({ key: _, heads: __, ...place }: FileWalk) => place;
 // which apply only while the user is in it.
 function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
   const total = derived.entries.length;
-  const all = `${total} file${total === 1 ? "" : "s"}`;
+  const all = counted(total, "file");
   const shown = derived.shown.length;
   const folds = derived.shown.filter((entry) => entry.textual);
   const expand = folds.some((entry) => !entry.open);
@@ -2801,20 +2700,13 @@ function files(
         opener: props.commentable,
         runStart: at === 0 || talks(shown[at - 1]),
         runEnd: at === shown.length - 1 || talks(entry),
-        seats: joined(seatsFor(entry)),
-        lineNotes: joined(
-          notes.flatMap(({ place, after }) =>
-            after === null ? [] : [`${place}\t${after}`],
-          ),
+        seats: seatsFor(entry),
+        lineNotes: notes.flatMap(({ node, after }) =>
+          after === null ? [] : [{ node, after }],
         ),
-        footNotes: joined(
-          notes.flatMap(({ place, after, unmatched }) =>
-            after === null ? [JSON.stringify([place, unmatched])] : [],
-          ),
+        footNotes: notes.flatMap(({ node, after, unmatched }) =>
+          after === null ? [{ node, unmatched }] : [],
         ),
-        // The authored `SourceNode[]`, passed only to files with notes so unchanged files
-        // keep identical props across draws.
-        ...(notes.length > 0 && props.children && { children: props.children }),
       },
       onEmit: (message) => message,
     });
@@ -2835,9 +2727,8 @@ const FileWalk = Schema.Struct({
 });
 type FileWalk = typeof FileWalk.Type;
 
-// What a file's entry draws from (`fileEntry`). Each is a value the props compare as
-// itself or by its words, so a draw of the diff that leaves a file as it was leaves
-// its component alone.
+// What a file's entry draws from (`fileEntry`). Component props compare by value, so a
+// draw of the diff that leaves a file as it was leaves its component alone.
 const FileProps = Schema.Struct({
   // The file's id, while it bounds the files a walk stop's place names.
   id: Schema.NullOr(Schema.String),
@@ -2853,10 +2744,14 @@ const FileProps = Schema.Struct({
   opener: Schema.Boolean,
   runStart: Schema.Boolean,
   runEnd: Schema.Boolean,
-  seats: Schema.String,
-  lineNotes: Schema.String,
-  footNotes: Schema.String,
-  children: Schema.optional(SourceNodes),
+  // The datums of the file, itself included, that a thread stands on.
+  seats: Schema.Array(Schema.String),
+  lineNotes: Schema.Array(
+    Schema.Struct({ node: SourceElementRef, after: Schema.String }),
+  ),
+  footNotes: Schema.Array(
+    Schema.Struct({ node: SourceElementRef, unmatched: Schema.NullOr(Schema.String) }),
+  ),
 });
 type FileProps = typeof FileProps.Type;
 
@@ -2893,7 +2788,7 @@ function keysOf(
     at: "host",
     rows: [
       // The walk leads the scope, so the command reference lists it first: moving is
-      // what a user on a diff row does next, where "filter files" is the press for
+      // what a user on a diff row does next, where "find a file" is the press for
       // someone who has not started reading yet. `]` and `[` are the reviewer's own
       // step, and `}` and `{` the same step one unit out: bracket pairs, because that
       // is what an editor and a review tool already spell this walk with, and
@@ -2939,7 +2834,7 @@ function keysOf(
             {
               id: "diff.search",
               keys: ["/"],
-              title: "filter files",
+              title: "find a file",
               message: DiffMessage.PressedSearchKey(),
             },
             {
@@ -2965,38 +2860,25 @@ function refusalOf(props: DiffProps, derived: Derived) {
     : null;
 }
 
-function failuresOf(props: DiffProps, derived: Derived) {
-  const refused = refusalOf(props, derived);
-  if (refused) return [{ key: `\n${refused.message}`, message: refused.message }];
-  return derived.entries.flatMap(({ path, failure }) =>
-    failure === null ? [] : [{ key: `${path}\n${failure}`, message: failure }],
+const failuresOf = ({ entries }: Derived) =>
+  entries.flatMap(({ path, error }) =>
+    error === null ? [] : [{ key: `${path}\n${error}`, message: error }],
   );
-}
 
 // The inventory belongs to this parse, rather than to any particular navigator. Keys
 // are opaque addresses in this widget's existing datum space; consumers neither parse
 // patches nor know how a diff encodes a file identity.
 function outputOf(props: DiffProps, derived: Derived): DataFileList | null {
   if (!derived.records || "error" in derived.records) return null;
-  const status = (operation: FileSummary["operation"]) =>
-    operation === "add"
-      ? "added"
-      : operation === "delete"
-        ? "deleted"
-        : operation === "modify"
-          ? "modified"
-          : operation === "rename"
-            ? "renamed"
-            : null;
   return {
     ...(props.singleFile && derived.active !== null ? { current: derived.active } : {}),
     files: derived.entries.map(({ path, record }) => {
-      const said = status(record.operation);
-      const { additions, deletions } = record;
+      const { operation, additions, deletions } = record;
       return {
         path,
         key: fileKey(path),
-        ...(said && { status: said }),
+        // The `file-list` contract has no word for a copy.
+        ...(operation && operation !== "copy" && { status: OPERATIONS[operation] }),
         ...(additions !== undefined && { additions }),
         ...(deletions !== undefined && { deletions }),
       };
@@ -3073,7 +2955,7 @@ export const foldsOf = (
 function view(h: H, props: DiffProps, model: DiffModel) {
   const derived = derive(props, model);
   const { records } = derived;
-  const places = placeNotes(props.notes, derived.entries);
+  const places = placeNotes(props, derived.entries);
   const ready = model.arrived || derived.settled;
   const failed = refusalOf(props, derived);
   const shown = derived.entries.map((entry) => ({
@@ -3127,7 +3009,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
         Tell({
           drawn: ready || failed !== null,
           files: shown,
-          failures: ready && !failed ? failuresOf(props, derived) : [],
+          failures: ready && !failed ? failuresOf(derived) : [],
         }),
       )
       .children(
@@ -3320,12 +3202,7 @@ const numberedIn = (entry: Entry, coordinate: DiffCoordinate | null) => {
 
 // The line of a file's current rows that a numbered coordinate names.
 const lineOf = (entry: Entry, coordinate: DiffCoordinate | null) =>
-  entry.current && entry.rendering
-    ? findDiffLine(
-        entry.rendering.rows.filter((row) => row.kind === "line"),
-        coordinate,
-      )
-    : null;
+  entry.current && entry.rendering ? drawnLine(entry.rendering, coordinate) : null;
 
 // What the last trip to this diff came to (`WidgetReveal`): the row or the file that
 // shows its place, once the file is shown, its fold stands open and its current rows are
@@ -3412,28 +3289,18 @@ function mergeThreadExpanded(
   props: DiffProps,
   current: Record<string, FileExpansion>,
 ): Record<string, FileExpansion> {
-  const datums = props.unresolvedDatums;
-  if (!datums?.length) return current;
   const records = recordsOf(props);
-  if (!records || !("files" in records) || !records.files.length) return current;
-  const parsedEntries = records.files.flatMap((source) =>
-    "file" in source
-      ? [{ path: source.path, file: source.file, record: source.file.record }]
-      : [],
-  );
-  const fromThreads = coordinateExpansions(
+  if (!records || !("files" in records)) return current;
+  const datums = props.unresolvedDatums ?? [];
+  let next = current;
+  for (const [path, ranges] of coordinateExpansions(
     datums.map(readDiffCoordinate),
-    parsedEntries,
-  );
-  let next: Record<string, FileExpansion> | null = null;
-  for (const [path, ranges] of fromThreads) {
+    records.files,
+  )) {
     const merged = mergeRanges(current[path], ranges);
-    if (!Equal.equals(current[path], merged)) {
-      next ??= { ...current };
-      next[path] = merged;
-    }
+    if (!Equal.equals(current[path], merged)) next = { ...next, [path]: merged };
   }
-  return next ?? current;
+  return next;
 }
 
 const keepDiff = (
@@ -3479,8 +3346,8 @@ export const Diff = Html.component({
     query: typeof props.kept?.filter === "string" ? props.kept.filter : "",
     hold: "",
     active: typeof props.kept?.active === "string" ? props.kept.active : null,
-    folds: keptFolds(props.kept?.folds),
-    expanded: keptExpanded(props.kept?.expanded),
+    folds: Option.getOrElse(decodeFolds(props.kept?.folds), () => ({})),
+    expanded: Option.getOrElse(decodeExpanded(props.kept?.expanded), () => ({})),
     threadExpanded: mergeThreadExpanded(props, {}),
     rendered: {},
     highlighted: [],
@@ -3684,31 +3551,6 @@ const DiffThreads = UiAtom.family(
   { name: "Diff.threads" },
 );
 
-const NO_NOTES: readonly Note[] = Object.freeze([]);
-const notesCache = new WeakMap<readonly SourceNode[], readonly Note[]>();
-const authoredNotesOf = (
-  children: readonly SourceNode[] | undefined,
-): readonly Note[] => {
-  if (!children?.length) return NO_NOTES;
-  let cached = notesCache.get(children);
-  if (!cached) {
-    const notes: Note[] = [];
-    for (const [place, child] of children.entries()) {
-      if (typeof child === "string" || child.tag !== "lf-diff-note") continue;
-      notes.push({
-        place,
-        node: child,
-        file: child.attrs.file ?? null,
-        side: child.attrs.side ?? null,
-        at: child.attrs.at ?? "",
-      });
-    }
-    cached = Object.freeze(notes);
-    notesCache.set(children, cached);
-  }
-  return cached;
-};
-
 const DiffHostProps = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(InputReading<DataUnifiedDiff>()),
@@ -3733,16 +3575,13 @@ const DiffHost = Html.component({
   view: (h) => {
     const props = h.props;
     const attrs = props.attrs ?? {};
-    const authored = Object.hasOwn(attrs, "overflow") ? (attrs.overflow ?? null) : null;
     const hasPre = (props.children ?? []).some(
       (child) => typeof child !== "string" && child.tag === "pre",
     );
     const refusal =
       Object.hasOwn(attrs, "before") && hasPre
         ? "a diff comparing two texts holds no patch <pre>"
-        : authored !== null && authored !== "wrap"
-          ? `Unsupported diff overflow: ${authored}`
-          : null;
+        : null;
     const { commentable, seatDatums, unresolvedDatums } = h.reads.threads;
     return Diff(h, {
       key: "diff",
@@ -3756,7 +3595,6 @@ const DiffHost = Html.component({
         commentable,
         seatDatums,
         unresolvedDatums,
-        notes: authoredNotesOf(props.children),
       },
     });
   },

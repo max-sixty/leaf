@@ -715,7 +715,7 @@ test("hovering inside a commented element draws no contour under the pointer", a
 });
 
 test(
-  "a thread contour stands clear of a paragraph, flush on an option and inside a table's row",
+  "a thread contour stands clear of a paragraph, flush on an option and over and under a table row's words",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(
@@ -727,7 +727,7 @@ test(
   <lf-option id="keep">Keep the words alone</lf-option>
   <lf-option id="place" selected>Place them in the line</lf-option>
 </lf-options></lf-group>
-<table><tr id="row"><td>First</td></tr><tr><td>Second</td></tr></table>`,
+<table><tr id="row"><td style="padding: 12px 0">First</td></tr><tr><td>Second</td></tr></table>`,
       ),
       { reading: false },
     );
@@ -746,7 +746,7 @@ test(
     for (const [ident, side] of [
       ["said", 1],
       ["place", 0],
-      ["row", -1],
+      ["row", null],
     ] as const) {
       await openPanelThread(page, ids[ident]!);
       await page
@@ -756,6 +756,16 @@ test(
       await panelSettled(page, false);
       const marked = page.locator(`#${ident}`);
       await expect(marked).toHaveAttribute("data-lf-mark", /\bhere\b/);
+      if (side === null) {
+        const { top, bottom, left, right } = await markEdges(
+          page,
+          ident,
+          parseRgb(await tokenColour(page, "--lf-mark-ink")),
+        );
+        expect([...top, ...bottom].every((width) => width > 0)).toBe(true);
+        expect([...left, ...right].every((width) => width === 0)).toBe(true);
+        continue;
+      }
       const mark = await readMark(marked);
       expect(mark).not.toBeNull();
       expect(mark!.style).toBe("solid");

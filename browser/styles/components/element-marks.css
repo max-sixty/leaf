@@ -352,6 +352,32 @@
     (var(--lf-band-reach-right) - var(--lf-band-reach-left)) / 2
   );
 }
+/* A row's words often start at its very edge, where a bracket inside the row crosses
+   their first letters, and a scroll area round the table cuts a bracket outside it. So a
+   row wears a Tier 2 mark as a line along its top and bottom, over and under its words.
+   The row's background draws the lines: WebKit draws no shadow on a row, and a row takes
+   no border image. A forced palette drops a background's gradients, so a row keeps the
+   brackets there. */
+@media (forced-colors: none) {
+  :where(
+    tr:where([data-lf-aimed], [data-lf-traced], [data-lf-mark]):not(
+        [data-lf-proxied],
+        [data-lf-mark~="focus"],
+        :focus-visible
+      )
+  ) {
+    outline-style: none !important;
+    clip-path: none;
+    background-image:
+      linear-gradient(var(--lf-band-ink), var(--lf-band-ink)),
+      linear-gradient(var(--lf-band-ink), var(--lf-band-ink)) !important;
+    background-position:
+      0 calc(-1 * var(--lf-band-edge)),
+      0 calc(100% + var(--lf-band-edge)) !important;
+    background-size: 100% var(--lf-band-w) !important;
+    background-repeat: no-repeat !important;
+  }
+}
 /* A drawing's part, a shape or a group of them, takes the mark whole along the
    contour of each shape it draws, as that shape's stroke, so a diamond's mark follows
    its sides: no outline, brackets, veil or gap. A part drawn in a frame takes it on

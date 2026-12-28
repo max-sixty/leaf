@@ -201,12 +201,22 @@ describe("server/serving/page-inputs", () => {
             onDrafts: Queue.offer(drafts, undefined),
           }).pipe(Effect.provideService(FileSystem.FileSystem, silentFs));
 
+          /** Whether a whole 2 s look heard anything, a second one having begun after it. */
+          const heard = Effect.gen(function* () {
+            yield* Queue.clear(drafts);
+            while ((yield* Queue.size(drafts)) < 2) {
+              yield* TestClock.adjust(WATCH_FALLBACK_INTERVAL);
+              yield* Effect.promise(() => new Promise((next) => setImmediate(next)));
+            }
+            return yield* feed.awaitChange(Duration.zero);
+          });
+
           // 1. Page input write recovers via 2s stamp re-read without writing into pageDir.
           yield* realFs.writeFileString(
             pathService.join(pageDir, "index.html"),
             "<p>1</p>",
           );
-          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          expect(yield* heard).toBe(true);
           expect((yield* realFs.readDirectory(pageDir)).sort()).toEqual([
             "index.html",
             "page",
@@ -218,46 +228,43 @@ describe("server/serving/page-inputs", () => {
           for (const body of ["a", "bb"]) {
             yield* feed.reset;
             yield* realFs.writeFileString(style, body);
-            expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+            expect(yield* heard).toBe(true);
           }
 
           // 3. Drafts callback fires on the 2s look without waking the main queue.
           yield* feed.reset;
-          yield* Queue.clear(drafts);
           yield* realFs.writeFileString(
             pathService.join(pageDir, "drafts@73.json"),
             '{"version":1}\n',
           );
-          const gotDraft = yield* Queue.take(drafts).pipe(
-            Effect.timeoutOption(Duration.seconds(5)),
-          );
-          expect(gotDraft._tag).toBe("Some");
-          expect(yield* feed.awaitChange(Duration.millis(200))).toBe(false);
+          expect(yield* heard).toBe(false);
 
           // 4. Extra dir, exact file, and prefix-watched session file recover (while
           //    unrelated sibling files in sessions/ do not wake).
           yield* feed.reset;
           yield* realFs.writeFileString(pathService.join(extraDir, "c1.json"), "{}");
-          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          expect(yield* heard).toBe(true);
 
           yield* feed.reset;
           yield* realFs.writeFileString(boundFile, "v2 (longer)\n");
-          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          expect(yield* heard).toBe(true);
 
           yield* feed.reset;
           yield* realFs.writeFileString(
             pathService.join(sessionsDir, "other-sess.lifecycle@42.json"),
             "{}",
           );
-          expect(yield* feed.awaitChange(Duration.millis(2500))).toBe(false);
+          expect(yield* heard).toBe(false);
 
           yield* realFs.writeFileString(
             `${sessionPrefix}.lifecycle@42.json`,
             '{"rev":1}',
           );
-          expect(yield* feed.awaitChange(Duration.seconds(5))).toBe(true);
+          expect(yield* heard).toBe(true);
         }),
-      ).pipe(Effect.provide(BunServices.layer)),
+      ).pipe(
+        Effect.provide(TestClock.layer().pipe(Layer.provideMerge(BunServices.layer))),
+      ),
     );
   });
 

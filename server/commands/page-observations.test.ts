@@ -10,7 +10,7 @@ import {
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
 } from "../storage/files";
-import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
+import { collectStreamText, getMainTs, runMainProcess } from "./cli-test-helpers";
 import { pageCommand } from "./page-events";
 
 const encoder = new TextEncoder();
@@ -207,7 +207,7 @@ describe("commands/page-observations", () => {
           ]),
         );
 
-        const all = yield* runMainCli(["page", "observations", dir]);
+        const all = yield* runMainProcess(["page", "observations", dir]);
         assert.strictEqual(all.exitCode, 0);
         assert.strictEqual(all.stderr, "");
         assert.notInclude(all.stdout, "\u2028");
@@ -235,7 +235,7 @@ describe("commands/page-observations", () => {
         assert.strictEqual(allRows[5]!.context, null);
 
         // Exercises PAGE/index.html, --tab, offset --since/--until, and repeatable --type.
-        const filtered = yield* runMainCli([
+        const filtered = yield* runMainProcess([
           "page",
           "observations",
           pathService.join(dir, "index.html"),
@@ -276,7 +276,7 @@ describe("commands/page-observations", () => {
           jsonl([{ ts: "2026-10-09T06:08:42Z", source: "cli", type: "leaf_command" }]),
         );
 
-        const inverted = yield* runMainCli([
+        const inverted = yield* runMainProcess([
           "page",
           "observations",
           dir,
@@ -293,7 +293,7 @@ describe("commands/page-observations", () => {
         });
 
         yield* fs.chmod(obsPath, 0o000);
-        const perm = yield* runMainCli(["page", "observations", dir]).pipe(
+        const perm = yield* runMainProcess(["page", "observations", dir]).pipe(
           Effect.ensuring(fs.chmod(obsPath, 0o600).pipe(Effect.ignore)),
         );
         assert.notStrictEqual(perm.exitCode, 0);

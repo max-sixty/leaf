@@ -310,8 +310,9 @@ test.describe("phone touch and field sizing", () => {
         `<h1>Budget</h1><lf-playground id="alerts" label="Which budget?" controls="top">
 <form><label>Budget <input type="range" name="budget" min="0" max="30" value="10"></label>
 <button type="submit">Apply</button></form><p>The preview.</p></lf-playground>
-<div style="block-size: 200vh"></div>`,
+<div style="block-size: 200vh"></div><script src="page/held.js"></script>`,
       ),
+      { files: { "page/held.js": "" } },
     );
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -351,6 +352,14 @@ test.describe("phone touch and field sizing", () => {
     expect(Number(dragged)).toBeGreaterThan(10);
     await holds(dragged);
     await swipe(0.05, [0, -60]);
+    await holds(dragged);
+
+    await holdRoutes(page, "**/held.js", async (held) => {
+      await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+      await holds(dragged);
+      await swipe(0.05, [0, -60]);
+    });
+    await waitUntilReady(page);
     await holds(dragged);
   });
 });
@@ -1737,6 +1746,105 @@ test("a script has the last word on what it works out", async ({ page, serve }) 
   expect((await lastAction(served)).detail.values).toEqual({
     ...recorded,
     total: "36",
+  });
+});
+
+test("what the user set by hand outlasts what a script makes of the rest", async ({
+  context,
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Trip",
+    `<h1>Trip</h1><lf-playground id="trip" label="Where?"><form id="trip-form">
+<label>Country <select name="country"><option>UK</option><option>France</option></select></label>
+<label>City <select name="city"><option>London</option><option>Leeds</option></select></label>
+<label>Note <input name="note" value="Dear London,"></label>
+<input type="hidden" name="fare" value=""><input type="hidden" name="stops" value="[]">
+<input type="hidden" name="days" value="1"><p id="days" style="inline-size: 100px; user-select: none">Days</p>
+<button type="button" id="stop">Stop in Dijon</button><button>Go</button></form></lf-playground>
+<script>
+  const { country, city, note, fare, stops, days } =
+    document.getElementById("trip-form").elements;
+  const cities = { UK: ["London", "Leeds"], France: ["Paris", "Lyon"] };
+  const put = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  country.addEventListener("change", () => {
+    city.replaceChildren(...cities[country.value].map((each) => new Option(each)));
+    note.value = \`Dear \${city.value},\`;
+    put(fare, "£90");
+    put(stops, "[]");
+  });
+  document.getElementById("stop").addEventListener("click", () => put(stops, '["Dijon"]'));
+  document.getElementById("days").addEventListener("pointermove", (event) => {
+    if (event.buttons) put(days, String(Math.round(event.offsetX / 10)));
+  });
+</script>`,
+  );
+  const trip = {
+    country: "France",
+    city: "Lyon",
+    // As the page started it, which the person writes again over the script's own.
+    note: "Dear London,",
+    fare: "£90",
+    stops: '["Dijon"]',
+    days: "4",
+  };
+  // As a person picks from a list, by an option's first letter.
+  const choose = async (list: string, letter: string) => {
+    await page.getByLabel(list).focus();
+    await page.keyboard.press(letter);
+  };
+  const drag = async (to: number) => {
+    const { x, y } = (await page.locator("#days").boundingBox())!;
+    await page.mouse.move(x + 10, y + 5);
+    await page.mouse.down();
+    await page.mouse.move(x + to, y + 5);
+    await page.mouse.up();
+  };
+  await drag(40);
+  await choose("Country", "f");
+  await choose("City", "l");
+  await btn(page, "Stop in Dijon").click();
+  for (const words of ["Dear all,", trip.note])
+    await page.getByLabel("Note").fill(words);
+  await sending(page, "the note", () => page.keyboard.press("Tab"));
+  expect((await lastAction(served)).detail).toEqual({
+    values: trip,
+    scripted: ["fare"],
+  });
+
+  const shows = async (at: Page) =>
+    expect
+      .poll(() =>
+        at
+          .locator("#trip-form")
+          .evaluate((form: HTMLFormElement) => Object.fromEntries(new FormData(form))),
+      )
+      .toEqual(trip);
+  await test.step("on another device", async () =>
+    shows(await openPage(await context.newPage(), served.url)));
+  await test.step("after a reload, and values that arrive late", async () => {
+    await reloadReady(page);
+    await shows(page);
+    const arrives = (says: boolean) =>
+      page.getByLabel("Note").evaluate((note: HTMLInputElement, says) => {
+        note.value = "Dear customer,";
+        if (says) note.dispatchEvent(new Event("input", { bubbles: true }));
+      }, says);
+    // Going into a field and out of it asks nothing of the page's scripts.
+    await page.getByLabel("Note").click();
+    await page.keyboard.press("Tab");
+    await arrives(true);
+    await shows(page);
+    await arrives(false);
+    await drag(70);
+    await sending(page, "the trip", () => btn(page, "Go").click());
+    expect((await lastAction(served)).detail.values).toEqual({ ...trip, days: "7" });
   });
 });
 

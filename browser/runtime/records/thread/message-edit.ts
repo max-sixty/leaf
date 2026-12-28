@@ -139,18 +139,16 @@ import { getService } from "../../base/document-context.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { readAtom, until } from "../../base/state-atom.js";
 import type { MessageReading } from "./messages.js";
-import type { createThreadActions } from "./actions.js";
 import { firstEditorForContext } from "../draft-editors.js";
 import { sessionAt } from "../editor-sessions.js";
+import type { ThreadActs } from "./actions.js";
 
 type LeafTextElement = HTMLElementTagNameMap[typeof TEXT_FIELD];
-type EditOptions = NonNullable<
-  Parameters<ReturnType<typeof createThreadActions>["edit"]>[3]
->;
+type EditOptions = NonNullable<Parameters<ThreadActs["edit"]>[3]>;
 type SendRewrite = (
   text: string,
   options: EditOptions,
-) => ReturnType<ReturnType<typeof createThreadActions>["edit"]>;
+) => ReturnType<ThreadActs["edit"]>;
 type OpenRewrite = Readonly<{
   thread: string;
   // The drawing of the thread the editor stands in, by the scope its messages report

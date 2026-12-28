@@ -8,6 +8,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedWorkListRow, servedState } from "../served.mjs";
 import { standingPanel } from "./panel-fixtures.mjs";
+import { answering } from "./acts.mjs";
 
 /** The work lists with the tabbed view on `tab`, reading the page's own state. */
 async function listsOver(/** @type {"user" | "agent"} */ tab) {
@@ -17,10 +18,7 @@ async function listsOver(/** @type {"user" | "agent"} */ tab) {
   await standingPanel();
   pushRoute({ view: "work-list" });
   selectWorkListTab(tab);
-  const workLists = createWorkLists({
-    tellView: () => {},
-  });
-  return { workLists };
+  return { workLists: answering(createWorkLists) };
 }
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {

@@ -71,6 +71,8 @@ describe("armMissingMedia", () => {
   it("refuses a page without a layer rather than reporting nothing missing", async () => {
     await expect(
       armMissingMedia({ armDir: REPO_ROOT, pageDir, documents: ["<p>Words</p>"] }),
-    ).rejects.toThrow(`no layer.json in ${pageDir}; run \`leaf page init\` first`);
+    ).rejects.toThrow(
+      `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
+    );
   });
 });

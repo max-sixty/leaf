@@ -97,7 +97,7 @@ import {
 
 
 
-
+  makeItemActs,
 } from "../features/annotation-inventory.js";
 
 
@@ -408,8 +408,7 @@ class DismissMap extends UiCommand.Service            ()("PageMap.dismiss", {
 /** Run a row's act on an item as the map closes. An act that goes to a thread, a draft or
  *  a question lands the user itself, and reads where they were for Back as it leaves, so
  *  it runs from where the map opened. Any other runs from the margin's place for the
- *  entry, else from the exact element a location without one is about. The
- *  application provides it from the owners that run the acts and the margin
+ *  entry, else from the exact element a location without one is about
  *  (`pressMapItemLayer`). */
 class PressMapItem extends UiCommand.Service              ()("PageMap.item", {
   args: {
@@ -421,24 +420,23 @@ class PressMapItem extends UiCommand.Service              ()("PageMap.item", {
 }) {}
 
 /** `PressMapItem` running the item's act (features/annotation-inventory.js,
- *  `createItemActs`), with what the margin does where it stands: letting go of its own
+ *  `makeItemActs`), with what the margin does where it stands: letting go of its own
  *  hold on the entry, and its place for the entry, which the user lands on. */
-export const pressMapItemLayer = (act            ) =>
-  PressMapItem.toLayer(
-    Effect.map(
-      Margin,
-      ({ releaseForMap, mapFocusTarget }) =>
-        ({ item, entry, target, returnTo }) =>
-          Effect.gen(function* () {
-            releaseForMap(entry);
-            const goes = ["thread", "draft", "question"].includes(item.act.kind);
-            yield* handOn(readAtom, DialogRef, () =>
-              handBack(goes ? null : (mapFocusTarget(entry) ?? target), returnTo),
-            );
-            act(item, entry);
-          }),
-    ),
-  );
+export const pressMapItemLayer = PressMapItem.toLayer(
+  Effect.gen(function* () {
+    const { releaseForMap, mapFocusTarget } = yield* Margin;
+    const act = yield* makeItemActs;
+    return ({ item, entry, target, returnTo }) =>
+      Effect.gen(function* () {
+        releaseForMap(entry);
+        const goes = ["thread", "draft", "question"].includes(item.act.kind);
+        yield* handOn(readAtom, DialogRef, () =>
+          handBack(goes ? null : (mapFocusTarget(entry) ?? target), returnTo),
+        );
+        act(item, entry);
+      });
+  }),
+);
 
 /** Press a contributed row: run its contribution as the map closes, handing the user back
  *  to `returnTo`. A disclosure of other entries unfolds in the map, which may be the only

@@ -89,16 +89,20 @@ describe("source/css-lint", () => {
   });
 
   it("enforces css-hover-media with transitive motion custom properties", () => {
-    assert.deepStrictEqual(
-      css("@media (hover: hover) { .btn:hover { background: var(--lf-card); } }"),
-      [],
-    );
+    for (const guard of ["(hover: hover)", "(hover:hover)", "(hover)"]) {
+      assert.deepStrictEqual(
+        css(`@media ${guard} { .btn:hover { background: var(--lf-card); } }`),
+        [],
+      );
+    }
     assert.strictEqual(css(".btn:hover { background: var(--lf-card); }").length, 1);
     assert.strictEqual(css(".btn:hover { --lf-motion-disclosure: 1s; }").length, 1);
-    assert.strictEqual(
-      css("@media (hover: none) { .btn { transition: opacity 150ms; } }").length,
-      1,
-    );
+    for (const none of ["(hover: none)", "(hover:none)"]) {
+      assert.strictEqual(
+        css(`@media ${none} { .btn { transition: opacity 150ms; } }`).length,
+        1,
+      );
+    }
 
     const transitive = motionVarsFromCss([
       ".x { --a: var(--b); --b: 120ms; transition-duration: var(--a); }",

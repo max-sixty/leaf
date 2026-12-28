@@ -25,7 +25,8 @@ import { parseSourceDocument } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
 import { sessionKey } from "../../../server/storage/state-home.ts";
 import { decodeDeliveryJson, decodeJson } from "../lib/cli.ts";
-import { makePageClient } from "../lib/page-client.ts";
+import { recordRunContext } from "../lib/fixtures.ts";
+import { makePageClient, type PageStateSnapshot } from "../lib/page-client.ts";
 import {
   claudeCodeDebugRecords,
   claudeCodeRecords,
@@ -37,7 +38,7 @@ import {
   replyBreakdown,
 } from "../lib/reply-phases.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
-import { makeAntigravity } from "./_journey/antigravity.ts";
+import { makeAntigravity, makeAntigravityFold } from "./_journey/antigravity.ts";
 import {
   chartMarkup,
   chartRows,
@@ -58,7 +59,6 @@ import {
   AgentProfile,
   askUntilAnswered,
   awaitTitle,
-  awaitTurn,
   boardNamesRelease,
   type BrowserSession,
   checkTurnAnswered,
@@ -68,24 +68,27 @@ import {
   deploymentAnswer,
   inputRows,
   leftRunningPidsFromPs,
+  makeCommands,
   makeHttpEnd,
   makeLeafState,
   makeTerminal,
   makeUser,
+  namesOn,
   namesRelease,
   postComment,
   prepareReviewPage,
-  recordRunContext,
   releaseAsk,
   releaseWordsIn,
   runJourney,
   runLeaf,
+  type ReleaseTurn,
   stillAnswering,
   stopLeftRunning,
   type Terminal,
   type TerminalView,
   titleOf,
   turnFailed,
+  type UserEnd,
 } from "./_journey/shared.ts";
 import {
   awaitReplyShown,
@@ -245,14 +248,14 @@ describe("release activation & board matching", () => {
 
     const end = makeBrowserEnd(mockSession, null);
 
-    const active = { url: "revisions/2.html" };
-    expect(await runEffect(end.names(active, marker))).toBe(false);
+    const active = { url: "revisions/2.html" } as PageStateSnapshot["active"];
+    expect(await runEffect(namesOn(end, active, marker))).toBe(false);
     html = html.replace("Release board unchanged", `Release ${marker} passed`);
-    expect(await runEffect(end.names(active, marker))).toBe(true);
+    expect(await runEffect(namesOn(end, active, marker))).toBe(true);
     html = `<main><lf-column label="Release ${marker}"></lf-column></main>`;
-    expect(await runEffect(end.names(active, marker))).toBe(true);
+    expect(await runEffect(namesOn(end, active, marker))).toBe(true);
     html = `<main><h2>Release ${marker.toUpperCase()} passed</h2></main>`;
-    expect(await runEffect(end.names(active, marker))).toBe(true);
+    expect(await runEffect(namesOn(end, active, marker))).toBe(true);
 
     // Ignores inline script and style text.
     const scripted =
@@ -301,105 +304,60 @@ describe("release activation & board matching", () => {
 
 describe("deploy gate & turn checks", () => {
   it("reports a turn that never answered with source validation details", async () => {
-    const stalled = {
-      state: {
-        active: { revision: 1 },
-        activity: { state: "stalled", reason: "stopped" },
-        source_error: null,
-      },
-      activated: null,
-      replies: [],
-      answer: null,
-    };
-    const err = await runEffect(
+    const url = "https://leaf.page/examples/triage-board/";
+    const answer = { text: "deployment verified" };
+    const check = (turn: Record<string, unknown>) =>
+      checkTurnAnswered(url, "446b8fe9", {
+        revision: 1,
+        activated: null,
+        replies: [answer],
+        answer,
+        ...turn,
+      } as unknown as ReleaseTurn);
+    const stalled = await runEffect(
       Effect.flip(
-        checkTurnAnswered(
-          "https://leaf.page/examples/triage-board/",
-          "446b8fe9",
-          stalled,
-          1,
-        ),
+        check({
+          state: {
+            active: { revision: 1 },
+            activity: { state: "stalled", reason: "stopped" },
+            source_error: null,
+          },
+          replies: [],
+          answer: null,
+        }),
       ),
     );
-    expect(err.message).toBe(
+    expect(stalled.message).toBe(
       "https://leaf.page/examples/triage-board/ agent did not publish a revision " +
         "naming ‘446b8fe9’; it reached revision 1 from 1 with the page reading stalled " +
         "and did not reply; source validation: no error",
     );
 
-    const invalid = await runEffect(
-      Effect.flip(
-        checkTurnAnswered(
-          "https://leaf.page/examples/triage-board/",
-          "446b8fe9",
-          {
-            state: {
-              active: { revision: 1 },
-              activity: { state: "idle" },
-              source_error: "unclosed <section>",
-            },
-            activated: null,
-            replies: [{ text: "deployment verified" }],
-            answer: { text: "deployment verified" },
-          },
-          1,
-        ),
-      ),
-    );
+    const state = {
+      active: { revision: 1 },
+      activity: { state: "idle" },
+      source_error: "unclosed <section>",
+    };
+    const invalid = await runEffect(Effect.flip(check({ state })));
     expect(invalid.message).toContain("it replied: deployment verified");
     expect(invalid.message).toContain("source validation: unclosed <section>");
 
-    const ok = await runEffect(
-      checkTurnAnswered(
-        "https://leaf.page/examples/triage-board/",
-        "446b8fe9",
-        {
-          state: {
-            active: { revision: 2 },
-            activity: { presence: "here", state: "idle" },
-            source_error: null,
-          },
-          activated: { revision: 2 },
-          replies: [{ text: "deployment verified" }],
-          answer: { text: "deployment verified" },
-        },
-        1,
-      ),
-    );
-    expect(ok[0]["revision"]).toBe(2);
+    const [activated] = await runEffect(check({ state, activated: { revision: 2 } }));
+    expect(activated.revision).toBe(2);
   });
 
   it("checks stillAnswering, turnFailed, and wording-independent deploymentAnswer", () => {
-    for (const [state, reason] of [
-      ["waiting", null],
-      ["stalled", "stopped"],
-      ["stalled", "quiet"],
-    ] as const) {
-      expect(
-        stillAnswering(
-          { activity: { state, reason, answers: ["comment-id"] } },
-          "comment-id",
-        ),
-      ).toBe(false);
-    }
-    for (const [state, reason] of [
-      ["running", null],
-      ["running", "terminal"],
-    ] as const) {
-      expect(
-        stillAnswering(
-          { activity: { state, reason, answers: ["comment-id"] } },
-          "comment-id",
-        ),
-      ).toBe(true);
-      expect(
-        stillAnswering(
-          { activity: { state, reason, answers: ["comment-id"] } },
-          "another-event",
-        ),
-      ).toBe(false);
-    }
-    expect(stillAnswering({}, "comment-id")).toBe(false);
+    const answering = (state: string, eventId = "comment-id") =>
+      stillAnswering(
+        {
+          activity: { state, answers: ["comment-id"] },
+        } as unknown as PageStateSnapshot,
+        eventId,
+      );
+    expect(answering("waiting")).toBe(false);
+    expect(answering("stalled")).toBe(false);
+    expect(answering("running")).toBe(true);
+    expect(answering("running", "another-event")).toBe(false);
 
     const root = {
       kind: "comment",
@@ -422,12 +380,12 @@ describe("deploy gate & turn checks", () => {
         ts: at(1),
       } as unknown as EventRecord;
       expect(deploymentAnswer([root, answer], "comment")?.["id"]).toBe("reply-1");
-      expect(turnFailed([answer as unknown as Record<string, unknown>])).toBe(false);
+      expect(turnFailed([answer])).toBe(false);
 
       for (const failure of ["startup_failed", "rate_limited"]) {
         const failed = { ...answer, failure } as unknown as EventRecord;
         expect(deploymentAnswer([root, failed], "comment")).toBeNull();
-        expect(turnFailed([failed as unknown as Record<string, unknown>])).toBe(true);
+        expect(turnFailed([failed])).toBe(true);
       }
     }
   });
@@ -478,73 +436,19 @@ describe("deploy gate & turn checks", () => {
         pause: () => Effect.void,
       } as unknown as BrowserSession;
 
-      const turn = await runEffect(
-        Effect.gen(function* () {
-          return yield* awaitTurn(
-            makeBrowserEnd(session, null),
-            { id: "comment-id" },
-            1,
-            "abcd1234",
-            null,
-            (yield* clockS) + 30,
-            new AgentProfile(),
-          );
-        }),
-      );
-      expect(reads).toBe(1);
-      expect(stillAnswering(working, "comment-id")).toBe(true);
+      const end = {
+        ...makeBrowserEnd(session, null),
+        ask: () => Effect.succeed("comment-id"),
+      };
+      const turn = await runEffect(askUntilAnswered(end, "abcd1234"));
+      // The revision before the ask, then one look at the turn.
+      expect(reads).toBe(2);
+      expect(
+        stillAnswering(working as unknown as PageStateSnapshot, "comment-id"),
+      ).toBe(true);
       expect(turn.answer).toBeNull();
       expect(turnFailed(turn.replies)).toBe(true);
     }
-  });
-
-  it("stops on the first failure in askUntilAnswered", async () => {
-    let asksSent = 0;
-    const end = {
-      name: "http" as const,
-      url: "https://leaf.page/examples/triage-board/",
-      pause: () => Effect.void,
-      state: Effect.succeed({
-        active: { revision: 1, url: "revisions/1.html" },
-        activity: { presence: "away", state: "idle", answers: [] },
-      }),
-      events: Effect.succeed([
-        {
-          kind: "comment",
-          author: "user",
-          id: "comment-1",
-          ts: at(0),
-        },
-        {
-          kind: "reply",
-          id: "reply-1",
-          parent: "comment-1",
-          author: "agent",
-          responds: "comment-1",
-          text: "Failed to start.",
-          failure: "startup_failed",
-          ts: at(1),
-        },
-      ] as unknown as ReadonlyArray<EventRecord>),
-      source: () => Effect.succeed(""),
-      names: () => Effect.succeed(false),
-      ask: () =>
-        Effect.sync(() => {
-          asksSent += 1;
-          return { id: `comment-${asksSent}` };
-        }),
-      opening: Effect.succeed({}),
-      closing: () => Effect.succeed({}),
-      write: () => Effect.fail(new Error("unused") as never),
-      wait: () => Effect.void,
-      timings: () => Effect.succeed({}),
-      reading: () => Effect.succeed({}),
-      close: Effect.void,
-    };
-    const askedResult = await runEffect(askUntilAnswered(end, "abcd1234"));
-    expect(asksSent).toBe(1);
-    expect(askedResult.turn.answer).toBeNull();
-    expect(askedResult.turn.replies[0]!["failure"]).toBe("startup_failed");
   });
 
   it("waits on a title written after the reply and opens thread news before showing reply", async () => {
@@ -608,7 +512,7 @@ describe("deploy gate & turn checks", () => {
           url: "https://site-verifier.test/held-answer",
           pause: () => Effect.void,
         } as unknown as BrowserSession,
-        { parent: "comment", id: "answer", ts: at(0) },
+        { parent: "comment", id: "answer" },
       ),
     );
     expect(shown.by).toBe("message");
@@ -723,7 +627,6 @@ describe("browser reload verification", () => {
       failures: [],
       url: "https://leaf.page/examples/triage-board/",
       stateUrl: "https://leaf.page/examples/triage-board/api/state",
-      state: {},
       headers: { "Leaf-Release": release },
       afterPost: null,
       pause: () => Effect.void,
@@ -732,7 +635,7 @@ describe("browser reload verification", () => {
     const profile = new AgentProfile(0);
     profile.visibleReplyStartedMs = 100;
     profile.acknowledged.push(0.25);
-    profile.eventIds.push("test-comment");
+    profile.eventId = "test-comment";
     profile.activities.push(
       [0.25, "waiting", ""],
       [1.0, "running", "Editing the page"],
@@ -741,19 +644,24 @@ describe("browser reload verification", () => {
 
     const askMock = () =>
       Effect.succeed({
-        turn: {
-          state: {
-            active: { revision: 2 },
-            activity: { state: "idle" },
-            source_error: null,
-          },
-          activated: { revision: 2, url: "revisions/2.html" },
-          replies: [{ kind: "reply", text: "deployment verified" }],
-          answer: TURN_LOG.at(-1)!,
+        state: {
+          active: { revision: 2 },
+          activity: { state: "idle" },
+          source_error: null,
         },
+        activated: { revision: 2 },
+        replies: [{ kind: "reply", text: "deployment verified" }],
+        answer: TURN_LOG.at(-1)!,
         revision: 1,
         profile,
-      });
+      } as unknown as ReleaseTurn);
+    const journey = (page: Playwright.Page) =>
+      runJourney(
+        makeBrowserEnd(makeSession(page), null),
+        release,
+        "summit-maple",
+        askMock,
+      ).pipe(Effect.map((reading) => reading as Record<string, unknown>));
 
     let nowMs = 40_000;
     const okPage = makeMockReloadPage({
@@ -774,10 +682,9 @@ describe("browser reload verification", () => {
           currentTimeMillis: Effect.sync(() => nowMs),
           currentTimeMillisUnsafe: () => nowMs,
         });
-        return yield* runJourney(makeBrowserEnd(makeSession(okPage), null), release, {
-          releaseName: () => "summit-maple",
-          askUntilAnswered: askMock,
-        }).pipe(Effect.provideService(Clock.Clock, steppingClock));
+        return yield* journey(okPage).pipe(
+          Effect.provideService(Clock.Clock, steppingClock),
+        );
       }),
     );
 
@@ -803,14 +710,7 @@ describe("browser reload verification", () => {
       presentedAt: 28_444,
       reloadOk: false,
     });
-    const refusedErr = await runEffect(
-      Effect.flip(
-        runJourney(makeBrowserEnd(makeSession(refusedPage), null), release, {
-          releaseName: () => "summit-maple",
-          askUntilAnswered: askMock,
-        }),
-      ),
-    );
+    const refusedErr = await runEffect(Effect.flip(journey(refusedPage)));
     expect(refusedErr.message).toContain("did not reload after its agent turn");
 
     // Stale revision vs presentation pending.
@@ -820,14 +720,7 @@ describe("browser reload verification", () => {
       presentedAt: 28_444,
       presentationPending: true,
     });
-    const pendingErr = await runEffect(
-      Effect.flip(
-        runJourney(makeBrowserEnd(makeSession(pendingPage), null), release, {
-          releaseName: () => "summit-maple",
-          askUntilAnswered: askMock,
-        }),
-      ),
-    );
+    const pendingErr = await runEffect(Effect.flip(journey(pendingPage)));
     expect(pendingErr.message).toContain("did not finish presenting it");
 
     const stalePage = makeMockReloadPage({
@@ -836,14 +729,7 @@ describe("browser reload verification", () => {
       presentedAt: 1400,
       status: "Claude is handling 1 update",
     });
-    const staleErr = await runEffect(
-      Effect.flip(
-        runJourney(makeBrowserEnd(makeSession(stalePage), null), release, {
-          releaseName: () => "summit-maple",
-          askUntilAnswered: askMock,
-        }),
-      ),
-    );
+    const staleErr = await runEffect(Effect.flip(journey(stalePage)));
     expect(staleErr.message).toContain("stands on revision 1");
     expect(staleErr.message).toContain("Claude is handling 1 update");
   });
@@ -861,7 +747,10 @@ describe("steps, comments, forks, and chart", () => {
     await runEffect(
       Effect.scoped(
         Effect.gen(function* () {
-          yield* recordRunContext(pageDir, { purpose: "user-review", run: pageDir });
+          yield* recordRunContext(pageDir, {
+            purpose: "user-review",
+            run: pageDir,
+          }).pipe(Effect.provide(FileLock.layer));
           const place = {
             root: dir,
             state: dir,
@@ -871,32 +760,30 @@ describe("steps, comments, forks, and chart", () => {
             evidence,
             env: {},
             leaf: {
-              runningServer: () =>
-                Effect.succeed({
-                  url: "http://127.0.0.1:1/?t=t",
-                  server_id: "s1",
-                  service: {} as never,
-                }),
+              server: Effect.succeed({ url: "http://127.0.0.1:1/?t=t" }),
+              waitIsLive: () => Effect.succeed(true),
             } as never,
           };
           const terminal: Terminal = {
             ...makeTerminal({
               session: "",
               leaf: place.leaf,
+              records: Effect.succeed([]),
               hear: () => Effect.void,
               idle: Effect.succeed(true),
               say: () => Effect.void,
-              work: () => Effect.void,
+              ...makeCommands(),
             }),
+            setup: Effect.void,
             passed: () => Effect.void,
           };
-          yield* withUserAt(null, place, terminal, yield* clockS);
+          yield* withUserAt(null, place, terminal);
           const contexts = yield* readObservations(pageDir, { types: ["run_context"] });
           expect(contexts.map((c) => c["purpose"])).toEqual([
             "user-review",
             "automated",
           ]);
-          expect(contexts.at(-1)!["run"]).toBe(path.resolve(evidence));
+          expect(contexts.at(-1)!["run"]).toBe(fs.realpathSync(evidence));
         }),
       ),
     );
@@ -961,7 +848,8 @@ describe("steps, comments, forks, and chart", () => {
 
       const sample = await runEffect(
         Effect.gen(function* () {
-          const end =
+          let sending = new AgentProfile();
+          const userEnd =
             endKind === "browser"
               ? makeBrowserEnd(
                   {
@@ -972,7 +860,6 @@ describe("steps, comments, forks, and chart", () => {
                     failures: [],
                     url: "http://127.0.0.1:1/?t=token",
                     stateUrl: "http://127.0.0.1:1/api/state?t=token",
-                    state: {},
                     headers: {},
                     afterPost: null,
                     pause: () => Effect.void,
@@ -980,30 +867,33 @@ describe("steps, comments, forks, and chart", () => {
                   pageDir,
                 )
               : makeHttpEnd("http://127.0.0.1:1/?t=token", pageDir, () => Effect.void);
-          const user = makeUser(end, "v", pageDir, terminal);
+          const end = {
+            ...userEnd,
+            write: () => Effect.succeed(Effect.sync(() => sending)),
+          };
+          const nowS = yield* clockS;
+          const user = makeUser(end, "v", nowS - 6, { pageDir, terminal });
           user.releaseReading = {
             version: "v",
             comment: {
-              eventIds: ["c0"],
+              eventId: "c0",
               milestones: { answered: { elapsed_s: 12 } },
               sinceSendMs: {},
             },
           };
-          const nowS = (yield* Clock.currentTimeMillis) / 1000;
           terminal.approved.push("Do you want to make this edit to index.html?");
-          yield* user.passed("release", nowS);
+          yield* user.passed("release");
           const profile = new AgentProfile();
-          profile.eventIds.push("c1");
+          profile.eventId = "c1";
           if (endKind === "browser") {
             profile.visibleReplyStartedMs = 1_000_000;
             profile.acknowledged.push(0.04);
           }
-          user.ids["mid-turn"] = "c1";
-          user.profiles["mid-turn"] = profile;
-          user.sent = ["mid-turn"];
+          sending = profile;
+          yield* user.comment("mid-turn");
           terminal.approved.push("Do you want to proceed?");
-          yield* user.passed("mid-turn", nowS - 6);
-          return yield* user.sample;
+          yield* user.passed("mid-turn");
+          return (yield* user.sample) as Record<string, unknown>;
         }),
       );
 
@@ -1015,7 +905,7 @@ describe("steps, comments, forks, and chart", () => {
       expect(releaseStep!["comments"]).toEqual({});
       expect(step!["step"]).toBe("mid-turn");
       expect(step!["approved"]).toEqual(["Do you want to proceed?"]);
-      expect(Number(step!["seconds"])).toBeGreaterThanOrEqual(5.9);
+      expect(Number(releaseStep!["seconds"])).toBeGreaterThanOrEqual(5.9);
       const reading = (step!["comments"] as Record<string, Record<string, unknown>>)[
         "mid-turn"
       ]!;
@@ -1151,22 +1041,25 @@ describe("steps, comments, forks, and chart", () => {
 
     const [t1, t2, sample] = await runEffect(
       Effect.gen(function* () {
-        const end = makeHttpEnd("http://127.0.0.1:1/?t=t", pageDir, () => Effect.void);
-        const user = makeUser(end, "v", pageDir, terminal);
-        for (const [name, comment] of [
-          ["mid-turn", "c1"],
-          ["ending", "c2"],
-        ] as const) {
-          const p = new AgentProfile();
-          p.eventIds.push(comment);
-          user.ids[name] = comment;
-          user.profiles[name] = p;
-          user.sent.push(name);
-        }
+        const end = {
+          ...makeHttpEnd("http://127.0.0.1:1/?t=t", pageDir, () => Effect.void),
+          write: (name: string) =>
+            Effect.succeed(
+              Effect.sync(() => {
+                const profile = new AgentProfile();
+                profile.eventId = name === "mid-turn" ? "c1" : "c2";
+                return profile;
+              }),
+            ),
+        };
+        const user = makeUser(end, "v", yield* clockS, { pageDir, terminal });
+        yield* user.comment("mid-turn");
+        yield* user.comment("ending");
         const firstTiming = yield* user.timing("mid-turn");
         const secondTiming = yield* user.timing("ending");
-        yield* user.passed("forks", (yield* Clock.currentTimeMillis) / 1000);
-        return [firstTiming, secondTiming, yield* user.sample] as const;
+        yield* user.passed("forks");
+        const read = (yield* user.sample) as Record<string, unknown>;
+        return [firstTiming, secondTiming, read] as const;
       }),
     );
 
@@ -1332,28 +1225,15 @@ describe("journey run target wiring", () => {
       targetSession: (browser: Playwright.Browser | null, target: string) => {
         entered.push(browser);
         const end = {
-          name: (browser === null ? "http" : "browser") as "http" | "browser",
-          url: "u",
-          pause: () => Effect.void,
-          state: Effect.succeed({}),
-          events: Effect.succeed([]),
-          source: () => Effect.succeed(""),
-          names: () => Effect.succeed(true),
-          ask: () => Effect.succeed({}),
-          opening: Effect.succeed({}),
-          closing: () => Effect.succeed({}),
-          write: () => Effect.fail(new Error("unused") as never),
-          wait: () => Effect.void,
-          timings: () => Effect.succeed({}),
-          reading: () => Effect.succeed({}),
+          name: browser === null ? "http" : "browser",
           close: Effect.sync(() => {
             closed.push(true);
           }),
-        };
+        } as UserEnd;
         return Effect.succeed([
-          makeUser(end, "v"),
+          makeUser(end, "v", 0),
           { target },
-          () => Effect.void,
+          Effect.void,
         ] as const);
       },
     });
@@ -1438,7 +1318,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     }
   });
 
-  it("parses Claude Code transcripts tolerating partial UTF-8 trailing lines and U+2028", () => {
+  it("parses Claude Code transcripts tolerating partial UTF-8 trailing lines and U+2028", async () => {
     const home = makeTempDir();
     const session = "6f1c";
     const file = path.join(
@@ -1484,7 +1364,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
         partial.subarray(0, partial.length - 1),
       ]),
     );
-    expect(claudeCodeRecords(nativeRecords(home, session))).toEqual([
+    expect(claudeCodeRecords(await runEffect(nativeRecords(home, session)))).toEqual([
       { type: "turn_start", received_at: at(1) },
       {
         type: "user",
@@ -1772,8 +1652,8 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     ] as const) {
       pi.hear(ev, at(sec));
     }
-    expect(pi.commands).toEqual(["sleep 1"]);
-    expect(pi.runningCommands.size).toBe(0);
+    expect(pi.commands.finished).toEqual(["sleep 1"]);
+    expect(Effect.runSync(pi.commands.running("sleep 1"))).toBe(false);
     expect([pi.closedWatches(), !pi.running()]).toEqual([1, true]);
     expect(pi.trace.map((r) => r.type)).toEqual([
       "turn_start",
@@ -1816,7 +1696,7 @@ describe("isolation cleanup and environment hygiene", () => {
       ` 1003 /usr/local/bin/leaf server run PATH=/usr/bin XDG_STATE_HOME=${state} HOME=${other}`,
       ` 1004 /usr/local/bin/bun -e console.log(2) PATH=/usr/bin HOME=${other}`,
     ].join("\n");
-    expect(leftRunningPidsFromPs(psOut, root, 9999)).toEqual([
+    expect(leftRunningPidsFromPs(psOut, root)).toEqual([
       { pid: 1002, name: "bun" },
       { pid: 1003, name: "leaf" },
     ]);
@@ -1924,7 +1804,7 @@ exec "${process.execPath}" -e '
     await runEffect(
       Effect.scoped(
         Effect.gen(function* () {
-          const leaf = yield* makeLeafState({ XDG_STATE_HOME: state });
+          const leaf = yield* makeLeafState({ XDG_STATE_HOME: state }, state);
           expect(yield* leaf.adapterIsLive(sessionId)).toBe(false);
           yield* Effect.scoped(
             Effect.gen(function* () {
@@ -1946,7 +1826,7 @@ exec "${process.execPath}" -e '
     const dir = makeTempDir("leaf-agy-state-");
     const state = path.join(dir, "state");
     const pageDir = path.join(dir, "page");
-    await runEffect(prepareReviewPage(REPO_ROOT, state, pageDir));
+    await runEffect(prepareReviewPage(state, pageDir));
     const stubExe = path.join(dir, "agentapi");
     fs.writeFileSync(stubExe, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 
@@ -1981,30 +1861,35 @@ exec "${process.execPath}" -e '
     await runEffect(
       Effect.scoped(
         Effect.gen(function* () {
-          yield* runLeaf(REPO_ROOT, state, ["page", "claim", pageDir], {
-            env: agyEnv,
-          });
-          yield* runLeaf(REPO_ROOT, state, ["hook", "--harness", "antigravity"], {
-            env: agyEnv,
-            input: JSON.stringify({
+          yield* runLeaf(agyEnv, ["page", "claim", pageDir]);
+          yield* runLeaf(
+            agyEnv,
+            ["hook", "--harness", "antigravity"],
+            JSON.stringify({
               hookEventName: "PreInvocation",
               conversationId: sessionId,
               invocationNum: 0,
             }),
-          });
-          const leaf = yield* makeLeafState(agyEnv);
-          const agy = makeAntigravity(leaf, pageDir, {} as never, sessionId);
+          );
+          const leaf = yield* makeLeafState(agyEnv, pageDir);
+          const agy = makeAntigravity(
+            leaf,
+            sessionId,
+            {} as never,
+            makeAntigravityFold(),
+          );
 
           expect(yield* agy.idle).toBe(false);
           expect(yield* agy.listening).toBe(false);
 
-          yield* runLeaf(REPO_ROOT, state, ["hook", "--harness", "antigravity"], {
-            env: agyEnv,
-            input: JSON.stringify({
+          yield* runLeaf(
+            agyEnv,
+            ["hook", "--harness", "antigravity"],
+            JSON.stringify({
               hookEventName: "Stop",
               conversationId: sessionId,
             }),
-          });
+          );
           const sessionsEntries = fs.readdirSync(path.join(state, "leaf", "sessions"));
           expect(sessionsEntries.some((f) => f.endsWith(".antigravity"))).toBe(false);
           expect(yield* agy.idle).toBe(true);
@@ -2113,7 +1998,7 @@ describe("live HTTP release journey against local server", () => {
     const state = path.join(dir, "state");
     const pageDir = path.join(dir, "page");
     const version = `abcd1234${"0".repeat(32)}`;
-    await runEffect(prepareReviewPage(REPO_ROOT, state, pageDir));
+    await runEffect(prepareReviewPage(state, pageDir));
 
     const serverProc = spawn(
       path.join(REPO_ROOT, "bin", "leaf"),
@@ -2157,7 +2042,7 @@ describe("live HTTP release journey against local server", () => {
                   .readFileSync(idxPath, "utf8")
                   .replace("</main>", "<p>Release summit-maple passed.</p></main>"),
               );
-              yield* runLeaf(REPO_ROOT, state, [
+              yield* runLeaf(cleanEnv({ XDG_STATE_HOME: state }), [
                 "page",
                 "stamp",
                 pageDir,
@@ -2169,34 +2054,32 @@ describe("live HTTP release journey against local server", () => {
                 CLAUDE_CODE_SESSION_ID: "journey-http-test",
                 CLAUDE_PID: String(process.pid),
               };
-              yield* runLeaf(REPO_ROOT, state, ["page", "claim", pageDir], {
-                env: agentEnv,
-              });
-              const waitOut = yield* runLeaf(REPO_ROOT, state, ["wait", pageDir], {
-                env: agentEnv,
-              });
+              yield* runLeaf(agentEnv, ["page", "claim", pageDir]);
+              const waitOut = yield* runLeaf(agentEnv, ["wait", pageDir]);
               const delivered = yield* decodeDeliveryJson(waitOut);
               const answerRef = delivered.batches
                 .flatMap((b) => b.events)
                 .find((e) => e.id === comment.id)!.answer!.ref!;
-              yield* runLeaf(
-                REPO_ROOT,
-                state,
-                ["thread", "edit", pageDir, comment.id, "--title", "Release recorded"],
-                { env: agentEnv },
-              );
-              yield* runLeaf(
-                REPO_ROOT,
-                state,
-                ["thread", "reply", answerRef, "--done", "--text", "Recorded."],
-                { env: agentEnv },
-              );
+              yield* runLeaf(agentEnv, [
+                "thread",
+                "edit",
+                pageDir,
+                comment.id,
+                "--title",
+                "Release recorded",
+              ]);
+              yield* runLeaf(agentEnv, [
+                "thread",
+                "reply",
+                answerRef,
+                "--done",
+                "--text",
+                "Recorded.",
+              ]);
             }).pipe(Effect.mapError((e) => e as never));
           const end = makeHttpEnd(url, pageDir, pause);
-          const out = yield* runJourney(end, version, {
-            releaseName: () => "summit-maple",
-          });
-          const ending = yield* postComment(url, "ending");
+          const out = yield* runJourney(end, version, "summit-maple");
+          const ending = yield* postComment(makePageClient(url), "ending");
           const allEvents = yield* readEvents(pageDir);
           return [out, ending, allEvents] as const;
         }),
@@ -2224,7 +2107,7 @@ describe("live HTTP release journey against local server", () => {
       ).toBe("triage-why");
       // PageClient sanity check on the same server.
       const st = await runEffect(makePageClient(url).state);
-      expect((st["active"] as Record<string, unknown>)["revision"]).toBe(2);
+      expect(st.active.revision).toBe(2);
     } finally {
       serverProc.kill("SIGTERM");
     }

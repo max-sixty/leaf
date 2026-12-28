@@ -139,10 +139,8 @@ import { getService } from "../../base/document-context.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { readAtom, until } from "../../base/state-atom.js";
 
-
 import { firstEditorForContext } from "../draft-editors.js";
 import { sessionAt } from "../editor-sessions.js";
-
 
 
 

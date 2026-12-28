@@ -26,8 +26,8 @@ trace viewers handed to the user keep running for their review.
 
 A `--user` preview claims the page for the session that started it, so the user's
 comments reach the session through its normal hooks. Show the user an example or fixture
-you are building this way. Claude Code's band draws it no line and only its own panel
-lists its asks, so ask about it on the page you talk to them on. To test a change that
+you are building this way. Claude Code's band draws it no line, Fleet doesn't list it and
+only its own panel lists its asks, so ask about it on the page you talk to them on. To test a change that
 bumps the page protocol ahead of the session's hooks, run `uv run leaf-dev journey
 session` (which runs this checkout's hooks) rather than a hooked session's `--user`
 preview. In Codex, open the printed URL with the section's fragment through

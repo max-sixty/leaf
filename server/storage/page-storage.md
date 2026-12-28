@@ -102,7 +102,8 @@ In the page directory:
 
 - `preview.json` — marks a developer preview (`isPreview`). Hooks neither serve it again
   nor renew it to a newer page protocol. What waits on the user there is left out of the
-  band above Claude Code's prompt and of the counts other pages show.
+  band above Claude Code's prompt, and a list of the machine's other live pages, such as
+  Fleet's, leaves the page out.
 
 The page lock writes nothing: it is a lock on the directory itself.
 

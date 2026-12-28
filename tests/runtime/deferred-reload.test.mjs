@@ -354,7 +354,7 @@ test("another Leaf's answer says what became of an event, and its state goes unr
   const answered = (answer, status, release) => {
     respond = () =>
       Response.json(answer, { status, headers: { "Leaf-Release": release } });
-    return Effect.runPromise(serverClient().postEventEffect(event));
+    return Effect.runPromise(serverClient().postEvent(event));
   };
 
   // This document's own release is read, which a refusal shows however a reload stands.

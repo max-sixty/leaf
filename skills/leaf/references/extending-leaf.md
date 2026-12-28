@@ -368,8 +368,8 @@ click elsewhere. Where the widget is the page's one tool, use `at: "host"` and w
 on the widget's own words.
 
 In a widget that asks, mark each answer's row `answer: true`, with `recommended`,
-`chosen` and `commits` from the Model. Leaf numbers them 1 to 9, which `keys.badge` shows,
-and offers them in Questions and the question's thread.
+`chosen` and `commits` from the Model. Leaf numbers them 1 to 9 and offers them in
+Questions and the question's thread. Draw each digit with `keys.badge`.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from

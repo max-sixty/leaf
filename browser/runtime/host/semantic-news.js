@@ -35,6 +35,8 @@
    view's. */
 import { announces } from "../lib/thread-readings.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";
+import { openingLine } from "../records/thread/messages.js";
+import { inlineText } from "../lib/inline.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { NO_QUESTIONS } from "../state/work-lists.js";
 
@@ -156,11 +158,11 @@ export function newsMoment(news                         )                {
 
 // What the live region says of a reading's news: one clause per fact, joined by the
 // middle dot the panel's line joins every fact with. A single new message speaks for
-// itself by its opening words ("I changed the route."), with whatever it asks of the
-// user, since the question and the message are one piece of news. The rest are what
-// became of an answer, the counts, and what else is new on the user's list by the
-// list's name.
-const MESSAGE_WORDS = 60;
+// itself by its agent's name and its first line of words ("Claude: I changed the
+// route."), with whatever it asks of the user, since the question and the message are
+// one piece of news. The rest are what became of an answer, the counts, and what else is
+// new on the user's list by the list's name.
+const MESSAGE_WORDS = 120;
 export function semanticNewsWords(news                         )         {
   const content = news.filter((item) => item.kind === "agent_content");
   let questions = news.filter((item) => item.kind === "user_question");
@@ -170,9 +172,10 @@ export function semanticNewsWords(news                         )         {
   if (single) {
     const { message } = single;
     questions = questions.filter((item) => item.message !== message.id);
-    const words = excerptWords(message.text, MESSAGE_WORDS);
-    if (!words) clauses.push(message.kind === "reply" ? "Replied" : "Commented");
-    else clauses.push(message.edited ? `Edited: ${words}` : words);
+    const words =
+      excerptWords(inlineText(openingLine(message)), MESSAGE_WORDS) ||
+      (message.kind === "reply" ? "Replied" : "Commented");
+    clauses.push(`${message.agent}${message.edited ? ", edited" : ""}: ${words}`);
   } else if (content.length) {
     const replies = content.every(({ message }) => message.kind === "reply");
     const threads = new Set(content.map((item) => item.thread)).size;

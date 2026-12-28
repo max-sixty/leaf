@@ -83,14 +83,7 @@ Leaf's keys work the same on every page, so a key on one of Leaf's own surfaces 
 Leaf's before any listener of the page's outside it but one in capture. Such keys, and a
 key at a control out of sight, are handed to the keyboard short of the document
 (`base/field-keys.ts`, `handKey`), and one Leaf runs there reaches none of the page's
-listeners in bubble:
-
-- a key pressed in Leaf's chrome, at the chrome's root, after the chrome's control;
-- a key typed into one of Leaf's fields, at the field, which keeps every such key from
-  the page;
-- in capture, a key aimed at the page while a surface standing over it claims every key,
-  as Go-to does, and a key at a control out of sight, which lets go of it
-  (`panel/page-keys/controller.ts`).
+listeners in bubble.
 
 ## Escape
 
@@ -111,11 +104,11 @@ press there is no last step, so back leaves the page.
   sample, or notifies a connected embedding host (`base/embed-host.js`).
 - A preview standing over the page is the first step: Escape puts it away and does
   nothing else (`annotations/previews.ts`). A user in a field leaves the field first.
-- Page modes and targeting modes share one slot (`dom/page-modes.ts`). Opening a
-  reading or writing surface leaves them, keeping drafts and ink, except a thread the
-  panel opens as a send's last resort, which keeps the mode; it and the surfaces opened
-  inside a mode close before the mode does. Interrupts stack over what is open and give
-  it back; arming Go-to disturbs nothing.
+- Going to read in the panel, or to write, leaves the page modes and targeting modes that
+  `dom/page-modes.ts` says it ends, keeping drafts and ink. A thread the panel opens as a
+  send's last resort ends none; it and the surfaces opened inside a mode close before the
+  mode does. Interrupts stack over what is open and give it back; arming Go-to disturbs
+  nothing.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin rows coexist beside a view the floating
   panel opens, and focus decides which answers first.
@@ -154,11 +147,7 @@ gesture must appear as a menu row in the page controls (`base/page-controls.ts`)
 row is generated from the command's `touch` field (`panel/page-keys/touch-controls.ts`),
 and tapping it dispatches the command by its address just as pressing the shortcut does.
 Scoped actions already have controls beside the content they act on, so their command
-rows omit `touch`. For the innermost active mode (`mode`, such as Draw mode or page
-search), the floating panel shows its exit action as the `✕` button
-(`panel/panel.ts`). Touch screens have no hover, so tooltips are unreachable by
-touch; information a task needs must appear on the page (`browser/AGENTS.md`, "Pointing
-reads; pressing acts").
+rows omit `touch`.
 
 ## Testing a binding
 

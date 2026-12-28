@@ -54,6 +54,7 @@ import {
 import {
   consumeBrowserErrors,
   httpErrorConsole,
+  drainBrowserErrors,
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import { LINE_END } from "../aim/helpers.ts";
@@ -4811,6 +4812,290 @@ for (const undoes of [false, true])
       for (const name of ["Arch", "Jars"])
         await expect(order(again, name)).toHaveValue("Ready");
     });
+
+const setTo = (label: string, value: string | boolean) => async (page: Page) => {
+  const field = page.getByLabel(label);
+  if (typeof value === "boolean") return field.setChecked(value);
+  await field.fill(value);
+  await field.blur();
+};
+const undone = (page: Page) => page.keyboard.press("ControlOrMeta+z");
+for (const [name, here, there, want] of [
+  ["words typed in it", setTo("Note", "Al"), [setTo("Note", "Bo")], { note: "Bo" }],
+  ["it emptied", setTo("Note", ""), [setTo("Note", "Bo")], { note: "Bo" }],
+  [
+    "one tick of two",
+    setTo("Lit", true),
+    [setTo("Lit", true), setTo("Wide", true)],
+    { note: "Side", lit: true, wide: true },
+  ],
+  [
+    "two changes taken back",
+    setTo("Note", "Al"),
+    [setTo("Lit", true), setTo("Lit", false), setTo("Wide", true), undone, undone],
+    { note: "Al", lit: true },
+  ],
+] as const)
+  test(
+    `what is set with no signal stands over another device's change to the same field (${name})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ browser, page, serve }) => {
+      const served = await openDoc(
+        serve,
+        page,
+        "Shed",
+        `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="lit"> Lit</label>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+      );
+      await setTo("Note", "Side")(page);
+      await expect.poll(() => lastValues(served)).toEqual([{ note: "Side" }]);
+      const phone = await (await browser.newContext()).newPage();
+      await openPage(phone, served.baseUrl);
+      await expect(phone.getByLabel("Note")).toHaveValue("Side");
+
+      await phone.context().setOffline(true);
+      for (const act of there) {
+        const before = await keptActs(phone);
+        await act(phone);
+        await expect.poll(() => keptActs(phone)).not.toBe(before);
+      }
+      await sending(page, "the other device's change", () => here(page));
+      const theirs = await lastValues(served);
+      await phone.context().setOffline(false);
+
+      await expect.poll(() => lastValues(served)).toEqual([want]);
+      const shows = async (values: Record<string, unknown>) => {
+        const all = { lit: false, wide: false, note: "", ...values };
+        for (const device of [page, phone])
+          await expect.poll(() => fieldValues(device.locator("#shed"))).toEqual(all);
+      };
+      await shows(want);
+      // The words set here give way to the other device's later ones, and come back.
+      drainBrowserErrors(page, { code: "words-left-screen", words: "Al" });
+      await undo(phone);
+      await shows(theirs[0]!);
+      takeBrowserErrors(phone);
+    },
+  );
+
+for (const [field, change, theirs] of [
+  ["the same field", setTo("Note", "Bo"), { note: "Bo" }],
+  ["another field", setTo("Lit", true), { note: "Side", lit: true }],
+] as const)
+  for (const undoes of ["the only change", "the later of two"] as const)
+    for (const leaves of ["stays", "reloads"] as const)
+      test(
+        `what is taken back before the server answers stays so (the other device set ${field}, ${undoes} taken back, the tab ${leaves})`,
+        { tag: ["@firefox", "@webkit"] },
+        async ({ browser, page, serve }) => {
+          const served = await openDoc(
+            serve,
+            page,
+            "Shed",
+            `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="lit"> Lit</label>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+          );
+          await setTo("Note", "Side")(page);
+          await expect.poll(() => lastValues(served)).toEqual([{ note: "Side" }]);
+          const phone = await (await browser.newContext()).newPage();
+          await openPage(phone, served.baseUrl);
+          await expect(phone.getByLabel("Note")).toHaveValue("Side");
+          const later = undoes === "the later of two";
+          const want = { ...theirs, ...(later && { note: "Al" }) };
+          await holdRoutes(phone, "**/api/event", async () => {
+            for (const act of [
+              setTo("Note", "Al"),
+              ...(later ? [setTo("Wide", true)] : []),
+            ]) {
+              const before = await keptActs(phone);
+              await act(phone);
+              await expect.poll(() => keptActs(phone)).not.toBe(before);
+            }
+            await sending(page, "the other device's change", () => change(page));
+            await told(phone);
+            await phone.keyboard.press("ControlOrMeta+z");
+            await expect(phone.getByLabel("Wide")).not.toBeChecked();
+            await expect(phone.getByLabel("Note")).toHaveValue(
+              later ? "Al" : theirs.note,
+            );
+            if (leaves === "reloads") await phone.reload({ waitUntil: "commit" });
+          });
+          if (leaves === "reloads") await waitUntilReady(phone);
+          await roundTrip(phone);
+          await expect.poll(() => lastValues(served)).toEqual([want]);
+          // Anything the form still held as the user's would be recorded once they pause.
+          await setTo("Wide", true)(phone);
+          await expect
+            .poll(() => lastValues(served))
+            .toEqual([{ ...want, wide: true }]);
+          for (const device of [phone, page]) takeBrowserErrors(device);
+        },
+      );
+
+for (const earlier of ["", ", after an earlier change"])
+  test(`a change whose undo is refused stands${earlier}`, async ({ page, serve }) => {
+    const served = await openDoc(
+      serve,
+      page,
+      "Shed",
+      `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+    );
+    const held = await holdMatching(page, () => true);
+    try {
+      const acts = [];
+      if (earlier) {
+        await setTo("Note", "Al")(page);
+        acts.push(await held.next());
+      }
+      const before = await keptActs(page);
+      await setTo("Wide", true)(page);
+      await expect.poll(() => keptActs(page)).not.toBe(before);
+      if (!earlier) acts.push(await held.next());
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect(page.getByLabel("Wide")).not.toBeChecked();
+      await acts[0]!.continue();
+      if (earlier) await (await held.next()).continue();
+      const undo = await held.next();
+      expect(undo.request().postDataJSON().kind).toBe("undo");
+      await undo.fulfill({ json: { ok: false, final: true, error: "refused undo" } });
+    } finally {
+      await held.release();
+    }
+    await expect(page.getByLabel("Wide")).toBeChecked();
+    // Anything the form still held as the user's would be recorded once they pause.
+    await setTo("Note", "Bo")(page);
+    await expect.poll(() => lastValues(served)).toEqual([{ note: "Bo", wide: true }]);
+    const acts = (await actions(served)).map(({ detail }) => detail.values);
+    expect(acts).toEqual([
+      ...(earlier ? [{ note: "Al" }] : []),
+      { ...(earlier && { note: "Al" }), wide: true },
+      { note: "Bo", wide: true },
+    ]);
+  });
+
+test("a tab reloaded with its first change admitted and its second on the way keeps both", async ({
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Shed",
+    `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+  );
+  const held = await holdMatching(page, () => true);
+  await setTo("Note", "Al")(page);
+  const first = await held.next();
+  const before = await keptActs(page);
+  await setTo("Wide", true)(page);
+  await expect.poll(() => keptActs(page)).not.toBe(before);
+  await first.continue();
+  await held.next();
+  await page.reload({ waitUntil: "commit" });
+  await held.release();
+  await waitUntilReady(page);
+  await expect.poll(() => lastValues(served)).toEqual([{ note: "Al", wide: true }]);
+  await expect(page.getByLabel("Note")).toHaveValue("Al");
+  await expect(page.getByLabel("Wide")).toBeChecked();
+});
+
+test("an untick stands though the server refuses it after it took the tick", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Shed",
+    `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="lit"> Lit</label>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+  );
+  await setTo("Note", "Side")(page);
+  await expect.poll(() => lastValues(served)).toEqual([{ note: "Side" }]);
+  const phone = await (await browser.newContext()).newPage();
+  await openPage(phone, served.baseUrl);
+  await expect(phone.getByLabel("Note")).toHaveValue("Side");
+  const held = await holdMatching(phone, () => true);
+  const change = async (label: string, value: boolean) => {
+    const before = await keptActs(phone);
+    await setTo(label, value)(phone);
+    await expect.poll(() => keptActs(phone)).not.toBe(before);
+  };
+  await change("Lit", true);
+  const tick = await held.next();
+  await change("Wide", true);
+  await tick.continue();
+  const wide = await held.next();
+  await change("Lit", false);
+  await sending(page, "the other device's note", () => setTo("Note", "Bo")(page));
+  await wide.continue();
+  await held.release();
+  await expect.poll(() => lastValues(served)).toEqual([{ note: "Bo", wide: true }]);
+  for (const device of [phone, page]) {
+    await expect(device.getByLabel("Lit")).not.toBeChecked();
+    takeBrowserErrors(device);
+  }
+});
+
+test("another device's change to a setting whose undo was refused stands", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Shed",
+    `<lf-playground id="shed" label="Which shed?"><form>
+<label><input type="checkbox" name="lit"> Lit</label>
+<label><input type="checkbox" name="wide"> Wide</label>
+<label>Note <input name="note"></label>
+<button>Build it</button></form></lf-playground>`,
+  );
+  await setTo("Note", "Side")(page);
+  await expect.poll(() => lastValues(served)).toEqual([{ note: "Side" }]);
+  const phone = await (await browser.newContext()).newPage();
+  await openPage(phone, served.baseUrl);
+  await expect(phone.getByLabel("Note")).toHaveValue("Side");
+  const held = await holdMatching(phone, () => true);
+  await setTo("Wide", true)(phone);
+  const tick = await held.next();
+  await phone.keyboard.press("ControlOrMeta+z");
+  await expect(phone.getByLabel("Wide")).not.toBeChecked();
+  await tick.continue();
+  await (
+    await held.next()
+  ).fulfill({ json: { ok: false, final: true, error: "refused undo" } });
+  await expect(phone.getByLabel("Wide")).toBeChecked();
+  await expect(page.getByLabel("Wide")).toBeChecked();
+
+  await setTo("Note", "Al")(phone);
+  const note = await held.next();
+  await sending(page, "the untick", () => setTo("Wide", false)(page));
+  await note.continue();
+  await held.release();
+  await expect.poll(() => lastValues(served)).toEqual([{ note: "Al" }]);
+  for (const device of [phone, page]) {
+    await expect(device.getByLabel("Wide")).not.toBeChecked();
+    takeBrowserErrors(device);
+  }
+});
 
 test("a setting that comes with a new version shows on the other device", async ({
   browser,

@@ -121,7 +121,7 @@ test("a refusal that names another layer reloads the page and its state goes unr
       : Response.json({}, { headers: NEW_LAYER }),
   );
   const event = { kind: "comment", text: "kept", attempt: "attempt-older" };
-  assert.deepEqual(await Effect.runPromise(serverClient.postEventEffect(event)), {
+  assert.deepEqual(await Effect.runPromise(serverClient.postEvent(event)), {
     answer: refused,
     state: null,
   });

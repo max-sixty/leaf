@@ -41,7 +41,8 @@ const library = runtimeEntries.filter((path) => !traced.has(path));
 const besideLibrary = (paths: ReadonlyArray<string>) =>
   paths.filter((path) => !library.includes(path));
 
-/** The runtime a Leaf serves with the kernel: the source minus what it replaces. */
+/** The runtime a Leaf serves with the kernel: the source minus what it replaces, with
+ *  the vendor modules a page finds by its import map named where they stand. */
 async function vendor(layer: string, kernel: Map<string, Buffer>, output: string) {
   await cp(layer, output, { recursive: true });
   const record = JSON.parse(kernel.get("kernel.json")!.toString());
@@ -49,7 +50,10 @@ async function vendor(layer: string, kernel: Map<string, Buffer>, output: string
   for (const [path, bytes] of kernel) {
     if (path === "kernel.json") continue;
     await mkdir(dirname(join(output, path)), { recursive: true });
-    await writeFile(join(output, path), bytes);
+    await writeFile(
+      join(output, path),
+      bytes.toString().replaceAll('"/vendor/', `"${output}/vendor/`),
+    );
   }
   return record;
 }
@@ -119,11 +123,12 @@ test("the kernel preserves native packages and shared state", async () => {
     api.state.clicks += 1;
     assert.equal(annotations.state.clicks, 1);
 
-    // The kernel is runtime modules and one chunk of what they share; it absorbs the
-    // framework and leaves widgets, vendor modules, and the classic scripts nothing imports
-    // native. Each library module keeps its own path, for the package that imports it
-    // there.
-    for (const path of library) assert(kernel.has(path), path);
+    // The kernel is runtime modules, one file of what they export and one chunk of what
+    // they share; it absorbs the framework and leaves widgets, vendor modules, and the
+    // classic scripts nothing imports native. Each library module keeps its own path, for
+    // the package that imports it there, and exports there what it did.
+    for (const path of library)
+      assert.equal((await import(join(output, path))).home, path);
     assert.deepEqual(
       besideLibrary(
         [...kernel.keys()].sort().map((path) => path.replace(/bundle-\w+/, "bundle")),
@@ -135,6 +140,7 @@ test("the kernel preserves native packages and shared state", async () => {
         "runtime/annotations/annotation-overlay/index.js",
         "runtime/bundle.js",
         "runtime/check-api.js",
+        "runtime/exports.js",
         "runtime/records/media.js",
         "runtime/transport/server-client.js",
         "runtime/vendor-bridge.js",

@@ -16,11 +16,13 @@ import type { WidgetIdentity } from "../../state/widget-output.js";
 import { widgetDescriptorFor } from "../widget-descriptors.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 
-/** A gesture on its way to the log, and the log's event for it, or null once refused. */
+/** The log's event for a gesture: null once refused, undefined if unsent or taken back. */
+export type Answer = Event | null | undefined;
+/** A gesture on its way to the log, and what became of it. */
 export type Sent = Readonly<{
   event: Command;
-  answer: Promise<Event | null>;
-  resolve: (accepted: Event | null) => void;
+  answer: Promise<Answer>;
+  resolve: (accepted: Answer) => void;
 }>;
 /** Sends a gesture: its answer, or null where the page can't take it. */
 export type Post = (event: PendingCommand) => Sent["answer"] | null;
@@ -84,7 +86,7 @@ export function createCommandDispatch({
 }: {
   send: (event: PendingCommand) => Sent | null;
   sent: (entry: Sent, wrote: Wrote | undefined) => void;
-  withdraw: (event: UndoCandidate) => Promise<Event | null> | null;
+  withdraw: (event: UndoCandidate) => Sent["answer"] | null;
 }) {
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
     const reading = readAtom(applicationState.selectWidget(descriptor).atom);

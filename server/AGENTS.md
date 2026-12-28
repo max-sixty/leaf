@@ -44,8 +44,9 @@ its header and import it directly.
 - Every event is admitted through `records/admission.ts` and appended through a
   `PageTransaction` (`records/transaction.ts`) or, where it puts a revision live,
   `records/activation.ts`.
-- Every finding a check reports or note a command prints is a `StructuredFinding`.
-- Every JSON record Leaf keeps outside a page's log and document is declared with
+- A check reports each finding as a `SourceFinding`, and a command prints each note as a
+  `StructuredFinding` (`platform/refusals.ts`).
+- Every JSON record Leaf keeps outside a page's log and revisions is declared with
   `defineRecord` (`storage/records.ts`), except `layer.json` and a page's listing, which
   a Leaf reads whichever one wrote it (`readPageListing`).
 - Ask `isSessionLive`, `isTurnOpen` and `isTurnClosed` (`agents/sessions.ts`) whether a

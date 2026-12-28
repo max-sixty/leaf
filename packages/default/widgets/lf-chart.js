@@ -60,14 +60,7 @@ import {
   pointWords,
   TEXT,
 } from "./chart-drawing.js";
-import {
-  cross,
-  datumOf,
-  datumWords,
-  sayPoint,
-  shapeOf,
-  unwritten,
-} from "./chart-points.js";
+import { cross, sayPoint, shapeOf, unwritten } from "./chart-points.js";
 
 
 
@@ -391,8 +384,8 @@ const ChartSurface = Mount.makeStream(
             find: (id) => {
               const plot = drawing;
               if (!id.startsWith(POINT)) return plot?.named(id);
-              const point = at && POINT + datumOf(at) === id ? at : plot?.datum(id);
-              return point && plot?.partAt(point);
+              const point = plot?.datum(id);
+              return point && plot?.partAt(point, id);
             },
             at: (target) => {
               if (!drawing) return null;
@@ -414,15 +407,13 @@ const ChartSurface = Mount.makeStream(
               if (point) select(point, "placed");
             },
             label: (id) =>
-              id.startsWith(POINT)
-                ? datumWords(id.slice(POINT.length))
-                : id.startsWith(AXIS)
-                  ? axisName(id.slice(AXIS.length))
-                  : id.startsWith(LEGEND)
-                    ? `legend, ${unwritten(id.slice(LEGEND.length))}`
-                    : id.startsWith(TEXT)
-                      ? unwritten(id.slice(TEXT.length))
-                      : null,
+              id.startsWith(AXIS)
+                ? axisName(id.slice(AXIS.length))
+                : id.startsWith(LEGEND)
+                  ? `legend, ${unwritten(id.slice(LEGEND.length))}`
+                  : id.startsWith(TEXT)
+                    ? unwritten(id.slice(TEXT.length))
+                    : null,
           },
         });
         yield* Effect.addFinalizer(() =>
@@ -523,7 +514,7 @@ const ChartSurface = Mount.makeStream(
               next = drawn(wider);
             }
             const again = (point              ) =>
-              point && next.datum(POINT + datumOf(point));
+              point && next.datum(before .idOf(point));
             at = again(at);
             place = again(place);
             away = again(away);

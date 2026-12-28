@@ -96,13 +96,13 @@
  * rejects. */
 import {
   AtomRegistry,
-  Cause,
   Context,
   Effect,
   Exit,
   FiberSet,
+  Latch,
   Layer,
-  Scope,
+  Schema,
   Semaphore,
 } from "/vendor/effect-ui.js";
 
@@ -193,6 +193,12 @@ const MAX_LOADING_SAMPLES = 3;
 // is ten times the longest arrival off screen on a loaded machine, so a sample page
 // that will arrive does so within it.
 const SIZING_MS = 20_000;
+// The server's answer for the sample's document isn't one of Leaf's.
+class SampleNotStarted extends Schema.TaggedError
+
+
+ ()("SampleNotStarted", { message: Schema.String }) {}
+
 // The child document left before answering a call.
 const departure = (message        ) => new DOMException(message, "SampleDepartedError");
 
@@ -233,72 +239,23 @@ export class SampleRuntime extends Context.Service
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = yield* Semaphore.make(MAX_LOADING_SAMPLES);
       const runFork = yield* FiberSet.makeRuntime();
-      const runHttpPromise = yield* FiberSet.makeRuntimePromise();
+      const runPromise = yield* FiberSet.makeRuntimePromise();
       let nextHost = 0;
-
-      function loadWithinLimit   (
-        work                                             ,
-        signal             ,
-      )             {
-        if (signal.aborted) return Promise.reject(signal.reason);
-        return new Promise   ((resolve, reject) => {
-          let started = false;
-          const fiber = runFork(
-            Effect.gen(function* () {
-              const permitScope = yield* Scope.make();
-              const release = () => {
-                runFork(
-                  Scope.close(permitScope, Exit.void).pipe(
-                    Effect.ignoreCause({ log: "Unhandled" }),
-                  ),
-                );
-              };
-              return yield* Effect.gen(function* () {
-                yield* loadSemaphore
-                  .takeScoped(1)
-                  .pipe(Effect.provideService(Scope.Scope, permitScope));
-                started = true;
-                return yield* Effect.tryPromise({
-                  try: () => Promise.resolve(work(release)),
-                  catch: (error) => error,
-                });
-              }).pipe(Effect.ensuring(Scope.close(permitScope, Exit.void)));
-            }).pipe(
-              Effect.onExit((exit) =>
-                Effect.sync(() => {
-                  signal.removeEventListener("abort", onAbort);
-                  if (Exit.isSuccess(exit)) resolve(exit.value);
-                  else if (Cause.hasInterruptsOnly(exit.cause)) reject(signal.reason);
-                  else reject(Cause.squash(exit.cause));
-                }),
-              ),
-            ),
-          );
-          // Destruction cancels pending queue waits; once a slot is handed over, the load
-          // finishes so its returned capability can be released (header).
-          const onAbort = () => {
-            if (!started) fiber.interruptUnsafe();
-          };
-          signal.addEventListener("abort", onAbort, { once: true });
-        });
-      }
 
       const request =    (
         url              ,
         body        ,
         headers                         = {},
       ) =>
-        runHttpPromise(
-          serverClient.requestJsonEffect   (
-            String(url),
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json", ...headers },
-              body: JSON.stringify(body),
-              keepalive: true,
-            },
-            "sample",
-          ),
+        serverClient.requestJson   (
+          String(url),
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...headers },
+            body: JSON.stringify(body),
+            keepalive: true,
+          },
+          "sample",
         );
 
       // `landed` is given where the reader saw the frame as its host mounted it, and is called
@@ -327,8 +284,8 @@ export class SampleRuntime extends Context.Service
           break;
         }
         let destroyed = false;
-        // Asked again after each wait a load makes, during which `destroy` can run.
-        const isDestroyed = () => destroyed;
+        // Opened by `destroy`, which ends a load wherever it stands.
+        const destruction = Latch.makeUnsafe(false);
         let operation                              = null;
         let closing                          = null;
         // One allocation record per `replace()` owns its URL, candidate/active document
@@ -388,7 +345,6 @@ export class SampleRuntime extends Context.Service
             },
             forAlloc,
           );
-        const lifetimeController = new AbortController();
         const listeners                  = {
           input: new Set(),
           "current-location": new Set(),
@@ -607,7 +563,7 @@ export class SampleRuntime extends Context.Service
             return await work;
           } catch (error) {
             // Reset and destroy cancel and retire their own allocations.
-            if (!alloc.cancelled && !isDestroyed()) {
+            if (!alloc.cancelled && !destroyed) {
               recordFailure(error, {}, alloc);
               await retire(alloc, "failure", error);
             }
@@ -796,12 +752,18 @@ export class SampleRuntime extends Context.Service
         const unwatch = onFrameVisibility(visibility);
 
         function releaseSample(alloc            , document = activeNonce(alloc)) {
-          const release = request(new URL("api/release", alloc.url ), {}).catch(
-            (error) => {
-              if (error instanceof RequestError && error.status === 404) return;
-              recordFailure(error, { operation: "release", document }, alloc);
-              throw error;
-            },
+          const release = runPromise(
+            request(new URL("api/release", alloc.url ), {}).pipe(
+              Effect.catchIf(
+                (error) => error instanceof RequestError && error.status === 404,
+                () => Effect.void,
+              ),
+              Effect.tapError((error) =>
+                Effect.sync(() =>
+                  recordFailure(error, { operation: "release", document }, alloc),
+                ),
+              ),
+            ),
           );
           trackRelease(release);
           return release;
@@ -833,6 +795,87 @@ export class SampleRuntime extends Context.Service
           record("retired", { reason, document: retiringDocument }, alloc);
           return releaseSample(alloc, retiringDocument);
         }
+        // Asks the server for the sample. An allocation in flight is allowed to finish, so
+        // its capability can be released (header).
+        const allocate = (alloc            ) =>
+          Effect.gen(function* () {
+            record("allocating", {}, alloc);
+            const { url, page } = yield* request                      (
+              config.pageUrl("api/samples"),
+              { template, source, message },
+              revision ? { "Leaf-View-Revision": String(revision) } : {},
+            );
+            alloc.url = new URL(url, location.href).href;
+            alloc.page = page;
+            record("allocated", {}, alloc);
+            return alloc.url;
+          }).pipe(Effect.uninterruptible);
+        // The opaque frame cannot expose its document or order cross-process bootstrap
+        // messages against load. Admit the server's document contract before native
+        // navigation; later authored destinations remain native.
+        const admit = (alloc            , url        ) =>
+          Effect.gen(function* () {
+            const { ok, status, leafDocument } = yield* executeHttp(
+              url,
+              { method: "HEAD", credentials: "omit" },
+              (response) =>
+                Effect.succeed({
+                  ok: response.ok,
+                  status: response.status,
+                  leafDocument: response.headers.get("Leaf-Document"),
+                }),
+            ).pipe(Effect.mapError(({ cause }) => cause));
+            record("admission", { status, leafDocument }, alloc);
+            if (!ok || leafDocument === null)
+              return yield* new SampleNotStarted({
+                message: "The sample document did not start Leaf",
+              });
+          });
+        // Sends the frame to `url`, and ends at its native load, which needs no access to
+        // the opaque child document.
+        const navigate = (alloc            , url        ) =>
+          Effect.callback      ((resume) => {
+            const onLoad = () => resume(Effect.void);
+            frame.addEventListener("load", onLoad, { once: true });
+            record("loading", {}, alloc);
+            alloc.navigated = true;
+            frame.src = url;
+            return Effect.sync(() => frame.removeEventListener("load", onLoad));
+          });
+        const upgraded = (ready                      ) =>
+          Effect.tryPromise({ try: () => ready, catch: (error) => error });
+        // Loads `alloc` into the frame, up to its document's usable interface.
+        const load = (alloc            ) =>
+          Effect.gen(function* () {
+            const url = yield* allocate(alloc);
+            yield* admit(alloc, url);
+            const ready = interfaceReady(alloc);
+            // A loaded module graph frees its slot even while Leaf upgrade waits on
+            // widget preparation.
+            yield* Effect.raceFirst(navigate(alloc, url), upgraded(ready));
+            return { ready };
+          }).pipe(
+            loadSemaphore.withPermit,
+            Effect.flatMap(({ ready }) => upgraded(ready)),
+            Effect.onInterrupt(() =>
+              Effect.ignore(Effect.tryPromise(async () => retire(alloc, "destroyed"))),
+            ),
+            (loading) =>
+              Effect.raceFirst(
+                destruction.await.pipe(
+                  Effect.andThen(
+                    Effect.fail(new DOMException("sample destroyed", "AbortError")),
+                  ),
+                ),
+                loading,
+              ),
+            // A document that upgrades before its frame's load event draws from then.
+            Effect.onExit((exit) =>
+              Effect.sync(() =>
+                moveOn(alloc, "loading", Exit.isSuccess(exit) ? "drawing" : null),
+              ),
+            ),
+          );
         async function replace() {
           const previous = active;
           const alloc             = {
@@ -860,73 +903,7 @@ export class SampleRuntime extends Context.Service
             }
           }
           record("queued", {}, alloc);
-          const loading = loadWithinLimit(async (release) => {
-            if (isDestroyed()) throw new DOMException("sample destroyed", "AbortError");
-            record("allocating", {}, alloc);
-            const { url, page } = await request                      (
-              config.pageUrl("api/samples"),
-              { template, source, message },
-              revision ? { "Leaf-View-Revision": String(revision) } : {},
-            );
-            alloc.url = new URL(url, location.href).href;
-            alloc.page = page;
-            record("allocated", {}, alloc);
-            try {
-              if (isDestroyed()) {
-                await retire(alloc, "destroyed");
-                throw new DOMException("sample destroyed", "AbortError");
-              }
-              // The opaque frame cannot expose its document or order cross-process
-              // bootstrap messages against load. Admit the server's document contract
-              // before native navigation; later authored destinations remain native.
-              const admission = await runHttpPromise(
-                executeHttp(
-                  alloc.url,
-                  {
-                    method: "HEAD",
-                    credentials: "omit",
-                    signal: lifetimeController.signal,
-                  },
-                  (response) =>
-                    Effect.sync(() => ({
-                      ok: response.ok,
-                      status: response.status,
-                      leafDocument: response.headers.get("Leaf-Document"),
-                    })),
-                ).pipe(Effect.mapError(({ cause }) => cause)),
-              );
-              record(
-                "admission",
-                {
-                  status: admission.status,
-                  leafDocument: admission.leafDocument,
-                },
-                alloc,
-              );
-              if (!admission.ok || admission.leafDocument === null)
-                throw new Error("The sample document did not start Leaf");
-              if (isDestroyed()) {
-                await retire(alloc, "destroyed");
-                throw new DOMException("sample destroyed", "AbortError");
-              }
-              const upgraded = interfaceReady(alloc);
-              // A loaded module graph frees its slot even while Leaf upgrade waits on
-              // widget preparation. Native load needs no access to the opaque child document.
-              frame.addEventListener("load", release, { once: true });
-              record("loading", {}, alloc);
-              alloc.navigated = true;
-              frame.src = alloc.url;
-              return await upgraded;
-            } finally {
-              frame.removeEventListener("load", release);
-            }
-          }, lifetimeController.signal);
-          // A document that upgrades before its frame's load event draws from then.
-          loading.then(
-            () => moveOn(alloc, "loading", "drawing"),
-            () => moveOn(alloc, "loading", null),
-          );
-          return settle(alloc, loading);
+          return settle(alloc, runPromise(load(alloc)));
         }
         function reset() {
           if (destroyed)
@@ -1014,9 +991,6 @@ export class SampleRuntime extends Context.Service
             cancelRender(fitting);
             land();
             record("destroyed");
-            lifetimeController.abort(
-              new DOMException("sample destroyed", "AbortError"),
-            );
             if (mounted.get(frame) === call) mounted.delete(frame);
             window.removeEventListener("message", connect);
             frame.removeEventListener("load", loaded);
@@ -1037,6 +1011,7 @@ export class SampleRuntime extends Context.Service
               operation?.catch(() => {}),
               ...priorReleases,
             ]);
+            destruction.openUnsafe();
             return closing;
           },
         };

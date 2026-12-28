@@ -305,10 +305,12 @@ test("a double click on the marked match selects it once", async ({ page, serve 
   await page.evaluate(() => {
     const said: string[] = [];
     Object.assign(window, { said });
-    new MutationObserver((records) => {
-      for (const { addedNodes } of records)
-        for (const node of addedNodes) said.push(node.textContent ?? "");
-    }).observe(document.querySelector(".lf-live[aria-live]")!, { childList: true });
+    const live = document.querySelector(".lf-live[aria-live]")!;
+    new MutationObserver(() => said.push(live.textContent ?? "")).observe(live, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
   });
   const { x, y } = await wordPoint(page.locator("#one"), "needle");
   await page.mouse.dblclick(x, y);

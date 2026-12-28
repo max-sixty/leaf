@@ -34,10 +34,23 @@ serve_page() {
   jq -r '.source_error // empty' "$page.start.json"
   url="$(jq -r .url "$page.start.json")"
   echo "$name $url" >> "$ROUND/links"
-  if command -v adb > /dev/null; then
-    port="$(echo "$url" | sed -E 's#.*:([0-9]+)/.*#\1#')"
-    adb reverse "tcp:$port" "tcp:$port" > /dev/null
-  fi
+  reaches "$(echo "$url" | sed -E 's#.*:([0-9]+)/.*#\1#')"
+}
+# An Android phone reaches this machine's ports one by one.
+reaches() { if [ "$AGENT_DEVICE_PLATFORM" = android ]; then adb reverse "tcp:$1" "tcp:$1" > /dev/null; fi; }
+
+# serve_message: serve a plain page of links to the pages served so far, as the message in
+# which Claude sent them, at http://127.0.0.1:8900/.
+serve_message() {
+  mkdir -p "$ROUND/message"
+  {
+    echo '<!DOCTYPE html><meta name="viewport" content="width=device-width"><title>Messages</title>'
+    echo '<body style="font: 17px system-ui">From Claude:'
+    while read -r name url; do echo "<p><a href='$url'>$name</a></p>"; done < "$ROUND/links"
+  } > "$ROUND/message/index.html"
+  (trap "" HUP; exec python3 -m http.server 8900 --bind 127.0.0.1 -d "$ROUND/message") \
+    < /dev/null > /dev/null 2>&1 &
+  reaches 8900
 }
 
 # next_update: take the person's next update on any page and print it, or say after a

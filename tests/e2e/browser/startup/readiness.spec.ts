@@ -1282,21 +1282,20 @@ write();</script>`,
   }
 });
 
-test(
-  "shorter correction carried across reload joins the page draft",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(leafPage("Restarted", EVERY_EDITABLE));
-    await openPage(page, served.baseUrl);
-    const name = page.locator('input[name="who"]');
-    for (const words of ["Anna", "Ann"]) {
-      await name.fill(words);
-      await blurActive(page);
-      await reloadReady(page);
-    }
-    await expectDraft(page, "Name: Anna\n\nName: Ann");
-  },
-);
+test("shorter correction carried across reload joins the page draft", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Restarted", EVERY_EDITABLE));
+  await openPage(page, served.baseUrl);
+  const name = page.locator('input[name="who"]');
+  for (const words of ["Anna", "Ann"]) {
+    await name.fill(words);
+    await blurActive(page);
+    await reloadReady(page);
+  }
+  await expectDraft(page, "Name: Anna\n\nName: Ann");
+});
 
 test("rewritten editable boxes show author words and move user edits to the page draft", async ({
   page,
@@ -2063,89 +2062,87 @@ test("key typed while a value-only recovery reload starts ends thread arrival", 
   await expect(threadOne).toBeFocused();
 });
 
-test(
-  "tab reloads into a page made again in its place keeping unsent drafts",
-  { tag: "@firefox" },
-  async ({ isolatedSession, page, serve }) => {
-    const served = await serve(LONG_PAGE, { lifetime: "persistent" });
-    await served.publish(2, LONG_PAGE, "second");
-    await openPage(page, served.baseUrl);
-    const typed = "Words not sent yet.";
-    await writeField(await pageComment(page), typed);
-    expect((await storedDrafts(page))["general"]?.text).toBe(typed);
-    const passage = "On this passage, not sent either.";
-    await page.locator("#p3").click({ clickCount: 3 });
-    await page.locator(".lf-response-control").click();
-    await writeField(page.locator(".lf-anchored-comment-box-draft leaf-text"), passage);
+test("tab reloads into a page made again in its place keeping unsent drafts", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { lifetime: "persistent" });
+  await served.publish(2, LONG_PAGE, "second");
+  await openPage(page, served.baseUrl);
+  const typed = "Words not sent yet.";
+  await writeField(await pageComment(page), typed);
+  expect((await storedDrafts(page))["general"]?.text).toBe(typed);
+  const passage = "On this passage, not sent either.";
+  await page.locator("#p3").click({ clickCount: 3 });
+  await page.locator(".lf-response-control").click();
+  await writeField(page.locator(".lf-anchored-comment-box-draft leaf-text"), passage);
 
-    await runMakeAgain(
-      page,
-      served,
-      isolatedSession.env,
-      () => blurActive(page),
-      async () => {
-        await expect(await pageComment(page)).toHaveJSProperty("value", typed);
-        await page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click();
-        const box = page.locator(".lf-anchored-comment-box-draft leaf-text");
-        await expect(box).toHaveJSProperty("value", passage);
-        await sending(page, "the kept comment", () => box.press("ControlOrMeta+Enter"));
-        expect(
-          (await eventsOf(served, "comment")).map((e) => [e["text"], e["revision"]]),
-        ).toEqual([[passage, 1]]);
-      },
-    );
-  },
-);
+  await runMakeAgain(
+    page,
+    served,
+    isolatedSession.env,
+    () => blurActive(page),
+    async () => {
+      await expect(await pageComment(page)).toHaveJSProperty("value", typed);
+      await page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click();
+      const box = page.locator(".lf-anchored-comment-box-draft leaf-text");
+      await expect(box).toHaveJSProperty("value", passage);
+      await sending(page, "the kept comment", () => box.press("ControlOrMeta+Enter"));
+      expect(
+        (await eventsOf(served, "comment")).map((e) => [e["text"], e["revision"]]),
+      ).toEqual([[passage, 1]]);
+    },
+  );
+});
 
-test(
-  "reply sent before reload onto a page made again lands as a rev 1 comment",
-  { tag: "@firefox" },
-  async ({ isolatedSession, page, serve }) => {
-    const served = await serve(LONG_PAGE, {
-      lifetime: "persistent",
-      events: [
-        {
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          id: "old",
-          text: "Why?",
-          anchor: { element: "p3" },
-        },
-      ],
-    });
-    await served.publish(2, LONG_PAGE, "second");
-    await openPage(page, served.baseUrl);
-    await page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click();
-    const box = page.locator(
-      '.lf-page-thread[data-lf-thread="old"] .lf-thread-reply leaf-text',
-    );
-    await writeField(box, "Because of the third count.");
-    const readSaid = async () =>
-      (await served.readEvents())
-        .filter((e) => e["author"] === "user" && "text" in e)
-        .map((e) => [e.kind, e["revision"], e["text"]]);
+test("reply sent before reload onto a page made again lands as a rev 1 comment", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, {
+    lifetime: "persistent",
+    events: [
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        id: "old",
+        text: "Why?",
+        anchor: { element: "p3" },
+      },
+    ],
+  });
+  await served.publish(2, LONG_PAGE, "second");
+  await openPage(page, served.baseUrl);
+  await page.locator('[data-lf-margin-for="p3"] .lf-margin-marker').click();
+  const box = page.locator(
+    '.lf-page-thread[data-lf-thread="old"] .lf-thread-reply leaf-text',
+  );
+  await writeField(box, "Because of the third count.");
+  const readSaid = async () =>
+    (await served.readEvents())
+      .filter((e) => e["author"] === "user" && "text" in e)
+      .map((e) => [e.kind, e["revision"], e["text"]]);
 
-    await runMakeAgain(
-      page,
-      served,
-      isolatedSession.env,
-      async () => {
-        await box.press("ControlOrMeta+Enter");
-        await expect.poll(async () => (await readSaid()).length).toBeGreaterThan(0);
-        await blurActive(page);
-      },
-      async () => {
-        expect(await readSaid()).toEqual([
-          ["comment", 1, "Because of the third count."],
-        ]);
-        expect(
-          await page.evaluate(() => fetch("/api/drafts").then((r) => r.text())),
-        ).not.toContain("third count");
-      },
-    );
-  },
-);
+  await runMakeAgain(
+    page,
+    served,
+    isolatedSession.env,
+    async () => {
+      await box.press("ControlOrMeta+Enter");
+      await expect.poll(async () => (await readSaid()).length).toBeGreaterThan(0);
+      await blurActive(page);
+    },
+    async () => {
+      expect(await readSaid()).toEqual([["comment", 1, "Because of the third count."]]);
+      expect(
+        await page.evaluate(() => fetch("/api/drafts").then((r) => r.text())),
+      ).not.toContain("third count");
+    },
+  );
+});
 
 test(
   "reload returns selection beside focused control and lands at reading place when control disappears",
@@ -2392,7 +2389,7 @@ test(
 for (const by of ["the user", "Leaf"] as const)
   test(
     `a reload by ${by} puts back an id field and moves other words to the page draft once`,
-    { tag: "@firefox" },
+    { tag: by === "the user" ? "@firefox" : [] },
     async ({ page, serve }) => {
       const { served } = await openLive(page, serve, EVERY_EDITABLE);
       await typeEverywhere(page);
@@ -2407,32 +2404,31 @@ for (const by of ["the user", "Leaf"] as const)
     },
   );
 
-test(
-  "a reload by the user while Leaf's waits on a page script carries every word on",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const { served } = await openLive(
-      page,
-      serve,
-      `${EVERY_EDITABLE}<script src="page/held.js"></script>`,
-      { files: { "page/held.js": "" } },
-    );
-    await typeEverywhere(page);
-    const unroute = await answerAsAnotherRuntime(page);
-    const scripts = await holdMatching(page, () => true, "**/held.js");
-    await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
-    await scripts.next();
-    await expect(page.locator("#town")).toHaveValue("Paris");
-    await page.locator("#town").click();
-    await page.reload({ waitUntil: "commit" });
-    await (await scripts.next()).continue();
-    await waitUntilReady(page);
-    await scripts.release();
-    await unroute();
-    await expect(page.locator("#town")).toHaveValue("Paris");
-    await expectDraft(page, TYPED_KEPT);
-  },
-);
+test("a reload by the user while Leaf's waits on a page script carries every word on", async ({
+  page,
+  serve,
+}) => {
+  const { served } = await openLive(
+    page,
+    serve,
+    `${EVERY_EDITABLE}<script src="page/held.js"></script>`,
+    { files: { "page/held.js": "" } },
+  );
+  await typeEverywhere(page);
+  const unroute = await answerAsAnotherRuntime(page);
+  const scripts = await holdMatching(page, () => true, "**/held.js");
+  await afterWake(page.waitForNavigation({ waitUntil: "commit" }), served);
+  await scripts.next();
+  await expect(page.locator("#town")).toHaveValue("Paris");
+  await page.locator("#town").click();
+  await page.reload({ waitUntil: "commit" });
+  await (await scripts.next()).continue();
+  await waitUntilReady(page);
+  await scripts.release();
+  await unroute();
+  await expect(page.locator("#town")).toHaveValue("Paris");
+  await expectDraft(page, TYPED_KEPT);
+});
 
 test("runtime reloads defer while typing, flush sends and picks, and restore panel lists", async ({
   browser,

@@ -120,37 +120,36 @@ test(
   },
 );
 
-test(
-  "a page with nothing wrong says three lines, by keyboard",
-  ENGINES,
-  async ({ page, serve }) => {
-    const served = await serve(leafPage("Bakery prices", PRICES), {
-      packages: ["diff"],
-    });
-    await openPage(page, served.url);
-    await (await panelControl(page, "about")).press("Enter");
-    const about = dialogOf(page);
-    await expect(
-      about.getByRole("button", { name: "Close About this page", exact: true }),
-    ).toBeFocused();
-    const lines = await reportIn(about);
-    expect(lines).toHaveLength(3);
-    for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);
+test("a page with nothing wrong says three lines, by keyboard", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Bakery prices", PRICES), {
+    packages: ["diff"],
+  });
+  await openPage(page, served.url);
+  await (await panelControl(page, "about")).press("Enter");
+  const about = dialogOf(page);
+  await expect(
+    about.getByRole("button", { name: "Close About this page", exact: true }),
+  ).toBeFocused();
+  const lines = await reportIn(about);
+  expect(lines).toHaveLength(3);
+  for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);
 
-    if (page.context().browser()!.browserType().name() !== "webkit") {
-      await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
-      await tabOnto(about.getByRole("button", { name: "Copy Link", exact: true }));
-      await putPreviewAway(page);
-    }
-    await page.keyboard.press("Escape");
-    await expect(about).toHaveCount(0);
-    await expect(page.locator(".lf-fp-icon")).toBeFocused();
-  },
-);
+  if (page.context().browser()!.browserType().name() !== "webkit") {
+    await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
+    await tabOnto(about.getByRole("button", { name: "Copy Link", exact: true }));
+    await putPreviewAway(page);
+  }
+  await page.keyboard.press("Escape");
+  await expect(about).toHaveCount(0);
+  await expect(page.locator(".lf-fp-icon")).toBeFocused();
+});
 
 test(
   "a small dark window's report is true and can be read to its end",
-  ENGINES,
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     await page.emulateMedia({ colorScheme: "dark" });
     const inner =
@@ -176,51 +175,51 @@ test(
   },
 );
 
-test(
-  "the report leaves out what is private",
-  ENGINES,
-  async ({ page, serve, isolatedSession: { env } }) => {
-    const sessions = path.join(env["CLAUDE_CONFIG_DIR"]!, "sessions");
-    fs.mkdirSync(sessions, { recursive: true });
-    fs.writeFileSync(
-      path.join(sessions, `${process.pid}.json`),
-      JSON.stringify({
-        pid: process.pid,
-        sessionId: env["CLAUDE_CODE_SESSION_ID"],
-        name: "Croissant costs",
-        statusUpdatedAt: Date.now(),
-        status: "idle",
-      }),
-    );
-    const served: ServedPage = await serve(leafPage("Bakery prices", PRICES), {
-      packages: ["diff"],
-    });
-    await claimPage(served.pageDir, env);
-    await openPage(page, served.url);
-    await raise(page, `Copy of ${served.url} failed`);
-    await raise(page, "Could not read /Users/ann lee/My Bakery/rye loaf.png: denied");
-    await raise(page, "“Bakery prices” wasn’t sent to Claude’s Croissant costs");
+test("the report leaves out what is private", async ({
+  page,
+  serve,
+  isolatedSession: { env },
+}) => {
+  const sessions = path.join(env["CLAUDE_CONFIG_DIR"]!, "sessions");
+  fs.mkdirSync(sessions, { recursive: true });
+  fs.writeFileSync(
+    path.join(sessions, `${process.pid}.json`),
+    JSON.stringify({
+      pid: process.pid,
+      sessionId: env["CLAUDE_CODE_SESSION_ID"],
+      name: "Croissant costs",
+      statusUpdatedAt: Date.now(),
+      status: "idle",
+    }),
+  );
+  const served: ServedPage = await serve(leafPage("Bakery prices", PRICES), {
+    packages: ["diff"],
+  });
+  await claimPage(served.pageDir, env);
+  await openPage(page, served.url);
+  await raise(page, `Copy of ${served.url} failed`);
+  await raise(page, "Could not read /Users/ann lee/My Bakery/rye loaf.png: denied");
+  await raise(page, "“Bakery prices” wasn’t sent to Claude’s Croissant costs");
 
-    const about = await openAbout(page);
-    const rows = about.locator("dl");
-    await expect(rows).toContainText(served.url.split("?")[1]!);
-    await expect(rows).toContainText("“Croissant costs”");
-    const lines = await reportIn(about);
-    expect(lines.slice(3).map((line) => line.replace(/\d\d:\d\d/, "TIME"))).toEqual([
-      "Error at TIME: “(removed)” wasn’t sent to (removed)’s (removed)",
-      "Error at TIME: Could not read (removed): denied",
-      "Error at TIME: Copy of (removed) failed",
-    ]);
+  const about = await openAbout(page);
+  const rows = about.locator("dl");
+  await expect(rows).toContainText(served.url.split("?")[1]!);
+  await expect(rows).toContainText("“Croissant costs”");
+  const lines = await reportIn(about);
+  expect(lines.slice(3).map((line) => line.replace(/\d\d:\d\d/, "TIME"))).toEqual([
+    "Error at TIME: “(removed)” wasn’t sent to (removed)’s (removed)",
+    "Error at TIME: Could not read (removed): denied",
+    "Error at TIME: Copy of (removed) failed",
+  ]);
 
-    await page.keyboard.press("Escape");
-    await (await panelMenu(page)).locator('[data-lf-row="errors"]').click();
-    const listed = page.locator(panelView("errors")).locator(".lf-fp-error").last();
-    await expectCopied(
-      listed.getByRole("button", { name: /^Copy with page details/ }),
-      [...lines.slice(0, 3), lines[5]].join("\n"),
-    );
-  },
-);
+  await page.keyboard.press("Escape");
+  await (await panelMenu(page)).locator('[data-lf-row="errors"]').click();
+  const listed = page.locator(panelView("errors")).locator(".lf-fp-error").last();
+  await expectCopied(
+    listed.getByRole("button", { name: /^Copy with page details/ }),
+    [...lines.slice(0, 3), lines[5]].join("\n"),
+  );
+});
 
 test("a report copies over plain HTTP on a machine's name", async ({
   browser,

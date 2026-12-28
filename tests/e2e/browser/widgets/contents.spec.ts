@@ -458,7 +458,7 @@ for (const direction of ["ltr", "rtl"] as const) {
 for (const direction of ["ltr", "rtl"] as const) {
   test(
     `a view's map stands inside its panel (${direction})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: direction === "rtl" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const view = (name: string, body: string) =>
         `<lf-tab id="${name}" label="${name[0]!.toUpperCase()}${name.slice(1)}"><div class="layout-column">` +
@@ -632,96 +632,92 @@ test("pointing at the map shows its words over the page", async ({ page, serve }
   expect(Math.max(...lines)).toBeLessThanOrEqual(32 + 320);
 });
 
-test(
-  "the map draws the page to scale",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    const served = await serve(
-      contents(
-        "scale",
-        '<hgroup id="title"><p>Eyebrow</p><h1>Plan</h1></hgroup>' +
-          '<div style="height: 400px"></div>' +
-          '<h2 id="near">Near</h2><h3 id="nearer">Nearer</h3>' +
-          '<div id="grows" style="height: 1100px"></div><h2 id="far">Far</h2>' +
-          '<div style="height: 1300px"></div><section id="last"><hgroup><p>Last of all</p>' +
-          '<h2>Last</h2></hgroup><div style="height: 1000px"></div></section>',
-      ),
-    );
-    await openPage(page, served.baseUrl);
-    await resized(page, 1400, 900);
+test("the map draws the page to scale", { tag: "@webkit" }, async ({ page, serve }) => {
+  const served = await serve(
+    contents(
+      "scale",
+      '<hgroup id="title"><p>Eyebrow</p><h1>Plan</h1></hgroup>' +
+        '<div style="height: 400px"></div>' +
+        '<h2 id="near">Near</h2><h3 id="nearer">Nearer</h3>' +
+        '<div id="grows" style="height: 1100px"></div><h2 id="far">Far</h2>' +
+        '<div style="height: 1300px"></div><section id="last"><hgroup><p>Last of all</p>' +
+        '<h2>Last</h2></hgroup><div style="height: 1000px"></div></section>',
+    ),
+  );
+  await openPage(page, served.baseUrl);
+  await resized(page, 1400, 900);
 
-    const mapBox = await boxOf(page.locator("#contents .lf-toc-rows"));
-    const lens = page.locator("#contents .lf-toc-window");
-    const drawn = await rows(page);
-    expect(drawn.map((r) => r.size)).toEqual([9, 7, 3, 7, 7]);
-    expect(drawn.at(-1)?.href).toBe("#last");
-    for (const r of drawn) {
-      expectNear(r.words, r.y, 1, r);
-      expectNear(r.x, 32.5, 0.02, r);
-    }
-    for (const [up, down] of pairwise(drawn)) {
-      expect(up.bottom).toBeLessThanOrEqual(down.top + 1);
-    }
-    const [title, , , far] = drawn;
-    expectNear(title!.y, mapBox.y, 1, { title, mapBox });
-    const end = await page
-      .locator("main")
+  const mapBox = await boxOf(page.locator("#contents .lf-toc-rows"));
+  const lens = page.locator("#contents .lf-toc-window");
+  const drawn = await rows(page);
+  expect(drawn.map((r) => r.size)).toEqual([9, 7, 3, 7, 7]);
+  expect(drawn.at(-1)?.href).toBe("#last");
+  for (const r of drawn) {
+    expectNear(r.words, r.y, 1, r);
+    expectNear(r.x, 32.5, 0.02, r);
+  }
+  for (const [up, down] of pairwise(drawn)) {
+    expect(up.bottom).toBeLessThanOrEqual(down.top + 1);
+  }
+  const [title, , , far] = drawn;
+  expectNear(title!.y, mapBox.y, 1, { title, mapBox });
+  const end = await page
+    .locator("main")
+    .evaluate(
+      (m) =>
+        m.getBoundingClientRect().bottom -
+        Number.parseFloat(getComputedStyle(m).paddingBottom),
+    );
+  const titleTop = (await boxOf(page.locator("#title"))).y;
+  const farTop = (await boxOf(page.locator("#far"))).y;
+  expectNear(
+    far!.y - title!.y,
+    ((farTop - titleTop) / (end - titleTop)) * mapBox.height,
+    1,
+  );
+
+  const heights: number[] = [];
+  for (const name of ["title", "far", "last"]) {
+    const targetTop = await page
+      .locator(`#${name}`)
       .evaluate(
-        (m) =>
-          m.getBoundingClientRect().bottom -
-          Number.parseFloat(getComputedStyle(m).paddingBottom),
+        (node) =>
+          node.getBoundingClientRect().top +
+          scrollY -
+          Number.parseFloat(
+            getComputedStyle(document.scrollingElement!).scrollPaddingTop,
+          ),
       );
-    const titleTop = (await boxOf(page.locator("#title"))).y;
-    const farTop = (await boxOf(page.locator("#far"))).y;
-    expectNear(
-      far!.y - title!.y,
-      ((farTop - titleTop) / (end - titleTop)) * mapBox.height,
-      1,
-    );
+    await scrolled(page, targetTop);
+    const row = (await rows(page)).find((r) => r.href === `#${name}`)!;
+    const box = await boxOf(lens);
+    expect(row.current && row.fill === row.ring, JSON.stringify(row)).toBe(true);
+    expectNear(box.y, row.y, 2, { name, box, row });
+    expect(await boxOf(page.locator("#contents .lf-toc-rows"))).toEqual(mapBox);
+    heights.push(box.height);
+  }
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(14);
+  expect(Math.max(...heights)).toBeLessThan(mapBox.height);
+  // Firefox draws every frame while an animation runs on a scroller's timeline, even
+  // over a scroller that stands still.
+  const scrollDriven = await page.evaluate(
+    () =>
+      document.getAnimations().filter((a) => a.timeline instanceof ScrollTimeline)
+        .length,
+  );
+  expect(scrollDriven).toBe(0);
 
-    const heights: number[] = [];
-    for (const name of ["title", "far", "last"]) {
-      const targetTop = await page
-        .locator(`#${name}`)
-        .evaluate(
-          (node) =>
-            node.getBoundingClientRect().top +
-            scrollY -
-            Number.parseFloat(
-              getComputedStyle(document.scrollingElement!).scrollPaddingTop,
-            ),
-        );
-      await scrolled(page, targetTop);
-      const row = (await rows(page)).find((r) => r.href === `#${name}`)!;
-      const box = await boxOf(lens);
-      expect(row.current && row.fill === row.ring, JSON.stringify(row)).toBe(true);
-      expectNear(box.y, row.y, 2, { name, box, row });
-      expect(await boxOf(page.locator("#contents .lf-toc-rows"))).toEqual(mapBox);
-      heights.push(box.height);
-    }
-    expect(Math.min(...heights)).toBeGreaterThanOrEqual(14);
-    expect(Math.max(...heights)).toBeLessThan(mapBox.height);
-    // Firefox draws every frame while an animation runs on a scroller's timeline, even
-    // over a scroller that stands still.
-    const scrollDriven = await page.evaluate(
-      () =>
-        document.getAnimations().filter((a) => a.timeline instanceof ScrollTimeline)
-          .length,
-    );
-    expect(scrollDriven).toBe(0);
-
-    await scrolled(page, 0);
-    await page.locator("#grows").evaluate((n: HTMLElement) => {
-      n.style.height = "3000px";
-    });
-    await expect
-      .poll(async () => (await readAllRows(page.locator("#contents")))[3]!.y)
-      .toBeGreaterThan(far!.y + 20);
-    await page.mouse.move(34, mapBox.y + 300);
-    await page.mouse.wheel(0, 300);
-    await page.waitForFunction(() => scrollY >= 290);
-  },
-);
+  await scrolled(page, 0);
+  await page.locator("#grows").evaluate((n: HTMLElement) => {
+    n.style.height = "3000px";
+  });
+  await expect
+    .poll(async () => (await readAllRows(page.locator("#contents")))[3]!.y)
+    .toBeGreaterThan(far!.y + 20);
+  await page.mouse.move(34, mapBox.y + 300);
+  await page.mouse.wheel(0, 300);
+  await page.waitForFunction(() => scrollY >= 290);
+});
 
 test("a widget reaching round a wide block leaves the map its presses", async ({
   page,

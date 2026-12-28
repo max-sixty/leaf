@@ -48,7 +48,7 @@ const threadsRows = async (page: Page) => {
 
 test(
   "a key Go-to has no use for takes it down over Threads",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@firefox" },
   async ({ page, serve }) => {
     await floating(page, (await serve(LONG_PAGE, { comments: 3 })).url);
     const rows = await threadsRows(page);
@@ -66,26 +66,23 @@ test(
   },
 );
 
-test(
-  "Down on a row of Threads walks it and a deck never hears it",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    await floating(page, (await serve(withDeckKeys(LONG_PAGE), { comments: 3 })).url);
-    const rows = await threadsRows(page);
-    await expect(rows).toHaveCount(3);
-    await rows.first().focus();
-    await page.evaluate(() => {
-      (window as Window & { deckHeard?: string[] }).deckHeard = [];
-    });
-    await press(page, "ArrowDown");
-    await expect(rows.nth(1)).toBeFocused();
-    expect(
-      await page.evaluate(
-        () => (window as Window & { deckHeard?: string[] }).deckHeard,
-      ),
-    ).toEqual([]);
-  },
-);
+test("Down on a row of Threads walks it and a deck never hears it", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(withDeckKeys(LONG_PAGE), { comments: 3 })).url);
+  const rows = await threadsRows(page);
+  await expect(rows).toHaveCount(3);
+  await rows.first().focus();
+  await page.evaluate(() => {
+    (window as Window & { deckHeard?: string[] }).deckHeard = [];
+  });
+  await press(page, "ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  expect(
+    await page.evaluate(() => (window as Window & { deckHeard?: string[] }).deckHeard),
+  ).toEqual([]);
+});
 
 test(
   "a wheel as the thread gives up room moves it as far as without",

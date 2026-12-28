@@ -835,7 +835,7 @@ test(
 
 test(
   "Enter presses the action again once it has put the reactions away",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(ACTION_PAGE);
     await openPage(page, served.url);

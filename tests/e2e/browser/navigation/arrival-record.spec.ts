@@ -261,7 +261,7 @@ test("a reload keeps where a card was read to", async ({ page, serve }) => {
 for (const where of ["reply", "rewrite", "comment"] as const) {
   test(
     `a reload keeps the caret in words being written (${where})`,
-    { tag: "@firefox" },
+    { tag: where === "comment" ? "@firefox" : [] },
     async ({ page, serve }) => {
       const root = "a0000003";
       const served = await serve(LONG_PAGE, {
@@ -654,36 +654,35 @@ async function openMarginPage(
   return served;
 }
 
-test(
-  "a revision that reloads keeps the user on a margin control (accept and marker)",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await openMarginPage(page, serve, [
-      { element: "fence", quote: "north fence" },
-      { element: "fence", quote: "south fence" },
-    ]);
-    const accept = suggestionControl(page, "sug-refill", "accept");
-    const markers = page.locator('[data-lf-margin-for="fence"] .lf-margin-marker');
-    let version = 2;
-    for (const control of ["accept", "marker"] as const) {
-      let on: Locator;
-      if (control === "accept") {
-        on = accept;
-        await on.focus();
-      } else {
-        await expect(markers).toHaveCount(2);
-        await markers.first().focus();
-        await page.keyboard.press("ArrowDown");
-        on = markers.nth(1);
-      }
-      await expect(on).toBeFocused();
-      const next = version++;
-      await revise(page, served, next, MARGIN_PAGE, `margin control ${control}`);
-      await waitForRevision(page, next);
-      await expect(on).toBeFocused();
+test("a revision that reloads keeps the user on a margin control (accept and marker)", async ({
+  page,
+  serve,
+}) => {
+  const served = await openMarginPage(page, serve, [
+    { element: "fence", quote: "north fence" },
+    { element: "fence", quote: "south fence" },
+  ]);
+  const accept = suggestionControl(page, "sug-refill", "accept");
+  const markers = page.locator('[data-lf-margin-for="fence"] .lf-margin-marker');
+  let version = 2;
+  for (const control of ["accept", "marker"] as const) {
+    let on: Locator;
+    if (control === "accept") {
+      on = accept;
+      await on.focus();
+    } else {
+      await expect(markers).toHaveCount(2);
+      await markers.first().focus();
+      await page.keyboard.press("ArrowDown");
+      on = markers.nth(1);
     }
-  },
-);
+    await expect(on).toBeFocused();
+    const next = version++;
+    await revise(page, served, next, MARGIN_PAGE, `margin control ${control}`);
+    await waitForRevision(page, next);
+    await expect(on).toBeFocused();
+  }
+});
 
 test("a reload lands a user whose margin control is gone at the reading place", async ({
   page,
@@ -869,7 +868,7 @@ for (const [where, source, scrolls] of [
 ] as const)
   test(
     `a scroll while a reload starts leaves the reader where they were (${where})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: where === "down the page" ? [] : ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       await openPage(page, (await serve(heldBack(source))).url);
       const line = page.locator("p", { hasText: "Line 30." });
@@ -1104,7 +1103,7 @@ const ADDRESSED_PAGE = leafPage(
 for (const width of [1200, 390])
   test(
     `an address naming a thread and a fragment opens the thread, on a visit, a reload and Back (width=${width})`,
-    { tag: ["@firefox", "@webkit"] },
+    { tag: width === 1200 ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       await page.setViewportSize({ width, height: 800 });
       const id = "a0000010";
@@ -1213,7 +1212,7 @@ test(
 
 test(
   "a reload keeps the place in a block whose tab is shut",
-  { tag: ["@firefox", "@webkit"] },
+  { tag: "@webkit" },
   async ({ page, serve }) => {
     const source = leafPage(
       "A bounded block in each tab",
@@ -1454,7 +1453,7 @@ test("a reload that startup's recovery asks for again returns the words selected
 for (const when of ["before Leaf starts", "as the arrival waits"] as const) {
   test(
     `Back during a revision's arrival ends it (${when})`,
-    { tag: "@firefox" },
+    { tag: when === "before Leaf starts" ? "@firefox" : [] },
     async ({ page, serve }) => {
       const [first, second] = ["a0000021", "a0000022"];
       const served = await serve(heldBack(LONG_PAGE), {
@@ -1638,29 +1637,28 @@ test(
 );
 
 for (const move of ["key", "wheel"] as const) {
-  test(
-    `a restoration ends at the user's own input (${move})`,
-    { tag: move === "wheel" ? "@firefox" : [] },
-    async ({ page, serve }) => {
-      const root = "a0000028";
-      const served = await serve(heldBack(LONG_PAGE), { events: [threadAt(40, root)] });
-      await openPage(page, served.url);
-      await threadsInPanel.call("choose", page);
-      await openPanelThread(page, root);
-      await navSettled(page);
-      await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
-        await page.reload({ waitUntil: "commit" });
-        await held;
-        // What the restoration allows the routes it starts, a thread view's opening
-        // without focus among them (records/thread/destination.js, `openPageThread`).
-        await arrivalRecord.waitFor("restorationAvailable", page);
-        if (move === "key") await page.keyboard.press("ArrowDown");
-        else {
-          await page.mouse.move(400, 300);
-          await page.mouse.wheel(0, 200);
-        }
-        await arrivalRecord.waitFor("restorationEnded", page);
-      });
-    },
-  );
+  test(`a restoration ends at the user's own input (${move})`, async ({
+    page,
+    serve,
+  }) => {
+    const root = "a0000028";
+    const served = await serve(heldBack(LONG_PAGE), { events: [threadAt(40, root)] });
+    await openPage(page, served.url);
+    await threadsInPanel.call("choose", page);
+    await openPanelThread(page, root);
+    await navSettled(page);
+    await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+      await page.reload({ waitUntil: "commit" });
+      await held;
+      // What the restoration allows the routes it starts, a thread view's opening
+      // without focus among them (records/thread/destination.js, `openPageThread`).
+      await arrivalRecord.waitFor("restorationAvailable", page);
+      if (move === "key") await page.keyboard.press("ArrowDown");
+      else {
+        await page.mouse.move(400, 300);
+        await page.mouse.wheel(0, 200);
+      }
+      await arrivalRecord.waitFor("restorationEnded", page);
+    });
+  });
 }

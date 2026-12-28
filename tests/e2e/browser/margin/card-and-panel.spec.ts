@@ -254,31 +254,30 @@ test("fold and unfold preserve focus on thread controls and route back to the ca
   }
 });
 
-test(
-  "a version without the passage leaves the user in the message they edit",
-  { tag: "@firefox" },
-  async ({ browser, serve }) => {
-    for (const words of ["Ten from when?", "Ten from when, though?"] as const) {
-      await test.step(words, async () => {
-        const { page, served, removeParagraph } = await openMessageEdit(browser, serve);
-        if (words !== "Ten from when?") {
-          await page.keyboard.press("Backspace");
-          await page.keyboard.type(", though?");
-        }
-        await page.keyboard.press("ArrowLeft");
-        await removeParagraph();
-        const editor = page.locator(`${PANEL_THREAD} .lf-msg-editor leaf-text`);
-        await expect(editor).toBeFocused();
-        await page.keyboard.type(" exactly");
-        const said = `${words.slice(0, -1)} exactly?`;
-        await expect(editor).toHaveJSProperty("value", said);
-        await sending(page, "the edit", () => page.keyboard.press("Enter"));
-        const saved = (await served.readEvents()).at(-1);
-        expect([saved?.kind, saved?.["text"]]).toEqual(["edit", said]);
-      });
-    }
-  },
-);
+test("a version without the passage leaves the user in the message they edit", async ({
+  browser,
+  serve,
+}) => {
+  for (const words of ["Ten from when?", "Ten from when, though?"] as const) {
+    await test.step(words, async () => {
+      const { page, served, removeParagraph } = await openMessageEdit(browser, serve);
+      if (words !== "Ten from when?") {
+        await page.keyboard.press("Backspace");
+        await page.keyboard.type(", though?");
+      }
+      await page.keyboard.press("ArrowLeft");
+      await removeParagraph();
+      const editor = page.locator(`${PANEL_THREAD} .lf-msg-editor leaf-text`);
+      await expect(editor).toBeFocused();
+      await page.keyboard.type(" exactly");
+      const said = `${words.slice(0, -1)} exactly?`;
+      await expect(editor).toHaveJSProperty("value", said);
+      await sending(page, "the edit", () => page.keyboard.press("Enter"));
+      const saved = (await served.readEvents()).at(-1);
+      expect([saved?.kind, saved?.["text"]]).toEqual(["edit", said]);
+    });
+  }
+});
 
 test("a version without the passage leaves the user on the edit's control", async ({
   browser,

@@ -1,15 +1,14 @@
 name: ci
 
 # Every event runs the runtime, browser-framework and bundle gates, the Effect/Bun server
-# tests, and Playwright's `smoke` project; the Python suite's selection follows the test
-# tiers, the directories under `tests/` (`tests/conftest.py`, `TIERS`):
-# - a pull request runs `model` and `process`, plus the `browser` and
-#   `journeys` tests it edits, and leaves the server tests tagged `integration` to the
-#   other events, except in the files it edits;
-# - `main-suite`, every four hours, adds `browser`;
+# tests, and Playwright's `smoke` project; the rest follows the test tiers
+# (tests/AGENTS.md, "Run what the change needs"):
+# - a pull request adds the `browser` and `journeys` tests it edits, and leaves the
+#   server tests tagged `integration` to the other events, except in the files it edits;
+# - `main-suite`, every four hours, adds `browser` and the `integration` server tests;
 # - the daily schedule and a manual dispatch run every product test, and their summary lists
 #   the tests over their directory's budget; `test-macos` runs them on macOS too, and
-#   `test-firefox` runs those that take the `browser` fixture in Firefox.
+#   `test-firefox` runs `smoke`, `browser` and `journeys` in Firefox.
 #   The daily schedule also runs the benchmark (`bench`), whose readings gate
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
@@ -25,7 +24,7 @@ on:
   workflow_call:
     inputs:
       main:
-        description: Run only `test`, without the `nightly` tier, as `main-suite` does
+        description: Run only `test`, without the `journeys` tier, as `main-suite` does
         type: boolean
   workflow_dispatch:
     inputs:
@@ -49,21 +48,15 @@ jobs:
       group: ${{ format('{0}-test-{1}', github.workflow, github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref) || github.event_name) }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
-    env:
-      PYTEST_ADDOPTS: --durations=25 --durations-min=1
-      # py-spy's sampling rate, which `leaf-dev suite profile` reads to turn samples
-      # into minutes.
-      PY_SPY_RATE: 2
-
     steps:
       # Every step's time counts toward the six-hour job limit, which cancels a run and
-      # never summons tend, so a Playwright or Python run is interrupted at this time
-      # instead. On an interrupt each still writes its results.
+      # never summons tend, so a Playwright run is interrupted at this time instead. On an
+      # interrupt it still writes its results.
       - name: Set when the suites must end
         run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
 
       # A pull request's checkout is its merge commit, whose first parent is the base:
-      # the second commit is what `--changed-since` below diffs against.
+      # the second commit is what the steps below that run edited tests diff against.
       - name: 📂 Checkout code
         uses: actions/checkout@v7
         with:
@@ -71,21 +64,6 @@ jobs:
 
       # Exercise the same foreground setup local agents use before testing.
       - uses: ./.github/actions/setup
-
-      # Where the Python suite's time goes. BSD process accounting records each
-      # process's CPU as it exits, so the run's CPU reads back by command afterwards;
-      # py-spy samples the stacks of every Python process the run starts, waits
-      # included, so wall time reads back by function. py-spy reads a process it did
-      # not start only where Yama allows any same-user trace. The package's daily cron
-      # job would restart accounting onto its own file at 06:25 UTC, ending the
-      # suite's record partway through any run that crosses that time. eatmydata is
-      # for the suite's own run below.
-      - name: Install the suite's profilers and eatmydata
-        run: |
-          sudo apt-get install -y acct eatmydata
-          sudo rm /etc/cron.daily/acct
-          sudo sysctl -w kernel.yama.ptrace_scope=0
-          uvx py-spy@0.4.2 --version
 
       # The bundles build from the installed lock, so a rebuild reproduces the
       # tracked bytes exactly and any difference is a lock nobody rebuilt from.
@@ -141,81 +119,13 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
 
-      # Hooks rewrite what they flag, so they run in a worktree of their own: a rewrite
-      # must not reach the Python tests reading this checkout. A pull
-      # request's census of the runtime's old architecture can't grow past its base's,
-      # the merge commit's first parent, which the checkout's depth of 2 fetched.
+      # A pull request's census of the runtime's old architecture can't grow past its
+      # base's, the merge commit's first parent, which the checkout's depth of 2 fetched.
       - name: 🔍 Pre-commit hooks
-        id: lint
         if: *goes-on
-        background: true
         env:
           EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/lint"
-          cd "$RUNNER_TEMP/lint"
-          ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
-          uv run --project "$GITHUB_WORKSPACE" pre-commit run --all-files --hook-stage manual --show-diff-on-failure --color=always
-
-      # Two workers can leave much of the runner's four vCPUs idle, and four can slow
-      # each test, so three take the idle share without saturating the deadlines
-      # browser tests wait under.
-      - name: 🧪 Python tests
-        id: python-tests
-        if: *goes-on
-        background: true
-        # The profilers write beside the junit report: `cpu-by-command.txt` is `sa`'s
-        # table of every process that ran meanwhile, and `stacks.txt` holds one line
-        # per distinct stack and sample count, rooted at its process, for
-        # `leaf-dev suite profile`, speedscope or flamegraph.pl. py-spy follows the
-        # process tree from `uv run` once it has a child, and stops when it exits. Its
-        # cost scales with the rate. At 2 Hz each worker's stack is still sampled 7,200
-        # times an hour.
-        run: |
-          mkdir -p .tmp/test-results
-          # Keep the shell alive through INT while pytest and py-spy finalize. Shell
-          # background jobs inherit INT ignored, so reset it at both child entries.
-          timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" bash -euo pipefail <<'SUITE' > >(tee .tmp/test-results/output.log) 2>&1
-          trap '' INT
-          export PYTHONUNBUFFERED=1
-          # Each worker charges its tests' CPU to a cgroup of its own under this one
-          # (`dev/leaf_dev/suite_profile.py`). Owning it lets the workers make and join
-          # theirs without root, and this shell joins it so pytest starts inside.
-          export SUITE_PROFILE_CGROUP=/sys/fs/cgroup/leaf-suite
-          sudo mkdir "$SUITE_PROFILE_CGROUP"
-          sudo chown -R "$(id -u)" "$SUITE_PROFILE_CGROUP"
-          echo $$ | sudo tee "$SUITE_PROFILE_CGROUP/cgroup.procs" >/dev/null
-          sudo touch /var/log/account/suite
-          sudo accton /var/log/account/suite
-          # eatmydata makes fsync a no-op in every process the suite starts. Leaf
-          # syncs each file it stages or replaces, which no test can observe short
-          # of a crash, and on the runner's disk they cost a pull request's suite
-          # minutes of worker time. eatmydata execs its command, so py-spy still
-          # follows the tree from this PID.
-          env --default-signal=INT eatmydata uv run pytest tests -n 3 -v --junitxml=.tmp/test-results/results.xml \
-            ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || inputs.main && '--run-main' || '--run-nightly' }} &
-          tests=$!
-          until pgrep -P "$tests" >/dev/null || ! kill -0 "$tests" 2>/dev/null; do
-            sleep 0.1
-          done
-          env --default-signal=INT uvx py-spy@0.4.2 record --pid "$tests" --subprocesses --idle --nonblocking \
-            --function --rate "$PY_SPY_RATE" --format raw --output .tmp/test-results/stacks.txt &
-          profiler=$!
-          wait "$tests" && status=0 || status=$?
-          # A profile that failed fails the job, keeping pytest's own failure status.
-          wait "$profiler" && profiled=0 || profiled=$?
-          if [ "$profiled" -ne 0 ]; then
-            echo "::error::py-spy exited with $profiled"
-            [ "$status" -ne 0 ] || status=1
-          fi
-          sudo accton off
-          sudo chmod a+r /var/log/account/suite
-          sa -a -c -i /var/log/account/suite > .tmp/test-results/cpu-by-command.txt
-          exit "$status"
-          SUITE
-
-      - name: Wait for lint and Python tests
-        wait: [lint, python-tests]
+        run: uv run pre-commit run --all-files --hook-stage manual --show-diff-on-failure --color=always
 
       # The daily run checks `hooks/` again against each harness's newest release, once
       # the steps reading `node_modules` are done. The pins move with Dependabot's
@@ -233,13 +143,13 @@ jobs:
 
       - name: Summarize where the suite's time went
         if: >-
-          (success() || failure()) && hashFiles('.tmp/test-results/results.xml',
-          '.tmp/test-results/playwright-results.json', '.tmp/test-results/server-results.json') != ''
+          (success() || failure()) && hashFiles('.tmp/test-results/playwright-results.json',
+          '.tmp/test-results/server-results.json') != ''
         run: |
           uv run leaf-dev suite profile .tmp/test-results | tee .tmp/test-results/summary.txt
           { echo '```'; cat .tmp/test-results/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload pytest results
+      - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -402,12 +312,10 @@ jobs:
   test-macos:
     if: (github.event_name == 'schedule' && !inputs.main) || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
-    env:
-      PYTEST_ADDOPTS: --durations=25 --durations-min=1
     steps:
       # Every step's time counts toward the six-hour job limit, which cancels a run and
-      # never summons tend, so a Playwright or Python run is interrupted at this time
-      # instead. On an interrupt each still writes its results.
+      # never summons tend, so a Playwright run is interrupted at this time instead. On an
+      # interrupt it still writes its results.
       - name: Set when the suites must end
         run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
 
@@ -449,24 +357,6 @@ jobs:
           gtimeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
           pnpm run test:e2e --workers=3 --project=smoke --project=browser --project=firefox-main --project=webkit-main --project=journeys
 
-      # At `SUITE_ENDS`, pytest stops at one interrupt and still writes results.xml for
-      # every test that ran, but a second one, arriving while it stops its workers, ends
-      # it before the report. GNU timeout signals its own process group: pytest and its
-      # workers. It runs inside `uv run` because uv passes on every interrupt it receives,
-      # so a uv inside that group would send pytest a second one. An explicit `bash` adds
-      # `pipefail`, so the step fails with timeout's status. Four workers on the runner's
-      # three cores starve every test of CPU, which makes this the run that checks the
-      # suite's results don't depend on speed (tests/AGENTS.md, "Waits"); the suite can
-      # take as long at four workers as at two.
-      - name: 🧪 Python tests
-        if: ${{ !cancelled() && !inputs.flake }}
-        shell: bash
-        run: |
-          mkdir -p .tmp/test-results
-          uv run gtimeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" \
-            pytest tests -n 4 -v --run-nightly --junitxml=.tmp/test-results/results.xml \
-            2>&1 | tee .tmp/test-results/output.log
-
       # `flake` holds `leaf-dev suite flake`'s arguments (its `--help` says what each
       # does), which xargs splits as a shell would, quotes included, without running a
       # shell. The step's log ends with each test's count per outcome and every
@@ -478,7 +368,7 @@ jobs:
           FLAKE: ${{ inputs.flake }}
         run: printf '%s' "$FLAKE" | xargs uv run leaf-dev suite flake
 
-      - name: Upload pytest results
+      - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -487,24 +377,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # Every test that takes the `browser` fixture among its fixtures or as an engine
-  # parameter, in Firefox: `--browser firefox` lends the worker's Firefox as `browser`
-  # and runs only the tests that have no Firefox case of their own, which `test` already
-  # runs there (`tests/conftest.py`, `_firefox_adds`).
-  # Users read Leaf in Firefox too, and a test written in Chromium can fail there on a
-  # fault in the page or in its own timing that Chromium never shows. Only the daily
-  # schedule and a dispatch run it, and a failure turns the run red for tend like
-  # `test`'s. The suite runs alone here, as in `test-macos`, with the overrun deadline
-  # inside `uv run` for the same reason.
+  # Playwright's `smoke`, `browser` and `journeys` projects in Firefox. Users read Leaf in
+  # Firefox too, and a test written in Chromium can fail there on a fault in the page or
+  # in its own timing that Chromium never shows. Only the daily schedule and a dispatch
+  # run it, and a failure turns the run red for tend like `test`'s.
   test-firefox:
     if: (github.event_name == 'schedule' && !inputs.main) || (github.event_name == 'workflow_dispatch' && !inputs.flake)
     runs-on: ubuntu-24.04
-    env:
-      PYTEST_ADDOPTS: --durations=25 --durations-min=1
     steps:
       # Every step's time counts toward the six-hour job limit, which cancels a run and
-      # never summons tend, so a Playwright or Python run is interrupted at this time
-      # instead. On an interrupt each still writes its results.
+      # never summons tend, so a Playwright run is interrupted at this time instead. On an
+      # interrupt it still writes its results.
       - name: Set when the suites must end
         run: echo "SUITE_ENDS=$(($(date +%s) + 345 * 60))" >> "$GITHUB_ENV"
 
@@ -526,22 +409,7 @@ jobs:
           timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
           pnpm run test:e2e --project=smoke-firefox --project=browser-firefox --project=journeys-firefox
 
-      # The run writes to a file rather than a pipe: Playwright's driver shares the
-      # stream and can leave it non-blocking, and a long failure report then fails
-      # pytest's own write partway through the run (BlockingIOError). The log's end,
-      # which names every failure, follows in the step's output.
-      - name: 🧪 Python tests in Firefox
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          mkdir -p .tmp/test-results
-          uv run timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" \
-            pytest tests -n 3 -v --run-nightly --browser firefox --junitxml=.tmp/test-results/results.xml \
-            > .tmp/test-results/output.log 2>&1 || status=$?
-          grep -E '^(FAILED|ERROR) |^=+ .* in [0-9.]+s' .tmp/test-results/output.log || true
-          exit "${status:-0}"
-
-      - name: Upload pytest results
+      - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v7
         with:

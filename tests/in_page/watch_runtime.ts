@@ -10,7 +10,7 @@
 
    The browser fixture installs this before the page loads, bundled with what it
    imports into one script, after input_work_watch.js, whose carrier it hands the
-   runtime's queued work and private ports (render_harness.watches_source). */
+   runtime's queued work and private ports (tests/e2e/harness/watches.ts). */
 import type * as Checks from "/runtime/check-api.js";
 import { CARET_KEYS, PRESSES, WORKS } from "/runtime/dom/control-selectors.js";
 import { elementAxes, scrollAxes } from "/runtime/dom/element-axes.js";
@@ -20,7 +20,7 @@ import { watchShifts } from "../shift_watch.js";
 import { watchSwaps } from "../swap_watch.js";
 import { watchWords } from "../words_watch.js";
 
-// Whether the test surveys shifts (render_harness.watches_shifts), which the harness
+// Whether the test surveys shifts (`watchShifts`), which the harness
 // defines as it bundles.
 declare const SURVEY_SHIFTS: boolean;
 
@@ -213,8 +213,8 @@ const readings = {
    *  layout throughout: `update(false)` now if not, and `update` at each change
    *  (base/reading-continuity.ts). Resolves to the runtime's test of whether a node
    *  takes typed text, or to null in an export or where a navigation cut the import
-   *  off, which the harness reports from the failed load (render_harness.py,
-   *  `_MODULE_LOAD_FAILED`); anything else that fails rejects. */
+   *  off, which the harness reports from the failed load (watches.ts,
+   *  `MODULE_LOAD_FAILED`); anything else that fails rejects. */
   async followReading(
     update: Parameters<typeof Checks.watchReadingContinuity>[0],
   ): Promise<typeof Checks.typesText | null> {

@@ -1,4 +1,4 @@
-"""Leaf's developer tooling: what the suite and the eval harnesses share, and the
+"""Leaf's developer tooling: what its commands and the eval harnesses share, and the
 `leaf-dev` commands (`cli.py`).
 
 Nothing here ships to a harness's environment: the package is a workspace member only

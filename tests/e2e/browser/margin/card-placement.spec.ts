@@ -1645,7 +1645,7 @@ test.describe("margin card placement", () => {
   });
 });
 
-// Surveyed by `shift_watch.js` (`watchShifts: true`, matching `@pytest.mark.watch_shifts`).
+// Surveyed by `shift_watch.js` (`watchShifts: true`).
 test("a quoted thread card stays put when its draft opens for editing", async ({
   page,
   serve,

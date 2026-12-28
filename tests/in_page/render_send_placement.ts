@@ -1,5 +1,4 @@
-/* What tests/e2e/browser/send-placement/ and tests/journeys/test_render_send_placement.py
-   read and run inside the page: where comment surfaces stand (comment-placement.ts), and
+/* What tests/e2e/browser/send-placement/ reads and runs inside the page: where comment surfaces stand (comment-placement.ts), and
    the placement of a floating box beside words (floating.ts, `floatingPlacement`). */
 import {
   COMMENT_GAP,

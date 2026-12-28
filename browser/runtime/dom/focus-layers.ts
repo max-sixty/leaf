@@ -1,20 +1,9 @@
-/* The layer's record of who opened it (`openLayer`, `openerOf`), landing the user on the
-   page as a whole (`releaseFocus`), and what each landing on the page and each let-go
-   tells its readers (`onLanding`, `onLetGo`). readings/let-go.js decides where the user
-   lands beside what they were reading. */
+/* Landing the user on the page as a whole (`releaseFocus`), and what each landing on the
+   page and each let-go tells its readers (`onLanding`, `onLetGo`). readings/let-go.js
+   decides where the user lands beside what they were reading. */
 import { documentRuntime } from "../base/effect-runtime.js";
-import { createStateAtom, readAtom, type StateReading } from "../base/state-atom.js";
-import { arriveWhereFocusIs, focusDestination, focused } from "./focus.js";
-
-// Where a layer hands the user back when it closes: the control they had focused as it
-// opened, or the one its opener names, as a menu row's door. Recorded once at the opening
-// (`openLayer`) and read by the close (`openerOf`), so no layer keeps its own record.
-// The body is nowhere, so a layer opened from it hands back nothing and lets go.
-const openers = new WeakMap<object, Element | null>();
-export function openLayer(layer: object, opener: Element | null = focused(readAtom)) {
-  openers.set(layer, opener && opener !== document.body ? opener : null);
-}
-export const openerOf = (layer: object) => openers.get(layer) ?? null;
+import { createStateAtom, type StateReading } from "../base/state-atom.js";
+import { arriveWhereFocusIs, focusDestination } from "./focus.js";
 
 // Where the last landing on the page took the user: the block Tab now starts from, or the
 // body. And what the last let-go left them beside. Each write is a new object, so readers

@@ -18,7 +18,6 @@ import {
   focused,
   pressLed,
 } from "../dom/focus.js";
-import { openLayer } from "../dom/focus-layers.js";
 import { letGo } from "../readings/let-go.js";
 import { getService } from "../base/document-context.js";
 import { PageModes } from "../dom/page-modes.js";
@@ -181,10 +180,6 @@ export const viewIsQuiet = (route            ) => Boolean(viewOf(route).quiet?.(
 // in yet.
 const place = createStateAtom                                            (null);
 const keepPlace = (list            , at           ) => place.set({ list, at });
-const raisePanel = () => {
-  const host = panelNodes()?.host;
-  if (host) openLayer(host);
-};
 // A list the panel opens, resolving with whether it stands once its arrival
 // completes (`transition`); a thread's view opens as the reading puts the thread here
 // (`arrive`).
@@ -216,7 +211,6 @@ export function openPanel(
   pushRoute(route, { replace, entry });
   if (at && panelTrail().at(-2) === before) keepPlace(before, at);
   else place.set(null);
-  raisePanel();
   return transition(before);
 }
 /** The view gives way to the thread the reading put in it (panel-state.js,
@@ -228,7 +222,6 @@ export function giveWayToThread(stood            ) {
   const at = parent && standing?.view === parent.view ? listPlace() : null;
   if (parent && at) keepPlace(parent, at);
   else if (standing?.view !== "thread") place.set(null);
-  raisePanel();
   return transition(parent, stood);
 }
 // How the act under way enters a list (panel-state.js, `PanelEntry`): led by a
@@ -305,14 +298,13 @@ export function closePanel() {
 }
 // A row's press puts away the view it stands in, the menu or a list it leads to, and
 // the command owns any navigation it causes. Hand back to the icon before its
-// command runs, so the pressed row going takes no one's focus to the body: a layer the
-// command opens records the icon as where its close returns (dom/focus-layers.js,
-// `openLayer`), folding leaves the user on the icon it folds to, and a command that
-// places the user elsewhere still does. The hand-back comes before the state changes,
-// since Effect UI commits what is pending before a handler hears the icon's focus.
-// After it, Effect UI commits once per microtask and `box-motion.ts` reports
-// the closed row rect while no view stands, so the command runs against the cleared page
-// immediately and the panel commits once at the final state.
+// command runs, so the pressed row going takes no one's focus to the body: folding
+// leaves the user on the icon it folds to, and a command that places the user elsewhere
+// still does. The hand-back comes before the state changes, since Effect UI commits what
+// is pending before a handler hears the icon's focus. After it, Effect UI commits once
+// per microtask and `box-motion.ts` reports the closed row rect while no view stands, so
+// the command runs against the cleared page immediately and the panel commits once at
+// the final state.
 export function putAwayThen(run               ) {
   if (inPanel()) focusIcon();
   closePanel();

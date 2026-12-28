@@ -17,6 +17,7 @@ import {
   Result,
 } from "effect";
 import { matchesWhen } from "../../browser/runtime/lib/declared-fact";
+import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import {
   DATA_SOURCE_RECORD,
@@ -41,7 +42,6 @@ import {
   type KernelEventKindSpec,
   type StateDefinition,
   type VerbSpec,
-  decidingVerb,
   detailSchema,
   elementDeclaration,
   eventSpec,
@@ -53,7 +53,6 @@ import {
   verbWriter,
   verbWriters,
   visualParts,
-  withdrawingOutcome,
 } from "../source/registry";
 import {
   type RevisionArtifact,
@@ -560,11 +559,11 @@ const answerMeaning = (
   if (event.kind !== "action" || question === undefined || !event.answered) {
     return [false, null];
   }
-  const withdrawn = withdrawingOutcome(entry);
+  // Turning a suggestion down leaves the thread it would have closed open.
   const declined =
-    event.verb === decidingVerb(entry) &&
-    withdrawn !== null &&
-    event.detail["outcome"] === withdrawn;
+    record.tag === SUGGESTION &&
+    event.verb === question.answer &&
+    event.detail["outcome"] === "reject";
 
   const isPageDoc = event.meaning.scope === "page";
   const reading = isPageDoc ? readings.page(event.revision) : readings.thread;

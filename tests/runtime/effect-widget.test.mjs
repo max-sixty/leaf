@@ -112,7 +112,6 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 // Accumulated registry and WidgetState store so multiple seated widgets coexist cleanly.
 const registrySnapshot = {
   $layer: { identity: "effect-widget" },
-  $decisions: {},
   $modules: /** @type {Record<string, string>} */ ({}),
   $states: /** @type {Record<string, unknown>} */ ({}),
   "lf-sample": { exhibit: true },
@@ -131,7 +130,6 @@ const shared = (state, name = `atom-${++shareNames}`) =>
 const snapshotRegistry = () => ({
   ...registrySnapshot,
   $layer: { ...registrySnapshot.$layer },
-  $decisions: { ...registrySnapshot.$decisions },
   $modules: { ...registrySnapshot.$modules },
   $states: { ...registrySnapshot.$states },
 });
@@ -663,14 +661,11 @@ test("a producer a decision took off the page publishes nothing until the decisi
   });
   const decides = { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } };
   const outputs = { decision: { contract: "decision/v1" } };
-  const holder = registerWidget(`lf-effect-${++tags}`, Holder, {
+  const holder = registerWidget("lf-suggestion", Holder, {
     decl: { ...decides, outputs },
   });
   const producer = registerWidget(`lf-effect-${++tags}`, Holder, { decl: { outputs } });
   Object.assign(registrySnapshot, { "lf-old": {}, "lf-new": {} });
-  registrySnapshot.$decisions = {
-    [holder]: { verb: "decide", retires: { accept: ["lf-old"], reject: ["lf-new"] } },
-  };
   adoptRegistry(snapshotRegistry());
   const [change, kept, offered, alone] = ["change", "kept", "offered", "alone"].map(
     (name) => `${name}-${tags}`,
@@ -710,7 +705,6 @@ test("a producer a decision took off the page publishes nothing until the decisi
     tree.close();
     host.remove();
     documentRuntime.registry.set(pageSourceAtom, source);
-    registrySnapshot.$decisions = {};
     adoptRegistry(snapshotRegistry());
   }
 });

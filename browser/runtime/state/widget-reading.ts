@@ -7,7 +7,8 @@
 import type { AtomRead } from "../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
-import { decisionFor, settlementIn, type Settlement } from "./registry.js";
+import { settlementIn, type Settlement } from "./registry.js";
+import { SUGGESTION } from "../lib/suggestion.js";
 import type { SourceElement } from "./page-source.js";
 import type { SemanticRoot, WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
@@ -104,7 +105,7 @@ export const settlementOf = (
   get: AtomRead,
   { tag, attrs }: SourceElement,
 ): Settlement | null =>
-  decisionFor(tag) && attrs.id
+  tag === SUGGESTION && attrs.id
     ? settlementIn(tag, widgetStateWith(get, attrs.id))
     : null;
 

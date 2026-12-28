@@ -183,8 +183,8 @@ only evidence, since it can differ from what a widget draws. It is used to:
   list that thread.
 
 The registry says which of a widget's words count as the page's. `verbatim` marks an
-element that keeps the words its author wrote, and `retired-when` names the outcome that
-takes an element off the page. A data widget's body doesn't count, except for the child
+element that keeps the words its author wrote. A decided suggestion loses one of its
+slots (`browser/runtime/lib/suggestion.ts`). A data widget's body doesn't count, except for the child
 elements that `owners` lists with `content: markup`. The server and the browser both
 take the rules for whitespace from `$passages` in the kernel registry.
 

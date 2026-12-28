@@ -226,7 +226,7 @@ const makeInstanceInputRegistry = (): ComposedRegistry =>
   );
 
 describe("Event admission contracts", () => {
-  it("keeps non-decision outcome fields out of $decisions and lets ordinary outcomes answer without withdrawing proposals", () => {
+  it("reads an outcome as a decision on a suggestion alone", () => {
     for (const unit of ["row", "widget"] as const) {
       const reviewEntry = (
         extraVerb: Record<string, unknown> = {},
@@ -257,7 +257,6 @@ describe("Event admission contracts", () => {
         },
       });
       const registry = composeDefaultLayer([reviewEntry()], ["widgets/lf-review.js"]);
-      expect("lf-review" in registry.$decisions).toBe(false);
 
       const doc = parseSourceDocument('<lf-review id="review"></lf-review>');
       const action = ok(
@@ -275,35 +274,17 @@ describe("Event admission contracts", () => {
         coordinateKey(["review", unit === "row" ? "test-row" : "review", "review"]),
       ]);
       expect(retirementOutcomes(reading.projection.actions).size).toBe(0);
-      expect(
-        action.kind === "action" &&
-          (action.meaning.state as Record<string, unknown>)?.["decides"],
-      ).toBe(false);
-
-      const revised = composeDefaultLayer(
-        [reviewEntry({ unit: "widget", decides: true })],
-        ["widgets/lf-review.js"],
-      );
-      expect(
-        pageReading(createSourceReading(doc, revised), [action], 1).projection.actions
-          .size,
-      ).toBe(0);
     }
 
     const suggestionDecl = (browserRegistryJson as RegistryObject)[
       "lf-suggestion"
     ] as RegistryObject;
     const suggestionVerbs = suggestionDecl["verbs"] as Record<string, RegistryObject>;
-    const {
-      decides: _d,
-      withdraws: _w,
-      ...ordinaryReview
-    } = suggestionVerbs["decide"]!;
     const reviewRegistry = composeDefaultLayer([
       {
         "lf-suggestion": {
           ...suggestionDecl,
-          verbs: { ...suggestionVerbs, review: ordinaryReview },
+          verbs: { ...suggestionVerbs, review: suggestionVerbs["decide"]! },
         },
       },
     ]);

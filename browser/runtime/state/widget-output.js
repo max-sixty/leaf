@@ -111,7 +111,7 @@ const retired = (get          , scope             , id        )          => {
     holder;
     slot = holder, holder = parents.get(slot)
   )
-    if (settlementOf(get, holder)?.retires.includes(slot.tag)) return true;
+    if (settlementOf(get, holder)?.retires === slot.tag) return true;
   const own = settlementOf(get, producer)?.retires;
   return (
     own !== undefined &&
@@ -120,7 +120,7 @@ const retired = (get          , scope             , id        )          => {
         ? child.trim()
           ? "stands"
           : "blank"
-        : own.includes(child.tag)
+        : own === child.tag
           ? "retired"
           : "stands",
     )

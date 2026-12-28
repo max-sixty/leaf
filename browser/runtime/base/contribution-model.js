@@ -79,7 +79,6 @@ const STATE_PRIORITY = Object.freeze({ idle: 3, engaged: 2, busy: 1, failed: 0 }
 
 
 
-
 const entryRecords                  = new WeakSet();
 const isContributionEntry = (
   entry                                            ,
@@ -395,12 +394,11 @@ export function normalizeContributionReading(reading                , owner     
     // say, such as a thread's `unread` and `userAttention`, so a package's field of
     // that name would paint Leaf's marks.
     readings: Object.freeze(
-      readings.map(({ id, text, kind, represents }) =>
+      readings.map(({ id, text, kind }) =>
         Object.freeze({
           id,
           text,
           ...(kind !== undefined && { kind }),
-          ...(represents && { represents }),
         }),
       ),
     ),

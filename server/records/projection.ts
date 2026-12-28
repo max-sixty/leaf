@@ -7,6 +7,7 @@
  */
 import { Equal, Predicate } from "effect";
 import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
+import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import {
@@ -23,7 +24,6 @@ import {
   type StateDefinition,
   type VerbSpec,
   composedElements,
-  decides,
   elementDeclaration,
   eventSpec,
   sameStateOperation,
@@ -762,8 +762,8 @@ export const retirementOutcomes = (
   actions: ReadonlyMap<string, ProjectedEntry>,
 ): Map<string, string> => {
   const out = new Map<string, string>();
-  for (const { coordinate, event, spec } of actions.values()) {
-    if (decides(spec)) {
+  for (const { coordinate, event } of actions.values()) {
+    if (event.meaning.state?.origin === SUGGESTION) {
       out.set(coordinate[0], String(event.detail["outcome"]));
     }
   }

@@ -114,7 +114,7 @@ export const nextControl = (browserName: string): string =>
 /** Verify the Leaf menu's Accept all row count (0 means absent), then close the menu. */
 export async function expectAcceptAll(page: Page, count: number): Promise<void> {
   const menu = await panelMenu(page);
-  const row = menu.locator('.lf-fp-item[data-lf-row="blanket:accept"]');
+  const row = menu.locator('.lf-fp-item[data-lf-row="accept-all"]');
   if (count > 0) {
     await expect(row).toBeEnabled();
     await expect(row).toContainText(`Accept all (${count})`);

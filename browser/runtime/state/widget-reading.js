@@ -7,7 +7,8 @@
 
 
 import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
-import { decisionFor, settlementIn,                 } from "./registry.js";
+import { settlementIn,                 } from "./registry.js";
+import { SUGGESTION } from "../lib/suggestion.js";
 
 
 
@@ -104,7 +105,7 @@ export const settlementOf = (
   get          ,
   { tag, attrs }               ,
 )                    =>
-  decisionFor(tag) && attrs.id
+  tag === SUGGESTION && attrs.id
     ? settlementIn(tag, widgetStateWith(get, attrs.id))
     : null;
 

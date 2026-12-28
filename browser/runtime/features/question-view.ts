@@ -26,11 +26,9 @@
    on every clipped edge keeps its scroll position. DOM measurements and renderer
    nodes never enter the question record.
 
-   Blanket actions come from `question.all` and invoke each source's declared decision
-   method. They preserve one admitted action per widget rather than recording a second
-   page-wide answer. */
+   "Accept all" accepts each open suggestion by the suggestion's own method, so the log
+   holds one action for each rather than one page-wide answer. */
 
-import { capitalized } from "../lib/words.js";
 import { fitsRun } from "../readings/landing-scroll.js";
 import { offFlow } from "../readings/off-flow.js";
 import { elementById, followDrawn, PageWalk } from "../readings/passages.js";
@@ -39,9 +37,8 @@ import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
-import { decisionFor, registry, tagsDeclaring } from "../state/registry.js";
+import { SUGGESTION } from "../lib/suggestion.js";
 import { hasSource } from "../state/work/source.js";
-import { questionEntry } from "../records/questions/model.js";
 import { focused, focusLost } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
 import { paintLocation } from "../readings/target-paint.js";
@@ -252,35 +249,30 @@ const materializeWith =
     return scopeFor(shown) ?? shown;
   };
 
-// One blanket answer per outcome a widget declares one for (`question.all`), each
-// deciding its questions one at a time so the log records what was consented to rather than
-// one blanket yes — accepting the rest after rejecting one stays honest. The widget's
-// module exposes a method named for its deciding verb that takes the outcome; the
-// label is built from the outcome's word. Each is a row of the page's controls,
-// offered while an ask it would take is open.
-//
-// Built from the questions each reading carries rather than written out above, so the second
-// widget to declare one gets its control by declaring it, and a widget in a thread
-// message declares it under its own publication. Which outcomes exist is what the
-// questions' own declarations answer, so core names none. The rows stand for as long
-// as the live page does.
-export const bulkAnswers = Layer.effectDiscard(
+const isSuggestion = (
+  item: Item,
+): item is Extract<Item, { source: { kind: "widget" } }> =>
+  hasSource(item, "widget") && item.source.tag === SUGGESTION;
+
+/** "Accept all", a row of the page's controls while a suggestion is open. It accepts them
+ *  one at a time, so the log records what was consented to, and accepting the rest after
+ *  rejecting one stays honest. */
+export const acceptAll = Layer.effectDiscard(
   Effect.gen(function* () {
     const { openPageThread } = yield* AnchorTravel;
     const materializeQuestion = materializeWith(openPageThread);
-    const answeringAll = createStateAtom<ReadonlySet<string>>(new Set());
-    async function answerAll(outcome: string) {
-      if (answeringAll.peek().has(outcome)) return;
-      answeringAll.set(new Set([...answeringAll.peek(), outcome]));
+    const accepting = createStateAtom(false);
+    async function accept() {
+      if (accepting.peek()) return;
+      accepting.set(true);
       try {
         // Resolve the current open inventory at activation. A control can survive several
         // publications and toolbar moves; it never captures an earlier question or DOM node.
         for (const item of readWork(readAtom).user) {
-          if (!hasSource(item, "widget") || questionEntry(item)?.all !== outcome)
-            continue;
-          // Bulk answers reuse any already-drawn copy of a message widget (every copy
-          // dispatches the same action) and materialize only those not built yet, so
-          // "Accept all" never opens or walks threads that are already on screen.
+          if (!isSuggestion(item)) continue;
+          // It reuses any copy of a message's suggestion already drawn (every copy
+          // dispatches the same action) and materializes only those not built yet, so
+          // it never opens or walks threads that are already on screen.
           const source =
             item.thread === null
               ? questionSource(item)
@@ -288,49 +280,23 @@ export const bulkAnswers = Layer.effectDiscard(
                 (item.message
                   ? questionSource(item, await materializeQuestion(item, item.message))
                   : null));
-          // A question answered for all at once is a widget's, which names its tag.
-          const decision = decisionFor(item.source.tag);
-          if (!source || !decision) continue;
-          const answer: unknown = Reflect.get(source, decision.verb);
-          if (answer == null) continue;
-          if (typeof answer !== "function")
-            throw new TypeError(
-              `<${item.source.tag}> has no callable ${decision.verb} decision`,
-            );
-          await Reflect.apply(answer, source, [outcome]);
+          (source as (Element & { accept?: () => void }) | null)?.accept?.();
         }
       } finally {
-        const next = new Set(answeringAll.peek());
-        next.delete(outcome);
-        answeringAll.set(next);
+        accepting.set(false);
       }
     }
-
-    const outcomes = new Set(
-      tagsDeclaring((entry) => entry.question?.all).map(
-        (tag) => registry[tag].question.all,
-      ),
-    );
-    yield* Effect.forEach(
-      outcomes,
-      (outcome) => {
-        const label = capitalized(outcome);
-        const waiting = (get: AtomRead) =>
-          get(workAtom).user.filter((item) => questionEntry(item)?.all === outcome)
-            .length;
-        return registered(() =>
-          registerPageControl({
-            key: `blanket:${outcome}`,
-            rank: PAGE_CONTROL_RANK.blanket,
-            label: (get) => `${label} all (${waiting(get)})`,
-            offered: (get) => waiting(get) > 0,
-            disabled: (get) => get(answeringAll.atom).has(outcome),
-            group: "page",
-            press: () => void answerAll(outcome),
-          }),
-        );
-      },
-      { discard: true },
+    const waiting = (get: AtomRead) => get(workAtom).user.filter(isSuggestion).length;
+    yield* registered(() =>
+      registerPageControl({
+        key: "accept-all",
+        rank: PAGE_CONTROL_RANK.blanket,
+        label: (get) => `Accept all (${waiting(get)})`,
+        offered: (get) => waiting(get) > 0,
+        disabled: (get) => get(accepting.atom),
+        group: "page",
+        press: () => void accept(),
+      }),
     );
   }),
 );

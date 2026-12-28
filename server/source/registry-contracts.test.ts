@@ -335,45 +335,6 @@ describe("source/registry contracts", () => {
       "lf-suggestion",
     );
 
-    // Retirement verbs fold by parent widget (`part` -> deciding-verb, `agent` -> invalid-declaration).
-    refuse(
-      {
-        "lf-suggestion.verbs.decide.detail.properties.part": STR,
-        "lf-suggestion.verbs.decide.detail.required": ["outcome", "part"],
-        "lf-suggestion.verbs.decide.unit": "part",
-      },
-      "deciding-verb",
-      "lf-suggestion",
-      { verb: "decide" },
-    );
-    refuse(
-      {
-        "lf-suggestion.question": DEL,
-        "lf-suggestion.attributes.properties.resolves": DEL,
-        "lf-suggestion.attributes.properties.outcome": {
-          type: "string",
-          enum: ["accept", "reject"],
-        },
-        "lf-suggestion.verbs.decide.writer": "agent",
-        "lf-suggestion.verbs.decide.detail": DEL,
-        "lf-suggestion.verbs.decide.record": { kind: "value", attr: "outcome" },
-      },
-      "invalid-declaration",
-      "lf-suggestion",
-    );
-
-    // Deciding verb without outcomes is reported by BOTH parent and child in one run.
-    const noOutcome = refused(
-      mutate({
-        "lf-suggestion.verbs.decide.detail.properties.outcome": DEL,
-        "lf-suggestion.verbs.decide.detail.required": [],
-      }),
-    );
-    assert.isDefined(find(noOutcome, "question-blanket", "lf-suggestion"));
-    assert.isDefined(
-      find(noOutcome, "retired-when", "lf-old", { owner: "lf-suggestion" }),
-    );
-
     const preds: ReadonlyArray<readonly [string, Obj, string | null, Obj?]> = [
       [
         "lf-options",
@@ -393,12 +354,6 @@ describe("source/registry contracts", () => {
         { answer: "status", when: { status: ["reviewing"] } },
         "predicate-schema",
         { key: "question", attr: "status", value: "reviewing" },
-      ],
-      [
-        "lf-suggestion",
-        { answer: "decide", all: "approve" },
-        "question-blanket",
-        { outcome: "approve" },
       ],
     ];
     for (const [tag, question, code, values] of preds) {
@@ -523,16 +478,6 @@ describe("source/vocabulary runtime contracts", () => {
           [
             { "lf-local": { description: "x", flow: { when: { pick: [true] } } } },
             "undeclared-attributes",
-          ],
-          [
-            {
-              "lf-local": {
-                description: "x",
-                owners: ["lf-suggestoin"],
-                "retired-when": "accept",
-              },
-            },
-            "retired-when",
           ],
         ];
         for (const [decls, code] of brokenDecls) {

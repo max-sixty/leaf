@@ -21,7 +21,6 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
 // A registry with `$states` stamped from its declarations, each verb's writer as stated.

@@ -16,6 +16,7 @@ import {
 import type * as parse5 from "parse5";
 import { holdsFor } from "../../browser/runtime/lib/declared-fact";
 import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
+import { SLOTS, SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { elementAt, formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
@@ -46,7 +47,6 @@ import {
   elementDeclaration,
   isElementName,
   parseRegistryDeclarations,
-  retirementSlots,
   stateSpecs,
 } from "../source/registry";
 import {
@@ -900,16 +900,10 @@ export const invokerErrors = (
 
 export const suggestionErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
-  registry: ComposedRegistry,
 ): Array<CheckFinding> => {
-  const slots = new Set<string>();
-  const suggestionSlots = retirementSlots(registry)["lf-suggestion"] ?? {};
-  for (const tags of Object.values(suggestionSlots)) {
-    for (const tag of tags) slots.add(tag);
-  }
   return lfElements
     .filter(
-      (rec) => rec.tag === "lf-suggestion" && !rec.children.some((c) => slots.has(c)),
+      (rec) => rec.tag === SUGGESTION && !rec.children.some((c) => SLOTS.includes(c)),
     )
     .map((rec) =>
       makeCheckFinding("empty-suggestion", elementAt(rec.tag, rec.attrs.id ?? ""), {

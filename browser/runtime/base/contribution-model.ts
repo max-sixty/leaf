@@ -63,7 +63,6 @@ type ReadingInput = {
   id: string;
   text: string;
   kind?: ContributionKind;
-  represents?: boolean;
   activate?: () => unknown;
 };
 export type ReadingOptions = {
@@ -395,12 +394,11 @@ export function normalizeContributionReading(reading: ReadingOptions, owner: str
     // say, such as a thread's `unread` and `userAttention`, so a package's field of
     // that name would paint Leaf's marks.
     readings: Object.freeze(
-      readings.map(({ id, text, kind, represents }) =>
+      readings.map(({ id, text, kind }) =>
         Object.freeze({
           id,
           text,
           ...(kind !== undefined && { kind }),
-          ...(represents && { represents }),
         }),
       ),
     ),

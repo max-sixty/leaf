@@ -952,7 +952,7 @@ test("question walk follows registry declarations when question is removed", asy
 
   await openPage(page, served.baseUrl);
   await expectQuestionsAnswered(page, "1/4");
-  await expectPanelOffers(page, "blanket:accept", false);
+  await expectPanelOffers(page, "accept-all", false);
 
   for (const expected of [
     "live-question-decision",

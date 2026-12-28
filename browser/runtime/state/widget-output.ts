@@ -111,7 +111,7 @@ const retired = (get: AtomRead, scope: OutputScope, id: string): boolean => {
     holder;
     slot = holder, holder = parents.get(slot)
   )
-    if (settlementOf(get, holder)?.retires.includes(slot.tag)) return true;
+    if (settlementOf(get, holder)?.retires === slot.tag) return true;
   const own = settlementOf(get, producer)?.retires;
   return (
     own !== undefined &&
@@ -120,7 +120,7 @@ const retired = (get: AtomRead, scope: OutputScope, id: string): boolean => {
         ? child.trim()
           ? "stands"
           : "blank"
-        : own.includes(child.tag)
+        : own === child.tag
           ? "retired"
           : "stands",
     )

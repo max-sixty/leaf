@@ -511,8 +511,6 @@ describe("source/passages (words)", () => {
 
     const sugReg = {
       ...EMPTY_COMPOSED_REGISTRY,
-      "lf-old": { "retired-when": "accepted" },
-      "lf-new": { "retired-when": "rejected" },
     };
     const sugDoc = parseSourceDocument(
       '<main><lf-suggestion id="edit"><lf-old><p>Old words.</p></lf-old>' +
@@ -523,16 +521,16 @@ describe("source/passages (words)", () => {
     const sugReading = createSourceReading(sugDoc, sugReg);
     const stripSaid = ({ said: _said, ...fields }: ReturnType<typeof pagePassages>) =>
       fields;
-    const elsewhere = new Map([["not-here", "accepted"]]);
+    const elsewhere = new Map([["not-here", "accept"]]);
     assert.strictEqual(sugReading.decidedPassages(elsewhere), sugReading.passages);
     assert.deepStrictEqual(
       stripSaid(sugReading.passages),
       stripSaid(pagePassages(sugDoc, sugReg, { decided: elsewhere })),
     );
     const decided = new Map([
-      ["edit", "accepted"],
-      ["cut", "accepted"],
-      ["not-here", "rejected"],
+      ["edit", "accept"],
+      ["cut", "accept"],
+      ["not-here", "reject"],
     ]);
     const retired = sugReading.decidedPassages(decided);
     assert.deepStrictEqual(
@@ -540,6 +538,6 @@ describe("source/passages (words)", () => {
       stripSaid(pagePassages(sugDoc, sugReg, { decided })),
     );
     assert.strictEqual(retired.text, "New words. After.");
-    assert.deepStrictEqual(Object.fromEntries(retired.gone), { cut: "accepted" });
+    assert.deepStrictEqual(Object.fromEntries(retired.gone), { cut: "accept" });
   });
 });

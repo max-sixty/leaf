@@ -158,7 +158,7 @@ const pageErrors = (
     }),
   );
   errors.push(...invokerErrors(document, document.ids));
-  errors.push(...suggestionErrors(document.lfElements, registry));
+  errors.push(...suggestionErrors(document.lfElements));
   errors.push(...inertAllocationAdvice(document, registry));
 
   const holders = threadStructure(events).holders;

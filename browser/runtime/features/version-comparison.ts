@@ -67,7 +67,7 @@ import {
   tagsDeclaring,
   upgrades,
 } from "../state/registry.js";
-import type { Decision } from "../state/registry.js";
+import { SUGGESTION } from "../lib/suggestion.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
@@ -122,13 +122,6 @@ export type ComparisonWords =
 export type VersionSource = readonly SourceNode[];
 type RedlineBlock = { kind: "heading" | "code" | "text"; runs: TextRun[] };
 
-// A widget whose slots a decision retires holds two versions of one passage and is
-// already its own mark, so it compares by its name alone.
-const ownMarks = () =>
-  Object.entries<Decision>(registry.$decisions)
-    .filter(([, { retires }]) => Object.keys(retires).length)
-    .map(([owner]) => owner);
-
 // Opaque: what the page draws from its source rather than from words in it. A drawing, a
 // control or measure, a widget that holds nothing, and one whose upgrade renders its data
 // body or its bound data, so the text on screen is the module's and can't compare. Its
@@ -145,7 +138,9 @@ const diffOpaqueSel = () =>
       .map(([tag, { owners }]) =>
         owners && !upgrades(tag) ? `:is(${owners}):has(> ${tag})` : tag,
       ),
-    ...ownMarks(),
+    // It holds two versions of one passage and is already its own mark, so it compares by
+    // its name alone.
+    SUGGESTION,
     "input:not([type=hidden]), meter, progress, picture",
     // A drawing that holds only definitions, as a sprite of icons does, draws nothing.
     `:is(${DRAWING}):not(svg:not(:has(> :not(defs, symbol, style))))`,
@@ -265,7 +260,7 @@ function diffBlocks(root: Element): [Element, string][] {
     const key = quoteFrom(segments);
     if (key) keys.set(block, key);
   }
-  const own = ownMarks();
+  const own = [SUGGESTION];
   for (const el of root.querySelectorAll(opaque)) {
     // An svg inside a widget is its widget's, and an image in Markdown its body's.
     if (el.parentElement?.closest(`${opaque}, .lf-markdown-body`)) continue;
@@ -871,7 +866,7 @@ export function diffWith(
   // the two sources are in hand, and holding them open for a press that may never come
   // would keep two more documents alive for the life of the comparison.
   const opaque = diffOpaqueSel();
-  const own = ownMarks().join(",") || ":not(*)";
+  const own = [SUGGESTION].join(",") || ":not(*)";
   const paired = new Map<Element, number | null>();
   const words: Map<Element, ComparisonWords> = new Map();
   for (const block of marked) {

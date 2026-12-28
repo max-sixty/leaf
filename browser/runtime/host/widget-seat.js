@@ -127,12 +127,12 @@ import { activeDraft, draftsOfWidget } from "../records/drafts.js";
 import { activeViewId, sourceViewMemberId } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
 import {
-  decisionFor,
   inputBinding,
   registry,
   upgrades,
 
 } from "../state/registry.js";
+import { SUGGESTION } from "../lib/suggestion.js";
 import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
@@ -268,12 +268,12 @@ const originPresentation = (
 // one Effect UI pass, with no page-wide DOM sweep.
 const applyRetiredChildren = (
   children                       ,
-  retires                               ,
+  retires                    ,
 )                        => {
-  if (!retires?.length) return children;
+  if (!retires) return children;
   let changed = false;
   const next = children.map((child) => {
-    if (typeof child === "string" || !retires.includes(child.tag)) return child;
+    if (typeof child === "string" || retires !== child.tag) return child;
     changed = true;
     return sealed({
       ...child,
@@ -1220,7 +1220,7 @@ const SeatRoot = Html.component({
       [PAGE_PAINT_ATTRIBUTE.userOverride]:
         ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
       [PAGE_PAINT_ATTRIBUTE.reported]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.reported],
-      ...(decisionFor(node.tag)
+      ...(node.tag === SUGGESTION
         ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
         : {}),
     };

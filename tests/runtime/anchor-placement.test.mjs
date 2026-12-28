@@ -532,12 +532,6 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   const { resolveThreadPlace } = await import("/runtime/records/thread/placement.js");
   Object.assign(registry, {
     "lf-suggestion": { inline: true },
-    $decisions: {
-      "lf-suggestion": {
-        verb: "decide",
-        retires: { accept: ["lf-old"], reject: ["lf-new"] },
-      },
-    },
     $modules: { "lf-suggestion": "s.js" },
     $layer: { identity: "placement-follows-settlements" },
   });
@@ -611,7 +605,6 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
       saved: [],
     });
     delete registry["lf-suggestion"];
-    delete registry.$decisions;
     applicationState.captureDocument({
       ...applicationState.peek().document,
       authored: new Map(),

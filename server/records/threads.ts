@@ -12,6 +12,7 @@ import {
   type SourceDocument,
   parseSourceDocument,
 } from "../source/html";
+import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { drawnMarkup, enclosingIds } from "../source/passages";
 import { kindsDeclaring } from "../source/registry";
 import {
@@ -325,7 +326,7 @@ const sends = (action: EventMap["action"]): boolean => {
   return (
     state !== undefined &&
     action.meaning.unit === action.widget &&
-    !(Boolean(state.record) || state.decides || unsent(action))
+    !(Boolean(state.record) || state.origin === SUGGESTION || unsent(action))
   );
 };
 

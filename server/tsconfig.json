@@ -50,5 +50,5 @@
       }
     ]
   },
-  "include": ["**/*.ts", "../tests/render-check.ts", "../tests/served-records.ts"]
+  "include": ["**/*.ts", "../tests/served-records.ts"]
 }

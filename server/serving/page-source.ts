@@ -23,11 +23,6 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect";
-import type {
-  ServedReading,
-  ServedState,
-  ServedViewResponse,
-} from "../../browser/types/contract";
 import { threadCounts } from "../../browser/runtime/lib/thread-readings";
 import {
   FileLock,
@@ -62,6 +57,7 @@ import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { PRESENCE_CACHE_TTL, Presence, presenceFingerprint } from "../agents/presence";
 import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";
+import type { ServedReading, ServedState, ServedViewResponse } from "./served-state";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {
   type PageListingPayload,

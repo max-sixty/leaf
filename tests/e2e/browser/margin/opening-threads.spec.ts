@@ -1595,6 +1595,64 @@ test("tabbing between a block's fields opens no thread over them", async ({
   await expect(card).toBeVisible();
 });
 
+const SCRIPTED_FIELDS_PAGE = leafPage(
+  "fields a script moves between",
+  `
+<section id="tune">
+  <p><label>Heading <input id="heading" type="number" value="24"></label></p>
+  <p><label>Text <input id="text" type="number" value="15"></label></p>
+  <p><label><input id="small" type="radio" name="size" checked> Small</label>
+  <label><input id="large" type="radio" name="size"> Large</label></p>
+</section>
+<script>
+heading.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") text.focus();
+});
+</script>
+`,
+);
+
+for (const [move, source, block, from, key, to] of [
+  [
+    "an arrow between radio buttons",
+    SCRIPTED_FIELDS_PAGE,
+    "tune",
+    "#small",
+    "ArrowDown",
+    "#large",
+  ],
+  ["the page's own Enter", SCRIPTED_FIELDS_PAGE, "tune", "#heading", "Enter", "#text"],
+  [
+    "an arrow between a question's options",
+    QUESTION_PAGE,
+    "tools",
+    "#tl-clamp .lf-pick",
+    "ArrowDown",
+    null,
+  ],
+] as const)
+  test(
+    `${move} opens no thread over the block`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const served = await serve(source);
+      answeredComment(served, "Which one lasts?", { element: block });
+      await openPage(page, served.url);
+      await resized(page, 1440, 900);
+      await expect(markerFor(page, block)).toBeVisible();
+      const card = page.locator(".lf-margin-preview .lf-page-thread");
+      await page.locator(from).click();
+      // Safari on a Mac gives a pressed radio button no focus.
+      await page.locator(from).focus();
+      await expect(card).toHaveCount(0);
+      await page.keyboard.press(key);
+      if (to) await expect(page.locator(to)).toBeFocused();
+      else await expect(page.locator(from)).not.toBeFocused();
+      await rendered(page);
+      await expect(card).toHaveCount(0);
+    },
+  );
+
 test("a card open on an option follows Tab to its question's thread", async ({
   page,
   serve,

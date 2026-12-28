@@ -14,7 +14,7 @@ import { cmdInit } from "../pages/vendoring";
 import { FileLock, type HeldLock } from "../platform/file-lock";
 import { startPageServer } from "../serving/page-server";
 import { buildBrowserState } from "../serving/served-page";
-import { ServedHistoryRow } from "../serving/served-state";
+import { ServedHistoryRow } from "./served-readings";
 import { parseSourceDocument } from "../source/html";
 import { enclosingIds } from "../source/passages";
 import { createSourceReading, type SourceReading } from "../source/reading";

@@ -1,0 +1,830 @@
+/**
+ * Effect Schema for the parts of the served state that `server/records/` and
+ * `server/source/` produce: events, revisions, activity, workflows, history rows,
+ * messages, questions, tasks and work-list rows. `server/serving/served-state.ts`
+ * composes them into the payloads a page is served, and `named()` puts each in the
+ * `definitions` its JSON Schema lists, in the order they are declared.
+ *
+ * Logged event records stay canonically defined in `kernel-registry.json` and are
+ * referenced through `logged()`, whose runtime check delegates to
+ * `server/source/schema.ts`.
+ */
+import { Schema } from "effect";
+import type { Event, EventMap } from "../../browser/types/kernel";
+import {
+  type JsonSchemaObject,
+  type JsonSchemaValidator,
+  jsonValidator,
+  withLeafResources,
+} from "../source/schema";
+
+type EventKind = keyof EventMap;
+
+export const NullableString = Schema.NullOr(Schema.String);
+export const NullableInt = Schema.NullOr(Schema.Int);
+export const Strings = Schema.Array(Schema.String);
+
+export const doc = <S extends Schema.Top>(schema: S, description: string) =>
+  schema.annotate({ description });
+
+export const definitions: Record<string, Schema.Top> = {};
+
+export const named = <S extends Schema.Top>(
+  identifier: string,
+  schema: S,
+  description?: string,
+) =>
+  (definitions[identifier] = schema.annotate({
+    identifier,
+    description,
+  })) as S["Rebuild"];
+
+/**
+ * Reference kernel event records (or one event property) from
+ * `kernel-registry.json`, optionally adding served fields and closing the
+ * result with `unevaluatedProperties: false`. Runtime validation delegates
+ * lazily to `server/source/schema.ts`; JSON Schema export emits `leaf:` refs.
+ */
+export function logged(): Schema.Codec<Event>;
+export function logged<K extends EventKind, P extends keyof EventMap[K] & string>(
+  kind: K,
+  field: P,
+): Schema.Codec<Exclude<EventMap[K][P], undefined>>;
+export function logged<K extends EventKind>(
+  kinds: K | ReadonlyArray<K>,
+): Schema.Codec<EventMap[K]>;
+export function logged<K extends EventKind, F extends Schema.Struct.Fields>(
+  kinds: K | ReadonlyArray<K>,
+  added: F,
+  options?: { readonly message?: true },
+): Schema.Codec<EventMap[K] & Schema.Struct<F>["Type"]>;
+export function logged(
+  target?: EventKind | ReadonlyArray<EventKind>,
+  second?: string | Schema.Struct.Fields,
+  options?: { readonly message?: true },
+): Schema.Codec<unknown> {
+  const $defs: Record<string, JsonSchemaObject> = {};
+  let fragment: JsonSchemaObject;
+  if (target === undefined) {
+    fragment = { $ref: "leaf:event", unevaluatedProperties: false };
+  } else if (typeof second === "string") {
+    fragment = { $ref: `leaf:event/${target as EventKind}#/properties/${second}` };
+  } else {
+    const refs = [target].flat().map((kind) => ({
+      $ref: `leaf:${options?.message ? "message" : "event"}/${kind}`,
+    }));
+    const added = Schema.toJsonSchemaDocument(Schema.Struct(second ?? {}), {
+      onExcessProperty: "error",
+    });
+    Object.assign($defs, added.definitions);
+    const { properties, required } = added.schema as JsonSchemaObject;
+    fragment = {
+      ...(refs.length === 1 ? refs[0] : { anyOf: refs }),
+      ...(second && { properties, required: required ?? [] }),
+      unevaluatedProperties: false,
+    };
+  }
+
+  let validate: JsonSchemaValidator | undefined;
+  const check = Schema.makeFilter(
+    (input: unknown) => {
+      validate ??= jsonValidator(withLeafResources({ ...fragment, $defs }));
+      const refused = validate(input);
+      return refused === null
+        ? undefined
+        : { path: refused.path, issue: refused.message };
+    },
+    { toJsonSchema: () => fragment },
+  );
+  return Schema.Any.pipe(Schema.check(check)) as unknown as Schema.Codec<unknown>;
+}
+
+// --- Core atoms and shared references ---
+
+export const ServedEvent = named(
+  "Event",
+  logged(),
+  "One logged event, exactly as `$events` declares its kind.",
+);
+export type ServedEvent = typeof ServedEvent.Type;
+
+export const ServedEventReference = named(
+  "EventReference",
+  Schema.Struct({
+    id: Schema.String,
+    kind: Schema.String,
+    seq: Schema.Int,
+    ts: Schema.String,
+    author: Schema.String,
+  }),
+  "The admitted event an answer or ending came from (`standing.eventReference`).",
+);
+export type ServedEventReference = typeof ServedEventReference.Type;
+
+export const ServedProvenance = named(
+  "Provenance",
+  Schema.Struct({
+    path: Schema.optionalKey(Schema.String),
+    commit: Schema.optionalKey(Schema.String),
+    dirty: Schema.optionalKey(Schema.Boolean),
+    committed: Schema.optionalKey(Schema.String),
+    installed: Schema.optionalKey(Schema.String),
+  }),
+  "Where a Leaf payload came from (`layer.payloadProvenance`): its commit and dirty bit, and its age as `committed` or `installed`.",
+);
+
+export const ServedRevision = named(
+  "Revision",
+  Schema.Struct({
+    revision: doc(Schema.Int, "The revision's number."),
+    version: doc(NullableInt, "The version that stamped it, or null for a draft."),
+    url: doc(
+      Schema.String,
+      "The revision's address below the page's root, as `/revisions/r2-<digest>.html`.",
+    ),
+    label: doc(
+      Schema.String,
+      "Its name, `vN` or a draft's (`revisions.revisionLabels`).",
+    ),
+    executable: doc(
+      Schema.String,
+      "The capture's executable identity, independent of stamps, which a client compares with its delivered document.",
+    ),
+    activated_at: doc(Schema.String, "When it went live."),
+  }),
+  "One revision's live address, stamp or draft label, and captured identity (`revisions.revisionDescriptor`).",
+);
+export type ServedRevision = typeof ServedRevision.Type;
+
+export const ServedSubject = named(
+  "Subject",
+  Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literals(["thread", "widget", "element"]),
+      id: Schema.String,
+    }),
+    Schema.Struct({ kind: Schema.Literal("page") }),
+  ]),
+  "What a workflow or task stands on.",
+);
+export type ServedSubject = typeof ServedSubject.Type;
+
+export const ServedStallReason = named(
+  "StallReason",
+  Schema.Literals(["stopped", "quiet", "undelivered"]),
+  "Why a `stalled` page activity stopped moving (`activity.ts`): `stopped`, `quiet`, or `undelivered`.",
+);
+export type ServedStallReason = typeof ServedStallReason.Type;
+
+export const ServedWorkflowState = named(
+  "WorkflowState",
+  Schema.Literals(["waiting", "running", "stalled"]),
+  "Where an open workflow stands (`standing.ts`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
+);
+export type ServedWorkflowState = typeof ServedWorkflowState.Type;
+
+export const ServedRecordState = named(
+  "RecordState",
+  Schema.Literals(["waiting", "running", "stalled", "later", "on_hold", "ended"]),
+  "Where a question or task stands (`standing.ts`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.ts` is the one producer of `running` and `stalled`.",
+);
+export type ServedRecordState = typeof ServedRecordState.Type;
+
+export const ServedWorkReason = named(
+  "WorkReason",
+  Schema.NullOr(
+    Schema.Literals(["terminal", "stopped", "quiet", "undelivered", "handed_back"]),
+  ),
+  "What a state leaves out (`standing.ts`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
+);
+export type ServedWorkReason = typeof ServedWorkReason.Type;
+
+export const ServedOutcome = named(
+  "Outcome",
+  Schema.NullOr(Schema.Literals(["done", "failed", "dropped"])),
+  "How an `ended` piece of work ended, or null while it is open.",
+);
+export type ServedOutcome = typeof ServedOutcome.Type;
+
+export const ServedWorkKind = named(
+  "WorkKind",
+  Schema.Literals(["working", "terminal"]),
+  "The step a harness observed the agent taking: `working`, or `terminal`, waiting on the user in its own terminal in a dialog it does not name. The browser words each one (`runtime/state/activity-words.js`).",
+);
+export type ServedWorkKind = typeof ServedWorkKind.Type;
+
+// --- Activity & workflows ---
+
+export const ActivityCounts = Schema.Struct({
+  running: Schema.Int,
+  waiting: Schema.Int,
+  stalled: Schema.Int,
+  undelivered: Schema.Int,
+});
+
+export const ActivityDetailSource = Schema.NullOr(
+  Schema.Struct({ event_id: Schema.String, item: Schema.String }),
+);
+
+const CompactActivityBase = {
+  detail: Schema.String,
+  counts: doc(
+    ActivityCounts,
+    "The answers the agent owes, each counted once: as `undelivered` where no turn has taken its update in and nothing is at work on it, and otherwise by where its update stands.",
+  ),
+  ts: NullableString,
+  next_transition_at: NullableString,
+};
+
+const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
+  [
+    Schema.Struct({
+      presence: doc(
+        Schema.Literals(["here", "away"]),
+        "Whether anyone is there to take input: `here`, `away` between turns, or `gone` when no session holds the page.",
+      ),
+      state: doc(
+        Schema.Literal("running"),
+        "Where the page's agent work stands (`activity.ts`): `running` while the agent is observed at work on it, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred own task) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` own tasks).",
+      ),
+      reason: Schema.Null,
+      intervention: doc(
+        Schema.NullOr(Schema.Literal("terminal")),
+        "Operational intervention the page asks of the user (`activity.ts`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
+      ),
+      observed: Schema.String,
+      observed_kind: Schema.NullOr(ServedWorkKind),
+      ...CompactActivityBase,
+      ...extra,
+    }),
+    Schema.Struct({
+      presence: Schema.Literals(["here", "away", "gone"]),
+      state: Schema.Literal("stalled"),
+      reason: ServedStallReason,
+      intervention: Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
+      observed: Schema.Literal(""),
+      observed_kind: Schema.Null,
+      ...CompactActivityBase,
+      ...extra,
+    }),
+    Schema.Struct({
+      presence: Schema.Literals(["here", "away", "gone"]),
+      state: Schema.Literal("waiting"),
+      reason: Schema.Null,
+      intervention: Schema.NullOr(Schema.Literal("reclaim")),
+      observed: Schema.Literal(""),
+      observed_kind: Schema.Null,
+      ...CompactActivityBase,
+      ...extra,
+    }),
+    Schema.Struct({
+      presence: Schema.Literals(["here", "away", "gone"]),
+      state: Schema.Literal("idle"),
+      reason: Schema.Null,
+      intervention: Schema.Null,
+      observed: Schema.Literal(""),
+      observed_kind: Schema.Null,
+      ...CompactActivityBase,
+      ...extra,
+    }),
+  ] as const;
+
+export const ServedCompactActivity = named(
+  "CompactActivity",
+  Schema.Union(compactActivityBranches({})),
+  "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`PageListing.activity`): attendance (`presence`), a lossy agent headline the server owns (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of Questions and unread threads (`activity.canonicalActivity`).",
+);
+export type ServedCompactActivity = typeof ServedCompactActivity.Type;
+
+export const ServedActivity = named(
+  "Activity",
+  Schema.Union(
+    compactActivityBranches({
+      detail_source: ActivityDetailSource,
+      answers: doc(
+        Strings,
+        "The ids of the tasks updates opened whose next actor is the agent: the answers it owes (`activity.canonicalActivity`).",
+      ),
+    }),
+  ),
+  "The page's one reading of where the agent's side of its work stands (`activity.canonicalActivity`), extending `CompactActivity` with local `detail_source` and `answers`.",
+);
+export type ServedActivity = typeof ServedActivity.Type;
+
+const WorkflowLinePresent = {
+  detail: Schema.String,
+  detail_seq: doc(
+    Schema.Int,
+    "The log position of the start whose line `detail` is, which places the thread's working message among its messages.",
+  ),
+};
+const WorkflowLineAbsent = { detail: Schema.Null, detail_seq: Schema.Null };
+
+export const ServedWorkflowLine = named(
+  "WorkflowLine",
+  Schema.Union([Schema.Struct(WorkflowLinePresent), Schema.Struct(WorkflowLineAbsent)]),
+  "A workflow's last explicit work line comes from a start record, so its text and log position arrive together (`workflows.ts`); a failed delivery has neither.",
+);
+export type ServedWorkflowLine = typeof ServedWorkflowLine.Type;
+
+const WorkflowBase = {
+  id: Schema.String,
+  input: Schema.String,
+  message: doc(
+    NullableString,
+    "The message a thread input is said in, which shows its delivery: its own, or for a revision the message it rewrote.",
+  ),
+  seq: Schema.Int,
+  coordinate: Strings,
+  task: doc(
+    NullableString,
+    "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
+  ),
+  state: ServedWorkflowState,
+  reason: ServedWorkReason,
+  taken_in: doc(
+    Schema.Boolean,
+    "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
+  ),
+  ts: NullableString,
+  delivery_seq: NullableInt,
+  delivery_session: NullableString,
+  delivery_turn: NullableString,
+  handed_seq: doc(
+    NullableInt,
+    "The first pickup that handed the input toward a session, queued or opened, which a start on it must come after (`activity.holdingStart`), or null before any.",
+  ),
+  agent: NullableString,
+  session: NullableString,
+  failure: Schema.NullOr(
+    doc(
+      Schema.Struct({ id: Schema.String, attempt: NullableString }),
+      "The failure record that answered the update, which the browser's news names it by.",
+    ),
+  ),
+  started_by: doc(
+    Schema.Array(
+      Schema.Struct({
+        item: Schema.String,
+        session: NullableString,
+        turn: NullableString,
+        seq: Schema.Int,
+        ts: Schema.String,
+        text: Schema.String,
+      }),
+    ),
+    "The starts that take the update in hand, each with its line, from which the hooks read whether one holds it now and what the agent has marked running (`activity.startHolds`).",
+  ),
+  thread: doc(
+    NullableString,
+    "The thread it stands in: a thread input's own, a widget in a message's thread, or null for a page widget.",
+  ),
+};
+
+const WidgetSubjectFields = {
+  subject: Schema.Struct({ kind: Schema.Literal("widget"), id: Schema.String }),
+  revision: Schema.Int,
+};
+const ThreadSubjectFields = {
+  subject: Schema.Struct({ kind: Schema.Literal("thread"), id: Schema.String }),
+  revision: NullableInt,
+};
+
+export const ServedWorkflow = named(
+  "Workflow",
+  Schema.Union([
+    Schema.Struct({ ...WorkflowBase, ...WidgetSubjectFields, ...WorkflowLinePresent }),
+    Schema.Struct({ ...WorkflowBase, ...WidgetSubjectFields, ...WorkflowLineAbsent }),
+    Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields, ...WorkflowLinePresent }),
+    Schema.Struct({ ...WorkflowBase, ...ThreadSubjectFields, ...WorkflowLineAbsent }),
+  ]),
+  "One update the user handed over that has not settled, as its delivery (`workflows.ts`), standing where `activity.ts` reads it.",
+);
+export type ServedWorkflow = typeof ServedWorkflow.Type;
+
+export const ServedStart = named(
+  "Start",
+  Schema.Struct({
+    id: Schema.String,
+    item: Schema.String,
+    text: Schema.String,
+    seq: Schema.Int,
+    ts: Schema.String,
+    agent: NullableString,
+    session: NullableString,
+    turn: NullableString,
+  }),
+  "A start in force on an item (`tasks.startReading`): the line the agent said of it, when, by whom, and the turn it holds the item for.",
+);
+export type ServedStart = typeof ServedStart.Type;
+
+// --- History, anchors, and messages ---
+
+export const ServedAnchor = named(
+  "Anchor",
+  Schema.NullOr(logged("comment", "anchor")),
+  "Where a thread stands on the page, as a comment, reply or revision places it, or null.",
+);
+export type ServedAnchor = typeof ServedAnchor.Type;
+
+const ActionWordsOptional = {
+  chosen: Schema.optionalKey(Strings),
+  unit: Schema.optionalKey(Schema.String),
+  to: Schema.optionalKey(Schema.String),
+  value: Schema.optionalKey(Schema.Unknown),
+  verb: Schema.optionalKey(Schema.String),
+};
+
+export const ServedActionWords = named(
+  "ActionWords",
+  Schema.Union([
+    Schema.Struct({
+      ...ActionWordsOptional,
+      form: Schema.Literal("choice"),
+      chosen: Strings,
+    }),
+    Schema.Struct({
+      ...ActionWordsOptional,
+      form: Schema.Literal("move"),
+      unit: Schema.String,
+    }),
+    Schema.Struct({ ...ActionWordsOptional, form: Schema.Literal("edit") }),
+    Schema.Struct({
+      ...ActionWordsOptional,
+      form: Schema.Literal("set"),
+      value: Schema.Unknown,
+    }),
+    Schema.Struct({
+      ...ActionWordsOptional,
+      form: Schema.Literal("answer"),
+      chosen: Strings,
+    }),
+    Schema.Struct({
+      ...ActionWordsOptional,
+      form: Schema.Literal("verb"),
+      verb: Schema.String,
+    }),
+  ]),
+  "What an action did, in its record form's terms and its own document's words (`facts.ts`).",
+);
+export type ServedActionWords = typeof ServedActionWords.Type;
+
+const ThreadRef = Schema.NullOr(Schema.Struct({ id: Schema.String }));
+const CommentAbout = Schema.NullOr(logged("comment", "about"));
+const CommentHolds = Schema.NullOr(logged("comment", "holds"));
+
+const HistoryRowBase = {
+  id: Schema.String,
+  ts: Schema.String,
+  author: Schema.String,
+  agent: NullableString,
+  withdrawn: Schema.Boolean,
+  thread: Schema.optionalKey(ThreadRef),
+  anchor: Schema.optionalKey(ServedAnchor),
+  about: Schema.optionalKey(CommentAbout),
+  emoji: Schema.optionalKey(Schema.String),
+  holds: Schema.optionalKey(CommentHolds),
+  drawing: Schema.optionalKey(Schema.Boolean),
+  excerpt: Schema.optionalKey(NullableString),
+  widget: Schema.optionalKey(Schema.String),
+  action: Schema.optionalKey(ServedActionWords),
+  value: Schema.optionalKey(Schema.Unknown),
+  version: Schema.optionalKey(Schema.Int),
+};
+
+export const ServedHistoryRow = named(
+  "HistoryRow",
+  Schema.Union([
+    Schema.Struct({
+      ...HistoryRowBase,
+      kind: Schema.Literal("comment"),
+      anchor: ServedAnchor,
+      about: CommentAbout,
+    }),
+    Schema.Struct({
+      ...HistoryRowBase,
+      kind: Schema.Literals(["reply", "edit", "resolve", "reopen"]),
+      thread: ThreadRef,
+    }),
+    Schema.Struct({
+      ...HistoryRowBase,
+      kind: Schema.Literal("action"),
+      widget: Schema.String,
+      action: ServedActionWords,
+    }),
+    Schema.Struct({
+      ...HistoryRowBase,
+      kind: Schema.Literal("report"),
+      widget: Schema.String,
+      value: Schema.Unknown,
+      excerpt: NullableString,
+    }),
+    Schema.Struct({
+      ...HistoryRowBase,
+      kind: Schema.Literal("version"),
+      version: Schema.Int,
+      excerpt: NullableString,
+    }),
+  ]),
+  "One logged event as a history feed reads it (`facts.history`). Which of the optional fields a row carries follows its kind.",
+);
+export type ServedHistoryRow = typeof ServedHistoryRow.Type;
+
+export const ServedMessageEdited = named(
+  "MessageEdited",
+  Schema.Struct({
+    id: Schema.String,
+    seq: Schema.Int,
+    ts: Schema.String,
+    was: Schema.String,
+  }),
+  "The user's latest rewrite of a message, and the words it replaced (`threads.rewritten`).",
+);
+export type ServedMessageEdited = typeof ServedMessageEdited.Type;
+
+export const ServedMessageWithdrawn = named(
+  "MessageWithdrawn",
+  Schema.Struct({ id: Schema.String, ts: Schema.String, was: Schema.String }),
+  "The undo that took a message back while something still stood on it, and what it said; the message keeps its place with no words and no mark (`threads.messageReading`).",
+);
+export type ServedMessageWithdrawn = typeof ServedMessageWithdrawn.Type;
+
+export const ServedMessage = named(
+  "Message",
+  logged(
+    ["comment", "reply"],
+    {
+      agent: Schema.optionalKey(Schema.String),
+      html: Schema.optionalKey(
+        doc(
+          Schema.Literal(true),
+          "An agent's message whose current Markdown holds HTML (`threads.threadStructure`), which the browser draws as markup.",
+        ),
+      ),
+      content_version: Schema.String,
+      completed_by: Schema.optionalKey(
+        doc(
+          NullableString,
+          "What ended this progress message (`activity.progressEnds`): the agent message that superseded it, which hides it only while that message is presented, or null where its work or session generation ended.",
+        ),
+      ),
+      edited: Schema.optionalKey(ServedMessageEdited),
+      withdrawn: Schema.optionalKey(ServedMessageWithdrawn),
+    },
+    { message: true },
+  ),
+  "A logged comment or reply as a served thread holds it, with its latest edit's words, and its current content version (`threads.contentVersion`), which the browser marks read once its words have been shown. An agent's message carries the name it is shown under as `agent` (`events.agentName`).",
+);
+export type ServedMessage = typeof ServedMessage.Type;
+
+named(
+  "ContentVersion",
+  Schema.Struct({
+    message: doc(Schema.String, "The message's event id."),
+    version: doc(
+      Schema.String,
+      "The content version's id, which a `read` event names.",
+    ),
+  }),
+  "One version of an agent message's content: the message, and its latest edit's id or else its own (`threads.contentVersion`).",
+);
+
+// --- Questions, tasks, and work lists ---
+
+const ServedAnswer = named(
+  "Answer",
+  Schema.Struct({
+    value: Schema.Unknown,
+    words: Schema.optionalKey(
+      doc(
+        Strings,
+        "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
+      ),
+    ),
+    event: Schema.NullOr(ServedEventReference),
+  }),
+);
+
+const ServedPrompt = named(
+  "Prompt",
+  Schema.Struct({
+    text: NullableString,
+    target: doc(
+      NullableString,
+      "Where the user goes to answer: the id of the group the author declares round a widget, or of the widget itself, or of the thread or widget an update stands on; null for a message, whose thread supplies navigation.",
+    ),
+  }),
+);
+
+const ServedWidgetQuestionSource = named(
+  "WidgetQuestionSource",
+  Schema.Struct({
+    kind: Schema.Literal("widget"),
+    id: Schema.String,
+    tag: Schema.String,
+  }),
+  "A widget asks the question, as its `awaits` declares: `id` is the widget's, `tag` its element's.",
+);
+
+const ServedMessageQuestionSource = named(
+  "MessageQuestionSource",
+  Schema.Struct({ kind: Schema.Literal("message"), id: Schema.String }),
+  "An agent's message asks the question in words: `id` is the message that first asked it.",
+);
+
+export const ServedUpdateTaskSource = named(
+  "UpdateTaskSource",
+  Schema.Struct({
+    kind: Schema.Literal("update"),
+    id: Schema.String,
+    subject: ServedSubject,
+  }),
+  "An update the user handed over opened the task: `id` is the input's event, `subject` the thread or widget it stands on. A press on a page widget stands on no thread and is answered by `leaf task status … done`; any other is answered by a reply.",
+);
+export type ServedUpdateTaskSource = typeof ServedUpdateTaskSource.Type;
+
+export const ServedOwnTaskSource = named(
+  "OwnTaskSource",
+  Schema.Struct({
+    kind: Schema.Literal("task"),
+    id: Schema.String,
+    subject: ServedSubject,
+  }),
+  "The agent opened the task itself, by a `task` event or a reply carrying `task`: `id` is that event, `subject` what it stands on.",
+);
+export type ServedOwnTaskSource = typeof ServedOwnTaskSource.Type;
+
+const RecordStandingFields = {
+  id: Schema.String,
+  prompt: ServedPrompt,
+  next_actor: Schema.NullOr(Schema.Literals(["user", "agent"])),
+  state: ServedRecordState,
+  reason: ServedWorkReason,
+  outcome: ServedOutcome,
+};
+
+const QuestionBase = {
+  ...RecordStandingFields,
+  end: doc(
+    Schema.Null,
+    "A question has no end of the agent's: its answer or its thread's closing ends it.",
+  ),
+  answered: doc(
+    Schema.Boolean,
+    "Whether the user's own answer stands on it (`standing.answered`).",
+  ),
+};
+
+const MessageAnswer = Schema.Struct({
+  ...ServedAnswer.fields,
+  value: Schema.Struct({
+    text: Schema.optionalKey(Schema.String),
+    emoji: Schema.optionalKey(Schema.String),
+  }),
+});
+
+export const ServedQuestion = named(
+  "Question",
+  Schema.Union([
+    Schema.Struct({
+      ...QuestionBase,
+      source: ServedWidgetQuestionSource,
+      thread: Schema.Null,
+      message: Schema.Null,
+      answer: Schema.NullOr(ServedAnswer),
+    }),
+    Schema.Struct({
+      ...QuestionBase,
+      source: ServedWidgetQuestionSource,
+      thread: Schema.String,
+      message: Schema.String,
+      answer: Schema.NullOr(ServedAnswer),
+    }),
+    Schema.Struct({
+      ...QuestionBase,
+      source: ServedMessageQuestionSource,
+      thread: Schema.String,
+      message: Schema.String,
+      answer: Schema.NullOr(MessageAnswer),
+    }),
+  ]),
+  "A question on the user, which a widget or an agent's message asks (`questions.ts`). It says where it stands in the fields every record does (`standing.ts`). The source owns the canonical value; its id includes its source's kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide.",
+);
+export type ServedQuestion = typeof ServedQuestion.Type;
+
+const TaskEnd = doc(
+  Schema.NullOr(
+    Schema.Struct({
+      detail: NullableString,
+      event: doc(
+        Schema.Struct({
+          id: Schema.String,
+          seq: Schema.Int,
+          ts: Schema.String,
+          author: Schema.String,
+        }),
+        "The ending's reference, which names no kind.",
+      ),
+    }),
+  ),
+  "On an own task: how the agent ended it, by `leaf task status ... done|failed|dropped`; where the result is, or why there is none.",
+);
+
+const TaskBase = {
+  ...RecordStandingFields,
+  thread: NullableString,
+  end: TaskEnd,
+  answered: doc(
+    Schema.Boolean,
+    "Whether the answer to its update stands on it (`standing.answered`), and not an end the agent recorded.",
+  ),
+};
+
+const UpdateAnswer = Schema.Struct({ ...ServedAnswer.fields, value: Schema.Null });
+
+export const ServedTask = named(
+  "Task",
+  Schema.Union([
+    Schema.Struct({
+      ...TaskBase,
+      source: ServedUpdateTaskSource,
+      message: NullableString,
+      answer: Schema.NullOr(UpdateAnswer),
+      taken_in: doc(
+        Schema.Boolean,
+        "On an update's task: whether a turn of the agent's has taken it in.",
+      ),
+      workflow: doc(
+        NullableString,
+        "On an update's task: the id of the workflow it stands by, the strongest serving it, or null once nothing does.",
+      ),
+    }),
+    Schema.Struct({
+      ...TaskBase,
+      source: ServedOwnTaskSource,
+      message: Schema.Null,
+      answer: Schema.Null,
+      waiting_on: doc(
+        NullableString,
+        "On an own task: what its work waits on, in the agent's words, while `on_hold` (`tasks`), or null.",
+      ),
+      gates: doc(
+        Strings,
+        "On an own task: the widget question ids it explicitly gates out of Questions while open (`tasks`).",
+      ),
+      steps: doc(
+        Strings,
+        "On an own task: the ids of the questions and tasks opened under it, in order, which make it a goal (`goals.goalSteps`).",
+      ),
+      leading: doc(
+        NullableString,
+        "On an own task: the id of the open record under it that speaks for it, or null where it speaks for itself (`goals.goalLeads`).",
+      ),
+      start: doc(
+        Schema.NullOr(ServedStart),
+        "On an own task: the start in force on it, whose text is the line the agent last said of it, or null.",
+      ),
+      seq: Schema.Int,
+      ts: Schema.String,
+      agent: NullableString,
+      session: NullableString,
+      revision: NullableInt,
+    }),
+  ]),
+  "A task on the agent, opened by an update the user handed over or by the agent itself (`tasks.ts`); `source` says which. It says where it stands in the fields every record does (`standing.ts`). Its id is the event that opened it: the update, or the agent's `task` event or reply.",
+);
+export type ServedTask = typeof ServedTask.Type;
+
+const WorkListRowBase = {
+  id: doc(
+    Schema.String,
+    "The question or task, whose record is the view's `questions` or `tasks` entry.",
+  ),
+  subject: ServedSubject,
+  thread: doc(NullableString, "The thread it stands in, or null."),
+  also: doc(
+    Strings,
+    "The other questions the user answers at the same place, each a view's `questions` entry: the further questions a thread's reply answers, and on a question's row those of a thread about it.",
+  ),
+};
+
+export const ServedWorkListRow = named(
+  "WorkListRow",
+  Schema.Union([
+    Schema.Struct({
+      kind: doc(Schema.Literal("question"), "The record's side: `question` or `task`."),
+      owner: doc(
+        Schema.Literal("user"),
+        "The list the row stands on, or stood on before Done.",
+      ),
+      ...WorkListRowBase,
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("task"),
+      owner: Schema.Literals(["user", "agent"]),
+      ...WorkListRowBase,
+    }),
+  ]),
+  "One row of Questions, Tasks or Done (`activity.workLists`); `owner` names its list. It names its record by `id` and that record's side by `kind`: a `question`, the view's `questions` entry, or a `task`, the view's `tasks` entry, as a plan step's `item` does. The record says where it stands, whether the agent has it in hand and how a done one ended.",
+);
+export type ServedWorkListRow = typeof ServedWorkListRow.Type;

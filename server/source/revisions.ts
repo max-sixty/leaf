@@ -16,7 +16,6 @@ import {
   Result,
   Schema,
 } from "effect";
-import type { ServedRevision } from "../../browser/types/contract";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,
@@ -25,6 +24,7 @@ import {
   toStructuredFinding,
 } from "../platform/refusals";
 import { type EventRecord, parseEvents } from "../records/events";
+import type { ServedRevision } from "../records/served-readings";
 import {
   EVENTS_FILE,
   REVISION_NAME_RE,

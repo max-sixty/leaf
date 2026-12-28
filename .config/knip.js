@@ -42,7 +42,6 @@ export default {
     "{tests,dev/leaf_dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
-    "tests/render-check.ts",
     "tests/served-records.ts",
     "tests/runtime/*.test.mjs",
     // What Bun preloads for each of them (`.config/bunfig.runtime.toml`).
@@ -88,7 +87,7 @@ export default {
   project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**"],
   // Declarations generated per schema definition or bundle export, whichever a reader
   // selects.
-  ignore: ["browser/types/contract.ts"],
+  ignore: ["browser/types/{contract,kernel}.ts"],
   paths: {
     "/runtime/*": composed("runtime"),
     "/vendor/*": composed("vendor"),

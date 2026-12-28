@@ -253,16 +253,20 @@ const withScriptResponseCapture = <A, E, R>(
 ): Effect.Effect<A, E, R> =>
   Effect.suspend(() => {
     const scripts: Array<Promise<JsonRecord | undefined>> = [];
-    page.on("requestfinished", (request) => {
+    const onFinished = (request: Playwright.Request): void => {
       if (request.resourceType() === "script") scripts.push(scriptResponse(request));
-    });
+    };
+    page.on("requestfinished", onFinished);
     return body.pipe(
       Effect.tapError(() =>
         Effect.promise(async () => {
-          const scriptResponses = await Promise.all(scripts);
+          const scriptResponses = (await Promise.all(scripts)).filter(
+            (item): item is JsonRecord => item !== undefined,
+          );
           process.stderr.write(`${JSON.stringify({ scriptResponses }, null, 2)}\n`);
         }),
       ),
+      Effect.ensuring(Effect.sync(() => page.off("requestfinished", onFinished))),
     );
   });
 

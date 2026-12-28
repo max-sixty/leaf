@@ -5,7 +5,7 @@ import type { StringStream } from "@codemirror/language";
 import type { Extension, Text, TransactionSpec } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
 import { langForPath, leafEditorView } from "/runtime/widget-api.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { hangColumns, syntaxNow } from "/runtime/lib/syntax-tokens.js";
 import * as codemirror from "/vendor/file-editor.esm.js";
 import {
@@ -578,9 +578,7 @@ export function createEditor(
     const { by } = scrolledBy(from);
     view.dispatch(writeFromElsewhere(view.state, value, how));
     if (view.hasFocus && by < height && -by < view.scrollDOM.clientHeight)
-      requestAnimationFrame(() =>
-        placeScroll(view, { from: view.state.selection.main.head, by }),
-      );
+      nextRender(() => placeScroll(view, { from: view.state.selection.main.head, by }));
   };
   let destroyed = false;
   const view = new LeafEditorView({ state: state(text), parent });

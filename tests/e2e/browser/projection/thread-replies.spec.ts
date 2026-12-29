@@ -594,7 +594,7 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
   });
 });
 
-test("Escape parks on a thread question when its thread closes, and in-flight Done toggles follow its face", async ({
+test("Escape parks on a thread question when its thread closes, and a Done on its way stands through another press", async ({
   page,
   serve,
 }) => {
@@ -633,8 +633,6 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
   await expect(done).not.toHaveAttribute("aria-busy", "true");
   await expect(done).toBeEnabled();
   await done.click();
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await done.click();
   await expect(done).toHaveAttribute("aria-pressed", "true");
 
   await gestures.release();
@@ -642,16 +640,10 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
 
   await roundTrip(page);
   await expect(done).toHaveAttribute("aria-pressed", "true");
-  const events = await served.readEvents();
-  const withdrawn = new Set(
-    events.filter((e) => e.kind === "undo").map((e) => e["undoes"]),
-  );
-  const standing = events
-    .filter(
-      (e) => e.kind === "action" && e["widget"] === "tq-set" && !withdrawn.has(e["id"]),
-    )
-    .map((e) => e["verb"]);
-  expect(standing).toEqual(["answer"]);
+  const acts = (await served.readEvents())
+    .filter((e) => e.kind === "action" || e.kind === "undo")
+    .map((e) => e["verb"] ?? e.kind);
+  expect(acts).toEqual(["answer"]);
 });
 
 test("closing a thread withdraws the question inside it", async ({ page, serve }) => {

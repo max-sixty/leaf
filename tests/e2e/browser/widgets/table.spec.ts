@@ -8,6 +8,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   openPage,
+  pastADoublePress,
   resized,
   sending,
   tabOnto,
@@ -114,6 +115,8 @@ test("Done sends the rows answered and closes the question", async ({
   };
 
   await sending(page, "a Done partway", () => done.click());
+  await pastADoublePress(page);
+  await done.click();
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expect(foot).toContainText("Done: 1 Delete, 1 Keep");
   expect(await readLastDone()).toEqual({

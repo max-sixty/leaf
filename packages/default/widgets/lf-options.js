@@ -733,18 +733,15 @@ export const Options = Html.component({
       if (ids.length !== (value ? 1 : 0)) return $.model;
       return $.run(choose(ids, [], words));
     },
-    PressedDone: ($) => {
-      const state = $.props.state;
-      const { id, authored } = groupConfig($.props);
-      if (!available(state, "answer") || doneStands(state, authored)) return $.model;
-      return $.run(ReadUnsent.make({ group: id }));
-    },
+    PressedDone: ($) =>
+      available($.props.state, "answer")
+        ? $.run(ReadUnsent.make({ group: groupConfig($.props).id }))
+        : $.model,
     Finished: ($, left) => {
       const { props } = $;
-      const sends =
-        left.text !== "" &&
-        groupConfig(props).offered &&
-        available(props.state, "choose");
+      const { offered, authored } = groupConfig(props);
+      const sends = left.text !== "" && offered && available(props.state, "choose");
+      if (!sends && doneStands(props.state, authored)) return $.model;
       return (sends ? $.run(answerInWords(props, $.reads.facts, left)) : $).run(
         RecordAction.make({
           verb: "answer",

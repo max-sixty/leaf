@@ -8,6 +8,7 @@ import { Console, Effect, Fiber, Schema, Stream } from "effect";
 import type { CliError } from "effect/cli";
 import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { inlineDelivery } from "../../../../server/agents/delivery.ts";
 import { ServerStartResultSchema } from "../../../../server/commands/server.ts";
 import { decodeJson } from "../../lib/cli.ts";
 import { decodeDeliveryJson } from "../../lib/delivery-json.ts";
@@ -289,8 +290,14 @@ export const firstRunCommand = Command.make(
           handed,
           "hook output",
         )).hookSpecificOutput.additionalContext;
-        const parts = context.split(/^```(?:json)?$/m);
-        const delivery = yield* decodeDeliveryJson(parts[1] ?? "", "hook delivery");
+        const parsedBlock = yield* requireValue(
+          inlineDelivery(context)?.[0],
+          "hook output carries no JSON delivery block",
+        );
+        const delivery = yield* decodeDeliveryJson(
+          JSON.stringify(parsedBlock),
+          "hook delivery",
+        );
         const event = yield* requireValue(
           delivery.batches[0]?.events[0],
           "the delivery carries no event",

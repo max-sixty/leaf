@@ -4,10 +4,12 @@
  * input error context, server report formatting, CLI plan resolution, and CI `jq`
  * schema compatibility read directly from `.github/workflows/ci.yaml`.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { Effect, Exit } from "effect";
 import { describe, expect, it } from "vitest";
+import { makeNameResolver } from "../lib/bench-server.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { useTempDirs } from "../test-helpers.ts";
 import { mainThread } from "../lib/visits.ts";
@@ -603,5 +605,80 @@ describe("bench server formatting & CLI resolution", () => {
       { name: "asks in Firefox: scroll cpu", unit: "ms", value: 5.56 },
     ]);
     expect(COUNT_FLOORS["blocks"]).toBe(1000);
+  });
+
+  it("resolves real coverage functions for $-prefixed names, hoisted classes, nested-paren defaults, and inner functions", () => {
+    const dir = realpathSync(makeTemp());
+    const filePath = path.join(dir, "sample.ts");
+    const source = [
+      "// const $foo = 1;",
+      'const decoy = "function withDefaults() {}";',
+      "const makeDefault = () => 1;",
+      'export const $foo = (x: number = makeDefault(), y = "pad".repeat(40)) => {',
+      "  const inner = () => x + y.length;",
+      "  return inner();",
+      "};",
+      "export function withDefaults(a: number = makeDefault(), b = (1 + 2)) {",
+      "  return a + b;",
+      "}",
+      "export class Box {",
+      "  async compute(x = makeDefault()) {",
+      "    return x + decoy.length;",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    writeFileSync(filePath, source, "utf8");
+
+    const fileUrl = pathToFileURL(filePath).href;
+    const captureScript = [
+      'import inspector from "node:inspector";',
+      "const session = new inspector.Session();",
+      "session.connect();",
+      "const post = (m, p) => new Promise((res, rej) => session.post(m, p, (e, r) => (e ? rej(e) : res(r))));",
+      'await post("Profiler.enable");',
+      'await post("Profiler.startPreciseCoverage", { callCount: true, detailed: true });',
+      `const mod = await import(${JSON.stringify(fileUrl)});`,
+      'await post("Profiler.takePreciseCoverage");',
+      "for (let i = 0; i < 11; i++) mod.$foo(1);",
+      "for (let i = 0; i < 13; i++) mod.withDefaults(1);",
+      "const box = new mod.Box();",
+      "for (let i = 0; i < 17; i++) await box.compute(1);",
+      "for (let i = 0; i < 19; i++) mod.withDefaults();",
+      'const { result } = await post("Profiler.takePreciseCoverage");',
+      `const script = result.find((entry) => entry.url === ${JSON.stringify(fileUrl)});`,
+      "process.stdout.write(JSON.stringify(script));",
+      'await post("Profiler.stopPreciseCoverage");',
+      "session.disconnect();",
+    ].join("\n");
+
+    const proc = Bun.spawnSync([process.execPath, "-e", captureScript]);
+    expect(proc.exitCode, proc.stderr.toString()).toBe(0);
+    const script = JSON.parse(proc.stdout.toString()) as {
+      readonly url: string;
+      readonly functions: ReadonlyArray<{
+        readonly ranges: ReadonlyArray<{
+          readonly startOffset: number;
+          readonly endOffset: number;
+          readonly count: number;
+        }>;
+      }>;
+    };
+
+    const resolve = makeNameResolver();
+    const labels = resolve(script.url, script.functions);
+    const countsByLabel = new Map<string, number>();
+    for (const fn of script.functions) {
+      const first = fn.ranges[0];
+      if (first === undefined) continue;
+      const label = labels.get(first.startOffset);
+      if (label !== undefined && first.count > 1) countsByLabel.set(label, first.count);
+    }
+
+    expect(countsByLabel.get("$foo sample.ts:4")).toBe(11);
+    expect(countsByLabel.get("inner sample.ts:5")).toBe(11);
+    expect(countsByLabel.get("withDefaults sample.ts:8")).toBe(32);
+    expect(countsByLabel.get("compute sample.ts:12")).toBe(17);
+    expect(countsByLabel.get("makeDefault sample.ts:3")).toBe(19);
   });
 });

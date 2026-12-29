@@ -439,6 +439,11 @@ ${options.css ?? "@container (inline-size < 30rem) { lf-event-feed .row { displa
   it.each([
     ["no container query", { css: "" }, /@container/],
     [
+      "a commented-out container query",
+      { css: "/* @container (inline-size < 30rem) { lf-event-feed .row {} } */" },
+      /@container/,
+    ],
+    [
       "a feed held at its start",
       { bound: "start" },
       /"bound": "end".*open at the bottom/,

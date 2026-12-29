@@ -293,6 +293,8 @@ const postJson = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+/** The page sends answers in the order pressed. The layers below are built for each
+ *  widget, so its one queue stands outside them. */
 const answerTurn = Semaphore.makeUnsafe(1);
 
 const hostRequestLayers = Layer.unwrap(

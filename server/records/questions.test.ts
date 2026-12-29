@@ -1103,6 +1103,11 @@ describe("records/questions", () => {
     assert.deepStrictEqual(offered(group(cards)), {
       "widget:choice": ["Take the 2 pm*", "The 5:30 boat"],
     });
+    // Its members are those a press may name, however deep the markup holds them.
+    const deep = cards
+      .replace("<lf-option", '<lf-tabs id="when"><lf-tab id="day" label="Day"><lf-option')
+      .replace(/<\/lf-options>$/, "</lf-tab></lf-tabs></lf-options>");
+    assert.deepStrictEqual(offered(group(deep)), offered(group(cards)));
     assert.deepStrictEqual(offered(optionsPage("multiple", "boat")), {
       "widget:choice": null,
     });

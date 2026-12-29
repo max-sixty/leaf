@@ -29,6 +29,7 @@ import { collapse, elementName } from "../source/passages";
 import { questionSources } from "../source/reading";
 import { elementDeclaration } from "../source/registry";
 import { sha256Hex } from "../storage/state-home";
+import { projectedActionHolders, recordedOwner } from "./projection";
 import type { QuestionRecord } from "./questions";
 import type { OfferSchema } from "./served-readings";
 import { answered } from "./standing";
@@ -68,13 +69,15 @@ export const offerOf = (work: WorkReading, question: QuestionRecord): Offer | nu
   const record = verbs![verb!]!.record;
   if (record?.kind !== "attribute" || Object.hasOwn(widget.attrs, "multiple"))
     return null;
-  const { spoken } = thread === null ? work.page! : work.thread;
+  const { spoken, projection } = thread === null ? work.page! : work.thread;
+  const { byId } = thread === null ? document : work.thread;
+  const holders = projectedActionHolders(projection, byId, work.registry);
   const choices = document.lfElements.flatMap((member) => {
     const { id } = member.attrs;
     const marks = elementDeclaration(work.registry, member.tag)?.attributes?.properties;
     // A member's own insides, such as a card's picture, carry no mark of their own.
-    if (member.holder !== widget || !id || !Object.hasOwn(marks ?? {}, record.attr))
-      return [];
+    if (!id || !Object.hasOwn(marks ?? {}, record.attr)) return [];
+    if (recordedOwner(id, record, byId, work.registry, holders) !== source.id) return [];
     const node = document.authoring.nodeOf(member)!;
     const words = elementName(node, work.registry) || spoken.get(id)?.words;
     return words ? [{ id, name: collapse(words), recommended: recommends(node) }] : [];

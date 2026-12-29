@@ -76,7 +76,7 @@ import { describeFailure } from "../lib/exception.js";
 import { registered } from "../lib/effect-helpers.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { closestAcross, nativeLayerHolding } from "../lib/shadow-tree.js";
-import { applicationState } from "../state/semantic-state.js";
+import { runtimeAtoms } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
@@ -760,12 +760,10 @@ export class EditorSessions extends Context.Service<
           return dictation.recognizer.stop();
         focusDestination(field, "return");
         engage(key);
-        const revision = applicationState.peek().document.revision;
-        dictation.stopRevision ??= applicationState
-          .select((root) => root.document.revision)
-          .subscribe((next) => {
-            if (next !== revision) cancelDictation(session);
-          });
+        const revision = registry.get(runtimeAtoms.revision);
+        dictation.stopRevision ??= registry.subscribe(runtimeAtoms.revision, (next) => {
+          if (next !== revision) cancelDictation(session);
+        });
         dictation.recognizer ??= createDictation({
           Recognition,
           language: document.documentElement.lang || navigator.language,

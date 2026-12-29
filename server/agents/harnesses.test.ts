@@ -150,7 +150,13 @@ describe("agents/harnesses", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-h-env-" });
         yield* Effect.gen(function* () {
           const harnesses = yield* Harnesses;
-          const names = ["claude-code", "codex", "pi", "antigravity"] as const;
+          const names = [
+            "claude-code",
+            "codex",
+            "pi",
+            "antigravity",
+            "t3-code",
+          ] as const;
           const identity = [
             ...names.flatMap((n) => harnesses.spec(n)!.identityVariables),
             "LEAF_AGENT",
@@ -167,7 +173,7 @@ describe("agents/harnesses", () => {
   );
 
   it.live(
-    "ownerLives checks all 7 SessionOwner variants including Antigravity GetConversation (with 1.5s body timeout)",
+    "ownerLives checks all 8 SessionOwner variants including Antigravity GetConversation (with 1.5s body timeout) and T3 Code statev2.sqlite",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -361,6 +367,54 @@ describe("agents/harnesses", () => {
               { kind: "antigravity", pid: process.pid },
               makeSession(),
               "agy-stalled-body",
+            ),
+          );
+          const t3StateDir = pathService.join(dir, "t3", "userdata");
+          yield* fs.makeDirectory(t3StateDir, { recursive: true });
+          const t3Db = new Database(pathService.join(t3StateDir, "statev2.sqlite"));
+          t3Db.run(
+            "CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT PRIMARY KEY, title TEXT NOT NULL, archived_at TEXT, deleted_at TEXT)",
+          );
+          t3Db.run(
+            "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, ?)",
+            ["t3-live", "Live Thread", null, null],
+          );
+          t3Db.run(
+            "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, ?)",
+            ["t3-archived", "Archived Thread", "2026-12-24T00:00:00Z", null],
+          );
+          t3Db.run(
+            "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, ?)",
+            ["t3-deleted", "Deleted Thread", null, "2026-12-24T00:00:00Z"],
+          );
+          t3Db.close();
+
+          assert.isTrue(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-live",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-archived",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-deleted",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-missing",
             ),
           );
         }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir }, agyHttp)));
@@ -1201,6 +1255,53 @@ console.log(resp);
             yield* fs.writeFileString(file, "{corrupt json");
             assert.strictEqual((yield* Effect.flip(read()))._tag, "RecordCorruptError");
           }
+
+          // Codex enteredContext unwraps <hook_prompt> via parse5 (handling `>` in
+          // attributes and numeric XML entities) while leaving raw non-hook text intact.
+          const rollout = pathService.join(dir, "codex-rollout.jsonl");
+          const marker = "LEAF_DELIVERY_MARKER";
+          yield* fs.writeFileString(
+            rollout,
+            [
+              JSON.stringify({
+                payload: {
+                  type: "message",
+                  content: [
+                    {
+                      text:
+                        `<hook_prompt hook_run_id="stop:0" note="a>b">` +
+                        `${marker} &#x3c;lf-options&#x3e;&#10;a &amp; &apos;b&apos;</hook_prompt>`,
+                    },
+                  ],
+                },
+              }),
+              JSON.stringify({
+                payload: {
+                  type: "message",
+                  content: [
+                    {
+                      text: `${marker} raw <lf-options> &amp; untouched`,
+                    },
+                    {
+                      text: `<hook_prompt>${marker} unescaped <lf-options id="q1">ok</lf-options></hook_prompt>`,
+                    },
+                  ],
+                },
+              }),
+            ].join("\n") + "\n",
+          );
+          assert.deepStrictEqual(
+            yield* harnesses.enteredContext(
+              codex("cx-xml"),
+              { transcript_path: rollout },
+              marker,
+            ),
+            [
+              `${marker} <lf-options>\na & 'b'`,
+              `${marker} raw <lf-options> &amp; untouched`,
+              `${marker} unescaped <lf-options id="q1">ok</lf-options>`,
+            ],
+          );
         }).pipe(
           Effect.provide(
             makeTestLayer(

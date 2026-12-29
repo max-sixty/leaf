@@ -21,8 +21,8 @@
    New agent content is the server's `unread` reading, the same one the floating panel
    paints: a version is news the first time this tab sees it unread in a thread that
    announces its words (lib/thread-readings.js, `announces`), and never once the user has
-   taken it in, here or in another tab, nor once this tab has seen it read. Words that
-   reach a resolved thread wait unannounced, and are news if the thread reopens while
+   taken it in, here or in another tab, nor once this tab has seen it read. Words in a
+   resolved thread wait unannounced, and are news if the thread reopens while
    they are still unread. An undo of the resolve or reply that marked a message read
    makes it unread again (`unreadContent` in server/records/read-state.ts), but
    nothing arrived. What the user has not read is news on the first reading too, since

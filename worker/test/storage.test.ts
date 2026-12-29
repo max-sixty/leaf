@@ -2,7 +2,17 @@ import type { ServedState } from "../../browser/types/contract.js";
 import { describe, expect, it } from "vitest";
 import { unpackTar } from "modern-tar";
 import { createHash } from "node:crypto";
-import { PageStore, readDraftsSave, STORE_FORMAT, STORE_TABLES } from "../src/storage";
+import {
+  deliverDocumentAnswer,
+  PageStore,
+  readDraftsSave,
+  STORE_FORMAT,
+  STORE_TABLES,
+} from "../src/storage";
+import {
+  FIRST_ANSWER_OPEN,
+  SOURCE_TEMPLATE_OPEN,
+} from "../../server/serving/document-markers";
 import type { PagePublication, StoreRecords } from "../server/protocol";
 import type { DraftsStore } from "../../server/serving/drafts-store";
 import { sqliteStorage } from "./sqlite";
@@ -612,5 +622,16 @@ describe("durable website page records", () => {
       await new Promise((resolve) => setImmediate(resolve));
       close();
     }
+  });
+
+  it("leaves HTML unchanged in deliverDocumentAnswer when the closing </script> tag is missing", async () => {
+    const truncated = `<!doctype html><head>${FIRST_ANSWER_OPEN}{"status":200,"headers":{},"body":{}}${SOURCE_TEMPLATE_OPEN}</template>`;
+    const delivered = await deliverDocumentAnswer(
+      new Response(truncated, { headers: { "Content-Type": "text/html" } }),
+      () => {
+        throw new Error("should not invoke deliver callback");
+      },
+    );
+    expect(await delivered.text()).toBe(truncated);
   });
 });

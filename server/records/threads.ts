@@ -56,7 +56,6 @@ export interface FoldedThread {
   closings: Array<EventRecord>;
   resolved: EventRecord | null;
   answered_by: EventRecord | null;
-  closed_by_user: boolean;
 }
 
 const placeThread = (
@@ -679,7 +678,6 @@ const resumes = (reply: EventMap["reply"]): boolean =>
   !(
     reply.failure !== undefined ||
     Boolean(reply.ephemeral) ||
-    Boolean(reply.unannounced) ||
     Boolean(reply.no_reply) ||
     isReactionChip(reply)
   );
@@ -929,7 +927,6 @@ export const buildThreads = (
         closings: [],
         resolved: null,
         answered_by: null,
-        closed_by_user: false,
       };
       threads.set(e.id, thread);
       threadFor.set(e.id, thread);
@@ -987,7 +984,6 @@ export const buildThreads = (
   for (const thread of threads.values()) {
     thread.resolved = closures.standing(thread);
     thread.answered_by = closures.answering(thread);
-    thread.closed_by_user = closures.sinceOpen(thread).some(usersResolve);
     thread.closings = closures.closings(thread);
   }
   return threads;

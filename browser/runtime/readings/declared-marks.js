@@ -5,9 +5,10 @@
    are not authored markup. */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
-import { holdsFor } from "../lib/declared-fact.js";
+import { authoredInert, holdsFor } from "../lib/declared-fact.js";
 import { openingTitle, titleWords } from "../lib/element-title.js";
 import { layoutNames } from "../lib/layout-names.js";
+import { isViewElement } from "../lib/source-nodes.js";
 import { labelWords } from "../lib/words.js";
 import { isElementName } from "../state/registry-contract.js";
 
@@ -57,18 +58,6 @@ const roleAriaLabel = (node                 , roleValue        )         => {
   if (roleValue !== "group") return "";
   const heading = openingTitle(MARKABLE, node, true);
   return heading ? labelWords(titleWords(MARKABLE, heading)) : "";
-};
-
-// Why an authored override means nothing on its element, or null where it holds
-// (`registry.contract.authored_inert`).
-const authoredInert = (
-  key        ,
-  declaration                               ,
-  attrs                                  ,
-  content         ,
-)                            => {
-  if (key === "space" && holdsFor(attrs, declaration?.flow)) return "flow";
-  return content ? null : "content";
 };
 
 const ownMarks = (
@@ -202,7 +191,7 @@ export function computeDeclaredMarks(
           if (Object.hasOwn(childMarks, KERNEL_MARKS.views.attribute)) {
             const viewLayouts                                       = [];
             for (const view of child.children) {
-              if (typeof view === "string" || !view.view) continue;
+              if (!isViewElement(view)) continue;
               for (const box of view.children) {
                 if (typeof box === "string") continue;
                 if (layoutNames(box.attrs.class).length > 0)

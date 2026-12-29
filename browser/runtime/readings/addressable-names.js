@@ -30,8 +30,7 @@
  * together (`followOwn`) and of what names a part (`followFiling`), as each naming it
  * reads does. A form without `get` reads once (`readAtom`), for a caller such as a
  * paint or a press. */
-import { isElementName } from "../state/registry-contract.js";
-import { registry } from "../state/registry.js";
+import { registeredTag, registry } from "../state/registry.js";
 import {
   authoredScope,
   CAPTIONS,
@@ -150,9 +149,6 @@ const titleOf = (node          ) => openingTitle(NAMEABLE, node, isGroup(tagOf(n
  * children as they stand. */
 export const leadingTitle = (container         ) =>
   titleOf(container)                  ;
-/** Whether the registry registers elements of `tag`, as it does each widget's. */
-export const registeredTag = (tag        ) =>
-  isElementName(tag) && Object.hasOwn(registry, tag);
 // The element a heading titles: the outermost one it names by the rule above, its
 // hgroup and the section or article that opens with it; or else the heading itself.
 // `lf-toc` starts each row's stretch of the page at it, a heading's link takes

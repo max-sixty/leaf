@@ -6,6 +6,7 @@
    follow the same rule: a list of framed widget tags is still a closed consumer. */
 
 import { elementsIn } from "../base/elements-in.js";
+import { immutable } from "../base/snapshot.js";
 import { retiredSlot, SUGGESTION } from "../lib/suggestion.js";
 import { isElementName } from "./registry-contract.js";
 import type { SemanticDocument } from "./semantic-application.js";
@@ -34,7 +35,7 @@ export const elementDeclarations = (): readonly [string, WidgetDeclaration][] =>
 // registry's own value and none can write it.
 export function adoptRegistry(declarations: typeof registry) {
   for (const [name, value] of Object.entries(declarations))
-    if (name.startsWith("$")) freeze(value);
+    if (name.startsWith("$")) immutable(value);
   Object.assign(registry, declarations);
 }
 
@@ -53,12 +54,6 @@ export const langForPath = (path: string): string | undefined => {
     ? undefined
     : registry.$languages?.paths[filename.slice(dot + 1).toLowerCase()];
 };
-
-function freeze(value: unknown) {
-  if (value === null || typeof value !== "object" || Object.isFrozen(value)) return;
-  for (const child of Object.values(value)) freeze(child);
-  Object.freeze(value);
-}
 
 const recordSlot = (record: StateRecord) =>
   JSON.stringify([record.kind, "attr" in record ? record.attr : null]);
@@ -95,6 +90,10 @@ export const sameRecord = (
 export const stateSpecs = () => indexedState().specs;
 export const recordedWidgetSelector = (record: StateRecord) =>
   indexedState().recordSelectors.get(recordSlot(record)) ?? "";
+
+/** Whether the registry registers elements of `tag`, as it does each widget's. */
+export const registeredTag = (tag: string): boolean =>
+  isElementName(tag) && Object.hasOwn(registry, tag);
 
 // The declaration a widget's tag has: its attribute schema and the facts it declares,
 // each under its own name (`$keys`). An idiom, which a selector keys, is no element's
@@ -197,16 +196,6 @@ export const tagsDeclaring = (
 // what makes a tag an upgraded widget, and no declaration says so.
 export const upgrades = (tag: string): boolean =>
   Object.hasOwn(registry.$modules ?? {}, tag);
-
-// The `content` values whose body is one `<pre>` holding text: in the notation the
-// element's module reads (`data`), or in Markdown, which Leaf reads (`markdown`).
-// The server asks `bodyIsData` in server/source/registry.ts.
-export const DATA_CONTENT: readonly WidgetDeclaration["content"][] = [
-  "data",
-  "markdown",
-];
-export const bodyIsData = (entry: WidgetDeclaration | undefined) =>
-  DATA_CONTENT.includes(entry?.content);
 
 // The layer's reactions, each its emoji, in declared order. The bar, a reply's strip,
 // the page row and the keyboard accelerators all read this one list, so a layer that

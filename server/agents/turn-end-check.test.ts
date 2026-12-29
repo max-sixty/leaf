@@ -12,6 +12,8 @@ import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
+import { parseSourceDocument } from "../source/html";
+import { pagePassages } from "../source/passages";
 import { loadRevision } from "../source/revisions";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
 import { queuedAgentLines } from "./agent-queue";
@@ -35,6 +37,7 @@ import {
   GUIDANCE,
   PAGE_TEXT_CHARS,
   WRITING,
+  budgetedPageText,
   checked,
   forkPrompt,
   pageFacts,
@@ -234,7 +237,7 @@ const testAsksPassagesGlossesAndReopening = Effect.fnUntraced(function* ({
   assert.include(ctx, `leaf thread resolve ${page} ${String(wrote[1]!["id"])}`);
   assert.strictEqual(yield* drainCtx(), "");
 
-  // Agent resolves -> next fork sees closed-by-agent and can still ask anew.
+  // Agent resolves -> next fork sees closed-by-agent (capped at 120 chars) and can still ask anew.
   yield* resolveThread(page, wrote[1]!["id"], "agent");
   const q1 = yield* askTurnEnd();
   assert.include(
@@ -244,6 +247,38 @@ const testAsksPassagesGlossesAndReopening = Effect.fnUntraced(function* ({
   const [reopenedTitle] = yield* askReply(page, q1.basis, ["A PR for this branch"]);
   assert.strictEqual(reopenedTitle!["title"], "A PR for this branch");
   yield* drainCtx();
+
+  // Two ended questions in one user-opened thread stay distinguishable by their 120-char words.
+  const sharedUser = yield* say(page, "user", "Check staging access");
+  yield* appendEvent(page, {
+    kind: "thread_title",
+    author: "agent",
+    agent: "Claude",
+    session: "s1",
+    thread: sharedUser.id,
+    title: "Staging access",
+  });
+  const sharedA = yield* say(
+    page,
+    "agent",
+    `Grant bucket read access? ${"a".repeat(140)}`,
+    { session: "s1", parent: sharedUser.id, responds: sharedUser.id, question: true },
+  );
+  const sharedB = yield* say(page, "agent", "Rotate the staging API token?", {
+    session: "s1",
+    parent: sharedUser.id,
+    question: true,
+  });
+  yield* resolveThread(page, sharedUser.id);
+  const qShared = yield* askTurnEnd();
+  assert.include(
+    qShared.prompt,
+    `- message:${sharedA.id}, in "Staging access", closed by the user: Grant bucket read access? ${"a".repeat(94)}\n`,
+  );
+  assert.include(
+    qShared.prompt,
+    `- message:${sharedB.id}, in "Staging access", closed by the user: Rotate the staging API token?`,
+  );
 
   // User closes words question -> `again` reopens under its id; unknown `again` opens new thread.
   const firstId = String(wrote[0]!["id"]);
@@ -993,7 +1028,28 @@ const testFixesRepairDiagnosticsAndSchema = Effect.fnUntraced(function* ({
   const repObs = (yield* readObservations(pRep, { types: ["page_repair"] })).at(-1)!;
   assert.deepStrictEqual([repObs["run"], repObs["outcome"]], [repStep!.id, "changed"]);
 
-  // 4. Per-fork diagnostics & schema validation (7 invalid + fenced + no-edit finding).
+  // 4. `task` finding queues straight to agent without spawning page_repair.
+  const taskFinding = yield* checked("s1", {
+    done: "check",
+    basis: { kind: "check", ...qFix.basis },
+    answer: findingsJson(pRep, [
+      {
+        kind: "task",
+        summary: "Task t1 status line says running, but all workers finished.",
+        quote: "All workers finished.",
+        edit: null,
+      },
+    ]),
+  });
+  assert.notProperty(taskFinding, "do");
+  assert.strictEqual((taskFinding["told"] as ReadonlyArray<string>).length, 1);
+  assert.include(
+    (taskFinding["told"] as ReadonlyArray<string>)[0]!,
+    "found a task or status line that no longer fits the work",
+  );
+  yield* drainCtx();
+
+  // 5. Per-fork diagnostics & schema validation (7 invalid + fenced + no-edit finding).
   const pDiag = yield* initClaimedPage(dir, "diag");
   yield* runHookContext("s1", "UserPromptSubmit", "p-diag");
   const qDiag = yield* askTurnEnd();
@@ -1308,6 +1364,28 @@ describe("agents/turn-end-check", () => {
         assert.isBelow(capped.length, big.length);
         assert.include(capped, "Leaf cut the page's text here");
         assert.isAtMost(capped.indexOf("[Leaf cut"), PAGE_TEXT_CHARS + 5);
+
+        // Closed <details> budgeting counts only collapsed chars: visible text + <details open>
+        // stay in full even when visible text exceeds the budget, while closed bodies fit in
+        // document order up to budget and larger ones get an omission note.
+        const detDoc = parseSourceDocument(
+          "<!doctype html><html><body><main>" +
+            `<h1>Top</h1><p>${"visible ".repeat(40)}</p>` +
+            "<details open><summary>Open summary</summary><p>Always shown open body.</p></details>" +
+            "<details><summary>Small active</summary><p>Active finding inside.</p><details><summary>Nested</summary><p>Nested body.</p></details></details>" +
+            `<details><summary>Big archive</summary><p>${"archive ".repeat(50)}</p></details>` +
+            "<p>Bottom visible.</p>" +
+            "</main></body></html>",
+        );
+        const detPassages = pagePassages(detDoc, {});
+        assert.strictEqual(detPassages.closedDetails.length, 2);
+        const budgeted = budgetedPageText(detPassages, 100);
+        assert.include(budgeted, "Top");
+        assert.include(budgeted, "Always shown open body.");
+        assert.include(budgeted, "Small active\nActive finding inside.");
+        assert.include(budgeted, "Big archive\n[Collapsed details omitted:");
+        assert.notInclude(budgeted, "archive archive");
+        assert.include(budgeted, "Bottom visible.");
 
         const parsed = parseWrittenThreads(
           "=== 1: First ask\nBody one\n=== 2: Second ask\nBody two\n=== 2: Duplicate\nIgnored",

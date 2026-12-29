@@ -89,9 +89,9 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
   document.body.append(host);
 
   const application = {
-    startThread: (cmd) => {
-      calls.push(["start", cmd]);
-      return { key: "k1", delivery: Promise.resolve({ id: "t1" }) };
+    startThread: (caller, cmd) => {
+      calls.push(["start", [caller.id, cmd]]);
+      return Promise.resolve({ id: "t1" });
     },
     threadActions: {
       reply: (...args) => {
@@ -122,7 +122,12 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
 
   await withMounted(application, async () => {
     assert.equal(
-      await runAction({ kind: "start", text: "On datum", datum: "row:1" }),
+      await runAction({
+        kind: "start",
+        text: "On datum",
+        datum: "row:1",
+        attempt: "a0",
+      }),
       "admitted",
     );
     assert.equal(
@@ -159,7 +164,17 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
       "refused",
     );
     assert.deepEqual(calls, [
-      ["start", { text: "On datum", anchor: { element: "box", datum: "row:1" } }],
+      [
+        "start",
+        [
+          "box",
+          {
+            text: "On datum",
+            anchor: { element: "box", datum: "row:1" },
+            attempt: "a0",
+          },
+        ],
+      ],
       ["reply", ["t1", "Reply", { attempt: "a1" }]],
       ["edit", ["t1", "m1", "Fixed", { base: "v2" }]],
       ["resolve", ["t1", true]],

@@ -1318,3 +1318,39 @@ test("a page's reset leaves Leaf's controls their faces", async ({ page, serve }
     "a page's own layer lost to the theme",
   ).toBe("80px");
 });
+
+test("a forced palette frames only the chosen words", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Choices",
+      '<h1>Choices</h1><lf-group id="g" label="Remove what?"><lf-filter id="f" by="Kind"><lf-options id="o" multiple>' +
+        '<lf-option id="a" selected data-kind="app">Bear</lf-option><lf-option id="b" data-kind="cli">jnv</lf-option>' +
+        "</lf-options></lf-filter></lf-group>" +
+        '<fieldset class="lf-radio-group"><legend>Tone</legend><label><input type="radio" name="tone" checked> Warm</label>' +
+        '<label><input type="radio" name="tone"> Cool</label></fieldset>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ forcedColors: "active" });
+  const framed = () =>
+    page.evaluate(() => {
+      const canvas = getComputedStyle(document.documentElement).backgroundColor;
+      const edge = (el: Element, pseudo?: string) =>
+        getComputedStyle(el, pseudo).borderTopColor !== canvas;
+      const words = [...document.querySelectorAll("#f .lf-btn")].filter((el) =>
+        el.matches("[aria-checked], [aria-pressed]"),
+      );
+      return [
+        ...words.filter((el) => edge(el)),
+        ...[...document.querySelectorAll("fieldset > label")].filter((el) =>
+          edge(el, "::before"),
+        ),
+      ].map((el) => el.textContent!.trim());
+    });
+  expect(await framed()).toEqual(["All", "Done", "Warm"]);
+
+  await page.getByRole("radio", { name: "Unselected" }).click();
+  await page.getByRole("button", { name: "Filter by Kind" }).click();
+  await page.getByRole("checkbox", { name: /cli/ }).click();
+  expect(await framed()).toEqual(["Kind (1)", "Unselected", "Done", "Warm"]);
+});

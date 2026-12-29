@@ -13,7 +13,8 @@ import { readLayerPackages, readPackage } from "../source/layer";
 import { composeLayerFiles, readPublicModules } from "../source/layer-sheets";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
 import { pluginRoot } from "./plugin-root";
-import { readShipped, servedNames } from "./shipped-js";
+import { readShipped } from "./shipped-js";
+import { servedNames } from "./ts-names";
 
 const textDecoder = new TextDecoder();
 
@@ -208,7 +209,7 @@ describe("platform/shipped-js", () => {
         );
         expect(joined.exitCode, textDecoder.decode(joined.stderr)).toBe(0);
 
-        const readRuntimeTs: Array<string> = [];
+        const runtimeTsReadCounts = new Map<string, number>();
         const countingRedirect = Layer.effect(
           FileSystem.FileSystem,
           Effect.map(FileSystem.FileSystem, (inner) =>
@@ -222,7 +223,10 @@ describe("platform/shipped-js", () => {
                     ) &&
                     target.endsWith(".ts")
                   ) {
-                    readRuntimeTs.push(target);
+                    runtimeTsReadCounts.set(
+                      target,
+                      (runtimeTsReadCounts.get(target) ?? 0) + 1,
+                    );
                   }
                 }).pipe(Effect.andThen(inner.readFile(target))),
             }),
@@ -240,9 +244,17 @@ describe("platform/shipped-js", () => {
         expect(
           [...joinedResources.keys()].some((k) => k.startsWith("/runtime/bundle-")),
         ).toBe(true);
-        // Replaced kernel modules (~400 files) are skipped; only unbundled classic scripts remain.
-        expect(readRuntimeTs.length).toBeLessThan(20);
-        expect(readRuntimeTs.some((p) => p.endsWith("/application.ts"))).toBe(false);
+        // Replaced kernel modules (~400 files) are read once for raw hashing and
+        // never read a second time for stripping; only unbundled classic scripts
+        // are read twice (once to hash, once to strip into `source`).
+        const strippedRuntimeTs = [...runtimeTsReadCounts.entries()].filter(
+          ([, count]) => count > 1,
+        );
+        expect(strippedRuntimeTs.length).toBeLessThan(20);
+        expect(strippedRuntimeTs.some(([p]) => p.endsWith("/application.ts"))).toBe(
+          false,
+        );
+        expect(joinedRuntime.source.has("/leaf.js")).toBe(false);
 
         const leafTs = pathService.join(tempRoot, "browser", "leaf.ts");
         const leafTsBefore = yield* fs.readFileString(leafTs);
@@ -254,10 +266,22 @@ describe("platform/shipped-js", () => {
         expect(invalidatedIdentity).not.toBe(joinedRuntime.identity);
         yield* fs.writeFileString(leafTs, leafTsBefore);
 
-        // LoadedCopyLayer snapshots raw `.ts` into memory; removing both trees
-        // from disk still serves all shipped readers and ServingRuntime.
+        // Prepare a replacement v2 copy before LoadedCopyLayer snapshots v1, so
+        // we can test both deletion and replacement on disk after startup.
+        const v2Browser = pathService.join(tempRoot, "browser-v2");
+        yield* fs.copy(pathService.join(tempRoot, "browser"), v2Browser);
+        const v2LeafTs = pathService.join(v2Browser, "leaf.ts");
+        yield* fs.writeFileString(
+          v2LeafTs,
+          `${yield* fs.readFileString(v2LeafTs)}\nexport const replacedV2 = true;\n`,
+        );
+
+        // LoadedCopyLayer snapshots raw v1 `.ts` into memory.
         const loadedLayer = LoadedCopyLayer.pipe(Layer.provide(redirectLayer));
         yield* Effect.gen(function* () {
+          // 1. Copy removed from disk (leaving dist/kernel): hashKernelInputsFromFs
+          // hashes the held in-memory copy, so v1's compiled kernel is STILL picked
+          // without falling back to stripping all ~400 kernel `.ts` modules.
           yield* fs.remove(pathService.join(tempRoot, "browser"), { recursive: true });
           yield* fs.remove(pathService.join(tempRoot, "packages"), { recursive: true });
 
@@ -272,10 +296,50 @@ describe("platform/shipped-js", () => {
           expect(layerFiles.has("/widgets/lf-options.js")).toBe(true);
           expect([...layerFiles.keys()].filter((p) => p.endsWith(".ts"))).toEqual([]);
 
-          const runtime = yield* ServingRuntime.make();
-          expect(runtime.source.has("/leaf.js")).toBe(true);
-          expect(runtime.source.has("/runtime/widget-api.js")).toBe(true);
-          expect(runtime.source.has("/runtime/lib/syntax-languages.js")).toBe(true);
+          const heldKernelRuntime = yield* ServingRuntime.make();
+          const heldResources = heldKernelRuntime.resources(
+            new Map(),
+            new Uint8Array(),
+            new Map(),
+          );
+          expect(
+            [...heldResources.keys()].some((k) => k.startsWith("/runtime/bundle-")),
+          ).toBe(true);
+          expect(heldKernelRuntime.source.has("/leaf.js")).toBe(false);
+
+          // 2. Copy replaced on disk with v2 + its own newly joined dist/kernel:
+          // ServingRuntime must judge against LoadedCopyLayer's held v1 copy, reject
+          // v2's kernel instead of mixing runtimes, and serve held v1 `/leaf.js`.
+          yield* fs.rename(v2Browser, pathService.join(tempRoot, "browser"));
+          yield* fs.remove(pathService.join(tempRoot, "dist", "kernel"), {
+            recursive: true,
+          });
+          const joinedV2 = Bun.spawnSync(
+            [
+              process.execPath,
+              pathService.join(realRoot, "server", "platform", "join-runtime.ts"),
+            ],
+            {
+              cwd: pathService.join(tempRoot, "browser"),
+              stdout: "pipe",
+              stderr: "pipe",
+            },
+          );
+          expect(joinedV2.exitCode, textDecoder.decode(joinedV2.stderr)).toBe(0);
+
+          const mixedCheckRuntime = yield* ServingRuntime.make();
+          const mixedResources = mixedCheckRuntime.resources(
+            new Map(),
+            new Uint8Array(),
+            new Map(),
+          );
+          expect(
+            [...mixedResources.keys()].some((k) => k.startsWith("/runtime/bundle-")),
+          ).toBe(false);
+          expect(mixedCheckRuntime.source.has("/leaf.js")).toBe(true);
+          expect(
+            textDecoder.decode(mixedCheckRuntime.source.get("/leaf.js")!.data),
+          ).not.toContain("replacedV2");
         }).pipe(Effect.provide(loadedLayer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

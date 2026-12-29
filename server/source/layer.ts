@@ -22,7 +22,7 @@ import {
 import { Toml } from "effect/encoding";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
 import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
-import { servedNames } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
 import { getOrInsert, readEnv, shellQuote } from "../platform/util";
 import {
   atomicReplaceFiles,

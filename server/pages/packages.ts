@@ -19,7 +19,8 @@ import {
   type SourceFinding,
   SourceFindingSchema,
 } from "../platform/refusals";
-import { readShipped, servedNames } from "../platform/shipped-js";
+import { readShipped } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
 import { readEnv } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";

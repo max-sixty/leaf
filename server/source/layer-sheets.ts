@@ -9,7 +9,8 @@
 import { Effect, FileSystem, Path, type PlatformError, Result } from "effect";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { RefusedError, type SourceFinding } from "../platform/refusals";
-import { readShipped, servedNames } from "../platform/shipped-js";
+import { readShipped } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
 import {
   canonicalPath,
   isAbsentError,

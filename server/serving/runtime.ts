@@ -20,9 +20,9 @@ import {
   Result,
   Schema,
 } from "effect";
-import { compiledFolder, hashKernelInputs } from "../platform/compiled";
+import { compiledFolder } from "../platform/compiled";
 import { RefusedError } from "../platform/refusals";
-import { readShipped } from "../platform/shipped-js";
+import { hashKernelInputsFromFs, readShipped } from "../platform/shipped-js";
 import {
   canonicalJsonBytes,
   parseSourceDocument,
@@ -326,7 +326,7 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
   }
   const built = decoded.success;
 
-  const currentInputs = yield* Effect.try(() => hashKernelInputs(assetsDir)).pipe(
+  const currentInputs = yield* hashKernelInputsFromFs(assetsDir).pipe(
     Effect.orElseSucceed(() => undefined),
   );
   if (currentInputs === undefined) return { kernel: undefined, replaces: new Set() };

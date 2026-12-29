@@ -1111,84 +1111,28 @@ export const newestInputPlace = (
   return { places: walked.places, newest: maxPlace };
 };
 
-/**
- * Render `passages` one block per line using UTF-16 `passages.breaks`. When
- * `detailsBudget` is given, visible blocks (including `<details><summary>`) always stay
- * in full while top-level closed `<details>` bodies are included in document order only
- * while total length stays within `detailsBudget`, replacing each omitted body in place.
- */
-export const passagesLines = (passages: Passages, detailsBudget?: number): string => {
-  const omitted: Array<{
-    readonly start: number;
-    readonly end: number;
-    readonly marker: string;
-  }> = [];
-  if (detailsBudget !== undefined && passages.closedDetails.length > 0) {
-    const visibleChars =
-      passages.text.length -
-      passages.closedDetails.reduce((sum, [lo, hi]) => sum + (hi - lo), 0);
-    let used = visibleChars;
-    for (const [start, end] of passages.closedDetails) {
-      const len = end - start;
-      if (detailsBudget > 0 && used + len <= detailsBudget) {
-        used += len;
-      } else {
-        omitted.push({
-          start,
-          end,
-          marker:
-            `[Collapsed details omitted: ${len.toLocaleString("en-US")} characters. ` +
-            "Report nothing as unshown or stale that it could hold.]",
-        });
-      }
-    }
-  }
-
-  if (passages.breaks.size === 0 && omitted.length === 0) return passages.text;
-  const sortedBreaks = [...passages.breaks]
+/** Render `passages` with one block per line using UTF-16 `passages.breaks`. */
+export const passagesLines = (passages: Passages): string => {
+  if (passages.breaks.size === 0) return passages.text;
+  const sorted = [...passages.breaks]
     .filter((idx) => idx >= 0 && idx < passages.text.length)
     .sort((a, b) => a - b);
+  if (sorted.length === 0) return passages.text;
   const parts: Array<string> = [];
-  let bi = 0;
-  let cursor = 0;
-
-  const emitRange = (to: number) => {
-    while (bi < sortedBreaks.length && sortedBreaks[bi]! < cursor) bi += 1;
-    while (bi < sortedBreaks.length && sortedBreaks[bi]! < to) {
-      const idx = sortedBreaks[bi]!;
-      parts.push(passages.text.slice(cursor, idx), "\n");
-      cursor = idx + 1;
-      bi += 1;
-    }
-    if (cursor < to) {
-      parts.push(passages.text.slice(cursor, to));
-      cursor = to;
-    }
-  };
-
-  for (const omit of omitted) {
-    emitRange(omit.start);
-    if (parts.length > 0 && !parts[parts.length - 1]!.endsWith("\n")) {
-      parts.push("\n");
-    }
-    parts.push(omit.marker);
-    cursor = omit.end;
-    if (cursor < passages.text.length && passages.breaks.has(cursor)) {
-      parts.push("\n");
-      cursor += 1;
-    }
+  let start = 0;
+  for (const idx of sorted) {
+    if (idx < start) continue;
+    parts.push(passages.text.slice(start, idx), "\n");
+    start = idx + 1;
   }
-  emitRange(passages.text.length);
+  parts.push(passages.text.slice(start));
   return parts.join("");
 };
 
 /** Render the active revision's readable page passages one block per line (empty when unactivated). */
-export const pagePassagesText = (
-  reading: PageWorkReading,
-  detailsBudget?: number,
-): string => {
+export const pagePassagesText = (reading: PageWorkReading): string => {
   const page = reading.work.durable.page;
-  return page === null ? "" : passagesLines(page.passages(), detailsBudget);
+  return page === null ? "" : passagesLines(page.passages());
 };
 
 /**

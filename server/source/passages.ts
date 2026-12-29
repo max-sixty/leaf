@@ -423,27 +423,20 @@ export const pagePassages = (
     const children: ReadonlyArray<HtmlNode> =
       body !== undefined ? mdNodes(body) : node.childNodes;
     if (tag === "details" && !hasAttr(node, "open") && !inClosedDetails) {
-      const summaryNode = children.find(
+      const summary = children.find(
         (child) => isHtmlElement(child) && child.tagName === "summary",
       );
-      let spanStart: number | undefined;
+      let bodyStart: number | undefined =
+        summary === undefined ? owner.length : undefined;
       inClosedDetails = true;
       for (const child of children) {
-        if (child === summaryNode) {
-          if (spanStart !== undefined && owner.length > spanStart) {
-            closedDetails.push([spanStart, owner.length]);
-          }
-          spanStart = undefined;
-          visit(child, context);
-        } else {
-          if (spanStart === undefined) spanStart = owner.length;
-          visit(child, context);
-        }
-      }
-      if (spanStart !== undefined && owner.length > spanStart) {
-        closedDetails.push([spanStart, owner.length]);
+        visit(child, context);
+        if (child === summary) bodyStart = owner.length;
       }
       inClosedDetails = false;
+      if (bodyStart !== undefined && owner.length > bodyStart) {
+        closedDetails.push([bodyStart, owner.length]);
+      }
     } else {
       for (const child of children) visit(child, context);
     }

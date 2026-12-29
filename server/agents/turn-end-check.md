@@ -74,8 +74,8 @@ are in the conversation; leave out a finding one of them already passed on. Name
   makes the change and tells the agent, which can undo it. Where the fix needs more,
   leave `edit` null: Leaf starts a fork of this conversation to make it, and tells the
   agent what it changed.
-- `task`: a started item or open task in the page's task lists below whose status line
-  or hold reason no longer fits the work (leave `edit` null).
+- `task`: a started item or open task listed below that no longer fits the work, such as
+  one the agent has finished or dropped, or one whose line or hold reason is out of date.
 - `settled`: a question the user has answered elsewhere, such as in chat, or that
   the work has made moot.
 - `unshown`: work the agent promised the user, or set running, such as a

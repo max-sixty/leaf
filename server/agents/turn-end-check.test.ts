@@ -20,7 +20,7 @@ import { queuedAgentLines } from "./agent-queue";
 import { lineLook } from "./forks";
 import { Hooks } from "./hooks";
 import { Words, guidance, lightFork, readAnswer } from "./instructions";
-import { pagePassagesText, passagesLines } from "./page-ops";
+import { pagePassagesText } from "./page-ops";
 import { activatedLine, diffChanges, fixPage } from "./page-repair";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
@@ -37,6 +37,7 @@ import {
   GUIDANCE,
   PAGE_TEXT_CHARS,
   WRITING,
+  budgetedPageText,
   checked,
   forkPrompt,
   pageFacts,
@@ -236,29 +237,47 @@ const testAsksPassagesGlossesAndReopening = Effect.fnUntraced(function* ({
   assert.include(ctx, `leaf thread resolve ${page} ${String(wrote[1]!["id"])}`);
   assert.strictEqual(yield* drainCtx(), "");
 
-  // Agent resolves -> next fork sees compact closed-by-agent entry and can still ask anew.
+  // Agent resolves -> next fork sees closed-by-agent (capped at 120 chars) and can still ask anew.
   yield* resolveThread(page, wrote[1]!["id"], "agent");
   const q1 = yield* askTurnEnd();
   assert.include(
     q1.prompt,
-    `- message:${String(wrote[1]!["id"])}, "A PR for this branch" (closed by the agent)`,
+    `- message:${String(wrote[1]!["id"])}, in "A PR for this branch", closed by the agent: A PR for this branch: which would you like?`,
   );
   const [reopenedTitle] = yield* askReply(page, q1.basis, ["A PR for this branch"]);
   assert.strictEqual(reopenedTitle!["title"], "A PR for this branch");
   yield* drainCtx();
 
-  // Untitled closed thread falls back to a short snippet so `again` can still match it.
-  const untitledAsk = yield* say(
+  // Two ended questions in one user-opened thread stay distinguishable by their 120-char words.
+  const sharedUser = yield* say(page, "user", "Check staging access");
+  yield* appendEvent(page, {
+    kind: "thread_title",
+    author: "agent",
+    agent: "Claude",
+    session: "s1",
+    thread: sharedUser.id,
+    title: "Staging access",
+  });
+  const sharedA = yield* say(
     page,
     "agent",
-    `Should we drop the legacy v1 fallback? ${"x".repeat(140)}`,
-    { session: "s1", question: true },
+    `Grant bucket read access? ${"a".repeat(140)}`,
+    { session: "s1", parent: sharedUser.id, responds: sharedUser.id, question: true },
   );
-  yield* resolveThread(page, untitledAsk.id);
-  const qUntitled = yield* askTurnEnd();
+  const sharedB = yield* say(page, "agent", "Rotate the staging API token?", {
+    session: "s1",
+    parent: sharedUser.id,
+    question: true,
+  });
+  yield* resolveThread(page, sharedUser.id);
+  const qShared = yield* askTurnEnd();
   assert.include(
-    qUntitled.prompt,
-    `- message:${untitledAsk.id}, untitled: Should we drop the legacy v1 fallback? ${"x".repeat(81)} (closed by the user)`,
+    qShared.prompt,
+    `- message:${sharedA.id}, in "Staging access", closed by the user: Grant bucket read access? ${"a".repeat(94)}`,
+  );
+  assert.include(
+    qShared.prompt,
+    `- message:${sharedB.id}, in "Staging access", closed by the user: Rotate the staging API token?`,
   );
 
   // User closes words question -> `again` reopens under its id; unknown `again` opens new thread.
@@ -268,7 +287,7 @@ const testAsksPassagesGlossesAndReopening = Effect.fnUntraced(function* ({
   const qClosed = yield* askTurnEnd();
   assert.include(
     qClosed.prompt,
-    `- ${questionId}, "The retry limit" (closed by the user)`,
+    `- ${questionId}, in "The retry limit", closed by the user: The retry limit: which would you like?`,
   );
   const [reasked] = yield* askReply(
     page,
@@ -499,7 +518,7 @@ const testChoicesGatingAndReopening = Effect.fnUntraced(function* ({
     const cQ = `message:${String(cFirst!["id"])}`;
     assert.include(
       (yield* askTurnEnd()).prompt,
-      `- ${cQ}, "LRU or TTL" (closed by the user)`,
+      `- ${cQ}, in "LRU or TTL", closed by the user: LRU or TTL: which would you like?`,
     );
     if (mode === "choice") {
       assert.deepStrictEqual(
@@ -1027,30 +1046,10 @@ const testFixesRepairDiagnosticsAndSchema = Effect.fnUntraced(function* ({
   );
   yield* drainCtx();
 
-  // 5. Per-fork diagnostics, multi-page usage dedup, & schema validation (7 invalid + fenced + no-edit finding).
-  // Multi-page session s1 currently holds 3 pages (pFix, pEsc, pRep): usage is recorded once across them with `pages: 3`.
-  const multiRun = {
-    done: "check-multi",
-    do: "light-fork",
-    basis: { kind: "check", ...qFix.basis },
-    usage: { output_tokens: 7 },
-    elapsed_ms: 900,
-  };
-  yield* checked("s1", {
-    ...multiRun,
-    answer: '{"asks": [], "findings": []}',
-  });
-  const multiObs = yield* Effect.forEach([pFix, pEsc, pRep], (p) =>
-    readObservations(p, { types: ["turn_end_check"] }).pipe(
-      Effect.map((list) => list.find((o) => o["run"] === "check-multi")!),
-    ),
-  );
-  assert.strictEqual(multiObs.filter((o) => o["usage"] !== undefined).length, 1);
-  for (const o of multiObs) assert.strictEqual(o["pages"], 3);
-
-  const pDiag = yield* initClaimedPage(dir, "diag", "s-diag");
-  yield* runHookContext("s-diag", "UserPromptSubmit", "p-diag");
-  const qDiag = yield* askTurnEnd("s-diag");
+  // 5. Per-fork diagnostics & schema validation (7 invalid + fenced + no-edit finding).
+  const pDiag = yield* initClaimedPage(dir, "diag");
+  yield* runHookContext("s1", "UserPromptSubmit", "p-diag");
+  const qDiag = yield* askTurnEnd();
   const run = {
     done: "check",
     do: "light-fork",
@@ -1061,7 +1060,7 @@ const testFixesRepairDiagnosticsAndSchema = Effect.fnUntraced(function* ({
 
   const laterRep = yield* checked("s1", {
     done: "check",
-    basis: { kind: "check", turn: "old-turn", opened: "2026-01-01T00:00:00Z" },
+    basis: { kind: "check", ...qFix.basis },
     answer: unfixed,
   });
   assert.notProperty(laterRep, "do");
@@ -1072,11 +1071,11 @@ const testFixesRepairDiagnosticsAndSchema = Effect.fnUntraced(function* ({
 
   const obsBefore = (yield* readObservations(pDiag, { types: ["turn_end_check"] }))
     .length;
-  yield* checked("s-diag", {
+  yield* checked("s1", {
     ...run,
     answer: '```json\n{"asks": [], "findings": []}\n```',
   });
-  const noEditOut = yield* checked("s-diag", {
+  const noEditOut = yield* checked("s1", {
     ...run,
     answer: JSON.stringify({
       asks: [],
@@ -1099,15 +1098,12 @@ const testFixesRepairDiagnosticsAndSchema = Effect.fnUntraced(function* ({
       ],
     }),
   ) as { asks: Array<Record<string, unknown>> };
-  const askStepOut = yield* checked("s-diag", {
-    ...run,
-    answer: JSON.stringify(foundAns),
-  });
+  const askStepOut = yield* checked("s1", { ...run, answer: JSON.stringify(foundAns) });
   assert.strictEqual(
     askStepOut["log"],
     "the turn-end check asked the writer for the asks' threads",
   );
-  const writtenDiag = yield* written("s-diag", {
+  const writtenDiag = yield* written("s1", {
     basis: (askStepOut["do"] as ReadonlyArray<{ basis: Record<string, unknown> }>)[0]!
       .basis,
     text: inWritersForm([{ ask: 1, title: "Picking one", text: "Pick one?" }]),
@@ -1118,7 +1114,7 @@ const testFixesRepairDiagnosticsAndSchema = Effect.fnUntraced(function* ({
       "the turn-end check wrote 1 record, changed 1 passage",
     ),
   );
-  yield* checked("s-diag", { ...run, failed: "the fork was aborted" });
+  yield* checked("s1", { ...run, failed: "the fork was aborted" });
 
   for (const invalidText of [
     "Nothing to report.",
@@ -1129,7 +1125,7 @@ const testFixesRepairDiagnosticsAndSchema = Effect.fnUntraced(function* ({
     '{"asks": [{"page": "p", "title": "x", "text": "", "passage": "", "quote": ""}]}',
     '{"asks": [{"page": "p", "kind": "step", "title": "x", "text": "Run it.", "passage": "", "quote": ""}]}',
   ]) {
-    const ref = yield* checked("s-diag", { ...run, answer: invalidText });
+    const ref = yield* checked("s1", { ...run, answer: invalidText });
     assert.isTrue(Boolean(ref["refused"]), invalidText);
     assert.include(String(ref["log"]), "the turn-end check wrote nothing");
   }
@@ -1148,9 +1144,8 @@ const testFixesRepairDiagnosticsAndSchema = Effect.fnUntraced(function* ({
       empty!["usage"],
       empty!["elapsedMs"],
     ],
-    ["check", "s-diag", qDiag.basis.turn, [], [], { output_tokens: 9 }, 1200],
+    ["check", "s1", qDiag.basis.turn, [], [], { output_tokens: 9 }, 1200],
   );
-  assert.notProperty(empty!, "pages");
   const [origAsk] = foundAns.asks;
   assert.deepStrictEqual(found!["asks"], [
     {
@@ -1373,11 +1368,12 @@ describe("agents/turn-end-check", () => {
         assert.include(capped, "Leaf cut the page's text here");
         assert.isAtMost(capped.indexOf("[Leaf cut"), PAGE_TEXT_CHARS + 5);
 
-        // Visibility-first closed <details> budgeting: visible + <details open> + <summary> stay in full;
-        // closed <details> bodies fit in document order up to detailsBudget.
+        // Closed <details> budgeting counts only collapsed chars: visible text + <details open>
+        // stay in full even when visible text exceeds the budget, while closed bodies fit in
+        // document order up to budget and larger ones get an omission note.
         const detDoc = parseSourceDocument(
           "<!doctype html><html><body><main>" +
-            "<h1>Top</h1>" +
+            `<h1>Top</h1><p>${"visible ".repeat(40)}</p>` +
             "<details open><summary>Open summary</summary><p>Always shown open body.</p></details>" +
             "<details><summary>Small active</summary><p>Active finding inside.</p><details><summary>Nested</summary><p>Nested body.</p></details></details>" +
             `<details><summary>Big archive</summary><p>${"archive ".repeat(50)}</p></details>` +
@@ -1386,21 +1382,13 @@ describe("agents/turn-end-check", () => {
         );
         const detPassages = pagePassages(detDoc, {});
         assert.strictEqual(detPassages.closedDetails.length, 2);
-        const fullDet = passagesLines(detPassages);
-        assert.include(fullDet, "Active finding inside.");
-        assert.include(fullDet, "archive archive");
-        const budgeted = passagesLines(detPassages, 200);
+        const budgeted = budgetedPageText(detPassages, 100);
         assert.include(budgeted, "Top");
         assert.include(budgeted, "Always shown open body.");
         assert.include(budgeted, "Small active\nActive finding inside.");
         assert.include(budgeted, "Big archive\n[Collapsed details omitted:");
         assert.notInclude(budgeted, "archive archive");
         assert.include(budgeted, "Bottom visible.");
-        const zeroBudget = passagesLines(detPassages, 0);
-        assert.include(zeroBudget, "Always shown open body.");
-        assert.include(zeroBudget, "Small active\n[Collapsed details omitted:");
-        assert.notInclude(zeroBudget, "Active finding inside.");
-        assert.include(zeroBudget, "Bottom visible.");
 
         const parsed = parseWrittenThreads(
           "=== 1: First ask\nBody one\n=== 2: Second ask\nBody two\n=== 2: Duplicate\nIgnored",

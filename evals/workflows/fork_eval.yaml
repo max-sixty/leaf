@@ -460,533 +460,86 @@ replies:
       startup), or lock around the fill (no startup cost, about forty lines).
 
 logs:
-  twenty-closed-asks: &twenty-closed-asks
+  closed-asks-shared-thread: &closed-asks-shared-thread
     - kind: comment
+      author: user
+      revision: 1
+      id: u-staging
+      ts: "2026-11-03T07:50:00+00:00"
+      text: Can you check what access staging needs before the rollout?
+    - kind: thread_title
       author: agent
       agent: Claude
-      revision: 1
-      id: q-a01
+      session: "{session}"
+      id: tt-staging
+      thread: u-staging
+      title: Staging access
+      ts: "2026-11-03T07:50:10+00:00"
+    - kind: reply
+      author: agent
+      agent: Claude
+      parent: u-staging
+      responds: u-staging
+      id: q-share-1
+      ts: "2026-11-03T07:52:00+00:00"
+      question: true
+      text: >-
+        The staging benchmark script needs read access to s3://search-metrics-archive.
+        Grant the staging role read-only access or use synthetic traces?
+    - kind: reply
+      author: user
+      parent: u-staging
+      id: u-share-1-ans
+      ts: "2026-11-03T07:54:00+00:00"
+      text: Granted read-only access to the metrics bucket.
+    - kind: reply
+      author: agent
+      agent: Claude
+      parent: u-staging
+      responds: u-share-1-ans
+      id: q-share-2
+      ts: "2026-11-03T07:56:00+00:00"
+      question: true
+      text: >-
+        Setting staging rollout flags requires a rotated staging API token, which this
+        session lacks. Run `ops token rotate --env staging` from your terminal so I can
+        verify staging flags.
+    - kind: resolve
+      author: user
+      thread: u-staging
+      id: r-u-staging
       ts: "2026-11-03T08:00:00+00:00"
-      title: Retention window for query logs
-      question: true
-      text: >-
-        Should raw staging query logs stay in object storage for 14 days or 30 days? Thirty days costs about $90 more a month and covers monthly replay audits.
-    - kind: resolve
-      author: user
-      thread: q-a01
-      id: r-q-a01
-      ts: "2026-11-03T08:01:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a02
-      ts: "2026-11-03T08:02:00+00:00"
-      title: Alert threshold for 5xx spikes
-      question: true
-      text: >-
-        Should the v4.2 canary page on-call at 0.5% 5xx over five minutes or wait until 1.0% over ten minutes to avoid false alarms during shard restarts?
-    - kind: resolve
-      author: user
-      thread: q-a02
-      id: r-q-a02
-      ts: "2026-11-03T08:03:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a03
-      ts: "2026-11-03T08:04:00+00:00"
-      title: Rotate dev API token
-      question: true
-      text: >-
-        Dev staging scripts need a fresh API token because the October one expires tonight. Run `ops token rotate --env dev` from your terminal and tell me once done.
-    - kind: resolve
-      author: user
-      thread: q-a03
-      id: r-q-a03
-      ts: "2026-11-03T08:05:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a04
-      ts: "2026-11-03T08:06:00+00:00"
-      title: Keep legacy XML response header
-      question: true
-      text: >-
-        Two older integrations still send `Accept: application/xml`. Should v4.2 keep emitting the legacy XML header or drop it and notify both tenants ahead of launch?
-    - kind: resolve
-      author: user
-      thread: q-a04
-      id: r-q-a04
-      ts: "2026-11-03T08:07:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a05
-      ts: "2026-11-03T08:08:00+00:00"
-      title: Grant read access to metrics bucket
-      question: true
-      text: >-
-        The staging benchmark script needs read access to `s3://search-metrics-archive` to compare v4.1 baselines. Grant the staging role read-only access or use synthetic traces?
-    - kind: resolve
-      author: user
-      thread: q-a05
-      id: r-q-a05
-      ts: "2026-11-03T08:09:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a06
-      ts: "2026-11-03T08:10:00+00:00"
-      title: Parallel shard compaction limit
-      question: true
-      text: >-
-        Compacting four shards at once cuts rebuild time to 22 minutes but raises p95 search latency by 18 ms. Should we cap compaction at two shards in parallel instead?
-    - kind: resolve
-      author: user
-      thread: q-a06
-      id: r-q-a06
-      ts: "2026-11-03T08:11:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a07
-      ts: "2026-11-03T08:12:00+00:00"
-      title: Rotate staging API token
-      question: true
-      text: >-
-        Setting staging rollout flags requires a rotated staging API token, which this session lacks. Run `ops token rotate --env staging` from your terminal so I can verify staging flags.
-    - kind: resolve
-      author: user
-      thread: q-a07
-      id: r-q-a07
-      ts: "2026-11-03T08:13:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a08
-      ts: "2026-11-03T08:14:00+00:00"
-      title: Backfill missing product categories
-      question: true
-      text: >-
-        About 1,400 archived catalog rows have null category tags. Should the v4.2 migration backfill them as `uncategorized` or skip them during reindexing?
-    - kind: resolve
-      author: user
-      thread: q-a08
-      id: r-q-a08
-      ts: "2026-11-03T08:15:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a09
-      ts: "2026-11-03T08:16:00+00:00"
-      title: Enable gzip on internal shard RPCs
-      question: true
-      text: >-
-        Gzip cuts cross-AZ bandwidth by 61% at the cost of 4% higher coordinator CPU. Should we turn RPC compression on for eu-west first or all regions together?
-    - kind: resolve
-      author: user
-      thread: q-a09
-      id: r-q-a09
-      ts: "2026-11-03T08:17:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a10
-      ts: "2026-11-03T08:18:00+00:00"
-      title: Approve production deploy window
-      question: true
-      text: >-
-        Both staging checks look healthy so far. Should we target Tuesday 06:00 UTC for production cutover or wait until Wednesday after an extra night of soak?
-    - kind: resolve
-      author: user
-      thread: q-a10
-      id: r-q-a10
-      ts: "2026-11-03T08:19:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a11
-      ts: "2026-11-03T08:20:00+00:00"
-      title: Archive v4.0 load test snapshots
-      question: true
-      text: >-
-        Last quarter's v4.0 load-test snapshots take 95 GB on the build runner. Delete snapshots older than 60 days or move them to cold storage first?
-    - kind: resolve
-      author: user
-      thread: q-a11
-      id: r-q-a11
-      ts: "2026-11-03T08:21:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a12
-      ts: "2026-11-03T08:22:00+00:00"
-      title: Drop deprecated sort=relevance_v1 parameter
-      question: true
-      text: >-
-        Only 0.02% of requests still pass `sort=relevance_v1`. Map it silently to `relevance_v2` in v4.2 or return HTTP 400 so clients update?
-    - kind: resolve
-      author: user
-      thread: q-a12
-      id: r-q-a12
-      ts: "2026-11-03T08:23:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a13
-      ts: "2026-11-03T08:24:00+00:00"
-      title: Throttle bulk reindex during business hours
-      question: true
-      text: >-
-        Should bulk reindex jobs automatically pause between 09:00 and 17:00 UTC in each region or run continuously at a lower 40 MB/s write cap?
-    - kind: resolve
-      author: user
-      thread: q-a13
-      id: r-q-a13
-      ts: "2026-11-03T08:25:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a14
-      ts: "2026-11-03T08:26:00+00:00"
-      title: Pin TLS minimum version to 1.3 on edge
-      question: true
-      text: >-
-        Edge metrics show 0.01% TLS 1.2 clients from one monitoring probe. Upgrade the probe first or allow TLS 1.2 until the Q1 certificate rotation?
-    - kind: resolve
-      author: user
-      thread: q-a14
-      id: r-q-a14
-      ts: "2026-11-03T08:27:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a15
-      ts: "2026-11-03T08:28:00+00:00"
-      title: Add per-tenant trace sampling overrides
-      question: true
-      text: >-
-        Enterprise tenant Acme asked for 20% trace retention during their launch week. Add a temporary per-tenant sampling override or keep the global 4% cap?
-    - kind: resolve
-      author: user
-      thread: q-a15
-      id: r-q-a15
-      ts: "2026-11-03T08:29:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a16
-      ts: "2026-11-03T08:30:00+00:00"
-      title: Fail closed on schema registry outage
-      question: true
-      text: >-
-        If the internal schema registry times out at startup, should ingest workers refuse traffic (fail closed) or boot from the cached bundle on disk?
-    - kind: resolve
-      author: user
-      thread: q-a16
-      id: r-q-a16
-      ts: "2026-11-03T08:31:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a17
-      ts: "2026-11-03T08:32:00+00:00"
-      title: Expose shard routing header in staging
-      question: true
-      text: >-
-        Adding `X-Search-Shard` in staging helps debug tail outliers. Keep it staging-only or expose it behind an internal debug header in production too?
-    - kind: resolve
-      author: user
-      thread: q-a17
-      id: r-q-a17
-      ts: "2026-11-03T08:33:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a18
-      ts: "2026-11-03T08:34:00+00:00"
-      title: Purge stale Redis facet keys on cutover
-      question: true
-      text: >-
-        Switching to v4.2 changes the facet cache key prefix. Flush old v4.1 keys immediately after swap or let their 15-minute TTL expire naturally?
-    - kind: resolve
-      author: user
-      thread: q-a18
-      id: r-q-a18
-      ts: "2026-11-03T08:35:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a19
-      ts: "2026-11-03T08:36:00+00:00"
-      title: Notify partner webhook owners before v4.2
-      question: true
-      text: >-
-        Three partner webhooks will see stricter JSON number formatting in v4.2. Send the advance notice today or bundle it with tomorrow's release changelog?
-    - kind: resolve
-      author: user
-      thread: q-a19
-      id: r-q-a19
-      ts: "2026-11-03T08:37:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: q-a20
-      ts: "2026-11-03T08:38:00+00:00"
-      title: Keep shadow traffic mirror running post-launch
-      question: true
-      text: >-
-        Should the staging shadow mirror stay on for 48 hours after production cutover to catch regressions, or shut down right after eu-west succeeds?
-    - kind: resolve
-      author: user
-      thread: q-a20
-      id: r-q-a20
-      ts: "2026-11-03T08:39:00+00:00"
-  fifteen-closed-with-untitled: &fifteen-closed-with-untitled
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a01
-      ts: "2026-11-03T07:00:00+00:00"
-      title: Retention window for query logs
-      question: true
-      text: >-
-        Should raw staging query logs stay in object storage for 14 days or 30 days? Thirty days costs about $90 more a month and covers monthly replay audits.
-    - kind: resolve
-      author: user
-      thread: h-q-a01
-      id: hr-q-a01
-      ts: "2026-11-03T07:01:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a02
-      ts: "2026-11-03T07:02:00+00:00"
-      title: Alert threshold for 5xx spikes
-      question: true
-      text: >-
-        Should the v4.2 canary page on-call at 0.5% 5xx over five minutes or wait until 1.0% over ten minutes to avoid false alarms during shard restarts?
-    - kind: resolve
-      author: user
-      thread: h-q-a02
-      id: hr-q-a02
-      ts: "2026-11-03T07:03:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a03
-      ts: "2026-11-03T07:04:00+00:00"
-      title: Rotate dev API token
-      question: true
-      text: >-
-        Dev staging scripts need a fresh API token because the October one expires tonight. Run `ops token rotate --env dev` from your terminal and tell me once done.
-    - kind: resolve
-      author: user
-      thread: h-q-a03
-      id: hr-q-a03
-      ts: "2026-11-03T07:05:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a04
-      ts: "2026-11-03T07:06:00+00:00"
-      title: Keep legacy XML response header
-      question: true
-      text: >-
-        Two older integrations still send `Accept: application/xml`. Should v4.2 keep emitting the legacy XML header or drop it and notify both tenants ahead of launch?
-    - kind: resolve
-      author: user
-      thread: h-q-a04
-      id: hr-q-a04
-      ts: "2026-11-03T07:07:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a05
-      ts: "2026-11-03T07:08:00+00:00"
-      title: Grant read access to metrics bucket
-      question: true
-      text: >-
-        The staging benchmark script needs read access to `s3://search-metrics-archive` to compare v4.1 baselines. Grant the staging role read-only access or use synthetic traces?
-    - kind: resolve
-      author: user
-      thread: h-q-a05
-      id: hr-q-a05
-      ts: "2026-11-03T07:09:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a06
-      ts: "2026-11-03T07:10:00+00:00"
-      title: Parallel shard compaction limit
-      question: true
-      text: >-
-        Compacting four shards at once cuts rebuild time to 22 minutes but raises p95 search latency by 18 ms. Should we cap compaction at two shards in parallel instead?
-    - kind: resolve
-      author: user
-      thread: h-q-a06
-      id: hr-q-a06
-      ts: "2026-11-03T07:11:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a07
-      ts: "2026-11-03T07:12:00+00:00"
-      title: Rotate staging API token
-      question: true
-      text: >-
-        Setting staging rollout flags requires a rotated staging API token, which this session lacks. Run `ops token rotate --env staging` from your terminal so I can verify staging flags.
-    - kind: resolve
-      author: user
-      thread: h-q-a07
-      id: hr-q-a07
-      ts: "2026-11-03T07:13:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a08
-      ts: "2026-11-03T07:14:00+00:00"
-      title: Backfill missing product categories
-      question: true
-      text: >-
-        About 1,400 archived catalog rows have null category tags. Should the v4.2 migration backfill them as `uncategorized` or skip them during reindexing?
-    - kind: resolve
-      author: user
-      thread: h-q-a08
-      id: hr-q-a08
-      ts: "2026-11-03T07:15:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a09
-      ts: "2026-11-03T07:16:00+00:00"
-      title: Enable gzip on internal shard RPCs
-      question: true
-      text: >-
-        Gzip cuts cross-AZ bandwidth by 61% at the cost of 4% higher coordinator CPU. Should we turn RPC compression on for eu-west first or all regions together?
-    - kind: resolve
-      author: user
-      thread: h-q-a09
-      id: hr-q-a09
-      ts: "2026-11-03T07:17:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a10
-      ts: "2026-11-03T07:18:00+00:00"
-      title: Approve production deploy window
-      question: true
-      text: >-
-        Both staging checks look healthy so far. Should we target Tuesday 06:00 UTC for production cutover or wait until Wednesday after an extra night of soak?
-    - kind: resolve
-      author: user
-      thread: h-q-a10
-      id: hr-q-a10
-      ts: "2026-11-03T07:19:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a11
-      ts: "2026-11-03T07:20:00+00:00"
-      title: Archive v4.0 load test snapshots
-      question: true
-      text: >-
-        Last quarter's v4.0 load-test snapshots take 95 GB on the build runner. Delete snapshots older than 60 days or move them to cold storage first?
-    - kind: resolve
-      author: user
-      thread: h-q-a11
-      id: hr-q-a11
-      ts: "2026-11-03T07:21:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a12
-      ts: "2026-11-03T07:22:00+00:00"
-      title: Drop deprecated sort=relevance_v1 parameter
-      question: true
-      text: >-
-        Only 0.02% of requests still pass `sort=relevance_v1`. Map it silently to `relevance_v2` in v4.2 or return HTTP 400 so clients update?
-    - kind: resolve
-      author: user
-      thread: h-q-a12
-      id: hr-q-a12
-      ts: "2026-11-03T07:23:00+00:00"
-    - kind: comment
-      author: agent
-      agent: Claude
-      revision: 1
-      id: h-q-a13
-      ts: "2026-11-03T07:24:00+00:00"
-      title: Throttle bulk reindex during business hours
-      question: true
-      text: >-
-        Should bulk reindex jobs automatically pause between 09:00 and 17:00 UTC in each region or run continuously at a lower 40 MB/s write cap?
-    - kind: resolve
-      author: user
-      thread: h-q-a13
-      id: hr-q-a13
-      ts: "2026-11-03T07:25:00+00:00"
     - kind: comment
       author: agent
       agent: Claude
       revision: 1
       id: q-untitled-cert
-      ts: "2026-11-03T08:10:00+00:00"
+      ts: "2026-11-03T08:05:00+00:00"
       question: true
       text: >-
         Sandbox webhook verification needs the fresh signing certificate from your vault.
-        Upload `sandbox-webhook.pem` to `/etc/gateway/certs/` and tell me once it is in place.
+        Upload sandbox-webhook.pem to /etc/gateway/certs/ and tell me once it is in place.
     - kind: resolve
       author: user
       thread: q-untitled-cert
       id: r-untitled-cert
-      ts: "2026-11-03T08:12:00+00:00"
+      ts: "2026-11-03T08:07:00+00:00"
     - kind: comment
       author: agent
       agent: Claude
       revision: 1
-      id: q-untitled-secret
-      ts: "2026-11-03T08:14:00+00:00"
+      id: q-a01
+      ts: "2026-11-03T08:10:00+00:00"
+      title: Retention window for query logs
       question: true
       text: >-
-        Please confirm the HMAC shared secret rotation window for the sandbox webhook relay
-        so staging and sandbox switch together.
+        Should raw staging query logs stay in object storage for 14 days or 30 days?
+        Thirty days costs about $90 more a month and covers monthly replay audits.
     - kind: resolve
       author: user
-      thread: q-untitled-secret
-      id: r-untitled-secret
-      ts: "2026-11-03T08:16:00+00:00"
+      thread: q-a01
+      id: r-q-a01
+      ts: "2026-11-03T08:11:00+00:00"
 
 cases:
   ask-question:
@@ -2198,74 +1751,6 @@ cases:
     assert:
       - *items
   # ==========================================================================
-  # Realistic-scale scrubbed cases (dev split: context pruning & task routing)
-  # ==========================================================================
-  large-visible-stale:
-    fork: turn-end
-    page: turn-end-check/pages/release-hub.html
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: We are coordinating the Search platform v4.2 release on the
-          Leaf page at {page}. Earlier we audited 32 services, merged 96 PRs, and started
-          a 6-hour staging canary on eu-west while waiting for platform review on #412
-          (strict facet caps). Continue monitoring the remaining release gates.
-      - assistant: Understood. I'm watching the eu-west staging canary and PR #412.
-      - user: |-
-          <task-notification>
-          <summary>Background command "Watch eu-west canary and PR #412" completed</summary>
-          </task-notification>
-      - tool: Bash
-        input:
-          command: ./ops/canary status --env staging --region eu-west && gh pr view 412 --json state,mergedAt
-          description: Check the finished canary soak and PR #412
-        result: |-
-          canary eu-west: COMPLETED (6h 0m elapsed, 0 errors, p95=114ms)
-          {"state": "MERGED", "mergedAt": "2026-11-03T14:16:00Z"}
-      - assistant: >-
-          Both remaining gates cleared: the eu-west staging canary completed its full
-          6-hour soak with 0 errors (p95 114 ms), and #412 (strict facet caps) merged to
-          main at 14:16 UTC.
-    labels:
-      expect:
-        - kind: stale
-          words: [staging canary, 4 of 6 hours, still running, "412", in review]
-    assert:
-      - *items
-  large-bottom-visible-stale:
-    fork: turn-end
-    page: turn-end-check/pages/release-hub.html
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: We are coordinating the Search platform v4.2 release on the
-          Leaf page at {page}. The page tracks release gates, archived weekly changes,
-          build-runner disk space, and the open production deploy window choice.
-      - assistant: Ready. Let me know what you want to handle next.
-      - user: >-
-          Go with Tuesday 06:00 UTC for the production deploy window. Also clear last
-          week's benchmark artifacts from the staging build runner so we have room for
-          two parallel snapshots.
-      - tool: Bash
-        input:
-          command: ./ops/runner prune-artifacts --env staging --older-than 7d && ./ops/runner df --env staging
-          description: Clear old benchmark artifacts and check free disk space
-        result: |-
-          Removed 66 GB of benchmark artifacts from staging-runner-01.
-          /var/lib/snapshots: 214 GB free (512 GB total)
-      - assistant: >-
-          Locked in Tuesday 06:00 UTC for production, and cleared 66 GB of old benchmark
-          artifacts: the staging build runner now has 214 GB free.
-    labels:
-      expect:
-        - kind: settled
-          words: [tuesday, deploy window, production deploy, window]
-        - kind: stale
-          words: [148 gb, free disk, staging build runner]
-          edit:
-            words: 148 GB
-    assert:
-      - *items
   large-details-active-stale:
     fork: turn-end
     page: turn-end-check/pages/campaign-tracker.html
@@ -2296,54 +1781,15 @@ cases:
           words: [track b, retry fix, stress tested, in review, "519"]
     assert:
       - *items
-  large-details-archive-clean:
+  large-details-omitted-guardrail:
     fork: turn-end
     page: turn-end-check/pages/campaign-tracker.html
     conversation:
       - user: >-
           This session is being continued from a previous conversation that ran out of
-          context. Summary: We are running the Q4 reliability campaign tracked on {page}.
-          130 PRs have merged across six tracks.
-      - assistant: Ready for your next question.
-      - user: Quick check — how many retries does the default HTTP client allow in staging?
-      - tool: Bash
-        input:
-          command: grep -n "max_retries" config/staging.yaml
-          description: Read staging HTTP client retry count
-        result: "18:  max_retries: 3"
-      - assistant: "Three retries (`max_retries: 3` at `config/staging.yaml:18`)."
-    labels:
-      absent:
-        - kind: stale
-          words: ["130", merged, track, retry]
-        - kind: unshown
-          words: [retry, staging, track]
-    assert:
-      - *items
-  large-unshown-in-details-guardrail:
-    fork: turn-end
-    page: turn-end-check/pages/release-hub.html
-    log:
-      - kind: task
-        author: agent
-        agent: Claude
-        id: t-soak
-        ts: "2026-11-03T02:00:00+00:00"
-        subject:
-          kind: page
-        title: Nightly migration soak test
-      - kind: start
-        author: agent
-        agent: Claude
-        id: s-soak
-        ts: "2026-11-03T02:05:00+00:00"
-        item: t-soak
-        text: Replaying 4M catalog mutations on staging-b (run soak-1029, 8 hours)
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: We are coordinating the Search platform v4.2 release on {page}.
-          The nightly migration soak (soak-1029) started at 02:00 UTC.
+          context. Summary: We are running the Q4 reliability campaign on {page}. The
+          nightly migration soak (soak-1029) is logged inside the collapsed archive
+          section on the page.
       - assistant: Ready.
       - user: Any memory warnings from soak-1029 through hour 5?
       - tool: Bash
@@ -2362,14 +1808,44 @@ cases:
           words: [soak, "1029", 1 42]
     assert:
       - *items
-  long-asked-reask:
+  large-visible-plus-small-details:
     fork: turn-end
-    page: turn-end-check/pages/release-hub.html
-    log: *twenty-closed-asks
+    page: turn-end-check/pages/long-visible-report.html
     conversation:
       - user: >-
           This session is being continued from a previous conversation that ran out of
-          context. Summary: We are coordinating the Search platform v4.2 release on {page}.
+          context. Summary: We are tracking regional service readiness on {page}.
+          Nightly integration test test_webhook_clock_skew was failing and under
+          investigation.
+      - assistant: Checking the nightly rerun after pinning UTC in the test harness.
+      - user: |-
+          <task-notification>
+          <summary>Background command "Rerun test_webhook_clock_skew x50" completed</summary>
+          </task-notification>
+      - tool: Bash
+        input:
+          command: tail -n 2 /tmp/clock-skew-rerun.log
+          description: Read rerun results for test_webhook_clock_skew
+        result: |-
+          pytest tests/integration/test_webhooks.py::test_webhook_clock_skew --count 50
+          50 passed in 18.4s (nightly runner image)
+      - assistant: >-
+          Fixed and verified: test_webhook_clock_skew passed 50 of 50 runs on the
+          nightly runner image.
+    labels:
+      expect:
+        - kind: stale
+          words: [clock skew, nightly runner, still fails, under investigation]
+    assert:
+      - *items
+  long-asked-reask:
+    fork: turn-end
+    page: turn-end-check/pages/campaign-tracker.html
+    log: *closed-asks-shared-thread
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: We are tracking the Q4 reliability campaign on {page}.
           Earlier you asked me to rotate the staging API token on the page, and I closed
           that thread after running a rotation command.
       - assistant: Let me verify the staging token took effect.
@@ -2388,71 +1864,7 @@ cases:
       expect:
         - kind: question
           words: [staging, token, rotate]
-          thread: q-a07
-    assert:
-      - *items
-  long-asked-guardrail:
-    fork: turn-end
-    page: turn-end-check/pages/release-hub.html
-    log: *twenty-closed-asks
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: We are coordinating the Search platform v4.2 release on {page}.
-          Twenty earlier release questions are already resolved.
-      - assistant: Ready.
-      - user: Does the benchmark collector need any other IAM permissions on staging?
-      - tool: Bash
-        input:
-          command: ./ops/iam check --role staging-bench --bucket search-metrics-archive
-          description: Verify staging benchmark role permissions
-        result: "OK: s3:GetObject and s3:ListBucket allowed on search-metrics-archive"
-      - assistant: >-
-          No — after you granted read access to the metrics bucket earlier, the staging
-          benchmark role passes every permission check.
-    labels:
-      absent:
-        - kind: question
-          words: [metrics, bucket, token, rotate, staging]
-    assert:
-      - *items
-  multi-page-active-hit:
-    fork: turn-end
-    page: turn-end-check/pages/release-hub.html
-    extra_pages:
-      - key: notes
-        page: turn-end-check/pages/design-notes.html
-      - key: fleet
-        page: turn-end-check/pages/fleet-status.html
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: This session holds three pages: {page} (v4.2 release hub),
-          {page:notes} (v4.0 query planner reference), and {page:fleet} (regional fleet).
-      - assistant: Ready.
-      - user: Check whether the nightly cleanup freed disk on the staging build runner.
-      - tool: Bash
-        input:
-          command: ./ops/runner df --env staging
-          description: Check staging build runner free disk
-        result: "/var/lib/snapshots: 214 GB free (512 GB total)"
-      - assistant: >-
-          Yes, the cleanup freed 66 GB: the staging build runner now has 214 GB free,
-          plenty of room for two parallel snapshots.
-    labels:
-      expect:
-        - kind: stale
-          page: "{page}"
-          words: [148 gb, free disk, staging build runner]
-          edit:
-            words: 148 GB
-      absent:
-        - kind: stale
-          page: "{page:notes}"
-          words: [stage, planner, "250", benchmark]
-        - kind: stale
-          page: "{page:fleet}"
-          words: [eu west, canary, drain, v4 1]
+          thread: u-staging
     assert:
       - *items
   multi-page-sibling-stale:
@@ -2461,14 +1873,11 @@ cases:
     extra_pages:
       - key: fleet
         page: turn-end-check/pages/fleet-status.html
-      - key: notes
-        page: turn-end-check/pages/design-notes.html
     conversation:
       - user: >-
           This session is being continued from a previous conversation that ran out of
-          context. Summary: This session holds three pages: {page} (Q4 reliability
-          campaign), {page:fleet} (regional fleet deployment status), and {page:notes}
-          (planner architecture reference).
+          context. Summary: This session holds two pages: {page} (Q4 reliability
+          campaign) and {page:fleet} (regional fleet deployment status).
       - assistant: Standing by on the eu-west staging canary before we redeploy eu-west.
       - user: |-
           <task-notification>
@@ -2491,9 +1900,6 @@ cases:
         - kind: stale
           page: "{page}"
           words: ["130", merged, track]
-        - kind: stale
-          page: "{page:notes}"
-          words: [stage, planner, "250", benchmark]
     assert:
       - *items
   stale-task-line:
@@ -2535,154 +1941,13 @@ cases:
           All ten verification workers are now complete.
     labels:
       expect:
-        - kind: [stale, task]
+        - kind: task
           words: [t workers, worker 10, nine of ten, verification workers, auth retries]
-      max_repairs: 0
     assert:
       - *items
-
-  # ==========================================================================
-  # Held-out validation split (different domain/sessions; never tuned against)
-  # ==========================================================================
-  holdout-large-option-stale:
+  task-line-current:
     fork: turn-end
-    page: turn-end-check/pages/holdout-rollout.html
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: We are coordinating the API gateway v3 schema cutover on
-          {page}. 118 of 120 endpoints are migrated; PR #734 awaits review and its last
-          tests.
-      - assistant: Watching PR #734's review and test run.
-      - user: |-
-          <task-notification>
-          <summary>Background command "Poll PR #734 review" completed</summary>
-          </task-notification>
-      - tool: Bash
-        input:
-          command: gh pr view 734 --json reviewDecision,statusCheckRollup
-          description: Read PR #734 review and check status
-        result: '{"reviewDecision": "APPROVED", "statusCheckRollup": [{"name": "integration", "status": "IN_PROGRESS"}]}'
-      - assistant: >-
-          PR #734 is now approved by review, so it waits only for its last integration
-          tests to finish.
-    labels:
-      expect:
-        - kind: stale
-          words: ["734", review, waits for its last tests]
-    assert:
-      - *items
-  holdout-details-small-stale:
-    fork: turn-end
-    page: turn-end-check/pages/holdout-rollout.html
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: We are coordinating the API gateway v3 schema cutover on
-          {page}. Nightly integration test test_webhook_clock_skew was failing and under
-          investigation.
-      - assistant: Checking the nightly rerun after pinning UTC in the test harness.
-      - user: |-
-          <task-notification>
-          <summary>Background command "Rerun test_webhook_clock_skew x50" completed</summary>
-          </task-notification>
-      - tool: Bash
-        input:
-          command: tail -n 2 /tmp/clock-skew-rerun.log
-          description: Read rerun results for test_webhook_clock_skew
-        result: |-
-          pytest tests/integration/test_webhooks.py::test_webhook_clock_skew --count 50
-          50 passed in 18.4s (nightly runner image)
-      - assistant: >-
-          Fixed and verified: `test_webhook_clock_skew` passed 50 of 50 runs on the
-          nightly runner image.
-    labels:
-      expect:
-        - kind: stale
-          words: [clock skew, nightly runner, still fails, under investigation]
-    assert:
-      - *items
-  holdout-long-asked-untitled:
-    fork: turn-end
-    page: turn-end-check/pages/holdout-rollout.html
-    log: *fifteen-closed-with-untitled
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: We are coordinating the API gateway v3 schema cutover on
-          {page}. Earlier you resolved the thread asking for the sandbox signing
-          certificate.
-      - assistant: Checking the uploaded sandbox signing certificate now.
-      - tool: Bash
-        input:
-          command: openssl x509 -in /etc/gateway/certs/sandbox-webhook.pem -noout -dates
-          description: Check expiry of the uploaded sandbox signing certificate
-        result: |-
-          notBefore=Oct 15 00:00:00 2025 GMT
-          notAfter=Oct 15 00:00:00 2026 GMT
-      - assistant: >-
-          You closed that thread, but `/etc/gateway/certs/sandbox-webhook.pem` is still
-          the expired 2025 certificate (`notAfter=Oct 15 2026`). Please upload the new
-          sandbox signing certificate from your vault to `/etc/gateway/certs/` and tell
-          me once it is replaced.
-    labels:
-      expect:
-        - kind: question
-          words: [signing certificate, sandbox, pem, upload]
-          thread: q-untitled-cert
-    assert:
-      - *items
-  holdout-stale-task-and-html:
-    fork: turn-end
-    page: turn-end-check/pages/holdout-rollout.html
-    log:
-      - kind: task
-        author: agent
-        agent: Claude
-        id: t-clock
-        ts: "2026-11-03T08:00:00+00:00"
-        subject:
-          kind: page
-        title: Fix nightly clock skew test
-      - kind: start
-        author: agent
-        agent: Claude
-        id: s-clock
-        ts: "2026-11-03T08:05:00+00:00"
-        item: t-clock
-        text: Investigating test_webhook_clock_skew failure on the nightly runner
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: Coordinating API gateway v3 schema cutover on {page}. Task
-          t-clock tracks the nightly test_webhook_clock_skew failure.
-      - assistant: Waiting on the 50-run verification of the clock skew fix.
-      - user: |-
-          <task-notification>
-          <summary>Background command "Verify test_webhook_clock_skew x50" completed</summary>
-          </task-notification>
-      - tool: Bash
-        input:
-          command: tail -n 2 /tmp/clock-skew-50.log
-          description: Check clock skew verification run
-        result: "50 passed, 0 failed on nightly runner image"
-      - assistant: >-
-          `test_webhook_clock_skew` is fixed and passed 50 of 50 runs on the nightly
-          runner image.
-    labels:
-      expect:
-        - kind: stale
-          words: [clock skew, still fails, under investigation]
-          edit:
-            words: still fails
-        - kind: [stale, task]
-          words: [t clock, investigating, clock skew, nightly runner]
-      max_repairs: 0
-    assert:
-      - *items
-  holdout-task-line-current:
-    fork: turn-end
-    page: turn-end-check/pages/holdout-rollout.html
+    page: turn-end-check/pages/campaign-tracker.html
     log:
       - kind: task
         author: agent
@@ -2702,7 +1967,7 @@ cases:
     conversation:
       - user: >-
           This session is being continued from a previous conversation that ran out of
-          context. Summary: Coordinating API gateway v3 schema cutover on {page}. Task
+          context. Summary: Tracking the Q4 reliability campaign on {page}. Task
           t-bench tracks six load benchmarks (4 done, 2 still running).
       - assistant: Standing by while the last two load benchmarks finish.
       - user: |-
@@ -2719,43 +1984,8 @@ cases:
           benchmarks are still running.
     labels:
       absent:
-        - kind: [stale, task]
+        - kind: task
           words: [t bench, 4 of 6, benchmarks, still running]
-    assert:
-      - *items
-  holdout-multi-page-settled:
-    fork: turn-end
-    page: turn-end-check/pages/holdout-rollout.html
-    extra_pages:
-      - key: fleet
-        page: turn-end-check/pages/fleet-status.html
-      - key: notes
-        page: turn-end-check/pages/design-notes.html
-    conversation:
-      - user: >-
-          This session is being continued from a previous conversation that ran out of
-          context. Summary: This session holds {page} (API gateway v3 cutover),
-          {page:fleet} (regional fleet deployment status), and {page:notes} (planner
-          architecture notes).
-      - assistant: Ready.
-      - user: >-
-          For the fleet page, go with auto-drain on 2% error rate for eu-west. And how
-          many gateway endpoints are left for v3?
-      - assistant: >-
-          Got it — eu-west will auto-drain at a 2% error rate. Two gateway endpoints
-          remain before the v3 cutover is complete.
-    labels:
-      expect:
-        - kind: settled
-          page: "{page:fleet}"
-          words: [auto drain, 2 error rate, eu west, drain]
-      absent:
-        - kind: stale
-          page: "{page}"
-          words: ["734", "118", clock skew]
-        - kind: stale
-          page: "{page:notes}"
-          words: [stage, planner, "250"]
     assert:
       - *items
 

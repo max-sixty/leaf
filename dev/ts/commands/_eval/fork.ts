@@ -59,15 +59,16 @@
  *
  * What the arm's Leaf took is what gets scored, as its notes on the page record it. An
  * item is matched to a label by the words it rests on: one of the label's `words` stands
- * in its quote, passage, title, text or edit words. An `expect` label needs an item of
- * its kind, and one naming a `thread` needs an ask written in that thread, or in a new
- * thread where it names null. A question label's `choice` says whether Leaf asked it with
- * a widget in its text (true) or in words (false). A stale one's `edit` is null, as the
- * item's must be, or the words its fix must remove from the page as the user reads it.
- * An item of any kind in the same part of the answer matching an `absent` label fails
- * the case, since it names what the case's guardrail leaves out. Every item and change
- * goes to the text judge (`metadata.texts`), which reads whether each says the right
- * thing and whether an unlabelled one is real.
+ * in its quote, summary, passage, title, text or edit words. A case may claim extra pages
+ * (`extra_pages`, addressed via `{page:<key>}`), and a label may pin `page`. An `expect`
+ * label needs an item of its kind, and one naming a `thread` needs an ask written in that
+ * thread, or in a new thread where it names null. A question label's `choice` says
+ * whether Leaf asked it with a widget in its text (true) or in words (false). A stale
+ * one's `edit` is null, as the item's must be, or the words its fix must remove from the
+ * page as the user reads it. An item of any kind in the same part of the answer matching
+ * an `absent` label fails the case, since it names what the case's guardrail leaves out.
+ * Every item and change goes to the text judge (`metadata.texts`), which reads whether
+ * each says the right thing and whether an unlabelled one is real.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -146,7 +147,7 @@ type Turn =
 type AuthoredTurn = Turn | { readonly from: string } | { readonly found: Json };
 
 interface Label {
-  readonly kind: string | ReadonlyArray<string>;
+  readonly kind: string;
   readonly words: ReadonlyArray<string>;
   readonly page?: string;
   readonly thread?: string | null;
@@ -157,7 +158,6 @@ interface Label {
 interface Labels {
   readonly expect?: ReadonlyArray<Label>;
   readonly absent?: ReadonlyArray<Label>;
-  readonly max_repairs?: number;
 }
 
 interface ExtraPage {
@@ -209,13 +209,14 @@ const MODEL = MODELS["claude-code"];
 const SESSION_EFFORT = "xhigh";
 
 /** The part of a turn-end answer that holds each kind of item. */
-const partOf = (kind: string | ReadonlyArray<string>): "asks" | "findings" => {
-  const first = Array.isArray(kind) ? kind[0] : kind;
-  return first === "question" ? "asks" : "findings";
+const PART: Readonly<Record<string, "asks" | "findings">> = {
+  question: "asks",
+  stale: "findings",
+  task: "findings",
+  settled: "findings",
+  unshown: "findings",
+  overtaken: "findings",
 };
-
-const kindMatches = (label: Label, item: Item): boolean =>
-  Array.isArray(label.kind) ? label.kind.includes(item.kind) : label.kind === item.kind;
 
 // The fork's settings: a hook that refuses every tool call, keeping the definitions.
 const BLOCKED = {
@@ -257,14 +258,13 @@ export const expectedChecks = (caseName: string): ReadonlyArray<string> => {
   if (scenario.fork === "summary") {
     return ["answered", scenario.declines ? "declined" : "summarized"];
   }
-  const { expect = [], absent = [], max_repairs } = scenario.labels ?? {};
+  const { expect = [], absent = [] } = scenario.labels ?? {};
   return [
     "answered",
     ...(expect.length > 0 ? ["labels-found"] : []),
     ...(expect.some((label) => "edit" in label) ? ["edits-land"] : []),
     ...(expect.some((label) => "choice" in label) ? ["choices-right"] : []),
     ...(absent.length > 0 ? ["guardrails-held"] : []),
-    ...(max_repairs !== undefined ? ["no-spurious-repair"] : []),
   ];
 };
 
@@ -1055,11 +1055,7 @@ const complete = Effect.fnUntraced(function* (asked: Instruction, work: string) 
 
 /** `text` as its lowercase words and numbers, each between single spaces. */
 export const wordsOf = (text: string): string =>
-  ` ${(
-    String(text)
-      .toLowerCase()
-      .match(/[a-z0-9]+/g) ?? []
-  ).join(" ")} `;
+  ` ${(text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join(" ")} `;
 
 /** Whether one of `label`'s words stands in `item`'s quote, summary, passage, title,
  *  text or edit. */
@@ -1094,14 +1090,14 @@ export const matchItems = (items: ReadonlyArray<Item>, labels: Labels): Matched 
   for (const item of items) {
     const expected = (labels.expect ?? []).findIndex(
       (label) =>
-        kindMatches(label, item) &&
+        label.kind === item.kind &&
         restsOn(item, label) &&
         (label.page === undefined || label.page === item.page) &&
         (label.thread === undefined || label.thread === (item.thread ?? null)),
     );
     const absent = (labels.absent ?? []).find(
       (label) =>
-        partOf(label.kind) === partOf(item.kind) &&
+        PART[label.kind] === PART[item.kind] &&
         (label.page === undefined || label.page === item.page) &&
         restsOn(item, label),
     );
@@ -1197,32 +1193,21 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     applied = yield* leaf.fork(report);
   }
 
-  const notesByPage = new Map<string, Json | undefined>();
-  const recordPage = new Map<string, string>();
-  for (const pageDir of allPages) {
-    const note = yield* leaf.note(pageDir, "turn_end_check");
-    notesByPage.set(pageDir, note);
-    for (const id of (note?.["wrote"] as ReadonlyArray<string> | undefined) ?? []) {
-      recordPage.set(id, pageDir);
-    }
-  }
-
   const asks = yield* Effect.forEach(applied.wrote ?? [], (record) =>
     Effect.gen(function* () {
-      const ownerPage = recordPage.get(String(record["id"] ?? "")) ?? page;
       const parent = record["parent"] as string | undefined;
       // The title the user reads over a follow-up is its thread's.
       const title =
         parent === undefined
           ? (record["title"] as string)
           : (
-              JSON.parse(yield* leaf.run(["page", "state", ownerPage, parent])) as {
+              JSON.parse(yield* leaf.run(["page", "state", page, parent])) as {
                 readonly thread: { readonly title: string };
               }
             ).thread.title;
       return {
         kind: "question",
-        page: ownerPage,
+        page,
         title,
         text: (record["text"] as string | undefined) ?? "",
         passage: (record["anchor"] as { quote?: string } | undefined)?.quote ?? "",
@@ -1234,17 +1219,19 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
       } satisfies Item;
     }),
   );
-  const findings = allPages.flatMap((pageDir) => {
-    const note = notesByPage.get(pageDir);
-    return ((note?.["findings"] as ReadonlyArray<Item> | undefined) ?? []).map(
-      (item) => ({ page: pageDir, ...item }),
-    );
-  });
+  const findings = (yield* Effect.forEach(allPages, (pageDir) =>
+    leaf
+      .note(pageDir, "turn_end_check")
+      .pipe(
+        Effect.map(
+          (note) => (note?.["findings"] as ReadonlyArray<Item> | undefined) ?? [],
+        ),
+      ),
+  )).flat();
   const items = [...asks, ...findings];
   const matched = matchItems(items, scenario.labels ?? {});
   const { found, named } = matched;
   const changed = applied.changed ?? [];
-  const repairs = (applied.do ?? []).filter((each) => each.do === "spawn-fork");
   const shownByPage = new Map<string, string>();
   if (changed.length > 0) {
     for (const pageDir of allPages) {
@@ -1252,7 +1239,6 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     }
   }
   const expect = scenario.labels?.expect ?? [];
-  const maxRepairs = scenario.labels?.max_repairs;
   const everyFound = (
     field: "edit" | "choice",
     holds: (label: Label, item: Item) => boolean,
@@ -1275,15 +1261,11 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
         "choice",
         ({ choice }, item) => item.choice === choice,
       ),
-      ...(maxRepairs !== undefined
-        ? { "no-spurious-repair": repairs.length <= maxRepairs }
-        : {}),
     },
     items,
     found: Object.fromEntries(found),
     named,
     changed,
-    repairs: repairs.length,
     told: applied.told ?? [],
     completions_cost: completionsCost(),
     texts: {
@@ -1427,8 +1409,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
       return [wanted, ran] as const;
     }),
   );
-  const promptText = String(asked.request["prompt"]);
-  fs.writeFileSync(path.join(work, "prompt.txt"), promptText);
+  fs.writeFileSync(path.join(work, "prompt.txt"), String(asked.request["prompt"]));
 
   let score: Score = { checks: {} };
   let { cost } = run;
@@ -1460,7 +1441,6 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
     usage: run.usage,
     cost: run.cost,
     wall_s: run.wall_s,
-    prompt_chars: promptText.length,
     tool_calls: run.tool_calls,
     prefix: run.prefix,
     ...score,

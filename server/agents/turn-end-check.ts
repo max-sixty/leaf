@@ -70,8 +70,9 @@
  *   (which misses the case it is for and fires on others).
  *
  * Each page records its part of the check in its diagnostics, as `turn_end_check` and
- * `page_repair` observations. Claude Code keeps no copy of a fork's exchange, so these
- * are what a later replay scores.
+ * `page_repair` observations. A check over several pages writes a row on each with the
+ * same `run`; count `usage` and `writer` once per `run`. Claude Code keeps no copy of a
+ * fork's exchange, so these are what a later replay scores.
  *
  * `leaf-dev eval run 'turn-end-check*' --harness claude-code --base` scores a change to
  * what the fork is asked or how Leaf takes its answer (`dev/ts/commands/_eval/fork.ts`).
@@ -99,7 +100,7 @@ import { noteObservation } from "../records/observations";
 import { pageReading } from "../records/projection";
 import { type QuestionRecord, questionIds } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
-import { collapse } from "../source/passages";
+import { type Passages, collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
@@ -117,12 +118,7 @@ import {
   runFacts,
   spawnFork,
 } from "./instructions";
-import {
-  type PageWorkReading,
-  editedTexts,
-  pagePassagesText,
-  passagesLines,
-} from "./page-ops";
+import { type PageWorkReading, editedTexts, passagesLines } from "./page-ops";
 import {
   RepairAnswer,
   type RepairFindingItem,
@@ -139,7 +135,7 @@ import { Thread } from "./thread";
 const OPENING = "<leaf-fork-check>";
 const WRITER_MODEL = "opus";
 export const PAGE_TEXT_CHARS = 300_000;
-const DETAILS_BUDGET_CHARS = 25_000;
+const DETAILS_BUDGET_CHARS = 15_000;
 
 export const GUIDANCE = [
   ["conversation-loop.md", "The user's **Questions** list holds"],
@@ -251,6 +247,42 @@ export interface CheckAnswer {
 
 const decodeCheckAnswer = Schema.decodeUnknownEffect(CheckAnswerSchema);
 
+/**
+ * Render `passages` one block per line, keeping all visible text (including
+ * `<details><summary>`) in full and adding closed `<details>` bodies in document order
+ * while collapsed text stays within `budget`, replacing each omitted body in place.
+ */
+export const budgetedPageText = (
+  passages: Passages,
+  budget = DETAILS_BUDGET_CHARS,
+): string => {
+  const lines = passagesLines(passages);
+  if (passages.closedDetails.length === 0) return lines;
+  let used = 0;
+  let out = "";
+  let at = 0;
+  for (const [start, end] of passages.closedDetails) {
+    const len = end - start;
+    if (used + len <= budget) {
+      used += len;
+      continue;
+    }
+    const before = lines.slice(at, start);
+    const sep =
+      lines[start] === "\n" ||
+      (out.length + before.length > 0 && !before.endsWith("\n"))
+        ? "\n"
+        : "";
+    out +=
+      before +
+      sep +
+      `[Collapsed details omitted: ${len.toLocaleString("en-US")} characters. ` +
+      "Report nothing as unshown or stale that it could hold.]";
+    at = end;
+  }
+  return at === 0 ? lines : out + lines.slice(at);
+};
+
 /** Cap page passages text at `PAGE_TEXT_CHARS` on a line boundary. */
 export const pageText = (text: string): string => {
   if (text.length <= PAGE_TEXT_CHARS) return text;
@@ -277,9 +309,9 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
 
   const edited = editedTexts(reading.events);
 
-  const questionWords = (q: QuestionRecord): string => {
+  const questionWords = (q: QuestionRecord, limit = 300): string => {
     const said = q.source.kind === "message" ? edited.get(q.message!) : undefined;
-    return [...collapse(said || (q.prompt.text ?? ""))].slice(0, 300).join("");
+    return [...collapse(said || (q.prompt.text ?? ""))].slice(0, limit).join("");
   };
 
   const describeQuestion = (q: QuestionRecord): string => {
@@ -325,11 +357,10 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     if (how === undefined) continue;
     const name = q.source.kind === "message" ? q.id : `message:${q.message}`;
     if (!askedMap.has(name)) {
-      const title = q.thread !== null ? durable.threads.get(q.thread)?.title : null;
-      const summary = title
-        ? `"${title}"`
-        : `untitled: ${[...questionWords(q)].slice(0, 120).join("")}`;
-      askedMap.set(name, `${name}, ${summary} (${how})`);
+      askedMap.set(
+        name,
+        `${name}, in ${threadNamed(q.thread)}, ${how}: ${questionWords(q, 120)}`,
+      );
     }
   }
 
@@ -359,7 +390,8 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     );
   }
 
-  const rawText = pagePassagesText(reading, DETAILS_BUDGET_CHARS);
+  const page = durable.page;
+  const rawText = page === null ? "" : budgetedPageText(page.passages());
   const title = reading.active?.reading.document.title ?? "";
   return {
     title,
@@ -670,18 +702,6 @@ const loggedSummary = (applied: {
   );
 };
 
-/** Attach shared `usage`/`writer` once per multi-page run so summing observations doesn't double-count. */
-const runForPage = (
-  run: Readonly<Record<string, unknown>>,
-  recordUsage: boolean,
-  totalPages: number,
-): Readonly<Record<string, unknown>> => {
-  const shared = totalPages > 1 ? { pages: totalPages } : {};
-  if (recordUsage) return { ...run, ...shared };
-  const { usage: _u, writer: _w, ...rest } = run;
-  return { ...rest, ...shared };
-};
-
 const noteCheck = (
   pageDir: string,
   sessionId: string,
@@ -735,7 +755,6 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   const repairs: Array<ForkInstruction> = [];
   let dropped: string | undefined;
   let lastError: string | undefined;
-  let usageRecorded = false;
 
   for (const resolved of held) {
     const pageDir = resolved.claim.page;
@@ -745,9 +764,8 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
       yield* noteCheck(pageDir, sessionId, asked, {
         asks: [],
         findings: [],
-        ...runForPage(run, !usageRecorded, held.length),
+        ...run,
       });
-      usageRecorded = true;
       continue;
     }
 
@@ -923,9 +941,8 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
       ...(hereDropped ? { dropped: hereDropped } : {}),
       ...(hereRepair ? { repair: hereRepair } : {}),
       ...(hereError ? { error: hereError } : {}),
-      ...runForPage(run, !usageRecorded, held.length),
+      ...run,
     });
-    usageRecorded = true;
   }
 
   return {
@@ -967,14 +984,8 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   const claims = yield* Claims;
   const noteAll = (outcome: Readonly<Record<string, unknown>>) =>
     Effect.gen(function* () {
-      const held = yield* claims.held(sessionId);
-      for (const [idx, r] of held.entries()) {
-        yield* noteCheck(
-          r.claim.page,
-          sessionId,
-          asked,
-          runForPage(outcome, idx === 0, held.length),
-        );
+      for (const r of yield* claims.held(sessionId)) {
+        yield* noteCheck(r.claim.page, sessionId, asked, outcome);
       }
     });
 
@@ -1145,12 +1156,12 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
 
   if (payload["step_failed"]) {
     const failed = `Leaf applied nothing from this report: ${String(payload["failed"] ?? "")}`;
-    const pages = yield* claims.held(sessionId);
-    for (const [idx, r] of pages.entries()) {
+    for (const r of yield* claims.held(sessionId)) {
       yield* noteCheck(r.claim.page, sessionId, asked, {
         asks: answer.asks.filter((a) => a.page === r.claim.page),
         findings: answer.findings.filter((f) => f.page === r.claim.page),
-        ...runForPage({ ...run, writer: writerRun }, idx === 0, pages.length),
+        ...run,
+        writer: writerRun,
         failed,
       });
     }

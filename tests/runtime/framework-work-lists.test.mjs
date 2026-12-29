@@ -25,8 +25,19 @@ const adopted = (name) => {
       ),
     ]),
   );
-  assert.equal(app.adopt(served, { ...app.peek().document, messageBodies }), true);
-  return { app, served: view.work_lists, records: [...view.questions, ...view.tasks] };
+  assert.equal(
+    app.adopt(served, {
+      ...app.peek().document,
+      ...captured(served.active.revision),
+      messageBodies,
+    }),
+    true,
+  );
+  return {
+    app,
+    served: view.work_lists,
+    records: [...view.questions, ...view.tasks],
+  };
 };
 const published = (app) => app.peek().effective.work_lists;
 const kinds = (items) => items.map(({ kind, id }) => [kind, id]);
@@ -142,68 +153,70 @@ test("words sent to a question leave it on the user until the log answers", () =
   assert.ok(!published(app).tasks.some((item) => item.id === "pending:a4"));
 });
 
-// The widget's word on its question, as the ledger asks `widgetAnswered` for it, for
-// one widget.
-const says = (widget, answered) => ({
-  answered: (/** @type {string} */ asked) => (asked === widget ? answered : undefined),
-});
 const record = (app, id) => app.peek().effective.work.byId.get(id);
+// What the page's registry and the capture of its options group `pick` or `ship` say.
+const CHOOSE = {
+  unit: "widget",
+  writer: "user",
+  record: { kind: "attribute", attr: "selected" },
+};
+const declaration = { question: "choose", verbs: { choose: CHOOSE } };
+const definition = { origin: "lf-options", unit: "widget", record: CHOOSE.record };
+const registry = {
+  "lf-options": declaration,
+  $states: { "lf-options": { choose: { writer: "user", definition } } },
+};
+const captured = (revision) => ({
+  registry,
+  descriptors: new Map(
+    ["pick", "ship"].map((id) => [
+      id,
+      {
+        id,
+        tag: "lf-options",
+        document: { kind: "page", revision },
+        declaration,
+        quoted: false,
+      },
+    ]),
+  ),
+  authored: new Map(
+    ["pick", "ship"].map((id) => [
+      id,
+      {
+        tag: "lf-options",
+        specs: new Map([["choose", CHOOSE]]),
+        positions: {},
+        state: { choose: { action: null, value: [], detail: { value: [] } } },
+      },
+    ]),
+  ),
+});
+const chose = (widget, value, attempt) => ({
+  kind: "action",
+  widget,
+  verb: "choose",
+  detail: { value },
+  revision: 1,
+  attempt,
+});
 
-test("a widget's gesture answers its question in the publication that draws it", () => {
+test("a widget's gesture moves its question from Questions to Done, and a refusal returns it", () => {
   const { app } = adopted("work lists on both sides");
   const onUser = () => published(app).questions.some(({ id }) => id === "widget:pick");
   assert.ok(onUser());
-  // What each publication holding the pick says of it: its word, and whether Questions
-  // still lists its question.
-  const heard = [];
-  const stop = app
-    .select((root) => root.unresolved.find(({ event }) => event.attempt === "a2"))
-    .subscribe((held) => held && heard.push([held.event.answered, onUser()]));
-  app.enqueue(
-    {
-      kind: "action",
-      widget: "pick",
-      verb: "choose",
-      detail: { value: ["one"] },
-      revision: 1,
-      attempt: "a2",
-    },
-    "now",
-    says("pick", true),
-  );
-  stop();
-  // No reading draws the pick without its word: the event carries the word to the
-  // log, and the question leaves Questions for Done before the server has read the
-  // pick.
-  assert.deepEqual(heard, [[true, false]]);
+  app.enqueue(chose("pick", ["one"], "a2"), "now");
+  assert.ok(!onUser());
   assert.ok(published(app).done.some(({ id }) => id === "widget:pick"));
-  const answered = record(app, "widget:pick");
-  assert.deepEqual(
-    [answered.state, answered.answered, answered.next_actor],
-    ["ended", true, null],
-  );
-  // A refusal returns the question to where the server has it.
   app.refuse("a2");
   assert.ok(onUser());
   assert.equal(record(app, "widget:pick").state, "waiting");
 });
 
-test("a gesture that leaves its widget open says nothing new", () => {
+test("clearing a question nobody has answered leaves the lists as they were", () => {
   const { app } = adopted("work lists on both sides");
   const before = published(app);
-  app.enqueue(
-    {
-      kind: "action",
-      widget: "pick",
-      verb: "choose",
-      detail: { value: [] },
-      revision: 1,
-      attempt: "a2",
-    },
-    "now",
-    says("pick", false),
-  );
-  assert.equal(app.entry("a2")?.event.answered, false);
+  app.enqueue(chose("pick", null, "a2"), "now");
   assert.deepEqual(kinds(published(app).questions), kinds(before.questions));
   assert.equal(record(app, "widget:pick").state, "waiting");
 });
@@ -213,27 +226,13 @@ test("undoing the act that answered a question asks it again at once", () => {
   const answered = record(app, "widget:ship");
   assert.equal(answered.state, "ended");
   const id = /** @type {string} */ (answered.answer?.event?.id);
-  // No captured descriptor names the widget, so the undo asks it by the kind its
-  // logged action names, as admission reads it.
-  app.enqueue({ kind: "undo", undoes: id, attempt: "a9" }, "now", {
-    answered: (/** @type {string} */ asked, /** @type {string | null} */ kind) =>
-      asked === "ship" && kind === "lf-options" ? false : undefined,
-  });
-  assert.equal(app.entry("a9")?.event.answered, false);
+  app.enqueue({ kind: "undo", undoes: id, attempt: "a9" }, "now");
   const reopened = record(app, "widget:ship");
   assert.deepEqual(
     [reopened.state, reopened.answered, reopened.next_actor],
     ["waiting", false, "user"],
   );
   assert.ok(published(app).questions.some(({ id }) => id === "widget:ship"));
-});
-
-test("a gesture on nothing that asks carries no word", () => {
-  const { app } = adopted("work lists on both sides");
-  app.enqueue({ kind: "comment", text: "Hm.", revision: 1, attempt: "a3" }, "now", {
-    answered: () => true,
-  });
-  assert.equal("answered" in (app.entry("a3")?.event ?? {}), false);
 });
 
 test("Done lists answered questions and ended own tasks through their own records", () => {

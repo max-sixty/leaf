@@ -61,7 +61,7 @@
           </p>
         </section>
       </div>
-      <lf-playground id="retry-runs">
+      <lf-playground id="retry-runs" settled>
         <form data-width="wide">
           <fieldset
             class="retry-versions"
@@ -1594,13 +1594,10 @@ index 8c50c26..962de2d 100644
               </div>
             </dl></lf-option
           >
-          <lf-option
-            id="retry-decision-save"
-            label="Save the key first, and send it on"
-            recommended
-            ><strong>Save the key first, and send it on</strong> Fix 2. The processor,
-            not our database, then stops a double tap, and if it refuses a key in use,
-            the extra taps get errors.
+          <lf-option id="retry-decision-save" label="Save the key first, and send it on"
+            ><strong class="lf-recommended">Save the key first, and send it on</strong>
+            Fix 2. The processor, not our database, then stops a double tap, and if it
+            refuses a key in use, the extra taps get errors.
             <dl class="lf-facts">
               <div>
                 <dt>Steps that charge twice</dt>

@@ -80,7 +80,7 @@ const draft = Effect.fnUntraced(function* (
 
 const choose = (widget: string, option: string, revision: number): JsonRecord => ({
   ...{ kind: "action", widget, verb: "choose", detail: { value: [option] } },
-  ...{ revision, answered: true },
+  revision,
 });
 
 /** `html` with each of `changes`' keys, all of which it must hold, put for its value. */
@@ -165,7 +165,7 @@ const BUILDERS = {
     yield* stamped(at, "constructs");
     yield* admitEvent(at, {
       ...{ kind: "action", revision: 1, widget: "release-note", verb: "edit" },
-      ...{ detail: { value: INPUTS.constructs.draft }, answered: true },
+      detail: { value: INPUTS.constructs.draft },
     });
   }),
 

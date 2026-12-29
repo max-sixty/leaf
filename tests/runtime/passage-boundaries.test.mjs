@@ -132,12 +132,6 @@ test("whether a box settled away is answered without reading the children of a b
 test("an accepted suggestion settles away only where nothing of it is left, in a reply as on the page", () => {
   Object.assign(registry, {
     "lf-suggestion": { inline: true },
-    $decisions: {
-      "lf-suggestion": {
-        verb: "decide",
-        retires: { accept: ["lf-old"], reject: ["lf-new"] },
-      },
-    },
     $layer: { identity: "settled-in-a-reply" },
   });
   const suggestions = (/** @type {string} */ at) =>
@@ -174,7 +168,6 @@ test("an accepted suggestion settles away only where nothing of it is left, in a
     );
   } finally {
     delete registry["lf-suggestion"];
-    delete registry.$decisions;
     applicationState.captureDocument({
       ...applicationState.peek().document,
       authored: new Map(),

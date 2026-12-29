@@ -212,8 +212,7 @@
           },
           "required": ["entry", "as"]
         },
-        "unit": "entry",
-        "unsent": true
+        "unit": "entry"
       },
       "launch": {
         "detail": {
@@ -234,7 +233,7 @@
           "required": ["request", "asked", "prompt"]
         },
         "unit": "request",
-        "attention": true
+        "task": true
       },
       "end": {
         "detail": {
@@ -258,7 +257,7 @@
           "required": ["request", "asked", "page_key", "title"]
         },
         "unit": "request",
-        "attention": true
+        "task": true
       },
       "close": {
         "detail": {
@@ -282,7 +281,7 @@
           "required": ["request", "asked", "page_key", "title"]
         },
         "unit": "request",
-        "attention": true
+        "task": true
       },
       "ask": {
         "detail": {
@@ -309,7 +308,7 @@
           "required": ["request", "asked", "harness", "session", "name"]
         },
         "unit": "request",
-        "attention": true
+        "task": true
       }
     },
     "example": "<lf-fleet id=\"fleet\" source=\"fleet-order\" answers=\"fleet-answers\" sessions=\"fleet-sessions\"></lf-fleet>",

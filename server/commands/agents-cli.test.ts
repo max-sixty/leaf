@@ -703,7 +703,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
               widget: "cli-tpick",
               verb: "choose",
               revision: 1,
-              answered: true,
               detail: { value: ["cli-tb"] },
             })
             .pipe(Effect.map((r) => r.record)),
@@ -1821,15 +1820,15 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
-  it.live("lists a card move the agent started for the turn-end check", () =>
+  it.live("lists an answer the agent started for the turn-end check", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const { fork, page, run } = yield* heldPage("cli-started-move");
+      const { fork, page, run } = yield* heldPage("cli-started-answer");
       yield* run("page", "init", page, "--package", "default");
       yield* fs.writeFileString(
         `${page}/index.html`,
         '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1>' +
-          '<lf-board id="jobs"><lf-column id="todo" label="To do"><lf-card id="tea" label="Tea">Tea</lf-card></lf-column><lf-column id="doing" label="Doing"></lf-column></lf-board>' +
+          '<lf-group id="ask" label="Which drink?"><lf-options id="drink"><lf-option id="tea" label="Tea">Tea</lf-option></lf-options></lf-group>' +
           "</main></body></html>",
       );
       const stamped = yield* run("page", "stamp", page, "--text", "Second");
@@ -1838,16 +1837,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           kind: "action",
           author: "user",
           revision: JSON.parse(stamped.stdout).revision,
-          widget: "jobs",
-          verb: "move",
-          detail: { unit: "tea", value: "doing", rank: "0i" },
+          widget: "drink",
+          verb: "choose",
+          detail: { value: ["tea"] },
         }),
       );
       yield* run("task", "status", page, record.id, "running", "--text", "Boiling it");
       const ended = JSON.parse((yield* fork({ turn_end: true })).stdout);
       assert.include(
         ended.do[0].request.prompt,
-        `- ${record.id}, the user's answer on widget jobs: "Boiling it"`,
+        `- ${record.id}, the user's answer on widget drink: "Boiling it"`,
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );

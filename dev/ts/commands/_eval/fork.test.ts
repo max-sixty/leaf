@@ -430,7 +430,7 @@ describe("executeScenario", () => {
     text: `Both regions pass the preflight. When should I run the production rebuild?
 
 <lf-options id="rebuild-when">
-<lf-option id="rebuild-tonight" label="Rebuild tonight" recommended><strong>Rebuild tonight</strong></lf-option>
+<lf-option id="rebuild-tonight" label="Rebuild tonight"><strong class="lf-recommended">Rebuild tonight</strong></lf-option>
 <lf-option id="rebuild-now" label="Rebuild now"><strong>Rebuild now</strong> p95 up 30%</lf-option>
 <lf-option id="rebuild-saturday" label="Rebuild on Saturday"><strong>Rebuild on Saturday</strong></lf-option>
 </lf-options>`,

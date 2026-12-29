@@ -16,7 +16,8 @@ import {
   Predicate,
   Result,
 } from "effect";
-import { matchesWhen } from "../../browser/runtime/lib/declared-fact";
+import { givesAnswer } from "../../browser/runtime/lib/question";
+import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import {
   dataBindings,
@@ -32,7 +33,7 @@ import {
   quotedIn,
 } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
-import { enclosingIds, enclosingOf } from "../source/passages";
+import { enclosingIds } from "../source/passages";
 import { type SourceReading, asks, createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
@@ -40,7 +41,7 @@ import {
   type KernelEventKindSpec,
   type StateDefinition,
   type VerbSpec,
-  decidingVerb,
+  clearsAnswer,
   detailSchema,
   elementDeclaration,
   eventSpec,
@@ -52,7 +53,6 @@ import {
   verbWriter,
   verbWriters,
   visualParts,
-  withdrawingOutcome,
 } from "../source/registry";
 import {
   type RevisionArtifact,
@@ -99,20 +99,13 @@ import {
   recordMembers,
   recordedOwner,
 } from "./projection";
-import { actionAnswers, questionsInWords } from "./questions";
+import { questionsInWords } from "./questions";
 import { type DistributiveOmit, isOpen } from "./standing";
 import { parentTaskError } from "./goals";
 import { readContractError } from "./read-state";
 import { type TaskReading } from "./tasks";
+import { WorkReading, agentInputs, attentionReading, pageWork } from "./workflows";
 import {
-  WorkReading,
-  agentInputs,
-  attentionReading,
-  pageActionBatches,
-  pageWork,
-} from "./workflows";
-import {
-  ACTION_FIELDS,
   type ThreadStructure,
   contents,
   restatedReading,
@@ -122,6 +115,7 @@ import {
   threadNames,
   threadStructure,
   undoError,
+  keepsSettings,
   unsent,
   unshown,
 } from "./threads";
@@ -264,7 +258,7 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
 
 /**
  * The sources that the widget of an action the user sent draws now, in the newest
- * revision or in the message that holds the widget. Work they haven't sent has none.
+ * revision or in the message that holds the widget. Settings they haven't sent have none.
  */
 const drawnSources = (
   action: EventRecord | undefined,
@@ -272,7 +266,7 @@ const drawnSources = (
   page: Pick<SourceDocument, "byId"> | undefined,
   thread: () => Pick<ThreadStructure, "byId">,
 ): ReadonlyArray<string> => {
-  if (action?.kind !== "action" || unsent(action)) return [];
+  if (action?.kind !== "action" || keepsSettings(action)) return [];
   const holder = action.meaning.scope === "page" ? page : thread();
   const widget = holder?.byId.get(action.widget);
   return widget === undefined
@@ -519,44 +513,28 @@ const stateMeaning = (
   };
 };
 
+/**
+ * What an answer to a widget's question closes: the thread its `resolves` names, or null
+ * where it closes none. Undefined for any other act, a cleared answer included.
+ */
 const answerMeaning = (
   record: LfElementRecord,
-  event: WidgetCommand & { readonly meaning: AdmittedMeaning },
-  readings: AdmissionReadings,
-): readonly [boolean, string | null] => {
-  const entry = elementDeclaration(readings.registry, record.tag);
-  const question = entry?.question;
-  if (event.kind !== "action" || question === undefined || !event.answered) {
-    return [false, null];
+  event: WidgetCommand,
+  registry: ComposedRegistry,
+): string | null | undefined => {
+  const question = elementDeclaration(registry, record.tag)?.question;
+  if (
+    event.kind !== "action" ||
+    event.verb !== question ||
+    !givesAnswer(event.detail)
+  ) {
+    return undefined;
   }
-  const withdrawn = withdrawingOutcome(entry);
-  const declined =
-    event.verb === decidingVerb(entry) &&
-    withdrawn !== null &&
-    event.detail["outcome"] === withdrawn;
-
-  const isPageDoc = event.meaning.scope === "page";
-  const reading = isPageDoc ? readings.page(event.revision) : readings.thread;
-  const asking = asks(record, readings.registry);
-  const asksUnlessTold = matchesWhen({}, question.when);
-  const registered =
-    asking ||
-    asksUnlessTold ||
-    readings.work.questions.all.some(
-      (item) => item.source.kind === "widget" && item.source.id === event.widget,
-    );
-  const answers =
-    registered &&
-    (event.verb === question.answer ||
-      !actionAnswers(
-        readings.events,
-        reading.projection,
-        enclosingOf(reading.spoken),
-        isPageDoc ? event.revision : null,
-      ).get(event.widget));
-
-  const resolves = record.attrs["resolves"] ?? null;
-  return [answers, answers && !declined && asking ? resolves : null];
+  // Turning a suggestion down leaves the thread it would have closed open.
+  const declined = record.tag === SUGGESTION && event.detail["outcome"] === "reject";
+  return !declined && asks(record, registry)
+    ? (record.attrs["resolves"] ?? null)
+    : null;
 };
 
 const admitWidgetEvent = (
@@ -571,10 +549,9 @@ const admitWidgetEvent = (
     scope = "thread";
   }
   const meaning = stateMeaning(event, record, readings.registry, scope);
-  const admitted = { ...event, meaning };
-  const [answers, closes] = answerMeaning(record, admitted, readings);
-  if (answers) meaning.answer = closes;
-  return admitted;
+  const closes = answerMeaning(record, event, readings.registry);
+  if (closes !== undefined) meaning.answer = closes;
+  return { ...event, meaning };
 };
 
 // ============================================================================
@@ -773,25 +750,6 @@ export const browserCommandError = (
 // Semantic admission gates (operating on narrowed `AdmittableCommand` values)
 // ============================================================================
 
-const wordError = (
-  event: AdmittableCommandMap["action"] | AdmittableCommandMap["undo"],
-  tag: string | null | undefined,
-  registry: ComposedRegistry,
-): AdmissionFinding | null => {
-  const asksQuestion =
-    tag !== undefined &&
-    tag !== null &&
-    elementDeclaration(registry, tag)?.question !== undefined;
-  const hasAnswered = Object.hasOwn(event, "answered");
-  if (asksQuestion && !hasAnswered) {
-    return makeFinding("answered-missing", { tag });
-  }
-  if (!asksQuestion && hasAnswered) {
-    return makeFinding("answered-unasked", { tag });
-  }
-  return null;
-};
-
 const declaredEventError = (
   event: WidgetCommand,
   rec: LfElementRecord,
@@ -816,6 +774,7 @@ const declaredEventError = (
       .sort();
     return makeFinding("undeclared-verb", { ...named, declared });
   }
+  if (clearsAnswer(entry, event)) return null;
   const complaint = schemaComplaint(
     detailSchema(entry!, spec, { attrs: rec.attrs, registry }),
     event.detail,
@@ -1079,7 +1038,7 @@ const recordContractError = (
     const members =
       recordMembers(spec.record!, projection, byId, registry).get(event.widget) ??
       new Set<string>();
-    const named = event.detail["value"] as ReadonlyArray<string>;
+    const named = (event.detail["value"] ?? []) as ReadonlyArray<string>;
     const strangers = [...new Set(named)].filter((id) => !members.has(id)).sort();
     if (strangers.length > 0) {
       return makeFinding("unknown-members", { ...recordInfo, strangers });
@@ -1100,8 +1059,6 @@ const actionContractError = (
   if (declErr !== null) return declErr;
   const pageRec = doc.byId.get(event.widget);
   const rec = pageRec ?? threadById.get(event.widget)!;
-  const wErr = wordError(event, rec.tag, registry);
-  if (wErr !== null) return wErr;
   const spec = elementDeclaration(registry, rec.tag)!.verbs![event.verb]!;
   return recordContractError(view, event, spec, readings, pageRec !== undefined);
 };
@@ -1132,7 +1089,7 @@ const staleDecisionError = (
   const restated = restatedUnder(action, retractions(events), contents(view.within));
   if (
     restated.length === 0 ||
-    (unsent(action) && restated.length === 1 && restated[0] === action.widget) ||
+    (keepsSettings(action) && restated.length === 1 && restated[0] === action.widget) ||
     restatedReading(action, new Set(restated)) !== null
   ) {
     return null;
@@ -1154,7 +1111,7 @@ const unreadActionError = (
   if (event.kind !== "action") return null;
   const { widget, meaning, attempt = "" } = event;
   const withdrawn = withdrawnIds(events);
-  // Another browser's, unread here. A form's unsent settings and its answer each stand
+  // Another browser's, unread here. What the user set and their answer each stand
   // whatever became of the other.
   const unread = (logged: EventRecord) =>
     logged.kind === "action" &&
@@ -1231,10 +1188,9 @@ const taskError = (
   }
 
   const target = event.kind === "task_status" ? event.state : "running";
-  const settleId = pageActionBatches(work).get(identity);
-  if (settleId !== undefined) {
-    if (target === "done" && settleId === identity) return null;
-    return makeFinding("update-status", { item: identity, settle: settleId });
+  if (work.updates.all.some(({ id, thread }) => id === identity && thread === null)) {
+    if (target === "done") return null;
+    return makeFinding("update-status", { item: identity, press: true });
   }
   if (agentInputs(work).has(identity)) {
     return makeFinding("update-status", { item: identity });
@@ -1428,10 +1384,7 @@ const withdrawalError = (
   if (readings.events.some((e) => revises(e) && !readings.withdrawn.has(e.id))) {
     return makeFinding("edited-message", { message: target.id });
   }
-  if (target.kind !== "action") {
-    return wordError(event, target.kind, EMPTY_COMPOSED_REGISTRY);
-  }
-  return wordError(event, target.meaning.state?.origin ?? null, readings.registry);
+  return null;
 };
 
 const kindGateError = (
@@ -1484,7 +1437,7 @@ const admissionError = (
   parentTaskError(event, readings.log);
 
 // ============================================================================
-// Attention, recorded facts, unsent work, voicing, and `admitEvent`
+// Attention, recorded facts, voicing, and `admitEvent`
 // ============================================================================
 
 const settledAttention = (
@@ -1499,67 +1452,8 @@ const settledAttention = (
   if (contract.message) return true;
   // Only the agent can put back what a save left out of its changes.
   if (event.kind === "action" && event.detail["unmerged"] !== undefined) return true;
+  if (unsent(event)) return false;
   return null;
-};
-
-const unsentWork = (
-  event: EventMap["comment"] | EventMap["reply"] | EventMap["edit"],
-  readings: AdmissionReadings,
-): Array<Record<string, unknown>> => {
-  const work = readings.work;
-  const parentOrMessage =
-    event.kind === "reply"
-      ? event.parent
-      : event.kind === "edit"
-        ? event.message
-        : undefined;
-  const thread =
-    parentOrMessage !== undefined
-      ? work.thread.threadByName.get(parentOrMessage)
-      : undefined;
-  const anchor =
-    thread !== undefined
-      ? work.threads.get(thread)?.anchor
-      : event.kind === "comment"
-        ? event.anchor
-        : undefined;
-  const page = event.revision !== undefined ? readings.page(event.revision) : work.page;
-  const element =
-    anchor !== null && anchor !== undefined && Predicate.isString(anchor.element)
-      ? anchor.element
-      : undefined;
-
-  const about = new Set<string>();
-  if (element !== undefined) {
-    const list =
-      (page !== null ? page.within.get(element) : undefined) ??
-      work.within.get(element) ??
-      [];
-    for (const id of list) about.add(id);
-  }
-  if (thread !== undefined) {
-    for (const [w, home] of work.thread.threadByWidget) {
-      if (home === thread) about.add(w);
-    }
-  }
-
-  const out: Array<Record<string, unknown>> = [];
-  const projections =
-    page !== null
-      ? [page.projection, work.thread.projection]
-      : [work.thread.projection];
-  for (const projection of projections) {
-    for (const action of projection.unsent) {
-      if (about.has(action.widget)) {
-        const picked: Record<string, unknown> = {};
-        for (const key of ACTION_FIELDS) {
-          if (Object.hasOwn(action, key)) picked[key] = action[key];
-        }
-        out.push(picked);
-      }
-    }
-  }
-  return out;
 };
 
 const recordedFacts = (
@@ -1614,26 +1508,19 @@ const recordedFacts = (
     );
     if (markup !== null) facts["markup"] = markup;
   }
-  if (
-    event.author === "user" &&
-    (event.kind === "comment" || event.kind === "reply" || event.kind === "edit")
-  ) {
-    const unsentList = unsentWork(event, readings);
-    if (unsentList.length > 0) facts["unsent"] = unsentList;
-  }
   return facts;
 };
 
 /**
  * Whether the agent may have written what the action said into the page since: into data
  * its widget draws, or into the widget's markup, which changed (the order of its units,
- * for a position) and holds what the action records. Any change counts where the verb
- * declares no record. Taking the action back then changes nothing until the agent does.
+ * for a position) and holds what the action records. Any change counts where a verb that
+ * isn't quiet declares no record. Taking the action back then changes nothing until the agent does.
  */
 const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean => {
   const { view, registry } = readings;
   const { page } = readings.work;
-  if (page && action.kind === "action" && !unsent(action)) {
+  if (page && action.kind === "action" && !keepsSettings(action)) {
     const { document, spoken, projection } = page;
     const spec = projection.classified.get(action.id)?.spec;
     const [now, then] = [page.revision, action.revision].map((at) =>

@@ -123,7 +123,7 @@ test("undoing a card's move follows the card back to a column out of view", asyn
 });
 
 for (const written of [true, false])
-  test(`undoing a move ${written ? "the agent wrote into the data tells the agent" : "nothing was written over stays quiet"}`, async ({
+  test(`undoing a quiet move ${written ? "the agent wrote into the data" : "nothing was written over"} wakes nobody`, async ({
     page,
     serve,
   }) => {
@@ -144,15 +144,13 @@ for (const written of [true, false])
     }
 
     await undo(page);
-    await expect(page.locator(".lf-live")).toContainText(
-      written ? "Undone, and told Claude: moved it to Tuesday" : "Undone: moved it",
-    );
+    await expect(page.locator(".lf-live")).toContainText("Undone: moved it to Tuesday");
     await expect(row).toContainText(`Lesson 1: ${written ? "Tuesday" : "Monday"}`);
     const events = await served.readEvents();
     const move = events.find(({ kind }) => kind === "action");
     const back = events.find(({ kind }) => kind === "undo");
     expect(move?.["attention"]).toBe(false);
-    expect(back?.["attention"]).toBe(written);
+    expect(back?.["attention"]).toBe(false);
   });
 
 for (const written of [true, false])

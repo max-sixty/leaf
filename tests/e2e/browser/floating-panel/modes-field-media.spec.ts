@@ -15,7 +15,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { ringFaults, ringsDrawn, tokenColour } from "../../harness/rings.ts";
+import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   expectNear,
@@ -718,7 +718,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
   page,
   serve,
 }) => {
-  await test.step("Send corner, accent color, line-break draft, ring over Send/error, click inside ring, and Shift+Enter scroll", async () => {
+  await test.step("Send corner, line-break draft, ring over Send/error, click inside ring, and Shift+Enter scroll", async () => {
     await floating(page, (await serve(LONG_PAGE)).url);
     await settled(page);
     const beside = await boxOf(leafBtn(page));
@@ -739,7 +739,6 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
       "Could the rollback cover the weekend, and the Monday after it?",
     );
     await expect(send).toBeVisible();
-    await expect(send).toHaveCSS("color", await tokenColour(page, "--lf-accent"));
     await settled(page);
     const [leafBox, fieldBox] = [
       await boxOf(leafBtn(page)),

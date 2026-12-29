@@ -64,7 +64,7 @@ ${paragraphs(20)}<h2 id="far">Far away</h2>${paragraphs(20)}
     head:
       "<style>.tall { block-size: 400px } iframe { inline-size: 100%; block-size: 300px }" +
       " #list { block-size: 150px; overflow: auto }" +
-      " .clipped { overflow-x: hidden } .wide { inline-size: 120% }" +
+      " .clipped { overflow-x: hidden } .wide { min-inline-size: 200vw }" +
       " #bar { position: sticky; inset-block-end: 0 }</style>",
   },
 );

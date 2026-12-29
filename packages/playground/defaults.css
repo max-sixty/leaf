@@ -39,26 +39,25 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
     }
   }
 }
+/* Weighs nothing, so a button that sticks in reach still does. */
+:where([data-lf-playground-submit]) {
+  position: relative;
+}
 /* The button whose answer stands wears Done's pressed face, over the page's own, and the
- * check a chosen answer wears in Questions, since nothing else in a playground is marked
- * as picked. */
+ * mark a picked option wears, on its leading corner, so neither its words nor its
+ * neighbours move. */
 [data-lf-playground-submit][aria-pressed="true"] {
   border-color: var(--lf-ok) !important;
   background: var(--lf-ok-wash) !important;
   color: var(--lf-ink) !important;
 
-  /* In the button's own padding, so neither its words nor its neighbours move. */
-  &::before {
-    content: "✓" / "";
-    display: inline-block;
-    inline-size: 1em;
-    margin-inline: -1.05em 0.05em;
-    color: var(--lf-ok);
-  }
-  /* The second tick, once the agent has the answer. */
-  &[data-lf-delivered]::before {
-    content: "✓✓" / "";
-    letter-spacing: -0.55em;
+  & > .lf-picked {
+    --lf-choice-mark: 18px;
+
+    position: absolute;
+    inset-block-start: -9px;
+    inset-inline-start: -9px;
+    pointer-events: none;
   }
 }
 /* A text box grows with its words, so a condition is sent and read whole. No rule can

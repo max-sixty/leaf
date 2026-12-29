@@ -135,7 +135,6 @@ import {
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   actionPress,
-  offerAttributes,
 
   pressAttributes,
   radioGroup,

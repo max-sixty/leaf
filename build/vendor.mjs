@@ -33,6 +33,11 @@ import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSync } from "oxc-parser";
+import {
+  SERVER_VENDOR_CONFIG,
+  SERVER_VENDOR_DIR,
+  SYNTAX_LANGUAGES,
+} from "./dependency-outputs.mjs";
 import { build } from "./esbuild.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.mjs";
 
@@ -1351,7 +1356,7 @@ export async function serverVendorOutputs(
     const result = await build({
       absWorkingDir: directory,
       stdin: { contents, resolveDir: directory, loader: "js" },
-      outfile: path.join(directory, `server/vendor/${stem}.js`),
+      outfile: path.join(directory, `${SERVER_VENDOR_DIR}/${stem}.js`),
       bundle: true,
       format: "esm",
       platform: "node",
@@ -1372,7 +1377,7 @@ export async function serverVendorOutputs(
       },
     });
     outputs.set(
-      `server/vendor/${stem}.js`,
+      `${SERVER_VENDOR_DIR}/${stem}.js`,
       Buffer.from(result.outputFiles[0].contents),
     );
     const baseNotices = licenseNotices(
@@ -1385,7 +1390,7 @@ export async function serverVendorOutputs(
         `\n===== ${header} =====\n${readFileSync(filePath, "utf8").replaceAll("\r\n", "\n").trim()}\n`,
     );
     outputs.set(
-      `server/vendor/${stem}.LICENSES.txt`,
+      `${SERVER_VENDOR_DIR}/${stem}.LICENSES.txt`,
       Buffer.from(baseNotices + extraSections.join("")),
     );
   };
@@ -1398,7 +1403,7 @@ export async function serverVendorOutputs(
   for (const [spec, name] of effectModules) {
     const file = `effect-${name}.cjs`;
     outputs.set(
-      `server/vendor/${file}`,
+      `${SERVER_VENDOR_DIR}/${file}`,
       Buffer.from(`module.exports = require("./effect.js").${name};\n`),
     );
     paths[spec] = [`./${file}`];
@@ -1406,7 +1411,7 @@ export async function serverVendorOutputs(
 
   for (const spec of [...new Set([...namespaces, ...defaults])].sort()) {
     const stem = spec.replace(/^@/, "").replace(/[^A-Za-z0-9._-]+/g, "-");
-    if (stem === "effect" || outputs.has(`server/vendor/${stem}.js`))
+    if (stem === "effect" || outputs.has(`${SERVER_VENDOR_DIR}/${stem}.js`))
       throw new Error(`Server vendor filename collision for "${spec}" (${stem}.js)`);
     const lines = [];
     if (defaults.has(spec))
@@ -1490,7 +1495,7 @@ export async function serverVendorOutputs(
     Object.entries(paths).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
   outputs.set(
-    "server/vendor/tsconfig.json",
+    SERVER_VENDOR_CONFIG,
     Buffer.from(
       `${JSON.stringify({ compilerOptions: { paths: sortedPaths } }, null, 2)}\n`,
     ),
@@ -1503,7 +1508,7 @@ export async function vendorOutputs() {
   const built = await Promise.all(Object.values(bundles).map((spec) => bundle(spec())));
   return new Map([
     ...built.flatMap((outputs) => [...outputs]),
-    [`${assets}/runtime/lib/syntax-languages.js`, await syntaxLoaders()],
+    [SYNTAX_LANGUAGES, await syntaxLoaders()],
   ]);
 }
 

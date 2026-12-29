@@ -734,15 +734,17 @@ summary {
   .lf-margin-thread .lf-thread-transcript,
   .lf-fp-view[data-lf-route="thread"]
 ) {
-  scroll-padding-block: 12px;
   &[data-lf-more-above] {
     --lf-more-up: transparent, #000 12px;
+    scroll-padding-block-start: 12px;
   }
   &[data-lf-more-below] {
     --lf-more-down: #000 calc(100% - 12px), transparent;
+    scroll-padding-block-end: 12px;
   }
   &:has(.lf-awaited) {
     --lf-more-down: initial;
+    scroll-padding-block-end: 0;
   }
   &:focus-within {
     --lf-more-mask: initial;

@@ -1107,13 +1107,14 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
     await pressKeys(page, "Escape", "Escape");
 
     const viewer = page.locator("dialog.lf-media-viewer");
-    const lookAt = async (picture: Locator) => {
+    // A pointer's press on a draft's picture leaves the user in its words.
+    const lookAt = async (picture: Locator, words: Locator) => {
       const pb = await boxOf(picture);
       await picture.click({ position: { x: 3, y: pb.height - 3 } });
       await expect(viewer).toBeVisible();
       await pressKeys(page, "Escape");
       await expect(viewer).toBeHidden();
-      await expect(picture).toBeFocused();
+      await expect(words).toBeFocused();
     };
     await writeField(
       field(page),
@@ -1122,7 +1123,7 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
     const send = inField(page, ".lf-compose-submit");
     await expect(send).toBeVisible();
     const words = await boxOf(field(page));
-    await lookAt(page.locator(".lf-fp-box .lf-compose-media-open"));
+    await lookAt(page.locator(".lf-fp-box .lf-compose-media-open"), field(page));
     await expect(send).toBeVisible();
     expect(await boxOf(field(page))).toEqual(words);
     await field(page).click();
@@ -1138,7 +1139,7 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
     await pasteImage(rewrite, solidPng(40, 30, [64, 128, 255]));
     await settled(page);
     const stood = await boxOf(view);
-    await lookAt(view.locator(".lf-msg-editor .lf-media-open").last());
+    await lookAt(view.locator(".lf-msg-editor .lf-media-open").last(), rewrite);
     await settled(page);
     expect(await boxOf(view)).toEqual(stood);
   });

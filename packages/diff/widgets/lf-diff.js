@@ -2209,11 +2209,11 @@ function threadOutlet(h   , key        , about                ) {
 // `data-lf-authored` on the generated outlet rather than on `<lf-diff-note>` itself
 // stops `diff-drawn.css`'s `@scope` without making `authoredHolder` or `passages.ts`
 // treat the first note's words as `<lf-diff>`'s own label. Where the note's line or file
-// is absent, the wrapper states the address it lost, which heads the note's card (notes.css).
+// is absent, the wrapper states the address it lost, which heads the note's card (diff-drawn.css).
 const drawNote = (h   , node               , unmatched                = null) =>
   h.div
     .key(`note:${node.key}`)
-    .class("lf-diff-note-outlet")
+    .class("lf-diff-note-outlet lf-code-note")
     .attr("data-lf-authored", "")
     .attr("data-lf-unmatched", unmatched ?? undefined)
     .attr(

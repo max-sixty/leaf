@@ -2798,6 +2798,72 @@ input[data-lf-voice="leaf"]::placeholder {
   padding: 5px 8px;
   color: var(--lf-muted);
 }
+/* A note docked under a source line (`.lf-code-note`, on the `[data-lf-authored]`
+   wrapper holding the authored note element): a small card in the code block's own
+   chrome (`--lf-code-chrome` and `--lf-code-border`) standing at the code column
+   (`--lf-code-note-at`, registered as a length so a source container resolves it in
+   the code's `ch` and the note inherits that length in its own sans face), with a
+   caret pointing up at the line. Its block spacing is the inner note's padding and
+   the card is drawn inside it, so frame-edge margin trimming cannot change the box.
+   It fits its words up to a readable 66ch measure, and its one grid column can shrink
+   to zero so a table in it scrolls inside the card. */
+@property --lf-code-note-at {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 18px;
+}
+.lf-code-note {
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  inline-size: fit-content;
+  margin: 0;
+  color: var(--lf-code-ink);
+  font: var(--lf-font-small);
+  white-space: normal;
+  overflow-wrap: break-word;
+  --lf-block-frame: 1;
+  --lf-code-inline-size: 94%;
+}
+.lf-code-note > * {
+  display: block;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: calc(var(--lf-code-note-at) + 38px + 66ch);
+  padding: 13px 26px 17px calc(var(--lf-code-note-at) + 12px);
+}
+.lf-code-note > :dir(rtl) {
+  direction: rtl;
+}
+.lf-code-note::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 5px 14px 9px var(--lf-code-note-at);
+  border: 1px solid var(--lf-code-border);
+  border-radius: var(--lf-r);
+  background: var(--lf-code-chrome);
+}
+.lf-code-note::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: calc(var(--lf-code-note-at) + 4px);
+  inline-size: 8px;
+  block-size: 8px;
+  border-inline-start: 1px solid var(--lf-code-border);
+  border-block-start: 1px solid var(--lf-code-border);
+  background: var(--lf-code-chrome);
+  transform: rotate(45deg);
+}
+/* Inline code in a note keeps the code canvas's ground and ink, which stand apart from
+   the card's tint in both schemes, at nearly the note's size (`--lf-code-inline-size`). */
+.lf-code-note code {
+  background: var(--lf-pre-bg);
+  color: var(--lf-code-ink);
+}
 /* A time axis, drawn by every widget that has one (`axisMarks`, runtime/lib/time-axis.js).
    Each thing placed on it, a ruler's tick (`.lf-axis-tick`) and a gridline
    (`.lf-axis-gridline`), which the library draws, and a widget's own marks, labels and

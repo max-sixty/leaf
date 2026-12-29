@@ -2605,7 +2605,7 @@ const Fleet = Html.component({
                         .class("lf-fleet-list-empty")
                         .attr("data-lf-voice", "leaf")
                         .children(
-                          h.p.children(listEmpty),
+                          h.p.class("lf-rows-empty").children(listEmpty),
                           searching
                             ? h.button
                                 .attrs(

@@ -575,13 +575,13 @@ for (const [label, width, height, touch] of [
     await waitDiffsRendered(page, 6);
     await expect(page.locator("#code [data-line]").last()).toContainText("z = 3");
     await expect(page.locator("#single lf-diff-note")).toBeVisible();
-    expectNear(
-      await page
-        .locator("#single lf-diff-note")
-        .evaluate((n) => n.getBoundingClientRect().width),
-      noteWidth,
-      0.01,
-    );
+    const dockedNote = await page.locator("#single lf-diff-note").evaluate((n) => ({
+      width: n.getBoundingClientRect().width,
+      reader: n.closest("code")!.getBoundingClientRect().width,
+    }));
+    expect(noteWidth).toBeGreaterThan(0);
+    expect(dockedNote.width).toBeGreaterThan(0);
+    expect(dockedNote.width).toBeLessThanOrEqual(dockedNote.reader + 1);
     await expect(page.locator("#folded details[open]")).toHaveCount(0);
     await expect(page.locator("#file-view [data-line]").last()).toContainText(
       "The first file remains readable.",
@@ -1001,7 +1001,10 @@ test("a diff gutter numbers each file in its own column", async ({ page, serve }
       deleted: inspect('#patch .lf-diff-file[data-lf-path="deleted.py"]'),
       hydrated: inspect("#hydrated .lf-diff-file"),
       noteCardLeft: Number.parseFloat(
-        getComputedStyle(document.querySelector("#added-note")!, "::after").left,
+        getComputedStyle(
+          document.querySelector("#added-note")!.closest(".lf-code-note")!,
+          "::before",
+        ).left,
       ),
     };
   });
@@ -3100,7 +3103,10 @@ test("author notes follow source lines and survive a source refresh", async ({
     "new-note": "app.py · new line 2",
     "context-note": "app.py · old line 1 · new line 1",
   });
-  for (const row of placement) expectNear(row.width, row.reader, 2);
+  for (const row of placement) {
+    expect(row.width).toBeGreaterThan(0);
+    expect(row.width).toBeLessThanOrEqual(row.reader + 2);
+  }
 
   const captured = await anchorsInPage.call("contentsReading", note);
   expect([captured.element, captured.quote, captured.exact]).toEqual([

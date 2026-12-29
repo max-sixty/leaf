@@ -1,8 +1,16 @@
 /* What the diff's view draws in the element's own tree (lf-diff.ts), scoped to the
    element and stopping at the author's notes the view places among its rows
-   (`data-lf-authored`), which wear their own look (notes.css). `:scope` is the element,
-   and `:scope > .lf-diff-body` the box of files only the widget's own view draws, not
-   the view that stands in its place while it loads or fails. */
+   (`data-lf-authored`), which wear the shared docked note card (controls.css,
+   `.lf-code-note`). `:scope` is the element, and `:scope > .lf-diff-body` the box of
+   files only the widget's own view draws, not the view that stands in its place while
+   it loads or fails. */
+/* Where a row's code starts, past its numbers and its sign, registered as a length so
+   parts in another face resolve it in the code's `ch` (`.lf-diff-rows`, below). */
+@property --lf-diff-code-at {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 18px;
+}
 @scope (lf-diff) to ([data-lf-authored]) {
   /* `clip` rather than `hidden`, and the difference is the whole of why the file header
      below can pin. Both clip a rounded corner identically; only `hidden` also makes the
@@ -496,10 +504,11 @@
         var(--lf-ground);
     }
   }
-  /* Where a row's code starts, past its numbers and its sign, for the notes docked among
-     the rows to stand at (styles/notes.css). */
+  /* Where a row's code starts, past its numbers and its sign, for separators, thread
+     outlets, and docked notes (controls.css, `.lf-code-note`) to stand at. */
   .lf-diff-rows {
     --lf-diff-code-at: calc(var(--lf-diff-gutter) + 2ch);
+    --lf-code-note-at: var(--lf-diff-code-at);
     width: max-content;
     min-width: 100%;
   }
@@ -613,7 +622,7 @@
      The outlet is a row of the code's own ground, and each thread in it stands as a
      card capped at the thread-card measure (surfaces.css). Under a line, the outlet spans
      from the code's first column to a gap short of the rows' end, as an author's note does
-     (styles/notes.css), so the line numbers run on past it; a diff too narrow to give the
+     (controls.css, `.lf-code-note`), so the line numbers run on past it; a diff too narrow to give the
      card its least width there starts it that gap from the rows' edge instead. */
   .lf-diff-thread-outlet {
     min-width: 0;
@@ -739,18 +748,40 @@
   }
 }
 
-/* Author prose follows a source row without taking its code face or change tint. Like
-   conversations, its width and sideways position belong to the reader: the outlet the
-   view draws for a note under its row (lf-diff.ts, `drawNote`) holds it across the
-   code's visible width while the rows scroll beneath. */
+/* Source rows sit inside the file's one-pixel inline borders. Reserve that inset and
+   prose face while notes stand directly in `<lf-diff>`, before the diff draws. */
+lf-diff > lf-diff-note {
+  display: block;
+  box-sizing: border-box;
+  margin-inline: 1px;
+  max-inline-size: calc(var(--lf-code-note-at) + 38px + 66ch);
+  padding: 13px 26px 17px calc(var(--lf-code-note-at) + 12px);
+  color: var(--lf-code-ink);
+  font: var(--lf-font-small);
+  white-space: normal;
+}
+/* Author prose follows a source row inside `.lf-code-note` (controls.css) without taking
+   its code face or change tint. Like conversations, its sideways position stays pinned
+   to the visible reader width while long source rows scroll beneath. */
 .lf-diff-rows > .lf-diff-note-outlet {
   position: sticky;
   inset-inline-start: 0;
-  inline-size: 100cqw;
+  max-inline-size: 100cqw;
+}
+/* A note whose line is gone drops the card's caret and states which address it lost at
+   its card's head, which its outlet supplies (lf-diff.ts, `drawNote`). */
+.lf-diff-note-outlet[data-lf-unmatched]::after {
+  content: none;
+}
+[data-lf-unmatched] > lf-diff-note::before {
+  content: var(--lf-diff-unmatched);
+  display: block;
+  color: var(--lf-code-muted);
+  font: var(--lf-font-small);
 }
 @media print {
   .lf-diff-rows > .lf-diff-note-outlet {
     position: static;
-    inline-size: 100%;
+    max-inline-size: none;
   }
 }

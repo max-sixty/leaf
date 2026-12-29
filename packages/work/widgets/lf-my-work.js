@@ -93,7 +93,7 @@ const MyWork = Html.component({
   view: (h) =>
     drawRoot(h, (root) => {
       const { phase, count, requests, waiting, finished, agent } = h.reads.work;
-      const empty = (text        ) => h.div.class("lf-work-empty").children(text);
+      const empty = (text        ) => h.p.class("lf-rows-empty").children(text);
       const body = root.attr("role", "region").attr("aria-label", "Questions");
       if (phase !== "ready")
         return body.children(empty("Questions couldn't be loaded"));

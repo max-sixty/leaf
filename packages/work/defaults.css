@@ -23,7 +23,3 @@ lf-agent-work {
   padding: var(--lf-sp-2) 0;
   font: var(--lf-font-heading);
 }
-.lf-work-empty {
-  color: var(--lf-muted);
-  font-style: italic;
-}

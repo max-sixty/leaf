@@ -1090,7 +1090,10 @@ function readCodeContrast(page: Page) {
         ],
       ),
       ["the highlighted line", contrast(code.querySelector("[data-lf-hi]")!)],
-      ["the code note", contrast(document.querySelector("#code lf-note")!)],
+      [
+        "the code note",
+        contrast(document.querySelector("#code .lf-code-note")!, { card: "::before" }),
+      ],
       ["the document caption", contrast(document.querySelector("#doc figcaption")!)],
       ["a document line's number", contrast(row, { pseudo: "::before" })],
       ["an added document line", contrast(row, { ink: token(row, "--lf-ok-ink") })],
@@ -1112,7 +1115,7 @@ function readCodeContrast(page: Page) {
       ),
       [
         "the diff note",
-        contrast(document.querySelector("#patch-note")!, { card: "::after" }),
+        contrast(document.querySelector("#patch .lf-code-note")!, { card: "::before" }),
       ],
     ];
     const canvases = Object.fromEntries(

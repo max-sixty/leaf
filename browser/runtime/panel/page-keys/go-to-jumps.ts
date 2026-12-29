@@ -17,6 +17,7 @@ import type { KeyRow } from "../../dom/keyboard/key-reading.js";
 import { SayRan } from "../../dom/keyboard/key-scopes.js";
 import { watchLayerChanges } from "../../dom/layer-stack.js";
 import { actionPress } from "../../lib/controls.js";
+import { keepsFocus } from "../../lib/effect-helpers.js";
 import { actionName } from "../../lib/symbols.js";
 import { layoutPx } from "../../lib/keeps.js";
 import { readingStepAt, stepReading } from "../reading-steps.js";
@@ -137,7 +138,7 @@ export const GoToJumps = Html.component({
                 .attr("data-lf-command", edge.id)
                 .attr("data-lf-jump", edge.amount < 0 ? "start" : "end")
                 .style(jump.at)
-                .on("mousedown", () => undefined, { preventDefault: "always" })
+                .on("mousedown", () => undefined, keepsFocus)
                 .on("click", JumpsMessage.Pressed({ command: edge.id })),
           )
         );

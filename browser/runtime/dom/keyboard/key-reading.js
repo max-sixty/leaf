@@ -101,6 +101,10 @@ export const KeyRow = Schema.Struct({
 });
 
 
+/** `"runs"` while a command is available now, else `"unavailable"`. */
+export const runsIf = (live         )                         =>
+  live ? "runs" : "unavailable";
+
 /** Go-to's way in, which a destination the page reaches through it names as its door
  *  (`through`), so `?` writes `g T` for Threads. */
 export const GO_TO_OPEN = "navigation.go-to.open";

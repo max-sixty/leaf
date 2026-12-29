@@ -41,7 +41,7 @@ import { letGo } from "../readings/let-go.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
-import { sameAddress } from "../dom/keyboard/key-reading.js";
+import { runsIf, sameAddress } from "../dom/keyboard/key-reading.js";
 import { askKey } from "../dom/keyboard/key-scopes.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
 import { latestOffered, versionsAtom } from "../features/version-picker.js";
@@ -719,7 +719,7 @@ export const createField = Effect.fnUntraced(function* (
       // Mod+Shift+s on the page's box: what it does now, and whether it would.
       saves: {
         title: holdsDraft(get, PAGE_DRAFT) ? "save draft" : "restore draft",
-        does: closed ? ("unavailable" as const) : ("runs" as const),
+        does: runsIf(!closed),
       },
     };
   }

@@ -19,9 +19,9 @@ import {
   incomingFiles,
   mediaSource,
   namedSource,
-  safeRealPath,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
+import { resolvePath } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   diffSnapshots,
@@ -39,7 +39,7 @@ const temps: Array<string> = [];
 const makeTemp = (prefix = "leaf-preview-watch-"): string => {
   const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
   temps.push(dir);
-  return safeRealPath(dir);
+  return resolvePath(dir);
 };
 
 afterEach(() => {
@@ -64,21 +64,21 @@ describe("preview input discovery and watching", () => {
     expect(await run(sourcePackages(source))).toEqual(["diagram"]);
     expect(await run(mediaSource(source))).toBe(media);
     const watched = await run(watchPaths(source, REPO_ROOT, []));
-    expect(watched.paths.has(safeRealPath(path.join(examples, "layer.json")))).toBe(
+    expect(watched.paths.has(resolvePath(path.join(examples, "layer.json")))).toBe(
       true,
     );
-    expect(
-      watched.paths.has(safeRealPath(path.join(REPO_ROOT, "pnpm-lock.yaml"))),
-    ).toBe(true);
+    expect(watched.paths.has(resolvePath(path.join(REPO_ROOT, "pnpm-lock.yaml")))).toBe(
+      true,
+    );
 
     const sidecar = path.join(examples, "developer", "comparison.layer.json");
     writeFileSync(sidecar, '["ui"]\n');
     expect(await run(sourcePackages(source))).toEqual(["ui"]);
     expect(await run(mediaSource(source))).toBe(media);
     const watchedSidecar = await run(watchPaths(source, REPO_ROOT, []));
-    expect(watchedSidecar.paths.has(safeRealPath(sidecar))).toBe(true);
-    expect(watchedSidecar.paths.has(safeRealPath(media))).toBe(true);
-    expect(watchedSidecar.trees.has(safeRealPath(media))).toBe(true);
+    expect(watchedSidecar.paths.has(resolvePath(sidecar))).toBe(true);
+    expect(watchedSidecar.paths.has(resolvePath(media))).toBe(true);
+    expect(watchedSidecar.trees.has(resolvePath(media))).toBe(true);
   });
 
   it("ignores unrelated ancestor layer.json for external sources", async () => {
@@ -137,10 +137,10 @@ describe("preview input discovery and watching", () => {
     expect(
       [...watched.trees].filter((t) => t.split(path.sep).includes(".tmp")),
     ).toEqual([]);
-    expect(watched.paths.has(safeRealPath(path.join(REPO_ROOT, ASSETS_LOCK)))).toBe(
+    expect(watched.paths.has(resolvePath(path.join(REPO_ROOT, ASSETS_LOCK)))).toBe(
       true,
     );
-    expect(watched.trees.has(safeRealPath(REPO_ROOT))).toBe(false);
+    expect(watched.trees.has(resolvePath(REPO_ROOT))).toBe(false);
   });
 
   it("discovers new server code, schemas, widgets, and companions in watched trees", async () => {
@@ -205,7 +205,7 @@ describe("preview input discovery and watching", () => {
 
     const widget = path.join(widgets, "lf-new.js");
     writeFileSync(widget, "export {};");
-    expect((await readWatched()).paths.has(safeRealPath(widget))).toBe(true);
+    expect((await readWatched()).paths.has(resolvePath(widget))).toBe(true);
 
     const custom = path.join(tmp, "examples", "page.page", "widgets", "lf-custom.js");
     const snapBeforeCustom = snapshotWatched(initial);
@@ -251,9 +251,9 @@ describe("preview input discovery and watching", () => {
       [nested, outsideMod],
     ] as const) {
       const watched = await run(watchPaths(source, REPO_ROOT, [root]));
-      expect(watched.paths.has(safeRealPath(followed))).toBe(true);
-      expect([...watched.paths].every((p) => p === safeRealPath(p))).toBe(true);
-      expect([...watched.trees].every((t) => t === safeRealPath(t))).toBe(true);
+      expect(watched.paths.has(resolvePath(followed))).toBe(true);
+      expect([...watched.paths].every((p) => p === resolvePath(p))).toBe(true);
+      expect([...watched.trees].every((t) => t === resolvePath(t))).toBe(true);
     }
   });
 

@@ -61,7 +61,6 @@ import { pinnedAssets } from "../../lib/leaf-assets.ts";
 import {
   authoredSources,
   DEVELOPER_GALLERIES,
-  fileStem,
   isDir,
   isFile,
   type LeafRunner,
@@ -71,6 +70,7 @@ import {
   walkFiles,
   WORKED_EXAMPLES,
 } from "../../lib/page-fixtures.ts";
+import { fileStem, toPosix } from "../../lib/paths.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -95,8 +95,6 @@ const SESSION_ROUTE_DIRS = [
   RENDER_PROBES_DIR,
 ] as const;
 const MUTABLE_PAGE_NAMES = new Set(["index.html", DATA_DIR, ...PAGE_STATE_FILES]);
-
-const toPosix = (p: string): string => p.split(path.sep).join("/");
 
 const safeDecode = (value: string): string => {
   try {

@@ -101,13 +101,13 @@ import {
 
 export { codexHome, installCodexPlugin };
 
-const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
+const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
 const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
-const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "person.js");
+const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "person.js");
 export const WRANGLER_SERVER = path.join(
   REPO_ROOT,
   "dev",
-  "leaf_dev",
+  "scripts",
   "wrangler_server.mjs",
 );
 

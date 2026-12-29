@@ -29,6 +29,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress } from "../../lib/controls.js";
+import { objectSchema } from "../../lib/effect-helpers.js";
 import { drawInline, inlineText, type Inline } from "../../lib/inline.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
@@ -47,9 +48,6 @@ import {
 import { ThreadKeys, threadRows } from "./thread-keys.js";
 import { newsNoticeView } from "./held-news.js";
 import type { Said } from "../../base/voice.js";
-
-const isObject = (value: unknown): value is object =>
-  typeof value === "object" && value !== null;
 
 // ---------------------------------------------------------------------------
 // The thread's view
@@ -78,18 +76,16 @@ export type QuoteReading = {
 const ThreadCardProps = Schema.Struct({
   // The container's head line, where it stands in the thread, which holds the
   // notice, Next unread and the resolution.
-  line: Schema.NullOr(Schema.declare((value): value is HeadLine => isObject(value))),
+  line: Schema.NullOr(objectSchema<HeadLine>()),
   // Whether a box scrolls the messages, which the jumps stand over.
   scrolls: Schema.Boolean,
-  quote: Schema.NullOr(
-    Schema.declare((value): value is QuoteReading => isObject(value)),
-  ),
+  quote: Schema.NullOr(objectSchema<QuoteReading>()),
   // Whether the quote shows, and whether its label names the headings over words with
   // no place of their own (card.ts, the floating panel's view).
   quoteShown: Schema.Boolean,
   quoteTrail: Schema.Boolean,
   quoteId: Schema.String,
-  transcript: Schema.declare((value): value is TranscriptProps => isObject(value)),
+  transcript: objectSchema<TranscriptProps>(),
   ...headControls,
   // The thread's reply box, where it stands in the thread: what it says, and whether
   // the surface lets the thread go on elsewhere as it stops drawing the card.

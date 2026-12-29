@@ -53,10 +53,10 @@ import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
 import { focusDestination } from "../../dom/focus.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-
+import { runsIf,             } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { contents, noop } from "../../lib/effect-helpers.js";
+import { contents, keepsFocus, noop } from "../../lib/effect-helpers.js";
 import { actionSvg } from "../../lib/symbols.js";
 import { drawInline, inlineText } from "../../lib/inline.js";
 import { PRESS } from "../../lib/keys.js";
@@ -134,7 +134,7 @@ const openBox = (get          ) => {
     reactions: offlineInteractive
       ? null
       : {
-          does: reactionAvailable(get) ? ("runs"         ) : ("unavailable"         ),
+          does: runsIf(reactionAvailable(get)),
           chips: boxChoices(get, anchor).map(({ emoji, inForce }) => ({
             emoji,
             pressed: Boolean(inForce),
@@ -610,7 +610,7 @@ export const AnchoredCommentBox = Html.component({
         .attrs(pressAttributes("response", "lf-anchored-comment-box-rest"))
         .attr("tabindex", "-1")
         .attr("aria-description", rest?.label ? `Comment on ${rest.label}` : undefined)
-        .on("mousedown", () => undefined, { preventDefault: "always" })
+        .on("mousedown", () => undefined, keepsFocus)
         .on("click", BoxMessage.PressedRest())
         .onMount(TitleWhereCut({}))
         .children(

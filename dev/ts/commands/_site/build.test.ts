@@ -37,7 +37,6 @@ import {
   authoredSources,
   dataOperations,
   exampleVersions,
-  fileStem,
   isDir,
   isFile,
   namedSource,
@@ -45,6 +44,7 @@ import {
   readEventLines,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
+import { fileStem } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { buildSite, productPage, publishedSources } from "./build.ts";
 import {

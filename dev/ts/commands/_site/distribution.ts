@@ -11,52 +11,10 @@ import { Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import { checkTypescriptOutputs } from "../../../../build/typescript.mjs";
 import { payloadProvenance } from "../../../../server/source/layer.ts";
+import { copyWorkingTree, PAYLOAD } from "../../lib/arms.ts";
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
-import { runChecked, runInherited } from "../../lib/process.ts";
+import { runInherited } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-
-/** Paths shipped in a Leaf plugin/website installation payload (shared with `arms.py`). */
-const PAYLOAD: ReadonlyArray<string> = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "dev", "distribution-payload.json"), "utf8"),
-) as Array<string>;
-
-const copyWorking = Effect.fn("site.distribution.copyWorking")(function* (
-  paths: ReadonlyArray<string>,
-  dest: string,
-  root: string = REPO_ROOT,
-) {
-  const raw = yield* runChecked(
-    "git",
-    [
-      "-C",
-      root,
-      "ls-files",
-      "-z",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "--",
-      ...paths,
-    ],
-    { cwd: root },
-  );
-  const seen = new Set<string>();
-  for (const name of raw.split("\0")) {
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    const source = path.join(root, name);
-    const stat = fs.lstatSync(source, { throwIfNoEntry: false });
-    if (!stat || (!stat.isFile() && !stat.isSymbolicLink())) continue;
-    const target = path.join(dest, name);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    if (stat.isSymbolicLink()) {
-      fs.symlinkSync(fs.readlinkSync(source), target);
-    } else {
-      fs.copyFileSync(source, target);
-      fs.chmodSync(target, stat.mode);
-    }
-  }
-});
 
 /** Build a new installation tree from this checkout, with its runtime joined. */
 export const prepareDistribution = Effect.fn("site.distribution.prepare")(function* (
@@ -66,8 +24,7 @@ export const prepareDistribution = Effect.fn("site.distribution.prepare")(functi
     return yield* userError(`installation destination already exists: ${output}`);
   }
   yield* tryAsync(() => checkTypescriptOutputs(REPO_ROOT));
-  fs.mkdirSync(output, { recursive: true });
-  yield* copyWorking(PAYLOAD, output, REPO_ROOT);
+  yield* copyWorkingTree(output, PAYLOAD);
   yield* runInherited(
     "bun",
     [

@@ -82,7 +82,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { isHTML } from "../../lib/shadow-tree.js";
-import { labelWords } from "../../lib/words.js";
+import { capitalized, labelWords } from "../../lib/words.js";
 import { dismissPopovers, handBack } from "../../readings/let-go.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
@@ -97,7 +97,7 @@ import { presented } from "../../dom/geometry.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 
-import { asSearchField } from "../../dom/control-labels.js";
+import { wireCombobox } from "../panel-helpers.js";
 import {
   actionPress,
   offerAttributes,
@@ -111,8 +111,8 @@ import {
   contents,
   elementRef,
   noop,
+  objectRef,
   registered,
-  strictRef,
 } from "../../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { Keyboard } from "../../dom/keyboard/shown-keys.js";
@@ -122,6 +122,7 @@ import {
   KeyAddress,
   KeyReading,
   readKeys,
+  runsIf,
   sameAddress,
 
 
@@ -196,12 +197,6 @@ const commandReferenceBinding = (value                           ) =>
     .replace(/^\s+/, "")
     .replace(/\s+/g, " ");
 
-// Titles are written for the surface that shows them most: a compact lowercase word
-// for a hint, a sentence for a route only the reference shows. Listed
-// together, the reference starts every one with a capital, as a menu does.
-const listedTitle = (title        ) =>
-  `${title.charAt(0).toLocaleUpperCase()}${title.slice(1)}`;
-
 const referenceKeySteps = (
   keys                                ,
   shown                   ,
@@ -250,7 +245,10 @@ function readingCatalog(commands                       )                   {
                   ? [keys.map(spell)]
                   : [];
             const steps = keySteps.map(stepText);
-            const name = listedTitle(command.title);
+            // Titles are written for the surface that shows them most: a compact lowercase
+            // word for a hint, a sentence for a route only the reference shows. Listed
+            // together, the reference starts every one with a capital, as a menu does.
+            const name = capitalized(command.title);
             const words = commandReferenceWords(
               `${at.command} ${title} ${steps.join(" ")} ${name} ${description}`,
             );
@@ -405,9 +403,7 @@ function projectCommandReference(catalog                  , state       ) {
 // ---------------------------------------------------------------------------
 
 const ElementRefSchema = elementRef();
-const HeldSchema = strictRef              (
-  (value)                        => typeof value === "object" && value !== null,
-);
+const HeldSchema = objectRef              ();
 /** One opening of the reference: the words its search starts on, a notice saying why it
  *  opened again, the place the user held before stepping into the panel, which it opens
  *  from (`held`), the control dismissal hands the user back to, where that isn't where
@@ -683,8 +679,6 @@ export const WireSearch = Mount.make(
     changes                                                                      ,
   ) =>
     Effect.gen(function* () {
-      asSearchField(search);
-      if (caret) search.setSelectionRange(...caret);
       let published                                         = null;
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -692,23 +686,15 @@ export const WireSearch = Mount.make(
             referencePlace.set(null);
         }),
       );
-      const refs = yield* Renderer.Refs;
-      const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
-      if (results) search.ariaControlsElements = [results];
-      // The property reads null once the row has left the page, while the attribute still
-      // names it.
-      let named                 = null;
-      yield* Stream.runForEach(changes, ({ selected, shown }) =>
-        Effect.gen(function* () {
-          published = { ids: shown, chosen: selected };
-          referencePlace.set(published);
-          const row = selected
-            ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
-            : null;
-          if (named !== row) search.ariaActiveDescendantElement = named = row;
-        }),
-      );
-      return Component.noop;
+      if (caret) search.setSelectionRange(...caret);
+      return yield* wireCombobox(search, changes, ({ selected, shown }) => {
+        published = { ids: shown, chosen: selected };
+        referencePlace.set(published);
+        return {
+          controls: ResultsRef,
+          active: selected ? RowRef.at(selected) : null,
+        };
+      });
     }),
 );
 
@@ -801,7 +787,7 @@ const resultsScope = (onCommand         )           => ({
     },
   ].map((row) => ({
     ...row,
-    does: onCommand ? "runs" : "unavailable",
+    does: runsIf(onCommand),
     repeat: true,
     travels: true,
     listed: "never",

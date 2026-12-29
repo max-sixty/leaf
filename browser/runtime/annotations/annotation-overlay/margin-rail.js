@@ -63,6 +63,8 @@ import {
 import {
   contributedControl,
   contributionTakesUserFrom,
+  controlDomId,
+  controlId,
   entryAttributes,
   entryFace,
   landAsked,
@@ -103,6 +105,7 @@ import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, pressAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
+import { clamp } from "../../lib/rect.js";
 import { counted } from "../../lib/words.js";
 import { focusDestination, focusLost, lastPlace } from "../../dom/focus.js";
 import { letGo } from "../../readings/let-go.js";
@@ -213,12 +216,6 @@ export const SPILL = "spill";
 // The group itself, which holds the user while the reactions stand in it.
 const OPTIONS = "options";
 export const readingId = (choice                     ) => `reading:${choice.key}`;
-// The id a contributed control's element wears, which a disclosure among its entries
-// names in `aria-controls`.
-const controlDomId = (row        , record                                ) =>
-  `lf-margin-control-${encodeURIComponent(JSON.stringify([row, record.owner, record.key]))}`;
-export const controlId = (record                                ) =>
-  `control:${JSON.stringify([record.owner, record.key])}`;
 const noticeId = (offered                   ) => `notice:${offered.key}`;
 
 // A row's projection and what each of its controls says, from its reading alone.
@@ -289,9 +286,7 @@ function markerName(entry       , place              ) {
   const said = own && !subject.includes(own) ? `, ${own}` : "";
   const reading = `${countedKind(face, count)}${said}${userContext ? `, ${userContext}` : ""}`;
   const down =
-    place?.position == null
-      ? ""
-      : `, ${Math.max(0, Math.min(100, place.position))} percent down`;
+    place?.position == null ? "" : `, ${clamp(place.position, 0, 100)} percent down`;
   const where = place ? `, ${place.index + 1} of ${place.of}${down}` : "";
   return `${reading}${where}, ${spokenSubject(subject)}`;
 }
@@ -713,12 +708,12 @@ export function createMarginRail            (host                      ) {
           agent,
           id,
           attrs: {
-            id: controlDomId(key, record),
+            id: controlDomId("margin", key, record),
             "data-lf-margin-entry-primary": primary ? "" : undefined,
           },
           // The entries it relates to that this row draws, not one spilled to the Page Map.
           related: (entry) =>
-            drawnIds.has(controlId(entry)) ? controlDomId(key, entry) : null,
+            drawnIds.has(controlId(entry)) ? controlDomId("margin", key, entry) : null,
           ref: ControlRef.at(id),
           pressed: RowMessage.Pressed({ id }),
           focusin: entered(id, where),

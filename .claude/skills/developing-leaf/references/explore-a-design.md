@@ -10,7 +10,7 @@ change keeps. First look in the shipped examples and `notes/` for an exploration
 the same surface, and extend it when it covers the same decision.
 
 The exploration is one HTML file under `.tmp/`, served with
-`uv run leaf-dev preview --source <file> --user` (`previews.md`); its CSS reads the
+`dev/leaf-dev preview --source <file> --user` (`previews.md`); its CSS reads the
 live theme's tokens. Follow `<root>/packages/playground/instructions/author.md`
 to choose the elements, present the candidates, and say what to build.
 

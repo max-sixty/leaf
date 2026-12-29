@@ -34,6 +34,7 @@ import {
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
 import { asUserError, tryAsync } from "../lib/cli.ts";
+import { toPosix } from "../lib/paths.ts";
 import { runChecked } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
@@ -338,7 +339,7 @@ export const lintUntypedPageCode = (
 };
 
 const PAGE_SCRIPT_TS_FILE_RE = /^(?:tests\/e2e|dev\/ts)\/.*\.ts$/;
-const UNTYPED_PAGE_CODE_RE = /^(?:tests|dev\/leaf_dev)\/[^/]+\.js$/;
+const UNTYPED_PAGE_CODE_RE = /^(?:tests|dev\/scripts)\/[^/]+\.js$/;
 
 // Runtime-internal owners allowed to call the low-level platform primitives directly.
 const ALLOW_FOCUS = new Set([
@@ -376,8 +377,6 @@ const BROWSER_PAGE_SIDE_ENTRIES = [
   "layouts.css",
   "state.css",
 ];
-
-const toPosix = (p: string): string => p.split(path.sep).join("/");
 
 const isFile = (p: string): boolean => {
   try {

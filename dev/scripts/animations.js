@@ -6,7 +6,7 @@
  * Each entry carries `{step, inputs, at, kind, target, properties, touches_active}`,
  * plus `pseudo` when targeting a pseudo-element and `duration`, `delay`, `easing` for
  * animations and transitions. `inputs` counts user input events the page has seen
- * (as `leaf_dev/frames.js` does), so async animations started on a later frame or
+ * (as `frames.js` does), so async animations started on a later frame or
  * server reading still correlate with the input that triggered them.
  */
 (() => {

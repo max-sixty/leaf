@@ -102,7 +102,7 @@ import {
   restrictUserIntent,
   retainUserIntent,
 } from "../dom/user-intent.js";
-import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
 import { returnThread, returnThreadNow } from "../records/thread/destination.js";
 import {
@@ -969,10 +969,7 @@ export const ReturnToThreadKeys = pageCommand(
       title: "Back to last thread",
       keys: [],
       through: { command: GO_TO_OPEN, binding: "b" },
-      does:
-        name !== null && threadNamed(name, get(threadStateAtom)) !== null
-          ? "runs"
-          : "unavailable",
+      does: runsIf(name !== null && threadNamed(name, get(threadStateAtom)) !== null),
       travels: true,
     };
   },

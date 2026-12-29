@@ -170,7 +170,7 @@ export { buildPageTargetUrl,               };
 
 
 /** Each harness Fleet starts, lists and messages sessions of, by its name. */
-export const HARNESS_NAMES                                                    = {
+const HARNESS_NAMES                                                    = {
   "claude-code": "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",

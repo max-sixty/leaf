@@ -423,8 +423,6 @@ test("new session keeps its words and picture until sent and records one launch"
   const dialog = page.getByRole("dialog", { name: "New session" });
   const prompt = textField(dialog, { name: "Prompt", exact: true });
   const picture = dialog.locator(".lf-compose-media-open img");
-  const repo = dialog.getByLabel("Repository");
-  const harness = dialog.getByLabel("Harness");
 
   await newButton.click();
   await expect(dialog).toBeVisible();
@@ -445,9 +443,6 @@ test("new session keeps its words and picture until sent and records one launch"
   expect(pictureBox).not.toBeNull();
   expect(pictureBox!.y).toBeGreaterThan(where!.y + where!.height);
 
-  await repo.fill("~/work/repo");
-  await harness.selectOption("codex");
-  await prompt.focus();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
@@ -460,8 +455,20 @@ test("new session keeps its words and picture until sent and records one launch"
   await expect(prompt).toBeFocused();
   await expect(prompt).toHaveJSProperty("value", PROMPT);
   await expect(picture).toBeVisible();
-  await expect(repo).toHaveValue("~/work/repo");
-  await expect(harness).toHaveValue("codex");
+
+  // A press outside the box closes it on its words, and a drag out of them doesn't.
+  const box = (await prompt.boundingBox())!;
+  const outside = { x: box.x + box.width / 2, y: box.y - 40 };
+  await page.mouse.move(outside.x, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(outside.x, outside.y);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(outside.x, outside.y);
+  await expect(dialog).toBeHidden();
+  await newButton.click();
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
 
   const refuseLaunch = async (route: Route) => {
     await route.fulfill({
@@ -469,13 +476,14 @@ test("new session keeps its words and picture until sent and records one launch"
     });
   };
   await page.route("**/api/event", refuseLaunch);
-  await sending(page, "the refused launch", () => repo.press("Enter"));
+  await sending(page, "the refused launch", () => prompt.press("Enter"));
   await expect(dialog).toBeVisible();
   await expect(prompt).toHaveJSProperty("value", PROMPT);
-  await expect(repo).toHaveValue("~/work/repo");
   await page.unroute("**/api/event", refuseLaunch);
 
-  await sending(page, "the launch", () => repo.press("Enter"));
+  // The refusal stands over the words until the user comes back to them.
+  await prompt.press("Enter");
+  await sending(page, "the launch", () => prompt.press("Enter"));
   await expect(dialog).toBeHidden();
 
   const launches = await requested(served, "launch");
@@ -494,13 +502,11 @@ test("new session keeps its words and picture until sent and records one launch"
   expect(detail["asked"]).toBeTruthy();
   delete detail["request"];
   delete detail["asked"];
-  expect(detail).toEqual({ repo: "~/work/repo", harness: "codex" });
+  expect(detail).toEqual({});
 
   await newButton.click();
   await expect(prompt).toHaveJSProperty("value", "");
   await expect(picture).toHaveCount(0);
-  await expect(repo).toHaveValue("");
-  await expect(harness).toHaveValue("");
   await page.keyboard.press("Escape");
 });
 
@@ -699,12 +705,6 @@ test("new session takes back a send waiting for its pasted picture", async ({
     await pastePngFromClipboard(page, 240, 120);
     await held;
 
-    await page.keyboard.press("Enter");
-    await expect(send).toHaveAttribute("aria-busy", "true");
-    await dialog.getByLabel("Repository").fill("leaf");
-    await expect(send).not.toHaveAttribute("aria-busy", "true");
-
-    await prompt.click();
     await page.keyboard.press("Enter");
     await expect(send).toHaveAttribute("aria-busy", "true");
     await page.keyboard.press("Escape");

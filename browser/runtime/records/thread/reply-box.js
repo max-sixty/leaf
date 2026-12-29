@@ -32,7 +32,7 @@ import { ThreadActions } from "./actions.js";
 import {
   CommentField,
   RestPressSchema,
-
+  CommentFieldProps,
 } from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
 import { WalkStopsSchema } from "../walk-pips.js";
@@ -166,7 +166,7 @@ const ReplyBoxProps = Schema.Struct({
   // a seat a widget stops drawing does (the header).
   releases: Schema.optional(Schema.Boolean),
   // What draws the box's focus ring (records/comment-field.js, `ring`).
-  ring: Schema.optional(Schema.Literals(["box", "over", "surface"])),
+  ring: CommentFieldProps.fields.ring,
 });
 const ReplyBoxMessage = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },

@@ -523,8 +523,14 @@ async function cases(page: unknown, expect: unknown, assert: unknown, TestClock:
     const got = 1;
     expect(got).toBe(1);
   });
+  Effect.gen(function* () {
+    yield* Effect.sleep("5 millis").pipe(TestClock.withLive);
+    expect(1).toBe(1);
+  });
   await page.waitForTimeout(100);
   await expect(page.locator("#x")).toBeVisible();
+  (await Bun.sleep(10));
+  /* comment */ void expect(1).toBe(1);
   async function helper() {
     await Bun.sleep(10);
     return 42;
@@ -536,7 +542,7 @@ async function cases(page: unknown, expect: unknown, assert: unknown, TestClock:
     ruleReports(noSleepAssertionsRule, bad, {
       filename: file("server/a.test.ts"),
     }).length,
-    4,
+    6,
   );
 
   const ok = `
@@ -570,6 +576,9 @@ async function cases(page: unknown, context: unknown, expect: unknown, test: unk
   context.setDefaultTimeout(10_000);
   page.setDefaultNavigationTimeout(30_000);
   test.setTimeout(5000);
+  await expect(page.locator(".beacon")).toBeHidden({ timeout: 5e3 });
+  await expect(page.locator(".beacon")).toBeHidden({ timeout: 0x1000 });
+  await expect(page.locator(".beacon")).toBeHidden({ timeout: 5 * /* 5s */ 1000 });
   const wait = (timeout = 1500) => timeout;
   return wait;
 }
@@ -578,7 +587,7 @@ async function cases(page: unknown, context: unknown, expect: unknown, test: unk
     ruleReports(noLiteralTimeoutsRule, bad, {
       filename: file("tests/e2e/browser/bad.spec.ts"),
     }).length,
-    7,
+    10,
   );
 
   const ok = `
@@ -644,13 +653,34 @@ async function okCases(page: unknown, serve: unknown, fixture: unknown) {
     [],
   );
 
-  const wholeFileBad =
-    "/* a comment on\n * `lf-layout` */\nel.lfReadiness(); // el.lfParts\n";
+  const wholeFileBad = [
+    "/* a comment on `lf-layout` */",
+    "el.lfReadiness(); // el.lfParts",
+    'window["lfDrawn"];',
+    'import(/* comment */ "/runtime/widget-api.js");',
+    "import(`/runtime/${name}.js`);",
+    'import("/runtime/" + name);',
+    'const msg = "a.lfReadiness";',
+    "void msg;",
+  ].join("\n");
   assert.equal(
     ruleReports(noUntypedRuntimeReachRule, wholeFileBad, {
       filename: file("tests/some_watch.js"),
     }).length,
-    1,
+    5,
+  );
+  assert.deepEqual(
+    ruleReports(
+      noUntypedRuntimeReachRule,
+      [
+        'import { lfParts as parts } from "./x.js";',
+        'export { lfReadiness } from "./x.js";',
+        "export class A { lfReadiness() {} lfDrawn = 1; }",
+        'const note = "a.lfReadiness"; const other = `x.lfDrawn`; void [note, other, parts];',
+      ].join("\n"),
+      { filename: file("tests/some_watch.js") },
+    ),
+    [],
   );
 });
 

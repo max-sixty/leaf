@@ -782,10 +782,13 @@ export const Options = Html.component({
       const config = groupConfig(props);
       const adds = left.text !== "" && config.offered && available(props.state);
       if (!adds && doneStands(props, facts)) return $.run(takeBack());
+      const options = allOptions(config, facts);
       const picks = pickedWith(props, facts, adds ? left.text : undefined);
       return $.run(
-        ...(adds ? [record("mark", picks, `Added “${left.text}”`, left.attempt)] : []),
-        record("choose", picks, namesOf(allOptions(config, facts), picks)),
+        ...(adds
+          ? pick(props, facts, options, picks, `Added “${left.text}”`, left.attempt)
+          : []),
+        record("choose", picks, namesOf(options, picks)),
       );
     },
     ToggledSettled: ($) => {

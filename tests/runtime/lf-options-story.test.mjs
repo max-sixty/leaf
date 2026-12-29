@@ -321,9 +321,11 @@ test("a second press on Done takes the answer back while the picks are what it s
   tell({ multiple: true, state: marked(["ship"], [], sent(["ship"])) }, (s) =>
     finish(s, "Ask Ben")
       .expectExact(
+        cleared("Took back the answer"),
         marks(["ship"], "Added “Ask Ben”", ["Ask Ben"]),
         chose(["ship"], "Ship it, Ask Ben", ["Ask Ben"]),
       )
+      .resolve(RecordAction, Component.noop)
       .resolve(RecordAction, Component.noop)
       .resolve(RecordAction, Component.noop),
   );

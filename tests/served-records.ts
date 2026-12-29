@@ -10,7 +10,11 @@ import type { ServedReading, ServedState, ServedTail } from "../browser/types/co
 import { type PagePresence, presenceFingerprint } from "../server/agents/presence";
 import type { RefusedError } from "../server/platform/refusals";
 import { FOLD_NOW, foldPage } from "../server/records/fold-test-helpers";
-import { UNCLAIMED, leafPage, loadComposedRegistry } from "../server/records/test-helpers";
+import {
+  UNCLAIMED,
+  leafPage,
+  loadComposedRegistry,
+} from "../server/records/test-helpers";
 import { joinReading } from "../server/serving/page-inputs";
 import { makeTailStore } from "../server/serving/tail";
 import {

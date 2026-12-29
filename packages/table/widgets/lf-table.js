@@ -26,7 +26,7 @@
  * on its row, for the same keys. Pressing the answer a row has clears it, by its mark or
  * its number, as it does an option.
  *
- * State. `answer` holds each row's ruling by the row's id, so a revision that adds, drops
+ * State. `mark` holds each row's ruling by the row's id, so a revision that adds, drops
  * or reorders rows, or changes a recommendation, leaves the user's rulings alone. `done` carries
  * the answers as the user sent them, and holds until one differs from what it says. */
 import {

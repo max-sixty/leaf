@@ -156,10 +156,20 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         : Effect.succeed(false);
     };
 
-    const processPid = (): Effect.Effect<number | undefined> =>
-      proc
-        .ancestry()
-        .pipe(Effect.map((chain) => chain.find((a) => a.name === "codex")?.pid));
+    /**
+     * The nearest `codex` above this command. On Linux, Codex's sandbox runs each command
+     * under a process that is named `codex` too and ends with the command.
+     */
+    const processPid = Effect.fn("Codex.processPid")(function* (): Effect.fn.Return<
+      number | undefined
+    > {
+      for (const { pid, name } of yield* proc.ancestry()) {
+        if (name !== "codex") continue;
+        const program = (yield* proc.processArgv(pid))?.[0] ?? name;
+        if (pathService.basename(program) !== "codex-linux-sandbox") return pid;
+      }
+      return undefined;
+    });
 
     const owner = Effect.fn("Codex.owner")(function* (
       harness: HarnessInstance,

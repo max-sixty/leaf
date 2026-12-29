@@ -856,6 +856,39 @@ describe("agents/claims contracts", () => {
   );
 
   liveTest(
+    "holds a page for a Codex Cloud task from inside the sandbox that ends with each command",
+    "leaf-claim-cloud-",
+    function* ({ dir, st, p }) {
+      const page = yield* makePage(dir, "cloud-page");
+      yield* inEnv(
+        { XDG_STATE_HOME: st, CODEX_HOME: p.join(dir, "codex"), CODEX_THREAD_ID: "c1" },
+        function* () {
+          yield* cmdClaim(page);
+          assert.deepStrictEqual((yield* readClaim(page))?.session?.owner, {
+            kind: "pid",
+            pid: 551,
+          });
+          assert.isTrue(yield* claimActive(page));
+        },
+        {
+          proc: fakeProcLayer({
+            ancestry: [
+              { pid: 765, name: "codex" },
+              { pid: 763, name: "bwrap" },
+              { pid: 551, name: "codex" },
+            ],
+            argvByPid: {
+              765: ["codex-linux-sandbox", "--sandbox-policy-cwd", "/workspace"],
+              551: ["/opt/codex/bin/codex", "exec-server"],
+            },
+            alivePids: new Set([551]),
+          }),
+        },
+      );
+    },
+  );
+
+  liveTest(
     "reads only own claim partition (4 of 313), resists stale aliases and unlinked locators, preserves concurrent recreated successors, and clears state-home files on fresh init",
     "leaf-conc-claims-",
     function* ({ dir, st, fs: realFs, p }) {

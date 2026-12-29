@@ -154,11 +154,11 @@ updates that the session holding the page before took and left unanswered.
 - **Codex**: the adapter (`codex-adapter.ts`), a detached process, one for each Codex
   session. It queues a pointer to the delivery as the session's next message. It lasts
   as long as the session holds a page, whatever the pages' status, because Codex's
-  desktop app unloads an idle chat without ending it.
-  It starts only where this machine's Codex keeps the session's transcript, since
-  `codex queue` reaches no other session. Codex Cloud keeps it elsewhere and runs no
-  hook, so there the agent runs `leaf wait` in its turn, and input that arrives after the
-  turn waits for the user's next message.
+  desktop app unloads an idle chat without ending it. It starts only where this
+  machine's Codex keeps the session's transcript, since `codex queue` reaches no other
+  session. Codex Cloud keeps it elsewhere and runs no hook, so there the agent runs `leaf
+  wait` in its turn, and input that arrives after the turn waits for the user's next
+  message.
 - **A host that drives App Server**, as the website's container does, starts each turn
   itself (`worker/server/agent.ts`).
 - **`leaf wait`**, run by the model on any harness. It prints each delivery, and

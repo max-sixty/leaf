@@ -16,6 +16,15 @@
  */
 import { Result } from "effect";
 import { describe, expect, test } from "vitest";
+import { foldedRecordValue } from "../../browser/runtime/lib/question";
+import { isReactionChip, outletOf } from "../../browser/runtime/lib/thread-readings";
+import {
+  ended,
+  isTask,
+  on,
+  rowList,
+  waitsOnStep,
+} from "../../browser/runtime/lib/work-standing";
 import { parseSourceDocument } from "../source/html";
 import {
   askingIds,
@@ -51,7 +60,6 @@ import {
   nudgeDue,
   parseMoment,
   progressEnds,
-  rowList,
   servedWorkflows,
   sessionPhase,
   sourceHandedOver,
@@ -93,15 +101,12 @@ import {
   type WorkRecord,
   answered,
   collection,
-  ended,
   eventReference,
   isOpen,
-  isTask,
   leading,
-  on,
   strength,
 } from "./standing";
-import { goalLeads, goalSteps, waitsOnStep } from "./goals";
+import { goalLeads, goalSteps } from "./goals";
 import { unreadContent } from "./read-state";
 import { TaskReading, answerRef, ownTaskIds } from "./tasks";
 import { WorkReading, pageWork } from "./workflows";
@@ -115,7 +120,6 @@ import {
   sampleEvents,
   settle,
   threadNames,
-  threadOutlet,
   threadStructure,
 } from "./threads";
 
@@ -463,7 +467,28 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     const t = threads.get("c1")!;
     expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
-    expect(threadOutlet(t)).toBe("w1");
+    expect(outletOf({ anchor: t.anchor, about: t.root.about })).toBe("w1");
+    expect(outletOf({ anchor: { element: "w1" }, about: null })).toBe("w1");
+    expect(outletOf({ anchor: { element: "w1" }, about: "design" })).toBeNull();
+    expect(
+      outletOf({ anchor: { element: "w1", quote: "hi" }, about: null }),
+    ).toBeNull();
+    expect(outletOf({ anchor: null, about: undefined })).toBeNull();
+    expect(isReactionChip({ kind: "reply", author: "user", emoji: "👍" })).toBe(true);
+    expect(isReactionChip({ kind: "comment", author: "user", emoji: "👍" })).toBe(
+      false,
+    );
+    expect(isReactionChip({ kind: "reply", author: "agent", emoji: "👍" })).toBe(false);
+    expect(isReactionChip({ kind: "reply", author: "user", emoji: undefined })).toBe(
+      false,
+    );
+    const unsorted = ["b", "a"];
+    expect(foldedRecordValue({ value: unsorted }, { kind: "attribute" })).toEqual([
+      "a",
+      "b",
+    ]);
+    expect(unsorted).toEqual(["b", "a"]);
+    expect(foldedRecordValue({ value: "raw" }, { kind: "value" })).toBe("raw");
     expect(idSubject(events, new Set(["w1"]), new Map(), new Map(), "c1")).toEqual({
       kind: "thread",
       id: "c1",
@@ -1078,6 +1103,26 @@ describe("tasks, goals, workflows, activity, and facts", () => {
         ...on("user"),
       }),
     ).toBe("questions");
+    expect(
+      rowList({
+        source: { kind: "task" },
+        ...on("agent"),
+        leading: null,
+      }),
+    ).toBe("tasks");
+    expect(
+      rowList({
+        source: { kind: "task" },
+        ...on("agent"),
+        leading: "step1",
+      }),
+    ).toBeNull();
+    expect(
+      rowList({
+        source: { kind: "task" },
+        ...ended("done"),
+      }),
+    ).toBe("done");
   });
 
   test("an undo names the act it took back, and says where the user had not sent it", () => {

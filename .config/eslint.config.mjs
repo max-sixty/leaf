@@ -1893,8 +1893,9 @@ export default [
   {
     // Thread folding accepts values; it must not obtain them from browser
     // stores or painters. The current derived reading has the same dependency floor.
-    // Of the library, a fold reaches only the rank keys (lib/rank.js), which take
-    // values too. Type-only imports erase at compile time and add no runtime edge.
+    // Of the library, a fold reaches only pure cross-runtime helpers (`lib/question.js`,
+    // `lib/rank.js`, `lib/thread-readings.js`), which take values too. Type-only imports
+    // erase at compile time and add no runtime edge.
     files: [
       "browser/runtime/state/projection/model.ts",
       "browser/runtime/records/projection/state.ts",
@@ -1907,7 +1908,7 @@ export default [
         "error",
         {
           selector:
-            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
+            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
           message: "Thread readings depend only on pure record operations.",
         },
         {

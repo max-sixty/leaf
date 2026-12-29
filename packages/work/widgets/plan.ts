@@ -4,8 +4,35 @@ import { Atom } from "/vendor/effect-ui.js";
 import { joinInline, type Inline } from "/runtime/lib/inline.js";
 import { nameOf, readWork } from "/runtime/widget-api.js";
 
-export type Work = ReturnType<typeof readWork>["work"];
+type Work = ReturnType<typeof readWork>["work"];
+export type Item = ReturnType<typeof readWork>["all"][number];
 export type Step = Work["plan"][number];
+export type TaskRow = Work["tasks"][number];
+
+/** Action label for a prompt waiting on the user. */
+export const promptAction = (source: { readonly kind: string }) =>
+  source.kind === "message"
+    ? "Reply"
+    : source.kind === "update"
+      ? "Send it again"
+      : "Answer";
+
+/** Whether an unanswered record is a widget question waiting on the agent. */
+export const isWaitingWidget = (item: Item) =>
+  item.source.kind === "widget" && item.next_actor === "agent";
+
+/** Status and detail for a task row: an `on_hold` task leads with `"On hold"`,
+ *  moving any status text into detail only when the task itself carries one. */
+export const taskSummary = (item: Item, row: TaskRow | undefined) =>
+  item.state === "on_hold"
+    ? {
+        status: "On hold",
+        detail: "detail" in item && item.detail ? row?.status?.text : null,
+      }
+    : {
+        status: row?.status?.text,
+        detail: row?.detail,
+      };
 
 // Each record in the plan, by its id, and the name of its goal, which a queue shows
 // beside a prompt. A goal's own is empty.

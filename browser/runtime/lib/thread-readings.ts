@@ -32,3 +32,30 @@ export const turnMessage = (turn: {
   readonly id: string;
   readonly message?: string;
 }): string => (turn.kind === "edit" && turn.message ? turn.message : turn.id);
+
+/** The widget whose outlet holds a thread or pending comment: an element anchor naming
+ *  that widget and carrying nothing else, unless the comment is `about` something else. */
+export const outletOf = <
+  A extends { readonly element?: unknown } = { readonly element?: unknown },
+>({
+  anchor,
+  about,
+}: {
+  readonly anchor?: A | null | undefined;
+  readonly about?: unknown;
+}): string | null => {
+  if (about !== undefined && about !== null && about !== "") return null;
+  if (!anchor) return null;
+  const keys = Object.keys(anchor);
+  if (keys.length !== 1 || keys[0] !== "element") return null;
+  return typeof anchor.element === "string" ? anchor.element : null;
+};
+
+/** Whether a turn is the user's reaction on a message (a reply with an emoji), which
+ *  stands as a chip on its target rather than as a conversation turn of its own. A
+ *  reaction that opens a thread is its `comment`. */
+export const isReactionChip = (turn: {
+  readonly kind?: string | undefined;
+  readonly author?: string | undefined;
+  readonly emoji?: string | undefined;
+}): boolean => turn.kind === "reply" && turn.author === "user" && Boolean(turn.emoji);

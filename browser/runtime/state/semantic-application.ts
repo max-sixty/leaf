@@ -7,24 +7,22 @@
  * Promises, rendering instances, and proof of presentation stay outside this owner.
  */
 import {
-  ended,
   hasSource,
-  isTask,
   liveWidgetQuestions,
   questionContexts,
   questionPlaceNames,
-  on,
   updateTask,
   type Question,
   type Task,
 } from "./work/source.js";
+import { foldedRecordValue } from "../lib/question.js";
 import { turnMessage } from "../lib/thread-readings.js";
+import { ended, on, rowList } from "../lib/work-standing.js";
 import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
   foldProjection,
-  foldedValue,
   foldWidgetStates,
   answers,
   stateCoordinate,
@@ -364,15 +362,6 @@ const shownView = (served: ServedView | undefined): PageView | null =>
  * answers them all. Which other questions a send answers waits for the server's reading
  * of it. A row keeps the place the server gave it, and one that ended in this tab lists
  * first in Done, newest first as the server serves it. */
-// The list a record's row stands on (server/records/activity.ts, `rowList`).
-const rowList = (record: Question | Task): keyof WireWorkLists | null =>
-  record.state === "ended"
-    ? "done"
-    : record.next_actor === "user"
-      ? "questions"
-      : record.next_actor === "agent" && isTask(record)
-        ? "tasks"
-        : null;
 // A task this tab published, as the row the server would list it under.
 const localRow = (item: Task): WorkListItem => ({
   kind: "task",
@@ -1216,7 +1205,9 @@ export function createSemanticApplication({
                       ?.definition,
                 },
               },
-              value: spec.record ? foldedValue(event, spec.record) : event.verb,
+              value: spec.record
+                ? (foldedRecordValue(event.detail, spec.record) ?? null)
+                : event.verb,
             }
           : null;
       const added: LedgerEntry = {

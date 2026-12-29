@@ -17,7 +17,7 @@
 
    A thread is seated where an outlet offers its target and placement finds that target
    exactly: the widget itself, for a thread anchored to the widget's element and nothing
-   inside it (state/thread/model.js, `outletOf`), or a datum the widget projects, which an
+   inside it (lib/thread-readings.js, `outletOf`), or a datum the widget projects, which an
    agent's quote can name by its words alone (readings/anchor-resolution.js,
    `quoteInData`). Any other quote and a visual part of a widget stay the margin's. The comment box being written on such a
    target stands in the same outlet (`anchoredCommentBoxOutlet`).
@@ -41,8 +41,9 @@ import {
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { followKeys, invalidateKeys,               } from "../../base/state-atom.js";
 import { contents } from "../../lib/effect-helpers.js";
+import { outletOf } from "../../lib/thread-readings.js";
 import { offlineInteractive } from "../../state/context.js";
-import { outletOf, threadOutlet } from "../../state/thread/model.js";
+import { threadOutlet } from "../../state/thread/model.js";
 import { draftAnchor, draftsAtom } from "../drafts.js";
 import { placedThread, pendingPlacement, savedDraftPlace } from "./anchor-placement.js";
 import { threadCollectionAtom } from "./state.js";

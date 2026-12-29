@@ -4,6 +4,7 @@
  * Pure TypeScript functions with zero I/O or mutable state.
  */
 import { Predicate } from "effect";
+import { isTask } from "../../browser/runtime/lib/work-standing";
 import type {
   ServedEventReference,
   ServedOutcome,
@@ -20,7 +21,7 @@ export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
 export type Actor = "user" | "agent" | null;
 export type StandingState = ServedRecordState;
 
-export interface Standing {
+interface Standing {
   readonly next_actor: Actor;
   readonly state: ServedRecordState;
   readonly reason: ServedWorkReason;
@@ -76,27 +77,6 @@ const STATE_RANK: Readonly<Record<string, number>> = {
 
 /** Reasons that only a user nudge moves: an update's task no turn is left to answer. */
 export const STRANDED: ReadonlySet<string> = new Set(["stopped", "undelivered"]);
-
-/** Sources that open a task on the agent's side; any other source asks a question. */
-const TASK_SOURCES: ReadonlySet<string> = new Set(["update", "task"]);
-
-export const isTask = (
-  record: Readonly<{ readonly source: Readonly<{ readonly kind: string }> }>,
-): boolean => TASK_SOURCES.has(record.source.kind);
-
-export const on = (actor: Actor): Standing => ({
-  next_actor: actor,
-  state: "waiting",
-  reason: null,
-  outcome: null,
-});
-
-export const ended = (outcome: "done" | "failed" | "dropped"): Standing => ({
-  next_actor: null,
-  state: "ended",
-  reason: null,
-  outcome,
-});
 
 export const isOpen = (record: Readonly<{ readonly state: string }>): boolean =>
   record.state !== "ended";

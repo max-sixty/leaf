@@ -40,3 +40,15 @@ export const fieldValues = (detail         )                     =>
  *  asks again, until an undo of it brings the last of them back. */
 export const givesAnswer = (detail                                   )          =>
   detail["value"] !== null;
+
+/** The value an event's `detail` records for `record`: an attribute record is a set,
+ *  listed sorted so both runtimes compare and draw the same value. */
+export const foldedRecordValue = (
+  detail                                   ,
+  record                           ,
+)          => {
+  const value = detail["value"];
+  return record.kind === "attribute" && Array.isArray(value)
+    ? [...value].sort()
+    : value;
+};

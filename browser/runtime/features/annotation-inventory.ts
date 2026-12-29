@@ -92,7 +92,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { placeOf, questionBound } from "../records/current-target.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
-import { isTask } from "../state/work/source.js";
+import { isTask } from "../lib/work-standing.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   changeAccount,

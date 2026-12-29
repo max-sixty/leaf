@@ -5,6 +5,7 @@
  * mutation of shared readings.
  */
 import type { Types } from "effect";
+import { ended, on } from "../../browser/runtime/lib/work-standing";
 import { quotePath } from "../source/urls";
 import { sessionKey } from "../storage/state-home";
 import type { EventMap, EventRecord } from "./events";
@@ -15,14 +16,7 @@ import type {
   ServedSubject,
   ServedUpdateTaskSource,
 } from "./served-readings";
-import {
-  type Actor,
-  type WorkRecord,
-  ended,
-  eventReference,
-  isOpen,
-  on,
-} from "./standing";
+import { type Actor, type WorkRecord, eventReference, isOpen } from "./standing";
 import { threadNames } from "./threads";
 
 export type TaskSubject = ServedSubject;

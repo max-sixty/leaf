@@ -1393,11 +1393,25 @@ export default [
     },
   },
   {
-    // Playwright fixture callbacks require `async ({}, use) =>`.
+    // Playwright fixture callbacks require `async ({}, use) =>`. E2E tests and harness
+    // helpers use suite deadline constants rather than nonzero literal timeouts.
     files: ["tests/e2e/**/*.ts"],
     rules: {
       "no-empty-pattern": "off",
+      "architecture/no-literal-timeouts": "error",
     },
+  },
+  {
+    // No assertion or returned value rests on a sleep in TypeScript tests (`tests/AGENTS.md`).
+    files: ["**/*.test.ts", "**/*.spec.ts"],
+    rules: { "architecture/no-sleep-assertions": "error" },
+  },
+  {
+    // Page scripts held as strings in TypeScript, or hand-written in JS, name nothing of
+    // the runtime (`dev/in_page/AGENTS.md`).
+    files: ["tests/e2e/**/*.ts", "dev/ts/**/*.ts", "tests/*.js", "dev/scripts/*.js"],
+    plugins: { architecture: architecturePlugin },
+    rules: { "architecture/no-untyped-runtime-reach": "error" },
   },
   {
     // Intentional DOM write-watch self-assignment probes (`el.id = el.id`, `scrollTop = scrollTop`).

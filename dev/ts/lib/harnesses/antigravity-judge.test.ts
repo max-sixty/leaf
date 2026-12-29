@@ -272,4 +272,22 @@ it("Promptfoo loads AntigravityJudge, which grades in an isolated home", async (
   );
   expect(seen.argv[seen.argv.indexOf("--add-dir") + 1]).toBe(screenshots);
   expect(seen.argv.join(" ")).not.toContain(REPO_ROOT);
+
+  // Reuse the same stubbed binary path (Effect Config caches PATH on first read) to
+  // verify failure formatting for structured and falsy non-nullish error values.
+  const agyPath = path.join(dir, "bin", "agy");
+  const runFailingAgy = async (error: unknown) => {
+    fs.writeFileSync(
+      agyPath,
+      `#!/usr/bin/env bun\nconsole.log(JSON.stringify({ event: "result", result: { conversation_id: "c", status: "ERROR", error: ${JSON.stringify(error)} } }));\n`,
+      { mode: 0o755 },
+    );
+    return provider.callApi("Grade this sample.");
+  };
+  expect(await runFailingAgy({ code: 429, message: "quota" })).toEqual({
+    error: 'Antigravity judge failed: {"code":429,"message":"quota"}',
+  });
+  expect(await runFailingAgy(0)).toEqual({
+    error: "Antigravity judge failed: 0",
+  });
 }, 120_000);

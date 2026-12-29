@@ -30,8 +30,7 @@ lf-text-document
   }
   .lf-code-bar,
   lf-text-document:not([preview]) .lf-text-document-bar {
-    inset-block: auto
-      calc(var(--lf-aim-floor) / 2 - var(--lf-corner-bar-border, 0px));
+    inset-block: auto calc(var(--lf-aim-floor) / 2 - var(--lf-corner-bar-border, 0px));
     translate: 0 50%;
     opacity: 1;
     pointer-events: auto;

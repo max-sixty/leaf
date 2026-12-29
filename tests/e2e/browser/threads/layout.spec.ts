@@ -1351,7 +1351,7 @@ test("a thread card opens on its latest message and fades where words run on", a
       const line = el
         .closest(".lf-page-thread")!
         .querySelector(
-          ":scope > .lf-thread-view > .lf-thread-line > .lf-margin-thread-controls",
+          ":scope > .lf-thread-view > .lf-margin-thread-controls",
         )!
         .getBoundingClientRect();
       return {

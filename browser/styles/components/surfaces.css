@@ -547,11 +547,9 @@ summary {
 /* The shared boxes of a thread a widget seats in an outlet of its own. The same
    Thread view may be seated inside a widget's shadow tree, so this whole vocabulary
    is in this file. */
-/* The thread's view, which its node holds (thread-view.js), and the boxes it keeps a
-   container's head line, that line's own controls and the anchored comment box's reply row in, lay
-   out as what they hold, so the thread's grid and the line's row place each part. */
+/* The thread's view, which its node holds (thread-view.js), and the box it keeps the
+   reply row in lay out as what they hold, so the thread's grid places each part. */
 .lf-thread-view,
-.lf-thread-line,
 .lf-thread-reply-box {
   display: contents;
 }
@@ -749,6 +747,17 @@ summary {
   &:focus-within {
     --lf-more-mask: initial;
   }
+  /* Embedded content, and a block an agent wrote in HTML, can get shorter as it narrows,
+     where words only get taller, so beside one a scrollbar could come and go on every
+     frame. A fold can bring the bar as the user opens it, which would move the message's
+     controls. A thread that holds either keeps the bar's room. */
+  &:has(
+    .lf-msg-text > :not([data-lf-gap], span),
+    :is(.lf-msg-text, .lf-msg-media)
+      :is(canvas, details, iframe, img, svg:not([data-lf-symbol]), video)
+  ) {
+    scrollbar-gutter: stable;
+  }
 }
 /* A thread and a draft in a text box scroll under one bar, so Send changes nothing
    there. No gutter is reserved before it scrolls. Deliberate visual tradeoff: this pale
@@ -760,24 +769,6 @@ summary {
 .lf-compose-field > leaf-text {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper)) transparent;
-}
-/* Embedded content, and a block an agent wrote in HTML, can get shorter as it narrows,
-   where words only get taller, so beside one a scrollbar could come and go on every
-   frame. A fold can bring the bar as the user opens it, which would move the message's
-   controls. A thread that holds either keeps the bar's room, in a margin card and in
-   the panel. */
-.lf-margin-thread
-  .lf-thread-transcript:has(
-    .lf-msg-text > :not([data-lf-gap], span),
-    :is(.lf-msg-text, .lf-msg-media)
-      :is(canvas, details, iframe, img, svg:not([data-lf-symbol]), video)
-  ),
-.lf-fp-view[data-lf-route="thread"]:has(
-    .lf-msg-text > :not([data-lf-gap], span),
-    :is(.lf-msg-text, .lf-msg-media)
-      :is(canvas, details, iframe, img, svg:not([data-lf-symbol]), video)
-  ) {
-  scrollbar-gutter: stable;
 }
 /* A message and a step's face arrive in one tint (messages.js, `arrivalTint`). */
 .lf-msg,
@@ -1363,7 +1354,7 @@ summary {
 /* Under a finger each of a card's controls is already a finger's width, its symbol a
    third of that, so a gap between them only spreads the symbols further apart. */
 @media (pointer: coarse) {
-  .lf-thread-line .lf-thread-meta-actions {
+  .lf-margin-thread-controls > .lf-thread-meta-actions {
     gap: 0;
   }
 }
@@ -1409,7 +1400,7 @@ button.lf-thread-news {
   font-variant-numeric: tabular-nums;
 }
 /* On a head line that names the thread, the news takes the size of the name. */
-:is(.lf-thread-line, .lf-fp-head) .lf-thread-news {
+:is(.lf-margin-thread-controls, .lf-fp-head) .lf-thread-news {
   font-size: inherit;
 }
 .lf-thread-news > span {

@@ -629,7 +629,7 @@
      before it left, which at a card's least width beside Previous and Next read "2 …"
      with blank room before it. The presses end `--lf-margin-symbol-end` inside the line
      (above). */
-  .lf-margin-thread .lf-thread-line > .lf-margin-thread-controls {
+  .lf-margin-thread-controls {
     --lf-line: var(--lf-msg-head-height);
     grid-row: 1;
     display: flex;

@@ -541,12 +541,13 @@ input[data-lf-voice="leaf"]::placeholder {
    head, a divider above the first unread reply, and a tinted ground; and the dot over a
    filled New pill, a face no other label wore, a tag chip and the word. */
 .lf-msg-new {
-  flex: none;
   align-self: center;
   .lf-thread-transcript & {
     position: absolute;
-    inset-inline-start: calc((var(--lf-transcript-start) + 6px) / -2);
-    inset-block-start: calc(50% - 3px);
+    inset-block: 0;
+    inset-inline-start: calc(-1 * var(--lf-transcript-start));
+    inset-inline-end: 100%;
+    margin: auto;
   }
 }
 /* Scroll surfaces contain out-of-flow descendants and opt into keyboard reach and

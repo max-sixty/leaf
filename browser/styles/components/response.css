@@ -68,11 +68,9 @@ leaf-composition-field,
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  /* A draft reads whole up to half the window the user can see, which a phone's keyboard
-     cuts short, or half the room a phone's thread has (floating-panel.css). */
-  max-height: calc(
-    min(100dvh - var(--lf-keyboard-height, 0px), var(--lf-thread-room, 100dvh)) / 2
-  );
+  /* A draft reads whole up to half the window the user can see, or half the room a
+     phone's thread has (floating-panel.css). */
+  max-height: calc(min(var(--lf-window-shown), var(--lf-thread-room, 100dvh)) / 2);
   padding-block-start: var(--lf-compose-pad-block);
   padding-block-end: var(--lf-compose-pad-block);
   padding-inline-start: var(--lf-compose-pad-inline-start);

@@ -708,7 +708,6 @@
     display: block;
   }
   .lf-fp-field .lf-compose-field > leaf-text {
-    flex: 1;
     scrollbar-width: none;
     /* Half the window that shows, or of the room a phone's thread has: a long comment
        reads whole before the field scrolls. */
@@ -751,9 +750,7 @@
     --lf-compose-pad-inline-start: var(--lf-thread-text-inset);
     /* The box round the words, which they stand in by the row's padding at its start,
        ends at the field's own edge. */
-    --lf-compose-pad-inline-end: calc(
-      var(--lf-thread-text-inset) + var(--lf-thread-pad)
-    );
+    --lf-compose-pad-inline-end: var(--lf-fp-text-edge);
     --lf-field-ground: var(--lf-fp-surface);
   }
   /* Words running past the field's top or bottom edge fade into it, so a glance says
@@ -777,9 +774,6 @@
   }
   .lf-fp-field .lf-compose-field > leaf-text:state(more-below) {
     --lf-fp-fade-bottom: 16px;
-  }
-  .lf-fp-field .lf-compose-field > leaf-text:focus {
-    outline: none;
   }
   /* The empty field's words read dimmer than anything written in it, in every empty
      box's face (`--lf-quiet`, text-field.js): the agent's status, whose turn a thread is,
@@ -842,9 +836,6 @@
     color: var(--lf-danger-ink);
   }
   .lf-fp-field .lf-compose-error {
-    align-self: stretch;
-    padding: calc((var(--lf-line) - 1lh) / 2) 6px;
-    padding-inline-start: var(--lf-thread-text-inset);
     background: var(--lf-field-ground);
   }
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
@@ -2076,12 +2067,6 @@
   .lf-fp-messages .lf-msg,
   .lf-fp-messages .lf-thread-working {
     --lf-msg-text-end: var(--lf-thread-text-inset);
-  }
-  /* A rewrite in a thread's view stands where the message stood (response.css,
-     `.lf-msg-editor`), at the height of the field below it, frame included, its frame
-     reaching back over the words' inset as far as the quote's rule. */
-  .lf-fp-messages .lf-msg-editor leaf-composition-field > .lf-compose-field {
-    --lf-response-height: var(--lf-line);
   }
 
   /* ---------- the plan ---------- */

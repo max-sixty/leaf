@@ -1834,7 +1834,7 @@ input[data-lf-voice="leaf"]::placeholder {
    picker without replacing or moving the field. */
 .lf-response-face {
   box-sizing: border-box;
-  min-height: var(--lf-response-height);
+  min-height: var(--lf-line);
   color: var(--lf-ink-2);
   font-weight: 400;
   line-height: inherit;

@@ -43,7 +43,7 @@ import { valueDigest } from "/runtime/lib/digest.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { codePieces } from "/runtime/lib/syntax-tokens.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/words.js";
 
 
 
@@ -159,9 +159,9 @@ function groupStat     (h             , records              ) {
     .children(
       added || removed
         ? [
-            added ? h.span.class("lf-diff-additions").children(`+${added}`) : null,
-            added && removed ? " " : null,
-            removed ? h.span.class("lf-diff-deletions").children(`−${removed}`) : null,
+            h.span.class("lf-diff-additions").children(signedCount("+", added)),
+            " ",
+            h.span.class("lf-diff-deletions").children(signedCount("−", removed)),
           ]
         : `${unchanged} unchanged`,
     );

@@ -169,7 +169,7 @@ import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/words.js";
 import {
   applyPatch,
   hydratePartialDiff,
@@ -2388,9 +2388,9 @@ function fileStat(h: H, summary: FileSummary) {
     .class("lf-diff-stat")
     .attr("data-lf-gen", "1")
     .children(
-      h.span.class("lf-diff-additions").children(`+${summary.additions ?? 0}`),
+      h.span.class("lf-diff-additions").children(signedCount("+", summary.additions)),
       " ",
-      h.span.class("lf-diff-deletions").children(`−${summary.deletions ?? 0}`),
+      h.span.class("lf-diff-deletions").children(signedCount("−", summary.deletions)),
       h.span.class("lf-diff-metadata-words").children(word ? ` · ${word}` : ""),
     );
 }

@@ -1057,7 +1057,7 @@ test("file tree reads standalone data without a diff package", async ({
 
   const tree = page.locator("#project-files");
   const added = tree.getByRole("treeitem", { name: /main\.py/ });
-  await expect(added).toHaveAccessibleName("main.py, new +2");
+  await expect(added).toHaveAccessibleName("main.py, added +2");
   expectNear((await tree.boundingBox())!.height, 240, 0.01);
 
   const row = tree.getByRole("treeitem", { name: /README\.md/ });
@@ -1072,7 +1072,7 @@ test("file tree reads standalone data without a diff package", async ({
       ...others,
     ],
   });
-  await expect(added).toHaveAccessibleName("main.py, new +5");
+  await expect(added).toHaveAccessibleName("main.py, added +5");
   await expect(row).toHaveAttribute("aria-selected", "true");
 
   const search = tree.getByRole("textbox");
@@ -1353,11 +1353,16 @@ test("a file tree reads whole beside a small patch", async ({ page, serve }) => 
     }),
   );
   expect(shown).toEqual([
-    ["new +2", true],
+    ["added +2", true],
     ["deleted −1", true],
     ["+2 −1", true],
     ["renamed", true],
     ["changed", true],
+  ]);
+  await expect(page.locator("#patch .lf-diff-head .lf-diff-stat")).toHaveText([
+    "+2 · added",
+    "−1 · deleted",
+    "+2 −1",
   ]);
   const last = (await row.last().boundingBox())!;
   const box = (await tree.boundingBox())!;

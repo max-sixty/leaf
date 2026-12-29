@@ -146,7 +146,7 @@ import { listenEvents, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
 import {                 readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/words.js";
 import {
   draft,
   focusDestination,
@@ -963,9 +963,9 @@ const liveAge = (h                      , ts               ) =>
   ts ? h.el("lf-age").attr("datetime", ts) : null;
 
 const lineCounts = (h                      , added        , removed        ) => [
-  h.span.class("lf-fleet-added").children(`+${added.toLocaleString()}`),
+  h.span.class("lf-fleet-added").children(signedCount("+", added)),
   " ",
-  h.span.class("lf-fleet-removed").children(`−${removed.toLocaleString()}`),
+  h.span.class("lf-fleet-removed").children(signedCount("−", removed)),
 ];
 
 

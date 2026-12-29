@@ -546,20 +546,14 @@ const Inbox = Html.component({
                       snoozedItems.length > 0
                         ? h.div.class("lf-inbox-group").children(
                             h.button
-                              .attrs(pressAttributes("inline", "lf-inbox-group-toggle"))
+                              .attrs(pressAttributes("fold", "lf-inbox-group-toggle"))
                               .attr(
                                 "aria-expanded",
                                 model.snoozedOpen ? "true" : "false",
                               )
                               .on("click", InboxMessage.ToggleSnoozedBand())
                               .children(
-                                h.span
-                                  .class("lf-inbox-group-caret")
-                                  .attr("aria-hidden", "true")
-                                  .children(model.snoozedOpen ? "▾" : "▸"),
-                                h.span
-                                  .class("lf-inbox-group-label")
-                                  .children("Snoozed"),
+                                h.span.children("Snoozed"),
                                 h.span
                                   .class("lf-inbox-group-count")
                                   .children(String(snoozedItems.length)),

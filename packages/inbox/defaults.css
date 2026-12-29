@@ -188,18 +188,10 @@ lf-inbox {
   }
 
   .lf-inbox-group-toggle {
-    display: flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
     padding: var(--lf-sp-1) var(--lf-sp-2);
     font: var(--lf-font-fine);
-    inline-size: 100%;
-    text-align: start;
-  }
-
-  .lf-inbox-group-caret,
-  .lf-inbox-group-label {
     color: var(--lf-muted);
+    text-align: start;
   }
 
   .lf-inbox-group-count {

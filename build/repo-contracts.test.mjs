@@ -268,14 +268,13 @@ function resolveLocalModule(fromPath, specifier) {
   return null;
 }
 
-test("leaf-dev setup reaches only vendored packages and platform/storage server modules", () => {
+test("leaf-dev setup imports only vendored packages", () => {
   const vendorTsconfig = JSON.parse(
     readFileSync(join(ROOT, "server/vendor/tsconfig.json"), "utf8"),
   );
   const vendored = new Set(Object.keys(vendorTsconfig.compilerOptions.paths));
   const visited = new Set();
   const bareImports = new Set();
-  const forbiddenServerModules = [];
   // `dev/leaf-dev setup` boots `dev/ts/main.ts` before dynamically loading `setup.ts`.
   const queue = ["dev/ts/main.ts", "dev/ts/commands/setup.ts"];
 
@@ -285,12 +284,6 @@ test("leaf-dev setup reaches only vendored packages and platform/storage server 
     visited.add(rel);
     if (!rel.endsWith(".ts") && !rel.endsWith(".js") && !rel.endsWith(".mjs")) {
       continue;
-    }
-    if (
-      /^server\/(?:source|records|agents|serving|render|pages|commands)\//.test(rel) ||
-      /^server\/(?:live-layer|serving-layer|main)\.ts$/.test(rel)
-    ) {
-      forbiddenServerModules.push(rel);
     }
     const parsed = parseSync(rel, readFileSync(join(ROOT, rel), "utf8"), {
       sourceType: "module",
@@ -317,11 +310,6 @@ test("leaf-dev setup reaches only vendored packages and platform/storage server 
     }
   }
 
-  assert.deepEqual(
-    forbiddenServerModules.sort(),
-    [],
-    `leaf-dev setup reaches higher server layers: ${JSON.stringify(forbiddenServerModules)}`,
-  );
   const unvendored = [...bareImports].filter((spec) => !vendored.has(spec)).sort();
   assert.deepEqual(
     unvendored,

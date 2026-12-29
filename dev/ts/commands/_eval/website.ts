@@ -11,10 +11,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Duration, Effect } from "effect";
-import type * as CodexModelMod from "../../../../server/agents/inference/codex-model.ts";
 import { parseJsonlObjects } from "../../../../server/records/events.ts";
 import type { ObservationRecord } from "../../../../server/records/observations.ts";
 import { HOSTED_TURN_RECORDS } from "../../../../worker/server/agent.ts";
+import type * as SiteConstantsMod from "../../../../worker/server/constants.ts";
 import { SITE_MANIFEST, WEBSITE_AGENT } from "../../../../worker/server/constants.ts";
 import { AGENT_PATHS, type SiteManifest } from "../../../../worker/server/protocol.ts";
 import { loadArm } from "../../lib/arm-records.ts";
@@ -174,8 +174,8 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
     path.join(work, "codex-plugin.log"),
   );
 
-  const { CODEX_MODEL: model } = yield* tryAsync(() =>
-    loadArm<typeof CodexModelMod>(payload, "agents/inference/codex-model.ts"),
+  const { HOSTED_MODEL: model } = yield* tryAsync(() =>
+    loadArm<typeof SiteConstantsMod>(payload, "../worker/server/constants.ts"),
   );
   const before = yield* readPage;
   const launcher = path.join(payload, "bin", "leaf");

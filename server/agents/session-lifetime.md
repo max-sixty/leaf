@@ -69,8 +69,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   the user answers.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing. A watch counts only where the Leaf
-  running it speaks this page protocol or a later one, since an older one can't read the
-  page.
+  running it speaks this page protocol, since a Leaf at any other protocol can't read
+  or deliver from the page.
 - **Pickups** prove how far a delivery got, and never that work began.
 
 The page reads one of four states, the first that holds:

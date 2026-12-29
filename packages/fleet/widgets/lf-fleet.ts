@@ -2,9 +2,8 @@
  *
  * Reads this machine's other live pages reactively from `readLivePages` (zero extra
  * polling), saying the pages are loading until the list's first answer. Layout adapts
- * between a docked sidebar, as wide as a fifth of the widget between 14.75rem and
- * 17.25rem, and an overlay drawer via CSS container queries alone (`defaults.css`,
- * `@container (width < 58.75rem)`, below which a framed page would clip its own wide
+ * between a docked sidebar and an overlay drawer via CSS container queries alone
+ * (`defaults.css`, `@container (width < 61.25rem)`, below which a framed page would clip its own wide
  * content), and fills a definite-height container via
  * `@container style(--lf-full-height: 1)`.
  *
@@ -15,9 +14,9 @@
  * holds draws its own row. A press on a session's row opens the shown page where that
  * is one of its own, and its first page otherwise.
  *
- * Summary, the rail's first row, shows what each session that needs the user or is at
- * work is on, and the page's own threads as questions beside it, in the stage in place
- * of a page (`summary.ts`). It is no page and no session, so grouping, parking, the
+ * Summary, the rail's first row, shows what waits on the user under each of their goals,
+ * and a chat with Fleet's agent beside it, in the stage in place of a page
+ * (`summary.ts`). It is no page and no session, so grouping, parking, the
  * agent's order and the Sweep pass it over, and it stands wherever a page's key could
  * (`SUMMARY`).
  *
@@ -156,7 +155,8 @@ import {
 import {
   addressedPage,
   agentOrder,
-  agentSays,
+  agentGoals,
+  agentReason,
   buildRailSections,
   dedupedUnreadThreads,
   entryRows,
@@ -177,6 +177,7 @@ import {
   priorityCounters,
   type RailEntry,
   railEntries,
+  type Goal,
   type RailGroup,
   railRows,
   type RailSection,
@@ -194,7 +195,7 @@ import {
   sessionPlace,
   steppingOrder,
   SUMMARY,
-  summaryEntries,
+  summaryGoals,
   sweepStops,
   syncRailOrder,
   type ThreadStandings,
@@ -211,7 +212,7 @@ import type {
 import { GlideRows } from "./glide.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { standingMark, waitingMarks } from "./marks.js";
-import { Summary } from "./summary.js";
+import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
 
 const LivePages = UiAtom.share(
   Atom.make((get) => {
@@ -240,7 +241,7 @@ const Threads = UiAtom.share(
   { name: "Fleet.threads" },
 );
 
-const RailGroupSchema = Schema.Literals(["attention", "repo"]);
+const RailGroupSchema = Schema.Literals(["attention", "goal", "repo"]);
 const RailBandSchema = Schema.Literals([
   "needs_attention",
   "working",
@@ -259,8 +260,13 @@ const WaitingSchema = Schema.Struct({
 const AgentPlaceSchema = Schema.Struct({
   rank: Schema.Number,
   why: Schema.String,
-  summary: Schema.NullOr(Schema.String),
+  goal: Schema.NullOr(Schema.String),
   waiting: WaitingSchema,
+});
+const GoalSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  says: Schema.String,
 });
 const FocusSurfaceSchema = Schema.Literals(["hub", "page"]);
 const HarnessSchema = Schema.Literals(["claude-code", "codex", "antigravity"]);
@@ -299,7 +305,9 @@ const FleetModel = Schema.Struct({
   focusSeq: Schema.Number,
   focusSurface: FocusSurfaceSchema,
   search: Schema.String,
-  railGroup: RailGroupSchema,
+  // What the user groups the sidebar by, or null until they pick (`groupOf`).
+  railGroup: Schema.NullOr(RailGroupSchema),
+  summaryShows: SummaryShows,
   railHidden: Schema.Boolean,
   railOverlayOpen: Schema.Boolean,
   quietOpen: Schema.Boolean,
@@ -314,14 +322,15 @@ const FleetModel = Schema.Struct({
   focusInRail: Schema.Boolean,
   pointerInSummary: Schema.Boolean,
   focusInSummary: Schema.Boolean,
-  // The agent's order, what waited on the user in each row, what the summary said of it,
-  // and the requests and which needed them, as they stood when the reader last entered
-  // the sidebar or the summary (`inEntries`).
+  // The agent's order and goals, what waited on the user in each row, the questions the
+  // summary showed, and the requests and which needed them, as they stood when the reader
+  // last entered the sidebar or the summary (`inEntries`).
   held: Schema.NullOr(
     Schema.Struct({
       order: Schema.Record(Schema.String, AgentPlaceSchema),
       waiting: Schema.Record(Schema.String, WaitingSchema),
-      says: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
+      goals: Schema.Array(GoalSchema),
+      asked: SummaryGoals,
       requests: Schema.Record(Schema.String, Schema.Boolean),
     }),
   ),
@@ -360,6 +369,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   FocusRowAt: { last: Schema.Boolean },
   OpenFirstMatch: {},
   SetGroup: { group: RailGroupSchema },
+  SetSummaryShows: { shows: SummaryShows },
   SetSearch: { query: Schema.String },
   ClearFilter: {},
   Settle: { glide: Schema.Boolean },
@@ -624,12 +634,14 @@ const SEARCH_MARKS = searchFieldMarks("lf-fleet-search", {
 
 const GROUP_ITEMS: readonly { readonly id: RailGroup; readonly label: string }[] = [
   { id: "attention", label: "Attention" },
+  { id: "goal", label: "Goal" },
   { id: "repo", label: "Repo" },
 ];
 
 const KEPT_KEYS = [
   "railHidden",
   "railGroup",
+  "summaryShows",
   "quietOpen",
   "strandedOpen",
   "parkedOpen",
@@ -670,6 +682,15 @@ function resolveSelectedKey(
   return arrival?.page_key ?? null;
 }
 
+/** What the sidebar groups by: what the user picked, or else the agent's goals once it has
+ *  given any. */
+const groupOf = (model: FleetModel, goals: readonly Goal[]): RailGroup =>
+  goals.length > 0
+    ? (model.railGroup ?? "goal")
+    : model.railGroup === "repo"
+      ? "repo"
+      : "attention";
+
 /** The machine's running sessions, as `fleet-sessions` lists them. */
 const runningSessions = (props: FleetProps) => props.sessions?.value?.sessions ?? [];
 
@@ -703,6 +724,8 @@ function railOf(
     held !== null,
   );
   const ranks = held?.order ?? agentOrder(props.order?.value);
+  const goals = held?.goals ?? agentGoals(props.order?.value);
+  const group = groupOf(model, goals);
   const sectionsBy = (group: RailGroup, search: string) =>
     buildRailSections(entries, {
       group,
@@ -710,6 +733,7 @@ function railOf(
       parked,
       railOrder: synced.order,
       agentOrder: ranks,
+      goals,
       requests,
       heldRequests: held?.requests ?? null,
       quietOpen: model.quietOpen,
@@ -719,7 +743,7 @@ function railOf(
       agent: props.sessions?.value?.agent ?? null,
       sessionsOpen: model.sessionsOpen,
     });
-  const sections = sectionsBy(model.railGroup, model.search);
+  const sections = sectionsBy(group, model.search);
   const visible = visiblePagesInSections(sections);
   return {
     ...synced,
@@ -729,13 +753,15 @@ function railOf(
     requests,
     entries,
     ranks,
+    group,
+    goals,
     sections,
     visible,
     selectedKey: resolveSelectedKey(pages, visible, model),
     /** The rail's rows, Summary first where no filter narrows them to pages. */
     rows: [...(model.search.trim() ? [] : [SUMMARY]), ...railRows(sections)],
     /** What the summary shows, whatever the rail groups by or is filtered to. */
-    summary: () => summaryEntries(sectionsBy("attention", ""), ranks, held),
+    summary: () => summaryGoals(sectionsBy("goal", ""), goals, ranks, held?.asked),
   };
 }
 
@@ -775,7 +801,8 @@ function holding(reading: RailReading) {
     held: () => ({
       order: agentOrder(reading.props.order?.value),
       waiting: Object.fromEntries(entries.map((entry) => [entry.key, entry.waiting])),
-      says: Object.fromEntries(summary().map(({ key, says }) => [key, says])),
+      goals: agentGoals(reading.props.order?.value),
+      asked: summary(),
       requests: Object.fromEntries(
         requests.map((request) => [request.id, requestNeedsUser(request)]),
       ),
@@ -1765,7 +1792,13 @@ const Fleet = Html.component({
     focusSeq: 0,
     focusSurface: "hub",
     search: "",
-    railGroup: props.kept?.railGroup === "repo" ? "repo" : "attention",
+    railGroup: Option.getOrNull(
+      Schema.decodeUnknownOption(RailGroupSchema)(props.kept?.railGroup),
+    ),
+    summaryShows: Option.getOrElse(
+      Schema.decodeUnknownOption(SummaryShows)(props.kept?.summaryShows),
+      () => "both" as const,
+    ),
     railHidden: props.kept?.railHidden === true,
     railOverlayOpen: false,
     quietOpen: props.kept?.quietOpen === true,
@@ -1856,6 +1889,10 @@ const Fleet = Html.component({
     SetGroup: ($, { group }) =>
       $.evolve({ railGroup: group, popover: null }).run(
         keepValue($.props, "railGroup", group),
+      ),
+    SetSummaryShows: ($, { shows }) =>
+      $.evolve({ summaryShows: shows }).run(
+        keepValue($.props, "summaryShows", shows),
       ),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
     // The reader looked away with the pointer still on the rail: the moves held so far
@@ -2089,6 +2126,8 @@ const Fleet = Html.component({
       requests,
       order,
       ranks,
+      group,
+      goals,
       sections,
       visible,
       selectedKey,
@@ -2303,7 +2342,7 @@ const Fleet = Html.component({
       const rowOptions = {
         selectedKey,
         focusSurface: model.focusSurface,
-        group: model.railGroup,
+        group,
         popoverKey,
         exhibit,
         shownRow,
@@ -2317,16 +2356,17 @@ const Fleet = Html.component({
         const options = {
           ...rowOptions,
           held:
-            model.railGroup === "attention" &&
+            group !== "repo" &&
             !entryParked &&
             !entry.pages.some((page) => page.page_key === selectedKey) &&
             isHeld(entry, order),
           parked: entryParked,
           showInlineUnpark: section.showInlineUnpark,
           reason:
-            section.id === "needs_attention"
-              ? (agentSays(
-                  "why",
+            group !== "repo" &&
+            !entryParked &&
+            (order[entry.key]?.band ?? entry.band) === "needs_attention"
+              ? (agentReason(
                   entry.key,
                   ranks,
                   heldFor(model)?.waiting[entry.key] ?? entry.waiting,
@@ -2422,10 +2462,12 @@ const Fleet = Html.component({
             radioGroup(h, {
               className: "lf-fleet-group",
               label: "Group pages",
-              items: GROUP_ITEMS,
+              items: goals.length
+                ? GROUP_ITEMS
+                : GROUP_ITEMS.filter(({ id }) => id !== "goal"),
               optionClass: "lf-fleet-group-btn",
               value: (item) => item.id,
-              checked: (item) => item.id === model.railGroup,
+              checked: (item) => item.id === group,
               disabled: exhibit,
               onPick: (item) => FleetMessage.SetGroup({ group: item.id }),
               render: (button, item) => button.children(item.label),
@@ -2659,14 +2701,16 @@ const Fleet = Html.component({
                             .children(
                               Summary(h, {
                                 key: "summary",
-                                props: { widget: h.props.id, entries: summary() },
+                                props: {
+                                  widget: h.props.id,
+                                  goals: loading ? null : summary(),
+                                  shows: model.summaryShows,
+                                },
                                 onEmit: {
-                                  Opened: ({ pageKey }) =>
-                                    FleetMessage.SelectPage({
-                                      pageKey,
-                                      target: null,
-                                      thread: null,
-                                    }),
+                                  Opened: (question) =>
+                                    FleetMessage.SelectPage(question),
+                                  Shows: ({ shows }) =>
+                                    FleetMessage.SetSummaryShows({ shows }),
                                 },
                               }),
                             )

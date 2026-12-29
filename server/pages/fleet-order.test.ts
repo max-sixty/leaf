@@ -86,6 +86,8 @@ const runOrderRefused = (
     return result.stderr;
   });
 
+const GOAL = { id: "launch", title: "Launch it", says: "The posts are written." };
+
 const ranked = (...numbers: ReadonlyArray<number>) =>
   JSON.stringify({ order: numbers.map((row) => ({ row, why: `Reason ${row}` })) });
 
@@ -181,8 +183,9 @@ describe("packages/fleet/scripts/order.ts", () => {
           "set",
           [],
           JSON.stringify({
+            goals: [GOAL],
             order: [
-              { row: 1, why: "Reason 1", summary: " It needs\n a name. " },
+              { row: 1, why: "Reason 1", goal: "launch" },
               ...[1, 3, 4, 0].map((row) => ({ row, why: `Reason ${row}` })),
             ],
           }),
@@ -202,9 +205,26 @@ describe("packages/fleet/scripts/order.ts", () => {
         session: "p",
         title: "Prose",
         why: "Reason 1",
-        summary: "It needs a name.",
+        goal: "launch",
         waiting: { questions: ["a:w:0", "b:w:0"], unread: ["b:m0"] },
       });
+
+      // The goals stand, each session under its own, until an order gives them again.
+      const again = yield* runOrder(fleet, "rows", [rows]);
+      assert.include(again, '- launch: "Launch it". The posts are written.\n');
+      assert.include(again, "    your last reason: Reason 1\n    your last goal: launch");
+      yield* runOrder(fleet, "set", [], ranked(1, 2, 3));
+      const kept = (yield* fleet.readSources)["fleet-order"] as {
+        readonly value: {
+          readonly goals: unknown;
+          readonly order: ReadonlyArray<Record<string, unknown>>;
+        };
+      };
+      assert.deepStrictEqual(kept.value.goals, [GOAL]);
+      assert.deepStrictEqual(
+        kept.value.order.map(({ goal }) => goal),
+        ["launch", undefined, undefined],
+      );
     },
   );
 
@@ -382,7 +402,7 @@ exec ${shellQuote(leafBin)} "$@"`,
           "workspace",
         ),
       );
-      const value = { order: [] };
+      const value = { goals: [], order: [] };
       const harnessesPath = path.join(scriptsDir, "lib", "harnesses.ts");
       const probeScript = `
 import { setData } from ${JSON.stringify(harnessesPath)};

@@ -26,23 +26,55 @@
                     "type": "boolean"
                   }
                 },
-                "required": ["thread", "line", "failed"],
+                "required": [
+                  "thread",
+                  "line",
+                  "failed"
+                ],
                 "additionalProperties": false
               }
             }
           },
-          "required": ["answers"],
+          "required": [
+            "answers"
+          ],
           "additionalProperties": false
         }
       },
       "fleet-order": {
-        "description": "The order the agent holding a Fleet page gives the sidebar's sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the agent's reason for its place (`why`), what the summary says of a session with something waiting on the user (`summary`), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason and its summary until what waits on the user there changes.",
+        "description": "How the agent holding a Fleet page orders its sessions. `goals` are what the user is working towards, most worth their attention first: each a short `id` that stays the same from order to order, a `title`, and what stands there now (`says`). `order` ranks the sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the `id` of the goal it serves (`goal`), the agent's reason for its place (`why`), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet order.ts set`, as the fleet package's instructions say, rather than by hand: the script numbers the sessions as `order.ts rows` listed them and records what the agent read."
         },
         "schema": {
           "type": "object",
           "properties": {
+            "goals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]*$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "says": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "says"
+                ],
+                "additionalProperties": false
+              }
+            },
             "order": {
               "type": "array",
               "items": {
@@ -59,9 +91,9 @@
                     "type": "string",
                     "pattern": "\\S"
                   },
-                  "summary": {
+                  "goal": {
                     "type": "string",
-                    "pattern": "\\S"
+                    "minLength": 1
                   },
                   "waiting": {
                     "type": "object",
@@ -79,22 +111,32 @@
                         }
                       }
                     },
-                    "required": ["questions", "unread"],
+                    "required": [
+                      "questions",
+                      "unread"
+                    ],
                     "additionalProperties": false
                   }
                 },
-                "required": ["session", "title", "why", "waiting"],
+                "required": [
+                  "session",
+                  "title",
+                  "why",
+                  "waiting"
+                ],
                 "additionalProperties": false
               }
             }
           },
-          "required": ["order"],
+          "required": [
+            "goals",
+            "order"
+          ],
           "additionalProperties": false
         }
       },
       "fleet-sessions": {
         "description": "The agent sessions running on this machine, as each harness lists them: each session's harness, its id there (`session`), its name and working directory (`cwd`) as the harness gives them, and what it has changed (`changes`). `changes` holds the worktrees and branches its agent named with `leaf session set`, or else the worktree at `cwd`, each with the lines it adds and removes against where it left the default branch on `origin`. A worktree or branch Git can't read is left out. `agent` is the id of the session that ran `sessions.ts` to list them, or null where no session did. Fleet lists the other sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page, and shows what each session has changed: the lines that haven't landed, in total, on its row, and every worktree and branch in its row's menu.",
-
         "instructions": {
           "producer": "Write it with `leaf package run fleet sessions.ts watch`, as the fleet package's instructions say, rather than by hand."
         },
@@ -102,7 +144,10 @@
           "type": "object",
           "properties": {
             "agent": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "sessions": {
               "type": "array",
@@ -110,7 +155,11 @@
                 "type": "object",
                 "properties": {
                   "harness": {
-                    "enum": ["claude-code", "codex", "antigravity"]
+                    "enum": [
+                      "claude-code",
+                      "codex",
+                      "antigravity"
+                    ]
                   },
                   "session": {
                     "type": "string",
@@ -120,7 +169,10 @@
                     "type": "string"
                   },
                   "cwd": {
-                    "type": ["string", "null"]
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "changes": {
                     "type": "array",
@@ -129,7 +181,10 @@
                       "properties": {
                         "path": {
                           "description": "The worktree's root, or null for a branch read from `origin`.",
-                          "type": ["string", "null"]
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "repository": {
                           "description": "The name of the directory its repository is in.",
@@ -137,7 +192,10 @@
                         },
                         "branch": {
                           "description": "Its branch, or null where the worktree's HEAD is detached.",
-                          "type": ["string", "null"]
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "added": {
                           "description": "Lines added, those of uncommitted and untracked files included.",
@@ -165,12 +223,21 @@
                     }
                   }
                 },
-                "required": ["harness", "session", "name", "cwd", "changes"],
+                "required": [
+                  "harness",
+                  "session",
+                  "name",
+                  "cwd",
+                  "changes"
+                ],
                 "additionalProperties": false
               }
             }
           },
-          "required": ["agent", "sessions"],
+          "required": [
+            "agent",
+            "sessions"
+          ],
           "additionalProperties": false
         }
       }
@@ -207,10 +274,16 @@
               "type": "string"
             },
             "as": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
-          "required": ["entry", "as"]
+          "required": [
+            "entry",
+            "as"
+          ]
         },
         "unit": "entry",
         "unsent": true
@@ -231,7 +304,11 @@
               "pattern": "\\S"
             }
           },
-          "required": ["request", "asked", "prompt"]
+          "required": [
+            "request",
+            "asked",
+            "prompt"
+          ]
         },
         "unit": "request",
         "attention": true
@@ -255,7 +332,12 @@
               "type": "string"
             }
           },
-          "required": ["request", "asked", "page_key", "title"]
+          "required": [
+            "request",
+            "asked",
+            "page_key",
+            "title"
+          ]
         },
         "unit": "request",
         "attention": true
@@ -279,7 +361,12 @@
               "type": "string"
             }
           },
-          "required": ["request", "asked", "page_key", "title"]
+          "required": [
+            "request",
+            "asked",
+            "page_key",
+            "title"
+          ]
         },
         "unit": "request",
         "attention": true
@@ -296,7 +383,11 @@
               "format": "date-time"
             },
             "harness": {
-              "enum": ["claude-code", "codex", "antigravity"]
+              "enum": [
+                "claude-code",
+                "codex",
+                "antigravity"
+              ]
             },
             "session": {
               "type": "string",
@@ -306,7 +397,13 @@
               "type": "string"
             }
           },
-          "required": ["request", "asked", "harness", "session", "name"]
+          "required": [
+            "request",
+            "asked",
+            "harness",
+            "session",
+            "name"
+          ]
         },
         "unit": "request",
         "attention": true

@@ -30,9 +30,15 @@
  * the agent ranks it, since holding it would hide it. A filter shows the entries it
  * matches in that same order.
  *
+ * The agent also names the goals the user is working towards and files each session under
+ * one (the maintainer's pick, 29 Dec 2026, on the drawings of Fleet's Summary). Once it
+ * has, the rail groups by goal until the user picks another grouping: each goal's
+ * sessions stand as they would in Attention, those that need the user first, and the
+ * folded bands stay as they are, below every goal.
+ *
  * An entry in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
- * (`agentSays`): a question asked or answered, or a thread gaining unread messages
+ * (`agentReason`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
@@ -154,9 +160,8 @@ export { buildPageTargetUrl,               };
 
 
 
-/** A session's place in the agent's order: its rank, its reason, what the agent says of
- *  it in the summary, and what waited on the user in its pages when the agent read
- *  them. */
+/** A session's place in the agent's order: its rank, its reason, the goal it serves, and
+ *  what waited on the user in its pages when the agent read them. */
 
 
 
@@ -164,6 +169,9 @@ export { buildPageTargetUrl,               };
 
 
 
+
+
+/** What the user is working towards, as the agent puts it, and where it stands. */
 
 
 
@@ -373,17 +381,19 @@ function bandForRank(rank        )           {
 export function agentOrder(value                                   )             {
   const order                             = {};
   for (const [rank, place] of (value?.order ?? []).entries()) {
-    const { session, why, summary = null, waiting } = place;
-    order[session] ??= { rank, why, summary, waiting };
+    const { session, why, goal = null, waiting } = place;
+    order[session] ??= { rank, why, goal, waiting };
   }
   return order;
 }
 
-/** What the agent says of an entry, while something waits on the user in it and
- *  `waiting`, what the reader saw there, is what the agent read: its reason for the
- *  entry's place, or its sentence in the summary. */
-export function agentSays(
-  what                   ,
+/** The agent's goals, from the `fleet-order` data. */
+export const agentGoals = (value                                   )                  =>
+  value?.goals ?? [];
+
+/** The agent's reason for an entry's place, while something waits on the user in it and
+ *  `waiting`, what the reader saw there, is what the agent read. */
+export function agentReason(
   key        ,
   order            ,
   waiting         ,
@@ -391,7 +401,7 @@ export function agentSays(
   const place = order[key];
   const somethingWaits = waiting.questions.length + waiting.unread.length > 0;
   return place && somethingWaits && !waitingChanged(place.waiting, waiting)
-    ? place[what]
+    ? place.why
     : null;
 }
 
@@ -629,9 +639,31 @@ export const requestJoins = (
   held                                          ,
 ) => request.about === null || inAttention(request, held);
 
+// What stands for no goal where one's id would. No goal's id starts so.
+const NO_GOAL = "_";
+
+/** The agent's goals, each with the entries it holds, and last a group for those of
+ *  none: a session the agent hasn't placed, or a page no session holds. */
+const goalsOf = (goals                 , order            ) => {
+  const serves = ({ key }           ) => order[key]?.goal ?? null;
+  return [
+    ...goals.map((goal) => ({
+      ...goal,
+      holds: (entry           ) => serves(entry) === goal.id,
+    })),
+    {
+      id: NO_GOAL,
+      title: "Everything else",
+      says: null,
+      holds: (entry           ) => !goals.some(({ id }) => id === serves(entry)),
+    },
+  ];
+};
+
 export function buildRailSections(
   entries                      ,
   options
+
 
 
 
@@ -733,11 +765,17 @@ export function buildRailSections(
       };
     };
 
-    add("needs_attention", "Needs attention", {
-      entries: buckets.needs_attention,
-      requests: urgent,
-    });
-    add("working", "Running", { entries: buckets.working });
+    if (options.group === "goal") {
+      const active = [...buckets.needs_attention, ...buckets.working];
+      for (const { id, title, holds } of goalsOf(options.goals, options.agentOrder))
+        add(`goal:${id}`, title, { entries: active.filter(holds) });
+    } else {
+      add("needs_attention", "Needs attention", {
+        entries: buckets.needs_attention,
+        requests: urgent,
+      });
+      add("working", "Running", { entries: buckets.working });
+    }
     add(
       "stranded",
       "Open · no agent",
@@ -951,8 +989,8 @@ export function waitingTitle(pages                      )                {
   return waiting.find((item) => item.title)?.title ?? null;
 }
 
-/** A session as the summary shows it (`summary.ts`): the page its title opens, the marks
- *  its rows in the sidebar draw, over all its pages, and what there is to say of it. */
+/** A question as the summary shows it (`summary.ts`): a Sweep's stop, with its session's
+ *  name. */
 
 
 
@@ -963,58 +1001,52 @@ export function waitingTitle(pages                      )                {
 
 
 
-/** What the reader saw of the entries as they went into the sidebar or the summary:
- *  what waited on them in each, and what the summary said of it. */
 
 
 
 
 
-/** The summary's entries: each session that needs the user or is at work, as `sections`,
- *  the rail in Attention grouping, orders them. One with something waiting on the user
- *  says the agent's sentence. Until there is one, a session that asks says its questions,
- *  one at work its own status line, and any other the threads with messages the user
- *  hasn't read. An entry goes on saying what it said as the reader went in (`held`), so
- *  its words move nothing under them, and a session the rail holds in a folded band as it
- *  starts to ask joins below the rest. */
-export const summaryEntries = (
+/** What waits on the user under each of the agent's goals, in the order the rail draws
+ *  the sessions: `sections` is the rail in Goal grouping. What the reader saw as they
+ *  came among the questions (`held`) keeps its place, marked once it leaves the list, and
+ *  a question asked since joins below its goal's others, so nothing moves under them. */
+export function summaryGoals(
   sections                        ,
+  goals                 ,
   order            ,
-  held                     = null,
-)                          =>
-  sections
+  held                                = null,
+)                         {
+  const entries = sections
     .filter(({ id }) => id !== "parked")
-    .flatMap(({ id, entries }) =>
-      entries.filter(({ band }) =>
-        [id, band].some((at) => at === "needs_attention" || at === "working"),
-      ),
-    )
-    .map(({ key, title, pages, lead, waiting }) => {
-      const titles = (waits                                              ) =>
-        waits
-          .flatMap((item) => item.title ?? [])
-          .slice(0, 3)
-          .join(" · ");
-      const { mark } = lead.standing;
-      const live = () =>
-        agentSays("summary", key, order, waiting) ??
-        (titles(pages.flatMap((page) => page.questions)) ||
-          (mark === "running" && lead.activity.detail) ||
-          titles(pages.flatMap(dedupedUnreadThreads)) ||
-          null);
+    .flatMap(({ drawn }) => drawn);
+  return goalsOf(goals, order)
+    .map(({ id, title, says, holds }) => {
+      const now = entries.filter(holds).flatMap((entry) =>
+        sweepStops(entry.pages, new Set()).map((stop) => ({
+          ...stop,
+          key: `${stop.pageKey}:${stop.item ?? "terminal"}`,
+          session: entry.title,
+          left: false,
+        })),
+      );
+      const seen = held?.find((goal) => goal.id === id)?.questions ?? [];
+      const among = (list                            , { key }                 ) =>
+        list.some((each) => each.key === key);
       return {
-        key,
-        pageKey: pages[0].page_key,
+        id,
         title,
-        mark,
-        unread: unreadIn(...pages),
-        counters: priorityCounters(...pages),
-        says: held?.says[key] !== undefined ? held.says[key] : live(),
+        says,
+        questions: [
+          ...seen.map((one) => ({ ...one, left: !among(now, one) })),
+          ...now.filter((one) => !among(seen, one)),
+        ],
       };
-    });
+    })
+    .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);
+}
 
 /** A row's second line. `reason` says why the row needs the user, where it does
- *  (`agentSays`, or else `waitingTitle`); it gives way only to a question in the
+ *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the
  *  agent's window and a stall, and stands in for a running agent's status line, since the
  *  row's mark already says it runs. */
 export function rowSubtitle(

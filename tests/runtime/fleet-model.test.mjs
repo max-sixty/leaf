@@ -13,7 +13,7 @@ import test from "node:test";
 import {
   addressedPage,
   agentOrder,
-  agentSays,
+  agentReason,
   buildPageTargetUrl,
   buildRailSections,
   dedupedUnreadThreads,
@@ -35,7 +35,7 @@ import {
   rowTooltipDetail,
   rowSubtitle,
   steppingOrder,
-  summaryEntries,
+  summaryGoals,
   sweepStopLeft,
   sweepStops,
   syncRailOrder,
@@ -171,6 +171,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     heldRequests: null,
     railOrder: {},
     agentOrder: {},
+    goals: [],
     quietOpen: false,
     strandedOpen: false,
     parkedOpen: false,
@@ -272,11 +273,12 @@ test("a session's pages make one entry, standing where its most urgent page woul
     ["other"],
   );
   const order = agentOrder({
+    goals: [],
     order: [
       { session: "s1", title: "Prose", why: "One pick", waiting: session.waiting },
     ],
   });
-  assert.equal(agentSays("why", "s1", order, session.waiting), "One pick");
+  assert.equal(agentReason("s1", order, session.waiting), "One pick");
   const [asked] = railEntries(
     normalizePages(
       pages.map((page) =>
@@ -285,50 +287,84 @@ test("a session's pages make one entry, standing where its most urgent page woul
       BASE,
     ),
   );
-  assert.equal(agentSays("why", "s1", order, asked.waiting), null);
+  assert.equal(agentReason("s1", order, asked.waiting), null);
 });
 
-test("the summary says the agent's sentence, else what waits or the work under way", () => {
-  const pages = normalizePages(
-    [
-      livePage({ page_key: "asks", title: "Asks", questions: [QUESTION] }),
-      livePage({ page_key: "told", title: "Told", questions: [QUESTION] }),
-      livePage({
-        page_key: "works",
-        title: "Works",
-        activity: { state: "running", detail: "counting photos" },
-      }),
-      livePage({ page_key: "quiet", title: "Quiet", activity: { presence: "away" } }),
-    ],
-    BASE,
+test("the agent's goals hold the sessions at work, and what each asks", () => {
+  const listing = (asking) =>
+    normalizePages(
+      ["a", "b", "c", "d"].map((page_key) =>
+        livePage({
+          page_key,
+          title: page_key.toUpperCase(),
+          questions: asking.includes(page_key) ? [QUESTION] : [],
+          activity:
+            page_key === "c"
+              ? { state: "running", detail: "counting photos" }
+              : { presence: "away" },
+        }),
+      ),
+      BASE,
+    );
+  const goals = [
+    { id: "count", title: "Count the birds", says: "Two of five are in." },
+    { id: "fix", title: "Fix the feeders", says: "The bracket is ordered." },
+  ];
+  const keyOf = Object.fromEntries(
+    railEntries(listing([])).map(({ key, title }) => [title, key]),
   );
-  const [told] = railEntries(pages.filter(({ page_key }) => page_key === "told"));
   const order = agentOrder({
+    goals,
     order: [
-      {
-        session: told.key,
-        title: "Told",
-        why: "One pick",
-        summary: "It needs a name.",
-        waiting: told.waiting,
-      },
-    ],
+      ["B", "fix"],
+      ["C", "count"],
+      ["A", "count"],
+    ].map(([title, goal]) => ({
+      session: keyOf[title],
+      title,
+      why: "One pick",
+      goal,
+      waiting: { questions: [], unread: [] },
+    })),
   });
+  const byGoal = (asking) =>
+    buildRailSections(railEntries(listing(asking)), {
+      ...OPTIONS,
+      group: "goal",
+      goals,
+      agentOrder: order,
+    });
+  const titles = ({ entries }) => entries.map(({ title }) => title);
+  // A session that asks stands above one at work, and one the agent hasn't placed last.
   assert.deepEqual(
-    summaryEntries(sections(pages, {}, order), order).map(
-      ({ title, mark, counters, says }) => [title, mark, counters.length, says],
-    ),
+    byGoal(["a", "b", "d"]).map((section) => [section.label, titles(section)]),
     [
-      ["Told", told.lead.standing.mark, 1, "It needs a name."],
-      ["Asks", told.lead.standing.mark, 1, QUESTION.title],
-      ["Works", "running", 0, "counting photos"],
+      ["Count the birds", ["A", "C"]],
+      ["Fix the feeders", ["B"]],
+      ["Everything else", ["D"]],
     ],
   );
-  const held = { waiting: {}, says: { works: "counting feeders" } };
-  assert.equal(
-    summaryEntries(sections(pages, {}, order), order, held).at(-1).says,
-    "counting feeders",
+  assert.deepEqual(
+    byGoal(["b"]).map(({ label }) => label),
+    ["Count the birds", "Fix the feeders", "Quiet"],
   );
+
+  const asked = (asking, held) =>
+    summaryGoals(byGoal(asking), goals, order, held).map(({ title, questions }) => [
+      title,
+      questions.map(({ session, left }) => (left ? `${session}, left` : session)),
+    ]);
+  assert.deepEqual(asked(["a", "b"]), [
+    ["Count the birds", ["A"]],
+    ["Fix the feeders", ["B"]],
+  ]);
+  // Under the reader, one that leaves keeps its place and one asked since joins below.
+  const held = summaryGoals(byGoal(["a", "b"]), goals, order);
+  assert.deepEqual(asked(["c", "d"], held), [
+    ["Count the birds", ["A, left", "C"]],
+    ["Fix the feeders", ["B, left"]],
+    ["Everything else", ["D"]],
+  ]);
 });
 
 const OPTIONS = {
@@ -339,6 +375,7 @@ const OPTIONS = {
   heldRequests: null,
   railOrder: {},
   agentOrder: {},
+  goals: [],
   quietOpen: false,
   strandedOpen: false,
   parkedOpen: false,
@@ -414,6 +451,7 @@ test("a session left with only messages to read drops below the rest, whatever i
       BASE,
     );
   const ranked = agentOrder({
+    goals: [],
     order: ["top", "works", "terminal", "silent"].map((key) => ({
       session: key,
       title: key,
@@ -453,6 +491,7 @@ test("the agent's rank orders rows within each group, with rows it left out last
   );
   const waiting = { questions: ["w:1"], unread: [] };
   const order = agentOrder({
+    goals: [],
     order: ["d", "c", "a", "c"].map((key) => ({
       session: key,
       title: key,
@@ -546,6 +585,7 @@ test("a row shows the agent's reason until what waits on the user there changes"
   );
   const read = page.waiting;
   const order = agentOrder({
+    goals: [],
     order: [
       {
         session: page.page_key,
@@ -555,22 +595,22 @@ test("a row shows the agent's reason until what waits on the user there changes"
       },
     ],
   });
-  assert.equal(agentSays("why", page.page_key, order, read), "Unblocks the push");
+  assert.equal(agentReason(page.page_key, order, read), "Unblocks the push");
   // Reading the thread keeps the reason; a new question hides it.
   assert.equal(
-    agentSays("why", page.page_key, order, { ...read, unread: [] }),
+    agentReason(page.page_key, order, { ...read, unread: [] }),
     "Unblocks the push",
   );
   assert.equal(
-    agentSays("why", page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
+    agentReason(page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
     null,
   );
   // With nothing waiting, no reason, and no reason for a row the agent didn't rank.
   assert.equal(
-    agentSays("why", page.page_key, order, { questions: [], unread: [] }),
+    agentReason(page.page_key, order, { questions: [], unread: [] }),
     null,
   );
-  assert.equal(agentSays("why", "other", order, read), null);
+  assert.equal(agentReason("other", order, read), null);
 
   // The reason stands in for a running agent's status line, not for a terminal question.
   assert.deepEqual(rowSubtitle(page, "attention", "Unblocks the push"), {

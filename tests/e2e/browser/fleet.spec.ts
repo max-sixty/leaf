@@ -6,6 +6,7 @@ import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import {
   appendAgentReply,
+  centre,
   pastePngFromClipboard,
   storedDrafts,
   textField,
@@ -841,6 +842,32 @@ test.describe("under a finger", () => {
     hasTouch: true,
     watchShifts: false,
   });
+
+  test(
+    "a tap outside New session closes it and presses nothing beneath",
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const served = await serve(FLEET, ON_FLEET);
+      await listPages(page, sessionPages({ "Cut the film": {} }));
+      await openPage(page, served.url);
+      const drawer = page.locator("lf-fleet .lf-fleet-ribbon [aria-expanded]");
+      const row = page.locator("lf-fleet .lf-fleet-row", { hasText: "Cut the film" });
+      const newButton = page.getByRole("button", { name: "New session" });
+      const dialog = page.getByRole("dialog", { name: "New session" });
+      const prompt = textField(dialog, { name: "Prompt", exact: true });
+
+      await drawer.tap();
+      await expect(row).toBeVisible();
+      await newButton.tap();
+      await writeField(prompt, PROMPT);
+      await page.touchscreen.tap(...(await centre(row)));
+      await expect(dialog).toBeHidden();
+      // A press on the row would have opened its page and closed the drawer.
+      await newButton.tap();
+      await expect(prompt).toHaveJSProperty("value", PROMPT);
+      await expect(drawer).toHaveAttribute("aria-expanded", "true");
+    },
+  );
 
   test("an open drawer holds its rows until it closes", async ({
     page,

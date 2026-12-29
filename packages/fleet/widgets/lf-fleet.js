@@ -150,7 +150,6 @@ import { counted } from "/runtime/lib/words.js";
 import {
   draft,
   focusDestination,
-  onPressAway,
   readLivePages,
   scrollIntoView,
   WidgetField,
@@ -510,13 +509,14 @@ const InitialPages = Subscription.make("Fleet.initialPages", null, () =>
 
 /* The New session dialog while it can hold the user's words. Resume writing reaches the
  * `launch` draft's words with the dialog shut, so it opens the dialog and lands in the
- * prompt. A press outside the box closes it, as the platform's `closedby` would, which
- * Safari on iOS 26 lacks. */
+ * prompt. A press outside the box closes it at its click, which lands on the dialog, so
+ * a finger's tap presses nothing on the page beneath. With `closedby`, Safari sends that
+ * click to the page once the dialog has gone, and iOS 26 closes nothing. */
 const ComposerMount = Mount.makeStream(
   "Fleet.composer",
   { args: { widget: Schema.String } },
   (dialog                   , { widget }                             ) =>
-    listenEvents              ((send) => {
+    listenEvents              ((send, signal) => {
       const stopResume = draft(widget, "launch").watch(() => {}, {
         resume: () => ({
           where: dialog.open ? dialog : (dialog.closest("lf-fleet") ?? dialog),
@@ -530,14 +530,20 @@ const ComposerMount = Mount.makeStream(
             ),
         }),
       });
-      const stopPresses = onPressAway(
-        ([at]) => at === dialog,
-        () => send(FleetMessage.CloseComposer()),
+      // A drag out of the words ends in a click on the dialog too.
+      let pressed                     = null;
+      dialog.addEventListener("pointerdown", ({ target }) => (pressed = target), {
+        signal,
+      });
+      dialog.addEventListener(
+        "click",
+        ({ target }) => {
+          if (target === dialog && pressed === dialog)
+            send(FleetMessage.CloseComposer());
+        },
+        { signal },
       );
-      return () => {
-        stopResume();
-        stopPresses();
-      };
+      return stopResume;
     }),
 );
 

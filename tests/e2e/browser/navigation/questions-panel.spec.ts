@@ -1554,16 +1554,24 @@ test(
           ask("cook", "me", "you"),
       ),
     );
+    const log: string[] = [];
+    page.on("console", (m) => { if (m.text().startsWith("DBG")) log.push(m.text()); });
     await openPage(page, served.baseUrl);
     await page.keyboard.press("g");
     await page.keyboard.press("Shift+Q");
     await panelSettled(page, true, "work-list");
     await page.keyboard.press("ArrowDown");
     await sending(page, "the answer", () => page.keyboard.press("1"));
+    log.push("--- undo");
     await sending(page, "its undo", () => page.keyboard.press("ControlOrMeta+z"));
     await expect(page.locator("#cook")).toBeFocused();
     await scrollSettled(page);
-    await sending(page, "another answer", () => page.keyboard.press("2"));
+    log.push("--- digit2 " + (await page.evaluate(() => { const r = document.querySelector("#cook")!.getBoundingClientRect(); return JSON.stringify({ active: document.activeElement?.id || document.activeElement?.tagName, top: Math.round(r.top), bottom: Math.round(r.bottom), scroll: document.scrollingElement!.scrollTop, h: innerHeight }); })));
+    let failure: unknown = null;
+    try { await sending(page, "another answer", () => page.keyboard.press("2")); } catch (e) { failure = e; }
+    const after = log.slice(log.indexOf("--- undo"));
+    const odd = after.filter((l) => /DBG (start|end-steer|reader-scroll)/.test(l)).length !== 1 || after.length !== 5;
+    if (failure || odd) throw new Error(`DBGLOG failed=${Boolean(failure)}\n` + log.join("\n") + "\n" + String(failure));
     const answers = (await served.readEvents()).filter(({ kind }) => kind === "action");
     expect(answers.map(({ detail }) => detail)).toEqual([
       { value: ["me"] },

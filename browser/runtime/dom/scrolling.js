@@ -164,6 +164,7 @@ export const scrollStarts = (box         ) => starts.get(box) ?? 0;
 // Record a landing before native scroll events, even if it coincides with layout. It
 // steers here and never as it ends, since the focus it lands is heard in between.
 export function startScroll(box         ) {
+  console.log("DBG start", box.id||box.tagName, box.scrollTop, new Error().stack .split("\n").slice(2,5).join("|"));
   started.add(box);
   starts.set(box, (starts.get(box) ?? 0) + 1);
   chooseScroll(box);
@@ -177,10 +178,10 @@ document.addEventListener(
     const box = eventScroller(target);
     if (!box) return;
     if (skipped(box)) return;
-    scrollSteps.set(box, (scrollSteps.get(box) ?? 0) + 1);
+    scrollSteps.set(box, (scrollSteps.get(box) ?? 0) + 1); console.log("DBG scroll", box.id||box.tagName, box.scrollTop, started.has(box));
     if (scrollKeyLast) keyScrolled.add(box);
     else keyScrolled.delete(box);
-    if (readerScrolls(box)) steered.set(++choices);
+    if (readerScrolls(box)) { console.log('DBG reader-scroll', box.id||box.tagName); steered.set(++choices); }
   },
   {
     capture: true,
@@ -273,8 +274,9 @@ watchScrollEnds((box) => {
   widths.set(box, width);
   if ((travelled || (from !== top && !laidOut)) && kept.get(box) !== top) {
     chooseScroll(box);
-    if (travelled && !leafStarted) steered.set(choices);
+    if (travelled && !leafStarted) { console.log("DBG end-steer", box.id||box.tagName, top, from, scrollSteps.get(box)); steered.set(choices); }
   }
+  console.log("DBG end", box.id||box.tagName, "leaf", leafStarted, "travelled", travelled, top, from);
   ended.set(box, top);
   kept.delete(box);
 });

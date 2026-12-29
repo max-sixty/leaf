@@ -9,12 +9,11 @@ import { cmdExport } from "../pages/exporting";
 import { cmdInit } from "../pages/vendoring";
 import { resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
+import { PositiveInt } from "../platform/util";
 import { bindConnection, unbindConnection } from "../serving/connections";
 import { cmdMedia } from "../serving/media";
 import { pagePath, resolvePageDir } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
-
-const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
 const PageExportResultSchema = Schema.Struct({
   file: Schema.String,

@@ -1,8 +1,9 @@
 /**
  * Worktrees and branches a session declares as its own (`SESSION_CHANGES`).
  */
-import { Effect, FileSystem, Path, type PlatformError, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Effect, FileSystem, Path, type PlatformError } from "effect";
+import { ChildProcessSpawner } from "effect/process";
+import { runCommandCapture } from "../platform/detached";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { canonicalPath } from "../storage/files";
@@ -20,16 +21,6 @@ export interface SessionChangesPublic {
     readonly branch: string;
   }>;
 }
-
-const collectText = (stream: Stream.Stream<Uint8Array, unknown>) =>
-  stream.pipe(
-    Stream.decodeText(),
-    Stream.runFold(
-      () => "",
-      (acc, chunk) => acc + chunk,
-    ),
-    Effect.orElseSucceed(() => ""),
-  );
 
 /** Find the enclosing Git worktree root holding `directory`, or `undefined` outside Git. */
 const worktreeRoot = Effect.fn("sessionChanges.worktreeRoot")(function* (
@@ -76,7 +67,6 @@ export const cmdSessionSet = Effect.fn("sessionChanges.set")(function* (
   const harnesses = yield* Harnesses;
   const claims = yield* Claims;
   const sessions = yield* Sessions;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
   const harness = yield* harnesses.fromEnv;
   if (harness === null) {
@@ -103,22 +93,10 @@ export const cmdSessionSet = Effect.fn("sessionChanges.set")(function* (
   const namedBranches: Array<{ readonly repository: string; readonly branch: string }> =
     [];
   if (branches.length > 0) {
-    const { exitCode, stderr, stdout } = yield* Effect.scoped(
-      Effect.gen(function* () {
-        const handle = yield* spawner.spawn(
-          ChildProcess.make(
-            "git",
-            ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-            { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" },
-          ),
-        );
-        const [outText, errText, status] = yield* Effect.all(
-          [collectText(handle.stdout), collectText(handle.stderr), handle.exitStatus],
-          { concurrency: "unbounded" },
-        );
-        const code = status._tag === "Exited" ? Number(status.code) : 1;
-        return { exitCode: code, stdout: outText, stderr: errText };
-      }),
+    const { exitCode, stderr, stdout } = yield* runCommandCapture(
+      "git",
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      { cwd },
     );
     if (exitCode !== 0) {
       return yield* new RefusedError({

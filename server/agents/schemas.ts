@@ -8,6 +8,7 @@
  * directly to `DateTime.Utc`.
  */
 import { DateTime, Option, Schema } from "effect";
+import { NonNegativeInt, PositiveInt } from "../platform/util";
 import { defineRecord } from "../storage/records";
 
 export const LIFECYCLE_SUFFIX = "lifecycle";
@@ -25,9 +26,6 @@ const AwareDateTimeUtc = Schema.String.pipe(
   Schema.check(Schema.isPattern(RFC3339_DATE_TIME_RE)),
   Schema.decodeTo(Schema.DateTimeUtcFromString),
 );
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
 /** What keeps a harness session alive. */
 const SessionOwnerSchema = Schema.Union([

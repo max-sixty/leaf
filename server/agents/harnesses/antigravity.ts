@@ -23,13 +23,14 @@ import {
   Stream,
 } from "effect";
 import { type HttpClient, HttpClientRequest } from "effect/http";
-import { ChildProcess, type ChildProcessSpawner } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { spawnDetachedQuiet } from "../../platform/detached";
 import { isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { sandboxRemedy } from "../../platform/sandbox";
 import { readEnv } from "../../platform/util";
-import { findOnPath } from "../../platform/which";
+import { findExecutable } from "../../platform/which";
 import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import {
@@ -519,8 +520,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
             return [endpoint.exe, "agentapi"] as const;
           }
         }
-        const pathEnv = yield* readEnv("PATH");
-        const agy = yield* findOnPath("agy", pathEnv);
+        const agy = yield* findExecutable("agy");
         return agy !== undefined ? ([agy, "agentapi"] as const) : undefined;
       });
 
@@ -544,66 +544,35 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         const [exe, subcommand] = command;
         const text = line();
         const observeFailure = options.onFailure;
+        const nudgeArgs = [
+          subcommand,
+          "send-message",
+          "--title",
+          options.title,
+          harness.session,
+          text,
+        ];
+        const nudgeEnv = {
+          ANTIGRAVITY_LS_ADDRESS: endpoint.address,
+          ANTIGRAVITY_CSRF_TOKEN: endpoint.token,
+        };
         if (observeFailure === undefined) {
-          return yield* Effect.scoped(
-            spawner
-              .spawn(
-                ChildProcess.make(
-                  exe,
-                  [
-                    subcommand,
-                    "send-message",
-                    "--title",
-                    options.title,
-                    harness.session,
-                    text,
-                  ],
-                  {
-                    env: {
-                      ANTIGRAVITY_LS_ADDRESS: endpoint.address,
-                      ANTIGRAVITY_CSRF_TOKEN: endpoint.token,
-                    },
-                    extendEnv: true,
-                    detached: true,
-                    stdin: "ignore",
-                    stdout: "ignore",
-                    stderr: "ignore",
-                  },
-                ),
-              )
-              .pipe(
-                Effect.tap((handle) => Effect.asVoid(handle.unref)),
-                Effect.as(true),
-                Effect.orElseSucceed(() => false),
-              ),
+          return yield* spawnDetachedQuiet(exe, nudgeArgs, { env: nudgeEnv }).pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
           );
         }
 
         const spawnScope = yield* Scope.make();
         const spawned = yield* spawner
           .spawn(
-            ChildProcess.make(
-              exe,
-              [
-                subcommand,
-                "send-message",
-                "--title",
-                options.title,
-                harness.session,
-                text,
-              ],
-              {
-                env: {
-                  ANTIGRAVITY_LS_ADDRESS: endpoint.address,
-                  ANTIGRAVITY_CSRF_TOKEN: endpoint.token,
-                },
-                extendEnv: true,
-                detached: true,
-                stdin: "ignore",
-                stdout: "ignore",
-                stderr: "pipe",
-              },
-            ),
+            ChildProcess.make(exe, nudgeArgs, {
+              env: nudgeEnv,
+              extendEnv: true,
+              detached: true,
+              stdin: "ignore",
+              stdout: "ignore",
+              stderr: "pipe",
+            }),
           )
           .pipe(
             Scope.provide(spawnScope),
@@ -621,12 +590,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         const watcher = yield* Effect.gen(function* () {
           const [stderrText, status] = yield* Effect.all(
             [
-              handle.stderr.pipe(
-                Stream.decodeText(),
-                Stream.runFold(
-                  () => "",
-                  (acc, chunk) => acc + chunk,
-                ),
+              Stream.mkString(Stream.decodeText(handle.stderr)).pipe(
                 Effect.orElseSucceed(() => ""),
               ),
               handle.exitStatus,

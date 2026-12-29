@@ -17,7 +17,7 @@ import {
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
-import { writeFdLine } from "../platform/fs-ops";
+import { writeFdLineQuiet } from "../platform/fs-ops";
 import type { Leases } from "../platform/leases";
 import { type SourceFinding, errorMessage } from "../platform/refusals";
 import {
@@ -147,11 +147,6 @@ export interface HookTransportService {
     },
   ) => Effect.Effect<boolean, LockedRecordError>;
 }
-
-const sameTurn = (a: SessionLifecycle | null, b: SessionLifecycle | null): boolean => {
-  if (a === null || b === null) return a === b;
-  return sameSessionStamp(a, b);
-};
 
 const turnOpenedOf = (lifecycle: SessionLifecycle | null): DateTime.Utc | null =>
   lifecycle !== null && lifecycle.turn.kind !== "unstarted"
@@ -283,7 +278,7 @@ export class HookTransport extends Context.Service<
               let lifecycle = yield* sessions.readLifecycle(sessionId);
               let reading = yield* presence.readWork(log.pageDir, log.events);
               let latest = yield* sessions.readLifecycle(sessionId);
-              while (!sameTurn(lifecycle, latest)) {
+              while (!sameSessionStamp(lifecycle, latest)) {
                 lifecycle = latest;
                 reading = yield* presence.readWork(log.pageDir, log.events);
                 latest = yield* sessions.readLifecycle(sessionId);
@@ -455,7 +450,7 @@ export class HookTransport extends Context.Service<
                 () =>
                   Effect.gen(function* () {
                     const current = yield* sessions.readLifecycle(sessionId);
-                    if (!sameTurn(current, plan.lifecycle)) return;
+                    if (!sameSessionStamp(current, plan.lifecycle)) return;
                     const holder = yield* claims.holder(txn.pageDir);
                     if (
                       holder === null ||
@@ -587,7 +582,7 @@ export class HookTransport extends Context.Service<
               const now = yield* sessions.readLifecycle(sessionId);
               const turnId = turnIdOf(expected);
               if (
-                !sameTurn(now, expected) &&
+                !sameSessionStamp(now, expected) &&
                 turnId !== null &&
                 isTurnOpen(now, turnId)
               ) {
@@ -652,8 +647,8 @@ export class HookTransport extends Context.Service<
 
         const observed = yield* sessions.readLifecycle(sessionId);
         if (
-          !sameTurn(observed, expected) ||
-          plans.some((plan) => !sameTurn(plan.lifecycle, expected))
+          !sameSessionStamp(observed, expected) ||
+          plans.some((plan) => !sameSessionStamp(plan.lifecycle, expected))
         ) {
           return false;
         }
@@ -756,11 +751,7 @@ export class HookTransport extends Context.Service<
           );
           const emit =
             options.emit ??
-            ((line: string) =>
-              writeFdLine(1, line).pipe(
-                Effect.catchTag("BrokenPipeError", () => Effect.void),
-                Effect.orDie,
-              ));
+            ((line: string) => writeFdLineQuiet(1, line).pipe(Effect.orDie));
           yield* emit(formatted);
           yield* sessions.takeQueuedLines(sessionId, told);
         }

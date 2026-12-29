@@ -38,11 +38,7 @@ import { Claims, type ClaimsService } from "./claims";
 import { Completions } from "./completions";
 import { Delivery, type DeliveryService } from "./delivery";
 import { Harnesses, type HarnessesService } from "./harnesses/index";
-import type {
-  EnvironmentHarnessName,
-  HarnessName,
-  NudgeOptions,
-} from "./harnesses/types";
+import type { HarnessName, HookHarnessName, NudgeOptions } from "./harnesses/types";
 import { HookTransport, type HookTransportService } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { Inference } from "./inference/index";
@@ -65,7 +61,13 @@ import { Wake, type WakeService } from "./wake";
 
 export type Obj = Record<string, unknown>;
 export type TestEnv = Readonly<Record<string, string | undefined>>;
-export type HarnessKind = "claude-code" | "pi" | "codex" | "antigravity" | "none";
+export type HarnessKind =
+  | "claude-code"
+  | "pi"
+  | "codex"
+  | "antigravity"
+  | "t3-code"
+  | "none";
 
 const wrapLayer = <I, S, E, R>(
   service: Context.Key<I, S>,
@@ -283,6 +285,7 @@ export const envFor = (
   LEAF_SESSION_ID: kind === "codex" ? sid : undefined,
   CODEX_THREAD_ID: undefined,
   ANTIGRAVITY_CONVERSATION_ID: kind === "antigravity" ? sid : undefined,
+  T3CODE_THREAD_ID: kind === "t3-code" ? sid : undefined,
   ...extra,
 });
 
@@ -639,7 +642,7 @@ export const startItem = Effect.fnUntraced(function* (
 });
 
 export const hookLines = (
-  harness: EnvironmentHarnessName,
+  harness: HookHarnessName,
   event: string,
   sid: string,
   extra?: Readonly<Record<string, unknown>>,
@@ -657,7 +660,7 @@ export const hookLines = (
   });
 
 export const hook = (
-  harness: EnvironmentHarnessName,
+  harness: HookHarnessName,
   event: string,
   sid: string,
   extra?: Readonly<Record<string, unknown>>,

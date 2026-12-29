@@ -1,8 +1,8 @@
 /**
  * Unified `Harnesses` service and table-driven dispatch.
  *
- * Composes Claude Code, Codex, Pi, Antigravity, and Embedded harnesses behind
- * one `Context.Service` and one `Record<HarnessName, HarnessRuntime>` table
+ * Composes Claude Code, Codex, Pi, Antigravity, T3 Code, and Embedded harnesses
+ * behind one `Context.Service` and one `Record<HarnessName, HarnessRuntime>` table
  * with 1s-TTL per-process caches (`Effect.cachedWithTTL`, `Cache.make`), typed
  * `SessionOwner` liveness checks, environment detection/overlay scrubbing, hook
  * payload normalization & context formatting, transcript confirmation, live
@@ -32,6 +32,7 @@ import { CLAUDE_CODE_SPEC, makeClaudeCodeRuntime } from "./claude-code";
 import { CODEX_SPEC, makeCodexRuntime } from "./codex";
 import { EMBEDDED_RUNTIME, EMBEDDED_SPEC } from "./embedded";
 import { makePiRuntime, PI_SPEC } from "./pi";
+import { makeT3CodeRuntime, T3_CODE_SPEC } from "./t3-code";
 import {
   defaultHookContext,
   type EnvironmentHarnessName,
@@ -39,6 +40,7 @@ import {
   type HarnessName,
   type HarnessRuntime,
   type HarnessSpec,
+  type HookHarnessName,
   type HookPayload,
   type NudgeOptions,
   SCRUBBED_IDENTITY_OVERLAY,
@@ -52,6 +54,7 @@ const ENVIRONMENT_SPECS: ReadonlyArray<HarnessSpec> = [
   CODEX_SPEC,
   PI_SPEC,
   ANTIGRAVITY_SPEC,
+  T3_CODE_SPEC,
 ];
 
 const SPECS_BY_NAME: Readonly<Record<HarnessName, HarnessSpec>> = {
@@ -59,6 +62,7 @@ const SPECS_BY_NAME: Readonly<Record<HarnessName, HarnessSpec>> = {
   codex: CODEX_SPEC,
   pi: PI_SPEC,
   antigravity: ANTIGRAVITY_SPEC,
+  "t3-code": T3_CODE_SPEC,
   embedded: EMBEDDED_SPEC,
 };
 
@@ -83,7 +87,14 @@ export const detachedEnvOverlay = (
 
 const HarnessArgumentSchema = Schema.fromJsonString(
   Schema.Struct({
-    name: Schema.Literals(["claude-code", "codex", "pi", "antigravity", "embedded"]),
+    name: Schema.Literals([
+      "claude-code",
+      "codex",
+      "pi",
+      "antigravity",
+      "t3-code",
+      "embedded",
+    ]),
     session: Schema.NonEmptyString,
     agent: Schema.String,
     job: Schema.optionalKey(Schema.String),
@@ -113,7 +124,7 @@ export interface HarnessesService {
   readonly specFor: (name: HarnessName) => HarnessSpec;
   readonly fromEnv: Effect.Effect<HarnessInstance | null>;
   readonly fromHook: (
-    name: EnvironmentHarnessName,
+    name: HookHarnessName,
     sessionId: string,
   ) => Effect.Effect<HarnessInstance>;
   readonly fromClaim: (
@@ -150,7 +161,7 @@ export interface HarnessesService {
     { readonly agent: string; readonly session: string } | undefined
   >;
   readonly normalizeHookPayload: (
-    name: EnvironmentHarnessName,
+    name: HookHarnessName,
     payload: HookPayload,
   ) => Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError>;
   readonly formatHookContext: (
@@ -251,12 +262,20 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         spawner,
         home,
       });
+      const t3Code = yield* makeT3CodeRuntime({
+        fs,
+        pathService,
+        proc,
+        sessions,
+        spawner,
+      });
 
       const runtimes: Readonly<Record<HarnessName, HarnessRuntime>> = {
         "claude-code": claude.runtime,
         codex: codex.runtime,
         pi: piRuntime,
         antigravity: antigravity.runtime,
+        "t3-code": t3Code.runtime,
         embedded: EMBEDDED_RUNTIME,
       };
 
@@ -294,6 +313,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           chain.forEach((entry, idx) => depth.set(entry.pid, idx));
           const fallback = chain.length;
           let bestRank = Infinity;
+          let chosenPid: number | undefined;
           for (const candidate of implied) {
             const pid = yield* (
               runtimes[candidate.name].processPid?.() ?? Effect.undefined
@@ -302,6 +322,23 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             if (rank < bestRank) {
               bestRank = rank;
               chosen = candidate;
+              chosenPid = pid;
+            }
+          }
+          for (const candidate of implied) {
+            if (candidate.name === chosen.name) continue;
+            const claimsChild = runtimes[candidate.name].ownsChild;
+            if (
+              claimsChild !== undefined &&
+              (yield* claimsChild(
+                candidate.session,
+                chosen.name,
+                chosen.session,
+                chosenPid,
+              ))
+            ) {
+              chosen = candidate;
+              break;
             }
           }
         }
@@ -331,7 +368,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
       }).pipe(Effect.withSpan("Harnesses.fromEnv"));
 
       const fromHook = Effect.fn("Harnesses.fromHook")(function* (
-        name: EnvironmentHarnessName,
+        name: HookHarnessName,
         sessionId: string,
       ): Effect.fn.Return<HarnessInstance> {
         const customAgent = yield* readEnv(AGENT_VARIABLE);
@@ -381,6 +418,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             return yield* codex.chatExists(session);
           case "antigravity":
             return yield* antigravity.ownerLives(sessionId, sessionOwner.pid);
+          case "t3-code":
+            return yield* t3Code.ownerLives(sessionId, sessionOwner.stateDir);
         }
       });
 

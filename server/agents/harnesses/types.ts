@@ -2,7 +2,20 @@
  * Shared types, capability specs, cache TTL, and pure env helpers for Leaf's
  * agent harnesses.
  */
-import { Duration, Effect, type FileSystem, type PlatformError, Schema } from "effect";
+import { Database, constants } from "bun:sqlite";
+import {
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  type FileSystem,
+  Option,
+  type PlatformError,
+  Schema,
+  Scope,
+  Stream,
+} from "effect";
+import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
@@ -24,7 +37,9 @@ export const ANSWER_INSTRUCTION =
   "words with `--text` and says whose turn it leaves with `--done`, `--question` or " +
   '`--task "<what you owe>"`.';
 
-export type EnvironmentHarnessName = "claude-code" | "codex" | "pi" | "antigravity";
+export type HookHarnessName = "claude-code" | "codex" | "pi" | "antigravity";
+
+export type EnvironmentHarnessName = HookHarnessName | "t3-code";
 
 export type HarnessName = EnvironmentHarnessName | "embedded";
 
@@ -124,6 +139,12 @@ export interface NudgeOptions {
 export interface HarnessRuntime {
   readonly spec: HarnessSpec;
   readonly processPid?: () => Effect.Effect<number | undefined>;
+  readonly ownsChild?: (
+    session: string,
+    childName: EnvironmentHarnessName,
+    childSession: string,
+    childPid: number | undefined,
+  ) => Effect.Effect<boolean>;
   readonly fromClaim?: (
     claim: PageClaim,
     session: SessionLifecycle | null,
@@ -239,6 +260,133 @@ export const isRegularFile = (
     Effect.map((info) => info.type === "File"),
     Effect.orElseSucceed(() => false),
   );
+
+export type ReadonlySqliteResult<A> =
+  | { readonly ok: true; readonly value: A }
+  | { readonly ok: false; readonly reason: "absent" | "error" };
+
+/**
+ * Open a SQLite database read-only (`PRAGMA busy_timeout = 500` when a WAL
+ * sidecar is present, or `?immutable=1` otherwise) and run `read(db)`.
+ * Distinguishes an absent file from a transient lock or read error.
+ */
+export const withReadonlySqlite = <A>(
+  fs: FileSystem.FileSystem,
+  dbPath: string,
+  read: (db: Database) => A,
+): Effect.Effect<ReadonlySqliteResult<A>> =>
+  Effect.gen(function* () {
+    if (!(yield* isRegularFile(fs, dbPath))) {
+      return { ok: false, reason: "absent" } as const;
+    }
+    const hasWal = yield* fs
+      .exists(`${dbPath}-wal`)
+      .pipe(Effect.orElseSucceed(() => false));
+    return yield* Effect.acquireUseRelease(
+      Effect.try(() => {
+        if (hasWal) {
+          const db = new Database(dbPath, { readonly: true });
+          db.run("PRAGMA busy_timeout = 500");
+          return db;
+        }
+        return new Database(
+          `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
+          constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
+        );
+      }),
+      (db) => Effect.try(() => ({ ok: true, value: read(db) }) as const),
+      (db) => Effect.sync(() => db.close()),
+    ).pipe(Effect.orElseSucceed(() => ({ ok: false, reason: "error" }) as const));
+  });
+
+const utf8Encoder = new TextEncoder();
+
+/**
+ * Scoped helper for spawning detached wake commands and observing their exit
+ * status asynchronously without holding the page lock. Registers a finalizer
+ * that drains pending watchers (up to 3 s) before CLI/layer exit.
+ */
+export const makeObservedSpawner = (
+  spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
+) =>
+  Effect.gen(function* () {
+    const pending = new Set<Fiber.Fiber<void, never>>();
+
+    yield* Effect.addFinalizer(() =>
+      pending.size === 0
+        ? Effect.void
+        : Effect.forEach([...pending], (fiber) => Fiber.await(fiber), {
+            concurrency: "unbounded",
+          }).pipe(Effect.timeoutOption("3 seconds"), Effect.asVoid),
+    );
+
+    const spawnObserved = (
+      command: string,
+      args: ReadonlyArray<string>,
+      options: {
+        readonly env: Readonly<Record<string, string | undefined>>;
+        readonly stdin?: string | undefined;
+        readonly onFailure?:
+          | ((code: number, detail: string) => Effect.Effect<void>)
+          | undefined;
+      },
+    ): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const spawnScope = yield* Scope.make();
+        const spawned = yield* spawner
+          .spawn(
+            ChildProcess.make(command, args, {
+              env: options.env,
+              extendEnv: true,
+              detached: true,
+              stdin:
+                options.stdin !== undefined
+                  ? { stream: Stream.make(utf8Encoder.encode(options.stdin)) }
+                  : "ignore",
+              stdout: "ignore",
+              stderr: "pipe",
+            }),
+          )
+          .pipe(
+            Scope.provide(spawnScope),
+            Effect.tap((handle) => Effect.asVoid(handle.unref)),
+            Effect.option,
+          );
+        if (Option.isNone(spawned)) {
+          yield* Scope.close(spawnScope, Exit.void);
+          return false;
+        }
+        const handle = spawned.value;
+        const observeFailure = options.onFailure;
+
+        const watcher = yield* Effect.gen(function* () {
+          const [stderrText, status] = yield* Effect.all(
+            [
+              Stream.mkString(Stream.decodeText(handle.stderr)).pipe(
+                Effect.orElseSucceed(() => ""),
+              ),
+              handle.exitStatus,
+            ],
+            { concurrency: "unbounded" },
+          );
+          const code = status._tag === "Exited" ? Number(status.code) : 1;
+          if (code !== 0 && observeFailure !== undefined) {
+            yield* observeFailure(code, stderrText.trim());
+          }
+        }).pipe(
+          Effect.ignore,
+          Effect.ensuring(Scope.close(spawnScope, Exit.void)),
+          Effect.forkDetach,
+        );
+        pending.add(watcher);
+        watcher.addObserver(() => {
+          pending.delete(watcher);
+        });
+        return true;
+      });
+
+    return { spawnObserved };
+  });
 
 /** Overlay stripping all harness identity variables for `ChildProcess.make(..., { extendEnv: true })`. */
 export const SCRUBBED_IDENTITY_OVERLAY: Readonly<Record<string, undefined>> =

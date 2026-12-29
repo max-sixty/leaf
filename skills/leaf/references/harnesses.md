@@ -55,6 +55,15 @@ the turn. Idle conversations wake automatically in both the Desktop App and `agy
 Each Antigravity subagent has its own conversation id — keep page ownership and deliveries
 in the parent conversation and integrate subagent results here.
 
+## T3 Code
+
+Updates that arrive while your turn runs wait until the turn finishes, or until you check
+`leaf page state <page>`. Once the thread is idle with no open approval or question dialog,
+Leaf wakes it with a `leaf wake:` message naming `leaf delivery read <id>`. Run that
+command to read the batch with each `answer.ref` and acknowledge the delivery; do not run
+`leaf wait`. Keep page ownership and deliveries in the parent thread, since `delegate_task`
+runs in a child thread of its own.
+
 ## Pi
 
 Experimental. Pi's extension puts `leaf` on `PATH` and watches after each run; unanswered

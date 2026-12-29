@@ -46,8 +46,8 @@ import {
 } from "./test-helpers";
 import { Delivery, reminded, selectPickups } from "./delivery";
 import {
-  type EnvironmentHarnessName,
   HARNESS_CACHE_TTL,
+  type HookHarnessName,
   type HookPayload,
 } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
@@ -72,7 +72,7 @@ import {
 } from "./watch";
 
 const runHook = Effect.fnUntraced(function* (
-  harness: EnvironmentHarnessName,
+  harness: HookHarnessName,
   payload: HookPayload,
 ) {
   const lines: Array<string> = [];

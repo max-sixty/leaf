@@ -532,16 +532,22 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-badge-key-reach: calc((var(--lf-key-badge-size) - var(--lf-badge-dot)) / 2);
   margin: calc(-1 * var(--lf-badge-key-reach)) 0 0 calc(-1 * var(--lf-badge-key-reach));
 }
-/* An unread reply wears the unread dot after its time and the head's other words, and
-   says New only to a screen reader, which reads it with the head. It stands last, so no
-   word moves when the reply reads and the dot leaves; a margin card, whose gutter has
-   room, hangs it before the name (annotation-chrome.css). The user chose New in the head
+/* An unread reply wears the unread dot, and says New only to a screen reader, which reads
+   it with the head. In a thread the dot hangs before the name, centred across the gutter
+   between the thread's edge and the words, so it touches neither. A message drawn as a
+   part of its own has no gutter, so there it stands after the head's words. Either way no
+   word moves when the reply reads and the dot leaves. The user chose New in the head
    over a rail down the reply's edge, which broke where the words fade under a sticky
    head, a divider above the first unread reply, and a tinted ground; and the dot over a
    filled New pill, a face no other label wore, a tag chip and the word. */
 .lf-msg-new {
   flex: none;
   align-self: center;
+  .lf-thread-transcript & {
+    position: absolute;
+    inset-inline-start: calc((var(--lf-transcript-start) + 6px) / -2);
+    inset-block-start: calc(50% - 3px);
+  }
 }
 /* Scroll surfaces contain out-of-flow descendants and opt into keyboard reach and
  * continuation cues. `.lf-scroll` defaults to horizontal scrolling in `idioms.css`

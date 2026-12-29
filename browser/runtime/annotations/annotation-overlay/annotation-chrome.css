@@ -618,17 +618,6 @@
     min-height: 0;
     grid-template-rows: minmax(0, max-content);
   }
-  /* An unread reply's dot hangs before the name, in the gutter between the card's edge
-     and the words, so the name stays over the words and nothing moves when the reply
-     reads. It stands centred across the gutter, the card's padding and the words'
-     inset, so it touches neither the edge nor the name. */
-  .lf-margin-thread .lf-thread-transcript .lf-msg-meta > .lf-msg-new {
-    position: absolute;
-    inset-inline-start: calc(
-      (var(--lf-thread-pad) + var(--lf-thread-text-inset) + 6px) / -2
-    );
-    inset-block-start: calc(50% - 3px);
-  }
   /* The card's head line, a message head's line tall, so Reopen taking Resolve's place
      is as tall as Resolve was: the thread's title, in the face the floating panel's
      view names it in (chrome.css), then the card's presses (margin-card.js).

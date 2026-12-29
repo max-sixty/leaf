@@ -1430,7 +1430,7 @@ test("a thread card opens on its latest message and fades where words run on", a
   await expectJumps(false, false);
 });
 
-test("a thread's head line looks the same in its card and in the panel", async ({
+test("a thread's head line and unread dots look the same in its card and in the panel", async ({
   page,
   serve,
 }) => {
@@ -1453,7 +1453,12 @@ test("a thread's head line looks the same in its card and in the panel", async (
       const [resolve, close] = ["Resolve thread", "Close"].map((name) =>
         el.querySelector(`button[aria-label^="${name}"]`)!.getBoundingClientRect(),
       );
+      const dot = el.querySelector(".lf-msg-new")!;
+      const name = dot.closest(".lf-msg-head")!.querySelector("b")!;
       return {
+        dotToName: Math.round(
+          name.getBoundingClientRect().left - dot.getBoundingClientRect().right,
+        ),
         title: face("h2"),
         unread: face(".lf-next-unread"),
         apart: close!.left - resolve!.left,

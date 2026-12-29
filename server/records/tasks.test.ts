@@ -2239,7 +2239,7 @@ describe("task gates and atomic compound writes", () => {
         yield* p.claim();
         yield* p.stamp();
 
-        // A `--task` reply without `--gates` returns the discussed decision to Questions.
+        // A `--task` reply without `--gates` returns the decision its comment was on to Questions.
         const cUngated = yield* p.comment("Check A first.", {
           anchor: { element: "grp-a" },
         });
@@ -2749,7 +2749,8 @@ describe("message questions, reactions, reopening, and word answers", () => {
           }),
         ).pipe(Effect.provide(cPage.layerFor()));
         const said = yield* cPage.reply(cc.id, "Account.");
-        const delivWords = (yield* cPage.deliver([said])).events[0]!;
+        const delivered = yield* cPage.deliver([said]);
+        const delivWords = delivered.events[0]!;
         const [waitingChoice] = delivWords["waiting"] as ReadonlyArray<{
           id: string;
           text: string;
@@ -2758,7 +2759,10 @@ describe("message questions, reactions, reopening, and word answers", () => {
         assert.isTrue(
           waitingChoice!.text.startsWith("Which store should own sessions?"),
         );
-        assert.deepStrictEqual(delivWords["discussed"], [waitingChoice]);
+        assert.deepStrictEqual(
+          delivered.questions?.find(({ id }) => id === "widget:store"),
+          waitingChoice,
+        );
 
         yield* cPage.threadReply(
           yield* cPage.ref(said.id),

@@ -164,8 +164,8 @@ export const heldBy = <T extends WorkRecord>(
 };
 
 /**
- * Each thread's id and the questions that `about` (`discussedBy` or `heldBy`) reads from
- * its anchor; a thread with no element has none.
+ * Each thread's id and the questions that `about` reads from its anchor; a thread with no
+ * element has none.
  */
 export const threadTopics = <T extends WorkRecord>(
   threads: ReadonlyMap<string, FoldedThread>,
@@ -213,11 +213,7 @@ export const applyTaskGates = (
   }
   if (gated.size === 0) return;
   for (const record of records) {
-    if (
-      record.source.kind === "widget" &&
-      gated.has(record.id) &&
-      record.next_actor === "user"
-    ) {
+    if (gated.has(record.id) && record.next_actor === "user") {
       record.next_actor = "agent";
     }
   }

@@ -150,7 +150,7 @@
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
-import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
+import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { annotationsHiddenAtom, unsentActStore, tabEntry } from "../state/storage.js";
 import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
@@ -769,7 +769,7 @@ const available = (get          ) => !dragHeld(get) && get(nextAtom) !== null;
 // Whether ⌘Z takes nothing because the live version replaced what the newest gesture set.
 const replaced = (get          ) =>
   get(nextAtom) === null &&
-  get(runtimeAtoms.revision) === get(runtimeAtoms.active)?.revision &&
+  get(runtimeAtoms.showsActive) &&
   newestLogged(get)?.kind === "action";
 const UNDO = { scope: "page", command: "history.undo" }         ;
 // The command stands on the page, and on each untouched box itself, which the keyboard
@@ -921,7 +921,8 @@ const standingAnswer = (get          , widget        ) => {
 };
 const unsentLayer = Layer.effectDiscard(
   Effect.gen(function* () {
-    if (offlineInteractive) return;
+    const config = yield* DocumentConfig;
+    if (config.offlineInteractive) return;
     const { post } = yield* Sending;
     const { show } = yield* Undo;
     const registry = yield* AtomRegistry.AtomRegistry;
@@ -1053,6 +1054,7 @@ const unsentLayer = Layer.effectDiscard(
 );
 
 export const makeUndo = Effect.gen(function* () {
+  const registry = yield* AtomRegistry.AtomRegistry;
   const { post } = yield* Sending;
   const { openPageThread, showElement } = yield* AnchorTravel;
   const { resumeDraft } = yield* WritingResume;
@@ -1275,8 +1277,8 @@ export const makeUndo = Effect.gen(function* () {
     // Both stand whether or not the page holds an undo list now, as between revisions,
     // so a list that arrives later is ordered by them.
     const before = {
-      seq: runtime.lastEventSeq ?? 0,
-      attempts: new Set(sendingFrom(readAtom(runtimeAtoms.unresolved))),
+      seq: registry.get(runtimeAtoms.seq) ?? 0,
+      attempts: new Set(sendingFrom(registry.get(runtimeAtoms.unresolved))),
     };
     discards.set([
       ...discards.peek(),

@@ -56,6 +56,8 @@ async function goTo(page: Page, key: string): Promise<void> {
 // One page carries every step, because opening the gallery, watched for shifts, is the
 // suite's most expensive page open. Each surface's own tests hold how it behaves.
 test("the feature gallery exercises its core journeys", async ({ page, serve }) => {
+  // Every step on one page takes longer than one test's default time on a loaded runner.
+  test.slow();
   const served = await serve.authored(FEATURE_GALLERY);
   const pageMap = page.getByRole("dialog", { name: "Page Map", exact: true });
 

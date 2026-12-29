@@ -85,7 +85,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; Tasks' “Running”, “Stalled”, “Up next”, “On hold” |
 | **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
-| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`terminal`, `nudge`, `reclaim`); “Not answering — comment again or ask in Claude” |
+| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Not answering — comment again or ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
 | **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` |
@@ -124,6 +124,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Hold** | A session holds a page while its live claim names the page | `page list` |
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
+| **Step** | What the harness shows the session doing now, on whichever of its pages: at work, at work in the background, or at a dialog in its own window | `activity.step` (`working`, `background`, `terminal`); “Working”, “Waiting for you in Claude” |
 | **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | |
 
@@ -241,7 +242,7 @@ page's own boxes.
 | **Layout** | A shipped class that arranges the box it is on | `layout-column`, `layout-workspace` |
 | **Layout box** | A box carrying a page Layout; a box with no Layout of its own that holds one is its **Layout shell** | `layoutBox()`, `data-lf-layout-box`, `data-lf-layout-shell` |
 | **Frame** | A box sized from outside it, such as `main` or a pane, which sets its children's width | `--lf-block-frame` |
-| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available` |
+| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available`; `--lf-natural-width`, the width past which a block has nothing more to draw |
 | **Flow** | A box whose blocks stand in the column's flow and share its room | `data-lf-flow` |
 | **Bounded block** | A block that keeps its own height and scrolls inside it | `bound`, `data-bound` |
 | **Workspace** | A page on `main.layout-workspace` | |

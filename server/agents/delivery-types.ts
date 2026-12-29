@@ -6,6 +6,8 @@
 export interface DeliveryBatch {
   readonly page: string;
   readonly replaced?: ReadonlyArray<string> | undefined;
+  /** What the page still asks the user, where an event is owed a reply. */
+  readonly questions?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
   readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
   readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly handling: Readonly<Record<string, string>>;

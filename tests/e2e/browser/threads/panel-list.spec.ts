@@ -5,6 +5,7 @@ import {
   appendComment,
   openPanelThread,
   openQuestions,
+  pressKeys,
   threadRow,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -86,6 +87,26 @@ test("thread rows name action owed, unread answers, and untitled replies", async
         };
       }),
     ).toEqual({ beside: true, after: true });
+  });
+
+  await test.step("Page Map marks and previews an unread thread as Threads does", async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+P");
+    const map = page.getByRole("dialog", { name: "Page Map", exact: true });
+    const row = map.getByRole("button", { name: "Open thread: Why forty?, New" });
+    await page.keyboard.type("unread");
+    await expect(map.locator(".lf-page-map-action:visible")).toHaveCount(1);
+    await expect(row.locator(".lf-unread-dot")).toBeVisible();
+    await expect(row.locator(".lf-row-end")).toHaveCount(0);
+    await row.hover();
+    await expect(map.locator(".lf-preview-face")).toContainText(
+      "Forty is what the slowest device holds.",
+    );
+    // The preview goes, then the words, then the dialog.
+    await pressKeys(page, "Escape", "Escape", "Escape");
+    await expect(map).toBeHidden();
   });
 
   await test.step("complete answers stay unread without Your turn until a widget asks", async () => {

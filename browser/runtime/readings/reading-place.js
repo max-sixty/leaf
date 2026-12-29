@@ -112,7 +112,7 @@ import {
   placeKept,
   scrollToEnd,
 } from "../dom/scrolling.js";
-import { runtime } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
@@ -694,7 +694,7 @@ export function capturePlace(region                       = null)               
     y: box.scrollTop,
     scroller: scrollerIdentity(box),
     width: box.clientWidth,
-    revision: runtime.currentRevision,
+    revision: readAtom(runtimeAtoms.revision),
     [READ_BOX]: new WeakRef(box),
   };
   if (region) view[REGION_BAND] = band.top;
@@ -833,7 +833,7 @@ function passageOf(view              , body          = pageDocument()) {
   const drawn = live(view[DRAWN_PLACE]);
   if (drawn) return drawn;
   const segments = drawnQuote(view);
-  const rewritten = view.revision !== runtime.currentRevision;
+  const rewritten = view.revision !== readAtom(runtimeAtoms.revision);
   const [before, own, next] = (rewritten && view[LINE_BLOCKS]) || [];
   const closedUp =
     next?.node.deref()?.previousElementSibling === (before?.node.deref() ?? null);
@@ -901,7 +901,7 @@ const sameScroller = (reading              , scroller         ) =>
 export const rawOffsetFits = (reading              , scroller         ) =>
   sameScroller(reading, scroller) &&
   reading.width === scroller.clientWidth &&
-  (reading.revision === runtime.currentRevision ||
+  (reading.revision === readAtom(runtimeAtoms.revision) ||
     (inUi(scroller) && reading[READ_BOX]?.deref() !== scroller));
 function scrollerIdentity(scroller         ) {
   if (scroller === pageScroller) return "$page";

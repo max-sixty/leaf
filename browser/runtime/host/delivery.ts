@@ -28,7 +28,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
-import { runtime, runtimeAtoms } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { applicationState, sendingAtom } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
@@ -208,7 +208,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   // than promising a retry that cannot succeed on its own. While the server
                   // can't be reached, the status and the gesture itself say when it goes.
                   retrying(
-                    runtime.keyRefused
+                    serverClient.keyRefused()
                       ? "Lost access — open the agent's link in a new tab"
                       : unreachable()
                         ? null

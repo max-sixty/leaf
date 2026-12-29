@@ -781,7 +781,7 @@ export const Options = Html.component({
       const { facts } = $.reads;
       const config = groupConfig(props);
       const adds = left.text !== "" && config.offered && available(props.state);
-      if (!adds && doneStands(props, facts)) return $.run(takeBack());
+      if (!adds && doneStands(props, facts)) return $.model;
       const options = allOptions(config, facts);
       const picks = pickedWith(props, facts, adds ? left.text : undefined);
       return $.run(

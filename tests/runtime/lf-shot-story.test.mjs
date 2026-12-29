@@ -276,11 +276,9 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
     // A scale chosen alone keeps the scale alone, so the pair still opens in the view
     // its author names.
     story.send({ _tag: "ScaleChosen", scale: "actual" });
-    story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
     settleKept(story, { scale: "actual" });
     assert.deepEqual(kept(), { scale: "actual" });
     story.send({ _tag: "ScaleChosen", scale: "fit" });
-    story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
     settleKept(story, {});
     assert.deepEqual(kept(), {});
     story.send({ _tag: "ViewChosen", view: "pair" });
@@ -291,7 +289,6 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
     story.resolve(pending(story, "ReadShotFit"), { _tag: "FitRead", fit: 0.5 });
     settleKept(story, { view: "pair", full: true, outlines: true });
     story.send({ _tag: "ScaleChosen", scale: "actual" });
-    story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
     const saved = kept();
     assert.deepEqual(saved, {
       view: "pair",

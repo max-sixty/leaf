@@ -27,6 +27,7 @@ import { offerAttributes } from "/runtime/lib/controls.js";
 import { drawInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { placeLink } from "/runtime/lib/tooltip.js";
 
 // The title of the keys a mark and its group answer.
@@ -135,7 +136,7 @@ const markKeys = (face: Face, replies: boolean): DrawnKeys<OptionMessage> => ({
   ],
 });
 
-// Pop the picked check (`::before`) on a live false -> true transition only, leaving
+// Pop the pick (`Pick`) on a live false -> true transition only, leaving
 // authored defaults, log replay (`motionPlays()`), settled reveals, and exhibits at
 // rest. Animates only `transform` and `opacity` — never fill or border, which palette
 // flips also change.
@@ -154,17 +155,19 @@ const PopMark = Mount.make(
       yield* Stream.runForEach(Stream.drop(changes, 1), ({ checked }) =>
         Effect.sync(() => {
           playing?.cancel();
-          playing =
-            checked && mark.checkVisibility()
-              ? motion(mark, CHECK_POP, motionTime("--lf-motion-mark", mark), {
-                  pseudoElement: "::before",
-                })
-              : null;
+          const pick = checked && mark.checkVisibility() && mark.firstElementChild;
+          playing = pick
+            ? motion(pick, CHECK_POP, motionTime("--lf-motion-mark", mark))
+            : null;
         }),
       );
       return Component.noop;
     }),
 );
+
+/** The user's pick, which fills the mark's ring (controls.css, `.lf-picked`). */
+const Pick = <Msg>(h: Html.H<Msg>, { checked, delivered }: Face) =>
+  checked ? symbolSvg(h, delivered ? "pickup" : "check", "lf-picked") : null;
 
 /** Pressable checkbox mark for one option, which holds no text, so an option's text is its
  *  author's words. It owns its keyboard walk and thread reply. */
@@ -210,14 +213,7 @@ const OptionMark = Html.component({
         .onMount(PopMark({ checked: face.checked }))
         .attr("aria-keyshortcuts", said.join(" ") || undefined)
         .attr("class", "lf-pick lf-ui")
-        .attr(
-          "part",
-          face.delivered
-            ? "mark press delivered"
-            : face.kept
-              ? "mark press kept"
-              : "mark press",
-        )
+        .attr("part", face.kept ? "mark press kept" : "mark press")
         .attr("data-lf-gen", "1")
         .attr("data-lf-carry", option)
         .attr("data-lf-offer", "checkbox")
@@ -230,7 +226,8 @@ const OptionMark = Html.component({
         )
         .attr("aria-checked", face.checked ? "true" : "false")
         .attr("aria-disabled", face.available ? "false" : "true")
-        .attr("tabindex", face.available ? "0" : "-1");
+        .attr("tabindex", face.available ? "0" : "-1")
+        .children(Pick(h, face));
     });
   },
 });
@@ -242,7 +239,8 @@ const StaticMark = <Msg>(h: Html.H<Msg>, face: Face) =>
     .attr("part", face.kept ? "mark kept" : "mark")
     .attr("data-lf-gen", "1")
     .attr("role", "img")
-    .attr("aria-label", face.name);
+    .attr("aria-label", face.name)
+    .children(Pick(h, face));
 
 // The block this option is about. A pointer, not a voice: it names the block by the name
 // the chrome gives it (`nameOf`), else by its word, and by the id only where no block in

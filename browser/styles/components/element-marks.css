@@ -356,9 +356,10 @@
    their first letters, and a scroll area round the table cuts a bracket outside it. So
    rows and cells wear a Tier 2 mark as a line along their top and bottom, over a faint
    wash of the same ink that sets them off from a table's own lines, and the aim's wash
-   while the user points. The background draws all three: WebKit draws no inset shadow on
-   a row, and a row takes no border image. A forced palette drops a background's
-   gradients, so rows and cells keep the brackets there. */
+   while the user points. The cells draw a row's mark too, since a cell's own ground and
+   border cover anything its row draws. They draw it as a background, since Firefox draws
+   an inset shadow with hairlines down the sides of a cell of fractional width. A forced
+   palette drops gradients, so rows and cells keep the brackets there. */
 @media (forced-colors: none) {
   :where(
     tr:where([data-lf-aimed], [data-lf-traced], [data-lf-mark]):not(
@@ -381,23 +382,29 @@
         :focus-visible
       )
   ) {
+    --lf-cell-ink: var(--lf-band-ink);
     --lf-cell-wash: color-mix(in srgb, var(--lf-band-ink) 6%, transparent);
     outline-style: none !important;
     clip-path: none;
     box-shadow: none;
-    background-image:
-      linear-gradient(var(--lf-band-ink) 0 0),
-      linear-gradient(var(--lf-band-ink) 0 0),
-      linear-gradient(var(--lf-cell-wash) 0 0) !important;
-    background-position: top, bottom, center !important;
-    background-size:
-      100% var(--lf-band-w),
-      100% var(--lf-band-w),
-      100% 100% !important;
-    background-repeat: no-repeat !important;
   }
   :where(tr, th, td):where([data-lf-aimed]) {
     --lf-cell-wash: var(--lf-mark);
+  }
+  :where(th:where([data-lf-aimed], [data-lf-traced], [data-lf-mark])),
+  :where(td:where([data-lf-aimed], [data-lf-traced], [data-lf-mark])),
+  :where(tr:where([data-lf-aimed], [data-lf-traced], [data-lf-mark]) > th),
+  :where(tr:where([data-lf-aimed], [data-lf-traced], [data-lf-mark]) > td) {
+    background-image:
+      linear-gradient(var(--lf-cell-ink, transparent) 0 0),
+      linear-gradient(var(--lf-cell-ink, transparent) 0 0),
+      linear-gradient(var(--lf-cell-wash, transparent) 0 0) !important;
+    background-position: top, bottom, center !important;
+    background-size:
+      100% 1.5px,
+      100% 1.5px,
+      100% 100% !important;
+    background-repeat: no-repeat !important;
   }
 }
 /* A drawing's part, a shape or a group of them, takes the mark whole along the

@@ -727,7 +727,7 @@ test(
   <lf-option id="keep">Keep the words alone</lf-option>
   <lf-option id="place" selected>Place them in the line</lf-option>
 </lf-options></lf-group>
-<table><tr id="row"><td style="padding: 12px 0">First</td></tr><tr><td>Second</td></tr></table>`,
+<table><tr id="row"><td style="padding: 12px 0; background: #f3efe4">First</td></tr><tr><td>Second</td></tr></table>`,
       ),
       { reading: false },
     );

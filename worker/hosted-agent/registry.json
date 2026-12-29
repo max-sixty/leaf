@@ -9,7 +9,7 @@
           "when": {
             "required": ["sent"]
           },
-          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say."
+          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say. Where they changed it again after writing to you, the one before their words is what those are about."
         },
         {
           "when": {

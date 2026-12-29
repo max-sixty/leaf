@@ -27,7 +27,10 @@ test("the site changes only how a visitor is answered", async () => {
 
   const replaced: Array<string> = [];
   for (const [shape, clauses] of Object.entries(answering as Clauses)) {
-    const kept = leaf.answering[shape]!.filter((clause) => "when" in clause);
+    // The site answers a button as it does a choice.
+    const kept = leaf.answering[shape]!.filter(
+      ({ when }) => when !== undefined && !JSON.stringify(when).includes("command"),
+    );
     expect(clauses.slice(-kept.length)).toEqual(kept);
     replaced.push(...clauses.slice(0, -kept.length).map(({ text }) => text));
   }
@@ -37,10 +40,8 @@ test("the site changes only how a visitor is answered", async () => {
   expect(told).toHaveLength(pressed.length - 2);
   const action: ReadonlyArray<Clause> = handling.action;
   expect(action.map(({ when }) => when)).toEqual(told.map(({ when }) => when));
-  const handedOver = action.filter(({ text }, index) => text !== told[index]!.text);
-  expect(handedOver.map(({ when }) => when?.required)).toEqual([["command"]]);
-  replaced.push(...handedOver.map(({ text }) => text));
-  expect(replaced).toHaveLength(4);
+  expect(action.map(({ text }) => text)).toEqual(told.map(({ text }) => text));
+  expect(replaced).toHaveLength(3);
 
   const instructions = await Bun.file(
     new URL("../hosted-agent.md", import.meta.url),

@@ -104,13 +104,7 @@ import { type DistributiveOmit, isOpen } from "./standing";
 import { parentTaskError } from "./goals";
 import { readContractError } from "./read-state";
 import { type TaskReading, startedItem } from "./tasks";
-import {
-  WorkReading,
-  agentInputs,
-  attentionReading,
-  pageActionBatches,
-  pageWork,
-} from "./workflows";
+import { WorkReading, agentInputs, attentionReading, pageWork } from "./workflows";
 import {
   type ThreadStructure,
   contents,
@@ -1199,10 +1193,9 @@ const taskError = (
   }
 
   const target = statusEvent.state;
-  const settleId = pageActionBatches(work).get(identity);
-  if (settleId !== undefined) {
-    if (target === "done" && settleId === identity) return null;
-    return makeFinding("update-status", { item: identity, settle: settleId });
+  if (work.updates.all.some(({ id, thread }) => id === identity && thread === null)) {
+    if (target === "done") return null;
+    return makeFinding("update-status", { item: identity, press: true });
   }
   if (agentInputs(work).has(identity)) {
     return makeFinding("update-status", { item: identity });

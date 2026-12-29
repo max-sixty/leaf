@@ -65,6 +65,7 @@ import {
   settle,
   spokenMessages,
   unlinedTurns,
+  unsent,
 } from "../records/threads";
 import {
   type PageTransactionHandle,
@@ -552,7 +553,7 @@ const goesAlong = (
           events.filter((e) => e.seq <= wrote),
           work,
           toldSeq,
-        ).filter((e) => !withdrawn.has(e.id))
+        ).filter((e) => unsent(e) && !withdrawn.has(e.id))
       : [];
   return [...asTheyWrote, ...changesSince(events, work, toldSeq), ...advice];
 };

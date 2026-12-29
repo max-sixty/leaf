@@ -174,8 +174,8 @@ verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each
 `units[id]`.
 
 **Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
-of that verb answers it. `"task": true` on a verb: a press gives the agent work. Leaf
-saves any other press, wakes nobody, and gives you only the last with your next
+of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a
+task on you. Leaf saves any other press and gives you only the last, with your next
 delivery. An answer must carry all it rests on, such as a slider's value, since you never
 hear of earlier presses. To clear an answer, record `{ value: null }`.
 

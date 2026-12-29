@@ -27,6 +27,14 @@ export const isQuiet = (
   );
 };
 
+/** Where a verb records the values of its widget's fields: the property of its `detail`
+ *  schema that is a map by name (`propertyNames`), or undefined where it records none. */
+export const fieldValues = (detail         )                     =>
+  Object.entries(
+    (detail                                                                        )
+      ?.properties ?? {},
+  ).find(([, schema]) => Object.hasOwn(Object(schema), "propertyNames"))?.[0];
+
 /** Whether an act on the answering verb gives an answer, which any value but `null` does.
  *  `null` says that the user cleared the answer, so it replaces the answers before it and
  *  asks again, until an undo of it brings the last of them back. */

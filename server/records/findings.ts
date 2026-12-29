@@ -394,8 +394,8 @@ const ADMISSION_TEMPLATES = {
   "update-status": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
-      v["settle"] !== undefined && v["settle"] !== null
-        ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["settle"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
+      v["press"] === true
+        ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["item"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
         : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
   },
   "unowed-update": {

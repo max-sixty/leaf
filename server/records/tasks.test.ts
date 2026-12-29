@@ -1430,7 +1430,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         assert.deepStrictEqual((yield* reading()).openOwnTasks, []);
         assert.isFalse((yield* reading()).starts.has(replyTodo.id));
 
-        // Coalesced page-board batch: settling older unit refuses naming batch head.
+        // Each press on a page widget is a task of its own, which only `done` ends.
         const boardHtml = PAGE.replace(
           "</section>",
           '<lf-board id="q"><lf-column id="todo" label="To do">' +
@@ -1463,47 +1463,38 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           QUEUE_BOARD_REG,
           "2026-10-12T12:00:00+00:00",
         );
-        const badSettle = admitEvents(
-          bView,
-          bEvents,
-          [
-            {
-              kind: "task_status",
-              id: "e3",
-              author: "agent",
-              item: "e1",
-              state: "done",
-            },
-          ],
-          { now: "2026-10-12T12:00:00+00:00" },
-        );
-        assert.isTrue(Result.isFailure(badSettle));
-        if (Result.isFailure(badSettle)) {
-          assert.strictEqual(badSettle.failure.findings![0]!.code, "update-status");
-          assert.include(
-            badSettle.failure.findings![0]!.text,
-            "leaf task status <page> e2 done",
+        const settle = (item: string, state: string, log = bEvents) =>
+          admitEvents(
+            bView,
+            log,
+            [
+              {
+                kind: "task_status",
+                id: `${item}-${state}`,
+                author: "agent",
+                item,
+                state,
+              },
+            ],
+            { now: "2026-10-12T12:00:00+00:00" },
           );
-          assert.notInclude(badSettle.failure.findings![0]!.text, "reply");
+        const dropped = settle("e1", "dropped");
+        assert.isTrue(Result.isFailure(dropped));
+        if (Result.isFailure(dropped)) {
+          assert.strictEqual(dropped.failure.findings![0]!.code, "update-status");
+          assert.include(
+            dropped.failure.findings![0]!.text,
+            "leaf task status <page> e1 done",
+          );
+          assert.notInclude(dropped.failure.findings![0]!.text, "reply");
         }
-        assert.isTrue(
-          Result.isSuccess(
-            admitEvents(
-              bView,
-              bEvents,
-              [
-                {
-                  kind: "task_status",
-                  id: "e3",
-                  author: "agent",
-                  item: "e2",
-                  state: "done",
-                },
-              ],
-              { now: "2026-10-12T12:00:00+00:00" },
-            ),
-          ),
-        );
+        const first = settle("e1", "done");
+        assert.isTrue(Result.isSuccess(first));
+        if (Result.isSuccess(first)) {
+          const log = [...bEvents, ...first.success];
+          assert.isTrue(Result.isSuccess(settle("e2", "done", log)));
+          assert.isTrue(Result.isFailure(settle("e1", "done", log)));
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

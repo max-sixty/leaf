@@ -5,7 +5,7 @@
  */
 import { Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
-import { isQuiet } from "../../browser/runtime/lib/question";
+import { fieldValues, isQuiet } from "../../browser/runtime/lib/question";
 import { sortJsonValue } from "../platform/util";
 import type { ElementDeclaration } from "../source/registry";
 import { unreadyFinding, withHoldingPresses } from "./console";
@@ -432,10 +432,7 @@ export const previewShiftAdvice = (
         // The settings a widget keeps of the fields its page's author wrote in it.
         return Object.entries(verbs ?? {}).some(
           ([verb, { detail }]) =>
-            isQuiet({ question, verbs }, verb) &&
-            Object.values(Object(detail?.properties)).some(
-              (field) => Predicate.isObject(field) && "propertyNames" in field,
-            ),
+            isQuiet({ question, verbs }, verb) && fieldValues(detail) !== undefined,
         );
       })
       .map(([tag]) => tag)

@@ -90,7 +90,7 @@ import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { controlName, namedUnder, sameControl } from "../readings/control-name.js";
 import type { ControlName } from "../readings/control-name.js";
 import { runtime } from "../state/context.js";
-import { givesAnswer } from "../lib/question.js";
+import { fieldValues, givesAnswer } from "../lib/question.js";
 import { answers } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
@@ -333,17 +333,14 @@ export type CarryRecord = {
 
 type Verb = NonNullable<WidgetDeclaration["verbs"]>[string];
 const verbsOf = (tag = ""): Record<string, Verb> => registry[tag]?.verbs ?? {};
-// Where a verb records its widget's fields' values: the property of its detail declared
-// as a map by name (`propertyNames`), or undefined where it records none.
-const valuesIn = ({ detail }: Verb) =>
-  Object.entries(detail?.properties ?? {}).find(
-    ([, schema]) => "propertyNames" in schema,
-  )?.[0];
 const identity = (node: Element): FieldIdentity => {
   const field = node.getAttribute("name");
   if (field)
     for (let at = upFrom(node); at; at = upFrom(at))
-      if (at.id && Object.values(verbsOf(at.localName)).some(valuesIn))
+      if (
+        at.id &&
+        Object.values(verbsOf(at.localName)).some(({ detail }) => fieldValues(detail))
+      )
         return { widget: at.id, tag: at.localName, field };
   const id = builtIn(node, "id");
   return id ? { id } : {};
@@ -408,7 +405,7 @@ type Recording = Pick<Action, "verb" | "detail">;
 // What an action records for the record's field, undefined where it doesn't name it.
 const recorded = ({ verb, detail }: Recording, { tag, field = "" }: TypedWords) => {
   const spec = verbsOf(tag)[verb];
-  const values = spec && valuesIn(spec);
+  const values = spec && fieldValues(spec.detail);
   return values && (detail[values] as Record<string, unknown> | undefined)?.[field];
 };
 // Whether an action records the record's words, as text or as the number they are.

@@ -676,12 +676,12 @@ const undoneSays = (get: AtomRead, event: UndoEvent) => ({
   told: undoSays(get, `Undone, and told ${agentName(get)}`, event),
 });
 
-// A gesture of this tab's as the page draws it, under its pending id, with the
-// definition an action's drawing stands under, as an admitted action carries it
-// (`writtenIn`).
-const drawnAs = ({ event, projection, localId, timestamp }: Unresolved) => ({
+// A gesture of this tab's as the page draws it, under the log's id once its POST has
+// answered, with the definition an action's drawing stands under, as an admitted action
+// carries it (`writtenIn`).
+const drawnAs = ({ event, projection, localId, timestamp, admitted }: Unresolved) => ({
   ...event,
-  id: localId,
+  id: admitted?.id ?? localId,
   ts: timestamp,
   ...(projection && { meaning: { state: projection.e.meaning.state } }),
 });

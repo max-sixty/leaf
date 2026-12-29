@@ -80,7 +80,7 @@ export type LocalMessage = Extract<Command, { kind: MessageKind }> & {
   content_version: string;
   author: string;
   ts: string;
-  pending: true;
+  pending: boolean;
   plainText: string;
 };
 /** The user's rewrite of one of their messages, as this tab draws it before the log
@@ -89,7 +89,7 @@ export type LocalEdit = Extract<Command, { kind: "edit" }> & {
   id: string;
   author: "user";
   ts: string;
-  pending: true;
+  pending: boolean;
   plainText?: string;
 };
 /** What the ledger hands `foldThreads`: each message or rewrite as the thread draws it,

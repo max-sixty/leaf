@@ -278,18 +278,19 @@ export function foldThreads(
       };
       opened.push(thread);
       owned.add(thread);
-      byName.set(gesture.id, thread);
+      for (const [name] of threadNames([thread])) byName.set(name, thread);
     } else if (gesture.kind === "reply") {
       const named = byName.get(gesture.parent);
       if (!named) continue;
       const thread = own(named);
       thread.msgs = [...thread.msgs, gesture];
+      byName.set(gesture.id, thread);
       // A reaction leaves a closed thread closed (server/records/threads.ts,
       // `resumes`).
       if (!gesture.emoji) thread.resolved = null;
     } else if (gesture.kind === "edit") {
       // An edit shows as its message's new words, and is a turn as a reply is, under
-      // the edit's own pending id (server/records/threads.ts, `exchange`).
+      // the edit's own id (server/records/threads.ts, `exchange`).
       const named = byName.get(gesture.message);
       const at = named?.msgs.findIndex(({ id }) => id === gesture.message) ?? -1;
       const message = named?.msgs[at];

@@ -63,7 +63,7 @@ import {
 } from "../../server/agents/thread-titles";
 import { FileLock, type FileLockError } from "../../server/platform/file-lock";
 import { Leases, type ServerChangingError } from "../../server/platform/leases";
-import { RefusedError } from "../../server/platform/refusals";
+import { RefusedError, errorMessage } from "../../server/platform/refusals";
 import { elapsedMs, readEnv } from "../../server/platform/util";
 import { findExecutable } from "../../server/platform/which";
 import type {
@@ -88,8 +88,6 @@ import {
   WEBSITE_AGENT,
   WEBSITE_AGENT_SESSION,
   agentEventFields,
-  errorClassName,
-  errorDetailMessage,
   faultFields,
   logAgent,
   terminalFault,
@@ -454,7 +452,7 @@ const startAppServerDelivery = Effect.fn("agent.startAppServerDelivery")(functio
     Effect.mapError(
       (err) =>
         new RefusedError({
-          reason: `the Codex App Server turn was not acknowledged: ${errorDetailMessage(err)}`,
+          reason: `the Codex App Server turn was not acknowledged: ${errorMessage(err)}`,
         }),
     ),
   );
@@ -842,7 +840,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           cachedInputTokens: 0,
           outputTokens: 0,
         };
-        let fault: { readonly error: string; readonly detail?: string } | undefined;
 
         const observe = (message: JsonRpcMessage): Effect.Effect<void> =>
           Effect.gen(function* () {
@@ -960,28 +957,22 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           });
         }).pipe(Effect.ensuring(closeConn), Effect.result);
 
-        let terminal: Readonly<Record<string, unknown>>;
+        let status: unknown;
+        let fault: { readonly error?: string; readonly detail?: string };
         if (streamOutcome._tag === "Success") {
-          terminal = streamOutcome.success;
+          status = streamOutcome.success["status"] ?? null;
+          fault = terminalFault(streamOutcome.success);
         } else {
           yield* interruptTurn(endpoint, threadId, turnId, fields);
+          status = "failed";
           fault = faultFields(streamOutcome.failure);
-          const name = errorClassName(streamOutcome.failure);
-          const detailMsg = errorDetailMessage(streamOutcome.failure);
-          terminal = {
-            id: turnId,
-            status: "failed",
-            error: {
-              message: `App Server turn stream failed: ${detailMsg ? `${name}: ${detailMsg}` : name}`,
-            },
-          };
         }
 
         yield* record(HOSTED_TURN_RECORDS.terminal, {
           durationMs: yield* elapsedMs(startedMs),
-          status: terminal["status"] ?? null,
+          status,
           ...tokens,
-          ...(fault ?? terminalFault(terminal)),
+          ...fault,
         });
 
         yield* harnessLock.withPermit(
@@ -1095,7 +1086,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           Effect.mapError(
             (err) =>
               new RefusedError({
-                reason: `Codex App Server did not start a turn: ${errorDetailMessage(err)}`,
+                reason: `Codex App Server did not start a turn: ${errorMessage(err)}`,
               }),
           ),
         );

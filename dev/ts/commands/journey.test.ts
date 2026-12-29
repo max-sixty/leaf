@@ -1897,7 +1897,7 @@ exec "${process.execPath}" -e '
 });
 
 describe("HTTP transport diagnostics", () => {
-  const transport = path.join(REPO_ROOT, "dev", "leaf_dev", "http_transport.cjs");
+  const transport = path.join(REPO_ROOT, "dev", "scripts", "http_transport.cjs");
 
   const transportRecords = (stderr: string) =>
     stderr

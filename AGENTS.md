@@ -198,8 +198,8 @@ sidecar, and `skills/leaf/` is the shipped skill for page/package authors.
 `.claude/skills/developing-leaf/` is the maintainer workflow (load `/developing-leaf`
 for any work on Leaf itself). Read an area's `AGENTS.md` before changing or reviewing
 it: `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
-`packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
-`worker/README.md` for `leaf.page`).
+`packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `dev/in_page/`
+(including `tests/in_page/`), `build/` (plus `worker/README.md` for `leaf.page`).
 
 The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
 is, something to look at, and how to install it. Leaving a fact out of them needs no

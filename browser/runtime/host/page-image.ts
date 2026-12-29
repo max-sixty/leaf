@@ -37,8 +37,8 @@
  * such as an image or a frame.
  */
 import { canvas2D } from "../lib/canvas.js";
-import { carriedBox, elementBorderFrame } from "../dom/element-axes.js";
-import { hasArea, intersect, overlaps } from "../lib/rect.js";
+import { inFrameViewport } from "../dom/element-axes.js";
+import { contains, hasArea, intersect, overlaps } from "../lib/rect.js";
 import { describeFailure } from "../lib/exception.js";
 import { builtIn } from "../lib/shadow-tree.js";
 import type { Box } from "../base/box.js";
@@ -58,9 +58,6 @@ export const pageRenderer = async () => {
   ]);
   return { snapdom, isSampleFrame, sampleFrameImage };
 };
-
-const holds = (a: Box, b: Box) =>
-  a.left <= b.left && a.top <= b.top && a.right >= b.right && a.bottom >= b.bottom;
 
 // Paint of a parent's own that lies over or around its children's.
 const paintsOverChildren = (parent: Element, style: CSSStyleDeclaration) =>
@@ -108,7 +105,7 @@ function captureRoot(region: Box, skip: string) {
     for (const child of laidOut(root, skip)) {
       const box = child.getBoundingClientRect();
       if (!overlaps(box, region)) continue;
-      if (holder || !holds(box, region)) {
+      if (holder || !contains(box, region)) {
         holder = null;
         break;
       }
@@ -156,14 +153,12 @@ export async function pageImage(
     // SnapDOM applies the frame's box to the returned node, border included.
     const box = document.createElement("div");
     if (!frame.checkVisibility({ visibilityProperty: true })) return box;
-    const { matrix } = elementBorderFrame(frame);
-    const area = intersect(
-      carriedBox(
-        matrix.translate(frame.clientLeft, frame.clientTop).inverse(),
-        shownClip(),
-      ),
-      { left: 0, top: 0, right: frame.clientWidth, bottom: frame.clientHeight },
-    );
+    const area = intersect(inFrameViewport(frame, shownClip()), {
+      left: 0,
+      top: 0,
+      right: frame.clientWidth,
+      bottom: frame.clientHeight,
+    });
     if (!hasArea(area)) return box;
     const crop = {
       x: area.left,

@@ -32,7 +32,7 @@ import {
   tryAsync,
   userError,
 } from "../../lib/cli.ts";
-import type * as CardPlacementMod from "../../../leaf_dev/in_page/card_placement.ts";
+import type * as CardPlacementMod from "../../../in_page/card_placement.ts";
 import { galleryPage, media, shot } from "../../lib/gallery.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -716,9 +716,7 @@ export const cardsPage = (sections: string, arms: Arms, engine: Engine): string 
 
 // --- Browser journey execution ---
 
-const cardPlacement = inPage<typeof CardPlacementMod>(
-  "dev/leaf_dev/in_page/card_placement.js",
-);
+const cardPlacement = inPage<typeof CardPlacementMod>("dev/in_page/card_placement.js");
 
 const readScrollY = (page: Playwright.Page): Promise<number> =>
   page.evaluate(() => scrollY);

@@ -22,12 +22,11 @@ import {
 import { type LoadedRevision, revisionLabels } from "../source/revisions";
 import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
-import { type EventRecord, toEventRecord } from "./events";
+import { type EventRecord, toEventRecord, withdrawnIds } from "./events";
 import type { RefusedError } from "../platform/refusals";
 import { pageReading, replaced } from "./projection";
 import { answered } from "./standing";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
-import { withdrawnIds } from "./threads";
 
 type Cmd = Record<string, unknown>;
 

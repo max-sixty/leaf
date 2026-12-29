@@ -2,7 +2,7 @@
  *  floating panel once the user chose the panel with a card's Open in panel, until the
  *  panel's Show on page chooses cards again. */
 import type { Locator, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
   openPanelThread,
@@ -49,9 +49,7 @@ import {
 test.use({ watchShifts: false });
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
 const PANEL = ".lf-floating-panel";
 const FILLER = Array.from(

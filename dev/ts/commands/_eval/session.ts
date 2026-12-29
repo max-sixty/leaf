@@ -45,7 +45,7 @@ import {
   holdsWithin,
   type JsonRecord,
 } from "../../lib/harnesses/child.ts";
-import type { EvalHarness } from "../../lib/harnesses/models.ts";
+import type { AgentHarness, EvalHarness } from "../../lib/harnesses/models.ts";
 import {
   childHome,
   childState,
@@ -135,7 +135,7 @@ type Live = Effect.Success<ReturnType<typeof openSession>>;
 const openSession = (options: {
   readonly cwd: string;
   readonly prompt: string;
-  readonly harness: EvalHarness;
+  readonly harness: AgentHarness;
   readonly model: string;
   readonly watch: WatchedPage | null;
   readonly work: string;
@@ -269,7 +269,7 @@ interface UsabilityRun {
   readonly at: WatchedPage;
   readonly cwd: string;
   readonly work: string;
-  readonly harness: EvalHarness;
+  readonly harness: AgentHarness;
   readonly model: string;
 }
 
@@ -502,7 +502,7 @@ const postRound = Effect.fnUntraced(function* (
 /** The turn that holds the page, by its claim, where that turn is still open. On Codex,
  *  whose own turn can end before its hook closes Leaf's, that one must be running too. */
 export const observedActiveTurn = (
-  harness: EvalHarness,
+  harness: AgentHarness,
   page: JsonRecord,
   nativeTurn: unknown,
 ): unknown => {

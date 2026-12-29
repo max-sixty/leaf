@@ -55,6 +55,7 @@ test("lf-group seats its Thread button on live heading-led groups", () =>
       [{ tag: "lf-group", key: "inner", attrs: { id: "inner" }, children: [heading] }],
       ["Lead words ", heading],
       [{ ...heading, attrs: { hidden: "" } }],
+      [{ tag: "p", key: "hidden-p", attrs: { hidden: "" }, children: [] }, heading],
       [
         {
           tag: "hgroup",

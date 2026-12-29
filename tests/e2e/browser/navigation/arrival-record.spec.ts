@@ -2,7 +2,7 @@
  *  panel views, card transcript scroll, carets, selections, drafts, margin controls,
  *  tab panels, panes, and focus-visible rings when the window is away. */
 import { chromium, type Locator, type Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Checkpoint from "../../../in_page/checkpoint.ts";
 import type * as ArrivalRecord from "../../../in_page/navigation_arrival_record.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
@@ -51,9 +51,7 @@ import { userComment } from "./helpers.ts";
 test.use({ watchShifts: false });
 
 const checkpoint = inPage<typeof Checkpoint>("tests/in_page/checkpoint.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const arrivalRecord = inPage<typeof ArrivalRecord>(
   "tests/in_page/navigation_arrival_record.js",
 );

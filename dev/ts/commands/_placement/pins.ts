@@ -18,7 +18,7 @@ import {
   takeScreenshot,
 } from "../../lib/browser.ts";
 import { runDirectory, tryAsync } from "../../lib/cli.ts";
-import type * as PinReadingMod from "../../../leaf_dev/in_page/pin_reading.ts";
+import type * as PinReadingMod from "../../../in_page/pin_reading.ts";
 import { galleryPage, media, shot } from "../../lib/gallery.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -47,7 +47,7 @@ import {
   VIEWPORTS,
 } from "./pin-cases.ts";
 
-const pinReading = inPage<typeof PinReadingMod>("dev/leaf_dev/in_page/pin_reading.js");
+const pinReading = inPage<typeof PinReadingMod>("dev/in_page/pin_reading.js");
 
 const REPORT = path.join(REPO_ROOT, ".tmp", "pins", "report");
 const SCALE = 2;
@@ -241,9 +241,7 @@ export const pinsCommand = Command.make(
       editPng,
     );
     yield* Console.log(pagePath);
-    yield* Console.log(
-      `uv run leaf-dev preview --source ${pagePath} --slot pins --user`,
-    );
+    yield* Console.log(`dev/leaf-dev preview --source ${pagePath} --slot pins --user`);
   }, Effect.scoped),
 ).pipe(
   Command.withShortDescription(

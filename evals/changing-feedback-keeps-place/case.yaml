@@ -15,9 +15,9 @@ metadata:
 vars:
   prompt: file://changing-feedback-keeps-place/request.md
 assert:
-  - type: python
+  - type: javascript
     metric: feedback-keeps-place
-    value: file://../dev/leaf_dev/regrade.py:authoring
+    value: file://../dev/ts/commands/_eval/regrade.ts:authoring
     config:
       rubric: |
         At every declared viewport, operate Replay all, change speed, pause,

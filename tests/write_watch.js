@@ -609,7 +609,7 @@
   // of a flick into an edge, as a margin card did that put its transcript back at its
   // end at every scroll's end. A write is the page's when a frame of the page's own
   // scripts made it; one the test makes through Playwright's evaluate, or through an
-  // in-page module (frames under `/__lf_in_page/`, dev/leaf_dev/in_page/__init__.py),
+  // in-page module (frames under `/__lf_in_page/`, dev/in_page/AGENTS.md),
   // is the test's setup, while a runtime function the module calls is still judged by
   // its own frames. A smooth write moves the box later, so only an instant one is judged.
   const pageFrames = () =>

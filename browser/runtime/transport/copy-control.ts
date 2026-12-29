@@ -13,7 +13,7 @@ import { getService } from "../base/document-context.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { nativeLayerHolding } from "../lib/shadow-tree.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { callbackRef } from "../lib/effect-helpers.js";
 import { Component, Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 
 // What a copy control says from its button once a copy settles: that it copied, with
@@ -159,17 +159,12 @@ function wireCopy(
   };
 }
 
-type ReadCopy = (button: HTMLButtonElement) => string;
-const BeforeCopy = strictRef<ReadCopy>(
-  (value): value is ReadCopy => typeof value === "function",
-);
-
 const CopyMountArgs = {
   value: Schema.optional(Schema.String),
   success: Schema.String,
   error: Schema.String,
   action: Schema.optional(Schema.String),
-  beforeCopy: Schema.optional(BeforeCopy),
+  beforeCopy: Schema.optional(callbackRef<(button: HTMLButtonElement) => string>()),
 };
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or

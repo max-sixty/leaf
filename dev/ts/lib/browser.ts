@@ -23,9 +23,9 @@ import {
   waitForProbe,
   waitUntilReady,
 } from "../../../server/render/readiness.ts";
-import { blurActive, hoverCaughtUp } from "../../leaf_dev/in_page/browser_probes.ts";
-import type * as BrowserProbesMod from "../../leaf_dev/in_page/browser_probes.ts";
-import type * as ClockMod from "../../leaf_dev/in_page/clock.ts";
+import { blurActive, hoverCaughtUp } from "../../in_page/browser_probes.ts";
+import type * as BrowserProbesMod from "../../in_page/browser_probes.ts";
+import type * as ClockMod from "../../in_page/clock.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
 import { inPage } from "../../../tests/e2e/harness/in-page.ts";
 import {
@@ -168,8 +168,8 @@ const FIREFOX_PREFS = {
 } as const;
 
 const POINTER_INIT = `for (const t of ["pointermove","pointerdown","pointerup","dragend"]) addEventListener(t, (e) => { if ((e.pointerType ?? "mouse") === "mouse") globalThis.__lfPointer = { x: e.clientX, y: e.clientY, buttons: e.buttons }; }, { capture: true, passive: true });`;
-const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "person.js");
-const BROWSER_PROBES = "dev/leaf_dev/in_page/browser_probes.js";
+const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "person.js");
+const BROWSER_PROBES = "dev/in_page/browser_probes.js";
 
 const importPlaywright = tryAsync(() => import("playwright-core"));
 
@@ -268,7 +268,7 @@ export const launchEngine = (
     );
   });
 
-/** Open a scoped Playwright tab configured like `leaf_dev.browser.tab`. */
+/** Open a scoped Playwright tab. */
 export const openTab = Effect.fn("browser.openTab")(function* (
   browser: Playwright.Browser,
   window: ViewportWindow,
@@ -307,7 +307,7 @@ export async function slowCpu(page: Playwright.Page, rate: number): Promise<void
 }
 
 export const browserProbes = inPage<typeof BrowserProbesMod>(BROWSER_PROBES);
-const clockInPage = inPage<typeof ClockMod>("dev/leaf_dev/in_page/clock.js");
+const clockInPage = inPage<typeof ClockMod>("dev/in_page/clock.js");
 
 // --- Readiness, settlement, scrolling, and screenshots ---
 

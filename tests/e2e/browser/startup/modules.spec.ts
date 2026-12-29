@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { BrowserContext, CDPSession, ConsoleMessage, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
   openDevtools,
@@ -41,9 +41,7 @@ interface GateWindow extends Window {
 }
 
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const FAILED_IMPORT = "dynamically imported module";
 const TRIAGE_HTML = fs.readFileSync(
   path.join(REPO_ROOT, "examples", "triage-board.html"),

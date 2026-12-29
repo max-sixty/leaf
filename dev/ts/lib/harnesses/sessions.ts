@@ -15,7 +15,8 @@ import { EVENTS_FILE } from "../../../../server/storage/files.ts";
 import { runArmLeaf } from "../arms.ts";
 import { decodeJson } from "../cli.ts";
 import { userError } from "../errors.ts";
-import { antigravityChild, antigravityTurn } from "./antigravity.ts";
+import { antigravityTurn } from "./antigravity.ts";
+import { antigravityChild } from "./antigravity-session.ts";
 import {
   type ChildOptions,
   clockS,
@@ -25,7 +26,7 @@ import {
   spawnJsonLinesChild,
 } from "./child.ts";
 import { codexChild } from "./codex.ts";
-import type { EvalHarness } from "./models.ts";
+import type { AgentHarness } from "./models.ts";
 import { piChild } from "./pi.ts";
 import {
   authoringSandboxInstructions,
@@ -37,8 +38,6 @@ import {
   seatbelt,
 } from "./sandbox.ts";
 import { readTrace, type TraceRecord } from "./traces.ts";
-
-export type AgentHarness = EvalHarness | "pi";
 
 // How long a turn takes is evidence to read, not a mark against it, so allow it hours.
 const TURN_LIMIT: Duration.Duration = Duration.hours(6);

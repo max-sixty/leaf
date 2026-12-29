@@ -35,10 +35,15 @@ export const scrubApiKeys = <T>(
   return Object.fromEntries(Object.entries(env).filter(([key]) => !keys.includes(key)));
 };
 
+/** Where `eval run` tells the effects that Promptfoo calls the host's Claude Code
+ *  configuration is (`dev/ts/commands/_eval/promptfoo.ts`). No child is told of it. */
+export const HOST_CLAUDE_CONFIG_VARIABLE = "LEAF_EVAL_CLAUDE_CONFIG_DIR";
+
 const IDENTITY_SET = new Set<string>([
   ...HARNESS_IDENTITY_ENV_VARS,
   "LEAF",
   "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+  HOST_CLAUDE_CONFIG_VARIABLE,
 ]);
 
 const requireFromHere = createRequire(import.meta.url);
@@ -113,17 +118,9 @@ export const armEnvironment = (
   }
   env["LEAF_RENDER_VIEWPORT"] ??= "fixed";
   env["UV_CACHE_DIR"] ??= path.join(accountHomeDir(), ".cache", "uv");
-  const venv = source["VIRTUAL_ENV"];
-  const venvBin = venv ? path.join(venv, "bin") : undefined;
   const cleanPath = (env["PATH"] ?? "")
     .split(path.delimiter)
-    .filter(
-      (entry) =>
-        entry.length > 0 &&
-        entry !== venvBin &&
-        !isUnderRoot(entry) &&
-        !isLeafBinDir(entry),
-    );
+    .filter((entry) => entry.length > 0 && !isUnderRoot(entry) && !isLeafBinDir(entry));
   if (options?.payload !== undefined) {
     cleanPath.unshift(path.join(options.payload, "bin"));
   }

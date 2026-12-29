@@ -8,7 +8,7 @@ metadata:
   tags: [workflow, install]
   harnesses: [claude-code, codex]
   conditions: [leaf]
-  executor: leaf_dev.bun_eval
+  executor: bun
   scenario: homebrew
 variants:
   mise:

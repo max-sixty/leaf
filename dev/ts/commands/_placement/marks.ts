@@ -22,7 +22,7 @@ import {
   WINDOWS,
 } from "../../lib/browser.ts";
 import { runDirectory, tryAsync, userError } from "../../lib/cli.ts";
-import type * as MarkReadingMod from "../../../leaf_dev/in_page/mark_reading.ts";
+import type * as MarkReadingMod from "../../../in_page/mark_reading.ts";
 import { galleryPage, media, shot } from "../../lib/gallery.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -193,7 +193,7 @@ export const CASES: ReadonlyArray<MarkCase> = [
     "bounded-code",
     "bounded",
     "A code block",
-    "<pre{id}><code>uv run leaf-dev placement marks --base</code></pre>",
+    "<pre{id}><code>dev/leaf-dev placement marks --base</code></pre>",
   ),
   mc(
     "bounded-button",
@@ -346,9 +346,7 @@ const aimAt = async (page: Playwright.Page, sel: string) => {
   await waitOn(page, sel, "data-lf-aimed");
 };
 
-const markReading = inPage<typeof MarkReadingMod>(
-  "dev/leaf_dev/in_page/mark_reading.js",
-);
+const markReading = inPage<typeof MarkReadingMod>("dev/in_page/mark_reading.js");
 
 const visitMarks = Effect.fn(function* (
   page: Playwright.Page,
@@ -641,9 +639,7 @@ export const marksCommand = Command.make(
       editPng,
     );
     yield* Console.log(pagePath);
-    yield* Console.log(
-      `uv run leaf-dev preview --source ${pagePath} --slot marks --user`,
-    );
+    yield* Console.log(`dev/leaf-dev preview --source ${pagePath} --slot marks --user`);
     if (records.some((r) => r.failed !== undefined))
       return yield* userError("a mark failed; see its line in readings.jsonl");
   }, Effect.scoped),

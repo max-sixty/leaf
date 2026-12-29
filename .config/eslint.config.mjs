@@ -1303,7 +1303,7 @@ export default [
   // Generated, vendored, and installed files, ignored everywhere. An `ignores` list
   // is global only in a config object that carries nothing else, so this one stands
   // alone; beside another key it would ignore those paths for that config alone and
-  // leave every later one linting them. `.venv` is uv's, and holds Playwright's
+  // leave every later one linting them. `.venv` is uv's, and holds packages'
   // bundled JavaScript: the pre-commit hook passes staged files and never reaches it,
   // but `eslint .` walks it.
   {
@@ -1344,7 +1344,7 @@ export default [
       "tests/in_page/*.ts",
       "tests/fixtures/widgets/*.ts",
       "tests/fixtures/packages/*/widgets/*.ts",
-      "dev/leaf_dev/in_page/*.ts",
+      "dev/in_page/*.ts",
     ],
     languageOptions: {
       parser: babelParser,
@@ -1403,10 +1403,10 @@ export default [
       "tests/*_watch.js",
       "tests/watch_platform.js",
       "tests/motion_frames.js",
-      "dev/leaf_dev/main_thread.js",
-      "dev/leaf_dev/frames.js",
-      "dev/leaf_dev/animations.js",
-      "dev/leaf_dev/person.js",
+      "dev/scripts/main_thread.js",
+      "dev/scripts/frames.js",
+      "dev/scripts/animations.js",
+      "dev/scripts/person.js",
     ],
     languageOptions: { globals: globals.browser },
   },
@@ -1466,7 +1466,7 @@ export default [
     languageOptions: { globals: browserGlobals },
   },
   {
-    files: ["dev/leaf_dev/startup.js"],
+    files: ["dev/scripts/startup.js"],
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
   {
@@ -1533,14 +1533,14 @@ export default [
   {
     files: [
       "tests/in_page/*.ts",
-      "dev/leaf_dev/in_page/*.ts",
+      "dev/in_page/*.ts",
       "tests/fixtures/widgets/*.ts",
       "tests/fixtures/packages/*/widgets/*.ts",
     ],
     plugins: { architecture: architecturePlugin },
     rules: {
       // What the type check holds a test's page code to stays held: no suppression,
-      // no `any`, and no cast through `unknown` (dev/leaf_dev/in_page/__init__.py).
+      // no `any`, and no cast through `unknown` (dev/in_page/AGENTS.md).
       "architecture/no-ts-suppression": "error",
       "architecture/no-unsafe-cast": "error",
       "no-restricted-syntax": [
@@ -1552,7 +1552,7 @@ export default [
           // imports the full address of a path it spells out (`pageAddressed`).
           selector: `ImportExpression:not(${pageAddressed})`,
           message:
-            "Import statically, or before the page's modules through a typed loader of new URL(path, base).href (dev/leaf_dev/in_page/__init__.py).",
+            "Import statically, or before the page's modules through a typed loader of new URL(path, base).href (dev/in_page/AGENTS.md).",
         },
         {
           selector: `ImportExpression[source.object.arguments.0.value=${esqueryRegex(inPageRuntime)}]`,

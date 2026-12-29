@@ -21,7 +21,7 @@ import {
   DATA_SOURCE_NAME,
   detailSchema,
   ELEMENT_ID,
-  formatFindingsRefusal,
+  formatFindingsMessage,
   isElementName,
   KERNEL_PROTOCOL,
   kernelRegistry,
@@ -72,7 +72,7 @@ const BASE_LAYER_DECLARATIONS: ReadonlyArray<RegistryObject> = [
 
 function expectOk<T>(result: Result.Result<T, ReadonlyArray<RegistryFinding>>): T {
   if (Result.isFailure(result)) {
-    assert.fail(`Expected success, got:\n${formatFindingsRefusal(result.failure)}`);
+    assert.fail(`Expected success, got:\n${formatFindingsMessage(result.failure)}`);
   }
   return result.success;
 }

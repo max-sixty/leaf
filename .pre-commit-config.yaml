@@ -29,9 +29,8 @@ repos:
       - id: ruff-check
         args: [--fix]
       - id: ruff-format
-  # The JavaScript each TypeScript module compiles to (build/typescript.mjs), and the
-  # Python `leaf_dev` calls an in-page module through, written before dependency-cruiser
-  # reads the runtime graph and ty reads the callers.
+  # The JavaScript each TypeScript module compiles to (build/typescript.mjs), written
+  # before dependency-cruiser reads the runtime graph.
   - repo: local
     hooks:
       - id: typescript-outputs
@@ -39,13 +38,13 @@ repos:
         language: system
         entry: node build/typescript.mjs
         pass_filenames: false
-        files: '^(browser|packages|tests/in_page|tests/fixtures/(widgets|packages)|dev/leaf_dev/in_page)/.*\.ts$|^build/(typescript|in-page-callers)\.mjs$'
+        files: '^(browser|packages|tests/in_page|tests/fixtures/(widgets|packages)|dev/in_page)/.*\.ts$|^build/typescript\.mjs$'
       - id: typescript-outputs-check
         name: compiled TypeScript modules match sources
         language: system
         entry: node build/typescript.mjs --check
         pass_filenames: false
-        files: '^(browser|packages|tests/in_page)/.*\.js$|^dev/leaf_dev/in_page/.*\.(js|py)$'
+        files: '^(browser|packages|tests/in_page|dev/in_page)/.*\.js$'
   # Formatter for repository files. `oxfmt.config.ts` ignores compiled `.js` outputs
   # so they keep their 1:1 stripped lines.
   - repo: local
@@ -72,7 +71,7 @@ repos:
         name: leaf canonical CSS/JS linter
         language: system
         entry: dev/leaf-dev lint
-        files: '\.(js|mjs|ts|css|html)$|^dev/leaf_dev/.*\.py$'
+        files: '\.(js|mjs|ts|css|html)$'
       # The Effect UI transition retires the imperative bridges and anti-idioms defined
       # in dev/ts/commands/effect-census.ts, so no change may raise their total.
       - id: effect-census
@@ -94,13 +93,6 @@ repos:
           move an occasion'"'"'s procedure into references/"; status=1; fi; done;
           exit $status' --
         files: ^(\.claude/skills/(developing-leaf|running-tend)|skills/leaf)/SKILL\.md$
-      - id: ty
-        stages: [manual]
-        name: ty
-        language: system
-        entry: uv run ty check
-        pass_filenames: false
-        files: '(\.(py|pyi)$|(^|/)pyproject\.toml$|^uv\.lock$)'
       # Whole-graph check; files only wakes it. Install independently of pnpm setup.
       - id: dependency-cruiser
         stages: [manual]

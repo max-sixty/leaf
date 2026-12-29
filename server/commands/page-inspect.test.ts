@@ -428,9 +428,16 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         const cssBytes = textEncoder.encode(cssText);
         yield* fs.writeFile(pathService.join(authored, "café.css"), cssBytes);
 
-        const htmlText = `\ufeff${leafPage("BOM", '<p id="p">Hi</p>', '<link rel="stylesheet" href="page/caf%C3%A9.css">')}`;
-        const htmlBytes = textEncoder.encode(htmlText);
-        yield* fs.writeFile(pathService.join(pageDir, "index.html"), htmlBytes);
+        const htmlBody = leafPage(
+          "BOM",
+          '<p id="p">Hi</p>',
+          '<link rel="stylesheet" href="page/caf%C3%A9.css">',
+        );
+        const htmlBytes = textEncoder.encode(htmlBody);
+        yield* fs.writeFile(
+          pathService.join(pageDir, "index.html"),
+          textEncoder.encode(`\ufeff${htmlBody}`),
+        );
 
         const reading = yield* inspectPage(pageDir).pipe(
           Effect.provide([FileLock.layer, RevisionCache.layer]),

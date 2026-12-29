@@ -150,21 +150,25 @@ export const freePort: Effect.Effect<number, CliError.UserError> = tryAsync(
     }),
 );
 
-/** The merge base of `HEAD` and `origin/main`, as `leaf_dev.arms.merge_base` reads it. */
+/** The merge base of `HEAD` and `origin/main`. */
 export const mergeBase = (root: string = REPO_ROOT) =>
   runChecked("git", ["-C", root, "merge-base", "HEAD", "origin/main"], {
     cwd: root,
   }).pipe(Effect.map((out) => out.trim()));
 
 /**
- * Spawn a command inheriting stdio in this process group (`detached: false`),
- * so Ctrl-C reaches the child and lets its cleanup finish before exiting.
+ * Spawn a command in this process group (`detached: false`), so Ctrl-C reaches the
+ * child and lets its cleanup finish before exiting. Inherits stdio by default, or sends
+ * stdout and stderr to `outputFd` when given.
  * Fails quietly with `ExitStatusError` when the child exits non-zero.
  */
 export const runInherited = (
   command: string,
   args: ReadonlyArray<string>,
-  options?: Omit<ProcessOptions, "stdin" | "inheritStderr">,
+  options?: Omit<ProcessOptions, "stdin" | "inheritStderr"> & {
+    readonly stdin?: "ignore" | "inherit";
+    readonly outputFd?: number;
+  },
 ): Effect.Effect<
   void,
   CliError.UserError | ExitStatusError,
@@ -173,13 +177,14 @@ export const runInherited = (
   Effect.scoped(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const out = options?.outputFd ?? "inherit";
       const handle = yield* spawner.spawn(
         ChildProcess.make(command, args, {
           ...childOptions(options),
           detached: false,
-          stdin: "inherit",
-          stdout: "inherit",
-          stderr: "inherit",
+          stdin: options?.stdin ?? "inherit",
+          stdout: out,
+          stderr: out,
         }),
       );
       const status = yield* handle.exitStatus.pipe(

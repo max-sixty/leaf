@@ -9,8 +9,8 @@ import type {
   Locator,
   Page,
 } from "playwright/test";
-import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as RaisedErrors from "../../../../dev/in_page/raised_errors.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as RenderFloatingPanel from "../../../in_page/render_floating_panel.ts";
@@ -55,11 +55,9 @@ export const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js")
 export const widgetPreparation = inPage<typeof WidgetPreparation>(
   "tests/in_page/widget_preparation.js",
 );
-export const raisedErrors = inPage<typeof RaisedErrors>(
-  "dev/leaf_dev/in_page/raised_errors.js",
-);
+export const raisedErrors = inPage<typeof RaisedErrors>("dev/in_page/raised_errors.js");
 export const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
+  "dev/in_page/threads_in_panel.js",
 );
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 export const releaseFocus = (page: Page) => focusInPage.call("releaseFocus", page);
@@ -68,7 +66,7 @@ export const EDITOR_ROOTS =
   "window.editorRoots=new Map();const _a=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){const r=_a.call(this,o);if(this.localName==='leaf-text')window.editorRoots.set(this,r);return r;};";
 
 const FRAMES_SCRIPT = fs.readFileSync(
-  path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js"),
+  path.join(REPO_ROOT, "dev", "scripts", "frames.js"),
   "utf8",
 );
 

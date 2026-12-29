@@ -104,7 +104,7 @@ export const serveArmPage = Effect.fn(function* (
 });
 export type ServedArmPage = Effect.Success<ReturnType<typeof serveArmPage>>;
 
-// --- Canvas PNG marking/cropping over `dev/leaf_dev/in_page/browser_probes.js` ---
+// --- Canvas PNG marking/cropping over `dev/in_page/browser_probes.js` ---
 
 export const openPngEditor = Effect.fn(function* (browser: Playwright.Browser) {
   const page = yield* scopedRenderPage(browser).pipe(Effect.mapError(asUserError));

@@ -1,5 +1,5 @@
 # Leaf's two conversation forks, replayed on short constructed conversations
-# (`dev/leaf_dev/fork_eval.py`). A case names its fork, the page the session holds
+# (`dev/ts/commands/_eval/fork.ts`). A case names its fork, the page the session holds
 # (a source under evals/, with `log` events admitted as its history), the
 # conversation (a `from` item stands for a named one, and `found` for the line the
 # arm's turn-end check queues for that finding), and how its answer is scored. `{page}` and

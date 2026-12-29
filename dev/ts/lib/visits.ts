@@ -33,9 +33,9 @@ import {
 } from "../../../server/render/findings.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
+import { armMissingMedia, armRecords } from "./arm-records.ts";
 import {
   armEntries,
-  armEnvironment,
   type ArmName,
   type Arms,
   armSource,
@@ -64,14 +64,13 @@ import {
   refreshComposition,
   safeRealPath,
 } from "./page-fixtures.ts";
-import { runProcess } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
-const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
+const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
 export const MAIN_THREAD_SCRIPT = path.join(
   REPO_ROOT,
   "dev",
-  "leaf_dev",
+  "scripts",
   "main_thread.js",
 );
 
@@ -97,7 +96,7 @@ const isIosBrowser = (browser: VisitBrowser): browser is IosSafariSession =>
 
 export const isIosTab = (tab: VisitTab): tab is IosTab => "isIosTab" in tab;
 
-/** Concise one-line error summary matching Python's `visits.said`. */
+/** Concise one-line error summary. */
 export const said = (error: unknown): string => {
   if (error instanceof CliError.UserError) {
     if (error.cause instanceof Error) return said(error.cause);
@@ -170,83 +169,16 @@ export interface ServedPage {
   >;
 }
 
-const ARM_RECORDS_HELPER = path.join(import.meta.dirname, "arm-records.ts");
-
-const runArmHelper = <T>(
-  armDir: string,
-  payload: Readonly<Record<string, unknown>>,
-): Effect.Effect<T, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
-  Effect.gen(function* () {
-    const tsconfig = path.join(armDir, "server", "vendor", "tsconfig.json");
-    const result = yield* runProcess(
-      process.execPath,
-      [
-        "--no-install",
-        "--no-env-file",
-        "--config=/dev/null",
-        ...(fs.existsSync(tsconfig) ? [`--tsconfig-override=${tsconfig}`] : []),
-        ARM_RECORDS_HELPER,
-      ],
-      {
-        cwd: armDir,
-        env: armEnvironment(),
-        extendEnv: false,
-        stdin: JSON.stringify(payload),
-      },
-    );
-    if (result.exitCode !== 0) {
-      const detail = `${result.stderr}\n${result.stdout}`.trim();
-      return yield* userError(detail || `arm records helper exited ${result.exitCode}`);
-    }
-    return yield* tryUser(() => JSON.parse(result.stdout) as T);
-  });
-
-/** Run observation writes and/or log event admission against `armDir`'s own `server/` modules. */
-export const runArmRecords = (
-  armDir: string,
-  pageDir: string,
-  options: {
-    readonly observations?: ReadonlyArray<Record<string, unknown>> | undefined;
-    readonly events?: ReadonlyArray<Record<string, unknown>> | undefined;
-    readonly logPath?: string | null | undefined;
-    readonly stamped?: boolean | undefined;
-    readonly acknowledge?: boolean | undefined;
-  },
-): Effect.Effect<number, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
-  runArmHelper<{ readonly admitted: number }>(armDir, {
-    action: "records",
-    armDir,
-    pageDir,
-    ...options,
-  }).pipe(Effect.map((out) => out.admitted));
-
-/** Discover missing `/media/` references using `armDir`'s own `server/` candidate capture. */
-export const armMissingMedia = (
-  armDir: string,
-  pageDir: string,
-  documents: ReadonlyArray<string>,
-): Effect.Effect<
-  ReadonlyArray<string>,
-  CliError.UserError,
-  ChildProcessSpawner.ChildProcessSpawner
-> =>
-  runArmHelper<{ readonly missing: ReadonlyArray<string> }>(armDir, {
-    action: "missing-media",
-    armDir,
-    pageDir,
-    documents,
-  }).pipe(Effect.map((out) => out.missing));
-
 /** Admit unacknowledged JSONL events using `armDir`'s own `server/` admission rules. */
 export const admitLogEvents = (
   armDir: string,
   pageDir: string,
   logPath: string,
-): Effect.Effect<void, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<void, CliError.UserError> =>
   Effect.gen(function* () {
-    const lines = yield* tryUser(() => readEventLines(logPath));
-    if (lines.length === 0) return;
-    yield* runArmRecords(armDir, pageDir, { events: lines, logPath });
+    const events = yield* tryUser(() => readEventLines(logPath));
+    if (events.length === 0) return;
+    yield* armRecords({ armDir, pageDir, events, logPath });
   });
 
 /** Build `source` into `pageDir` with `armDir`'s own launcher and records, under the state
@@ -272,13 +204,12 @@ export const prepareArmSource = Effect.fn("visits.prepareArmSource")(function* (
     extraPackages,
   });
   yield* preparePage(pageDir, fixture, runLeaf, {
-    missingMedia: (dir, docs) => armMissingMedia(armDir, dir, docs),
-    admitEvents: (dir, events, opts) =>
-      runArmRecords(armDir, dir, {
-        events,
-        logPath: opts.log,
-        stamped: opts.stamped,
-        acknowledge: opts.acknowledge,
+    missingMedia: (dir, documents) =>
+      armMissingMedia({ armDir, pageDir: dir, documents }),
+    admitEvents: (dir, events, { log, stamped, acknowledge }) =>
+      armRecords({
+        ...{ armDir, pageDir: dir, events },
+        ...{ logPath: log, stamped, acknowledge },
       }),
   });
 }, Effect.mapError(asUserError));
@@ -322,7 +253,9 @@ export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     authored_source: safeRealPath(source),
   };
   const logLines = logPath ? yield* tryUser(() => readEventLines(logPath)) : [];
-  yield* runArmRecords(armDir, pageDir, {
+  yield* armRecords({
+    armDir,
+    pageDir,
     observations: [runContext],
     events: logLines,
     logPath,

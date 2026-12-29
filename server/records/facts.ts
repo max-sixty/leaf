@@ -17,6 +17,7 @@ import {
   type ServedActionWords,
   type ServedAnchor,
   agentName,
+  withdrawnIds,
 } from "./events";
 import {
   type StateProjection,
@@ -32,7 +33,6 @@ import {
   contentVersion,
   coordinateKey,
   eventThreads,
-  withdrawnIds,
 } from "./threads";
 
 const SECTION_EXCERPT_CHARS = 400;

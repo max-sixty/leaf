@@ -1,7 +1,7 @@
 # Testing leaf
 
 This suite protects shipped Leaf behavior. It is TypeScript and JavaScript, run by
-Playwright, Bun and Vitest; developer-tool tests, the Python ones included, belong in
+Playwright, Bun and Vitest; developer-tool tests belong in
 `dev/` (`dev/AGENTS.md`, "Tests").
 
 Agents wrote most of this suite, and many of its tests assert the shape the code had
@@ -116,7 +116,7 @@ starting one where none does.
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path. Code that names the
   runtime inside the page goes in a typed module of `tests/in_page/`, called through
-  `inPage` (`dev/leaf_dev/in_page/__init__.py` says how to write one).
+  `inPage` (`dev/in_page/AGENTS.md` says how to write one).
 - What stays still for the user as something changes is a case of the matrix in
   `e2e/journeys/page-holds-still.spec.ts`: a place the user can be (`places.ts` beside
   it), a change that can arrive (`changes.ts`), or a move the maintainer chose. A

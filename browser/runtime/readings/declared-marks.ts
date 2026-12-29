@@ -7,6 +7,7 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
 import { holdsFor } from "../lib/declared-fact.js";
 import { openingTitle, titleWords } from "../lib/element-title.js";
+import { labelWords } from "../lib/words.js";
 import { isElementName } from "../state/registry-contract.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 
@@ -55,7 +56,7 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   if (label) return label;
   if (roleValue !== "group") return "";
   const heading = openingTitle(MARKABLE, node, true);
-  return heading ? titleWords(MARKABLE, heading).replace(/\s+/g, " ").trim() : "";
+  return heading ? labelWords(titleWords(MARKABLE, heading)) : "";
 };
 
 // The Layouts a class attribute names, each without the `layout-` prefix.
@@ -174,7 +175,8 @@ export function computeDeclaredMarks(
         (child) => result.has(child) && !IGNORED_PANE_SIBLINGS.has(child.tag),
       );
       const panes = relevant.filter(
-        (child) => result.get(child)?.["data-lf-reading-role"] === "pane",
+        (child) =>
+          result.get(child)?.[KERNEL_MARKS["reading-role"].attribute] === "pane",
       );
       if (panes.length > 0)
         painted[PAGE_PAINT_ATTRIBUTE.panes] =
@@ -198,7 +200,7 @@ export function computeDeclaredMarks(
           continue;
         const childMarks = result.get(child)!;
         if (
-          childMarks["data-lf-reading-role"] === "pane" ||
+          childMarks[KERNEL_MARKS["reading-role"].attribute] === "pane" ||
           Object.hasOwn(childMarks, KERNEL_MARKS.bound.attribute)
         )
           continue;

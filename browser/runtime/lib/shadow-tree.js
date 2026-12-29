@@ -344,6 +344,13 @@ export const nativeLayerKind = (node                         ) => {
   if (node.matches("dialog:modal")) return "modal";
   return node.matches(":popover-open") ? "popover" : null;
 };
+// Whether a closed native layer is still fading out of the top layer (`overlay: auto`),
+// where its exit transition keeps it drawn after `:popover-open` or `dialog[open]` ends.
+export const exitingTopLayer = (
+  el         ,
+  style                      = getComputedStyle(el),
+) => style.getPropertyValue("overlay") === "auto";
+
 // Whether `node` is itself a native layer, of either kind.
 export const isNativeLayer = (node                         ) =>
   nativeLayerKind(node) !== null;
@@ -537,8 +544,7 @@ export const closings = (box         , node       )            => {
     !box.matches(":popover-open, dialog[open]")
   ) {
     const style = getComputedStyle(box);
-    if (style.display === "none" || style.getPropertyValue("overlay") === "auto")
-      found.push("popover");
+    if (style.display === "none" || exitingTopLayer(box, style)) found.push("popover");
   }
   if (hidden === "until-found") found.push("until-found");
   else if (hidden !== null && box.hasAttribute("data-lf-view")) found.push("view");

@@ -63,16 +63,12 @@ export function exceptionRecord(reason: unknown) {
   );
 }
 
-/** A thrown value as an `Error`: itself where it is one, else an object that is one
- * and carries the value's record, with no stack the value didn't have. */
+/** A thrown value as an `Error`: itself where it is one, else an `Error` carrying the
+ * value's record, with no stack the value didn't have. */
 export function exceptionError(reason: unknown): Error {
-  return readException(
-    () =>
-      reason instanceof Error
-        ? reason
-        : Object.assign(Object.create(Error.prototype), exceptionRecord(reason)),
-    Object.assign(Object.create(Error.prototype), { message: UNREADABLE }),
-  );
+  if (readException(() => reason instanceof Error, false)) return reason as Error;
+  const record = exceptionRecord(reason);
+  return Object.assign(new Error(record.message), record);
 }
 
 /** A thrown value's whole evidence, for a log or a report: its name and message, its

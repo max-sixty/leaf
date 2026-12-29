@@ -40,6 +40,7 @@ import {
 } from "./registry";
 import { extractJsImports, parseProgramResult } from "./scripts";
 import {
+  JAVASCRIPT_SUFFIXES,
   besidePath,
   captureFinding,
   decodeUtf8Strict,
@@ -49,7 +50,6 @@ import {
   resourceType,
 } from "./urls";
 
-const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
 const WIDGET_MODULE_RE = new RegExp(`^widgets/${WIDGET_NAME}\\.js$`);
 
 const PACKAGE_ASSET_FILES = [

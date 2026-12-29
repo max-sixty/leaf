@@ -2,7 +2,7 @@
  *  sending, the message goes once with the picture as the upload lands, and what the
  *  user does in between can take the press back. */
 import type { Locator, Page, Route } from "playwright/test";
-import type * as LayoutPasses from "../../../../dev/leaf_dev/in_page/layout_passes.ts";
+import type * as LayoutPasses from "../../../../dev/in_page/layout_passes.ts";
 import {
   panelField,
   pastePngFromClipboard,
@@ -31,9 +31,7 @@ interface UploadWindow extends Window {
 }
 type BoxKind = "comment" | "card" | "panel" | "page";
 
-const layoutPasses = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
+const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 const WORDS = "The heading wraps here";
 
 async function serveQuestion(serve: ServeFixture) {

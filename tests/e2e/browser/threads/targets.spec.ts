@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as ThreadsTargets from "../../../in_page/threads_targets.ts";
 import {
@@ -72,9 +72,7 @@ async function openFromThreads(page: Page, root: string): Promise<Locator> {
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const threadsTargets = inPage<typeof ThreadsTargets>(
   "tests/in_page/threads_targets.js",
 );

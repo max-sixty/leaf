@@ -6,11 +6,9 @@
  * browser at zero Playwright startup cost.
  */
 import {
-  Config,
   Data,
   Effect,
   type FileSystem,
-  Option,
   type Path,
   Predicate,
   Schema,
@@ -21,6 +19,8 @@ import * as path from "node:path";
 import type * as Playwright from "playwright-core";
 import { BROWSER_EXECUTABLE_VAR } from "./env";
 import { sandboxRemedy } from "./sandbox";
+import { readEnv } from "./util";
+import { findOnPath } from "./which";
 
 export type PlaywrightModule = typeof import("playwright-core");
 
@@ -66,14 +66,6 @@ export interface LaunchedBrowser {
   readonly playwright: PlaywrightModule;
 }
 
-const readConfigString = (name: string): Effect.Effect<string | undefined> =>
-  Config.option(Config.String(name)).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-    Effect.map((opt) =>
-      Option.isSome(opt) && opt.value.length > 0 ? opt.value : undefined,
-    ),
-  );
-
 /**
  * The configured browser environment variable and path, or `undefined`.
  * An empty variable counts as unset.
@@ -81,7 +73,7 @@ const readConfigString = (name: string): Effect.Effect<string | undefined> =>
 export const namedExecutable: Effect.Effect<NamedBrowserExecutable | undefined> =
   Effect.gen(function* () {
     for (const variable of BROWSER_EXECUTABLE_VARS) {
-      const executable = yield* readConfigString(variable);
+      const executable = yield* readEnv(variable);
       if (executable !== undefined) {
         return { variable, executable };
       }
@@ -91,11 +83,11 @@ export const namedExecutable: Effect.Effect<NamedBrowserExecutable | undefined> 
 
 const discoveredExecutable: Effect.Effect<string | undefined> = Effect.gen(
   function* () {
-    const pathEnv = yield* readConfigString("PATH");
+    const pathEnv = yield* readEnv("PATH");
     if (pathEnv === undefined) return undefined;
     for (const command of BROWSER_COMMANDS) {
-      const found = Bun.which(command, { PATH: pathEnv });
-      if (found !== null) return found;
+      const found = yield* findOnPath(command, pathEnv);
+      if (found !== undefined) return found;
     }
     return undefined;
   },

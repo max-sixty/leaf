@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/margin/pins.spec.ts and its journeys namesake do inside the
    page. */
-import { type Entry, stand } from "../../dev/leaf_dev/in_page/contributions.js";
+import { type Entry, stand } from "../../dev/in_page/contributions.js";
 import { ReadingRegion, shownParts } from "/runtime/check-api.js";
 import { Effect, Mount } from "/vendor/effect-ui.js";
 

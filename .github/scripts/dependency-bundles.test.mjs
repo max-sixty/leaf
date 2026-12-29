@@ -11,14 +11,20 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDependencyBundleOutput } from "../../build/dependency-outputs.mjs";
+import { styleEntries } from "../../build/styles.mjs";
 import { capture, publish } from "./dependency-bundles.mjs";
 
+const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const path = "browser/vendor/test.js";
 const serverVendor = "server/vendor/effect.js";
+const serverAlias = "server/vendor/effect-Schema.cjs";
 const serverLicenses = "server/vendor/effect.LICENSES.txt";
 const serverTsconfig = "server/vendor/tsconfig.json";
 const sheet = "browser/styles/vendor/page-controls.css";
+const syntaxLanguages = "browser/runtime/lib/syntax-languages.js";
+const compilerPaths = "browser/types/tsconfig.paths.json";
 const head = "original-head";
 const repo = "owner/leaf";
 const run = {
@@ -31,18 +37,25 @@ const artifact = {
   files: [
     { path, content: "new bundle" },
     { path: serverVendor, content: "new server bundle" },
+    { path: serverAlias, content: 'module.exports = require("./effect.js").Schema;\n' },
     { path: serverLicenses, content: "new server licenses" },
     { path: serverTsconfig, content: '{"compilerOptions":{"paths":{}}}\n' },
     { path: sheet, content: "new sheet" },
+    { path: syntaxLanguages, content: "export const syntaxLanguages = {};\n" },
+    { path: compilerPaths, content: '{"compilerOptions":{"paths":{}}}\n' },
   ],
 };
 
 test("the trusted publisher loads its build declaration without installed dependencies", () => {
   const directory = mkdtempSync(join(tmpdir(), "dependency-publisher-"));
   try {
-    for (const name of [".github/scripts", "build", "packages"])
+    for (const name of [".github/scripts", "build"])
       mkdirSync(join(directory, name), { recursive: true });
-    for (const name of [".github/scripts/dependency-bundles.mjs", "build/styles.mjs"])
+    for (const name of [
+      ".github/scripts/dependency-bundles.mjs",
+      "build/dependency-outputs.mjs",
+      "build/styles.mjs",
+    ])
       copyFileSync(new URL(`../../${name}`, import.meta.url), join(directory, name));
     execFileSync(process.execPath, [
       "--input-type=module",
@@ -54,6 +67,52 @@ test("the trusted publisher loads its build declaration without installed depend
   }
 });
 
+test("every tracked dependency bundle output is accepted and source files are rejected", () => {
+  const tracked = execFileSync(
+    "git",
+    [
+      "ls-files",
+      "browser/vendor",
+      ":(glob)packages/*/vendor/**",
+      "server/vendor",
+      "browser/styles/vendor",
+      syntaxLanguages,
+      compilerPaths,
+    ],
+    { cwd: repoRoot, encoding: "utf8" },
+  )
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+  assert.ok(tracked.some((file) => file.startsWith("browser/vendor/")));
+  assert.ok(tracked.some((file) => /^packages\/[^/]+\/vendor\/.*\.js$/.test(file)));
+  assert.ok(tracked.some((file) => /^packages\/[^/]+\/vendor\/.*\.css$/.test(file)));
+  assert.ok(tracked.some((file) => file.endsWith(".LICENSES.txt")));
+  for (const required of [
+    serverVendor,
+    serverAlias,
+    serverTsconfig,
+    syntaxLanguages,
+    compilerPaths,
+    ...styleEntries.map(([, output]) => output),
+  ])
+    assert.ok(tracked.includes(required), `missing tracked output ${required}`);
+  assert.deepEqual(
+    tracked.filter((file) => !isDependencyBundleOutput(file)),
+    [],
+  );
+  for (const source of [
+    "server/main.ts",
+    "browser/leaf.js",
+    ".github/workflows/ci.yaml",
+    "browser/types/tsconfig.json",
+    "browser/types/kernel.ts",
+    "browser/types/contract.ts",
+    "build/browser/protocol-baseline.json",
+  ])
+    assert.equal(isDependencyBundleOutput(source), false, source);
+});
+
 test("capture includes changed, new and deleted generated files, but rejects source edits", () => {
   const directory = mkdtempSync(join(tmpdir(), "dependency-bundles-"));
   const previous = process.cwd();
@@ -63,9 +122,13 @@ test("capture includes changed, new and deleted generated files, but rejects sou
     git("init", "-q");
     mkdirSync("browser/vendor", { recursive: true });
     mkdirSync("browser/styles/vendor", { recursive: true });
+    mkdirSync("browser/runtime/lib", { recursive: true });
+    mkdirSync("browser/types", { recursive: true });
     mkdirSync("server/vendor", { recursive: true });
     writeFileSync(path, "old");
     writeFileSync(sheet, "old sheet");
+    writeFileSync(syntaxLanguages, "old syntax");
+    writeFileSync(compilerPaths, "{}\n");
     writeFileSync(serverVendor, "old server");
     writeFileSync("package.json", "{}");
     git("add", ".");
@@ -80,15 +143,24 @@ test("capture includes changed, new and deleted generated files, but rejects sou
     );
     rmSync(path);
     writeFileSync(sheet, "new sheet");
+    writeFileSync(syntaxLanguages, "new syntax");
+    writeFileSync(compilerPaths, '{"compilerOptions":{"paths":{}}}\n');
     writeFileSync(serverVendor, "new server");
+    writeFileSync(serverAlias, 'module.exports = require("./effect.js").Schema;\n');
     writeFileSync(serverLicenses, "licenses");
     writeFileSync(serverTsconfig, "{}\n");
     writeFileSync("browser/vendor/chunk.js", "chunk");
     assert.deepEqual(capture().files, [
+      { path: syntaxLanguages, content: "new syntax" },
       { path: sheet, content: "new sheet" },
+      { path: compilerPaths, content: '{"compilerOptions":{"paths":{}}}\n' },
       { path, content: null },
       { path: serverVendor, content: "new server" },
       { path: "browser/vendor/chunk.js", content: "chunk" },
+      {
+        path: serverAlias,
+        content: 'module.exports = require("./effect.js").Schema;\n',
+      },
       { path: serverLicenses, content: "licenses" },
       { path: serverTsconfig, content: "{}\n" },
     ]);
@@ -150,6 +222,12 @@ test("publisher changes only bundles on the exact Dependabot branch and preserve
     { path, mode: "100644", type: "blob", content: "new bundle" },
     { path: serverVendor, mode: "100644", type: "blob", content: "new server bundle" },
     {
+      path: serverAlias,
+      mode: "100644",
+      type: "blob",
+      content: 'module.exports = require("./effect.js").Schema;\n',
+    },
+    {
       path: serverLicenses,
       mode: "100644",
       type: "blob",
@@ -162,6 +240,18 @@ test("publisher changes only bundles on the exact Dependabot branch and preserve
       content: '{"compilerOptions":{"paths":{}}}\n',
     },
     { path: sheet, mode: "100644", type: "blob", content: "new sheet" },
+    {
+      path: syntaxLanguages,
+      mode: "100644",
+      type: "blob",
+      content: "export const syntaxLanguages = {};\n",
+    },
+    {
+      path: compilerPaths,
+      mode: "100644",
+      type: "blob",
+      content: '{"compilerOptions":{"paths":{}}}\n',
+    },
   ]);
   assert.deepEqual(
     calls.find((c) => c.route.endsWith("/commits") && c.method === "POST").data.parents,
@@ -176,8 +266,11 @@ test("publisher changes only bundles on the exact Dependabot branch and preserve
 test("publisher refuses untrusted paths, foreign builds and non-dependency source changes before writing", async () => {
   for (const bad of [
     ".github/workflows/ci.yaml",
+    "browser/leaf.js",
+    "server/main.ts",
     "browser/vendor/../runtime/evil.js",
     "browser/vendor/.hidden.js",
+    "browser/vendor/.LICENSES.txt",
     "server/vendor/../main.ts",
     "server/vendor/.hidden.js",
     "server/vendor/other.json",
@@ -185,6 +278,8 @@ test("publisher refuses untrusted paths, foreign builds and non-dependency sourc
     "server/tsconfig.json",
     "browser/base.css",
     "browser/styles/theme.css",
+    "browser/styles/vendor/evil.js",
+    "browser/types/tsconfig.json",
     "packages/default/defaults.css",
     "browser/runtime/authored.css",
     "packages/playground/defaults.css",

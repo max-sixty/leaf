@@ -1307,7 +1307,7 @@ test("going to a question by name says its place in Questions", async ({
   await expectWalkPosition(page, null);
 });
 
-test("Show on an answered question leaves the walk standing", async ({
+test("going to an answered question from Done leaves the walk standing", async ({
   page,
   serve,
 }) => {
@@ -1331,8 +1331,7 @@ test("Show on an answered question leaves the walk standing", async ({
 
   await openQuestions(page);
   const done = await showDone(page);
-  await openLine(done);
-  await done.locator(".lf-fp-show").click();
+  await done.locator(".lf-fp-work-line").click();
   await expect(page.locator("#ask-1")).toBeFocused();
   await expectWalkPosition(page, "2 questions");
 });

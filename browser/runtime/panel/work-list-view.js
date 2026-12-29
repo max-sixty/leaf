@@ -79,10 +79,7 @@ const commentPress =      (
 const answeredWords =      (h                           , { answers }          ) =>
   answers.kind === "answered"
     ? [
-        h.span
-          .key("said")
-          .class("lf-fp-said")
-          .children(voicedNodes(h, answers.ending)),
+        h.span.key("said").class("lf-fp-said").children(voicedNodes(h, answers.ending)),
         answers.handoff &&
           h.span
             .key("handoff")
@@ -241,7 +238,8 @@ const lineView =      (
 
 
 ) => {
-  const { key, opened, goes, questionId, word, said, count, age, under, waits, steps } = line;
+  const { key, opened, goes, questionId, word, said, count, age, under, waits, steps } =
+    line;
   const named = () => threadHeadingNodes(h, line.name);
   const isCard = opened && count === null;
   const end = age ? PanelAge(h, age) : count;
@@ -253,7 +251,7 @@ const lineView =      (
         ? h.span
             .class("lf-fp-work-said")
             .children(
-              line.answers.kind === "answered"
+              word === null && line.answers.kind === "answered"
                 ? answeredWords(h, line)
                 : voicedNodes(h, said),
             )
@@ -266,7 +264,8 @@ const lineView =      (
     .attrs({
       // The digits of a question asked in a thread answer it from its open line, which
       // draws its options (state/work/source.ts, `questionScope`).
-      [KEY_SCOPE]: isCard && questionId !== null ? questionScope(questionId) : undefined,
+      [KEY_SCOPE]:
+        isCard && questionId !== null ? questionScope(questionId) : undefined,
       "data-lf-list": line.list,
       "data-lf-key": key,
       "data-lf-question-id": questionId ?? undefined,
@@ -294,7 +293,10 @@ const lineView =      (
           .attrs(walkRow(`line:${key}`, stop === `line:${key}`))
           .attr("aria-expanded", goes ? undefined : opened ? "true" : "false")
           .attr("aria-disabled", goes && !line.canShow ? "true" : undefined)
-          .on("click", (goes ? PanelEvents.PressedShow : PanelEvents.ToggledItem)({ key }))
+          .on(
+            "click",
+            (goes ? PanelEvents.PressedShow : PanelEvents.ToggledItem)({ key }),
+          )
           .children(
             word === null
               ? null

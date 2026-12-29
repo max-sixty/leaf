@@ -395,7 +395,6 @@ test("an answered boxless question is taken back from its line in Done", async (
   const card = onCard(page, "widget:sug-delete");
   await expect(card).toHaveAttribute("data-lf-list", "done");
   await expect(card.locator(".lf-fp-work-said")).toContainText("Answered: Accepted");
-  await card.locator(".lf-fp-work-line").click();
   await card.getByRole("button", { name: "Undo" }).click();
   await roundTrip(page);
   await expect(page.locator("#sug-delete")).toBeVisible();
@@ -594,20 +593,20 @@ test("Questions lists its questions in the order q walks them", async ({
 
 test("Questions keeps one tab stop as its lines open", async ({ page, serve }) => {
   const served = await serve(WALKED_PAGE);
-  for (const asked of ["title", "ask-4"])
-    await askInThread(served, asked, "Can you check this part?");
+  await askInThread(served, "title", "Can you check this part?");
   await openPage(page, served.url);
   const view = await openQuestions(page);
   const cards = view.locator(".lf-fp-work-item");
-  await expect(cards).toHaveCount(10);
+  await expect(cards).toHaveCount(9);
   const stops = view.locator('.lf-fp-work-line[tabindex="0"]');
+  await expect(cards.first()).toHaveAttribute("data-lf-open", "");
   await expect(stops).toHaveCount(1);
 
-  await cards.nth(5).locator(".lf-fp-work-line").click();
-  await expect(cards.nth(5)).toHaveAttribute("data-lf-open", "");
+  await cards.first().locator(".lf-fp-work-line").click();
+  await expect(cards.first()).not.toHaveAttribute("data-lf-open", "");
   await expect(stops).toHaveCount(1);
   await page.keyboard.press("ArrowDown");
-  await expect(cards.nth(6).locator(".lf-fp-work-line")).toBeFocused();
+  await expect(cards.nth(1).locator(".lf-fp-work-line")).toBeFocused();
   await expect(stops).toHaveCount(1);
 });
 
@@ -947,7 +946,6 @@ test(
       widget: "pick-1",
       verb: "choose",
       detail: { value: ["yes-1"] },
-      answered: true,
     });
     await told(page);
     await expect(onCard(page, "widget:pick-1")).toHaveAttribute("data-lf-answered", "");

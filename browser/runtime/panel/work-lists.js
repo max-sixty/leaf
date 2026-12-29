@@ -474,8 +474,7 @@ export const createWorkLists = Effect.gen(function* () {
     const work = list === "agent" ? workOn(item, agent) : null;
     const { state, reason } = item.record;
     const question = work ? questionFor(get, id) : null;
-    const answer =
-      question?.source.kind === "widget" ? question.answer?.says : null;
+    const answer = question?.source.kind === "widget" ? question.answer?.says : null;
     const speaks = isGoal && outcome === null && lead !== step.record;
     // What was last said of it: the step that speaks for a goal, what a question asks or
     // how it was answered, or a task's own answer, state and line.
@@ -613,7 +612,8 @@ export const createWorkLists = Effect.gen(function* () {
     const lines = asks ? questionLines(get, before) : taskLines(get);
     // The first question that opens.
     const first = heldQuestions(get).find(
-      ({ id, record, also }) => lines.has(id) && (record.thread !== null || also.length),
+      ({ id, record, also }) =>
+        lines.has(id) && (record.thread !== null || also.length),
     )?.id;
     return {
       route,

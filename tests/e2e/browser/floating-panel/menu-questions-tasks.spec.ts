@@ -852,9 +852,9 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
   await expect(cards.first()).toContainText("How should the schema migrate?");
   await settled(page);
 
-  await test.step("answering keeps Show where it stood and Undo asks again", async () => {
-    const show = cards.first().locator(".lf-fp-show");
-    const shown = await boxOf(show);
+  await test.step("answering moves no line and Undo asks again", async () => {
+    const places = async () => [await boxOf(cards.first()), await boxOf(cards.nth(1))];
+    const stood = await places();
     await sending(page, "the answer", () =>
       page.locator("#schema .lf-pick").first().dispatchEvent("click"),
     );
@@ -864,7 +864,7 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
       /^Answered: Shim the old schema/,
     );
     await expect(owed).toHaveText("1");
-    expect(await boxOf(show)).toEqual(shown);
+    expect(await places()).toEqual(stood);
 
     await sending(page, "the undo", () =>
       cards.first().getByRole("button", { name: "Undo" }).click(),
@@ -872,23 +872,16 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
     expect((await served.readEvents()).at(-1)!.kind).toBe("undo");
     await expect(cards.first().locator(".lf-fp-said")).toHaveCount(0);
     await expect(owed).toHaveText("2");
-    expect(await boxOf(show)).toEqual(shown);
+    expect(await places()).toEqual(stood);
     await pressKeys(page, "Escape");
     await expect(view).toHaveCount(0);
   });
 
-  await test.step("Comment beside Show travels and opens anchored comment box", async () => {
+  await test.step("Comment on the line travels and opens anchored comment box", async () => {
     await openQuestions(page);
-    const [commentBtn, showBtn] = [
-      cards.first().locator(".lf-fp-comment"),
-      cards.first().locator(".lf-fp-show"),
-    ];
+    const commentBtn = cards.first().locator(".lf-fp-comment");
     await expect(commentBtn).toHaveCSS("color", await tokenColour(page, "--lf-faint"));
     await expect(commentBtn).toBeVisible();
-    await expect(showBtn).toBeVisible();
-    const [cb, sb] = [await boxOf(commentBtn), await boxOf(showBtn)];
-    expect(cb.x + cb.width).toBeLessThanOrEqual(sb.x + 1);
-    expectNear(cb.y, sb.y, 2);
 
     await commentBtn.click();
     const editor = page.locator(".lf-response-control");

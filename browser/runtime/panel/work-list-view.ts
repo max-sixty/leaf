@@ -251,7 +251,7 @@ const lineView = <Msg>(
         ? h.span
             .class("lf-fp-work-said")
             .children(
-              line.answers.kind === "answered"
+              word === null && line.answers.kind === "answered"
                 ? answeredWords(h, line)
                 : voicedNodes(h, said),
             )

@@ -6,7 +6,7 @@
 lf-prose-diff {
   --lf-block-frame: 1;
   display: block;
-  margin: var(--lf-sp-3) 0;
+  margin: var(--lf-block-gap) 0;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   --lf-ground: var(--lf-card);

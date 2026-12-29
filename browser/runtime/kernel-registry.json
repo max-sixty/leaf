@@ -22,6 +22,7 @@
       "--lf-axis-edge",
       "--lf-axis-x",
       "--lf-block-control-inset",
+      "--lf-block-gap",
       "--lf-block-frame",
       "--lf-border",
       "--lf-bottom",

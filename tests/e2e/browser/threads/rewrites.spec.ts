@@ -777,6 +777,35 @@ for (const surface of ["panel", "seat", "card", "feed"] as const) {
   });
 }
 
+// Safari on a Mac gives a pressed button no focus, and focuses the nearest box around it
+// that takes focus instead, here the thread Save lands the user on too.
+test(
+  "a press on Save that focuses the thread leaves the user on the thread",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const { page, thread, message } = await openRewriteSurface(browser, serve, "card");
+    const words = message.locator(".lf-msg-text");
+    await words.dblclick();
+    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    await page.keyboard.type(" Twice.");
+    const save = message.getByRole("button", { name: "Save", exact: true });
+    await save.evaluate((button) =>
+      button.addEventListener(
+        "mousedown",
+        (press) => {
+          press.preventDefault();
+          button.parentElement!.closest<HTMLElement>("[tabindex]")!.focus();
+        },
+        { once: true },
+      ),
+    );
+    const landed = thread.locator(".lf-page-thread");
+    await sending(page, "the edit", () => save.click());
+    await expect(words).toHaveText("Fit the north bracket. Twice.");
+    await expect(landed).toBeFocused();
+  },
+);
+
 for (const surface of ["panel", "seat", "card", "feed", "shelf"] as const) {
   test(`a rewrite keeps the message as it stood (${surface})`, async ({
     browser,

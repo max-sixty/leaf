@@ -26,7 +26,7 @@ lf-shot {
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
-  margin: var(--lf-sp-3) 0;
+  margin: var(--lf-block-gap) 0;
   container: lf-shot / inline-size;
   --lf-shot-gap: var(--lf-sp-2);
   --lf-shot-label-height: var(--lf-line);

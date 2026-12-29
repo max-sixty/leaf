@@ -56,7 +56,7 @@ lf-options {
   /* Rows as tall as their content, read through min-content (`browser/browser-support.md`,
    * "A grid item's height after its grid changes width, in Safari"). */
   grid-auto-rows: minmax(min-content, auto);
-  margin: 14px 0;
+  margin: var(--lf-block-gap) 0;
 }
 /* Options are lines of text, so a list of them keeps the reading measure. */
 @media screen {

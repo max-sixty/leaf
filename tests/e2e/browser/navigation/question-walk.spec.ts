@@ -174,21 +174,21 @@ interface QuestionWalkWindow extends Window {
   afterPress?: [string, number];
 }
 
-function panelComment(
+async function panelComment(
   served: ServedPage,
   text: string,
   anchor?: Readonly<Record<string, unknown>>,
-): string {
-  return served.appendEvent(userComment(text, anchor)).id;
+): Promise<string> {
+  return (await served.appendEvent(userComment(text, anchor))).id;
 }
 
-function answeredComment(
+async function answeredComment(
   served: ServedPage,
   text: string,
   anchor: Readonly<Record<string, unknown>>,
-): string {
-  const root = panelComment(served, text, anchor);
-  served.appendEvent({
+): Promise<string> {
+  const root = await panelComment(served, text, anchor);
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -1475,7 +1475,7 @@ test("the question walk measures from chrome only where the chrome holds a quest
     ),
     { comments: 2 },
   );
-  const reply = served.appendEvent({
+  const reply = await served.appendEvent({
     kind: "comment",
     author: "agent",
     revision: 1,
@@ -1518,7 +1518,7 @@ test("walking to a question shows its discussion clear of its choices", async ({
   serve,
 }) => {
   const served = await serve(TALL_QUESTION_THREAD_PAGE);
-  const root = answeredComment(served, "The disk cache costs more.", {
+  const root = await answeredComment(served, "The disk cache costs more.", {
     element: "cache-ask",
   });
   await openPage(page, served.url);
@@ -1552,7 +1552,7 @@ test("walking to a question on a phone continues its discussion in the panel", a
   serve,
 }) => {
   const served = await serve(TALL_QUESTION_THREAD_PAGE);
-  const root = answeredComment(served, "The disk cache costs more.", {
+  const root = await answeredComment(served, "The disk cache costs more.", {
     element: "cache-ask",
   });
   await openPage(page, served.url);
@@ -1583,10 +1583,10 @@ for (const family of ["decision", "suggestion"] as const) {
       `<p id="passage" tabindex="0">Read this background before deciding.</p>${item}`,
     );
     const served = await serve(source);
-    const passive = panelComment(served, "Remember the background.", {
+    const passive = await panelComment(served, "Remember the background.", {
       element: "passage",
     });
-    const root = answeredComment(served, "Please compare the alternatives.", {
+    const root = await answeredComment(served, "Please compare the alternatives.", {
       element: "work",
     });
     await openPage(page, served.url);
@@ -1618,14 +1618,14 @@ for (const family of ["decision", "suggestion"] as const) {
 
 test("a question and its thread are one current target", async ({ page, serve }) => {
   const served = await serve(QUESTION_THREAD_PAGE);
-  panelComment(served, "Budgets are tight.", {
+  await panelComment(served, "Budgets are tight.", {
     element: "lead",
     quote: "latency budgets",
   });
-  const aboutQuestion = answeredComment(served, "The disk cache costs more.", {
+  const aboutQuestion = await answeredComment(served, "The disk cache costs more.", {
     element: "cache-ask",
   });
-  const aboutTask = panelComment(served, "Doubling is a lot.", {
+  const aboutTask = await panelComment(served, "Doubling is a lot.", {
     element: "retry",
   });
   await openPage(page, served.url);
@@ -1675,10 +1675,10 @@ for (const digit of ["1", "2"])
     serve,
   }) => {
     const served = await serve(QUESTION_THREAD_PAGE);
-    const root = panelComment(served, "The disk cache costs more.", {
+    const root = await panelComment(served, "The disk cache costs more.", {
       element: "cache-ask",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Claude",
@@ -1708,7 +1708,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
   serve,
 }) => {
   const served = await serve(QUESTION_THREAD_PAGE);
-  answeredComment(served, "The disk cache costs more.", { element: "cache-ask" });
+  await answeredComment(served, "The disk cache costs more.", { element: "cache-ask" });
   await openPage(page, served.url);
   const ask = page.locator("#cache-ask");
   const thread = page.locator(".lf-margin-preview .lf-page-thread");
@@ -1724,7 +1724,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
   await expectWalkPosition(page, "2 questions");
 });
 
-test("c continues the card beside a question in a commented block", async ({
+test("q leaves an enclosing section's thread card behind and comments on the question", async ({
   page,
   serve,
 }) => {
@@ -1733,25 +1733,73 @@ test("c continues the card beside a question in a commented block", async ({
       "calls",
       `<h1>Review</h1>
 <section id="calls"><h2>Judgment calls</h2>
+<p id="calls-note">Context before the picks. <button id="calls-action" type="button">Inspect</button></p>
 <lf-group id="mark-ask" label="Cut the mark?"><h3 id="mark-ask-h">Cut the mark?</h3>
 <lf-options id="mark">
   <lf-option id="mark-keep">Keep it</lf-option>
   <lf-option id="mark-cut">Remove it</lf-option>
+</lf-options></lf-group>
+<lf-group id="second-ask" label="Keep the badge?"><h3 id="second-ask-h">Keep the badge?</h3>
+<lf-options id="badge">
+  <lf-option id="badge-keep">Keep it</lf-option>
+  <lf-option id="badge-drop">Drop it</lf-option>
 </lf-options></lf-group></section>`,
     ),
   );
-  const root = answeredComment(served, "Need better choices.", {
+  const root = await answeredComment(served, "Need better choices.", {
     element: "calls",
   });
   await openPage(page, served.url);
-  const thread = page.locator(
-    `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
-  );
-  await page.keyboard.press("q");
-  await expect(page.locator("#mark-ask")).toBeFocused();
-  await expect(thread).toBeVisible();
-  await page.keyboard.press("c");
-  await expect(thread.locator("leaf-text")).toBeFocused();
+  const card = page.locator(".lf-margin-preview");
+  const thread = card.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
+  const anchoredCommentBox = page.locator(".lf-anchored-comment-box-draft");
+
+  for (const [label, width] of [
+    ["sidecar", 740],
+    ["desktop", 1200],
+  ] as const) {
+    await test.step(label, async () => {
+      await resized(page, width, 900);
+      await page.keyboard.press("t");
+      await expect(thread).toBeFocused();
+
+      // Stepping to a question inside the commented section closes the section's card
+      // and never reopens it across further q presses or Escape + q.
+      await page.keyboard.press("q");
+      await expect(page.locator("#mark-ask")).toBeFocused();
+      await expect(card).toBeHidden();
+      await page.keyboard.press("q");
+      await expect(page.locator("#second-ask")).toBeFocused();
+      await expect(card).toBeHidden();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("q");
+      await expect(page.locator("#second-ask")).toBeFocused();
+      await expect(card).toBeHidden();
+
+      // c on the inner question opens a comment box for the question, not the section's thread.
+      await page.keyboard.press("c");
+      await expect(anchoredCommentBox).toBeVisible();
+      await expect(anchoredCommentBox).toContainText("Keep the badge?");
+      await page.keyboard.press("Escape");
+      await expect(anchoredCommentBox).toBeHidden();
+    });
+  }
+
+  await test.step("clicking an option inside a child question dismisses the outer section's card", async () => {
+    await page.keyboard.press("t");
+    await expect(thread).toBeFocused();
+    await page.locator("#mark-keep").click();
+    await expect(card).toBeHidden();
+  });
+
+  await test.step("desktop non-question control in the section still accompanies and continues on c", async () => {
+    await page.locator("h1").click();
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#calls-action")).toBeFocused();
+    await expect(thread).toBeVisible();
+    await page.keyboard.press("c");
+    await expect(thread.locator("leaf-text")).toBeFocused();
+  });
 });
 
 test("c from a shot in a question's group comments on the question", async ({
@@ -1811,10 +1859,10 @@ test("a question in a reply is where the user stands once answered", async ({
   serve,
 }) => {
   const served = await serve(QUESTION_THREAD_PAGE, { files: SHOT_FILES });
-  const aboutQuestion = panelComment(served, "Which one lasts longer?", {
+  const aboutQuestion = await panelComment(served, "Which one lasts longer?", {
     element: "cache-ask",
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -1892,7 +1940,7 @@ test("a thread takes the digits of the questions it asks in turn", async ({
   );
   const events = [
     {
-      kind: "comment",
+      kind: "comment" as const,
       author: "agent" as const,
       agent: "Claude",
       revision: 1,
@@ -1904,7 +1952,7 @@ test("a thread takes the digits of the questions it asks in turn", async ({
         '<lf-option id="first-inline">Inline them</lf-option></lf-options>',
     },
     {
-      kind: "reply",
+      kind: "reply" as const,
       author: "user" as const,
       revision: 1,
       id: "why",
@@ -1912,7 +1960,7 @@ test("a thread takes the digits of the questions it asks in turn", async ({
       text: "What would inlining take?",
     },
     {
-      kind: "reply",
+      kind: "reply" as const,
       author: "agent" as const,
       agent: "Claude",
       revision: 1,
@@ -2002,7 +2050,7 @@ test("a click on an answer in a thread leaves the user on the thread", async ({
       '<lf-option id="below-later">Later</lf-option></lf-options></lf-group>',
   );
   const ask = {
-    kind: "comment",
+    kind: "comment" as const,
     author: "agent" as const,
     agent: "Claude",
     revision: 1,
@@ -2028,7 +2076,7 @@ test("a click on an answer in a thread leaves the user on the thread", async ({
 });
 
 const askedAt = (id: string, anchor?: Readonly<Record<string, string>>) => ({
-  kind: "comment",
+  kind: "comment" as const,
   author: "agent" as const,
   agent: "Claude",
   revision: 1,
@@ -2233,7 +2281,7 @@ test("q goes on past a question whose answer the agent dropped", async ({
     verb: "choose",
     detail: { value: ["ship-yes"] },
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "pickup",
     author: "page",
     events: [answer.id],
@@ -2429,7 +2477,7 @@ for (const where of ["margin", "panel"] as const) {
         where === "margin"
           ? { element: section, quote: `Paragraph ${section.slice(1)}.` }
           : undefined;
-      const root = served.appendEvent(userComment(`Q${n}?`, anchor)).id;
+      const root = (await served.appendEvent(userComment(`Q${n}?`, anchor))).id;
       await runLeaf(
         [
           "thread",

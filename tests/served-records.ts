@@ -145,13 +145,14 @@ const BOTH_SIDES: ReadonlyArray<Readonly<Record<string, unknown>>> = [
     turn: "turn-1",
   },
   {
-    kind: "start",
+    kind: "task_status",
     author: "agent",
     agent: "Agent",
     session: "served-records",
     turn: "turn-1",
     item: "e5",
-    text: "Redrawing the chart",
+    state: "running",
+    detail: "Redrawing the chart",
   },
 ];
 
@@ -628,13 +629,14 @@ const build = Effect.gen(function* () {
               ["e2", "Comparing the palette", NOW, "served-records"],
             ] as const
           ).map(([item, text, ts, session]) => ({
-            kind: "start",
+            kind: "task_status",
             author: "agent",
             agent: "Agent",
             session,
             turn: "turn-1",
             item,
-            text,
+            state: "running",
+            detail: text,
             ts,
           })),
         ],

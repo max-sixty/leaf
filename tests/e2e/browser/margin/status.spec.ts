@@ -15,7 +15,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { BOARD_PAGE, PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
-import { addTestWidgetPackage, leafPage, runLeaf } from "../../harness/serve.ts";
+import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import {
   expectNear,
   marginsLaidOut,
@@ -278,17 +278,22 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       const initial = await readMarker();
       const accent = await tokenColour(page, "--lf-accent");
 
-      await claimPage(served.pageDir, isolatedSession.env);
+      await claimPage(served, isolatedSession.env);
       await served.pickUp(rootIds);
       await told(page);
       await expect(marker).toHaveAttribute("data-lf-agent-workflow", "delivered");
       expect(await readMarker()).toEqual({ ...initial, icon: accent });
 
       await watchArrivals(page);
-      await runLeaf(
-        ["task", "status", served.pageDir, rootIds[0]!, "running", "--text", detail],
-        isolatedSession.env,
-      );
+      await served.run([
+        "task",
+        "status",
+        served.pageDir,
+        rootIds[0]!,
+        "running",
+        "--text",
+        detail,
+      ]);
       await told(page);
       await expect(marker).toHaveAttribute("data-lf-agent-workflow", "working");
       expect(await readMarker()).toEqual({ ...initial, icon: accent });
@@ -464,7 +469,9 @@ for (const [scheme, target] of [
             "",
           ),
     );
-    const root = served.appendEvent(commentOn(target, "Can these share one visit?"));
+    const root = await served.appendEvent(
+      commentOn(target, "Can these share one visit?"),
+    );
     await page.emulateMedia({ colorScheme: scheme });
     await openPage(page, served.baseUrl);
     await resized(page, 1440, 900);
@@ -501,7 +508,7 @@ for (const [scheme, target] of [
       });
     await expectTurn(false);
 
-    const asked = served.appendEvent({
+    const asked = await served.appendEvent({
       ...commentOn(target, "Which two share a visit?"),
       author: "agent",
       agent: "Claude",
@@ -509,9 +516,9 @@ for (const [scheme, target] of [
     });
     await expectTurn(true);
     await expect(marker).toHaveAttribute("aria-label", /^2 threads, Your turn,/);
-    says("user", asked.id, "The first two.");
+    await says("user", asked.id, "The first two.");
     await expectTurn(false);
-    says("agent", asked.id, "Which visit should we choose?");
+    await says("agent", asked.id, "Which visit should we choose?");
     await expectTurn(true);
 
     await test.step("Page Map lists the thread waiting on the user first", async () => {
@@ -528,14 +535,19 @@ for (const [scheme, target] of [
     });
 
     await test.step("work on one thread leaves the other's turn showing", async () => {
-      await claimPage(served.pageDir, isolatedSession.env);
+      await claimPage(served, isolatedSession.env);
       await served.pickUp([root.id, asked.id]);
       await expectTurn(true);
       await expect(marker).toHaveAttribute("data-lf-agent-workflow", "delivered");
-      await runLeaf(
-        ["task", "status", served.pageDir, root.id, "running", "--text", "Checking."],
-        isolatedSession.env,
-      );
+      await served.run([
+        "task",
+        "status",
+        served.pageDir,
+        root.id,
+        "running",
+        "--text",
+        "Checking.",
+      ]);
       await expectTurn(true);
       await expect(marker).toHaveAttribute("data-lf-agent-workflow", "working");
       await resized(page, 390, 760);
@@ -543,7 +555,7 @@ for (const [scheme, target] of [
       await expectTurn(true);
     });
 
-    for (const { id } of [root, asked]) says("user", id, "Back with the agent.");
+    for (const { id } of [root, asked]) await says("user", id, "Back with the agent.");
     await expectTurn(false);
   });
 }
@@ -560,7 +572,7 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
     '<lf-options id="jobs">',
   );
   const served = await serve(single);
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);
   const cluster = rowFor(page, "jobs-decision");
@@ -614,10 +626,15 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
     await expect(marker).toBeVisible();
   });
 
-  await runLeaf(
-    ["task", "status", served.pageDir, choice, "running", "--text", "checking mounts"],
-    isolatedSession.env,
-  );
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    choice,
+    "running",
+    "--text",
+    "checking mounts",
+  ]);
   await told(page);
   await expect(marker).toHaveAttribute("title", "On it · checking mounts");
   await expect(marker).toHaveAttribute("role", "button");
@@ -632,10 +649,7 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
   );
   await waitForRevision(page, revision);
   await expect(cluster).toHaveCount(1);
-  await runLeaf(
-    ["task", "status", served.pageDir, choice, "done"],
-    isolatedSession.env,
-  );
+  await served.run(["task", "status", served.pageDir, choice, "done"]);
   await told(page);
   await expect(cluster).toHaveCount(0);
 });
@@ -768,7 +782,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
     await expect(iconDot).toHaveCSS("background-color", blue);
   });
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",
@@ -823,7 +837,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   await expect(owed.getByRole("button").locator(".lf-fp-label")).toHaveText(named);
   await page.keyboard.press("Escape");
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -859,7 +873,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   await expect(listed.locator(".lf-fp-label")).toHaveText(named);
   await expect(listed.locator(".lf-row-end")).toContainText("Still to do");
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "thread_title",
     author: "agent",
     thread: rootId,
@@ -884,13 +898,18 @@ test("unit claim arrivals share one window with the open Page Map", async ({
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);
 
-  const asked = ["card-heater", "card-baffle"].map((card) =>
-    appendComment(served, `Check ${card}.`, { anchor: { element: card } }),
-  );
+  const asked = [
+    await appendComment(served, "Check card-heater.", {
+      anchor: { element: "card-heater" },
+    }),
+    await appendComment(served, "Check card-baffle.", {
+      anchor: { element: "card-baffle" },
+    }),
+  ];
   await told(page);
 
-  served.appendEvent({ kind: "handover", author: "agent" });
-  await claimPage(served.pageDir, isolatedSession.env);
+  await served.appendEvent({ kind: "handover", author: "agent" });
+  await claimPage(served, isolatedSession.env);
   await served.pickUp(asked);
   await told(page);
 
@@ -901,18 +920,15 @@ test("unit claim arrivals share one window with the open Page Map", async ({
 
   await watchArrivals(page);
   for (const message of asked) {
-    await runLeaf(
-      [
-        "task",
-        "status",
-        served.pageDir,
-        message,
-        "running",
-        "--text",
-        "Checking both cards",
-      ],
-      isolatedSession.env,
-    );
+    await served.run([
+      "task",
+      "status",
+      served.pageDir,
+      message,
+      "running",
+      "--text",
+      "Checking both cards",
+    ]);
   }
   await told(page);
   await expect(dialog.locator('[data-lf-agent-workflow="working"]')).toHaveCount(2);

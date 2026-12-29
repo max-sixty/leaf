@@ -425,22 +425,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
 
         // 3. `task create` & `task status` (including validation).
-        const badTask = yield* runMainCli(
-          [
-            "task",
-            "create",
-            pageDir,
-            "page",
-            "--title",
-            "Missing text",
-            "--status",
-            "running",
-          ],
-          { env: baseEnv },
-        );
-        assert.strictEqual(badTask.exitCode, 2);
-        assert.include(JSON.parse(badTask.stdout).error, "requires --text");
-
         const taskCreated = yield* runMainCli(
           [
             "task",
@@ -451,8 +435,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             "Port hooks",
             "--status",
             "running",
-            "--text",
-            "Writing Effect services",
           ],
           { env: baseEnv },
         );
@@ -464,8 +446,12 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const taskRecord = JSON.parse(taskCreated.stdout) as {
           id: string;
           kind: string;
+          state: string;
         };
-        assert.strictEqual(taskRecord.kind, "task");
+        assert.deepStrictEqual(
+          [taskRecord.kind, taskRecord.state],
+          ["task", "running"],
+        );
 
         for (const endStatus of ["failed", "dropped"] as const) {
           const missingReason = yield* runMainCli(
@@ -2278,10 +2264,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ...["--task=Do it", "--running=Doing it"],
       );
       assert.isString(reply.turn, reply.error);
-      const started = yield* withPageTransaction(pageDir, {}, ({ events }) =>
-        Effect.succeed(events.find((event) => event.kind === "start")),
+      const logged = yield* withPageTransaction(pageDir, {}, ({ events }) =>
+        Effect.succeed(events.find((event) => event.id === reply.id)),
       ).pipe(Effect.provide(FileLock.layer));
-      assert.strictEqual(started?.turn, reply.turn);
+      assert.strictEqual(logged?.kind, "reply");
+      assert.strictEqual(logged?.turn, reply.turn);
+      assert.deepStrictEqual(logged?.task, {
+        title: "Do it",
+        state: "running",
+        detail: "Doing it",
+      });
 
       const edit = yield* leaf("thread", "edit", pageDir, id, "--text=<b>y</b>");
       assert.strictEqual(edit.records?.[0]?.revision, 1);

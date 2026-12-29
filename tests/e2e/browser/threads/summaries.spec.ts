@@ -10,7 +10,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   openPage,
   previewParts,
@@ -48,27 +48,26 @@ const TWO_SEATS_PAGE = leafPage(
 const summaryBox = (scope: Locator, id: string) =>
   scope.locator(`[data-lf-summary-id="${id}"]`);
 
-const postReply = async (
-  dir: string,
-  root: string,
-  text: string,
-  env: NodeJS.ProcessEnv,
-) =>
-  JSON.parse(await runLeaf(["thread", "reply", dir, root, "--text", text], env)) as {
-    readonly id: string;
-  };
+const postReply = async (served: ServedPage, root: string, text: string) =>
+  served.leafJson<{ readonly id: string }>([
+    "thread",
+    "reply",
+    served.pageDir,
+    root,
+    "--text",
+    text,
+  ]);
 
 test("seated replies draw their widget in place across long, resolved, and simultaneous panel views", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(TWO_SEATS_PAGE);
-  const openRoot = appendComment(served, "Which job should come first?", {
+  const openRoot = await appendComment(served, "Which job should come first?", {
     anchor: { element: "jobs" },
   });
   const openReply = await postReply(
-    served.pageDir,
+    served,
     openRoot,
     `Choose the first job.\n\n${optionsGroup(
       "first-job-decision",
@@ -79,26 +78,24 @@ test("seated replies draw their widget in place across long, resolved, and simul
         ["camera", "Install the camera"],
       ],
     )}`,
-    isolatedSession.env,
   );
   for (let i = 0; i < 8; i += 1) {
     const text = `Follow-up ${i}. ${"This exchange needs its context. ".repeat(5)}`;
-    if (i % 2 === 1) appendAgentReply(served, openRoot, text);
-    else appendUserReply(served, openRoot, text);
+    if (i % 2 === 1) await appendAgentReply(served, openRoot, text);
+    else await appendUserReply(served, openRoot, text);
   }
-  const resolvedRoot = appendComment(served, "Which tool goes first?", {
+  const resolvedRoot = await appendComment(served, "Which tool goes first?", {
     anchor: { element: "jobs-second" },
   });
   const resolvedReply = await postReply(
-    served.pageDir,
+    served,
     resolvedRoot,
     `Choose the tool.\n\n${optionsGroup("tool-decision", "Which tool?", "tool-pick", [
       ["wrench", "Wrench"],
       ["drill", "Drill"],
     ])}`,
-    isolatedSession.env,
   );
-  served.appendEvent({ kind: "resolve", author: "user", thread: resolvedRoot });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: resolvedRoot });
 
   await openPage(page, served.url);
 
@@ -126,27 +123,20 @@ test("seated replies draw their widget in place across long, resolved, and simul
 });
 
 test("the browser search and Leaf travel open a closed fold and share state with the panel", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = appendComment(served, "Which job first?", {
+  const root = await appendComment(served, "Which job first?", {
     anchor: { element: "jobs" },
   });
-  const asked = appendAgentReply(served, root, "Here is what each job takes.", {
+  const asked = await appendAgentReply(served, root, "Here is what each job takes.", {
     markup: '<p id="folded-note">The mounts take an hour.</p>',
   });
-  const middle = appendUserReply(served, root, "The mounts, then.");
-  const last = appendAgentReply(served, root, "Mounts first.");
-  appendUserReply(served, root, "Keep the latest visible.");
-  await summarizeThread(
-    served.pageDir,
-    asked.id,
-    last.id,
-    "The mounts go first.",
-    isolatedSession.env,
-  );
+  const middle = await appendUserReply(served, root, "The mounts, then.");
+  const last = await appendAgentReply(served, root, "Mounts first.");
+  await appendUserReply(served, root, "Keep the latest visible.");
+  await summarizeThread(served, asked.id, last.id, "The mounts go first.");
 
   await openPage(page, served.url);
   const seat = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
@@ -183,23 +173,22 @@ test("the browser search and Leaf travel open a closed fold and share state with
 });
 
 test("questions opens a fold over a listed message and reading a summary reads folded messages", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
   const summarize = (a: string, b: string, text: string) =>
-    summarizeThread(served.pageDir, a, b, text, isolatedSession.env);
-  const qRoot = appendComment(served, "Is forty megabytes enough?", {
+    summarizeThread(served, a, b, text);
+  const qRoot = await appendComment(served, "Is forty megabytes enough?", {
     anchor: { element: "s-how" },
   });
-  const asked = appendAgentReply(
+  const asked = await appendAgentReply(
     served,
     qRoot,
     "It holds a week of edits. Try a week offline.",
     { responds: qRoot, question: true },
   );
-  const corrected = appendAgentReply(
+  const corrected = await appendAgentReply(
     served,
     qRoot,
     "A correction: it holds three days.",
@@ -211,11 +200,15 @@ test("questions opens a fold over a listed message and reading a summary reads f
     "Forty megabytes holds three days of edits; try three days offline.",
   );
 
-  const bareRoot = appendComment(served, "How long does the queue hold?", {
+  const bareRoot = await appendComment(served, "How long does the queue hold?", {
     anchor: { element: "how-store" },
   });
-  const bareAnswer = appendAgentReply(served, bareRoot, "It holds a week of edits.");
-  const bareCorrection = appendAgentReply(
+  const bareAnswer = await appendAgentReply(
+    served,
+    bareRoot,
+    "It holds a week of edits.",
+  );
+  const bareCorrection = await appendAgentReply(
     served,
     bareRoot,
     "A correction: three days.",
@@ -286,27 +279,35 @@ test("questions opens a fold over a listed message and reading a summary reads f
 });
 
 test("summaries fold originals, support ArrowUp editing, and fold progress without prose", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(TWO_SEATS_PAGE);
   const summarize = (a: string, b: string, text: string, label?: string) =>
-    summarizeThread(served.pageDir, a, b, text, isolatedSession.env, label);
-  const root = appendComment(served, "Keep the opening question visible.", {
+    summarizeThread(served, a, b, text, label);
+  const root = await appendComment(served, "Keep the opening question visible.", {
     anchor: { element: "jobs" },
   });
-  const first = appendAgentReply(
+  const first = await appendAgentReply(
     served,
     root,
     "The first job establishes the dependency.",
     { responds: root },
   );
-  const middle = appendUserReply(served, root, "Does that still hold for the camera?");
-  const last = appendAgentReply(served, root, "Yes. The measured result supports it.", {
-    markup: "<p>The measured result is 18 minutes.</p>",
-  });
-  const latest = appendUserReply(
+  const middle = await appendUserReply(
+    served,
+    root,
+    "Does that still hold for the camera?",
+  );
+  const last = await appendAgentReply(
+    served,
+    root,
+    "Yes. The measured result supports it.",
+    {
+      markup: "<p>The measured result is 18 minutes.</p>",
+    },
+  );
+  const latest = await appendUserReply(
     served,
     root,
     "Then keep the latest exception visible.",
@@ -317,12 +318,16 @@ test("summaries fold originals, support ArrowUp editing, and fold progress witho
     "Checkpoint digest: the **dependency** remains and the measurement took `18 minutes`.",
   );
 
-  const bareRoot = appendComment(served, "Please check the schedule.", {
+  const bareRoot = await appendComment(served, "Please check the schedule.", {
     anchor: { element: "jobs-second" },
   });
-  const bareFirst = appendAgentReply(served, bareRoot, "Checking the dependency.");
-  const bareLast = appendAgentReply(served, bareRoot, "Checking the camera.");
-  const bareAnswer = appendAgentReply(served, bareRoot, "The schedule works.");
+  const bareFirst = await appendAgentReply(
+    served,
+    bareRoot,
+    "Checking the dependency.",
+  );
+  const bareLast = await appendAgentReply(served, bareRoot, "Checking the camera.");
+  const bareAnswer = await appendAgentReply(served, bareRoot, "The schedule works.");
   const bareSummary = await summarize(
     bareFirst.id,
     bareLast.id,
@@ -433,22 +438,21 @@ test("summaries fold originals, support ArrowUp editing, and fold progress witho
 
 test("ephemeral progress hides when completed and stays hidden when an enclosing summary expands", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
   await test.step("revealing a held completion hides both progress steps across live and fresh views", async () => {
     const served = await serve(SEATED_QUESTION_PAGE);
-    const root = appendComment(served, "Check the schedule.", {
+    const root = await appendComment(served, "Check the schedule.", {
       anchor: { element: "jobs" },
     });
-    appendAgentReply(served, root, "Checking the camera.", { ephemeral: true });
+    await appendAgentReply(served, root, "Checking the camera.", { ephemeral: true });
     const intervening = await served.postEvent({
       kind: "reply",
       parent: root,
       revision: 1,
       text: "Check the mount too.",
     });
-    const folded = appendAgentReply(served, root, "Checking the mount.", {
+    const folded = await appendAgentReply(served, root, "Checking the mount.", {
       ephemeral: true,
     });
 
@@ -469,7 +473,7 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
     await expect(faces.last()).toContainText("Checking the mount");
     await expect(faces.getByRole("button")).toHaveCount(0);
 
-    const answer = appendAgentReply(served, root, "The schedule works.", {
+    const answer = await appendAgentReply(served, root, "The schedule works.", {
       responds: intervening.id,
     });
     await told(page);
@@ -488,19 +492,13 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
 
   await test.step("expanding a summary keeps completed progress hidden", async () => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, "Check the schedule.");
-    const progress = appendAgentReply(served, root, "Checking the camera.", {
+    const root = await appendComment(served, "Check the schedule.");
+    const progress = await appendAgentReply(served, root, "Checking the camera.", {
       ephemeral: true,
     });
-    const asked = appendUserReply(served, root, "And the mount?");
-    await summarizeThread(
-      served.pageDir,
-      progress.id,
-      asked.id,
-      "Checking both parts.",
-      isolatedSession.env,
-    );
-    const answer = appendAgentReply(served, root, "The schedule works.", {
+    const asked = await appendUserReply(served, root, "And the mount?");
+    await summarizeThread(served, progress.id, asked.id, "Checking both parts.");
+    const answer = await appendAgentReply(served, root, "The schedule works.", {
       responds: asked.id,
     });
     const page = await openPage(await browser.newPage(), served.url);
@@ -517,18 +515,18 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
 test(
   "a summary folds its messages where they stand without reloading samples or losing selection",
   { tag: "@webkit" },
-  async ({ isolatedSession, page, serve }) => {
+  async ({ page, serve }) => {
     const served = await serve(SEATED_QUESTION_PAGE);
-    const root = appendComment(served, "Which job first?", {
+    const root = await appendComment(served, "Which job first?", {
       anchor: { element: "jobs" },
     });
-    const framed = appendAgentReply(served, root, "Here is the plan.", {
+    const framed = await appendAgentReply(served, root, "Here is the plan.", {
       markup:
         '<lf-sample id="plan" label="Plan"><template id="plan-page" data-sample><p>The plan</p></template></lf-sample>',
     });
-    const worded = appendAgentReply(served, root, "The mounts take an hour.");
-    const edited = appendUserReply(served, root, "The camera takes two.");
-    appendUserReply(served, root, "Keep the latest visible.");
+    const worded = await appendAgentReply(served, root, "The mounts take an hour.");
+    const edited = await appendUserReply(served, root, "The camera takes two.");
+    await appendUserReply(served, root, "Keep the latest visible.");
 
     await openPage(page, served.url);
     const card = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
@@ -546,11 +544,10 @@ test(
       });
 
     const summary = await summarizeThread(
-      served.pageDir,
+      served,
       framed.id,
       edited.id,
       "Mounts first, then the camera.",
-      isolatedSession.env,
     );
     await told(page);
     await showHeldNews(card);
@@ -581,7 +578,7 @@ test(
     expect(await top()).toBe(stood);
     expect(await isKept()).toBe(true);
 
-    appendEdit(served, edited.id, "The camera takes three.", "user");
+    await appendEdit(served, edited.id, "The camera takes three.", "user");
     await told(page);
     await expect(covered[2]!).toContainText("The camera takes three.");
     await expect(cp).toHaveCount(1);
@@ -597,7 +594,6 @@ for (const { width, touch, count } of [
   test(`a root summary keeps thread actions outside its fold (${touch ? "touch" : "desktop"}, ${count})`, async ({
     browser,
     browserName,
-    isolatedSession,
     serve,
   }) => {
     test.skip(
@@ -606,16 +602,18 @@ for (const { width, touch, count } of [
     );
     const served = await serve(PANEL_PAGE);
     const summarize = (a: string, b: string, text: string) =>
-      summarizeThread(served.pageDir, a, b, text, isolatedSession.env);
-    const root = appendComment(served, "Start with the measured constraint.", {
+      summarizeThread(served, a, b, text);
+    const root = await appendComment(served, "Start with the measured constraint.", {
       anchor: { element: "how-store" },
     });
-    let end = appendAgentReply(served, root, "The constraint still applies.", {
-      responds: root,
-    }).id;
+    let end = (
+      await appendAgentReply(served, root, "The constraint still applies.", {
+        responds: root,
+      })
+    ).id;
     for (let n = 0; n < count - 2; n += 1)
-      end = appendAgentReply(served, root, `Earlier detail ${n}.`).id;
-    appendAgentReply(served, root, "The later result remains visible.");
+      end = (await appendAgentReply(served, root, `Earlier detail ${n}.`)).id;
+    await appendAgentReply(served, root, "The later result remains visible.");
     const summary = await summarize(root, end, "The constraint was confirmed.");
 
     const page = await openPage(
@@ -692,24 +690,23 @@ for (const { width, touch, count } of [
 
 test("live summary updates preserve focus, follow the card end, and replace overlaps cleanly", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
   const summarize = (a: string, b: string, text: string) =>
-    summarizeThread(served.pageDir, a, b, text, isolatedSession.env);
+    summarizeThread(served, a, b, text);
 
   await test.step("gathering the message the user is focused on keeps focus on its link", async () => {
-    const root = appendComment(served, "Start with the measured constraint.", {
+    const root = await appendComment(served, "Start with the measured constraint.", {
       anchor: { element: "how-store" },
     });
-    const first = appendAgentReply(served, root, "The constraint still applies.");
-    const held = appendAgentReply(
+    const first = await appendAgentReply(served, root, "The constraint still applies.");
+    const held = await appendAgentReply(
       served,
       root,
       "It holds for [the camera](https://example.com/camera) too.",
     );
-    appendAgentReply(served, root, "The later result remains visible.");
+    await appendAgentReply(served, root, "The later result remains visible.");
     const page = await openPage(await browser.newPage(), served.url);
     await resized(page, 1440, 600);
     const card = await openMarginCard(page, root, "how-store");
@@ -729,12 +726,12 @@ test("live summary updates preserve focus, follow the card end, and replace over
   });
 
   await test.step("news opening a summary over the card end follows the transcript end", async () => {
-    const root = appendComment(served, "Start with the measured constraint.", {
+    const root = await appendComment(served, "Start with the measured constraint.", {
       anchor: { element: "how-cap" },
     });
-    const first = appendAgentReply(served, root, LONG_REPLY, { responds: root });
-    const second = appendUserReply(served, root, "The second constraint.");
-    const third = appendAgentReply(served, root, LONG_REPLY);
+    const first = await appendAgentReply(served, root, LONG_REPLY, { responds: root });
+    const second = await appendUserReply(served, root, "The second constraint.");
+    const third = await appendAgentReply(served, root, LONG_REPLY);
     await summarize(first.id, second.id, "Two constraints were established.");
     const page = await openPage(await browser.newPage(), served.url);
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -743,7 +740,7 @@ test("live summary updates preserve focus, follow the card end, and replace over
     const transcript = card.locator(".lf-thread-transcript");
     await rendered(page);
     await summarize(first.id, third.id, "All three constraints now form one decision.");
-    const answer = appendAgentReply(served, root, LONG_REPLY);
+    const answer = await appendAgentReply(served, root, LONG_REPLY);
     await told(page);
     await showHeldNews(card);
     await expect(byEvent(card, answer.id)).toBeAttached();
@@ -754,15 +751,17 @@ test("live summary updates preserve focus, follow the card end, and replace over
   });
 
   await test.step("a later summary replaces its overlap while leaving an earlier fold closed", async () => {
-    const root = appendComment(served, "Start with the measured constraint.", {
+    const root = await appendComment(served, "Start with the measured constraint.", {
       anchor: { element: "h-how" },
     });
-    const answer = appendAgentReply(served, root, "Use timber.", { responds: root });
+    const answer = await appendAgentReply(served, root, "Use timber.", {
+      responds: root,
+    });
     const earlier = await summarize(root, answer.id, "Timber chosen.");
-    const question = appendUserReply(served, root, "Who will approve it?");
-    const first = appendAgentReply(served, root, "The first constraint.");
-    const second = appendUserReply(served, root, "The second constraint.");
-    const third = appendAgentReply(served, root, "The third constraint.");
+    const question = await appendUserReply(served, root, "Who will approve it?");
+    const first = await appendAgentReply(served, root, "The first constraint.");
+    const second = await appendUserReply(served, root, "The second constraint.");
+    const third = await appendAgentReply(served, root, "The third constraint.");
     const old = await summarize(
       first.id,
       second.id,

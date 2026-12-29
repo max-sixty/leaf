@@ -579,8 +579,8 @@ test("a shot in a reply opens again in the view the reader chose", async ({
   serve,
 }) => {
   const served = await serveShots(serve, shotPage("Shot in a reply", "<p>Words.</p>"));
-  const root = appendComment(served, "What changed?");
-  appendAgentReply(served, root, "This panel.", { markup: shotOf("reply-shot") });
+  const root = await appendComment(served, "What changed?");
+  await appendAgentReply(served, root, "This panel.", { markup: shotOf("reply-shot") });
   const page = await openPage(await browser.newPage(), served.baseUrl);
   const shot = (await openPanelThread(page, root)).locator("lf-shot");
   await expect(shot).toHaveAttribute("data-lf-shot-mode", "pair");

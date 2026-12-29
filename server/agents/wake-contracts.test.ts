@@ -126,13 +126,14 @@ describe("agents/wake-contracts — pure state machines", () => {
 
     for (const session of ["s1", "s2"] as const) {
       const startEv = ev({
-        kind: "start",
+        kind: "task_status",
         seq: 3,
         ts: iso(8),
         author: "agent",
         session,
         item: "c1",
-        text: "w",
+        state: "running",
+        detail: "w",
       });
       const intr = claimantTurn(
         present({ live_turn: { state: "idle", since: iso(7) } }),
@@ -186,7 +187,15 @@ describe("agents/wake-contracts — pure state machines", () => {
         reminder: true,
       });
     const start = (seq: number) =>
-      ev({ kind: "start", id: `s${seq}`, seq, author: "agent", item: "t", text: "w" });
+      ev({
+        kind: "task_status",
+        id: `s${seq}`,
+        seq,
+        author: "agent",
+        item: "t",
+        state: "running",
+        detail: "w",
+      });
     const moved = ev({
       kind: "task_status",
       id: "m4",
@@ -262,8 +271,14 @@ describe("agents/wake-contracts — pure state machines", () => {
         turn: "1",
         phase: "opened",
       });
-    const st = (seq: number, item: string, text: string) =>
-      mk("start", seq, { session: "s", turn: "1", item, text });
+    const st = (seq: number, item: string, detail: string) =>
+      mk("task_status", seq, {
+        session: "s",
+        turn: "1",
+        item,
+        state: "running",
+        detail,
+      });
 
     const events = [
       mk("comment", 1, { author: "user", text: "why?" }),

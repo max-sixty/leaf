@@ -774,19 +774,14 @@ describe("commands/page-export (page init, media and export)", () => {
           thread: comment.id,
           title: "TITLEWORD",
         });
-        const ownTask = yield* appendRawRecord(canonDir, {
+        yield* appendRawRecord(canonDir, {
           kind: "task",
           author: "agent",
           attention: false,
           subject: { kind: "page" },
           title: "TODOWORD",
-        });
-        yield* appendRawRecord(canonDir, {
-          kind: "start",
-          author: "agent",
-          attention: false,
-          item: ownTask.id,
-          text: "STATUSWORD",
+          state: "running",
+          detail: "STATUSWORD",
         });
 
         yield* fs.writeFileString(

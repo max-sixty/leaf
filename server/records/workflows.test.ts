@@ -26,7 +26,6 @@ import { Delivery } from "../agents/delivery";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { startEvent } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { NoopServerControlLayer } from "../agents/test-helpers";
@@ -242,7 +241,15 @@ const startItem = Effect.fnUntraced(function* (
       ? { agent: override.agent ?? "Agent", session: override.session }
       : yield* harnesses.messageIdentity;
   const turn = yield* sessions.actingTurn(identity?.session);
-  const ev = startEvent(item, text, identity, turn);
+  const ev = {
+    kind: "task_status",
+    author: "agent",
+    ...(identity ?? {}),
+    ...(turn !== null ? { turn } : {}),
+    item,
+    state: "running",
+    detail: text,
+  };
   return yield* withPageTransaction(
     pageDir,
     override?.ts !== undefined ? { now: Effect.succeed(override.ts) } : {},
@@ -619,12 +626,13 @@ describe("records/workflows — pure folds & ordering", () => {
     assert.isTrue(chosen.attention);
 
     admit({
-      kind: "start",
+      kind: "task_status",
       author: "agent",
       agent: "Agent",
       session: "s",
       item: chosen.id,
-      text: "Building",
+      state: "running",
+      detail: "Building",
     });
     const working = attentionReading(
       new AdmissionReadings(view, log, playgroundLayer).work,
@@ -688,14 +696,15 @@ describe("records/workflows — pure folds & ordering", () => {
     const runningOlder = standUpdate([
       older,
       {
-        kind: "start",
+        kind: "task_status",
         id: "st1",
         author: "agent",
         agent: "A",
         session: "s1",
         turn: "t1",
         item: "older",
-        text: "Working",
+        state: "running",
+        detail: "Working",
       },
       newer,
     ]);
@@ -766,14 +775,15 @@ describe("records/workflows — pure folds & ordering", () => {
         detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
       },
       {
-        kind: "start",
+        kind: "task_status",
         id: "st-card",
         author: "agent",
         agent: "A",
         session: "s1",
         turn: "t1",
         item: "card-move",
-        text: "Moving",
+        state: "running",
+        detail: "Moving",
       },
     ]) {
       const admitted = admitEvent(view, cardLog, { ts: NOW, ...cmd }, { now: NOW });

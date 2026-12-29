@@ -11,7 +11,7 @@ import {
   SAMPLE_TEXT,
   SETTLED_PAGE,
 } from "../../harness/pages.ts";
-import { leafPage, runLeaf, startWork } from "../../harness/serve.ts";
+import { leafPage, startWork } from "../../harness/serve.ts";
 import {
   holdMatching,
   openPage,
@@ -154,7 +154,7 @@ test("a pick's second tick says the agent has the answer", async ({
       },
     ],
   });
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 
@@ -175,10 +175,7 @@ test("a pick's second tick says the agent has the answer", async ({
     // Leaf keeps no task for an answer the agent has settled.
     const newest = (await loggedActions(served)).at(-1)!;
     expect(newest.widget).toBe("fixes");
-    await runLeaf(
-      ["task", "status", served.pageDir, newest.id, "done"],
-      isolatedSession.env,
-    );
+    await served.run(["task", "status", served.pageDir, newest.id, "done"]);
     await told(page);
     expect(await ticks(page, "#queue")).toEqual(two);
   });
@@ -255,7 +252,7 @@ test("a pick the agent doesn't have shows one tick", async ({
   expect(one.delivered).toBe(false);
   await expect(marker).toHaveAttribute("aria-label", /^No agent/);
 
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await takeIn(page, served);
   const two = await ticks(page, "#lease");
   expect(two.delivered).toBe(true);
@@ -356,8 +353,8 @@ test("agent work inside an option does not turn its margin entry into a pick", a
     },
   );
   await openPage(page, served.url);
-  await claimPage(served.pageDir, isolatedSession.env);
-  await startWork(served.pageDir, "checking the mount", isolatedSession.env, {
+  await claimPage(served, isolatedSession.env);
+  await startWork(served, "checking the mount", {
     subject: "mount-work",
   });
   await told(page);
@@ -395,13 +392,10 @@ test("work in a declared shadow tree keeps its button and leaves with its task",
     },
   );
   await openPage(page, served.url);
-  await claimPage(served.pageDir, isolatedSession.env);
-  const task = await startWork(
-    served.pageDir,
-    "checking the shard",
-    isolatedSession.env,
-    { subject: "shadow-card" },
-  );
+  await claimPage(served, isolatedSession.env);
+  const task = await startWork(served, "checking the shard", {
+    subject: "shadow-card",
+  });
   await told(page);
   const work = page.locator('[data-lf-margin-for="shadow-card"] > .lf-margin-marker');
   await expect(work).toHaveAttribute("data-lf-kinds", "activity");
@@ -426,7 +420,7 @@ test("work in a declared shadow tree keeps its button and leaves with its task",
     await expect(work).toHaveCSS(property, value);
   }
 
-  await runLeaf(["task", "status", served.pageDir, task, "done"], isolatedSession.env);
+  await served.run(["task", "status", served.pageDir, task, "done"]);
   await told(page);
   await expect(work).toHaveCount(0);
 });

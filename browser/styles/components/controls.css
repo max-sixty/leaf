@@ -1115,9 +1115,10 @@ input[data-lf-voice="leaf"]::placeholder {
    least this inset plus `--lf-clear` wide (browser/AGENTS.md, "A box inside a frame
    either meets its edge or stands clear of it"). A scroller holding such a seat keeps this much room at its sides.
    Under a finger the box is wider than the face, so the glyph stands inside the edge
-   by the difference. The symbol states it again, so a surface that sets its own face
-   gets its own inset. */
+   by the difference. The symbol, and the field that seats Send by it (response.css),
+   state it again, so a surface that sets its own face gets its own inset. */
 :root,
+.lf-compose-field,
 .lf-symbol-action {
   --lf-symbol-inset: calc((var(--lf-symbol-action-face) - 16px) / 2 + 3px);
 }
@@ -1827,53 +1828,42 @@ input[data-lf-voice="leaf"]::placeholder {
   border-color: var(--lf-ok);
   --lf-entry-tint: var(--lf-ok-wash);
 }
-/* A thread's comment boxes, a field that is its own face (`data-lf-focus-face=""`), as a
-   package's is, the anchored comment box's field (`.lf-response-control`, response.css) and its
-   choices share their frame and focus paint. Other uses of the editor plumbing, such
-   as option entry, supply their own face. Containers place comment boxes; they do not
-   supply a second frame. A field shows its words' focus, and not its buttons': it
+/* A field that draws its own frame (`data-lf-focus-face`, records/field-frame.js), on
+   its edge or, where it meets a card's edge, over it, and the anchored comment box's
+   choices share their frame and focus paint. Where a surface around the field frames
+   it, as the floating panel and an option group do, it has none. A field shows its
+   words' focus, and not its buttons': it
    rings while its `leaf-text` holds focus, which a field's words always show, so the
    field reads the host's own `:focus`, which a shadow host matches, not its
    `:focus-visible`, which a host never does. */
-.lf-comment-box leaf-composition-field > .lf-compose-field,
-.lf-compose-field[data-lf-focus-face=""],
-.lf-response-control,
+.lf-compose-field[data-lf-focus-face],
 .lf-response-face {
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-.lf-comment-box leaf-composition-field > .lf-compose-field:has(> leaf-text:focus),
-.lf-compose-field[data-lf-focus-face=""]:has(> leaf-text:focus) {
-  --lf-ring-at: 0px;
+.lf-compose-field[data-lf-focus-face]:has(> leaf-text:focus) {
   border-color: transparent;
 }
-.lf-response-control:is(:focus-visible, leaf-text:focus),
 .lf-response-face:focus-visible {
   outline: var(--lf-focus-ring);
   --lf-ring-at: 0px;
   border-color: transparent;
 }
-/* Floating comment surfaces have one elevation. The page card reserves the ring's
-   room inside its scrollport; a filter lets its shadow extend beyond that clip. */
-.lf-response-control,
+/* A choice lifts as the field does. A filter lets its shadow extend beyond the clip of a
+   scrollport that holds it. */
 .lf-response-face {
   filter: drop-shadow(var(--lf-raise-1));
 }
-/* The field and its choices share height, vertical padding and type. Tab opens
-     the anchored picker without replacing or moving the field.
-     The field can grow with its words without changing its corner. The shared UI
-     supplies the thread’s 14px face and line height; vertical padding keeps
-     that face in the 32px resting box. */
-.lf-response-control,
+/* A choice shares the field's height, vertical padding and type. Tab opens the anchored
+   picker without replacing or moving the field. */
 .lf-response-face {
   box-sizing: border-box;
-  min-height: var(--lf-response-height);
+  min-height: var(--lf-line);
   color: var(--lf-ink-2);
   font-weight: 400;
   line-height: inherit;
-  padding-block-start: var(--lf-compose-pad-block);
-  padding-block-end: var(--lf-compose-pad-block);
+  padding-block: var(--lf-compose-pad-block);
 }
 /* The response face (control-faces.js, `ACTION_FACES`): a choice of the comment box,
    which wears the frame, height and lift the box's field wears too (above) and lays
@@ -2017,8 +2007,8 @@ input[data-lf-voice="leaf"]::placeholder {
 
 /* The general leaf text box, in one rule. It is stated page-side like the rest of the
    shared vocabulary's faces (chrome.css), so a widget's own box that names the same
-   property wins. The compact response field is excluded because it shares its complete
-   control geometry with the response buttons (chrome.css). The box grows with its
+   property wins. The words of a field whose frame Leaf draws are excluded, since the
+   field states their padding and frame (response.css). The box grows with its
    words — a textarea through field-sizing, a text field through its own content — so
    no script measures one. Rejected: a script that resets height to auto to re-measure,
    which makes the box briefly too small for its own text on every keystroke — and a
@@ -2027,9 +2017,9 @@ input[data-lf-voice="leaf"]::placeholder {
    of lines: a fixed height can stop a long comment with the screen mostly empty.
    Both selectors: the panel's boxes sit inside .lf-ui, a widget's own box wears the
    class itself. */
-.lf-ui :is(textarea, leaf-text):where(:not(.lf-response-control)),
-:is(textarea, leaf-text).lf-ui:where(:not(.lf-response-control)) {
-  padding: var(--lf-compose-pad-block, 8px) var(--lf-compose-pad-inline-start, 10px);
+.lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
+:is(textarea, leaf-text).lf-ui:where(:not(.lf-compose-field > leaf-text)) {
+  padding: 8px 10px;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   background: var(--lf-card);
@@ -2215,8 +2205,8 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-quiet);
   opacity: 1;
 }
-.lf-ui :is(textarea, leaf-text):where(:not(.lf-response-control)),
-:is(textarea, leaf-text).lf-ui:where(:not(.lf-response-control)) {
+.lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
+:is(textarea, leaf-text).lf-ui:where(:not(.lf-compose-field > leaf-text)) {
   --lf-ring-at: 0px;
   &:is(:focus-visible, leaf-text:focus) {
     border-color: transparent;

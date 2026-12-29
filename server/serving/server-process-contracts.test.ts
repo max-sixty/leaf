@@ -2037,23 +2037,15 @@ describe("event door, state schema, data patches, layers, and source errors", ()
 
         yield* sessions.promptTurn(sid, "turn-2");
         yield* withPageTransaction(pageDir, {}, (tx) =>
-          Effect.gen(function* () {
-            const opened = yield* tx.appendAdmitted({
-              kind: "task",
-              author: "agent",
-              agent: "Claude",
-              session: sid,
-              title: "editing draft",
-              subject: { kind: "page" },
-            });
-            yield* tx.appendAdmitted({
-              kind: "start",
-              author: "agent",
-              agent: "Claude",
-              session: sid,
-              item: opened.record.id,
-              text: "editing draft",
-            });
+          tx.appendAdmitted({
+            kind: "task",
+            author: "agent",
+            agent: "Claude",
+            session: sid,
+            title: "editing draft",
+            subject: { kind: "page" },
+            state: "running",
+            detail: "editing draft",
           }),
         );
         const runningSuppressed = yield* c.json("/api/state");
@@ -3362,7 +3354,7 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
     );
   });
 
-  it("scopes loopback proxy headers over dual-stack :: while rejecting non-loopback spoofing and leaving loopback uncompressed", async () => {
+  it("scopes loopback proxy headers over dual-stack :: while rejecting non-loopback spoofing, and compresses for every browser but a local one", async () => {
     await runIsolated(() =>
       Effect.gen(function* () {
         const { pageDir } = yield* initPage();
@@ -3420,6 +3412,18 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
           }),
         );
         expect(directRes.headers.get("content-encoding")).toBeNull();
+        // A tunnel, such as Tailscale without a network device, connects from loopback
+        // under the name the browser used.
+        const tunneled = yield* Effect.promise(() =>
+          fetch(`http://127.0.0.1:${server.port}/?t=${server.token}`, {
+            headers: {
+              Accept: "text/html",
+              "Accept-Encoding": "gzip",
+              Host: `cloud-machine:${server.port}`,
+            },
+          }),
+        );
+        expect(tunneled.headers.get("content-encoding")).toBe("gzip");
         expect(directRes.headers.getSetCookie().join(";")).not.toContain("Secure");
         expect(yield* Effect.promise(() => directRes.text())).toContain(
           `<link rel="canonical" href="${own}/" data-lf-runtime>`,

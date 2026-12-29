@@ -18,28 +18,19 @@ interface FrameWatchWindow extends Window {
   framesSeen?: string[];
 }
 
-async function openNewSession(
-  page: Page,
-  serve: ServeFixture,
-): Promise<{ readonly field: Locator; readonly below: Locator }> {
+async function openNewSession(page: Page, serve: ServeFixture): Promise<Locator> {
   const served = await serve(FLEET, { packages: ["ui", "fleet"], reading: false });
   await openPage(page, served.url);
   await page.getByRole("button", { name: "New session" }).click();
   const dialog = page.getByRole("dialog", { name: "New session" });
-  const field = textField(dialog, { name: "Prompt", exact: true });
-  const below = dialog.getByLabel("Repository");
-  return { field, below };
+  return textField(dialog, { name: "Prompt", exact: true });
 }
 
-async function openCommentBox(
-  page: Page,
-  serve: ServeFixture,
-): Promise<{ readonly field: Locator; readonly below: Locator }> {
+async function openCommentBox(page: Page, serve: ServeFixture): Promise<Locator> {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
   await compose(page, "#p3");
-  const field = page.locator(".lf-response-control");
-  return { field, below: field };
+  return page.locator(".lf-response-control");
 }
 
 const BOXES = [
@@ -52,7 +43,7 @@ for (const box of BOXES) {
     `a pasted picture stands at once and its upload moves nothing (${box.name})`,
     { tag: "@firefox" },
     async ({ page, serve }) => {
-      const { field, below } = await box.open(page, serve);
+      const field = await box.open(page, serve);
       await expect(field).toBeFocused();
       await page.keyboard.type(WORDS);
 
@@ -63,10 +54,9 @@ for (const box of BOXES) {
         await held;
         await expect(picture).toHaveJSProperty("naturalWidth", 240);
 
-        await below.focus();
-        // Record each distinct place the pictures and `below` stand in, frame by frame,
+        // Record each distinct place the pictures and the field stand in, frame by frame,
         // along with whether every picture has its pixels.
-        await below.evaluate((node) => {
+        await field.evaluate((node) => {
           const place = (el: Element) => {
             const { x, y, width, height } = el.getBoundingClientRect();
             return [x, y, width, height];
@@ -80,7 +70,7 @@ for (const box of BOXES) {
               ),
             ];
             const frame = JSON.stringify({
-              below: place(node),
+              field: place(node),
               pictures: pictures.map(place),
               drawn: pictures.every((img) => img.complete && img.naturalWidth),
             });
@@ -104,12 +94,7 @@ for (const box of BOXES) {
       await expect(picture).toHaveCount(1);
 
       await page.keyboard.type("leaf");
-      if (below === field) {
-        await expect(field).toHaveJSProperty("value", `${WORDS}leaf`);
-      } else {
-        await expect(field).toHaveJSProperty("value", WORDS);
-        await expect(below).toHaveValue("leaf");
-      }
+      await expect(field).toHaveJSProperty("value", `${WORDS}leaf`);
     },
   );
 }

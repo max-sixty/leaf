@@ -26,7 +26,7 @@ import {
   parseSourceDocument,
   readIndexHtml,
 } from "../source/html";
-import { readPageCandidate } from "../source/layer";
+import { loadSelectableWidgetPackages, readPageCandidate } from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
@@ -89,7 +89,6 @@ import {
   fragmentStyleErrors,
   inertAllocationAdvice,
   invokerErrors,
-  loadSelectableWidgetPackages,
   markupFindings,
   messageScriptBodies,
   pageBoundaryErrors,

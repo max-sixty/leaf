@@ -13,7 +13,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   expectKeyFaces,
   expectNear,
@@ -83,8 +83,12 @@ async function answerBehind(page: Page, card: Locator): Promise<void> {
   );
 }
 
-function askInThread(served: ServedPage, section: string, question: string): void {
-  served.appendEvent({
+async function askInThread(
+  served: ServedPage,
+  section: string,
+  question: string,
+): Promise<void> {
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",
@@ -154,24 +158,28 @@ const TWO_DECISIONS_PAGE = leafPage(
 <lf-options id="ship"><lf-option id="ship-friday">Ship Friday</lf-option><lf-option id="ship-wait">Wait a week</lf-option></lf-options></lf-group>`,
 );
 
-function threadAboutTheTimeline(served: ServedPage) {
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "These need previews.",
-    anchor: { element: "timeline-ask" },
-  }).id;
-  const reply = served.appendEvent({
-    kind: "reply",
-    author: "agent",
-    agent: "Claude",
-    revision: 1,
-    parent: root,
-    responds: root,
-    text: "Previews added; try each before deciding.",
-    question: true,
-  }).id;
+async function threadAboutTheTimeline(served: ServedPage) {
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "These need previews.",
+      anchor: { element: "timeline-ask" },
+    })
+  ).id;
+  const reply = (
+    await served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      parent: root,
+      responds: root,
+      text: "Previews added; try each before deciding.",
+      question: true,
+    })
+  ).id;
   return { root, reply };
 }
 
@@ -585,8 +593,8 @@ test("Questions lists its cards in the order q walks them", async ({ page, serve
         '<p id="notes">Release notes come from merged titles.</p>',
     ),
   );
-  askInThread(served, "cadence", "Can you check the cadence?");
-  askInThread(served, "notes", "Can you check the notes?");
+  await askInThread(served, "cadence", "Can you check the cadence?");
+  await askInThread(served, "notes", "Can you check the notes?");
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 
@@ -604,7 +612,7 @@ test("the chosen grouping orders Questions and the q walk alike", async ({
   serve,
 }) => {
   const served = await serve(GROUPED_PAGE);
-  askInThread(served, "reap", FORK_QUESTION);
+  await askInThread(served, "reap", FORK_QUESTION);
   await openPage(page, served.url);
   // 1400px height keeps every stop above the open panel.
   await resized(page, 1440, 1400);
@@ -762,7 +770,7 @@ test("an answer in Questions keeps its groups and the q walk in one order", asyn
   serve,
 }) => {
   const served = await serve(GROUPED_PAGE);
-  askInThread(served, "reap", FORK_QUESTION);
+  await askInThread(served, "reap", FORK_QUESTION);
   await openPage(page, served.url);
   // 1400px height keeps every stop above the open panel.
   await resized(page, 1440, 1400);
@@ -887,7 +895,7 @@ for (const [name, source, askedOn, askedAt, count, readKey, readAt] of ARRIVAL_C
         );
       }
       const before = await boxOf(read);
-      askInThread(served, askedOn, "Can you check this part?");
+      await askInThread(served, askedOn, "Can you check this part?");
       await told(page);
       await expect(cards).toHaveCount(count + 1);
       await expect(cards.nth(askedAt)).toContainText("Can you check this part?");
@@ -897,7 +905,6 @@ for (const [name, source, askedOn, askedAt, count, readKey, readAt] of ARRIVAL_C
 }
 
 test("the agent's first goal regroups Questions and moves no card read", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -914,28 +921,27 @@ test("the agent's first goal regroups Questions and moves no card read", async (
   const before = await boxOf(read);
 
   const goal = (
-    JSON.parse(
-      await runLeaf(
-        ["task", "create", served.pageDir, "page", "--title", "Settle the release"],
-        isolatedSession.env,
-      ),
-    ) as { id: string }
-  ).id;
-  await runLeaf(
-    [
-      "thread",
+    await served.leafJson<{ id: string }>([
+      "task",
       "create",
       served.pageDir,
+      "page",
       "--title",
-      "Release day",
-      "--question",
-      "--parent",
-      goal,
-      "--text",
-      "Which day?",
-    ],
-    isolatedSession.env,
-  );
+      "Settle the release",
+    ])
+  ).id;
+  await served.run([
+    "thread",
+    "create",
+    served.pageDir,
+    "--title",
+    "Release day",
+    "--question",
+    "--parent",
+    goal,
+    "--text",
+    "Which day?",
+  ]);
   await told(page);
   await expect(chooser).toHaveValue("plan");
   await expect(view.locator(".lf-rows-head").first()).toContainText(
@@ -978,7 +984,7 @@ test("an arrival leaves the card read while a Done card stands open", async ({
       card.getBoundingClientRect().top - v.getBoundingClientRect().top - 115;
   });
   const before = await boxOf(read);
-  askInThread(served, "lead", "Is the kit ready?");
+  await askInThread(served, "lead", "Is the kit ready?");
   await told(page);
   await expect(
     view.locator(".lf-fp-work-item").filter({ hasText: "Is the kit ready?" }),
@@ -1153,7 +1159,7 @@ test("a choice in a thread the page shows stays there with Questions open", asyn
     "review-patch",
     'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-return "old"\n+return "new"\n',
   );
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",
@@ -1237,7 +1243,7 @@ test("an answer about a decision rides on the decision's card", async ({
   serve,
 }) => {
   const served = await serve(TWO_DECISIONS_PAGE);
-  const { reply } = threadAboutTheTimeline(served);
+  const { reply } = await threadAboutTheTimeline(served);
   await openPage(page, served.url);
 
   for (const [decision, at] of [
@@ -1277,36 +1283,34 @@ test("an answer about a decision rides on the decision's card", async ({
 });
 
 test("a decision answered on its card stays under the goal the card carries", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(TWO_DECISIONS_PAGE);
   const goal = (
-    JSON.parse(
-      await runLeaf(
-        ["task", "create", served.pageDir, "page", "--title", "Set the timeline"],
-        isolatedSession.env,
-      ),
-    ) as { id: string }
-  ).id;
-  await runLeaf(
-    [
-      "thread",
+    await served.leafJson<{ id: string }>([
+      "task",
       "create",
       served.pageDir,
-      "--element",
-      "timeline-ask",
+      "page",
       "--title",
-      "Freeze",
-      "--question",
-      "--parent",
-      goal,
-      "--text",
-      "When does the freeze start?",
-    ],
-    isolatedSession.env,
-  );
+      "Set the timeline",
+    ])
+  ).id;
+  await served.run([
+    "thread",
+    "create",
+    served.pageDir,
+    "--element",
+    "timeline-ask",
+    "--title",
+    "Freeze",
+    "--question",
+    "--parent",
+    goal,
+    "--text",
+    "When does the freeze start?",
+  ]);
   await openPage(page, served.url);
   const view = await openQuestions(page);
   const heads = view.locator(".lf-fp-work-list > .lf-rows-head");
@@ -1320,7 +1324,7 @@ test("a decision answered on the page keeps the answer it carries listed", async
   serve,
 }) => {
   const served = await serve(TWO_DECISIONS_PAGE);
-  const { reply } = threadAboutTheTimeline(served);
+  const { reply } = await threadAboutTheTimeline(served);
   await openPage(page, served.url);
   await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("2");
 
@@ -1343,14 +1347,16 @@ test("an answer about two decisions stays on the card that carried it", async ({
       "</lf-options>",
     ),
   );
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "Both need previews.",
-    anchor: { element: "timeline-ask" },
-  }).id;
-  served.appendEvent({
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Both need previews.",
+      anchor: { element: "timeline-ask" },
+    })
+  ).id;
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -1376,13 +1382,13 @@ test("a carried answer the agent ends stays on its card not in Done", async ({
   serve,
 }) => {
   const served = await serve(TWO_DECISIONS_PAGE);
-  const { reply } = threadAboutTheTimeline(served);
+  const { reply } = await threadAboutTheTimeline(served);
   await openPage(page, served.url);
   const view = await openQuestions(page);
   const carrier = onCard(page, "widget:timeline");
   await answerBehind(page, carrier);
   await told(page);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Claude",
@@ -1406,22 +1412,19 @@ test("work views follow the same answer and its delivery", async ({
     ),
     { packages: ["work"] },
   );
-  await claimPage(served.pageDir, isolatedSession.env);
-  await runLeaf(
-    [
-      "task",
-      "create",
-      served.pageDir,
-      "page",
-      "--title",
-      "Checking access",
-      "--status",
-      "running",
-      "--text",
-      "Checking access",
-    ],
-    isolatedSession.env,
-  );
+  await claimPage(served, isolatedSession.env);
+  await served.run([
+    "task",
+    "create",
+    served.pageDir,
+    "page",
+    "--title",
+    "Checking access",
+    "--status",
+    "running",
+    "--text",
+    "Checking access",
+  ]);
   await openPage(page, served.url);
 
   const mine = page.locator("#my-work");
@@ -1448,7 +1451,7 @@ test("work views follow the same answer and its delivery", async ({
   await expect(mine.getByRole("button")).toContainText("Who goes first?");
   await expect(shared.locator(".lf-plan-transfer")).toHaveCount(0);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1474,11 +1477,11 @@ test("the agent's work shows every word of a task", async ({
     ),
     { packages: ["work"] },
   );
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   const words = "Reconcile every partially refunded order against the finance export "
     .repeat(3)
     .trim();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "task",
     author: "agent",
     agent: "Claude",
@@ -1486,7 +1489,7 @@ test("the agent's work shows every word of a task", async ({
     subject: { kind: "element", id: "orders" },
     title: words,
     state: "on_hold",
-    waiting_on: words,
+    detail: words,
   });
   const page = await openPage(
     await browser.newPage({ viewport: { width: 390, height: 844 } }),
@@ -1514,7 +1517,7 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   serve,
 }) => {
   const served = await serve.authored("work-review");
-  await claimPage(served.pageDir, { ...isolatedSession.env, LEAF_AGENT: "Codex" });
+  await claimPage(served, { ...isolatedSession.env, LEAF_AGENT: "Codex" });
   await openPage(page, served.url);
 
   await page.getByRole("tab", { name: "By goal" }).click();
@@ -1548,7 +1551,7 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   await expect(launch).toHaveCount(0);
 
   // A goal on hold inside the goal, whose own question waits on the user.
-  served.appendEvent({
+  await served.appendEvent({
     kind: "task",
     author: "agent",
     agent: "Codex",
@@ -1557,9 +1560,9 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
     subject: { kind: "page" },
     title: "Sign the release",
     state: "on_hold",
-    waiting_on: "a certificate",
+    detail: "a certificate",
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Codex",
@@ -1600,10 +1603,15 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   }
   await page.keyboard.press("Escape");
 
-  await runLeaf(
-    ["task", "status", served.pageDir, "wr-access", "done", "--text", "Access revoked"],
-    isolatedSession.env,
-  );
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    "wr-access",
+    "done",
+    "--text",
+    "Access revoked",
+  ]);
   await expect(checks!).toContainText("2 of 7 done");
   await expect(plan).toContainText("Access revoked");
   await expect(plan).not.toContainText("Waiting on “");
@@ -1625,17 +1633,17 @@ test("a plan row reads with a long agent name on a phone", async ({
     { packages: ["work"] },
   );
   const agent = "Release reconciliation worker for the finance export";
-  await claimPage(served.pageDir, { ...isolatedSession.env, LEAF_AGENT: agent });
+  await claimPage(served, { ...isolatedSession.env, LEAF_AGENT: agent });
   for (const record of [
     {
-      kind: "task",
+      kind: "task" as const,
       id: "orders",
       subject: { kind: "page" },
       title: "Orders",
       state: "later",
     },
     {
-      kind: "task",
+      kind: "task" as const,
       id: "replay",
       parent_task: "orders",
       subject: { kind: "element", id: "words" },
@@ -1643,7 +1651,7 @@ test("a plan row reads with a long agent name on a phone", async ({
       state: "later",
     },
   ]) {
-    served.appendEvent({ author: "agent", agent, ...record });
+    await served.appendEvent({ author: "agent", agent, ...record });
   }
   const page = await openPage(
     await browser.newPage({ viewport: { width: 390, height: 844 } }),
@@ -1681,7 +1689,7 @@ test("a Done card that draws late leaves the card the reader scrolled to", async
   const served = await serve(WALKED_PAGE);
   await openPage(page, served.url);
   await resized(page, 1000, 560);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",

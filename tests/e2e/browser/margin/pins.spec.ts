@@ -303,7 +303,7 @@ test.describe("pin seating, folding, and controls", () => {
         );
         const served = await serve(source);
         const comment = await served.postEvent(commentOn("price"));
-        await claimPage(served.pageDir, isolatedSession.env);
+        await claimPage(served, isolatedSession.env);
         const page = await openNewPage(browser, served.baseUrl, {
           viewport: { width: 390, height: 800 },
         });
@@ -319,12 +319,13 @@ test.describe("pin seating, folding, and controls", () => {
           direction === "rtl" ? b.right <= a.left : a.right <= b.left;
 
         expect(precedes(before, price)).toBe(true);
-        served.appendEvent({
-          kind: "start",
+        await served.appendEvent({
+          kind: "task_status",
           author: "agent",
           agent: "Claude",
           item: comment.id,
-          text: "Checking the price",
+          state: "running",
+          detail: "Checking the price",
         });
         const barLoc = page.locator('.lf-at-work-bar[data-lf-for="price"]');
         await expect(barLoc).toBeVisible();

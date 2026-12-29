@@ -139,7 +139,7 @@ import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
 import { plainPress } from "/runtime/lib/keys.js";
 import { markdownSourceOffset } from "/runtime/lib/markdown.js";
-import { markdownFileFragment } from "./markdown-file.js";
+import { markdownFileFragment, yaml } from "./markdown-file.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import {
@@ -1359,7 +1359,7 @@ const PreviewEditMount = Mount.makeStream(
                 words.text,
                 words.caret.node,
                 words.caret.offset,
-                true,
+                yaml,
               );
             if (!words || offset === null) return;
             const line = words.text.slice(0, offset).split(/\r\n|\r|\n/).length;

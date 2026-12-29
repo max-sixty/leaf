@@ -1082,7 +1082,7 @@ describe("records/questions", () => {
       task: {
         title: "Audit first route",
         state: "on_hold",
-        waiting_on: "subagent audit",
+        detail: "subagent audit",
         gates: ["widget:choice"],
       },
     };
@@ -1148,7 +1148,7 @@ describe("records/questions", () => {
       subject: { kind: "page" },
       title: "Audit first route",
       state: "on_hold",
-      waiting_on: "subagent",
+      detail: "subagent",
       gates: ["widget:choice"],
     };
     assert.deepStrictEqual(lists(foldReading(FRAMED, [ownTask])), [

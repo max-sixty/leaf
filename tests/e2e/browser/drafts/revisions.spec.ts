@@ -227,14 +227,16 @@ test("empty panel reply stays focused across in-place revision and defers execut
   serve,
 }) => {
   const served = await serve(REPLY_HOST_PAGE);
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "agent",
-    agent: "Claude",
-    revision: 1,
-    text: "Should reads fall back?",
-    question: true,
-  }).id;
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text: "Should reads fall back?",
+      question: true,
+    })
+  ).id;
   await openPage(page, served.baseUrl);
   await openPanelThread(page, root);
   const ed = panelField(page);
@@ -540,16 +542,18 @@ for (const reader of ["panel", "card"] as const) {
     serve,
   }) => {
     const served = await serve(editingSource("before"));
-    const root = served.appendEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "What does this passage hold?",
-      ...(reader === "card"
-        ? { anchor: { element: "passage", quote: "A stable passage" } }
-        : {}),
-    }).id;
-    served.appendEvent({
+    const root = (
+      await served.appendEvent({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "What does this passage hold?",
+        ...(reader === "card"
+          ? { anchor: { element: "passage", quote: "A stable passage" } }
+          : {}),
+      })
+    ).id;
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Claude",
@@ -600,7 +604,7 @@ test("live replacement and reload keep a resolved reply session", async ({
   const words = "Keep this actual editing session through the executable replacement.";
   await writeField(ed, words);
   await setBackward(ed, 5, 12);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Codex",
@@ -698,7 +702,7 @@ test("mechanical caret failure during in-place revision leaves publication ready
     "Fail caret",
   );
   const first = await firstHeld.promise;
-  served.appendEvent({
+  await served.appendEvent({
     id: "installation-evidence",
     kind: "comment",
     author: "agent",
@@ -985,7 +989,7 @@ test("arrivals mid-word keep the same field node, caret, and scroll", async ({
     was = now;
   };
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     revision: 1,

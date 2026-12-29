@@ -825,9 +825,7 @@ const reading = (
           (event) => {
             const { command, source } = event as CommandEvent;
             if (command === "--set" && source instanceof HTMLButtonElement)
-              send(
-                Message.PressedPreset({ query: source.value, time: event.timeStamp }),
-              );
+              send(Message.PressedPreset({ query: source.value }));
           },
           { signal },
         );
@@ -1320,7 +1318,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Recorded: { settings: Settings, delivery: Schema.String },
   /** A finger that went on to scroll left a slider as it was, with what `mine` had. */
   LeftAlone: { name: Schema.String, had: Settings },
-  PressedPreset: { query: Schema.String, time: Schema.Number },
+  PressedPreset: { query: Schema.String },
   AimedPreset: { query: Schema.NullOr(Schema.String) },
   AimedOption: { tip: Schema.NullOr(Tip) },
   /** Escape, a press or another tooltip puts away one whose turn is before `below`. */
@@ -1372,8 +1370,7 @@ const Model = Schema.Struct({
       names: Schema.Array(Schema.String),
       had: Settings,
       left: Settings,
-      /** When the last of the presets was pressed. */
-      preset: Schema.NullOr(Schema.Number),
+      by: Schema.Literals(["reset", "preset"]),
     }),
   ),
   /** The last press of a button that sends: whether it took the choice back, and when. */
@@ -1412,6 +1409,10 @@ const PressForm = Command.make(
 
 const valuesOf = (fields: readonly Field[]): Values =>
   Object.fromEntries(fields.map(({ name, value }) => [name, value]));
+
+/** Whether `values` has everything in `part`. */
+const holds = (values: Values, part: Values) =>
+  Object.entries(part).every(([name, value]) => same(values[name], value));
 
 const HELD = ["mine", "logged"] as const;
 /** Keep settings the log has yet to have, with what it held as they were set: each by
@@ -1499,9 +1500,7 @@ function standing(props: Props, model: Model) {
           attrs.name &&
           sent[attrs.name] === (model.buttons[at]?.value ?? attrs.value ?? ""),
       ) ?? submits.find(({ attrs }) => !attrs.name),
-    stands: Object.entries(sending(model)).every(
-      ([name, value]) => name in sent && same(sent[name], value),
-    ),
+    stands: holds(sent, sending(model)),
   };
 }
 
@@ -1742,44 +1741,24 @@ export const Playground = Html.component({
       const [next, commands] = set($.props, $.model, mine);
       return $.set(next).run(...commands);
     },
-    PressedPreset: ($, { query, time }) => {
+    PressedPreset: ($, { query }) => {
       const { props, model } = $;
-      const settings = settingsWith(settingsOf(query, model.fields));
+      const sets = settingsOf(query, model.fields);
+      // The maintainer's choice: pressing the preset that stands does nothing. The way back
+      // is Undo: on the form's reset button, by its key and in the Leaf menu.
+      if (holds(valuesOf(model.fields), sets)) return $;
+      const settings = settingsWith(sets);
       const mine = over(props, model, settings);
       const form = model.fields.find(({ name }) => name in settings)?.form ?? 0;
       // The presets tried one after another replace the same thing: what stood before them.
       const last = justReplaced(model);
-      const earlier = last?.preset != null ? last : null;
-      // Pressed again, it gives that back in the fields it sets. The second press of a
-      // double one doesn't.
-      if (same(valuesIn(mine), valuesIn(model.mine))) {
-        if (!earlier || time - earlier.preset! < DOUBLE_MS) return $;
-        const part = (names: readonly string[]) => ({
-          ...earlier,
-          names,
-          had: pick(earlier.had, names),
-          left: pick(earlier.left, names),
-        });
-        const given = part(earlier.names.filter((name) => name in settings));
-        const rest = part(earlier.names.filter((name) => !(name in settings)));
-        if (!given.names.length) return $;
-        const [next, commands] = press(props, model, putBack(model.mine, given));
-        return $.set({ ...next, replaced: rest.names.length ? rest : null }).run(
-          ...commands,
-        );
-      }
+      const earlier = last?.by === "preset" ? last : null;
       const names = [...new Set([...(earlier?.names ?? []), ...Object.keys(settings)])];
-      const had = {
-        ...pick(
-          model.mine,
-          Object.keys(settings).filter((each) => !earlier?.names.includes(each)),
-        ),
-        ...earlier?.had,
-      };
+      const had = pick(earlier ? putBack(model.mine, earlier) : model.mine, names);
       const [next, commands] = press(props, model, mine);
       return $.set({
         ...next,
-        replaced: { form, names, had, left: pick(mine, names), preset: time },
+        replaced: { form, names, had, left: pick(mine, names), by: "preset" },
       }).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
@@ -1811,7 +1790,7 @@ export const Playground = Html.component({
       const [had, left] = [pick(model.mine, names), pick(mine, names)];
       return $.set({
         ...next,
-        replaced: { form, names, had, left, preset: null },
+        replaced: { form, names, had, left, by: "reset" },
       }).run(...commands);
     },
     WentBack: ($, { form }) => {
@@ -2044,7 +2023,6 @@ export const Playground = Html.component({
     const drawPreset = (node: SourceElement) => {
       const query = node.attrs.value ?? "";
       const sets = settingsOf(query, model.fields);
-      const settings = Object.entries(sets);
       const button = asButton(
         drawSource(h, node, {
           attrs: {
@@ -2052,10 +2030,7 @@ export const Playground = Html.component({
             type: "button",
             style: asPicked(node, sets),
             ...(laidOut && { class: actionClass("word", node.attrs.class) }),
-            "aria-pressed": String(
-              settings.length > 0 &&
-                settings.every(([name, value]) => same(values[name], value)),
-            ),
+            "aria-pressed": String(Object.keys(sets).length > 0 && holds(values, sets)),
           },
         }),
       );

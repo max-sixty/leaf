@@ -122,7 +122,7 @@ const askedThread = (
   userComment(text, anchor, { id }),
   {
     id: `${id}-q`,
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Agent",
     parent: id,
@@ -385,7 +385,7 @@ const optionsThread = (id: string, at: number) => [
   userComment("Look here.", { element: ["two", "three", "four"][at] }, { id }),
   {
     id: `${id}-q`,
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Agent",
     parent: id,
@@ -1002,7 +1002,7 @@ test("a tally counts its region's questions and walks them", async ({
   await expect(count).toHaveCSS("color", userColor);
   await expect(button).toBeEnabled();
 
-  served.appendEvent(userComment("Why Alpha?", { element: "first-decision" }));
+  await served.appendEvent(userComment("Why Alpha?", { element: "first-decision" }));
   await expect(count).toHaveText("1 waiting on Claude");
   await expect(count).toHaveCSS("color", agentColor);
   await expect(page.getByRole("tab", { name: "First" })).toHaveAccessibleDescription(
@@ -1182,7 +1182,7 @@ test("a tally's widening count leaves Next question in place", async ({
   const before = await button.boundingBox();
   const width = (await count.boundingBox())!.width;
 
-  served.appendEvent(userComment("Why Alpha?", { element: "first-decision" }));
+  await served.appendEvent(userComment("Why Alpha?", { element: "first-decision" }));
   await expect(count).toHaveText("1 left to answer · 1 waiting on Claude");
   expect((await count.boundingBox())!.width).toBeGreaterThan(width);
   expect(await button.boundingBox()).toEqual(before);

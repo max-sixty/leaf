@@ -82,6 +82,9 @@ import { canonicalPath, isAbsentError } from "../storage/files";
 import { type LockedRecordError, pageStands } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
+import type { DeliveryBatch } from "./delivery-types";
+
+export type { DeliveryBatch };
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import type { HookPayload } from "./harnesses/types";
 import {
@@ -183,15 +186,6 @@ class PartlyReceivedError extends Schema.TaggedError<
   override get message(): string {
     return this.reason;
   }
-}
-
-export interface DeliveryBatch {
-  readonly page: string;
-  readonly replaced?: ReadonlyArray<string> | undefined;
-  readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
-  readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  readonly handling: Readonly<Record<string, string>>;
-  readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }
 
 export interface DeliveryPayload {
@@ -321,6 +315,7 @@ export const reminded = (
   let moved = 0;
   let running = false;
   for (const event of events) {
+    const started = startedItem(event);
     if (event.kind === "pickup") {
       if (event.phase === "opened") {
         if (event.events.some((id) => items.has(id))) {
@@ -332,6 +327,11 @@ export const reminded = (
           }
         }
       }
+    } else if (started !== undefined) {
+      if (items.has(started) && !running) {
+        moved = event.seq;
+        running = true;
+      }
     } else if (event.kind === "task_status") {
       if (typeof event["item"] === "string" && items.has(event["item"])) {
         moved = event.seq;
@@ -339,12 +339,6 @@ export const reminded = (
       }
     } else if (event.kind === "handover") {
       running = false;
-    } else {
-      const started = startedItem(event);
-      if (started !== undefined && items.has(started) && !running) {
-        moved = event.seq;
-        running = true;
-      }
     }
   }
   return named > moved;
@@ -1241,11 +1235,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
 
           const onHold = durable.log.openOwnTasks
-            .filter((t) => typeof t.waiting_on === "string" && t.waiting_on.length > 0)
+            .filter((t) => t.state === "on_hold")
             .map((t) => ({
               id: t.id,
               text: t.prompt.text,
-              waiting_on: t.waiting_on,
+              ...(t.detail !== null ? { detail: t.detail } : {}),
             }));
 
           const besideLine =

@@ -117,15 +117,17 @@ for (const { id, words, range } of [
     await expect(box).toBeFocused();
 
     let root = "";
-    const deliver = await rejectState(page, served, () => {
-      root = served.appendEvent({
-        kind: "comment",
-        author: "agent",
-        agent: "Codex",
-        revision: 1,
-        anchor: { element: "proposal" },
-        text: "candidate root",
-      }).id;
+    const deliver = await rejectState(page, served, async () => {
+      root = (
+        await served.appendEvent({
+          kind: "comment",
+          author: "agent",
+          agent: "Codex",
+          revision: 1,
+          anchor: { element: "proposal" },
+          text: "candidate root",
+        })
+      ).id;
     });
     const inline = seat.locator(`:scope > .lf-page-thread[data-lf-thread="${root}"]`);
     await expect(inline).toHaveCount(0);
@@ -144,7 +146,7 @@ for (const { id, words, range } of [
 
 test("a failed resolution restores a focused inline reply", async ({ page, serve }) => {
   const served = await serve(VERDICT_PAGE, { files: VERDICT_FILES });
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -186,7 +188,7 @@ test("a failed resolution restores a focused inline reply", async ({ page, serve
 
 test("a failed resolution restores a focused panel reply", async ({ page, serve }) => {
   const served = await serve(TWIN_V1);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -250,7 +252,7 @@ test("a reply notice survives a failed state and keeps its agent", async ({
   // reply, leave no version behind and leave the reply out of the thread; the complete
   // retry announces the reply once, with the agent recorded on the message.
   const served = await serve(TWIN_V1);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,

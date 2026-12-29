@@ -21,8 +21,8 @@ import {
 } from "effect";
 import { Toml } from "effect/encoding";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
-import { RefusedError, formatLocalIsoFromMs } from "../platform/refusals";
-import { readEnv } from "../platform/util";
+import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
+import { getOrInsert, readEnv, shellQuote } from "../platform/util";
 import {
   atomicReplaceFiles,
   expandHome,
@@ -39,6 +39,7 @@ import {
   formatFindingsMessage,
   HTML_NAME,
   HTML_NAME_RE,
+  isElementName,
   KERNEL_PROTOCOL,
   MODULES,
   type PageRegistry,
@@ -289,20 +290,16 @@ const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;
 const runGitStdout = (
   root: string,
   args: ReadonlyArray<string>,
-): { readonly ok: boolean; readonly stdout: string } => {
-  try {
-    const res = Bun.spawnSync(
+): Effect.Effect<{ readonly ok: boolean; readonly stdout: string }> =>
+  Effect.tryPromise(async (signal) => {
+    const proc = Bun.spawn(
       ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args],
-      { stdout: "pipe", stderr: "ignore" },
+      { stdout: "pipe", stderr: "ignore", signal },
     );
-    return {
-      ok: res.exitCode === 0,
-      stdout: new TextDecoder().decode(res.stdout),
-    };
-  } catch {
-    return { ok: false, stdout: "" };
-  }
-};
+    const stdout = await new Response(proc.stdout).text();
+    const exitCode = await proc.exited;
+    return { ok: exitCode === 0, stdout };
+  }).pipe(Effect.orElseSucceed(() => ({ ok: false, stdout: "" })));
 
 /**
  * Describe the Leaf payload running this command (`leaf-distribution.json`,
@@ -394,7 +391,7 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
       return out;
     }
 
-    const identity = runGitStdout(root, [
+    const identity = yield* runGitStdout(root, [
       "rev-parse",
       "--show-toplevel",
       "--short=12",
@@ -410,31 +407,33 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
     if (toplevel !== canonRoot) return out;
 
     out.commit = lines[1]!;
-    const committed = runGitStdout(root, [
-      "show",
-      "--no-patch",
-      "--format=%cI",
-      "HEAD",
-    ]);
-    if (committed.ok && committed.stdout.trim().length > 0) {
-      out.committed = committed.stdout.trim();
-    }
     const codexMarker = yield* statIfExists(
       pathService.join(root, ".codex-marketplace-install.json"),
     );
-    if (codexMarker?.type === "File") {
-      out.dirty = false;
-      return out;
+    const [committed, dirty] = yield* Effect.all(
+      [
+        runGitStdout(root, ["show", "--no-patch", "--format=%cI", "HEAD"]),
+        codexMarker?.type === "File"
+          ? Effect.succeed(false)
+          : runGitStdout(root, [
+              "status",
+              "--porcelain",
+              "--untracked-files=all",
+              "--",
+              ".",
+            ]).pipe(
+              Effect.map((status) =>
+                status.ok ? status.stdout.length > 0 : undefined,
+              ),
+            ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    if (committed.ok && committed.stdout.trim().length > 0) {
+      out.committed = committed.stdout.trim();
     }
-    const status = runGitStdout(root, [
-      "status",
-      "--porcelain",
-      "--untracked-files=all",
-      "--",
-      ".",
-    ]);
-    if (status.ok) {
-      out.dirty = status.stdout.length > 0;
+    if (dirty !== undefined) {
+      out.dirty = dirty;
     }
     return out;
   },
@@ -475,10 +474,10 @@ const sameCode = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   if (!(yield* fs.exists(pathService.join(root, ".git")))) return false;
-  return runGitStdout(root, [
+  return (yield* runGitStdout(root, [
     ...["diff", "--quiet", before, after, "--"],
     ...["server", "browser", "packages", ":(exclude,glob)**/*.test.ts"],
-  ]).ok;
+  ])).ok;
 });
 
 /**
@@ -844,6 +843,42 @@ export const selectablePackages = Effect.fn("layer.selectablePackages")(
     return result;
   },
 );
+
+const DEFAULT_PACKAGE_NAME = "default";
+
+/**
+ * Map each widget tag declared by a selectable package (excluding `default`)
+ * to the names of the packages declaring it.
+ */
+export const loadSelectableWidgetPackages = Effect.fn(
+  "layer.loadSelectableWidgetPackages",
+)(function* (): Effect.fn.Return<
+  ReadonlyMap<string, ReadonlyArray<string>>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const available = yield* selectablePackages();
+  const providers = new Map<string, Array<string>>();
+
+  for (const { name, root } of available) {
+    if (name === DEFAULT_PACKAGE_NAME) continue;
+    const registryPath = pathService.join(root, "registry.json");
+    const raw = yield* fs
+      .readFileString(registryPath)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+    if (raw === undefined) continue;
+    const parsed = parseRegistryDeclarations(raw, registryPath);
+    if (Result.isFailure(parsed)) continue;
+    for (const key of Object.keys(parsed.success)) {
+      if (isElementName(key)) {
+        getOrInsert(providers, key, () => []).push(name);
+      }
+    }
+  }
+  return providers;
+});
 
 /** Resolve package selection strings in order. */
 export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
@@ -1211,27 +1246,32 @@ export const requirePageCandidate = Effect.fnUntraced(function* (pageDir: string
 /** The result printed by `leaf page reference`. */
 export const PageReferenceResult = Schema.StructWithRest(
   Schema.Struct({
-    $layer: Schema.Struct({
-      packages: Schema.Array(Schema.String),
-    }).annotateKey({ description: "the page's selected packages" }),
-    $modules: Schema.Record(Schema.String, Schema.String).annotateKey({
+    $layer: Schema.optionalKey(
+      Schema.Struct({
+        packages: Schema.Array(Schema.String),
+      }),
+    ).annotateKey({ description: "the page's selected packages" }),
+    $modules: Schema.optionalKey(
+      Schema.Record(Schema.String, Schema.String),
+    ).annotateKey({
       description: "widget tags mapped to their module paths",
     }),
-    $instructions: Schema.Record(
-      Schema.String,
-      Schema.Record(Schema.String, Schema.String),
+    $instructions: Schema.optionalKey(
+      Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
     ).annotateKey({
       description:
         "package instructions grouped by audience then package in layer order",
     }),
-    $data: Schema.StructWithRest(
-      Schema.Struct({
-        contracts: Schema.Record(
-          Schema.String,
-          Schema.Record(Schema.String, Schema.Unknown),
-        ),
-      }),
-      [Schema.Record(Schema.String, Schema.Unknown)],
+    $data: Schema.optionalKey(
+      Schema.StructWithRest(
+        Schema.Struct({
+          contracts: Schema.Record(
+            Schema.String,
+            Schema.Record(Schema.String, Schema.Unknown),
+          ),
+        }),
+        [Schema.Record(Schema.String, Schema.Unknown)],
+      ),
     ).annotateKey({ description: "data contracts available to the page" }),
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
@@ -1239,21 +1279,48 @@ export const PageReferenceResult = Schema.StructWithRest(
 export type PageReferenceResult = typeof PageReferenceResult.Type;
 
 /**
- * The candidate vocabulary with the layer's shared package instructions under
- * `$instructions` (audience -> package -> Markdown in layer precedence order),
- * resolved from one snapshot.
+ * The candidate vocabulary (without internal `$events` and `$keys` sections)
+ * with the layer's shared package instructions under `$instructions`
+ * (audience -> package -> Markdown in layer precedence order), resolved from
+ * one snapshot. When `names` is non-empty, returns only those exact top-level
+ * keys and refuses any unknown key (hinting `leaf page init --package ...` for
+ * tags provided by bundled or installed packages).
  */
 export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   pageDir: string,
+  names: ReadonlyArray<string> = [],
 ): Effect.fn.Return<
   PageReferenceResult,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const candidate = yield* requirePageCandidate(pageDir);
-  // composeRegistry stamps $layer, $modules, and $data onto candidate.registry.
-  return {
-    ...candidate.registry,
+  const { $events: _events, $keys: _keys, ...rest } = candidate.registry;
+  const reference: RegistryObject = {
+    ...rest,
     $instructions: candidate.instructions,
-  } as PageReferenceResult;
+  };
+  if (names.length === 0) {
+    return reference as PageReferenceResult;
+  }
+  const unknown = names.filter((name) => !Object.hasOwn(reference, name));
+  if (unknown.length > 0) {
+    const providers = yield* loadSelectableWidgetPackages();
+    const selected = candidate.registry.$layer.packages;
+    const lines = unknown.map((name) => {
+      const cmds = (providers.get(name) ?? []).map((pkg) => {
+        const flags = [...selected, pkg]
+          .map((each) => `--package ${shellQuote(each)}`)
+          .join(" ");
+        return `\`leaf page init ${flags} ${shellQuote(pageDir)}\``;
+      });
+      return cmds.length > 0
+        ? `${formatQuoted(name)} is not in this page's reference; add it with ${cmds.join(" or ")}`
+        : `${formatQuoted(name)} is not in this page's reference`;
+    });
+    return yield* new RefusedError({ reason: lines.join("\n") });
+  }
+  return Object.fromEntries(
+    names.map((name) => [name, reference[name]]),
+  ) as PageReferenceResult;
 });

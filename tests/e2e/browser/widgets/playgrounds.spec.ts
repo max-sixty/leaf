@@ -958,7 +958,7 @@ test("a secret typed in a playground stays in its field", async ({
   // The agent hears of the settings that stand along with the comment.
   const tuned = (await actions(served)).findLast((e) => e.widget === "account")!;
   const frozen = [asked.id, tuned.id].map((id) => served.freezeEvent(id));
-  await onlyInTheirFields((await Promise.all(frozen)).join(""));
+  await onlyInTheirFields(JSON.stringify(await Promise.all(frozen)));
 
   for (const [name, values] of [
     ["account", { who: "Ada" }],
@@ -972,10 +972,7 @@ test("a secret typed in a playground stays in its field", async ({
   expect(await shown()).toEqual({ ...typed, who: "Ada" });
 
   const copyPath = path.join(isolatedSession.dir, "copy.html");
-  await runLeaf(
-    ["page", "export", served.pageDir, "--runtime", "-o", copyPath],
-    isolatedSession.env,
-  );
+  await served.run(["page", "export", served.pageDir, "--runtime", "-o", copyPath]);
   await onlyInTheirFields(fs.readFileSync(copyPath, "utf8"));
 
   await reloadReady(page);
@@ -4750,7 +4747,7 @@ test("a setting tried is never marked as on its way to the agent", async ({
   serve,
 }) => {
   const served = await serve(PLAYGROUND_PAGE);
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const pg = page.locator("#card-playground");
@@ -5761,8 +5758,7 @@ test("a narrow pane of a workspace keeps the preview over its choices", async ({
   expect(form.y + form.height).toBeLessThanOrEqual(pane.y + pane.height);
 });
 
-// With no reset button, a second press is a touch screen's only way back.
-test("a preset gives back what it replaced, and is undone as soon as it is pressed", async ({
+test("a preset pressed again still stands, and Undo gives back what it replaced", async ({
   page,
   serve,
 }) => {
@@ -5774,7 +5770,7 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
 <button id="late" commandfor="remind" command="--set" value="days=1">Late</button>
 <button id="early" commandfor="remind" command="--set" value="days=7">Early</button>
 </fieldset><label>Days before <input type="number" name="days" value="2"></label>
-<footer><button>Use it</button></footer></form><p>The preview.</p></lf-playground>`,
+<footer><button>Use it</button><button type="reset">Reset</button></footer></form><p>The preview.</p></lf-playground>`,
     ),
   );
   await openPage(page, served.url);
@@ -5789,11 +5785,12 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
   await expect(days).toHaveValue("5");
 
   await late.click();
-  await early.dblclick();
-  await expect(days).toHaveValue("7");
-  await expect(early).toHaveAttribute("aria-pressed", "true");
+  await early.click();
   await pastADoublePress(page);
   await early.click();
+  await expect(days).toHaveValue("7");
+  await expect(early).toHaveAttribute("aria-pressed", "true");
+  await btn(page, "Undo", true).click();
   await expect(days).toHaveValue("5");
   await expect(early).toHaveAttribute("aria-pressed", "false");
 });
@@ -5843,36 +5840,6 @@ test("what an option or a preset holds is drawn with it picked, and the rest as 
   expect(await drawn()).toEqual(start);
   await page.getByRole("radio", { name: "Red" }).click();
   await expect.poll(drawn).toEqual({ ...start, light: "red 400", proposed: "red 400" });
-});
-
-test("a preset pressed again leaves what another one set", async ({ page, serve }) => {
-  const served = await serve(
-    leafPage(
-      "Look",
-      `<h1>Look</h1><lf-playground id="look" label="Which look?"><form>
-<button id="flat" commandfor="look" command="--set" value="radius=0">Flat</button>
-<button id="all" commandfor="look" command="--set" value="design=">Show all</button>
-<label>Radius <input type="number" name="radius" value="12"></label>
-<label><input type="radio" name="design" value="a"> Design A</label>
-<label><input type="radio" name="design" value="b"> Design B</label>
-<button>Use it</button></form></lf-playground>`,
-    ),
-  );
-  await openPage(page, served.url);
-  const radius = page.getByRole("spinbutton", { name: "Radius" });
-  const design = page.getByRole("radio", { name: "Design B" });
-  const all = page.getByRole("button", { name: "Show all" });
-  await design.click();
-  await page.getByRole("button", { name: "Flat" }).click();
-  await all.click();
-  await expect(design).not.toBeChecked();
-  await pastADoublePress(page);
-  await all.click();
-  await expect(design).toBeChecked();
-  await expect(radius).toHaveValue("0");
-  await page.getByRole("button", { name: "Flat" }).click();
-  await expect(radius).toHaveValue("12");
-  await expect(design).toBeChecked();
 });
 
 // An agent answers a press in the page, and on a phone everything else after the buttons is

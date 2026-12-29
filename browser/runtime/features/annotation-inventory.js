@@ -90,7 +90,7 @@ import {
   shadowHost,
   under,
 } from "../lib/shadow-tree.js";
-import { placeOf } from "../records/current-target.js";
+import { placeOf, questionBound } from "../records/current-target.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
 import { isTask } from "../state/work/source.js";
 import { readAtom,               } from "../base/state-atom.js";
@@ -551,17 +551,20 @@ export function createAnnotationInventory({
     return byPlace;
   }).pipe(Atom.keepAlive);
   // `chrome` is whether the reader is Leaf's own, as a node of its chrome is, or the card
-  // asking what else stands on the target it hangs from.
+  // asking what else stands on the target it hangs from. Stops at `questionBound`
+  // (records/current-target.js).
   function threadIdsAt(get          , node             , chrome = inChrome(node)) {
     const place = placeOf(get, node);
     // A node at no place on the page, as a field in the chrome, has no thread there.
     if (!place) return [];
+    const bound = questionBound(get, place);
     const byPlace = get(threadsByPlace);
     for (let at              = place; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const filed = byPlace.get(at);
       const ids = filed ? threadsAt(place, at, filed, chrome) : [];
       if (ids.length) return ids;
+      if (at === bound) break;
     }
     return [];
   }
@@ -935,10 +938,10 @@ export function createAnnotationInventory({
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
       const target = byId(subject.id);
       // The start on it, standing or stopped.
-      const line = task.start ?? null;
+      const lineText = task.start?.text ?? null;
       const title = task.prompt.text ?? "";
       const word = ownTaskWord(task, reading.agent);
-      const account = [task.agent, line?.text ?? title].filter(Boolean).join(" · ");
+      const account = [task.agent, lineText ?? title].filter(Boolean).join(" · ");
       add(collecting, target, {
         kind: "activity",
         id: `task:${task.id}`,
@@ -949,14 +952,14 @@ export function createAnnotationInventory({
         subject: labelWords(account),
         words: [
           ...(task.agent ? [`${task.agent} · `] : []),
-          agentSays(labelWords(line?.text ?? title)),
+          agentSays(labelWords(lineText ?? title)),
         ],
         workflowFace: Object.freeze({
           ...KINDS.activity,
           label: word.text,
           voice: word.voice,
         }),
-        context: line ? agentSays(title) : null,
+        context: lineText ? agentSays(title) : null,
         act: { kind: "reveal", account },
       });
     }

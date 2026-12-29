@@ -1664,12 +1664,14 @@ for (const route of ["pointer", "keyboard", "touch"] as const) {
 
 test("Back to another view with a thread returns to both", async ({ page, serve }) => {
   const served = await serve(READING_VIEWS_PAGE);
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "About the whole page.",
-  }).id;
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "About the whole page.",
+    })
+  ).id;
   await openPage(page, served.url);
   await resized(page, 1600, 1000);
   const a = page.getByRole("tab", { name: "A", exact: true });
@@ -1765,7 +1767,7 @@ test("an anchored question thread marks its side tab waiting", async ({
   );
   const comment = (id: string, element: string, text: string, question?: boolean) => ({
     id,
-    kind: "comment",
+    kind: "comment" as const,
     author: "agent" as const,
     agent: "Claude",
     revision: 1,

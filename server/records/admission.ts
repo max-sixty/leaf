@@ -103,7 +103,7 @@ import { questionsInWords } from "./questions";
 import { type DistributiveOmit, isOpen } from "./standing";
 import { parentTaskError } from "./goals";
 import { readContractError } from "./read-state";
-import { type TaskReading, startedItem } from "./tasks";
+import { type TaskReading } from "./tasks";
 import { WorkReading, agentInputs, attentionReading, pageWork } from "./workflows";
 import {
   type ThreadStructure,
@@ -1159,16 +1159,6 @@ const taskError = (
   event: AdmittableCommand,
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  const started = startedItem(event);
-  if (started === undefined) {
-    if (event.kind === "reply") {
-      return event.task?.gates !== undefined
-        ? gatesError(event.task.gates, readings.work)
-        : null;
-    }
-    if (event.kind !== "task" && event.kind !== "task_status") return null;
-  }
-
   const work = readings.work;
   if (event.kind === "task") {
     if (event.subject.kind === "thread" && !work.threads.has(event.subject.id)) {
@@ -1176,23 +1166,31 @@ const taskError = (
     }
     return gatesError(event.gates, work);
   }
+  if (event.kind === "reply" && event.start === undefined) {
+    return event.task?.gates !== undefined ? gatesError(event.task.gates, work) : null;
+  }
+  if (event.kind !== "task_status" && event.kind !== "reply") return null;
 
-  const identity = started ?? (event as AdmittableCommandMap["task_status"]).item;
+  const identity = event.kind === "reply" ? event.start!.item : event.item;
+  const running = event.kind === "reply" || event.state === "running";
+  const gates = event.kind === "task_status" ? event.gates : undefined;
   const named = { task: identity };
   const ownTask = work.log.ownTasks.find((each) => each.id === identity);
-  if (ownTask !== undefined && !isOpen(ownTask)) {
-    return makeFinding("ended-task", { ...named, state: ownTask.outcome });
-  }
-  if (started !== undefined) {
-    if (ownTask !== undefined || agentInputs(work).has(identity)) return null;
-    return makeFinding("unowed-start", { item: identity });
-  }
-  const statusEvent = event as AdmittableCommandMap["task_status"];
   if (ownTask !== undefined) {
-    return gatesError(statusEvent.gates, work);
+    if (!isOpen(ownTask)) {
+      return makeFinding("ended-task", { ...named, state: ownTask.outcome });
+    }
+    return gatesError(gates, work);
   }
 
-  const target = statusEvent.state;
+  if (running) {
+    if (!agentInputs(work).has(identity)) {
+      return makeFinding("unowed-start", { item: identity });
+    }
+    if (gates === undefined) return null;
+  }
+
+  const target = event.kind === "task_status" ? event.state : "running";
   if (work.updates.all.some(({ id, thread }) => id === identity && thread === null)) {
     if (target === "done") return null;
     return makeFinding("update-status", { item: identity, press: true });
@@ -1423,7 +1421,6 @@ const kindGateError = (
     case "undo":
       return withdrawalError(event, readings);
     case "task":
-    case "start":
     case "task_status":
       return taskError(event, readings);
     default:

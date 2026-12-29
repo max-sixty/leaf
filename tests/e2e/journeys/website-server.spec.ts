@@ -10,7 +10,7 @@ import {
   panelField,
   writeField,
 } from "../harness/actions.ts";
-import { authenticatedUrl, leafPage, LONG_PAGE, runLeaf } from "../harness/serve.ts";
+import { authenticatedUrl, leafPage, LONG_PAGE } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 import { openPage, panelSettled, rendered, told } from "../harness/waits.ts";
 import {
@@ -76,14 +76,14 @@ for (const readElsewhere of [false, true] as const) {
       CLAUDE_CODE_SESSION_ID: "hosted-thread",
       CLAUDE_PID: String(process.pid),
     };
-    await runLeaf(["page", "claim", "--alongside", pageDir], hostedEnv);
+    await served.run(["page", "claim", "--alongside", pageDir], { env: hostedEnv });
 
     const thread = page.locator(`${PANEL_THREAD}[data-lf-thread="${commentId}"]`);
     await expect(thread).toBeFocused();
     const reply = panelField(page);
     await writeField(reply, "While you look");
 
-    served.appendEvent({
+    await served.appendEvent({
       kind: "pickup",
       author: "page",
       events: [commentId],
@@ -92,17 +92,15 @@ for (const readElsewhere of [false, true] as const) {
       turn: "app-server-turn",
     });
 
-    const readAgentState = async (): Promise<AgentPageState> =>
-      JSON.parse(
-        await runLeaf(["page", "state", pageDir], hostedEnv),
-      ) as AgentPageState;
+    const readAgentState = (): Promise<AgentPageState> =>
+      served.leafJson<AgentPageState>(["page", "state", pageDir], { env: hostedEnv });
 
     const [owed] = (await readAgentState()).activity.answers;
     expect(owed).toBeDefined();
     const ref = owed!.answer.ref;
-    await runLeaf(
+    await served.run(
       ["thread", "reply", ref, "--ephemeral", "--text", "Looking at the page."],
-      hostedEnv,
+      { env: hostedEnv },
     );
     await told(page);
     await rendered(page);
@@ -131,11 +129,12 @@ for (const readElsewhere of [false, true] as const) {
 
     // A start record from an hour before the hosted session changes "On it" to "Stopped".
     const renewed = new Date(Date.now() - 3_600_000).toISOString();
-    served.appendEvent({
-      kind: "start",
+    await served.appendEvent({
+      kind: "task_status",
       author: "agent",
       item: commentId,
-      text: "Looking at the page.",
+      state: "running",
+      detail: "Looking at the page.",
       ts: renewed,
     });
     await told(page);
@@ -145,7 +144,7 @@ for (const readElsewhere of [false, true] as const) {
     expect(await receiptWordsWidth()).toBeGreaterThan(receiptWidth);
     expect(await metadata.boundingBox()).toEqual(head);
 
-    await runLeaf(["thread", "resolve", pageDir, commentId], hostedEnv);
+    await served.run(["thread", "resolve", pageDir, commentId], { env: hostedEnv });
     await told(page);
     await rendered(page);
     await expect(thread).toBeVisible();
@@ -170,9 +169,9 @@ for (const readElsewhere of [false, true] as const) {
     }
 
     const committed = await page.evaluate(() => Date.now());
-    await runLeaf(
+    await served.run(
       ["thread", "reply", ref, "--done", "--text", "deployment verified"],
-      hostedEnv,
+      { env: hostedEnv },
     );
     await told(page);
     await rendered(page);

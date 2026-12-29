@@ -79,7 +79,7 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
 }) => {
   await test.step("held news gives way before Close without overflowing head", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(
+    const root = await appendComment(
       served,
       "Which jobs should start first once the export and the reconciler have landed?",
       { anchor: { element: "p0" }, author: "agent" },
@@ -93,8 +93,8 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
     await expect(headOf(page, ".lf-fp-work-page")).toBeVisible();
     await field(page).tap();
     await writeField(field(page), "I think the export");
-    appendAgentReply(served, root, "The export first.");
-    appendAgentReply(served, root, "Then the reconciler.");
+    await appendAgentReply(served, root, "The export first.");
+    await appendAgentReply(served, root, "Then the reconciler.");
     await told(page);
     const notice = headOf(page, ".lf-thread-news");
     await expect(notice).toBeVisible();
@@ -117,7 +117,7 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
 
   await test.step("words written after a tap wait for the frame that shows the field", async () => {
     const served = await serve(LONG_PAGE);
-    appendComment(served, "Which job first?", {
+    await appendComment(served, "Which job first?", {
       anchor: { element: "p0" },
       author: "agent",
     });
@@ -164,24 +164,28 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
 
   await test.step("a long on-hold reason leaves each thread its name on a phone", async () => {
     const served = await serve(LONG_PAGE);
-    appendComment(served, "Is the window long enough for the export?");
-    const held = appendComment(served, "Delete the branch a week after the merge", {
-      author: "agent",
-    });
-    const task = served.appendEvent({
+    await appendComment(served, "Is the window long enough for the export?");
+    const held = await appendComment(
+      served,
+      "Delete the branch a week after the merge",
+      {
+        author: "agent",
+      },
+    );
+    const task = await served.appendEvent({
       kind: "task",
       author: "agent",
       agent: "Claude",
       subject: { kind: "thread", id: held },
       title: "Delete the branch",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "task_status",
       author: "agent",
       agent: "Claude",
       item: task.id,
       state: "on_hold",
-      waiting_on: "the merge, then a week with nothing branched from it",
+      detail: "the merge, then a week with nothing branched from it",
     });
     const page = await openTouchPage(browser, served.url);
     await openThreads(page);
@@ -208,19 +212,19 @@ for (const width of [260, 402] as const) {
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(
+    const root = await appendComment(
       served,
       "Which jobs should start first once the export has landed?",
       { anchor: { element: "p0" }, author: "agent" },
     );
-    served.appendEvent({
+    await served.appendEvent({
       kind: "thread_title",
       author: "agent",
       agent: "Claude",
       thread: root,
       title: "Reasons for adding and reverting",
     });
-    appendAgentReply(
+    await appendAgentReply(
       served,
       root,
       `The export first. ${"The reports read it. ".repeat(120)}`,
@@ -330,7 +334,7 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Is the window long enough?");
+  await appendComment(served, "Is the window long enough?");
   const page = await openPhone(browser, served.url);
   await leafBtn(page).tap();
   const strip = page.locator(".lf-fp-controls .lf-fp-filters");
@@ -767,7 +771,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     const served = await serve(LONG_PAGE, {
       files: readerFiles("lf-whole-reader", "whole-reader"),
     });
-    appendComment(served, "Is the window long enough?");
+    await appendComment(served, "Is the window long enough?");
     await floating(page, served.baseUrl);
     await fromBody(page, "t");
     const view = viewOf(page, "thread");
@@ -803,11 +807,11 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
 
   await test.step("unfocused whole-thread PrimaryReader over LONG_PAGE holds news beside first message head", async () => {
     const served = await serveReader(serve, "lf-whole-reader", "whole-reader");
-    const root = appendComment(served, "Is the window long enough?");
+    const root = await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     const reader = page.locator("#reader");
     await expect(reader.locator(".lf-msg")).toContainText("Is the window long enough?");
-    appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
+    await appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
     await told(page);
     await expect(reader.locator(".lf-thread-content > .lf-thread-news")).toHaveText(
       "1 new",
@@ -822,7 +826,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
       "whole-reader",
       PAGE_ANNOTATED,
     );
-    const root = appendComment(served, "Should the rollout pause on Fridays?", {
+    const root = await appendComment(served, "Should the rollout pause on Fridays?", {
       anchor: { element: "p3", quote: "Paragraph 3." },
     });
     await floating(page, served.url);
@@ -842,7 +846,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     );
     await expect(viewOf(page, "thread")).toHaveCount(0);
 
-    appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
+    await appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
     await told(page);
     await expect(reader.locator(".lf-thread-content > .lf-thread-news")).toHaveText(
       "1 new",
@@ -852,7 +856,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
 
   await test.step("switching PrimaryReader takes whole, split, and reply-only parts", async () => {
     const served = await serveReader(serve, "lf-switching-reader", "switching-reader");
-    const root = appendComment(served, "Is the window long enough?");
+    const root = await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     const reader = page.locator("#reader");
     await expect(reader.locator(".lf-msg")).toHaveCount(1);
@@ -882,7 +886,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(reader.locator(".reply-slot leaf-text")).toBeVisible();
     await expect(reader.locator(".lf-msg")).toHaveCount(0);
     await rendered(page);
-    appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
+    await appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
     await told(page);
     const notice = reader
       .locator(".reply-slot")
@@ -898,7 +902,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
       "lf-overlapping-reader",
       "overlapping-reader",
     );
-    appendComment(served, "Is the window long enough?");
+    await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     const reader = page.locator("#reader");
     await expect(reader.locator(".lf-msg")).toHaveCount(1);
@@ -934,7 +938,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     const served = await serve(base, {
       files: readerFiles("lf-quiet-reader", "quiet-reader"),
     });
-    appendComment(served, "Is the window long enough?");
+    await appendComment(served, "Is the window long enough?");
     await floating(page, served.baseUrl);
     await fromBody(page, "t");
     await expect(viewOf(page, "thread")).toBeVisible();

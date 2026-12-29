@@ -69,7 +69,7 @@ test.describe("threads and messages", () => {
     const served = await serve(LONG_PAGE, { comments: 3 });
     await openPage(page, served.url);
     const [mine, agents] = await threadIds(served);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "agent",
       agent: "A",
@@ -131,7 +131,7 @@ test.describe("threads and messages", () => {
   }) => {
     const served = await serve(LONG_PAGE, { comments: 3 });
     const second = (await threadIds(served))[1]!;
-    const reply = appendUserReply(served, second, "And this?");
+    const reply = await appendUserReply(served, second, "And this?");
     await openPage(page, served.url);
     await undo(page);
     await expect(page.locator(".lf-live")).toContainText("Undone: replied “And this?”");
@@ -175,13 +175,13 @@ test.describe("threads and messages", () => {
         events: [commentOn("p55", "About this bit.", "Paragraph 55.")],
       });
       const [thread] = await threadIds(served);
-      served.appendEvent({
+      await served.appendEvent({
         kind: "thread_title",
         author: "agent",
         thread,
         title: "Feeder",
       });
-      const resolve = served.appendEvent({
+      const resolve = await served.appendEvent({
         kind: "resolve",
         author: "user",
         thread,
@@ -238,13 +238,13 @@ test.describe("what Undo says", () => {
   }) => {
     const served = await serve(UNDO_PAGE, { comments: 1 });
     const [comment] = await threadIds(served);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "thread_title",
       author: "agent",
       thread: comment,
       title: "Rollout safety",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "user",
       thread: comment,
@@ -296,8 +296,8 @@ test.describe("what Undo says", () => {
     const served = await serve(UNDO_PAGE, { comments: 1 });
     const resolvedAt = Date.now();
     const [comment] = await threadIds(served);
-    appendAgentReply(served, comment!, "Done.", { responds: comment! });
-    served.appendEvent({
+    await appendAgentReply(served, comment!, "Done.", { responds: comment! });
+    await served.appendEvent({
       kind: "resolve",
       author: "user",
       thread: comment,
@@ -392,7 +392,7 @@ test.describe("choices", () => {
   }) => {
     const served = await serve(UNDO_PAGE);
     const choice = await choose(served);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "pickup",
       author: "page",
       attention: false,
@@ -438,7 +438,7 @@ test.describe("choices", () => {
         leafPage("Undo", `<h1 id="h">Review</h1>${inThread ? "" : choice}`),
       );
       const thread = inThread
-        ? appendComment(served, choice, { author: "agent" })
+        ? await appendComment(served, choice, { author: "agent" })
         : null;
       await openPage(page, served.url);
       if (thread) await openPanelThread(page, thread);
@@ -464,7 +464,7 @@ test.describe("choices", () => {
     // Before the walk's scroll has drawn a frame, the press reads the page that scroll
     // leaves, where the choice is out of view, so it takes the choice and goes to it.
     const served = await serve(FAR_CHOICE_PAGE);
-    appendComment(served, "Is the opening right?", {
+    await appendComment(served, "Is the opening right?", {
       author: "agent",
       anchor: { element: "p0" },
     });
@@ -490,8 +490,8 @@ test.describe("choices", () => {
     serve,
   }) => {
     const served = await serve(NEAR_CHOICE_PAGE);
-    const question = appendComment(served, "Can the mounts wait?");
-    appendAgentReply(
+    const question = await appendComment(served, "Can the mounts wait?");
+    await appendAgentReply(
       served,
       question,
       Array<string>(10)
@@ -658,7 +658,7 @@ test.describe("suggestions", () => {
   test("undo returns a recordless decision to undecided", async ({ page, serve }) => {
     const served = await serve(SUGGESTION_PAGE);
     await openPage(page, served.url);
-    appendComment(served, "this one matters", {
+    await appendComment(served, "this one matters", {
       anchor: { quote: "Refill every feeder each morning." },
     });
     const marked = () => painted(page, "lf-mark");

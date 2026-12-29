@@ -123,7 +123,7 @@ export const knownInput = (events: ReadonlyArray<EventRecord>): Set<string> =>
     events.flatMap((event) =>
       event.kind === "pickup" && event.phase === "opened"
         ? event.events
-        : event.kind === "start" || event.kind === "task_status"
+        : event.kind === "task_status"
           ? [event.item]
           : [],
     ),

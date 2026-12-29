@@ -936,7 +936,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       if (walk === "t between seats") {
         await served.setData("review-patch", TWO_LINE_PATCH);
         for (const words of ["a = 10", "b = 20"] as const) {
-          appendComment(served, `About ${words}.`, {
+          await appendComment(served, `About ${words}.`, {
             anchor: {
               element: "patch",
               datum: lineKey("app.py", "new", words),
@@ -1765,9 +1765,9 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         '<lf-items id="items"></lf-items>',
     );
     const served = await serve(html, { files: ITEMS_FILES });
-    const root = appendComment(served, "Where?");
+    const root = await appendComment(served, "Where?");
     for (let n = 0; n < 3; n += 1) {
-      appendAgentReply(
+      await appendAgentReply(
         served,
         root,
         `Reply ${n}. ${"More of the explanation. ".repeat(30)}`,
@@ -1830,11 +1830,14 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
           '<div style="height:900px"></div>',
       );
       const served = await serve(html);
-      const roots = (["first", "second"] as const).map((target) =>
-        appendComment(served, `A question about ${target}.`, {
-          anchor: { element: target },
-        }),
-      );
+      const roots: string[] = [];
+      for (const target of ["first", "second"] as const) {
+        roots.push(
+          await appendComment(served, `A question about ${target}.`, {
+            anchor: { element: target },
+          }),
+        );
+      }
       await openPage(page, served.url);
       await page.locator("#origin").click();
       const entries = await page.evaluate(() => history.length);
@@ -2257,9 +2260,13 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
             '<div style="height:900px"></div>',
         ),
       );
-      const root = appendComment(served, "A question about the distant passage.", {
-        anchor: { element: "destination" },
-      });
+      const root = await appendComment(
+        served,
+        "A question about the distant passage.",
+        {
+          anchor: { element: "destination" },
+        },
+      );
       await openPage(page, served.url);
       if (separated) {
         await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
@@ -2433,7 +2440,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
 `,
     );
     const served = await serve(html);
-    appendComment(served, "A question about the filler.", {
+    await appendComment(served, "A question about the filler.", {
       anchor: { element: "above" },
     });
     await openPage(page, served.url);
@@ -2762,7 +2769,7 @@ ${context}
     const roots = (await served.readEvents())
       .filter((e) => e.kind === "comment")
       .map((e) => String(e["id"]));
-    appendAgentReply(
+    await appendAgentReply(
       served,
       roots[4]!,
       "Choose the follow-up.\n\n" +

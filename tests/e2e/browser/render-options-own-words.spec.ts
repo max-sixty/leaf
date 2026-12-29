@@ -149,14 +149,14 @@ test(
       }
     }
     const served = await serve(leafPage("Questions", body));
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       id: "c1",
       author: "user",
       revision: 1,
       text: "Why?",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       parent: "c1",
@@ -672,7 +672,7 @@ test("an option mark keeps the field and clarification as separate routes", asyn
   serve,
 }) => {
   const served = await serve(QUESTION_WITH_CONTEXT_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     revision: 1,
@@ -955,7 +955,7 @@ test("an arrival cannot hide a question draft", async ({ page, serve }) => {
   const text = "Keep this answer even if another thread arrives first.";
   await writeField(first, text);
 
-  const external = served.appendEvent({
+  const external = await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Indexer",

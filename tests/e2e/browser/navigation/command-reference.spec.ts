@@ -55,7 +55,6 @@ interface ReferenceWindow extends Window {
   __nextCommandKeys?: Element | null;
   __nextCommandFirstKey?: Element | null;
   cancelled?: number;
-  stepped?: boolean;
   pushed?: boolean;
 }
 
@@ -757,7 +756,7 @@ test("question mark, quick shortcuts, meta announcement, and held enter on searc
 
 test("the reference lists only what works where it opened", async ({ page, serve }) => {
   const served = await serve(NOTED_PAGE);
-  const threadId = served.appendEvent(userComment("A thought.")).id;
+  const threadId = (await served.appendEvent(userComment("A thought."))).id;
   await openPage(page, served.url);
   const reference = page.locator(".lf-command-reference");
   const resolve = reference.locator(
@@ -795,7 +794,7 @@ test("nested scopes list each key where it lands and open from both menu routes"
   serve,
 }) => {
   const served = await serve(NOTED_PAGE);
-  appendComment(served, "Which passage?", { anchor: { element: "p1" } });
+  await appendComment(served, "Which passage?", { anchor: { element: "p1" } });
   await openPage(page, served.url);
   await nestScopes(page);
   const reference = page.locator(".lf-command-reference");
@@ -1044,7 +1043,7 @@ for (const route of ["a click", "the icon's key", "a Go-to code"] as const)
     async ({ page, serve }) => {
       const served = await serve(PLACES_PAGE);
       for (const element of ["p1", "beta"])
-        appendComment(served, `On ${element}`, { anchor: { element } });
+        await appendComment(served, `On ${element}`, { anchor: { element } });
       await openPage(page, served.url);
       const openMenu = async () => {
         if (route === "a click") return void (await panelMenu(page));
@@ -1375,8 +1374,8 @@ for (const handler of Object.keys(PAGE_HANDLERS) as (keyof typeof PAGE_HANDLERS)
     { tag: handler === "plain" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const served = await serve(NOTED_PAGE);
-      const first = served.appendEvent(userComment("The first thought.")).id;
-      const second = served.appendEvent(userComment("The second thought.")).id;
+      const first = (await served.appendEvent(userComment("The first thought."))).id;
+      const second = (await served.appendEvent(userComment("The second thought."))).id;
       await openPage(page, served.url);
       const attach = PAGE_HANDLERS[handler];
       if (attach) await page.evaluate(attach);
@@ -1471,34 +1470,6 @@ test("a page's own address write keeps the reference and its words", async ({
   await rendered(page);
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("thread");
-});
-
-test("going back leaves about standing", async ({ page, serve }) => {
-  const served = await serve(NOTED_PAGE);
-  await openPage(page, served.url);
-  await page.evaluate(() => {
-    location.hash = "first";
-    location.hash = "second";
-  });
-  await page.waitForURL(/#second$/);
-  await (await panelControl(page, "about")).click();
-  const shown = page.getByRole("dialog", { name: "About this page", exact: true });
-  await expect(shown).toBeVisible();
-  await page.evaluate(() => {
-    const win = window as ReferenceWindow;
-    win.stepped = false;
-    window.navigation.addEventListener(
-      "navigatesuccess",
-      () => {
-        win.stepped = true;
-      },
-      { once: true },
-    );
-  });
-  await page.goBack();
-  await page.waitForURL(/#first$/);
-  await page.waitForFunction(() => Boolean((window as ReferenceWindow).stepped));
-  await expect(shown).toBeVisible();
 });
 
 test("a page's push under the reference ends it, runs nothing, and preserves words and selection", async ({

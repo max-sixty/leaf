@@ -778,14 +778,14 @@ test("the render check reads widgets in the page and in replies alike", async ({
   };
   for (const [reply, markup] of Object.entries(replies)) {
     const comment = `c-${reply.replace(/^r-/, "")}`;
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       id: comment,
       author: "user",
       revision: 1,
       text: "Show it in your reply.",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       id: reply,
       author: "agent",

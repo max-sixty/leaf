@@ -11,10 +11,21 @@ type SourceLike<E extends object> = Readonly<{
   opaque?: boolean | undefined;
 }>;
 
+type ViewLike = Readonly<{ view?: boolean | undefined }>;
+
 /** The direct element children in `nodes` (or `[]` when omitted). */
 export const elementChildren = <E extends object>(
   nodes: readonly (E | string)[] | undefined,
 ): E[] => (nodes ?? []).filter((node): node is E => typeof node !== "string");
+
+/** Whether `node` is an element marked as a view member (`node.view`). */
+export const isViewElement = <E extends ViewLike>(node: E | string): node is E =>
+  typeof node !== "string" && Boolean(node.view);
+
+/** Direct element children in `nodes` that are view members (`node.view`), or `[]` when omitted. */
+export const viewChildren = <E extends ViewLike>(
+  nodes: readonly (E | string)[] | undefined,
+): E[] => (nodes ?? []).filter((node): node is E => isViewElement(node));
 
 /** Direct element children of `node`, skipping `<template>` and `opaque` interiors. */
 export const childElements = <E extends SourceLike<E>>(node: E): E[] =>

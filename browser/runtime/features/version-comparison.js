@@ -42,6 +42,7 @@ import { renderMarkdown } from "../lib/markdown.js";
 import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
 import { alignInlineText, mostKept } from "../lib/text-alignment.js";
 
+import { bodyIsData } from "../lib/declared-fact.js";
 import { DRAWING } from "../lib/shown-box.js";
 import { counted } from "../lib/words.js";
 import { ADDRESSABLE, resolveAnchor } from "../readings/anchor-resolution.js";
@@ -60,7 +61,6 @@ import { quoted } from "../records/widget-descriptors.js";
 import { pageUrl } from "../state/context.js";
 import { foldWidgetStates } from "../state/projection/model.js";
 import {
-  bodyIsData,
   elementDeclarations,
   registry,
   sameRecord,

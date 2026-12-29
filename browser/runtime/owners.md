@@ -157,7 +157,7 @@ where a package answers with the browser's own call instead.
 | The address a heading's link names                                                                         | `records/block-controls.js` `headingAddress`                                           |
 | The language a file path means                                                                             | `state/registry.js` `langForPath`, from the registry's `$languages`                    |
 | The data a widget's input reads: its source or widget, contract and selected place, or none                | `state/registry.js` `inputBinding`                                                     |
-| Whether an element's body is one `<pre>` holding text, by its declared `content`                           | `state/registry.js` `bodyIsData`, `DATA_CONTENT`                                       |
+| Whether an element's body is one `<pre>` holding text, by its declared `content`                           | `lib/declared-fact.js` `bodyIsData`, `DATA_CONTENT`                                    |
 | Paint on the next frame, or watch a size                                                                   | `lib/frame-pass.js` `nextRender`, `nextFrame`, `sizeObserver` (_lint_)                 |
 | Write a DOM value only when it changed; a style property needs no guard (`lib/keeps.js` header)            | `lib/keeps.js` `keeps`                                                                 |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                              |

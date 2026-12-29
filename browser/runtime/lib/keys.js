@@ -1,7 +1,8 @@
 /* Compiled from keys.ts by build/typescript.mjs; edit that file. */ /* The keys a control answers, read from the control: whether a key is the input method's
    instead, what activates a button, the press a control claims for itself, platform
-   modifier detection, passive modifier observation, and the arrows that step back and
-   ahead along a row of controls in its text direction. */
+   modifier detection, passive modifier observation, the arrows that step back and ahead
+   along a row of controls in its text direction, and the arrow-walk rows for a vertical
+   list. */
 import {            ListNavigation } from "/vendor/effect-ui.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
@@ -49,6 +50,33 @@ export const plainClick = ({ button, alt, ctrl, meta, shift }                   
 // other work has written to the document before it.
 export const rowArrows = (node         ) =>
   ListNavigation.arrowKeys("horizontal", node.matches(":dir(rtl)"));
+
+const ROW_WALK_STEPS = [
+  ["previous", "ArrowUp", "Previous"],
+  ["next", "ArrowDown", "Next"],
+  ["first", "Home", "First"],
+  ["last", "End", "Last"],
+]         ;
+
+
+
+// The keyboard-walk rows (`ArrowUp`, `ArrowDown`, `Home`, `End`) for a vertical list of
+// items (`rowWalk`): `prefix` names the dotted command ids (`${prefix}.next`), `noun`
+// completes each title (`Next ${noun}`), and `message` builds the view's message for
+// each binding.
+export const rowWalkKeys =      (
+  prefix        ,
+  noun        ,
+  message                              ,
+) =>
+  ROW_WALK_STEPS.map(([step, binding, label]) => ({
+    id: `${prefix}.${step}`,
+    keys: [binding],
+    title: `${label} ${noun}`,
+    repeat: binding.startsWith("Arrow"),
+    travels: true         ,
+    message: message(binding),
+  }));
 
 // Observe whether a modifier state holds without claiming keys: reads keydown and keyup
 // passively in capture (before a focused field stops keys at its host) and clears when

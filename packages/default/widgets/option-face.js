@@ -25,6 +25,7 @@ import {
 import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { drawInline, InlineSchema,             } from "/runtime/lib/inline.js";
+import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -110,21 +111,7 @@ const markKeys = (face      , replies         )                           => ({
       when: replies,
       message: OptionMessage.PressedReply(),
     },
-    ...(
-      [
-        ["option.previous", "ArrowUp", "Previous option"],
-        ["option.next", "ArrowDown", "Next option"],
-        ["option.first", "Home", "First option"],
-        ["option.last", "End", "Last option"],
-      ]
-    ).map(([id, binding, title]) => ({
-      id,
-      keys: [binding],
-      title,
-      repeat: binding.startsWith("Arrow"),
-      travels: true,
-      message: OptionMessage.Walked({ binding }),
-    })),
+    ...rowWalkKeys("option", "option", (binding) => OptionMessage.Walked({ binding })),
     {
       id: "option.toggle",
       keys: [" "],

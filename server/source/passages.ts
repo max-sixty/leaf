@@ -12,6 +12,7 @@ import MarkdownIt from "markdown-it";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
 import { openingTitle, titleWords } from "../../browser/runtime/lib/element-title";
 import { createMarkdownDialect } from "../../browser/runtime/lib/markdown-dialect.ts";
 import { retiredSlot } from "../../browser/runtime/lib/suggestion";
@@ -32,7 +33,6 @@ import {
   type ElementDeclaration,
   NAME_ATTRIBUTE,
   type RegistryObject,
-  bodyIsData,
   elementDeclaration,
   upgraded,
 } from "./registry";

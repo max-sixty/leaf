@@ -795,7 +795,7 @@ describe("agents/thread: element lookup & loggedId diagnostics", () => {
 
 describe("agents/thread: closed, resolved, and reopened threads", () => {
   pageTest(
-    "answers a user-resolved request at its reference and keeps messages unannounced until question or reopen",
+    "answers a user-resolved request, reopens on replies, and stays closed on ephemeral, --no-reply, or --resolve",
     function* () {
       const p = yield* makeTestPage();
       const root = yield* p.user({
@@ -813,52 +813,84 @@ describe("agents/thread: closed, resolved, and reopened threads", () => {
       expect(failureText(misplaced)).toContain("answers it");
       expect(failureText(misplaced)).not.toContain("resolved the thread");
 
-      const [answered] = yield* p.answer(ref, { done: true, text: "I checked it." });
-      expect(answered.responds).toBe(root.id);
-      expect(yield* p.owedAnswers()).toEqual([]);
+      // Progress stays inside the resolved thread without reopening or settling it.
+      yield* p.answer(ref, { ephemeral: true, text: "Checking now." });
       expect((yield* p.state({ includeFinished: true })).threads[0]?.resolved).toBe(
         "user",
       );
+      expect((yield* p.owedAnswers()).map((a) => a.input)).toEqual([root.id]);
 
-      const says = (opts: { readonly question?: boolean } = {}) =>
+      // A substantive reply settles the owed request and reopens the thread.
+      const [answered, answeredFindings] = yield* p.answer(ref, {
+        done: true,
+        text: "I checked it.",
+      });
+      expect(answered.responds).toBe(root.id);
+      expect(answeredFindings).toEqual([]);
+      expect(yield* p.owedAnswers()).toEqual([]);
+      expect((yield* p.state()).threads[0]).toMatchObject({
+        resolved: null,
+        unread: [answered.id],
+      });
+
+      const says = (
+        opts: {
+          readonly question?: boolean;
+          readonly resolve?: boolean;
+          readonly emoji?: string;
+        } = {},
+      ) =>
         Effect.gen(function* () {
           const [posted, findings] = yield* p.reply(root.id, {
-            text: "More.",
+            ...(opts.emoji !== undefined ? {} : { text: "More." }),
             ...opts,
           });
           const [thread] = (yield* p.state({ includeFinished: true })).threads;
           return {
             resolved: thread?.resolved,
-            unannounced: posted.unannounced,
             id: posted.id,
             findings,
           };
         });
 
-      expect(yield* says()).toMatchObject({ resolved: "user", unannounced: true });
-      yield* p.resolve(root.id);
-      expect(yield* says()).toMatchObject({ resolved: "agent", unannounced: true });
-      expect(yield* says({ question: true })).toMatchObject({
+      // Replying reopens a user-resolved thread (words and agent emoji).
+      yield* p.user({ kind: "resolve", thread: root.id });
+      expect(yield* says()).toMatchObject({ resolved: null, findings: [] });
+      yield* p.user({ kind: "resolve", thread: root.id });
+      expect(yield* says({ emoji: "👍" })).toMatchObject({
         resolved: null,
-        unannounced: undefined,
+        findings: [],
       });
 
+      // --resolve keeps the thread closed; explicit reopen brings it back with unread content.
       yield* p.user({ kind: "resolve", thread: root.id });
-      const quiet = yield* says();
-      expect(quiet.unannounced).toBe(true);
-      expect(quiet.findings.map((f) => f.text).join("\n")).toContain(
-        `leaf thread reopen ${p.pageDir} ${quiet.id}`,
-      );
+      const closed = yield* says({ resolve: true });
+      expect(closed).toMatchObject({ resolved: "agent", findings: [] });
 
-      yield* p.reopen(quiet.id);
+      yield* p.reopen(closed.id);
       const [reopened] = (yield* p.state()).threads;
-      expect([reopened?.resolved, reopened?.unread]).toEqual([null, [quiet.id]]);
-      expect(yield* says()).toMatchObject({ resolved: null, unannounced: undefined });
+      expect([reopened?.resolved, reopened?.unread]).toEqual([null, [closed.id]]);
+
+      // --no-reply settles a user-resolved request quietly without reopening.
+      const quietRoot = yield* p.user({
+        kind: "comment",
+        revision: 1,
+        text: "Thanks!",
+      });
+      yield* p.user({ kind: "resolve", thread: quietRoot.id });
+      const [settled] = yield* p.answer(p.responseRef(quietRoot.id), {
+        noReply: true,
+      });
+      expect([settled.no_reply, settled.responds]).toEqual([true, quietRoot.id]);
+      const quietThread = (yield* p.state({ includeFinished: true })).threads.find(
+        (t) => t.id === quietRoot.id,
+      );
+      expect([quietThread?.resolved, quietThread?.unread]).toEqual(["user", []]);
     },
   );
 
   pageTest(
-    "keeps an own task and its closing result inside a thread the user resolved",
+    "reopens a user-resolved thread on an own-task reply and closes on a --resolve completion",
     function* () {
       const p = yield* makeTestPage();
       const root = yield* p.user({
@@ -871,12 +903,17 @@ describe("agents/thread: closed, resolved, and reopened threads", () => {
 
       yield* p.answer(ref, { text: "On it.", task: { title: "Check it" } });
       expect((yield* p.state({ includeFinished: true })).threads[0]?.resolved).toBe(
-        "user",
+        null,
       );
 
-      const [checked] = yield* p.answer(ref, { text: "Checked.", done: true });
+      yield* p.user({ kind: "resolve", thread: root.id });
+      const [checked] = yield* p.answer(ref, {
+        text: "Checked.",
+        done: true,
+        resolve: true,
+      });
       expect((yield* p.state({ includeFinished: true })).threads[0]?.resolved).toBe(
-        "user",
+        "agent",
       );
       expect("responds" in checked).toBe(false);
     },

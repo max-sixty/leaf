@@ -341,11 +341,10 @@ describe("summaries, withdrawals, and settled turns", () => {
       a("e1", "Done.", { responds: "e1" }),
       { kind: "resolve", thread: "e1" },
       r("e2", "One more thing."),
-      a("e4", "Noted.", { unannounced: true }),
       un("e4"),
     ]);
     const thread = threadsOf(resolved)["e1"]!;
-    expect(thread.msgs.map((m) => m.id)).toEqual(["e1", "e2", "e4", "e5"]);
+    expect(thread.msgs.map((m) => m.id)).toEqual(["e1", "e2"]);
     expect(thread.resolved?.id).toBe("e3");
     expect(resolved.workflows).toEqual([]);
   });

@@ -16,19 +16,13 @@ import type { ResolvedClaim } from "../agents/schemas";
 import { resultCommand } from "../platform/command-result";
 import { type FileLockError, type LockTimeoutError } from "../platform/file-lock";
 import { readEvents } from "../records/events";
+import { ThreadsCountSchema } from "../records/served-readings";
 import type { PageServices } from "../serving/service-record";
 import { htmlTitle } from "../source/html";
 import { readLatestHtml } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-
-const ThreadsCountSchema = Schema.Struct({
-  open: NonNegativeInt,
-  unread: NonNegativeInt,
-});
 
 /** The newest revision's title, or `""` where the page has none that can be read. */
 const latestTitle = Effect.fn("pageList.latestTitle")(

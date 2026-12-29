@@ -18,7 +18,7 @@ import {
   type FileLockError,
   type HeldLock,
 } from "../platform/file-lock";
-import { writeFdLine } from "../platform/fs-ops";
+import { writeFdLineQuiet } from "../platform/fs-ops";
 import { shellQuote } from "../platform/util";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import {
@@ -27,7 +27,6 @@ import {
   asRefusal,
   detectStderrApart,
   findingToJson,
-  formatFindingText,
 } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
@@ -63,23 +62,11 @@ import {
   turnIdOf,
   wakeOpening,
 } from "./sessions";
-import { type LeftOwed, Wake, leftLine } from "./wake";
+import { type LeftOwed, Wake, leftLine, withCountedInputWake } from "./wake";
 
 export const REVIVAL_CHECK_INTERVAL: Duration.Duration = Duration.seconds(5);
 const REVIVAL_CHECK_AT_MOST: Duration.Duration = Duration.seconds(30);
 const MAX_INPUT_WAKES = 2;
-
-const serverRestartedFinding = (page: string, url: string): StructuredFinding => {
-  const said = `${page}: server had died; restarted at ${url}`;
-  return {
-    code: "server-restarted",
-    severity: "advice",
-    refuses: false,
-    values: { page, url },
-    said,
-    text: formatFindingText(said),
-  };
-};
 
 export interface WatchGateConfig {
   readonly interrupted: boolean;
@@ -289,10 +276,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   const say = (finding: StructuredFinding): Effect.Effect<void> => {
     findings.push(finding);
     if (!stderrApart) return Effect.void;
-    return writeFdLine(2, finding.text).pipe(
-      Effect.catchTag("BrokenPipeError", () => Effect.void),
-      Effect.orDie,
-    );
+    return writeFdLineQuiet(2, finding.text).pipe(Effect.orDie);
   };
   const servers = new Map<string, ServerStatus>();
   let handedOver = false;
@@ -391,7 +375,9 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
           if (readStep.kind === "revive") {
             const finding = yield* serverControl.revive(candidate, harness).pipe(
               Effect.map((url) =>
-                url === undefined ? undefined : serverRestartedFinding(candidate, url),
+                url === undefined
+                  ? undefined
+                  : agentFindings.serverRestarted(candidate, url),
               ),
               Effect.catch((refusal) =>
                 Effect.gen(function* () {
@@ -677,23 +663,12 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                   if (found.kind === "inputs") {
                     const newestId = found.items[found.items.length - 1]!.id;
                     yield* sessions
-                      .updateState(harness.session, (cur) => {
-                        const prev = cur.wokenByPage?.[txn.pageDir];
-                        const count =
-                          prev !== undefined && prev.newest === newestId
-                            ? prev.wakes + 1
-                            : 1;
-                        return Effect.succeed([
-                          {
-                            ...cur,
-                            wokenByPage: {
-                              ...(cur.wokenByPage ?? {}),
-                              [txn.pageDir]: { newest: newestId, wakes: count },
-                            },
-                          },
+                      .updateState(harness.session, (cur) =>
+                        Effect.succeed([
+                          withCountedInputWake(cur, txn.pageDir, newestId),
                           undefined,
-                        ] as const);
-                      })
+                        ] as const),
+                      )
                       .pipe(Effect.ignore);
                     const line = yield* wake.inputLine(
                       txn.pageDir,

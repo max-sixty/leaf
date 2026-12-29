@@ -13,10 +13,13 @@ import {
   type PlatformError,
   Schema,
   Scope,
-  Stream,
 } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { formatFailureReason, startDetached } from "../platform/detached";
+import { ChildProcessSpawner } from "effect/process";
+import {
+  formatFailureReason,
+  runCommandCapture,
+  startDetached,
+} from "../platform/detached";
 import {
   FileLock,
   type FileLockError,
@@ -68,27 +71,7 @@ const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
   RefusedError | PlatformError.PlatformError,
   ChildProcessSpawner.ChildProcessSpawner
 > {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const result = yield* Effect.scoped(
-    Effect.gen(function* () {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(program, args, {
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-        }),
-      );
-      const [stdout, stderr, exitCode] = yield* Effect.all(
-        [
-          Stream.mkString(Stream.decodeText(handle.stdout)),
-          Stream.mkString(Stream.decodeText(handle.stderr)),
-          handle.exitCode,
-        ],
-        { concurrency: "unbounded" },
-      );
-      return { stdout, stderr, exitCode: Number(exitCode) };
-    }),
-  ).pipe(
+  const result = yield* runCommandCapture(program, args).pipe(
     Effect.timeoutOrElse({
       duration: QUEUE_TIMEOUT,
       orElse: () => Effect.fail(new RefusedError({ reason: `${what} timed out` })),
@@ -211,10 +194,7 @@ export const makeOffers = (
     const payload = yield* waitingDelivery(sessionId);
     const latest = yield* sessions.readLifecycle(sessionId);
     if (payload === null) return false;
-    if (
-      (observed === null) !== (latest === null) ||
-      (observed !== null && latest !== null && !sameSessionStamp(observed, latest))
-    ) {
+    if (!sameSessionStamp(observed, latest)) {
       return false;
     }
 

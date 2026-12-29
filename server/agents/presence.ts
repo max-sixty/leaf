@@ -34,7 +34,13 @@ import {
   nudgeDue,
   takesInput,
 } from "../records/activity";
-import { ActivityCounts } from "../records/served-readings";
+import {
+  ActivityCounts,
+  ServedStallReason,
+  ServedWorkKind,
+  ThreadsCountSchema,
+  UnreadThreadSchema,
+} from "../records/served-readings";
 import {
   type EventRecord,
   UNNAMED_AGENT,
@@ -56,15 +62,13 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { type PageWorkReading, readPageWork } from "./page-ops";
 import type { LiveTurn, ResolvedClaim, SessionLifecycle } from "./schemas";
-import { Sessions, isSessionLive, unansweredWake } from "./sessions";
+import { Sessions, isSessionLive, turnIdOf, unansweredWake } from "./sessions";
 
 export const PRESENCE_CACHE_TTL: Duration.Duration = Duration.seconds(2);
 
 // ============================================================================
 // Page listings
 // ============================================================================
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 const defaultKey = <S extends Schema.Top>(schema: S, value: S["Encoded"]) =>
   Schema.withDecodingDefaultKey(Effect.succeed(value))(schema);
@@ -76,15 +80,7 @@ const fallback = <S extends Schema.Top>(schema: S, value: S["Type"]) => {
   );
 };
 
-const ThreadsCountSchema = Schema.Struct({
-  open: NonNegativeInt,
-  unread: NonNegativeInt,
-});
-
 const EMPTY_ACTIVITY_COUNTS = { running: 0, waiting: 0, stalled: 0, undelivered: 0 };
-
-const StallReasonSchema = Schema.Literals(["stopped", "quiet", "undelivered"]);
-const WorkKindSchema = Schema.Literals(["working", "terminal"]);
 
 const CompactActivityBaseFields = {
   detail: defaultKey(Schema.String, ""),
@@ -101,13 +97,13 @@ const CompactActivitySchema = Schema.Union([
     reason: defaultKey(Schema.Null, null),
     intervention: defaultKey(Schema.NullOr(Schema.Literal("terminal")), null),
     observed: defaultKey(Schema.String, ""),
-    observed_kind: defaultKey(Schema.NullOr(WorkKindSchema), null),
+    observed_kind: defaultKey(Schema.NullOr(ServedWorkKind), null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
     presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
     state: Schema.Literal("stalled"),
-    reason: StallReasonSchema,
+    reason: ServedStallReason,
     intervention: defaultKey(
       Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
       null,
@@ -154,12 +150,6 @@ const QuestionRowSchema = Schema.Struct({
   title: defaultKey(Schema.NullOr(Schema.String), null),
   target: defaultKey(Schema.NullOr(Schema.String), null),
   thread: defaultKey(Schema.NullOr(Schema.String), null),
-});
-
-const UnreadThreadSchema = Schema.Struct({
-  id: Schema.String,
-  title: Schema.NullOr(Schema.String),
-  last_unread: Schema.String,
 });
 
 const StoredPageListingSchema = Schema.fromJsonString(
@@ -405,6 +395,61 @@ export interface PresenceService {
   >;
 }
 
+/** Scan `pageListingsDir` for decodable `*.json` neighbor page listing candidates. */
+export const readNeighborCandidates: Effect.Effect<
+  ReadonlyArray<PageListingCandidate>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | StateHome
+> = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const home = yield* StateHome;
+
+  const names = yield* fs
+    .readDirectory(home.pageListingsDir)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
+  const jsonFiles = names
+    .filter((n) => n.endsWith(".json"))
+    .sort()
+    .map((n) => pathService.join(home.pageListingsDir, n));
+
+  const results: Array<PageListingCandidate> = [];
+  for (const filePath of jsonFiles) {
+    const candidate = yield* readPageListing(filePath);
+    if (candidate !== undefined) results.push(candidate);
+  }
+  return results;
+});
+
+/** Verify that `candidate`'s `server.lock` is held by its recorded `serverId`. */
+export const verifyLiveCandidate = Effect.fn("presence.verifyLiveCandidate")(function* (
+  candidate: PageListingCandidate,
+  pruneStale: boolean,
+): Effect.fn.Return<
+  PageListingCandidate | undefined,
+  never,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const fileLock = yield* FileLock;
+
+  return yield* Effect.gen(function* () {
+    const serverLock = pathService.join(candidate.page, SERVER_LOCK);
+    if (yield* fileLock.probeHeld(serverLock)) {
+      const heldId = yield* fs.readFileString(serverLock);
+      return heldId === candidate.serverId ? candidate : undefined;
+    }
+    if (
+      pruneStale &&
+      !(yield* fileLock.probeHeld(pathService.join(candidate.page, SERVING_LOCK)))
+    ) {
+      yield* fs.remove(candidate.filePath, { force: true }).pipe(Effect.ignore);
+    }
+    return undefined;
+  }).pipe(Effect.orElseSucceed(() => undefined));
+});
+
 export class Presence extends Context.Service<Presence, PresenceService>()(
   "leaf/server/agents/Presence",
 ) {
@@ -523,10 +568,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         ).length;
 
         const session = resolved?.session ?? null;
-        const turn =
-          session !== null && session.turn.kind !== "unstarted"
-            ? session.turn.id
-            : null;
+        const turn = turnIdOf(session);
         const turnOpened =
           session !== null &&
           session.turn.kind !== "unstarted" &&
@@ -669,44 +711,17 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
       const neighborCandidates: Effect.Effect<
         ReadonlyArray<PageListingCandidate>,
         PlatformError.PlatformError
-      > = Effect.gen(function* () {
-        const names = yield* fs
-          .readDirectory(home.pageListingsDir)
-          .pipe(
-            Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)),
-          );
-        const jsonFiles = names
-          .filter((n) => n.endsWith(".json"))
-          .sort()
-          .map((n) => pathService.join(home.pageListingsDir, n));
+      > = withFsPath(readNeighborCandidates).pipe(
+        Effect.provideService(StateHome, home),
+      );
 
-        const results: Array<PageListingCandidate> = [];
-        for (const filePath of jsonFiles) {
-          const candidate = yield* withFsPath(readPageListing(filePath));
-          if (candidate !== undefined) results.push(candidate);
-        }
-        return results;
-      });
-
-      const verifyLiveCandidate = Effect.fn("Presence.verifyLiveCandidate")(function* (
+      const verifyCandidate = (
         candidate: PageListingCandidate,
         pruneStale: boolean,
-      ): Effect.fn.Return<PageListingCandidate | undefined> {
-        return yield* Effect.gen(function* () {
-          const serverLock = pathService.join(candidate.page, SERVER_LOCK);
-          if (yield* fileLock.probeHeld(serverLock)) {
-            const heldId = yield* fs.readFileString(serverLock);
-            return heldId === candidate.serverId ? candidate : undefined;
-          }
-          if (
-            pruneStale &&
-            !(yield* fileLock.probeHeld(pathService.join(candidate.page, SERVING_LOCK)))
-          ) {
-            yield* fs.remove(candidate.filePath, { force: true }).pipe(Effect.ignore);
-          }
-          return undefined;
-        }).pipe(Effect.orElseSucceed(() => undefined));
-      });
+      ): Effect.Effect<PageListingCandidate | undefined> =>
+        withFsPath(verifyLiveCandidate(candidate, pruneStale)).pipe(
+          Effect.provideService(FileLock, fileLock),
+        );
 
       const livePages = Effect.fn("Presence.livePages")(function* (
         among?: ReadonlySet<string>,
@@ -766,7 +781,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const candidates = yield* neighborCandidates;
         const results: Array<Readonly<Record<string, unknown>>> = [];
         for (const candidate of candidates) {
-          const verified = yield* verifyLiveCandidate(candidate, true);
+          const verified = yield* verifyCandidate(candidate, true);
           if (verified === undefined || verified.page === ownCanonical) continue;
           if (yield* pageServices.isPreview(verified.page)) continue;
           results.push(verified.raw);
@@ -788,7 +803,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         sessionTurnRunning,
         presenceReading,
         neighborCandidates,
-        verifyLiveCandidate,
+        verifyLiveCandidate: verifyCandidate,
         livePages,
         otherPages,
       });

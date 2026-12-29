@@ -222,13 +222,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
           fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
         ]);
         const dialogSince = state?.dialogSince;
-        if (
-          dialogSince === undefined ||
-          !isTurnOpen(record) ||
-          record === null ||
-          record.turn.kind !== "open" ||
-          !adapterLive
-        ) {
+        if (dialogSince === undefined || !isTurnOpen(record) || !adapterLive) {
           return null;
         }
         const since = DateTime.formatIso(

@@ -50,7 +50,7 @@ import {
   resultHelp,
   ResultWriter,
 } from "./command-result";
-import { stdoutIsTty, writeFdLine } from "./fs-ops";
+import { stdoutIsTty, writeFdLineQuiet } from "./fs-ops";
 import { FileLockError } from "./file-lock";
 import { ServerChangingError } from "./leases";
 import {
@@ -164,6 +164,29 @@ export const multiValueFlags =
     command: Command.Command<Name, Input, ContextInput, E, R>,
   ): Command.Command<Name, Input, ContextInput, E, R> =>
     command.pipe(Command.annotate(MultiValueFlagsAnnotation, specs));
+
+/** Shared `--starter ANSWER_FD LOCK_FD` CLI flag for detached child processes. */
+export const starterFlag = Flag.String("starter").pipe(
+  Flag.atLeast(2),
+  Flag.withDescription("Detached starter file descriptors: ANSWER_FD LOCK_FD."),
+);
+
+/** Parse `--starter ANSWER_FD LOCK_FD` values into integer file descriptors. */
+export const parseStarterFds = (
+  starter: ReadonlyArray<string>,
+): Effect.Effect<readonly [answerFd: number, lockFd: number], RefusedError> => {
+  const answerFd = Number(starter[0]);
+  const lockFd = Number(starter[1]);
+  if (!Number.isInteger(answerFd) || !Number.isInteger(lockFd)) {
+    return Effect.fail(
+      new RefusedError({
+        reason: "--starter expects two integer file descriptors",
+        exitCode: 2,
+      }),
+    );
+  }
+  return Effect.succeed([answerFd, lockFd] as const);
+};
 
 /** Override the exit status for CLI usage errors on this command (e.g. `1` on `hook` so Claude Code never reads usage errors as exit-2 rewake). */
 export const usageExitCode =
@@ -594,16 +617,8 @@ export const runLeafCliMain = <
       stderrApart,
       forPerson,
       onFinish: options.onFinish,
-      writeStdout: (line) =>
-        writeFdLine(1, line).pipe(
-          Effect.catchTag("BrokenPipeError", () => Effect.void),
-          Effect.orDie,
-        ),
-      writeStderr: (line) =>
-        writeFdLine(2, line).pipe(
-          Effect.catchTag("BrokenPipeError", () => Effect.void),
-          Effect.orDie,
-        ),
+      writeStdout: (line) => writeFdLineQuiet(1, line).pipe(Effect.orDie),
+      writeStderr: (line) => writeFdLineQuiet(2, line).pipe(Effect.orDie),
     });
     if (result.exitCode !== 0) {
       process.exitCode = result.exitCode;

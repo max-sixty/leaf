@@ -11,6 +11,7 @@
  */
 import { Schema } from "effect";
 import type { Event, EventMap } from "../../browser/types/kernel";
+import { NonNegativeInt } from "../platform/util";
 import {
   type JsonSchemaObject,
   type JsonSchemaValidator,
@@ -23,6 +24,17 @@ type EventKind = keyof EventMap;
 export const NullableString = Schema.NullOr(Schema.String);
 export const NullableInt = Schema.NullOr(Schema.Int);
 export const Strings = Schema.Array(Schema.String);
+
+export const ThreadsCountSchema = Schema.Struct({
+  open: NonNegativeInt,
+  unread: NonNegativeInt,
+});
+
+export const UnreadThreadSchema = Schema.Struct({
+  id: Schema.String,
+  title: NullableString,
+  last_unread: Schema.String,
+});
 
 export const doc = <S extends Schema.Top>(schema: S, description: string) =>
   schema.annotate({ description });

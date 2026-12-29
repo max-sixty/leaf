@@ -13,9 +13,10 @@ import {
   Option,
   Path,
   Predicate,
-  Stream,
 } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ChildProcessSpawner } from "effect/process";
+import { runCommandCapture } from "../../platform/detached";
+import { elapsedMs, parseJsonObject } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
 import {
   checkSchema,
@@ -89,17 +90,34 @@ const versionAtLeast = (
       ? actual[1] > min[1]
       : actual[2] >= min[2];
 
-const parseJsonObjectSafe = (
-  raw: string,
-): Option.Option<Readonly<Record<string, unknown>>> => {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Predicate.isObject(parsed) && !Array.isArray(parsed)
-      ? Option.some(parsed as Readonly<Record<string, unknown>>)
-      : Option.none();
-  } catch {
-    return Option.none();
-  }
+interface CompletionProfile {
+  readonly span: string;
+  readonly host: string;
+  readonly model?: string | undefined;
+  readonly maxTokens?: number | undefined;
+  readonly defaultModel: string;
+  readonly inputKeys: readonly [string, string, string];
+  readonly outputKey: string;
+  readonly readCost?: boolean | undefined;
+}
+
+const CLAUDE_COMPLETION_PROFILE: CompletionProfile = {
+  span: "Inference.claudeCompletion",
+  host: "Claude Code",
+  model: CLAUDE_CODE_MODEL,
+  maxTokens: CLAUDE_CODE_MAX_TOKENS,
+  defaultModel: CLAUDE_CODE_MODEL,
+  inputKeys: ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"],
+  outputKey: "output_tokens",
+};
+
+const PI_COMPLETION_PROFILE: CompletionProfile = {
+  span: "Inference.piCompletion",
+  host: "Pi",
+  defaultModel: "pi",
+  inputKeys: ["input", "cacheRead", "cacheWrite"],
+  outputKey: "output",
+  readCost: true,
 };
 
 const validateLlmSchema = (schema: JsonSchemaObject): string | undefined => {
@@ -190,85 +208,63 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         return reply;
       });
 
-      const runClaudeCompletion = Effect.fn("Inference.claudeCompletion")(function* (
+      const runCompletion = (
         harness: HarnessInstance,
         request: InferenceRequest,
-      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
-        const started = yield* Clock.currentTimeMillis;
-        const reply = yield* askCompletion(harness.session, {
-          model: CLAUDE_CODE_MODEL,
-          system: answering(request.instructions, request.schema),
-          prompt: request.input,
-          maxTokens: CLAUDE_CODE_MAX_TOKENS,
-        });
-        const checked = parseAndValidateAnswer(
-          String(reply["text"]),
-          request.schema,
-          "Claude Code",
-        );
-        if (!checked.ok) {
-          return yield* new InferenceError({ reason: checked.reason });
-        }
-        const usage = Predicate.isObject(reply["usage"])
-          ? (reply["usage"] as Readonly<Record<string, unknown>>)
-          : {};
-        const num = (key: string) => (typeof usage[key] === "number" ? usage[key] : 0);
-        const now = yield* Clock.currentTimeMillis;
-        return {
-          value: checked.value,
-          model: CLAUDE_CODE_MODEL,
-          durationMs: Math.round(now - started),
-          apiDurationMs:
-            typeof reply["elapsed_ms"] === "number" ? reply["elapsed_ms"] : undefined,
-          usage: {
-            inputTokens:
-              num("input_tokens") +
-              num("cache_read_input_tokens") +
-              num("cache_creation_input_tokens"),
-            outputTokens: num("output_tokens"),
-          },
-        };
-      });
-
-      const runPiCompletion = Effect.fn("Inference.piCompletion")(function* (
-        harness: HarnessInstance,
-        request: InferenceRequest,
-      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
-        const started = yield* Clock.currentTimeMillis;
-        const reply = yield* askCompletion(harness.session, {
-          system: answering(request.instructions, request.schema),
-          prompt: request.input,
-        });
-        const checked = parseAndValidateAnswer(
-          String(reply["text"]),
-          request.schema,
-          "Pi",
-        );
-        if (!checked.ok) {
-          return yield* new InferenceError({ reason: checked.reason });
-        }
-        const usage = Predicate.isObject(reply["usage"])
-          ? (reply["usage"] as Readonly<Record<string, unknown>>)
-          : {};
-        const num = (key: string) => (typeof usage[key] === "number" ? usage[key] : 0);
-        const costObj = Predicate.isObject(usage["cost"])
-          ? (usage["cost"] as Readonly<Record<string, unknown>>)
-          : undefined;
-        const now = yield* Clock.currentTimeMillis;
-        return {
-          value: checked.value,
-          model: typeof reply["model"] === "string" ? reply["model"] : "pi",
-          durationMs: Math.round(now - started),
-          apiDurationMs:
-            typeof reply["elapsed_ms"] === "number" ? reply["elapsed_ms"] : undefined,
-          costUsd:
-            typeof costObj?.["total"] === "number" ? costObj["total"] : undefined,
-          usage: {
-            inputTokens: num("input") + num("cacheRead") + num("cacheWrite"),
-            outputTokens: num("output"),
-          },
-        };
-      });
+        profile: CompletionProfile,
+      ): Effect.Effect<InferenceResult, RateLimitedError | InferenceError> =>
+        Effect.gen(function* () {
+          const started = yield* Clock.currentTimeMillis;
+          const reply = yield* askCompletion(harness.session, {
+            ...(profile.model !== undefined ? { model: profile.model } : {}),
+            system: answering(request.instructions, request.schema),
+            prompt: request.input,
+            ...(profile.maxTokens !== undefined
+              ? { maxTokens: profile.maxTokens }
+              : {}),
+          });
+          const checked = parseAndValidateAnswer(
+            String(reply["text"]),
+            request.schema,
+            profile.host,
+          );
+          if (!checked.ok) {
+            return yield* new InferenceError({ reason: checked.reason });
+          }
+          const usage = Predicate.isObject(reply["usage"])
+            ? (reply["usage"] as Readonly<Record<string, unknown>>)
+            : {};
+          const num = (key: string) =>
+            typeof usage[key] === "number" ? usage[key] : 0;
+          const costObj =
+            profile.readCost && Predicate.isObject(usage["cost"])
+              ? (usage["cost"] as Readonly<Record<string, unknown>>)
+              : undefined;
+          const [k1, k2, k3] = profile.inputKeys;
+          return {
+            value: checked.value,
+            model:
+              profile.model ??
+              (typeof reply["model"] === "string"
+                ? reply["model"]
+                : profile.defaultModel),
+            durationMs: yield* elapsedMs(started),
+            apiDurationMs:
+              typeof reply["elapsed_ms"] === "number" ? reply["elapsed_ms"] : undefined,
+            ...(profile.readCost
+              ? {
+                  costUsd:
+                    typeof costObj?.["total"] === "number"
+                      ? costObj["total"]
+                      : undefined,
+                }
+              : {}),
+            usage: {
+              inputTokens: num(k1) + num(k2) + num(k3),
+              outputTokens: num(profile.outputKey),
+            },
+          };
+        }).pipe(Effect.withSpan(profile.span));
 
       const inferOnAppServer: InferenceService["inferOnAppServer"] = Effect.fn(
         "Inference.appServer",
@@ -399,11 +395,10 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             if (!checked.ok) {
               return yield* new InferenceError({ reason: checked.reason });
             }
-            const finished = yield* Clock.currentTimeMillis;
             return {
               value: checked.value,
               model: CODEX_MODEL,
-              durationMs: Math.round(finished - started),
+              durationMs: yield* elapsedMs(started),
               usage: {
                 inputTokens:
                   typeof lastUsage?.["inputTokens"] === "number"
@@ -442,8 +437,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             return yield* inferOnAppServer(endpoint, request);
           }),
         );
-        const finished = yield* Clock.currentTimeMillis;
-        return { ...reading, durationMs: Math.round(finished - started) };
+        return { ...reading, durationMs: yield* elapsedMs(started) };
       });
 
       const runAntigravity = Effect.fn("Inference.antigravity")(function* (
@@ -485,32 +479,12 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               );
 
             const runAgy = (args: ReadonlyArray<string>, stdinText?: string) =>
-              Effect.scoped(
-                Effect.gen(function* () {
-                  const handle = yield* spawner.spawn(
-                    ChildProcess.make(executable, args, {
-                      cwd: scratch,
-                      env: SCRUBBED_IDENTITY_OVERLAY,
-                      extendEnv: true,
-                      stdin:
-                        stdinText !== undefined
-                          ? { stream: Stream.make(utf8Encoder.encode(stdinText)) }
-                          : "ignore",
-                      stdout: "pipe",
-                      stderr: "pipe",
-                    }),
-                  );
-                  const [stdout, stderr, exitCode] = yield* Effect.all(
-                    [
-                      Stream.mkString(Stream.decodeText(handle.stdout)),
-                      Stream.mkString(Stream.decodeText(handle.stderr)),
-                      handle.exitCode,
-                    ],
-                    { concurrency: "unbounded" },
-                  );
-                  return { stdout, stderr, exitCode: Number(exitCode) };
-                }),
-              ).pipe(
+              runCommandCapture(executable, args, {
+                cwd: scratch,
+                env: SCRUBBED_IDENTITY_OVERLAY,
+                ...(stdinText !== undefined ? { stdin: stdinText } : {}),
+              }).pipe(
+                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
                 Effect.mapError((err) => new InferenceError({ reason: String(err) })),
                 Effect.timeoutOrElse({
                   duration: INFERENCE_TIMEOUT,
@@ -565,7 +539,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           });
         }
 
-        const envelope = parseJsonObjectSafe(raw);
+        const envelope = parseJsonObject(raw);
         if (Option.isNone(envelope)) {
           return yield* new InferenceError({
             reason: "Antigravity output is not JSON",
@@ -598,11 +572,10 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         const usageObj = Predicate.isObject(envObj["usage"])
           ? (envObj["usage"] as Readonly<Record<string, unknown>>)
           : {};
-        const finished = yield* Clock.currentTimeMillis;
         return {
           value: checked.value,
           model: ANTIGRAVITY_MODEL,
-          durationMs: Math.round(finished - started),
+          durationMs: yield* elapsedMs(started),
           usage: {
             inputTokens:
               typeof usageObj["input_tokens"] === "number"
@@ -625,8 +598,10 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           ) => Effect.Effect<InferenceResult, RateLimitedError | InferenceError>
         >
       > = {
-        "claude-completion": runClaudeCompletion,
-        "pi-completion": runPiCompletion,
+        "claude-completion": (harness, request) =>
+          runCompletion(harness, request, CLAUDE_COMPLETION_PROFILE),
+        "pi-completion": (harness, request) =>
+          runCompletion(harness, request, PI_COMPLETION_PROFILE),
         "app-server": runCodexPrivate,
         antigravity: runAntigravity,
       };

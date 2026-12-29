@@ -21,10 +21,15 @@ import {
   startPage,
   startTemporaryPageServer,
 } from "../pages/hosting";
-import { multiValueFlags, printsItself } from "../platform/cli-presenter";
+import {
+  multiValueFlags,
+  parseStarterFds,
+  printsItself,
+  starterFlag,
+} from "../platform/cli-presenter";
 import { jsonlLine, resultCommand } from "../platform/command-result";
 import { withAnswering } from "../platform/detached";
-import { writeFdLine } from "../platform/fs-ops";
+import { writeFdLineQuiet } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
@@ -177,9 +182,7 @@ const serverRunCommand = Command.make(
             url: handle.url,
             lifetime: "temporary",
           };
-          yield* writeFdLine(1, jsonlLine(line)).pipe(
-            Effect.catchTag("BrokenPipeError", () => Effect.void),
-          );
+          yield* writeFdLineQuiet(1, jsonlLine(line));
           yield* handle.awaitShutdown;
           return;
         }
@@ -215,9 +218,7 @@ const serverRunCommand = Command.make(
           ),
         );
 
-        yield* writeFdLine(1, jsonlLine(started)).pipe(
-          Effect.catchTag("BrokenPipeError", () => Effect.void),
-        );
+        yield* writeFdLineQuiet(1, jsonlLine(started));
         if (here !== undefined) {
           yield* here.waitUntilEnded;
         }
@@ -240,24 +241,14 @@ const serverServeCommand = Command.make(
     service: Argument.String("service").pipe(
       Argument.withDescription("JSON-encoded service options."),
     ),
-    starter: Flag.String("starter").pipe(
-      Flag.atLeast(2),
-      Flag.withDescription("Detached starter file descriptors: ANSWER_FD LOCK_FD."),
-    ),
+    starter: starterFlag,
   },
   ({ page, service, starter }) =>
     Effect.scoped(
       Effect.gen(function* () {
         const signalExit = yield* SignalExit;
         yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
-        const answerFd = Number(starter[0]);
-        const lockFd = Number(starter[1]);
-        if (!Number.isInteger(answerFd) || !Number.isInteger(lockFd)) {
-          return yield* new RefusedError({
-            reason: "--starter expects two integer file descriptors",
-            exitCode: 2,
-          });
-        }
+        const [answerFd, lockFd] = yield* parseStarterFds(starter);
         const pageDir = yield* resolvePageDir(page);
         const decoded = yield* Schema.decodeEffect(ServePayloadSchema)(service).pipe(
           Effect.mapError(

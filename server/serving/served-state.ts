@@ -17,6 +17,7 @@
  * directly.
  */
 import { Predicate, Schema, SchemaRepresentation } from "effect";
+import { NonNegativeInt } from "../platform/util";
 import {
   NullableInt,
   NullableString,
@@ -33,6 +34,8 @@ import {
   ServedWorkListRow,
   ServedWorkflow,
   Strings,
+  ThreadsCountSchema,
+  UnreadThreadSchema,
   definitions,
   doc,
   logged,
@@ -43,7 +46,7 @@ import type { JsonSchemaObject } from "../source/schema";
 import { DraftPartsSchema } from "./drafts-store";
 
 const AnyObject = Schema.Record(Schema.String, Schema.Unknown);
-const NonNegInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+const NonNegInt = NonNegativeInt;
 const BrowserUrl = Schema.String.pipe(
   Schema.check(
     Schema.makeFilter((value) => URL.canParse(value) || "must be a valid URI", {
@@ -640,17 +643,11 @@ const ServedPageListing = named(
       "Questions' rows in display order (`listing-publisher.questionRows`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
     ),
     threads: doc(
-      Schema.Struct({ open: NonNegInt, unread: NonNegInt }),
+      ThreadsCountSchema,
       "The open threads and how many of them the user hasn't read (`thread_counts`).",
     ),
     unread_threads: doc(
-      Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          title: NullableString,
-          last_unread: Schema.String,
-        }),
-      ),
+      Schema.Array(UnreadThreadSchema),
       "Each open thread the user hasn't read, with its id, collapsed title when titled and the id of its newest unread message (`listing-publisher.unreadThreadHeaders`).",
     ),
   }),

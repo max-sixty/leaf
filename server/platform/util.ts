@@ -12,7 +12,9 @@ import {
   Effect,
   Option,
   type PlatformError,
+  Predicate,
   Result,
+  Schema,
   Stdio,
   Stream,
 } from "effect";
@@ -127,6 +129,30 @@ export const sortJsonValue = (value: unknown): unknown => {
     return out;
   }
   return value;
+};
+
+/** Non-negative integer schema (`>= 0`). */
+export const NonNegativeInt = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0)),
+);
+
+/** Positive integer schema (`>= 1`). */
+export const PositiveInt = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(1)),
+);
+
+/** Parse a JSON string only when its top-level value is a plain object. */
+export const parseJsonObject = (
+  raw: string,
+): Option.Option<Readonly<Record<string, unknown>>> => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Predicate.isObject(parsed) && !Array.isArray(parsed)
+      ? Option.some(parsed as Readonly<Record<string, unknown>>)
+      : Option.none();
+  } catch {
+    return Option.none();
+  }
 };
 
 /** Guidance appended when a command requires a text or JSON body that was omitted. */

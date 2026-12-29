@@ -955,6 +955,7 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   );
   await openPage(page, served.url);
   const shown = shownRow(page).last();
+  await expect(shown).toContainText("Cut the film");
   await page.keyboard.press("j");
   await expect(shown).toContainText("Fit the baffles");
   await expect(shown).toBeFocused();

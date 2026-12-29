@@ -62,15 +62,17 @@ lf-file-editor {
     gap: 0.5rem 1rem;
     padding: var(--lf-file-editor-head-pad) 1rem;
     border-bottom: 1px solid var(--lf-border);
+    background: var(--lf-code-chrome);
   }
   :scope .lf-file-editor-name {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
-    font: var(--lf-font-title);
+    font: var(--lf-font-file-title);
   }
   :scope .lf-file-editor-folders {
     color: var(--lf-muted);
+    font-weight: 400;
   }
   :scope .lf-file-editor-status {
     flex: 0 0 10rem;

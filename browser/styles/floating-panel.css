@@ -232,10 +232,9 @@
      (`--lf-symbol-action-face`, `.lf-fp-opened`). Rejected: the panel's own face for
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. Questions' cards stand their ring inside their edge, since the panel's
-     rows meet edge to edge (tokens.css, "Where it stands"). While the page stop is in
-     sight, the walked card shows a calm interior wash rather than competing with the
-     stop's Tier 1 ring; when the panel obscures the stop, `work-lists.ts` stamps
-     `[data-lf-proxied]` so the card carries the single Tier 1 ring in its place. */
+     rows meet edge to edge (tokens.css, "Where it stands"). The card
+     of the stop the walk stands on shows a calm interior wash rather than competing with
+     the stop's Tier 1 ring. */
   .lf-fp-work-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
@@ -244,7 +243,7 @@
     background: var(--lf-ok-wash);
   }
   @media (forced-colors: active) {
-    .lf-fp-work-item[data-lf-walked]:not([data-lf-proxied]) {
+    .lf-fp-work-item[data-lf-walked] {
       outline: 1px solid Highlight;
     }
   }
@@ -1934,7 +1933,7 @@
     white-space: normal;
   }
   .lf-fp-work-title + .lf-fp-prompt,
-  .lf-fp-work-item[data-lf-answered] .lf-fp-prompt {
+  .lf-fp-work-item[data-lf-answered] :is(.lf-fp-prompt, .lf-fp-work-go > :first-child) {
     font-weight: 400;
     color: var(--lf-muted);
   }
@@ -1951,8 +1950,6 @@
     margin-top: max(9px, 2 * var(--lf-reach-room));
     min-height: var(--lf-fp-press);
   }
-  /* Keep the result beside the question. The card itself retains the height
-     of the choices so the next question stays under the reader's pointer. */
   .lf-fp-work-item[data-lf-answered] .lf-fp-answers {
     color: var(--lf-ok-ink);
   }
@@ -1975,6 +1972,40 @@
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  /* The press of a question on the page: its words, and at their line's end its place or
+     its answer. The face reaches past the words on each side, and their first edge stays
+     the card's. */
+  .lf-fp-work-go {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(34%);
+    column-gap: var(--lf-sp-2);
+    align-items: baseline;
+    width: calc(100% + 8px);
+    margin: -4px 0 -4px -8px;
+    padding: 4px 6px;
+    overflow-wrap: anywhere;
+    > .lf-fp-work-place {
+      margin: 0;
+      color: var(--lf-muted);
+      font: var(--lf-font-small);
+    }
+  }
+  /* What became of an answer keeps its words whole, and the answer gives way to them. */
+  .lf-fp-work-item[data-lf-answered] .lf-fp-work-place {
+    display: flex;
+  }
+  /* An answered question keeps to one line beside its answer, so the row is no taller than
+     before. Show leads to the whole of both. */
+  @media screen and (width > 30rem) {
+    .lf-fp-work-item[data-lf-answered] .lf-fp-work-go {
+      grid-template-columns: minmax(0, 1fr) fit-content(60%);
+      > :first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+  }
   /* On phone-width panels, drop the place label below the title so two 44px touch
      actions plus a 30% place label do not squeeze the question into a narrow column. */
   @media screen and (width <= 30rem) {
@@ -1990,8 +2021,11 @@
       flex: 1 0 100%;
       max-inline-size: none;
     }
+    .lf-fp-work-go {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
-  .lf-fp-work-head > :is(.lf-fp-comment, .lf-fp-reply, .lf-fp-show) {
+  .lf-fp-work-head > button {
     flex: none;
     align-self: flex-start;
     margin-block-start: calc((1lh - var(--lf-fp-press)) / 2);
@@ -2002,33 +2036,10 @@
       calc((1lh - var(--lf-fp-press)) / 2 + 2 * var(--lf-reach-room))
     );
   }
-  /* A commit among the answers, a group's Done (panel/work-list-view.js, `choiceView`),
-     stands as tall as the answers beside it, inside its one-pixel contour. */
-  .lf-fp-answers > .lf-fp-commit {
-    padding-block: calc((var(--lf-fp-press) - 1lh) / 2 - 1px);
-  }
   /* Discuss and Reply are words in the qualifying size, as Compare is,
      which stands them the line's height exactly (`--lf-line`, above). */
   .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);
-  }
-  /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
-     takes the line, its name over two lines at most of those words
-     (panel/work-list-view.js, `data-lf-told`). */
-  .lf-fp-answer[data-lf-told] {
-    flex: 1 0 100%;
-    padding-block: 7px;
-  }
-  .lf-fp-choice-name {
-    font-weight: 600;
-  }
-  .lf-fp-choice-says {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
   }
   /* What an answer said keeps to one line, ending in an ellipsis, so the line stays a
      button's height (`.lf-fp-answers`, above); Show leads to the whole answer. Its

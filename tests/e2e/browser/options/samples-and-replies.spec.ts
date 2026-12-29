@@ -79,7 +79,6 @@ test("a quoted widget exhibits without taking input", async ({
         widget: "quoted-suggestion",
         verb: "decide",
         detail: { outcome: "accept" },
-        answered: true,
       }),
     ).rejects.toThrow(/quoted-widget/);
   });
@@ -128,9 +127,9 @@ test("a quoted widget exhibits without taking input", async ({
       marginControl(page, `suggestion:${id}`, undefined, { visible: false });
     await expect(controls("quoted-suggestion")).toHaveCount(0);
     await expect(controls("live-suggestion")).toHaveCount(2);
-    await expect(await panelControl(page, "blanket:accept")).toContainText("1");
+    await expect(await panelControl(page, "accept-all")).toContainText("1");
     await page.locator(".lf-fp-icon").click();
-    await expectPanelOffers(page, "blanket:accept");
+    await expectPanelOffers(page, "accept-all");
   });
 
   await test.step("a quoted card draws no hand and keeps no room for a mark", async () => {

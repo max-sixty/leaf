@@ -11,7 +11,7 @@ import type {
   createSemanticApplication,
 } from "../../state/semantic-application.js";
 import { readAtom } from "../../base/state-atom.js";
-import { undoCandidates } from "../../state/widget-reading.js";
+import { standingActs, undoCandidates } from "../../state/widget-reading.js";
 import type { WidgetIdentity } from "../../state/widget-output.js";
 import { widgetDescriptorFor } from "../widget-descriptors.js";
 import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
@@ -108,12 +108,12 @@ export const makeCommandDispatch = Effect.gen(function* () {
         `<${descriptor.tag} id="${descriptor.id}"> cannot dispatch ${JSON.stringify(command.verb)}; its user verbs are: ${Object.keys(reading.actions).join(", ") || "none"}`,
       );
     if (!action.available) return null;
-    // Words an act takes out of the user's answer go back to the field they were written
-    // in, ahead of any there, as an undo of them does (records/undo.js). Newer words sent
-    // from that field (`attempt`) are the answer the user wrote in their place.
+    // Words an act takes off the widget go back to the field they were written in, ahead of
+    // any there, as an undo of them does (records/undo.js). Newer words sent from that field
+    // (`attempt`) are the answer the user wrote in their place.
     const verb = descriptor.declaration.verbs?.[command.verb];
     const unit = unitOf(verb, command.detail);
-    const returned =
+    const said =
       verb?.words && !command.attempt
         ? wordsIn(
             newestAct(
@@ -123,10 +123,12 @@ export const makeCommandDispatch = Effect.gen(function* () {
               action.inForce.map(({ event }) => event),
               ({ detail }) => unitOf(verb, detail) === unit,
             ),
-          ).filter((words) => !wordsIn(command).includes(words))
+          )
         : [];
     const entry = send(actionForWidget(descriptor, command, revision));
     if (!entry) return null;
+    const shown = standingActs(readAtom, descriptor.id, unit).flatMap(wordsIn);
+    const returned = said.filter((words) => !shown.includes(words));
     if (returned.length) {
       const field = widgetDraft(descriptor.id, command.verb, unit);
       const begun = loadDraft(field)?.text;

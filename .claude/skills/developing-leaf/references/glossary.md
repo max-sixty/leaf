@@ -54,14 +54,15 @@ questions and tasks, and the lists that show them are the work lists.
 | Name | What it is | In each layer |
 |---|---|---|
 | **Question** | What a widget or an agent's message asks the user, under a stable id; never a thread | `questions` |
-| **Widget question** | A widget's question, declared by `question`, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word |
+| **Widget question** | A widget's question, declared by `question`, the verb that answers it, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word |
 | **Message question** | A question an agent's message asks in words. The user's next message or reaction in its thread ends it, or the thread's resolution | `question` on a `comment` or `reply`, `message:<id>`, `--question` |
-| **Answer** | A question's current value, or the response that settles an update's task; no record of its own | `answer`; “Answered” |
+| **Answer** | What a question was answered with while the user's act stands, or the response that settles an update's task; no record of its own | `answer`; “Answered” |
 | **Task** | Work the agent owes, under the id of the event that opened it | `tasks`, `leaf task` |
-| **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question. The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” in Tasks |
-| **Press on a page widget** | An update that answers a page widget's question. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” in Tasks |
+| **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question or gives the agent work (`task: true`). The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” in Tasks |
+| **Press on a page widget** | An update that answers a page widget's question or gives the agent work, a task of its own. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” in Tasks |
 | **Own task** | A task the agent opened itself, for work that outlasts its reply to an update. Only the agent ends it | `task`, `source.kind: "task"`, `task create`, `--task` |
 | **Answers owed** | The answers the agent owes on its open update tasks | `activity.answers` |
+| **Quiet act** | A user's act through a widget that neither answers its question nor gives the agent work. It goes along with the next delivery | `isQuiet`, `sent: false` |
 | **Work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists.questions`, `work_lists.tasks`; “Questions”, “Tasks” |
 | **Done items** | Ended questions and tasks, at the foot of the tabbed view | `work_lists.done`; “Done” |
 | **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "handed_back"`; “Not answered”, “Send it again” |

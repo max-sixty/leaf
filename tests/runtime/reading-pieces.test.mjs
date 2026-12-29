@@ -1029,12 +1029,6 @@ test("a decision retires its slots in every holder bearing its id", () => {
   Object.assign(registry, {
     "lf-suggestion": { inline: true },
     "lf-staged": { shadow: true },
-    $decisions: {
-      "lf-suggestion": {
-        verb: "decide",
-        retires: { accept: ["lf-old"], reject: ["lf-new"] },
-      },
-    },
     $modules: { "lf-suggestion": "s.js", "lf-staged": "h.js" },
     $layer: { identity: `reading-pieces-${(layers += 1)}` },
   });
@@ -1080,7 +1074,6 @@ test("a decision retires its slots in every holder bearing its id", () => {
   readEverything();
   by("s").id = "renamed";
   capture(new Map());
-  delete registry.$decisions;
 });
 
 // Nodes put one inside another in a datum, in one batch, are looked under from the

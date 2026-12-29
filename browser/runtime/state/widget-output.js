@@ -1,5 +1,5 @@
 /* Compiled from widget-output.ts by build/typescript.mjs; edit that file. */ /* Producer-scoped widget output atoms (`Output`), widget descriptor metadata
-   (`answerWords`, `answered`, `kept`, `word`, `says`, `datumLabel`), and canonical
+   (`kept`, `word`, `says`, `datumLabel`), and canonical
    `Source` index by id.
 
    A producer's `Output` atom lives in its seat's scope (`outputProducer`), so late
@@ -9,7 +9,6 @@
    message-first, then page-second, matching `readings/references.ts`. */
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-
 
 import {
   indexSource,
@@ -23,7 +22,6 @@ import {
 } from "./page-source.js";
 import { emptied, registry } from "./registry.js";
 import { settlementOf } from "./widget-reading.js";
-
 
 /** Scoped identity of a widget instance: its authored id, declared tag, output scope
  *  (distinguishing page, message, and per-drawing copies of the same id), and optional
@@ -111,7 +109,7 @@ const retired = (get          , scope             , id        )          => {
     holder;
     slot = holder, holder = parents.get(slot)
   )
-    if (settlementOf(get, holder)?.retires.includes(slot.tag)) return true;
+    if (settlementOf(get, holder)?.retires === slot.tag) return true;
   const own = settlementOf(get, producer)?.retires;
   return (
     own !== undefined &&
@@ -120,7 +118,7 @@ const retired = (get          , scope             , id        )          => {
         ? child.trim()
           ? "stands"
           : "blank"
-        : own.includes(child.tag)
+        : own === child.tag
           ? "retired"
           : "stands",
     )
@@ -160,10 +158,8 @@ export function readWidgetOutput(
 
 
 
-/** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
- *  question wording (`answerWords(value, source, state, get)`, read through the
- *  caller's `get`) and completion checks (`answered(state, source)`), where `source` is
- *  the element as its author wrote it (`SourceElement`: `source.attrs`), kept names, the
+/** Metadata registered by `defineWidget(tag, Component, options)` for Leaf:
+ *  kept names, the
  *  place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names
@@ -173,13 +169,6 @@ export function readWidgetOutput(
  *  read through the caller's `get`; and, for a key the widget hasn't drawn, what it
  *  calls the item (`datumLabel`), or null, and what its data holds for it
  *  (`standIn`). */
-
-
-
-
-
-
-
 
 
 

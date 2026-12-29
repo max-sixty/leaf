@@ -29,8 +29,8 @@ const MULTI_PAGE_HTML = `<!doctype html>
         <h2>Which retry schedule should ship?</h2>
         <p class="custom-pill" id="script-probe">pending</p>
         <lf-options id="backoff-choice">
-          <lf-option id="exp-jitter" label="Exponential jitter" recommended>
-            <strong>Exponential jitter</strong>
+          <lf-option id="exp-jitter" label="Exponential jitter">
+            <strong class="lf-recommended">Exponential jitter</strong>
           </lf-option>
           <lf-option id="fixed-5s" label="Fixed 5s cap">
             <strong>Fixed 5s cap</strong>
@@ -41,8 +41,8 @@ const MULTI_PAGE_HTML = `<!doctype html>
         <h2>Default client timeout?</h2>
         <p>Sets the per-attempt RPC deadline.</p>
         <lf-options id="timeout-choice">
-          <lf-option id="t-15s" label="15 seconds" recommended>
-            <strong>15 seconds</strong>
+          <lf-option id="t-15s" label="15 seconds">
+            <strong class="lf-recommended">15 seconds</strong>
           </lf-option>
           <lf-option id="t-30s" label="30 seconds">
             <strong>30 seconds</strong>
@@ -68,8 +68,8 @@ const SECTION_PAGE_HTML = `<!doctype html>
         <lf-group id="dec-roaring">
           <h3>Promote roaring bitmaps to default?</h3>
           <lf-options id="roaring-choice">
-            <lf-option id="ship-roaring" label="Ship roaring" recommended>
-              <strong>Ship roaring</strong>
+            <lf-option id="ship-roaring" label="Ship roaring">
+              <strong class="lf-recommended">Ship roaring</strong>
             </lf-option>
             <lf-option id="keep-flag" label="Keep flag">
               <strong>Keep flag</strong>
@@ -91,8 +91,8 @@ const SECTION_PAGE_REPLACED_HTML = `<!doctype html>
         <lf-group id="dec-zstd">
           <h3>Enable zstd block compression?</h3>
           <lf-options id="zstd-choice">
-            <lf-option id="enable-zstd" label="Enable zstd" recommended>
-              <strong>Enable zstd</strong>
+            <lf-option id="enable-zstd" label="Enable zstd">
+              <strong class="lf-recommended">Enable zstd</strong>
             </lf-option>
             <lf-option id="stay-lz4" label="Stay on lz4">
               <strong>Stay on lz4</strong>

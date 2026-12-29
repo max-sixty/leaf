@@ -789,7 +789,7 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
         .getByRole("button", { name: "Threads 2", exact: true })
         .locator(".lf-fp-count"),
     ).toHaveText("2");
-    const cards = questions.locator(".lf-fp-work-item");
+    const cards = questions.locator(".lf-fp-work-go");
     await expect(cards).toHaveCount(2);
     await expect(cards.first()).toBeFocused();
     await pressKeys(page, "ArrowDown");

@@ -1,34 +1,19 @@
 /**
- * Served thread, workflow, activity, tail, gesture, gesture-case, question-value,
- * and state records folded through the live Bun TypeScript server (`server/`),
- * consumed by `tests/served.mjs` for runtime tests.
+ * Served thread, workflow, activity, tail, gesture, gesture-case, and state
+ * records folded through the live Bun TypeScript server (`server/`), consumed
+ * by `tests/served.mjs` for runtime tests.
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Result } from "effect";
-import { authoredRank } from "../browser/runtime/lib/rank";
 import type { ServedReading, ServedState, ServedTail } from "../browser/types/contract";
 import { type PagePresence, presenceFingerprint } from "../server/agents/presence";
 import type { RefusedError } from "../server/platform/refusals";
-import type { EventMap } from "../server/records/events";
 import { FOLD_NOW, foldPage } from "../server/records/fold-test-helpers";
-import {
-  AuthoredOrders,
-  type ProjectedEntry,
-  StateProjection,
-  attributeMarks,
-  foldedValue,
-  questionValue,
-} from "../server/records/projection";
 import {
   UNCLAIMED,
   leafPage,
   loadComposedRegistry,
 } from "../server/records/test-helpers";
-import {
-  type Coordinate,
-  coordinateKey,
-  restatedReading,
-} from "../server/records/threads";
 import { joinReading } from "../server/serving/page-inputs";
 import { makeTailStore } from "../server/serving/tail";
 import {
@@ -37,16 +22,7 @@ import {
   dataVersion,
   valueRevision,
 } from "../server/source/data";
-import { parseSourceDocument } from "../server/source/html";
-import { createSourceReading } from "../server/source/reading";
-import {
-  type ComposedRegistry,
-  EMPTY_COMPOSED_REGISTRY,
-  type RecordSpec,
-  type StateDefinition,
-  type VerbSpec,
-  stateDefinition,
-} from "../server/source/registry";
+import { type ComposedRegistry, stateDefinition } from "../server/source/registry";
 import gestureCasesJson from "./gesture_cases.json";
 import stateDefinitionCasesJson from "./state_definition_cases.json";
 
@@ -158,7 +134,6 @@ const BOTH_SIDES: ReadonlyArray<Readonly<Record<string, unknown>>> = [
     widget: "ship",
     verb: "choose",
     detail: { value: ["ship-now"] },
-    answered: true,
   },
   {
     kind: "pickup",
@@ -243,18 +218,16 @@ const TAIL_LOG: ReadonlyArray<Readonly<Record<string, unknown>>> = [
   {
     kind: "action",
     widget: "kinds",
-    verb: "choose",
+    verb: "mark",
     detail: { value: ["red"] },
     attempt: "tail-attempt-0001",
-    answered: false,
   },
   {
     kind: "action",
     widget: "kinds",
-    verb: "choose",
+    verb: "mark",
     detail: { value: ["red", "blue"] },
     attempt: "tail-attempt-0002",
-    answered: false,
   },
   { kind: "comment", text: "Why both?", attempt: "tail-attempt-0003" },
   {
@@ -263,12 +236,10 @@ const TAIL_LOG: ReadonlyArray<Readonly<Record<string, unknown>>> = [
     verb: "choose",
     detail: { value: ["now"] },
     attempt: "tail-attempt-0004",
-    answered: true,
   },
   {
     kind: "undo",
     undoes: "e2",
-    answered: false,
     attempt: "tail-attempt-0005",
   },
   {
@@ -283,220 +254,11 @@ const TAIL_LOG: ReadonlyArray<Readonly<Record<string, unknown>>> = [
   {
     kind: "action",
     widget: "kinds",
-    verb: "answer",
-    detail: {},
-    answered: true,
+    verb: "choose",
+    detail: { value: ["red"] },
     attempt: "tail-attempt-0008",
   },
 ];
-
-const questionValueCases = () => {
-  const cases: Array<Record<string, unknown>> = [];
-
-  const add = (
-    name: string,
-    record: RecordSpec | null = null,
-    options: {
-      readonly unit?: string;
-      readonly body?: string;
-      readonly initial?: unknown;
-      readonly actions?: ReadonlyArray<readonly [string, Record<string, unknown>]>;
-      readonly answered?: boolean;
-      readonly restated?: ReadonlyArray<string>;
-    } = {},
-  ): void => {
-    const unit = options.unit ?? "widget";
-    const body = options.body ?? "";
-    const initial = options.initial ?? null;
-    const actions = options.actions ?? [];
-    const answered = options.answered ?? false;
-    const restated = options.restated ?? [];
-
-    const spec: VerbSpec = {
-      unit,
-      ...(record !== null ? { record } : {}),
-    };
-    const registry: ComposedRegistry = {
-      ...EMPTY_COMPOSED_REGISTRY,
-      "lf-value": { verbs: { set: spec } },
-    };
-    const source = createSourceReading(
-      parseSourceDocument(`<lf-value id="owner" >${body}</lf-value>`),
-      registry,
-    );
-    const held = new Map<string, ProjectedEntry>();
-    const entries: Array<Record<string, unknown>> = [];
-
-    for (let i = 0; i < actions.length; i++) {
-      const seq = i + 1;
-      const [part, detail] = actions[i]!;
-      const event = {
-        kind: "action" as const,
-        meaning: {},
-        id: `e${seq}`,
-        seq,
-        widget: "owner",
-        verb: "set",
-        detail,
-      };
-      let standing = event as unknown as EventMap["action"];
-      if (restated.length > 0) {
-        const admitted = {
-          ...event,
-          meaning: {
-            scope: "page" as const,
-            unit: part,
-            depends: detail["value"] as ReadonlyArray<string>,
-            state: spec as unknown as StateDefinition,
-          },
-          facts: { says: {}, names: {} },
-        } as unknown as EventMap["action"];
-        const narrowed = restatedReading(admitted, new Set(restated));
-        if (narrowed === null) {
-          throw new Error(`restatedReading returned null for ${name}`);
-        }
-        standing = narrowed;
-      }
-      const coordinate: Coordinate = ["owner", part, "set"];
-      held.set(coordinateKey(coordinate), { coordinate, event: standing, spec });
-      entries.push({
-        e: event,
-        unit: part,
-        spec,
-        value: record !== null ? foldedValue(standing, spec) : null,
-        coordinate: JSON.stringify(coordinate),
-      });
-    }
-
-    const projection = new StateProjection({
-      actions: held,
-      reports: new Map(),
-      desired: held,
-      reportSettlements: new Map(),
-      classified: new Map(),
-      inForce: new Map(),
-    });
-    const [value, present] = questionValue(
-      "owner",
-      "set",
-      spec,
-      source.document.byId,
-      attributeMarks(source.document.byId, source.spoken, registry),
-      new AuthoredOrders(source.document.byId, registry),
-      projection,
-      answered,
-    );
-
-    const state: Record<string, unknown> = { value: initial };
-    if (unit !== "widget") {
-      state["units"] = {};
-      if (record?.kind === "position") {
-        const ranks: Record<string, string> = {};
-        for (const parts of Object.values(
-          (initial ?? {}) as Record<string, ReadonlyArray<string>>,
-        )) {
-          for (let idx = 0; idx < parts.length; idx++) {
-            ranks[parts[idx]!] = authoredRank(idx);
-          }
-        }
-        state["ranks"] = ranks;
-      }
-    }
-    cases.push({
-      name,
-      spec,
-      authored: state,
-      entries,
-      answered,
-      expected: { value, present },
-    });
-  };
-
-  const attribute: RecordSpec = { kind: "attribute", attr: "selected" };
-  add("attribute authored empty", attribute, { initial: [] });
-  add("attribute completed empty", attribute, { initial: [], answered: true });
-  add("attribute sorted action", attribute, {
-    body: '<lf-part id="a">A</lf-part><lf-part id="b">B</lf-part>',
-    initial: [],
-    actions: [["owner", { value: ["b", "a"] }]],
-  });
-  add("attribute a version narrowed", attribute, {
-    body: '<lf-part id="a">A</lf-part><lf-part id="b">B</lf-part>',
-    initial: [],
-    actions: [["owner", { value: ["b", "a"] }]],
-    restated: ["b"],
-  });
-
-  const valueSpec: RecordSpec = { kind: "value", attr: "value" };
-  add("value absent despite completion", valueSpec, { initial: null, answered: true });
-  for (const [label, scalar] of [
-    ["False", false],
-    ["0", 0],
-    ["''", ""],
-  ] as const) {
-    add(`value action ${label}`, valueSpec, {
-      initial: null,
-      actions: [["owner", { value: scalar }]],
-    });
-  }
-
-  add(
-    "body exact source",
-    { kind: "body" },
-    {
-      body: "<pre>  user words\n</pre>",
-      initial: "  user words\n",
-    },
-  );
-  add("body completed empty", { kind: "body" }, { initial: "", answered: true });
-  add("custom undo despite completion", null, { initial: null, answered: true });
-  add("custom empty action", null, { initial: null, actions: [["owner", {}]] });
-  add("custom structured action", null, {
-    initial: null,
-    actions: [["owner", { outcome: "accept", text: "Ready" }]],
-  });
-
-  for (const kind of ["attribute", "value", "body", "custom"] as const) {
-    const record: RecordSpec | null =
-      kind === "attribute"
-        ? attribute
-        : kind === "value"
-          ? valueSpec
-          : kind === "body"
-            ? { kind: "body" }
-            : null;
-    const detail: Record<string, unknown> =
-      kind === "attribute"
-        ? { value: ["b", "a"] }
-        : kind !== "custom"
-          ? { value: " source " }
-          : { text: "detail" };
-    add(`member ${kind}`, record, {
-      unit: "part",
-      initial: {},
-      body: '<lf-part id="a">A</lf-part><lf-part id="b">B</lf-part>',
-      actions: [
-        ["b", detail],
-        ["a", detail],
-      ],
-    });
-  }
-
-  add(
-    "position complete containers",
-    { kind: "position", within: "lf-container" },
-    {
-      unit: "part",
-      initial: { left: ["a"], right: [] },
-      body:
-        '<lf-container id="left"><lf-part id="a">A</lf-part></lf-container>' +
-        '<lf-container id="right"></lf-container>',
-      actions: [["a", { value: "right", rank: "1" }]],
-    },
-  );
-
-  return cases;
-};
 
 const stateDefinitionCases = () =>
   stateDefinitionCasesJson.map((entry) => ({
@@ -598,7 +360,6 @@ const build = Effect.gen(function* () {
     const withdrawal: Record<string, unknown> = {
       kind: "undo",
       undoes: "e3",
-      answered: true,
       attempt: "sequence-undo-003",
     };
     const commands: Array<Record<string, unknown>> = [
@@ -607,7 +368,6 @@ const build = Effect.gen(function* () {
         widget: "draft-ops",
         verb: "edit",
         detail: { value },
-        answered: true,
         attempt: `sequence-edit-${String(idx + 1).padStart(3, "0")}`,
       })),
       withdrawal,
@@ -733,7 +493,6 @@ const build = Effect.gen(function* () {
       "lf-value-ask": {
         attributes: {
           properties: {
-            active: { type: "boolean" },
             value: {
               type: ["boolean", "integer", "array", "object"],
               items: { type: "string" },
@@ -742,13 +501,13 @@ const build = Effect.gen(function* () {
           required: ["id"],
         },
         content: "none",
-        question: { when: { active: [true] }, answer: "set" },
+        question: "set",
         verbs: {
           set: { unit: "widget", record: { kind: "value", attr: "value" } },
         },
       },
     };
-    const typed = leafPage("Typed", '<lf-value-ask id="typed" active></lf-value-ask>');
+    const typed = leafPage("Typed", '<lf-value-ask id="typed"></lf-value-ask>');
     const protoObj = JSON.parse('{"__proto__":{"n":1}}') as Record<string, unknown>;
     for (const [name, values] of [
       ["false, then 0", [false, 0]],
@@ -762,7 +521,6 @@ const build = Effect.gen(function* () {
         widget: "typed",
         verb: "set",
         detail: { value },
-        answered: true,
       }));
       cases.push(
         yield* tailCase(name, typed, sets.slice(0, 1), sets, {
@@ -823,7 +581,6 @@ const build = Effect.gen(function* () {
   }
 
   return {
-    question_values: questionValueCases(),
     thread: threadsById["e1"],
     workflow: workflowsById["e4"],
     state: yield* servedAnswer(),
@@ -893,7 +650,6 @@ const build = Effect.gen(function* () {
           widget: "sug-refill",
           verb: "decide",
           detail: { outcome: "accept" },
-          answered: true,
         },
       ]),
       done: yield* servedReading(WORK_LISTS_PAGE, [
@@ -902,7 +658,6 @@ const build = Effect.gen(function* () {
           widget: "ship",
           verb: "choose",
           detail: { value: ["ship-now"] },
-          answered: true,
         },
         { kind: "comment", text: "Rebuild the chart." },
         reply("e2", "Rebuilding it.", {

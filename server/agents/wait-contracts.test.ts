@@ -191,7 +191,6 @@ describe("agents/wait contracts", () => {
               revision: 1,
               widget: "choice",
               verb: "choose",
-              answered: true,
               detail: { value: ["opt-a"] },
             })
             .pipe(Effect.map((r) => r.record)),

@@ -8,7 +8,7 @@ type Condition = Readonly<Record<string, readonly (string | boolean)[]>>;
 
 /** Whether every attribute `when` names holds one of its admitted values. A boolean asks
  * whether a flag is present; other values compare with the attribute's text. */
-export const matchesWhen = (attrs: Attributes, when: Condition | null | undefined) =>
+const matchesWhen = (attrs: Attributes, when: Condition | null | undefined) =>
   Object.entries(when ?? {}).every(([attr, values]) =>
     values.some((value) =>
       typeof value === "boolean"

@@ -399,14 +399,14 @@ containing user text.
 ## Sandbox and rate limits
 
 The container pins the Codex version in `package.json` and runs `HOSTED_MODEL`
-(`worker/server/constants.ts`) at medium reasoning effort. The per-user container is
+(`worker/server/constants.ts`) at low reasoning effort. The per-user container is
 the agent's sandbox, and Codex runs with `danger-full-access` because the container's
 kernel does not permit Codex's nested bubblewrap namespaces. Internet access is off,
 and the model can reach no durable filesystem and no other user's. The container holds
 a dummy OpenAI key; the Worker's outbound handler lets through only Responses API
-requests to `api.openai.com` for the hosted model, at its standard rate and with no tool
-that OpenAI runs and bills itself (`isHostedRequest` in `worker/src/model-proxy.ts`). It
-replaces the dummy with the real `OPENAI_API_KEY` secret, which never enters the
+requests to `api.openai.com` for the hosted model and the one that writes thread titles,
+at their standard rate and with no tool that OpenAI runs and bills itself
+(`isHostedRequest` in `worker/src/model-proxy.ts`). It replaces the dummy with the real `OPENAI_API_KEY` secret, which never enters the
 container. A Codex release that sends one of the fields the handler refuses fails the
 deploy's agent journey.
 

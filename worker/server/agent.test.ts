@@ -319,7 +319,7 @@ describe("worker/server/agent", () => {
               expect(seenThreadStart[0]!["approvalPolicy"]).toBe("never");
               expect(seenThreadStart[0]!["config"]).toEqual({
                 ...THREAD_CONFIG,
-                model_reasoning_effort: "medium",
+                model_reasoning_effort: "low",
               });
               expect(String(seenThreadStart[0]!["baseInstructions"])).toContain(
                 "leaf thread reply",

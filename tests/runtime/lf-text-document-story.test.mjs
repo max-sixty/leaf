@@ -184,3 +184,36 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     assert.deepEqual(failures(), [{ reason, source: readme.text }]);
     named(config, "4");
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("a Markdown preview rewrites relative srcset URLs while preserving comma CDN URLs, data URLs, and parenthesized descriptors", () => {
+  const doc = Object.freeze({
+    value: {
+      key: "gallery",
+      name: "gallery.md",
+      text: [
+        '<img src="hero.png" srcset="/img/w_400,q_80/a.webp 400w, local/w_800,q_80/a.webp 800w, thumb.png (note, x) 1x, data:image/png;base64,iVBORw0KGgo= 2x">',
+        '<img src="second.png" srcset="first.png, data:image/png;base64,iVBORw0KGgo=, relative.png 2x">',
+      ].join("\n\n"),
+    },
+    origin: null,
+  });
+  const s = Scene.start(TextDocument, { ...props, value: doc });
+  s.shared(BoundFileBase, "/files/gallery/");
+  s.shared(ScopeBindings, {});
+  s.shared(AdvertisesKeys, true);
+  s.loaded("grammar", true);
+  s.mounted(ReadingsMount, TextDocumentMessage.Revised({ turn: "now" }));
+  s.expect(Locator.attr("src", "/files/gallery/hero.png")).toHaveAttribute(
+    "srcset",
+    [
+      "/img/w_400,q_80/a.webp 400w",
+      "/files/gallery/local%2Fw_800%2Cq_80%2Fa.webp 800w",
+      "/files/gallery/thumb.png (note, x) 1x",
+      "data:image/png;base64,iVBORw0KGgo= 2x",
+    ].join(", "),
+  );
+  s.expect(Locator.attr("src", "/files/gallery/second.png")).toHaveAttribute(
+    "srcset",
+    "/files/gallery/first.png, data:image/png;base64,iVBORw0KGgo=, /files/gallery/relative.png 2x",
+  );
+});

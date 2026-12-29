@@ -736,11 +736,13 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* ---------- a picture of each option (pictures.ts) ----------
+/* ---------- pictures of a setting's options (pictures.ts) ----------
  *
- * They hang in a row clear of the settings, over the edge of the preview: under the form
- * of the setting aimed at, or beside a rail. The option that stands wears a solid frame in
- * the accent, and the one aimed at the dashed frame of a state not yet taken. */
+ * They hang clear of the settings, over the edge of the preview: under the form of the
+ * setting aimed at, or beside a rail. An option shows alone unless its `<legend>` is
+ * aimed at, its `<fieldset>` has none, or `data-pictures="all"` is set, when all hang in
+ * a row. The option that stands wears a solid frame in the accent, and the one aimed at
+ * the dashed frame of a state not yet taken. */
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
 }
@@ -809,24 +811,36 @@ lf-playground[controls] > .lf-playground-pictures {
     margin: 0 var(--lf-sp-2);
   }
 }
-/* The option that stands and then the one aimed at. The others wait behind them, as wide,
- * since all were drawn at one scale. */
+/* The option aimed at, roomy and alone (the live preview holds what stands). The others
+ * wait behind it, as wide, since all were drawn at one scale. */
 lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
-  --lf-playground-column: min(24rem, 30cqi);
-  --lf-playground-wide: calc(2 * var(--lf-playground-column) + 3 * var(--lf-sp-2));
-  inline-size: fit-content;
-  grid-auto-columns: var(--lf-playground-column);
+  --lf-playground-wide: min(42rem + 2 * var(--lf-sp-2), 100dvw - 2 * var(--lf-sp-2));
+  inline-size: var(--lf-playground-wide);
+  grid-auto-columns: minmax(0, 1fr);
 
   & > .lf-playground-outcome {
     grid-area: 1 / 1;
 
-    &:not([data-lf-pointed], [data-lf-playground-stands]) {
+    &:not([data-lf-pointed]) {
       visibility: hidden;
     }
   }
-  &:has([data-lf-playground-stands])
-    > [data-lf-pointed]:not([data-lf-playground-stands]) {
-    grid-column: 2;
+}
+@container (width >= 44rem) {
+  lf-playground[controls="rail"]
+    > form:first-of-type:has([data-lf-playground-aimed-at])
+    ~ .lf-playground-pictures[data-lf-playground-one] {
+    left: max(
+      var(--lf-sp-2),
+      calc(
+        anchor(--lf-playground-form left) - var(--lf-playground-wide) - 2 *
+          var(--lf-sp-2)
+      )
+    );
+    right: anchor(--lf-playground-form left);
+    inline-size: auto;
+    justify-self: stretch;
+    grid-auto-columns: minmax(0, 1fr);
   }
 }
 .lf-playground-outcome {

@@ -231,15 +231,19 @@ function changesIn(
   return looks.length ? looks : words;
 }
 
-// The tallest a picture stands, and the room it leaves round what it shows.
+// The tallest a picture stands in the all-options strip or alone, and the room it leaves
+// round what it shows.
 const TALL = 220;
+export const TALL_ONE = 360;
 const ROOM = 14;
 
 /** Show in `frames` what differs between `copies` of a playground, each in its own frame's
- *  page, and say whether anything does. */
+ *  page, and say whether anything does. `maxTall` raises the height cap when one picture
+ *  shows alone. */
 export function hang(
   frames: readonly HTMLElement[],
   copies: readonly HTMLElement[],
+  maxTall = TALL,
 ): boolean {
   const corners = copies.map((copy) => copy.getBoundingClientRect());
   let changes = changesIn(copies, corners, false);
@@ -264,19 +268,20 @@ export function hang(
 
   // As large as holds `part`, though a tall one is cut before it is a sliver, and none is
   // so small that the preview leaves the frame's sides bare.
+  const capTall = Math.min(maxTall, Math.max(120, innerHeight - 220));
   const wide = frames[0]!.clientWidth;
   const scaleOf = (part: Box) => {
     const across = wide / (wideOf(part) + 2 * ROOM);
-    const down = TALL / (tallOf(part) + 2 * ROOM);
-    return Math.max(
-      wide / wideOf(whole),
-      Math.min(1, across, Math.max(down, across / 2)),
+    const down = capTall / (tallOf(part) + 2 * ROOM);
+    return Math.min(
+      1,
+      Math.max(wide / wideOf(whole), Math.min(across, Math.max(down, across / 2))),
     );
   };
   const frameOf = (part: Box) => {
     const scale = scaleOf(part);
     const tall = Math.min(
-      TALL,
+      capTall,
       tallOf(whole) * scale,
       innerHeight * scale,
       Math.max((tallOf(part) + 2 * ROOM) * scale, wide * 0.6),
@@ -329,7 +334,10 @@ export function hang(
   const { scale, tall, x, y } = frameOf(part);
   for (const [at, copy] of copies.entries()) {
     const page = copy.ownerDocument.defaultView!;
-    const [left, top] = [corners[at]!.left + x, corners[at]!.top + y];
+    const [left, top] = [
+      page.scrollX + corners[at]!.left + x,
+      page.scrollY + corners[at]!.top + y,
+    ];
     if (scrollMoves(page.document.documentElement, { left, top }))
       page.scrollTo({ left, top, behavior: "instant" });
     frames[at]!.style.blockSize = `${tall}px`;

@@ -91,7 +91,7 @@ import {
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
-import { type Appearance, hang, openPages } from "./pictures.js";
+import { type Appearance, hang, openPages, TALL_ONE } from "./pictures.js";
 
 type Json = Schema.Json;
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -413,6 +413,8 @@ const FormArgs = Schema.Struct({
   sampleFocused: Schema.Boolean,
   /** What each option of the setting the user aims at sets, as form data. */
   outcomes: Schema.NullOr(Schema.Array(Schema.String)),
+  /** Whether only the aimed option shows (roomier cap) rather than all of them. */
+  one: Schema.Boolean,
 });
 type FormArgs = typeof FormArgs.Type;
 
@@ -599,7 +601,13 @@ const reading = (
           copy.ownerDocument.dispatchEvent(new Event("lf-page-interface"));
         }
         await null;
-        send(Message.Pictured({ shows: copies.length > 0 && hang(frames, copies) }));
+        send(
+          Message.Pictured({
+            shows:
+              copies.length > 0 &&
+              hang(frames, copies, args.one ? TALL_ONE : undefined),
+          }),
+        );
       };
 
       let shown = args.mine;
@@ -872,6 +880,7 @@ const reading = (
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
           const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
+          const flipped = !aimed && next.one !== args.one && next.outcomes !== null;
           args = next;
           if (aimed)
             void picture(aimed).catch((error: unknown) => {
@@ -879,6 +888,19 @@ const reading = (
               reportError(error);
               if (same(args.outcomes, aimed)) send(Message.Pictured({ shows: false }));
             });
+          else if (flipped) {
+            const frames = [
+              ...host.querySelectorAll<HTMLElement>(".lf-playground-picture"),
+            ];
+            const copies = frames.flatMap((frame) => {
+              const copy = frame
+                .querySelector("iframe")
+                ?.contentDocument?.getElementById(host.id);
+              return copy ? [copy] : [];
+            });
+            if (frames.length && copies.length === frames.length)
+              hang(frames, copies, next.one ? TALL_ONE : undefined);
+          }
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
           const writing = document.activeElement;
           const caret =
@@ -1056,13 +1078,15 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
     ),
   );
 
-// In Leaf's layout, aiming at an option shows a picture of what each option of its setting
-// would give, with the words of their `<small>`s, which stand out of an option's face
-// (defaults.css). Where no picture shows a difference, its own words show as a tooltip.
+// In Leaf's layout, aiming at an option shows a picture of it alone, roomy, with the
+// words of its `<small>` under it (defaults.css). Aiming at the setting's `<legend>`, a
+// `<fieldset>` without a `<legend>`, or a setting marked `data-pictures="all"`, shows
+// every option side by side. Where no picture shows a difference, the option's own words
+// show as a tooltip.
 const tipping = (host: HTMLElement) =>
   aims(host, {
     things:
-      'form fieldset > :is(label:has(> input[type="radio"][value]), [command="--set"])',
+      'form fieldset > :is(label:has(> input[type="radio"][value]), [command="--set"]), form fieldset:has(> label > input[type="radio"][value], > [command="--set"]) > legend',
     shown: () => host.querySelector(".lf-preview, .lf-playground-pictures") !== null,
     rest: REST_MS,
   }).pipe(
@@ -2043,10 +2067,18 @@ export const Playground = Html.component({
         .on("blur", Message.AimedPreset({ query: null }));
     };
 
-    // The setting the user aims at, and its options.
+    // The setting the user aims at, its options, and whether to show one card or all.
     const { tip, pictured } = model;
     const setting = [...drawn].find(({ key }) => key === tip?.setting);
     const options = setting ? optionsOf(setting, props.id) : [];
+    const legend = setting?.children.find(
+      (each): each is SourceElement =>
+        typeof each !== "string" && each.tag === "legend",
+    );
+    const one =
+      Boolean(setting && legend) &&
+      setting!.attrs["data-pictures"] !== "all" &&
+      tip?.option !== legend!.key;
     const small = options.find(({ node }) => node.key === tip?.option)?.small;
     const drawPictures = () =>
       h.div
@@ -2054,10 +2086,7 @@ export const Playground = Html.component({
         .attr("data-lf-runtime", "")
         .attr("aria-hidden", "true")
         .attr("data-lf-playground-drawn", pictured ? "" : undefined)
-        .attr(
-          "data-lf-playground-one",
-          setting?.attrs["data-pictures"] === "one" ? "" : undefined,
-        )
+        .attr("data-lf-playground-one", one ? "" : undefined)
         .style({ "--lf-playground-pictures": String(options.length) })
         .popover("manual", true)
         .children(
@@ -2173,7 +2202,16 @@ export const Playground = Html.component({
     const { mine, acted, seen, sampleFocused } = model;
     const outcomes =
       pictured !== false && options.length ? options.map(({ query }) => query) : null;
-    const args = { interactive, children, mine, acted, seen, sampleFocused, outcomes };
+    const args = {
+      interactive,
+      children,
+      mine,
+      acted,
+      seen,
+      sampleFocused,
+      outcomes,
+      one,
+    };
     return drawRoot(h, (root) => {
       const box = root
         .ref(Root)

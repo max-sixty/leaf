@@ -467,13 +467,6 @@ a[data-lf-external]:after {
  * Markdown, and `lf-text-document` previews). Each consumer wraps these rules in
  * `@layer lf-reading-face` and its own `@scope` boundary. */
 
-/* A table keeps room under its content for an overlay scrollbar's track. */
-@media screen {
-  table {
-    padding-block-end: var(--lf-text-scroll-clearance);
-  }
-}
-
 /* A table's columns hold what is in them, and the space between two of them is
  * one gutter wide. display:block shrink-wraps the grid inside a block box so a table
  * takes the measure only when its content asks for it, wraps its cells, all but a
@@ -490,6 +483,13 @@ table {
   padding: var(--lf-focus-ring-w);
   box-sizing: content-box;
   font-variant-numeric: tabular-nums;
+}
+
+/* A table keeps room under its content for an overlay scrollbar's track. */
+@media screen {
+  table {
+    padding-block-end: var(--lf-text-scroll-clearance);
+  }
 }
 
 /* A table standing in the column or a flow, whose box holds the prose's measure

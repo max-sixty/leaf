@@ -77,7 +77,8 @@ export const offerOf = (work: WorkReading, question: QuestionRecord): Offer | nu
     const marks = elementDeclaration(work.registry, member.tag)?.attributes?.properties;
     // A member's own insides, such as a card's picture, carry no mark of their own.
     if (!id || !Object.hasOwn(marks ?? {}, record.attr)) return [];
-    if (recordedOwner(id, record, byId, work.registry, holders) !== source.id) return [];
+    if (recordedOwner(id, record, byId, work.registry, holders) !== source.id)
+      return [];
     const node = document.authoring.nodeOf(member)!;
     const words = elementName(node, work.registry) || spoken.get(id)?.words;
     return words ? [{ id, name: collapse(words), recommended: recommends(node) }] : [];

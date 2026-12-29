@@ -918,7 +918,7 @@ const ACTIONS_IN_FORCE: readonly [
     { answered: true },
   ],
   ["ab-fleet", "park", { entry: "elsewhere", as: "parked at its last revision" }, {}],
-  ["ab-inbox", "snooze", { decision: "elsewhere", as: "Which baffle first?" }, {}],
+  ["ab-inbox", "park", { decision: "elsewhere", as: "Which baffle first?" }, {}],
   [
     "ab-fleet",
     "launch",

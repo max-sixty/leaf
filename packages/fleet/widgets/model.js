@@ -70,6 +70,7 @@
  * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
  * the sidebar, those there are the ones that stood there as they entered
  * (`requestJoins`). */
+
 import { counted } from "/runtime/lib/words.js";
 import {
   buildPageTargetUrl,
@@ -164,9 +165,6 @@ export { buildPageTargetUrl,               };
 
 
 
-
-
-/** The signature each entry was parked at, or null once unparked. */
 
 
 

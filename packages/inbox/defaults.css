@@ -240,7 +240,7 @@ lf-inbox {
     background: transparent;
   }
 
-  .lf-inbox-dot[data-lf-state="snoozed"] {
+  .lf-inbox-dot[data-lf-state="parked"] {
     border-color: var(--lf-muted);
   }
 

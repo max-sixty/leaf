@@ -70,6 +70,7 @@
  * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
  * the sidebar, those there are the ones that stood there as they entered
  * (`requestJoins`). */
+import type { ParkedMap } from "/runtime/lib/parked.js";
 import { counted } from "/runtime/lib/words.js";
 import {
   buildPageTargetUrl,
@@ -165,9 +166,6 @@ export type AgentPlace = Readonly<{
 export type AgentOrder = Readonly<Record<string, AgentPlace>>;
 
 export type RailOrder = Readonly<Record<string, RailSlot>>;
-
-/** The signature each entry was parked at, or null once unparked. */
-export type ParkedMap = Readonly<Record<string, string | null>>;
 
 export type FleetSession = DataFleetSessions["sessions"][number];
 

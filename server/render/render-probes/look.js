@@ -1,9 +1,10 @@
 /* The check's two looks at the page a frame apart (server/render/version.ts).
  *
  * The browser's tree gives no signal that its drawing has finished, so the check reads
- * the page once no widget says it is busy and nothing moves (`pageSettled`), looks again
- * a frame later, and says a finding may describe an unfinished draw where anything it
- * draws changed in between. A look is each drawn element's box and its own words. */
+ * the page once no widget says it is busy, nothing moves (`pageSettled`) and Leaf's
+ * rendering has settled (`rendered`), looks again a frame later, and says a finding may
+ * describe an unfinished draw where anything it draws changed in between. A look is
+ * each drawn element's box and its own words. */
 import { drawnElements } from "/runtime/lib/shadow-tree.js";
 import { at } from "./locate.js";
 

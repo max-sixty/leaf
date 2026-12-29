@@ -64,18 +64,14 @@ const ORDER_INSTRUCTIONS = `\
 You order the sessions of a sidebar listing a user's live agent sessions, so the
 session most worth their attention comes first. Each session is listed by its name, its
 agent, where it works and, where that shows, what it is doing now, then each page it
-holds: its title, where the agent's work on it stands, and what waits on the user (the questions in their
-Questions, and threads with messages they haven't read). The sidebar shows a session's
-pages beneath it in an order of its own, so you rank sessions, not pages.
+holds: its title, where the agent's work on it stands, and what waits on the user (the
+questions in their Questions, and threads with messages they haven't read). The sidebar
+shows a session's pages beneath it in an order of its own, so you rank sessions, not
+pages.
 
-Put first what the user's answers unblock most: a question other sessions' work depends
-on, a session that can't go on without it, a decision that takes one click. Put later
-what can wait: threads that only report, and sessions with nothing waiting on the user.
-Fleet itself lifts sessions that sit idle until the user answers above those whose agent
-is working, the moment either changes, so rank each session by what answering it is
-worth, not by whether its agent is working right now. Weigh how long something has
-waited. Infer loosely from names, titles and questions which sessions work on related
-things, and say so where one blocks another.
+Where most of the listed sessions belong to one piece of work, that is probably what the
+user is on now, and a session on something else matters less unless its question is
+urgent or holds up that work.
 
 For each session write "why": at most 32 characters, which the sidebar shows on one line
 under the session's name, to the user, saying what waits across its pages or what

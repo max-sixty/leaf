@@ -15,6 +15,3 @@ outcome, check that the outcome is true.
 A failure can come from the words, from Leaf not doing what the words promise, or from
 Leaf asking for a step that it could take itself. Work out which before proposing a
 change. Where a change to the code would make the message unnecessary, propose that one.
-
-Report how many messages were tried and how many failed, with the message, what brought
-it out, what was done and what happened for each failure.

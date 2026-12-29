@@ -610,9 +610,13 @@ for (const [label, width, height, touch] of [
   });
 }
 
-test("diff scrolls long lines unless told to wrap", async ({ page, serve }) => {
-  const line = `    ${"A changed line should stay within the reader's width. ".repeat(20)}`;
-  const patch = `diff --git a/src/app.py b/src/app.py\n--- a/src/app.py\n+++ b/src/app.py\n@@ -1 +1 @@\n-old\n+${line}\n`;
+test("diff scrolls long lines unless told to wrap, and marks and colours them", async ({
+  page,
+  serve,
+}) => {
+  const words = "A changed line should stay within the reader's width. ".repeat(20);
+  const line = `    ${words}and "ends" here`;
+  const patch = `diff --git a/src/app.py b/src/app.py\n--- a/src/app.py\n+++ b/src/app.py\n@@ -1 +1 @@\n-    ${words}or "ends" here\n+${line}\n`;
   const served = await serve(
     leafPage(
       "Diff wrapping",
@@ -631,6 +635,8 @@ test("diff scrolls long lines unless told to wrap", async ({ page, serve }) => {
       ),
     ),
   ).toEqual([line, line]);
+  await expect(page.locator("#code [data-diff-span]")).toHaveText(["or", "and"]);
+  await expect(page.locator("#code [data-lf-syn]", { hasText: "ends" })).toHaveCount(2);
 
   const readScrollModes = () =>
     page.evaluate(() =>

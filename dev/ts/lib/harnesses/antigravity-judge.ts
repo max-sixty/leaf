@@ -46,7 +46,11 @@ const judge = Effect.fn("antigravityJudge")(function* (
   if (result === undefined || result.is_error) {
     const { error } = result ?? {};
     const detail =
-      (typeof error === "string" ? error : error && JSON.stringify(error)) ||
+      (typeof error === "string"
+        ? error
+        : error != null
+          ? JSON.stringify(error)
+          : "") ||
       stderr.trim() ||
       `agy exited ${exitCode} without a result`;
     return { error: `Antigravity judge failed: ${detail}` };

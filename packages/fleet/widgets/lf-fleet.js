@@ -250,7 +250,7 @@ const RailBandSchema = Schema.Literals([
 ]);
 const RailSlotSchema = Schema.Struct({
   band: RailBandSchema,
-  idle: Schema.Boolean,
+  onlyNews: Schema.Boolean,
   seq: Schema.Number,
 });
 const WaitingSchema = Schema.Struct({

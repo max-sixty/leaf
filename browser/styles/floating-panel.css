@@ -39,9 +39,6 @@
     /* A press's face: as tall as a line of answers holding only words, so a press
        arriving in one moves nothing. Under a finger it is the row's line. */
     --lf-fp-press: 28px;
-    /* The field's corner, where Dictate or Send stands: a line tall and the floor wide.
-       The words keep its room, less the field's 6px end padding (`.lf-fp-field`). */
-    --lf-fp-corner: max(var(--lf-line), var(--lf-aim-floor));
     /* Where the panel's words start: the row's padding in from the panel's edge, then
        the words' inset, as the field's stand beside the icon. A view's name, its tabs,
        its messages and the line over the row all start there. */
@@ -235,10 +232,9 @@
      (`--lf-symbol-action-face`, `.lf-fp-opened`). Rejected: the panel's own face for
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. Questions' cards stand their ring inside their edge, since the panel's
-     rows meet edge to edge (tokens.css, "Where it stands"). While the page stop is in
-     sight, the walked card shows a calm interior wash rather than competing with the
-     stop's Tier 1 ring; when the panel obscures the stop, `work-lists.ts` stamps
-     `[data-lf-proxied]` so the card carries the single Tier 1 ring in its place. */
+     rows meet edge to edge (tokens.css, "Where it stands"). The card
+     of the stop the walk stands on shows a calm interior wash rather than competing with
+     the stop's Tier 1 ring. */
   .lf-fp-work-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
@@ -247,7 +243,7 @@
     background: var(--lf-ok-wash);
   }
   @media (forced-colors: active) {
-    .lf-fp-work-item[data-lf-walked]:not([data-lf-proxied]) {
+    .lf-fp-work-item[data-lf-walked] {
       outline: 1px solid Highlight;
     }
   }
@@ -534,8 +530,7 @@
   .lf-fp-editors,
   .lf-fp-box,
   .lf-fp-reply-outlet,
-  .lf-fp-reply-outlet .lf-thread-reply,
-  .lf-fp-field .lf-compose-field {
+  .lf-fp-reply-outlet .lf-thread-reply {
     flex: 1;
     min-width: 0;
     display: flex;
@@ -712,21 +707,10 @@
     display: block;
   }
   .lf-fp-field .lf-compose-field > leaf-text {
-    flex: 1;
-    min-width: 0;
     scrollbar-width: none;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    padding: calc((var(--lf-line) - 1lh) / 2) 6px;
-    padding-inline-start: var(--lf-thread-text-inset);
-    min-height: var(--lf-line);
     /* Half the window that shows, or of the room a phone's thread has: a long comment
        reads whole before the field scrolls. */
     max-height: calc(min(var(--lf-fp-shown), var(--lf-thread-room, 100dvh)) / 2);
-    box-sizing: border-box;
-    /* At rest no press stands in the field, so the status takes its whole width. */
-    --lf-field-end-room: 0px;
   }
   /* While widening or narrowing plays (`box-motion.ts`), let `.lf-fp-inner`
      and (in a bare row, or while resizing the reply row) the compose chain fill the
@@ -760,11 +744,12 @@
     min-height: 0;
     max-height: none;
   }
-  /* The message's face, so each line of a draft stands where the message's will; the
-     field wears it, and its words with it, so Send reads their line (response.css). */
   .lf-fp-field .lf-compose-field {
-    display: grid;
-    font: var(--lf-font-message);
+    --lf-compose-pad-block: calc((var(--lf-line) - var(--lf-field-row)) / 2);
+    --lf-compose-pad-inline-start: var(--lf-thread-text-inset);
+    /* The box round the words, which they stand in by the row's padding at its start,
+       ends at the field's own edge. */
+    --lf-compose-pad-inline-end: var(--lf-fp-text-edge);
     --lf-field-ground: var(--lf-fp-surface);
   }
   /* Words running past the field's top or bottom edge fade into it, so a glance says
@@ -788,9 +773,6 @@
   }
   .lf-fp-field .lf-compose-field > leaf-text:state(more-below) {
     --lf-fp-fade-bottom: 16px;
-  }
-  .lf-fp-field .lf-compose-field > leaf-text:focus {
-    outline: none;
   }
   /* The empty field's words read dimmer than anything written in it, in every empty
      box's face (`--lf-quiet`, text-field.js): the agent's status, whose turn a thread is,
@@ -853,9 +835,6 @@
     color: var(--lf-danger-ink);
   }
   .lf-fp-field .lf-compose-error {
-    align-self: stretch;
-    padding: calc((var(--lf-line) - 1lh) / 2) 6px;
-    padding-inline-start: var(--lf-thread-text-inset);
     background: var(--lf-field-ground);
   }
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
@@ -1126,51 +1105,10 @@
      placeholder sits in its own tree and wears the voice its words all share
      (`saying`), and takes the same rule. Both speakers' words are regular here, in
      the field's message font, so a notice or an error stands out by its colour alone. */
-  /* The field's presses float in its foot's end corner, as an anchored comment box's
-     do (response.css), and every line keeps room for them (text-field.js,
-     `--lf-field-end-room`), so where the words wrap turns on nothing but the words.
-     The user chose the corner, and every line's room over only the last line's, for
-     wrapping that no keystroke at the end of the words can change above it; under a
-     mouse, the words take that room back with Send in a corner they leave free
-     (below). Each is a line tall, standing on the row's foot, and as wide as the
-     floor, as the row's other presses are. */
-  .lf-fp-field :is(.lf-compose-submit, .lf-compose-dictate) {
-    display: grid;
-    inset-inline-end: 0;
-    inset-block-end: 0;
-    place-items: center;
-    width: var(--lf-fp-corner);
-    min-width: 0;
-    height: var(--lf-line);
-    min-height: 0;
-    padding: 0;
-  }
-  /* The field keeps the corner's room exactly while a press shows there, which the
-     anchored comment box decides: Dictate while the user writes in the empty field, Send while it
-     holds words (records/comment-field.js, `cornerAtRest`). The empty field's end press,
-     such as Reply or Next question and its key, stands only while neither shows, so it
-     stands as far from the icon in a thread as on the page. */
-  .lf-fp-field
-    .lf-compose-field:has(> :is(.lf-compose-submit, .lf-compose-dictate):not([hidden]))
-    > leaf-text {
-    --lf-field-end-room: calc(var(--lf-fp-corner) - 6px);
-  }
-  /* Under a mouse, once the field holds words they run the whole line and Send takes
-     its corner only while the row beside it leaves it free, as in every comment box
-     (response.css, `:state(corner-taken)`). Send is then as tall as the row it stands
-     beside, centred on the field's last line, so over the words it stands clear of
-     the row above. The empty field keeps the room while Dictate stands in it. */
-  @media (hover: hover) and (pointer: fine) {
-    .lf-floating-panel .lf-fp-field .lf-compose-field[data-lf-words] > leaf-text {
-      --lf-field-end-room: 0px;
-      --lf-field-corner: var(--lf-fp-corner);
-    }
-    .lf-fp-field .lf-compose-submit {
-      height: var(--lf-send-height);
-      inset-block-end: calc((var(--lf-line) - var(--lf-send-height)) / 2);
-    }
-  }
-
+  /* The field's presses stand in its end corner as every comment box's do (response.css).
+     The empty field's end press, such as Reply or Next question and its key, stands only
+     while no press shows there (records/comment-field.js, `cornerAtRest`), so it stands
+     as far from the icon in a thread as on the page. */
   /* The way out of a search or a mode, between the field and the icon
      (panel/panel-nav.js, `fieldExit`), a symbol (controls.css) a line tall and the
      icon's width, so its ✕ stands as close to the field's end as the icon does. */
@@ -1995,7 +1933,7 @@
     white-space: normal;
   }
   .lf-fp-work-title + .lf-fp-prompt,
-  .lf-fp-work-item[data-lf-answered] .lf-fp-prompt {
+  .lf-fp-work-item[data-lf-answered] :is(.lf-fp-prompt, .lf-fp-work-go > :first-child) {
     font-weight: 400;
     color: var(--lf-muted);
   }
@@ -2012,8 +1950,6 @@
     margin-top: max(9px, 2 * var(--lf-reach-room));
     min-height: var(--lf-fp-press);
   }
-  /* Keep the result beside the question. The card itself retains the height
-     of the choices so the next question stays under the reader's pointer. */
   .lf-fp-work-item[data-lf-answered] .lf-fp-answers {
     color: var(--lf-ok-ink);
   }
@@ -2036,6 +1972,40 @@
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  /* The press of a question on the page: its words, and at their line's end its place or
+     its answer. The face reaches past the words on each side, and their first edge stays
+     the card's. */
+  .lf-fp-work-go {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(34%);
+    column-gap: var(--lf-sp-2);
+    align-items: baseline;
+    width: calc(100% + 8px);
+    margin: -4px 0 -4px -8px;
+    padding: 4px 6px;
+    overflow-wrap: anywhere;
+    > .lf-fp-work-place {
+      margin: 0;
+      color: var(--lf-muted);
+      font: var(--lf-font-small);
+    }
+  }
+  /* What became of an answer keeps its words whole, and the answer gives way to them. */
+  .lf-fp-work-item[data-lf-answered] .lf-fp-work-place {
+    display: flex;
+  }
+  /* An answered question keeps to one line beside its answer, so the row is no taller than
+     before. Show leads to the whole of both. */
+  @media screen and (width > 30rem) {
+    .lf-fp-work-item[data-lf-answered] .lf-fp-work-go {
+      grid-template-columns: minmax(0, 1fr) fit-content(60%);
+      > :first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+  }
   /* On phone-width panels, drop the place label below the title so two 44px touch
      actions plus a 30% place label do not squeeze the question into a narrow column. */
   @media screen and (width <= 30rem) {
@@ -2051,8 +2021,11 @@
       flex: 1 0 100%;
       max-inline-size: none;
     }
+    .lf-fp-work-go {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
-  .lf-fp-work-head > :is(.lf-fp-comment, .lf-fp-reply, .lf-fp-show) {
+  .lf-fp-work-head > button {
     flex: none;
     align-self: flex-start;
     margin-block-start: calc((1lh - var(--lf-fp-press)) / 2);
@@ -2063,33 +2036,10 @@
       calc((1lh - var(--lf-fp-press)) / 2 + 2 * var(--lf-reach-room))
     );
   }
-  /* A commit among the answers, a group's Done (panel/work-list-view.js, `choiceView`),
-     stands as tall as the answers beside it, inside its one-pixel contour. */
-  .lf-fp-answers > .lf-fp-commit {
-    padding-block: calc((var(--lf-fp-press) - 1lh) / 2 - 1px);
-  }
   /* Discuss and Reply are words in the qualifying size, as Compare is,
      which stands them the line's height exactly (`--lf-line`, above). */
   .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);
-  }
-  /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
-     takes the line, its name over two lines at most of those words
-     (panel/work-list-view.js, `data-lf-told`). */
-  .lf-fp-answer[data-lf-told] {
-    flex: 1 0 100%;
-    padding-block: 7px;
-  }
-  .lf-fp-choice-name {
-    font-weight: 600;
-  }
-  .lf-fp-choice-says {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
   }
   /* What an answer said keeps to one line, ending in an ellipsis, so the line stays a
      button's height (`.lf-fp-answers`, above); Show leads to the whole answer. Its
@@ -2128,12 +2078,6 @@
   .lf-fp-messages .lf-msg,
   .lf-fp-messages .lf-thread-working {
     --lf-msg-text-end: var(--lf-thread-text-inset);
-  }
-  /* A rewrite in a thread's view stands where the message stood (response.css,
-     `.lf-msg-editor`), at the height of the field below it, frame included, its frame
-     reaching back over the words' inset as far as the quote's rule. */
-  .lf-fp-messages .lf-msg-editor leaf-composition-field > .lf-compose-field {
-    --lf-response-height: var(--lf-line);
   }
 
   /* ---------- the plan ---------- */

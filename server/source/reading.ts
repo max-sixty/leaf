@@ -5,12 +5,11 @@
  * derived passages, spoken spans, and asking widgets only for its own
  * immutable `(document, registry)` pair.
  */
-import { matchesWhen } from "../../browser/runtime/lib/declared-fact";
+import { stillAsks } from "../../browser/runtime/lib/question";
 import {
   type LfElementRecord,
   type SourceDocument,
   enclosingWidgets,
-  sendsForm,
   shownIn,
 } from "./html";
 import { type Passages, type Spoken, elementName, pagePassages } from "./passages";
@@ -35,19 +34,9 @@ export interface QuestionSources {
 const entryAsks = (entry: ElementDeclaration | undefined): boolean =>
   entry?.question !== undefined;
 
-/**
- * Whether a widget's markup makes it ask the user: its authored attributes
- * match `question.when` and, when `question.submits` is set, it holds a form the
- * user can send.
- */
-export const asks = (record: LfElementRecord, registry: ComposedRegistry): boolean => {
-  const question = elementDeclaration(registry, record.tag)?.question;
-  if (question === undefined) return false;
-  return (
-    matchesWhen(record.attrs, question.when) &&
-    (question.submits !== true || sendsForm(record, registry))
-  );
-};
+/** Whether a widget's markup makes it ask the user. */
+export const asks = (record: LfElementRecord, registry: ComposedRegistry): boolean =>
+  entryAsks(elementDeclaration(registry, record.tag)) && stillAsks(record.attrs);
 
 /** The sorted tags declaring `reading-role: "group"`. */
 export const groupTags = (registry: ComposedRegistry): ReadonlyArray<string> =>

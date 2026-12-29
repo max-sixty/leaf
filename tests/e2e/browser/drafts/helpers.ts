@@ -88,7 +88,7 @@ export async function withContext(
 
 export const anchoredEvents = (items: readonly (readonly [string | null, string])[]) =>
   items.map(([section, quote]) => ({
-    kind: "comment",
+    kind: "comment" as const,
     author: "user" as const,
     revision: 1,
     text: "About this bit.",
@@ -107,7 +107,6 @@ export const postDraftEdit = (
     widget,
     verb: "edit",
     detail: { value },
-    answered: true,
   });
 
 export async function composeWith(page: Page, passage: string, text?: string) {

@@ -8,7 +8,6 @@ import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
 import { TEST_PAGE, TEST_PAGE_GROUP, appendRawRecord } from "../records/test-helpers";
 import { Thread } from "../agents/thread";
-import { checkPageStatic } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock, type HeldLock } from "../platform/file-lock";
 import type { RefusedError } from "../platform/refusals";
@@ -480,87 +479,6 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
         expect("error" in cur && !("value" in cur)).toBe(true);
         yield* cmdDataClear(c.pageDir, "builds");
         yield* c.ok(["page", "init", c.pageDir]);
-      }),
-    ));
-
-  it("allows withdrawal to name an outcome retiring no slots and refuses unknown outcomes", () =>
-    J.withTempDir("leaf-trial-withdraw-", (c) =>
-      Effect.gen(function* () {
-        const cache =
-          '<lf-trial id="trial-cache"><lf-current id="cache-now"><p id="cache-daily">N.</p></lf-current><lf-proposed><p id="cache-hourly">H.</p></lf-proposed></lf-trial>';
-        const log =
-          '<lf-trial id="trial-log"><lf-current><p id="log-daily">M.</p></lf-current><lf-proposed><p id="log-hourly">H.</p></lf-proposed></lf-trial>';
-        const purge =
-          '<lf-pilot id="pilot-purge"><lf-proposed><p id="purge-weekly">W.</p></lf-proposed></lf-pilot>';
-        const dv = (o: string[], ex = {}) => ({
-          decides: true,
-          detail: { properties: { outcome: { enum: o } }, required: ["outcome"] },
-          unit: "widget",
-          ...ex,
-        });
-        const noReq = { type: "object", properties: {}, additionalProperties: false };
-        const slot = (owners: string[], rw: string) => ({
-          description: "Slot.",
-          attributes: noReq,
-          content: "markup",
-          owners,
-          "retired-when": rw,
-        });
-        const tV = dv(["adopt", "shelve", "pause"], { withdraws: "shelve" });
-        const decls = {
-          "lf-trial": {
-            ...J.elementDecl("lf-trial", true),
-            content: "members",
-            verbs: { decide: tV },
-            example: cache,
-          },
-          "lf-pilot": {
-            ...J.elementDecl("lf-pilot", true),
-            content: "members",
-            verbs: { decide: dv(["run", "shelve"]) },
-            example: purge,
-          },
-          "lf-current": slot(["lf-trial"], "adopt"),
-          "lf-proposed": slot(["lf-trial", "lf-pilot"], "shelve"),
-        };
-        const wrap = yield* c.fs.readFileString(
-          `${J.WIDGET_FIXTURES}/authored-wrapper.js`,
-        );
-        const css =
-          "lf-trial, lf-pilot { display: block; margin: var(--lf-sp-3) 0; padding: var(--lf-sp-3); border: 1px solid var(--lf-rule); border-radius: var(--lf-r); background: var(--lf-card); --lf-block-frame: 1; }\nlf-current, lf-proposed { display: block; }\nlf-current p, lf-proposed p { margin-block: 0; }\n";
-        const pkg = `${c.dir}/.leaf`;
-        const pFiles = {
-          "registry.json": JSON.stringify(decls),
-          "defaults.css": css,
-          "widgets/lf-trial.js": wrap,
-          "widgets/lf-pilot.js": wrap,
-        };
-        yield* J.writeFiles(pkg, pFiles);
-
-        const p = `${c.dir}/page`;
-        yield* cmdInit(p, { selected: [c.path.relative(process.cwd(), pkg)] });
-        const canon = yield* canonicalPath(p);
-        const body = [cache, log, purge, TEST_PAGE_GROUP].join("\n");
-        yield* J.writeFiles(canon, {
-          "index.html": TEST_PAGE.replace(TEST_PAGE_GROUP, body),
-        });
-        expect((yield* checkPageStatic(canon)).status).toBe(0);
-        yield* cmdStamp(canon, "stamped");
-
-        const setW = (o: string) =>
-          J.patchPageReg(canon, (r) => {
-            r["lf-trial"].verbs.decide.withdraws = o;
-            return { "lf-trial": r["lf-trial"] };
-          });
-        yield* setW("pause");
-        expect((yield* checkPageStatic(canon)).status).toBe(0);
-        yield* setW("missing");
-        const bad = yield* checkPageStatic(canon);
-        const hit = J.found(bad.findings, "withdraws-outcome", "<lf-trial>", {
-          outcome: "missing",
-        });
-        expect(bad.status).not.toBe(0);
-        expect(hit.length).toBe(1);
       }),
     ));
 

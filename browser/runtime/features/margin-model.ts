@@ -15,8 +15,7 @@
    the symbol of its primary contribution's declared `kind`; unfolded, it is More.
    Placement decides whether a pin folds, and the user's gesture opens it.
 
-   A widget's reading that sets `represents` says the widget's own entries answer its
-   question, so Leaf leaves out the "Waiting on me" it generates at the same target. A
+   A suggestion's own entries answer its question, so Leaf leaves out the "Waiting on me" it generates at the same target. A
    target's workflow receipt goes on its primary control, and every other control
    carries its own (`controlReceipt`). Whether a cluster is expanded and whether a
    thread is open arrive as arguments. This module reads no DOM and no
@@ -69,7 +68,6 @@ type AnnotationBase = {
   act: ItemAct;
   owner?: string;
   marker?: boolean;
-  represents?: boolean;
   workflowFace?: KindFace & { state?: State };
   workflowReceipt?: Workflow | null;
   carriesWorkflow?: boolean;
@@ -706,7 +704,7 @@ export function marginRow<O extends Offer>(
   group: MarginGroup<O>,
 ): Readonly<MarginRow<O>> {
   const represented = group.items.some(
-    (item) => item.marker === false && item.represents,
+    (item) => item.marker === false && item.kind === "question",
   );
   let items = group.items
     .filter((item) => !represented || item.marker === false || item.kind !== "question")

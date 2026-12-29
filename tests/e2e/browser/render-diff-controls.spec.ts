@@ -959,7 +959,7 @@ test("a line reply wraps without ResizeObserver feedback", async ({
       },
     ),
   );
-  const commentId = appendComment(
+  const commentId = await appendComment(
     served,
     "Tenant-scoped key computed once before the loop looks right.",
     {
@@ -977,7 +977,7 @@ test("a line reply wraps without ResizeObserver feedback", async ({
     "I’m recording the tenant-scoped key and two-attempt default as your final " +
     "review decision. The selected code will lead the page, with the unrun " +
     "tests and Thursday rollout conditions still clear.";
-  appendAgentReply(served, commentId, reply);
+  await appendAgentReply(served, commentId, reply);
 
   const page = await openPage(
     await browser.newPage({ viewport: { width: 540, height: 720 } }),
@@ -1019,7 +1019,7 @@ test("a line reply wraps without ResizeObserver feedback", async ({
   await page.locator("#review > summary").click();
   await expect(code).toBeHidden();
   const hiddenReply = "The review is ready.";
-  appendAgentReply(served, commentId, hiddenReply);
+  await appendAgentReply(served, commentId, hiddenReply);
   await expect(outlet).toContainText(hiddenReply);
   await rendered(page);
   await page.locator("#review > summary").click();

@@ -14,7 +14,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { SAMPLE_MARKUP, SAMPLE_TEXT } from "../../harness/pages.ts";
-import { runLeaf } from "../../harness/serve.ts";
+import type { ServedPage } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   draftControl,
@@ -79,7 +79,7 @@ const THREAD_QUESTION_MULTIPLE =
 
 function agentQuestion(id: string, title: string, text: string) {
   return {
-    kind: "comment",
+    kind: "comment" as const,
     author: "agent" as const,
     id,
     revision: 1,
@@ -89,16 +89,20 @@ function agentQuestion(id: string, title: string, text: string) {
 }
 
 async function replyAsAgent(
-  pageDir: string,
+  served: ServedPage,
   parentId: string,
   text: string,
-  env: NodeJS.ProcessEnv,
 ): Promise<string> {
-  const stdout = await runLeaf(
-    ["thread", "reply", pageDir, parentId, "--text", text],
-    env,
-  );
-  return (JSON.parse(stdout) as { id: string }).id;
+  return (
+    await served.leafJson<{ id: string }>([
+      "thread",
+      "reply",
+      served.pageDir,
+      parentId,
+      "--text",
+      text,
+    ])
+  ).id;
 }
 
 function isGestureRequest(request: Request): boolean {
@@ -108,7 +112,6 @@ function isGestureRequest(request: Request): boolean {
 }
 
 test("reply renders markdown, syntax highlights, safe links, and verbatim suggestions while keeping link marks across edits", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -118,7 +121,7 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
     revision: 1,
     text: "which one wins?",
   });
-  await replyAsAgent(served.pageDir, decision.id, MARKDOWN_REPLY, isolatedSession.env);
+  await replyAsAgent(served, decision.id, MARKDOWN_REPLY);
   const suggestion = await served.postEvent({
     kind: "comment",
     revision: 1,
@@ -203,7 +206,6 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
 
 for (const asynchronous of [false, true]) {
   test(`thread body initial state comes from source before upgrade (${asynchronous ? "async-body" : "draft"})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -228,10 +230,9 @@ for (const asynchronous of [false, true]) {
       text: "Please draft it.",
     });
     await replyAsAgent(
-      served.pageDir,
+      served,
       question.id,
       `Edit these words.\n\n<${tag} id="reply-body">\n<pre>\n    First line.\n    Second line.\n</pre></${tag}>`,
-      isolatedSession.env,
     );
 
     await openPage(page, served.baseUrl);
@@ -249,7 +250,6 @@ for (const asynchronous of [false, true]) {
       verb: "edit",
       detail: { value: "User's exact words.\n" },
       revision: 1,
-      ...(asynchronous ? {} : { answered: true }),
     });
     await told(page);
     expect(await body.textContent()).toBe("User's exact words.\n");
@@ -274,7 +274,6 @@ for (const asynchronous of [false, true]) {
 }
 
 test("a newer response crossing a reply widget module load keeps the widget and its baseline", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -301,13 +300,12 @@ test("a newer response crossing a reply widget module load keeps the widget and 
     text: "Please draft this.",
   });
   await replyAsAgent(
-    served.pageDir,
+    served,
     question.id,
     'Edit this draft.\n\n<div id="crossed-region">' +
       '<lf-tally id="crossed-tally" for="crossed-region" next></lf-tally>' +
       '<lf-draft id="crossed-draft"><pre>\n    First line.\n    Second line.\n' +
       "</pre></lf-draft></div>",
-    isolatedSession.env,
   );
 
   const moduleRoute = await heldModule.promise;
@@ -378,7 +376,6 @@ test("a newer response crossing a reply widget module load keeps the widget and 
 });
 
 test("reply widgets count in their own tally, replay across revisions, and withdraw on undo", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -388,19 +385,13 @@ test("reply widgets count in their own tally, replay across revisions, and withd
     revision: 1,
     text: "Which of these?",
   });
-  await replyAsAgent(
-    served.pageDir,
-    decision.id,
-    `${SAMPLE_TEXT}\n\n${SAMPLE_MARKUP}`,
-    isolatedSession.env,
-  );
+  await replyAsAgent(served, decision.id, `${SAMPLE_TEXT}\n\n${SAMPLE_MARKUP}`);
   const choice = await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "rp-live",
     verb: "choose",
     detail: { value: ["rp-shim"] },
-    answered: true,
   });
 
   await openPage(page, served.baseUrl);
@@ -431,13 +422,12 @@ test("reply widgets count in their own tally, replay across revisions, and withd
       text: "Where should the jobs run?",
     });
     await replyAsAgent(
-      served.pageDir,
+      served,
       jobs.id,
       'Choose one.\n\n<div id="jobs-local">' +
         '<lf-tally id="jobs-tally" for="jobs-local" next></lf-tally>' +
         '<lf-options id="jobs-where"><lf-option id="jobs-here">Here</lf-option>' +
         '<lf-option id="jobs-there">There</lf-option></lf-options></div>',
-      isolatedSession.env,
     );
     await told(page);
     await openPanelThread(page, jobs.id);
@@ -472,7 +462,6 @@ test("thread Done press is not repainted after its undo arrives with the state r
   await served.postEvent({
     kind: "undo",
     undoes: accepted!.id,
-    answered: false,
   });
   await told(page);
 
@@ -482,7 +471,7 @@ test("thread Done press is not repainted after its undo arrives with the state r
   const loggedActions = (await served.readEvents())
     .filter((e) => e.kind === "action")
     .map((e) => [e["widget"], e["verb"]]);
-  expect(loggedActions).toEqual([["tq-set", "answer"]]);
+  expect(loggedActions).toEqual([["tq-set", "choose"]]);
 
   await route.fulfill({ response: acceptedAnswer });
 });
@@ -551,7 +540,8 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
     await refuseAttempt(first);
     await nextRequest;
     const second = await gestures.next();
-    await expect(page.locator("#tq-logs")).not.toHaveAttribute("selected", "");
+    // Done records the whole answer, the pick refused before it included.
+    await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
     await expect(done).toHaveAttribute("aria-pressed", "true");
     await expectQuestionsAnswered(page, "1/1");
 
@@ -560,6 +550,7 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
     await doneResponse;
     await expect(done).not.toHaveAttribute("aria-busy", "true");
     await expect(done).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator("#tq-logs")).not.toHaveAttribute("selected", "");
     await expectQuestionsAnswered(page, "0/1");
     expect((await served.readEvents()).filter((e) => e.kind === "action")).toEqual([]);
     await consumeBrowserErrors(page, httpErrorConsole(400));
@@ -577,13 +568,19 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
       "true",
     );
 
+    // The pick takes the answer back first, so the server refuses two requests.
     const gestures = await holdMatching(page, isGestureRequest);
     await page.locator("#tq-metrics").click();
-    const route = await gestures.next();
-    await expect(page.locator("#tq-metrics")).toHaveAttribute("selected", "");
-    const res = page.waitForResponse("**/api/event");
-    await refuseAttempt(route);
-    await res;
+    const refusal = async () => {
+      const route = await gestures.next();
+      await expect(page.locator("#tq-metrics")).toHaveAttribute("selected", "");
+      const res = page.waitForResponse("**/api/event");
+      await refuseAttempt(route);
+      await res;
+      await consumeBrowserErrors(page, httpErrorConsole(400));
+    };
+    await refusal();
+    await refusal();
 
     await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
     await expect(page.locator("#tq-metrics")).not.toHaveAttribute("selected", "");
@@ -595,10 +592,9 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
       .filter((e) => e.kind === "action")
       .map((e) => [e["verb"], e["detail"]]);
     expect(logged).toEqual([
+      ["mark", { value: ["tq-logs"] }],
       ["choose", { value: ["tq-logs"] }],
-      ["answer", { value: ["tq-logs"], words: [] }],
     ]);
-    await consumeBrowserErrors(page, httpErrorConsole(400));
   });
 });
 
@@ -650,23 +646,15 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
 
   await roundTrip(page);
   await expect(done).toHaveAttribute("aria-pressed", "true");
-  const events = await served.readEvents();
-  const withdrawn = new Set(
-    events.filter((e) => e.kind === "undo").map((e) => e["undoes"]),
-  );
-  const standing = events
-    .filter(
-      (e) => e.kind === "action" && e["widget"] === "tq-set" && !withdrawn.has(e["id"]),
-    )
-    .map((e) => e["verb"]);
-  expect(standing).toEqual(["answer"]);
+  const presses = (await served.readEvents()).filter((e) => e["widget"] === "tq-set");
+  expect(presses.map((e) => [e["verb"], e["detail"]])).toEqual([
+    ["choose", { value: [] }],
+    ["choose", { value: null }],
+    ["choose", { value: [] }],
+  ]);
 });
 
-test("closing a thread withdraws the question inside it", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("closing a thread withdraws the question inside it", async ({ page, serve }) => {
   const threadId = "tq-store";
   const served = await serve(REPLY_HOST_PAGE, {
     events: [agentQuestion(threadId, "Store", THREAD_QUESTION_SINGLE)],
@@ -674,7 +662,7 @@ test("closing a thread withdraws the question inside it", async ({
   await openPage(page, served.url);
   await expectQuestionsAnswered(page, "0/1");
 
-  await runLeaf(["thread", "resolve", served.pageDir, threadId], isolatedSession.env);
+  await served.run(["thread", "resolve", served.pageDir, threadId]);
   await told(page);
   await expect(page.locator(".lf-fp-badge")).toHaveText("");
 
@@ -723,11 +711,11 @@ test("a thread question waits until answered", async ({ browser, page, serve }) 
     "aria-pressed",
     "true",
   );
-  await expect(page.locator(".lf-live")).toHaveText("Marked answered");
+  await expect(page.locator(".lf-live")).toHaveText("Logs");
   const actions = (await served.readEvents()).filter((e) => e.kind === "action");
   expect(actions.at(-1)?.["widget"]).toBe("tq-set");
-  expect(actions.at(-1)?.["verb"]).toBe("answer");
-  expect(actions.at(-1)?.["detail"]).toEqual({ value: ["tq-logs"], words: [] });
+  expect(actions.at(-1)?.["verb"]).toBe("choose");
+  expect(actions.at(-1)?.["detail"]).toEqual({ value: ["tq-logs"] });
 
   // A second tab reads the recordless answer from log replay alone.
   const other = await browser.newPage();
@@ -777,5 +765,5 @@ test("a thread question waits until answered", async ({ browser, page, serve }) 
   await expect(panelField(page)).toBeFocused();
   await expect(panelField(page)).toHaveAttribute("name", "reply");
   const sent = (await served.readEvents()).filter((e) => e.kind === "action");
-  expect(sent.at(-1)?.["verb"]).toBe("answer");
+  expect(sent.at(-1)?.["verb"]).toBe("choose");
 });

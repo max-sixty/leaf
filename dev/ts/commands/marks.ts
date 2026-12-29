@@ -106,7 +106,6 @@ const CHOSE: SeedEvent = {
   widget: "heat-first",
   verb: "choose",
   detail: { value: ["heat-opt-hatch"] },
-  answered: true,
 };
 
 type SeedName = keyof typeof SEEDS;

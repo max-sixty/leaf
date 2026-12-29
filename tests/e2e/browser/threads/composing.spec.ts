@@ -22,7 +22,6 @@ import { samplePng } from "../../harness/rings.ts";
 import {
   leafPage,
   LONG_PAGE,
-  runLeaf,
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
@@ -118,7 +117,7 @@ function seatedPage(serve: ServeFixture, kind: "task" | "verdict") {
   const html =
     kind === "task"
       ? `<h1 id="h">Three jobs</h1>${FILLER}<lf-test-plan id="hub" label="Before the frost"><lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> The mounts came down.</lf-test-task></lf-test-plan>${FILLER}`
-      : `<h1>Review</h1>${FILLER}<lf-group id="proposal-q" label="Share a visit?"><lf-verdict id="proposal" asks>Share a visit?</lf-verdict></lf-group>${FILLER}`;
+      : `<h1>Review</h1>${FILLER}<lf-group id="proposal-q" label="Share a visit?"><lf-verdict id="proposal">Share a visit?</lf-verdict></lf-group>${FILLER}`;
   return serve(
     leafPage("seat", html),
     kind === "verdict" ? { files: VERDICT_FILES } : undefined,
@@ -236,7 +235,7 @@ async function openSurface(page: Page, serve: ServeFixture, surface: Surface) {
       `diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n${isReply ? "@@ -1,79 +1,79 @@" : "@@ -1 +1 @@"}\n-return "old"\n+return "new"\n${extra}`,
     );
     if (isReply) {
-      root = appendComment(served, "Keep this check beside the changed line.", {
+      root = await appendComment(served, "Keep this check beside the changed line.", {
         anchor: {
           element: "patch",
           datum: JSON.stringify(["app.py", "new", 'return "new"']),
@@ -246,7 +245,7 @@ async function openSurface(page: Page, serve: ServeFixture, surface: Surface) {
     }
   } else {
     served = await serve(PANEL_PAGE);
-    root = appendComment(served, "Where should this explanation go?", {
+    root = await appendComment(served, "Where should this explanation go?", {
       anchor: { element: "how-store" },
     });
   }
@@ -306,7 +305,7 @@ async function planThread(serve: ServeFixture) {
       `<h1 id="title">Bracket order</h1>${LEAD}<lf-test-plan id="cd-command" label="Bracket extras"><lf-test-task id="cd-q" status="active" talk><strong>Which extras?</strong><p>Tray or pole.</p></lf-test-task></lf-test-plan>${LEAD}`,
     ),
   );
-  const root = appendComment(served, "Does the tray fit the north bracket?", {
+  const root = await appendComment(served, "Does the tray fit the north bracket?", {
     anchor: { element: "cd-q" },
   });
   return { served, root };
@@ -349,7 +348,7 @@ test.describe("a seated box holds still", () => {
         const { served, root } =
           seat === "diff" ? await longDiffThread(serve, LEAD) : await planThread(serve);
         for (const text of ["It fits.", "Is the south one level?", "It is level."])
-          appendUserReply(served, root, text);
+          await appendUserReply(served, root, text);
         await openPage(page, served.url);
         await resized(page, 1200, 560);
         const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
@@ -425,7 +424,7 @@ test("refused page comments and replies respect reading input and keep drafts wh
   });
 
   const panelServed = await serve(PANEL_PAGE);
-  const root = appendComment(panelServed, "Check the capacity.", {
+  const root = await appendComment(panelServed, "Check the capacity.", {
     anchor: { element: "how-cap" },
   });
 
@@ -465,7 +464,7 @@ test("refused page comments and replies respect reading input and keep drafts wh
         card = page.locator(".lf-margin-preview .lf-page-thread");
       } else {
         const { served, host } = await seatedPage(serve, "verdict");
-        appendComment(served, "Check the capacity.", {
+        await appendComment(served, "Check the capacity.", {
           anchor: { element: host.slice(1) },
         });
         await openPage(page, served.url);
@@ -499,25 +498,29 @@ test("refused page comments and replies respect reading input and keep drafts wh
 });
 
 test("a new sent message does not hide work on an earlier message", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
-  const root = appendComment(served, "Check the capacity.", {
+  await served.run(["page", "claim", served.pageDir]);
+  const root = await appendComment(served, "Check the capacity.", {
     anchor: { element: "how-cap" },
   });
-  await runLeaf(
-    ["task", "status", served.pageDir, root, "running", "--text", "checking capacity"],
-    isolatedSession.env,
-  );
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    root,
+    "running",
+    "--text",
+    "checking capacity",
+  ]);
   await openPage(page, served.url);
   await expect((await threadRow(page, root)).locator(".lf-row-end")).toHaveText(
     /^On it\b/,
   );
   await markerFor(page, "how-cap").click();
-  const later = appendUserReply(served, root, "Also consider slower devices.");
+  const later = await appendUserReply(served, root, "Also consider slower devices.");
   await told(page);
   const wf = byEvent(page.locator(".lf-margin-preview"), later.id).locator(
     ".lf-msg-sending",
@@ -748,7 +751,7 @@ test("a pressed send leaves the user where Enter does across panel and margin su
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Where should this explanation go?", {
+  const root = await appendComment(served, "Where should this explanation go?", {
     anchor: { element: "how-store" },
   });
   for (const [surface, how] of [

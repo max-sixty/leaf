@@ -923,7 +923,7 @@ export async function cardChoiceByKeyboard(
     "--text",
     "Shall I open the pull request?\n\n" +
       '<lf-options id="pr-open">\n' +
-      '<lf-option id="pr-open-now" recommended>Open it as it stands</lf-option>\n' +
+      '<lf-option id="pr-open-now" class="lf-recommended">Open it as it stands</lf-option>\n' +
       '<lf-option id="pr-open-hold">Hold it: I\'ll review the wording on the pull ' +
       "request first</lf-option>\n" +
       "</lf-options>",

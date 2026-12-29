@@ -206,7 +206,7 @@ test("a focused card's comment never paints over the card's contents", async ({
   // The metric fills its host edge to edge, so a mark projected above the widget would
   // sit above every word it draws. The interior is compared with the mark taken off.
   const served = await serve.authored("live-progress");
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: "blocked-card-comment",
     author: "user",

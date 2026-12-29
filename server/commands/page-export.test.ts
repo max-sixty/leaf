@@ -207,7 +207,7 @@ describe("commands/page-export (page init, media and export)", () => {
       yield* leaf("page", "init", at("p"), "--package", relPkg(yield* Path.Path, kit));
       yield* fs.writeFileString(
         at("p/index.html"),
-        '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-far id="far"></lf-far></main></body></html>',
+        '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-group id="ask" label="Go ahead?"><lf-far id="far"></lf-far></lf-group></main></body></html>',
       );
       const { answer, exitCode } = yield* leaf(
         "page",
@@ -709,7 +709,6 @@ describe("commands/page-export (page init, media and export)", () => {
           author: "user",
           revision: 1,
           verb: "choose",
-          answered: true,
         };
         const chosen = yield* post({
           ...choice,
@@ -725,7 +724,6 @@ describe("commands/page-export (page init, media and export)", () => {
           kind: "undo",
           author: "user",
           undoes: withdrawal.id,
-          answered: false,
         });
         const comment = yield* post({
           kind: "comment",
@@ -776,19 +774,14 @@ describe("commands/page-export (page init, media and export)", () => {
           thread: comment.id,
           title: "TITLEWORD",
         });
-        const ownTask = yield* appendRawRecord(canonDir, {
+        yield* appendRawRecord(canonDir, {
           kind: "task",
           author: "agent",
           attention: false,
           subject: { kind: "page" },
           title: "TODOWORD",
-        });
-        yield* appendRawRecord(canonDir, {
-          kind: "start",
-          author: "agent",
-          attention: false,
-          item: ownTask.id,
-          text: "STATUSWORD",
+          state: "running",
+          detail: "STATUSWORD",
         });
 
         yield* fs.writeFileString(

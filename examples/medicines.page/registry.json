@@ -40,7 +40,7 @@
       },
       "heard": {
         "unit": "question",
-        "attention": true,
+        "task": true,
         "detail": {
           "properties": {
             "question": {
@@ -219,7 +219,7 @@
       },
       "send": {
         "unit": "paper",
-        "attention": true,
+        "task": true,
         "detail": {
           "properties": {
             "paper": {

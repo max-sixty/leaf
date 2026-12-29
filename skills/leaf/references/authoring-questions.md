@@ -29,8 +29,7 @@ handwritten types”, rather than “Accept” and “Not now”. Write titles i
 (“I” is you, “you” is the user). Where options differ only in a value, such as a retention
 length, state its cost once above them. Put what a word or two can say in a short `.lf-tag`
 chip (“2 days”), and only the consequences that neither title nor chips show in prose.
-Mark an option you advise with the widget's recommendation attribute (such as
-`recommended`), which draws a badge on the option. Order the options along the subject,
+Class the name of an option you advise `lf-recommended`, which draws the chip. Order the options along the subject,
 such as from today's behavior to the largest change, with a recommended one in its
 natural place, and refer to them by title rather than by position or letter.
 
@@ -46,7 +45,7 @@ compare approaches, designs, wordings or behavior, read `authoring-comparisons.m
 ## Asking and retiring
 
 Match the control to the answer: a widget declaring `question` (such as `lf-options`) for a
-choice or an edit, and a thread message with `--question` for words. A question that
+choice, and a thread message with `--question` for words. A question that
 arises in a thread is asked in your reply there (`threads.md`, "Ask for a pick").
 
 Ask when it costs the user least: pair a quick follow-on question with the decision it
@@ -56,9 +55,8 @@ one choice for a batch works only for clear-cut ones, and says why each is. Let 
 pick several at once only where the picks interact, such as a cap on how many.
 
 Keep a question open until the user answers or withdraws it, or until it stops mattering,
-and then say what made it unnecessary. Retire it by removing its widget, or by changing the
-attributes its `question.when` reads so that it stops matching, such as adding `settled` to
-an `lf-options` or dropping `required` from an `lf-draft`; the log keeps the user's answer.
+and then say what made it unnecessary. Retire it by removing its widget, or by
+adding `settled` to it, which any asking widget takes; the log keeps the user's answer.
 Mark a widget `restated` to ask it again (`authoring-revisions.md`).
 
 ## On the page

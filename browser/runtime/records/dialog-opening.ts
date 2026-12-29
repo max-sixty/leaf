@@ -65,6 +65,7 @@ import { clearSelection } from "../dom/native-selection.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
+import { onPressOutside } from "../lib/press-outside.js";
 import type { Caret } from "../base/held-place.js";
 
 /** The key of the history entry the user stands on. */
@@ -158,7 +159,8 @@ type HeldWords = { readonly query: string; readonly caret: Caret | null };
  *  `key` of `opening` once a committed move takes the user off the place it opened on
  *  (`place`, defaulting to `opening.place`): it closes the `<dialog>` and sets the
  *  opening to what `end` makes of it and the words in its `search` (defaulting to
- *  `null`). */
+ *  `null`). It also cancels the `<dialog>` at the click of a press outside it
+ *  (lib/press-outside.js). */
 export const keepPlace = <
   O extends { readonly key: number; readonly place?: EntryPlace },
 >(
@@ -194,6 +196,12 @@ export const keepPlace = <
           registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
         };
         navigation?.addEventListener("currententrychange", left);
+        // A press outside puts the dialog away as Escape does, through its `cancel`.
+        onPressOutside(
+          dialog,
+          () => dialog.dispatchEvent(new Event("cancel", { cancelable: true })),
+          yield* Effect.abortSignal,
+        );
         yield* Effect.addFinalizer(() =>
           Effect.sync(() =>
             navigation?.removeEventListener("currententrychange", left),
@@ -205,7 +213,7 @@ export const keepPlace = <
   );
 
 /** The native modal `<dialog>` shell shared by Leaf's chrome dialogs: `lf-ui`,
- *  `aria-label`, `closedby="any"` (backdrop click dismissal), key scope, `.modal(open)`,
+ *  `aria-label`, key scope, `.modal(open)`,
  *  intercepted `cancel`, `close`, and `keepPlace` mounted directly on the `<dialog>`.
  *  Returns the element builder so callers chain dialog-specific attributes and
  *  `.children(...)`. */
@@ -235,7 +243,6 @@ export function modalDialog<Msg, R = never>(
     .ref(ref)
     .class(`lf-ui ${className}`)
     .attr("aria-label", label)
-    .attr("closedby", "any")
     .attr(KEY_SCOPE, scope)
     .modal(open)
     .on("cancel", onCancel, { preventDefault: "always" })

@@ -187,6 +187,11 @@ function rawOffset(positions: readonly number[], at: number) {
   return offset;
 }
 
+// A word taken out (`<del>`) stands flush against the one put in its place (`<ins>`), so a
+// word ends where an edit does. A sentence runs through its edits.
+const editAround = (part: ReturnType<typeof pointAt>) =>
+  part?.node.parentElement?.closest("del, ins");
+
 function snapOut(reading: PageReading, at: number, back: boolean) {
   const { raw, fences } = reading;
   const behind = fences.filter((f) => f <= at).at(-1) ?? 0;
@@ -200,7 +205,8 @@ function snapOut(reading: PageReading, at: number, back: boolean) {
     while (edgeAt(reading, a)) a--;
     let b = i + 1;
     while (edgeAt(reading, b)) b++;
-    return sameRun(pointAt(reading, a), pointAt(reading, b));
+    const [left, right] = [pointAt(reading, a), pointAt(reading, b)];
+    return sameRun(left, right) && editAround(left) === editAround(right);
   };
   const inRun = (i: number) => !/\s/.test(raw.charAt(i)) && joined(i);
   let lo = at;

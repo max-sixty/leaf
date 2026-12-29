@@ -404,7 +404,7 @@ test(
           `<p><button>After</button></p>${filler(20)}</div>${filler(60)}`,
       ),
     );
-    const { id } = served.appendEvent({
+    const { id } = await served.appendEvent({
       kind: "comment",
       author: "agent",
       agent: "Claude",
@@ -547,7 +547,7 @@ test("the later clicks on a margin marker leave the words typed in the reply tha
         `<p id="words">The plan holds.</p><p>Beside it.</p></div>${filler}`,
     ),
   );
-  appendComment(served, "Which plan?", { anchor: { element: "words" } });
+  await appendComment(served, "Which plan?", { anchor: { element: "words" } });
   const page = await browser.newPage({
     hasTouch: true,
     viewport: { width: 500, height: 800 },
@@ -600,7 +600,7 @@ test("each of two quick clicks on Next thread steps a margin card on", async ({
     leafPage("Steps", '<h1>Steps</h1><p id="words">The bracket holds two loads.</p>'),
   );
   for (const text of ["First.", "Second.", "Third.", "Fourth."])
-    appendComment(served, text, {
+    await appendComment(served, text, {
       anchor: { element: "words", quote: "bracket holds" },
     });
   await openPage(page, served.url);
@@ -624,7 +624,7 @@ test("the second click on Resolve leaves the thread that comes into its place", 
     ),
   );
   for (const text of ["First.", "Second.", "Third."])
-    appendComment(served, text, {
+    await appendComment(served, text, {
       anchor: { element: "words", quote: "bracket holds" },
     });
   await openPage(page, served.url);
@@ -671,9 +671,9 @@ test("a double click on a widget's toggle is one press", async ({ page, serve })
   );
   expect(acts).toEqual([
     ["branches", "answer"],
-    ["roof", "choose"],
+    ["roof", "mark"],
     ["branches", "done"],
-    ["roof", "answer"],
+    ["roof", "choose"],
   ]);
 });
 

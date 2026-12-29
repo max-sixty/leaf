@@ -39,7 +39,7 @@ const Verdict = Html.component({
             RecordAction.make({
               verb: "decide",
               detail: { value },
-              says: `Chose “${label}”`,
+              says: label,
             }).pipe(Command.asNoop),
           )
         : $.model,
@@ -66,8 +66,4 @@ const Verdict = Html.component({
   },
 });
 
-export default defineWidget("lf-verdict", Verdict, {
-  answerWords(value) {
-    return CHOICES.find(([choice]) => choice === value)?.[1] ?? "";
-  },
-});
+export default defineWidget("lf-verdict", Verdict);

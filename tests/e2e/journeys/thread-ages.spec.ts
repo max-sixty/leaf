@@ -10,7 +10,7 @@ test("a message's age grows with the days and moves nothing else in its thread",
   serve,
 }) => {
   const comment = (element: string) => ({
-    kind: "comment",
+    kind: "comment" as const,
     author: "user" as const,
     revision: 1,
     text: "Check whether these jobs can share one visit.",
@@ -25,7 +25,7 @@ test("a message's age grows with the days and moves nothing else in its thread",
     ),
     { events: [comment("visit"), comment("bracket")] },
   );
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await page.locator('[data-lf-margin-for="visit"] .lf-margin-marker').click();
@@ -63,7 +63,8 @@ test("a message's age grows with the days and moves nothing else in its thread",
   const now = Date.now();
   for (const [days, age] of [
     [1, /^Yesterday /],
-    [3, /^\p{L}+ \d{1,2} /u],
+    // A day in an earlier year also names its year, as three days on from late December.
+    [3, /^\p{L}+ \d{1,2}(, \d{4})? /u],
   ] as const) {
     await page.clock.setFixedTime(now + days * 24 * 60 * 60 * 1000);
     await ticked(page);

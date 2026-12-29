@@ -54,7 +54,7 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Keep this discussion open.", {
+  const root = await appendComment(served, "Keep this discussion open.", {
     anchor: { element: "how-store" },
   });
   await openPage(page, served.url);
@@ -70,7 +70,7 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
     (window as ArrivalWin).__ed = n;
   });
 
-  const first = appendAgentReply(served, root, "An answer held during reading.");
+  const first = await appendAgentReply(served, root, "An answer held during reading.");
   await told(page);
   const news = card.locator(".lf-thread-news");
   const firstMsg = byEvent(card, first.id);
@@ -108,7 +108,7 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
       await stateHeld;
       await expect(firstMsg).toBeVisible();
 
-      second = appendAgentReply(served, root, "Another answer while away.").id;
+      second = (await appendAgentReply(served, root, "Another answer while away.")).id;
       await expect(byEvent(card, second)).toHaveCount(0);
     }),
   );
@@ -129,7 +129,7 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
     }),
   ).toBe(true);
 
-  const third = appendAgentReply(served, root, "News after reading resumes.");
+  const third = await appendAgentReply(served, root, "News after reading resumes.");
   await told(page);
   await rendered(page);
   await expect(news).toBeVisible();
@@ -138,7 +138,7 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
 
 test("appended replies keep the panel reading", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const [root] = seedPanelThreads(served, 1, 0);
+  const [root] = await seedPanelThreads(served, 1, 0);
   await openPage(page, served.url);
   const view = await openPanelThread(page, root!);
   await view.hover();
@@ -155,7 +155,11 @@ test("appended replies keep the panel reading", async ({ page, serve }) => {
   const before = await ref.boundingBox();
 
   for (const append of [appendAgentReply, appendUserReply] as const) {
-    const r = append(served, root!, "New material here.\n\nAnother paragraph follows.");
+    const r = await append(
+      served,
+      root!,
+      "New material here.\n\nAnother paragraph follows.",
+    );
     await told(page);
     await expect(
       byEvent(view, r.id)
@@ -172,10 +176,10 @@ test("live agent reply unfolds smoothly and reopening a pending thread does not 
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const first = appendComment(served, "First thread.", {
+  const first = await appendComment(served, "First thread.", {
     anchor: { element: "h-how" },
   });
-  const second = appendComment(served, "Second thread.", {
+  const second = await appendComment(served, "Second thread.", {
     anchor: { element: "how-store" },
   });
   await openPage(page, served.url);
@@ -185,7 +189,7 @@ test("live agent reply unfolds smoothly and reopening a pending thread does not 
   const card = page.locator(".lf-fp-card");
   const before = (await card.boundingBox())!;
   await holdMotion(page);
-  const reply = appendAgentReply(
+  const reply = await appendAgentReply(
     served,
     first,
     "Agent reply unfolding cleanly into the open panel.",
@@ -238,12 +242,14 @@ test("narrow and capped margin cards unfold tall replies and reveal held news wi
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const narrowRoot = appendComment(served, "Short.", { anchor: { element: "h-how" } });
-  const cappedRoot = appendComment(served, "Opening question on a capped card.", {
+  const narrowRoot = await appendComment(served, "Short.", {
+    anchor: { element: "h-how" },
+  });
+  const cappedRoot = await appendComment(served, "Opening question on a capped card.", {
     anchor: { element: "how-store" },
   });
   for (let i = 0; i < 6; i += 1) {
-    appendAgentReply(
+    await appendAgentReply(
       served,
       cappedRoot,
       `Earlier turn ${i}. ${"Background context to fill the card height cap. ".repeat(6)}`,
@@ -265,7 +271,7 @@ test("narrow and capped margin cards unfold tall replies and reveal held news wi
       (_, i) =>
         `Paragraph ${i + 1}: A long agent answer that exceeds the narrow card width and tallies past the viewport foot so the card widens, switches plane, and scrolls.`,
     ).join("\n\n");
-    const reply = appendAgentReply(served, narrowRoot, tall);
+    const reply = await appendAgentReply(served, narrowRoot, tall);
     await told(page);
     const msg = byEvent(preview, reply.id);
     await expect(msg).toBeVisible();
@@ -287,8 +293,16 @@ test("narrow and capped margin cards unfold tall replies and reveal held news wi
     await writeField(replyBox, "Drafting a follow-up while news arrives.");
     await rendered(page);
 
-    appendAgentReply(served, cappedRoot, "First held reply arriving while drafting.");
-    appendAgentReply(served, cappedRoot, "Second held reply arriving while drafting.");
+    await appendAgentReply(
+      served,
+      cappedRoot,
+      "First held reply arriving while drafting.",
+    );
+    await appendAgentReply(
+      served,
+      cappedRoot,
+      "Second held reply arriving while drafting.",
+    );
     await told(page);
     const notice = preview.locator(".lf-margin-thread-controls .lf-thread-news");
     await expect(notice).toHaveText("2 new");
@@ -322,15 +336,15 @@ for (const surface of ["panel", "card"] as const)
       { tag: surface === "panel" && rest === "message" ? ["@firefox", "@webkit"] : [] },
       async ({ page, serve }) => {
         const served = await serve(PANEL_PAGE);
-        const root = appendComment(served, "Fit the north bracket.", {
+        const root = await appendComment(served, "Fit the north bracket.", {
           anchor: { element: "h-how" },
         });
-        appendAgentReply(
+        await appendAgentReply(
           served,
           root,
           Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
         );
-        const mine = appendUserReply(served, root, "And the south one?").id;
+        const mine = (await appendUserReply(served, root, "And the south one?")).id;
         await openPage(page, served.url);
         if (surface === "card") await markerFor(page, "h-how").click();
         const thread =
@@ -346,7 +360,7 @@ for (const surface of ["panel", "card"] as const)
             ? thread.locator(".lf-thread-reply leaf-text").first()
             : page.locator(PANEL_REPLY);
         await (rest === "message" ? asked.locator(".lf-msg-text") : reply).hover();
-        appendAgentReply(served, mine, "Both brackets are fitted.");
+        await appendAgentReply(served, mine, "Both brackets are fitted.");
         await told(page);
         await rendered(page);
         await expect(thread.getByText("Both brackets are fitted.")).toBeInViewport({
@@ -360,20 +374,20 @@ test("an answer leaves the control under the mouse where it is, and New reply sa
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Fit the north bracket.");
-  appendAgentReply(
+  const root = await appendComment(served, "Fit the north bracket.");
+  await appendAgentReply(
     served,
     root,
     Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
   );
-  const mine = appendUserReply(served, root, "And the south one?").id;
+  const mine = (await appendUserReply(served, root, "And the south one?")).id;
   await openPage(page, served.url);
   const thread = await openPanelThread(page, root);
   const edit = byEvent(thread, mine).locator(".lf-msg-edit");
   await edit.hover();
   await scrollSettled(page);
   const before = (await edit.boundingBox())!;
-  appendAgentReply(served, mine, "Both brackets are fitted.");
+  await appendAgentReply(served, mine, "Both brackets are fitted.");
   await told(page);
   await expect(thread.locator(".lf-new-reply")).toBeInViewport({ ratio: 1 });
   expectNear((await edit.boundingBox())!.y, before.y, 0.5);
@@ -394,7 +408,7 @@ ${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. ${line}</p>`).join("
       ),
       { packages: ["ui"] },
     );
-    const root = appendComment(served, "How long is it?");
+    const root = await appendComment(served, "How long is it?");
     await openPage(page, served.url);
     const read = page.locator("#p10");
     await read.evaluate((node) => node.scrollIntoView({ block: "center" }));
@@ -452,7 +466,7 @@ ${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. The rest of it runs 
     ),
     { packages: ["diff"] },
   );
-  const root = appendComment(served, "Why this line?", {
+  const root = await appendComment(served, "Why this line?", {
     anchor: { element: "fix", datum: JSON.stringify(["a.py", "new", "beta two"]) },
   });
   await openPage(page, served.url);
@@ -464,7 +478,7 @@ ${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. The rest of it runs 
   const tall = (await thread.boundingBox())!.height;
   const stood = (await read.boundingBox())!.y;
 
-  appendAgentReply(served, root, "It adds the second step. ".repeat(20));
+  await appendAgentReply(served, root, "It adds the second step. ".repeat(20));
   await expect
     .poll(async () => (await thread.boundingBox())!.height)
     .toBeGreaterThan(tall);
@@ -493,7 +507,7 @@ test.describe("panel reply arrival continuity and undo", () => {
     });
     const before = (await editor.boundingBox())!;
 
-    const reply = appendAgentReply(
+    const reply = await appendAgentReply(
       served,
       String(first["id"]),
       "Landing right above the box being typed in.",
@@ -527,7 +541,7 @@ test.describe("panel reply arrival continuity and undo", () => {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const roots = seedPanelThreads(served, 4, 2);
+    const roots = await seedPanelThreads(served, 4, 2);
     await openPage(page, served.url);
     await resized(page, 800, 520);
 
@@ -549,7 +563,7 @@ test.describe("panel reply arrival continuity and undo", () => {
     const send = page.locator(".lf-fp-field .lf-compose-submit");
     expect(await inWindow(send)).toBe(true);
 
-    const arrived = appendAgentReply(
+    const arrived = await appendAgentReply(
       served,
       roots[2]!,
       `An agent answer arrives. ${LANDING_WORDS}`,

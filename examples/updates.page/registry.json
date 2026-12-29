@@ -19,7 +19,6 @@
     },
     "verbs": {
       "place": {
-        "unsent": true,
         "detail": {
           "properties": {
             "places": {
@@ -50,7 +49,6 @@
         }
       },
       "read": {
-        "unsent": true,
         "detail": {
           "properties": {
             "entries": {
@@ -68,7 +66,7 @@
         }
       },
       "hand": {
-        "attention": true,
+        "task": true,
         "detail": {
           "properties": {
             "text": {

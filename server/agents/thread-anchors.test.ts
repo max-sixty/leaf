@@ -276,7 +276,6 @@ const makeTestPage = (options: TestPageOptions = {}) =>
           widget,
           verb: "edit",
           detail: { value: text },
-          answered: Boolean(text),
         });
       });
 
@@ -298,7 +297,6 @@ const makeTestPage = (options: TestPageOptions = {}) =>
           widget,
           verb: "decide",
           detail: { outcome },
-          answered: true,
         });
       });
 
@@ -770,7 +768,6 @@ describe("agents/thread: element lookup & loggedId diagnostics", () => {
         widget: "thread-picks",
         verb: "choose",
         detail: { value: ["thread-option"] },
-        answered: true,
       });
       const events = yield* p.readLog();
       const { work } = yield* Presence.use((pr) => pr.readWork(p.pageDir, events)).pipe(
@@ -1137,7 +1134,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
         SUGGESTED.replace("<h2>Plan</h2>", "<h2>Plan</h2><p>Feeders run dry.</p>"),
       );
       expect((yield* pSug.activate()).created).toBe(true);
-      yield* pSug.user({ kind: "undo", undoes: accepted.id, answered: false });
+      yield* pSug.user({ kind: "undo", undoes: accepted.id });
       const sugEvents = yield* pSug.readLog();
       expect(movedThreads(sugEvents)).toEqual([]);
       expect(
@@ -1605,7 +1602,7 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
       const pUndo = yield* makeTestPage({ html: SUGGESTED });
       const accepted = yield* pUndo.decide("accept");
       expect(yield* pUndo.unplaced("Refill every feeder each morning.")).toBe(0);
-      yield* pUndo.user({ kind: "undo", undoes: accepted.id, answered: false });
+      yield* pUndo.user({ kind: "undo", undoes: accepted.id });
       expect(yield* pUndo.unplaced("Refill every feeder each morning.")).toBeNull();
 
       // Restatement hands a retired slot back.
@@ -1687,7 +1684,6 @@ describe("agents/thread: thread questions, state projection, and message HTML ga
         widget: "a",
         verb: "choose",
         detail,
-        answered: true,
       });
       const answered = yield* p.state();
       expect(asked(answered)).toEqual([onB]);

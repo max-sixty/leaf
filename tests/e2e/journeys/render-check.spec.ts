@@ -778,14 +778,14 @@ test("the render check reads widgets in the page and in replies alike", async ({
   };
   for (const [reply, markup] of Object.entries(replies)) {
     const comment = `c-${reply.replace(/^r-/, "")}`;
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       id: comment,
       author: "user",
       revision: 1,
       text: "Show it in your reply.",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       id: reply,
       author: "agent",
@@ -799,17 +799,15 @@ test("the render check reads widgets in the page and in replies alike", async ({
     kind: "action",
     revision: 1,
     widget: "an-set",
-    verb: "choose",
+    verb: "mark",
     detail: { value: ["an-chase", "an-say"] },
-    answered: false,
   });
   await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "an-set",
-    verb: "answer",
-    detail: {},
-    answered: true,
+    verb: "choose",
+    detail: { value: ["an-chase", "an-say"] },
   });
 
   await openPage(page, served.url);
@@ -819,7 +817,7 @@ test("the render check reads widgets in the page and in replies alike", async ({
   expect(current, JSON.stringify(current)).toEqual(
     expect.arrayContaining([
       ["an-set", "choose"],
-      ["an-set", "answer"],
+      ["an-set", "mark"],
     ]),
   );
 
@@ -1089,7 +1087,6 @@ test("every restore case a user can return to is arrived in", async ({
         widget: "sug-rewrite",
         verb: "decide",
         detail: { outcome: "accept" },
-        answered: true,
         meaning: {
           scope: "page",
           unit: "sug-rewrite",

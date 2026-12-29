@@ -60,7 +60,9 @@ repos:
     rev: v10.9.1
     hooks:
       # ESLint runs its own workers, so pre-commit's one process per core would start a
-      # full set of them in each.
+      # full set of them in each. `leaf-lint` and `typos` set `require_serial` to
+      # save memory: `typos` alone holds 5 GB as a process per core on 18 cores, and
+      # 1 GB as one process, for 3 s more.
       - id: eslint
         stages: [manual]
         require_serial: true
@@ -69,6 +71,7 @@ repos:
         args:
           [
             --config=.config/eslint.config.mjs,
+            --cache,
             --concurrency=auto,
             --max-warnings=0,
             --no-warn-ignored,
@@ -80,6 +83,7 @@ repos:
         name: leaf canonical CSS/JS linter
         language: system
         entry: dev/leaf-dev lint
+        require_serial: true
         files: '(?:\.(?:js|mjs)$|^(?:browser|packages|tests/in_page|tests/fixtures/(?:widgets|packages)|dev/in_page)/.*\.ts$|^(?:browser|packages|docs|examples)/.*\.css$|^(?:docs|examples)/.*\.html$)'
       # The Effect UI transition retires the imperative bridges and anti-idioms defined
       # in dev/ts/commands/effect-census.ts, so no change may raise their total.
@@ -127,6 +131,7 @@ repos:
     rev: v1.48.0
     hooks:
       - id: typos
+        require_serial: true
         args: [--force-exclude]
   # Pin upstream's native parallel-step support until it is released. This also
   # checks wait targets:

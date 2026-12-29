@@ -266,11 +266,11 @@ async function openRewriteSurface(
     fs.mkdirSync(mediaDir, { recursive: true });
     fs.writeFileSync(path.join(mediaDir, name!), exampleMediaBytes(name!));
   }
-  const mine = appendComment(served, text, {
+  const mine = await appendComment(served, text, {
     ...(surface === "panel" ? {} : { anchor: { element: anchor } }),
     ...(sent === undefined ? {} : { ts: sent }),
   });
-  const answer = served.appendEvent({
+  const answer = await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Indexer",
@@ -281,10 +281,10 @@ async function openRewriteSurface(
     text: "Fitted.",
   });
   if (thanks) {
-    appendUserReply(served, answer.id, "Thanks.");
+    await appendUserReply(served, answer.id, "Thanks.");
   }
   if (resolved) {
-    served.appendEvent({ kind: "resolve", author: "user", thread: mine });
+    await served.appendEvent({ kind: "resolve", author: "user", thread: mine });
   }
   const ctx = context ?? (await browser.newContext());
   if (initScript) await ctx.addInitScript(initScript);
@@ -368,15 +368,15 @@ async function messageAsDrawn(thread: Locator, message: Locator) {
 
 async function openPanelRewrite(page: Page, serve: ServeFixture) {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, `Opening turn. ${LANDING_WORDS.repeat(3)}`);
-  served.appendEvent({
+  const root = await appendComment(served, `Opening turn. ${LANDING_WORDS.repeat(3)}`);
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Indexer",
     parent: root,
     text: `An answer. ${LANDING_WORDS.repeat(4)}`,
   });
-  appendUserReply(
+  await appendUserReply(
     served,
     root,
     `Then we need to never do things like that. ${LANDING_WORDS}`,
@@ -518,17 +518,21 @@ test(
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, `Opening turn. ${LANDING_WORDS.repeat(3)}`, {
-      anchor: { element: "how-store" },
-    });
-    served.appendEvent({
+    const root = await appendComment(
+      served,
+      `Opening turn. ${LANDING_WORDS.repeat(3)}`,
+      {
+        anchor: { element: "how-store" },
+      },
+    );
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Indexer",
       parent: root,
       text: `An answer. ${LANDING_WORDS.repeat(12)}`,
     });
-    appendUserReply(served, root, "And keep the example.");
+    await appendUserReply(served, root, "And keep the example.");
 
     await openPage(page, served.url);
     await resized(page, 1200, 600);
@@ -556,14 +560,16 @@ test("the keyboard walks up through the user's messages to rewrite one", async (
   serve,
 }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  const first = appendComment(served, "Fit the north bracket.", { id: "rewritten" });
+  const first = await appendComment(served, "Fit the north bracket.", {
+    id: "rewritten",
+  });
   const long = Array.from(
     { length: 12 },
     () => "The steel pair held through the frost of February.",
   ).join(" ");
   const mine: string[] = [];
   for (let turn = 0; turn < 3; turn += 1) {
-    const answer = served.appendEvent({
+    const answer = await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Indexer",
@@ -572,7 +578,7 @@ test("the keyboard walks up through the user's messages to rewrite one", async (
       responds: mine.at(-1) ?? first,
       text: long,
     });
-    const said = appendUserReply(served, answer.id, `And ${turn}.`);
+    const said = await appendUserReply(served, answer.id, `And ${turn}.`);
     mine.push(said.id);
   }
 
@@ -833,8 +839,8 @@ for (const scale of ["1.5", "2"] as const) {
         "exercises Firefox device-pixel layout snapping via layout.css.devPixelsPerPx",
       );
       const served = await serve(THREAD_DIFF_PAGE);
-      const mine = appendComment(served, LISTED);
-      served.appendEvent({
+      const mine = await appendComment(served, LISTED);
+      await served.appendEvent({
         kind: "reply",
         author: "agent",
         agent: "Indexer",
@@ -932,7 +938,7 @@ test("a rewrite opened on held words starts from the words as they stand", async
     mine,
   } = await openRewriteSurface(browser, serve, "feed");
   const words = message.locator(".lf-msg-text");
-  const other = appendEdit(served, mine, "Fit the west bracket.", "user");
+  const other = await appendEdit(served, mine, "Fit the west bracket.", "user");
   await roundTrip(page);
   await expect(workspace.locator(".lf-primary-news").first()).toHaveText("1 new");
   await expect(words).toHaveText("Fit the north bracket.");
@@ -1182,8 +1188,10 @@ test("double-click isolation, exact whitespace save, and Mod+s save", async ({
 
 test("a rewrite under a finger keeps its message head", async ({ browser, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  const first = appendComment(served, "Fit the north bracket.", { id: "rewritten" });
-  const answer = served.appendEvent({
+  const first = await appendComment(served, "Fit the north bracket.", {
+    id: "rewritten",
+  });
+  const answer = await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Indexer",
@@ -1192,7 +1200,7 @@ test("a rewrite under a finger keeps its message head", async ({ browser, serve 
     responds: first,
     text: "Fitted.",
   });
-  const second = appendUserReply(served, answer.id, "Thanks.");
+  const second = await appendUserReply(served, answer.id, "Thanks.");
   const page = await openPage(
     await browser.newPage({
       isMobile: true,
@@ -1228,7 +1236,7 @@ for (const opened of ["", " begun as its thread opened"])
     { tag: "@webkit" },
     async ({ page, serve }) => {
       const served = await serve(PANEL_PAGE);
-      const mine = appendComment(served, "Fit the north bracket.");
+      const mine = await appendComment(served, "Fit the north bracket.");
       await openPage(page, served.url);
       const thread = page.locator(`${PANEL_THREAD}[data-lf-thread="${mine}"]`);
       const message = thread.locator(`.lf-msg[data-lf-event="${mine}"]`);
@@ -1268,7 +1276,7 @@ for (const opened of ["", " begun as its thread opened"])
       await rendered(page);
       const height = async () => (await thread.boundingBox())!.height;
       const held = await height();
-      served.appendEvent({
+      await served.appendEvent({
         kind: "reply",
         author: "agent",
         agent: "Indexer",
@@ -1308,8 +1316,8 @@ test("an answer leaves a message where it stands while the user rewrites it", as
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const mine = appendComment(served, "Fit the north bracket.");
-  appendAgentReply(served, mine, "It is up, and level.");
+  const mine = await appendComment(served, "Fit the north bracket.");
+  await appendAgentReply(served, mine, "It is up, and level.");
   await openPage(page, served.url);
   const thread = await openPanelThread(page, mine);
   const message = byEvent(thread, mine);
@@ -1320,7 +1328,7 @@ test("an answer leaves a message where it stands while the user rewrites it", as
   await rendered(page);
   const before = (await words.boundingBox())!;
 
-  appendAgentReply(served, mine, "Both of its bolts are in too.");
+  await appendAgentReply(served, mine, "Both of its bolts are in too.");
   await told(page);
   await expect(thread.locator(".lf-new-reply")).toBeAttached();
   await rendered(page);
@@ -1347,7 +1355,7 @@ for (const [opened, ended] of [
     serve,
   }) => {
     const served = await serve(THREAD_DIFF_PAGE);
-    const mine = appendComment(served, "Short comment.", {
+    const mine = await appendComment(served, "Short comment.", {
       anchor: { element: "cd-lede", quote: "south pair" },
     });
     await openPage(page, served.url);
@@ -1371,13 +1379,15 @@ for (const [opened, ended] of [
     };
     const before = await stood();
 
-    const answer = appendAgentReply(
-      served,
-      mine,
-      Array.from(
-        { length: 14 },
-        (_, i) => `Paragraph ${i + 1} goes on about the bracket and its bolts.`,
-      ).join("\n\n"),
+    const answer = (
+      await appendAgentReply(
+        served,
+        mine,
+        Array.from(
+          { length: 14 },
+          (_, i) => `Paragraph ${i + 1} goes on about the bracket and its bolts.`,
+        ).join("\n\n"),
+      )
     ).id;
     await told(page);
     await rendered(page);
@@ -1403,20 +1413,20 @@ for (const [ended, shows] of [
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, "Fit the north bracket.");
-    appendAgentReply(
+    const root = await appendComment(served, "Fit the north bracket.");
+    await appendAgentReply(
       served,
       root,
       Array.from({ length: 30 }, (_, i) => `Step ${i + 1} is done.`).join("\n\n"),
     );
-    const mine = appendUserReply(served, root, "Now the south one.").id;
+    const mine = (await appendUserReply(served, root, "Now the south one.")).id;
     await openPage(page, served.url);
     const thread = await openPanelThread(page, root);
     const message = byEvent(thread, mine);
     await message.locator(".lf-msg-edit").click();
     await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
     await page.keyboard.type(" And its bolts.");
-    appendAgentReply(
+    await appendAgentReply(
       served,
       mine,
       "Both brackets are fitted.\n\nThe bolts are in too.",
@@ -1441,7 +1451,7 @@ test(
   { tag: "@webkit" },
   async ({ page, serve }) => {
     const served = await serve(THREAD_DIFF_PAGE);
-    const mine = appendComment(served, "Short comment.", {
+    const mine = await appendComment(served, "Short comment.", {
       anchor: { element: "cd-lede", quote: "south pair" },
     });
     await openPage(page, served.url);
@@ -1449,7 +1459,7 @@ test(
     const thread = marginCard(page, mine);
     await thread.locator(".lf-thread-reply leaf-text").click();
     await page.keyboard.type("Is the south pair next?");
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Indexer",
@@ -1708,8 +1718,8 @@ test("a long rewrite keeps its caret in view", async ({ page, serve }) => {
     { length: 30 },
     (_, n) => `Paragraph ${n}: the steel pair held through the frost of February.`,
   ).join("\n\n");
-  const inFlow = appendComment(served, long, { anchor: { element: "cd-q" } });
-  const inPanel = appendComment(served, long);
+  const inFlow = await appendComment(served, long, { anchor: { element: "cd-q" } });
+  const inPanel = await appendComment(served, long);
   await openPage(page, served.url);
   await resized(page, 1400, 900);
 
@@ -1801,7 +1811,7 @@ test("a rewrite growing at its end in the panel keeps its frame in view", async 
 
 test("a rewrite growing over New reply stands clear of it", async ({ page, serve }) => {
   const { served, view, root, field } = await openPanelRewrite(page, serve);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Indexer",
@@ -1827,25 +1837,28 @@ test("opening a rewrite after a shortened message leaves no gap", async ({
   serve,
 }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  const mine = appendComment(served, "Fit the north bracket.", {
+  const mine = await appendComment(served, "Fit the north bracket.", {
     anchor: { element: "cd-q" },
   });
   const long = Array.from(
     { length: 12 },
     () => "The steel pair held through the frost of February.",
   ).join(" ");
-  const agents = Array.from({ length: 3 }, () =>
-    served.appendEvent({
-      kind: "reply",
-      author: "agent",
-      agent: "Indexer",
-      session: "worker-1",
-      parent: mine,
-      responds: mine,
-      text: long,
-    }),
-  );
-  appendUserReply(served, agents[2]!.id, "Thanks.");
+  const agents = [];
+  for (let i = 0; i < 3; i += 1) {
+    agents.push(
+      await served.appendEvent({
+        kind: "reply",
+        author: "agent",
+        agent: "Indexer",
+        session: "worker-1",
+        parent: mine,
+        responds: mine,
+        text: long,
+      }),
+    );
+  }
+  await appendUserReply(served, agents[2]!.id, "Thanks.");
 
   await openPage(page, served.url);
   await resized(page, 1400, 1000);
@@ -1866,7 +1879,7 @@ test("opening a rewrite after a shortened message leaves no gap", async ({
 
   const restingGap = await readReplyGap();
   const beforeReplyY = (await reply.boundingBox())!.y;
-  served.appendEvent({
+  await served.appendEvent({
     kind: "edit",
     author: "agent",
     agent: "Indexer",
@@ -1901,7 +1914,7 @@ test("undoing a tall rewrite in a margin card collapses the card", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Why this cap?", {
+  const root = await appendComment(served, "Why this cap?", {
     anchor: { element: "how-cap" },
   });
   await openPage(page, served.url);
@@ -1936,7 +1949,7 @@ test("a version lands once the card holding an unsent reply closes", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Why this cap?", {
+  const root = await appendComment(served, "Why this cap?", {
     anchor: { element: "how-cap" },
   });
   await openPage(page, served.baseUrl);
@@ -1966,7 +1979,9 @@ test("a version lands once the card holding an unsent reply closes", async ({
 
 test("a second rewrite lands over a first still sending", async ({ page, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  const mine = appendComment(served, "Fit the north bracket.", { id: "rewritten" });
+  const mine = await appendComment(served, "Fit the north bracket.", {
+    id: "rewritten",
+  });
   await openPage(page, served.url);
   await resized(page, 1200, 900);
   const thread = await openPanelThread(page, mine);
@@ -2010,7 +2025,9 @@ test("a second rewrite lands over a first still sending", async ({ page, serve }
 
 test("a second rewrite over a refused first goes with it", async ({ page, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  const mine = appendComment(served, "Fit the north bracket.", { id: "rewritten" });
+  const mine = await appendComment(served, "Fit the north bracket.", {
+    id: "rewritten",
+  });
   await openPage(page, served.url);
   await resized(page, 1200, 900);
   const thread = await openPanelThread(page, mine);
@@ -2092,8 +2109,8 @@ test("a card at the window's foot grows back to how it stood", async ({
     "The steel pair held through the frost of February, and the bracket with it.";
   const long = Array.from({ length: 9 }, () => line).join("\n\n");
   const threadAt = {
-    p30: appendComment(served, heldText, { anchor: { element: "p30" } }),
-    p40: appendComment(served, long, { anchor: { element: "p40" } }),
+    p30: await appendComment(served, heldText, { anchor: { element: "p30" } }),
+    p40: await appendComment(served, long, { anchor: { element: "p40" } }),
   };
 
   await page.addInitScript(EDITOR_ROOTS);
@@ -2216,10 +2233,10 @@ test("a card at the window's foot grows back to how it stood", async ({
 
 test("saving one of two open rewrites leaves no gap", async ({ page, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  const first = appendComment(served, "Fit the north bracket.", {
+  const first = await appendComment(served, "Fit the north bracket.", {
     anchor: { element: "cd-q" },
   });
-  const answer = served.appendEvent({
+  const answer = await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Indexer",
@@ -2232,7 +2249,7 @@ test("saving one of two open rewrites leaves no gap", async ({ page, serve }) =>
     { length: 4 },
     () => "The steel pair held through the frost of February.",
   ).join(" ");
-  const second = appendUserReply(served, answer.id, long);
+  const second = await appendUserReply(served, answer.id, long);
 
   await openPage(page, served.url);
   await resized(page, 1400, 900);
@@ -2463,7 +2480,7 @@ test("a picture landing after its rewrite closed keeps the message's words", asy
     await held.release();
   }
 
-  appendEdit(served, mine, "Fit the west bracket.", "user");
+  await appendEdit(served, mine, "Fit the west bracket.", "user");
   await roundTrip(page);
   await page.locator(PANEL_NEWS).filter({ hasText: "1 new" }).click();
   await expect(message.locator(".lf-msg-text")).toHaveText("Fit the west bracket.");
@@ -2481,7 +2498,7 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Is seven years right?");
+    const root = await appendComment(served, "Is seven years right?");
     const page = await openPage(await browser.newPage(IPHONE_15), served.url);
     const thread = await openPanelThreadByTap(page, root);
     const message = thread.locator(".lf-msg").first();
@@ -2507,7 +2524,7 @@ for (const keyboard of ["shortens the window", "covers the page"])
     { tag: ["@webkit"] },
     async ({ browser, serve }) => {
       const served = await serve(PANEL_PAGE);
-      const root = appendComment(served, "Fit the north bracket.");
+      const root = await appendComment(served, "Fit the north bracket.");
       const answer = () =>
         served.appendEvent({
           kind: "reply",
@@ -2515,14 +2532,14 @@ for (const keyboard of ["shortens the window", "covers the page"])
           parent: root,
           text: LANDING_WORDS.repeat(2),
         });
-      answer();
-      const { id: mine } = served.appendEvent({
+      await answer();
+      const { id: mine } = await served.appendEvent({
         kind: "reply",
         author: "user",
         parent: root,
         text: "And the south one?",
       });
-      for (let below = 0; below < 3; below += 1) answer();
+      for (let below = 0; below < 3; below += 1) await answer();
       const page = await browser.newPage({
         hasTouch: true,
         viewport: { width: 390, height: 714 },
@@ -2564,15 +2581,15 @@ for (const stands of ["fits its card whole", "is read back from its end"])
     { tag: ["@webkit", "@firefox"] },
     async ({ browser, serve }) => {
       const served = await serve(PANEL_PAGE);
-      const root = appendComment(served, "Fit the north bracket.", {
+      const root = await appendComment(served, "Fit the north bracket.", {
         anchor: { element: "how-store" },
       });
       const whole = stands === "fits its card whole";
-      appendAgentReply(served, root, LANDING_WORDS.repeat(whole ? 4 : 1));
+      await appendAgentReply(served, root, LANDING_WORDS.repeat(whole ? 4 : 1));
       const mine = whole
         ? root
-        : appendUserReply(served, root, "And the south one?").id;
-      if (!whole) appendAgentReply(served, root, LANDING_WORDS.repeat(12));
+        : (await appendUserReply(served, root, "And the south one?")).id;
+      if (!whole) await appendAgentReply(served, root, LANDING_WORDS.repeat(12));
       const page = await browser.newPage({
         hasTouch: true,
         viewport: { width: 1194, height: 834 },
@@ -2708,7 +2725,7 @@ test("a rewrite of words another tab has since changed is refused, and goes over
   serve,
 }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  const mine = appendComment(served, "Fit the north bracket.", {
+  const mine = await appendComment(served, "Fit the north bracket.", {
     anchor: { element: "cd-q" },
   });
   const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });

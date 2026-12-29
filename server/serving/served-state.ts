@@ -87,7 +87,7 @@ const ServedThread = named(
     ),
     outlet: doc(
       NullableString,
-      "The widget whose outlet holds the thread, where its root names that widget and nothing else (`threads.threadOutlet`), or null.",
+      "The widget whose outlet holds the thread, where its root names that widget and nothing else (`thread-readings.outletOf`), or null.",
     ),
     summaries: doc(
       Schema.Array(

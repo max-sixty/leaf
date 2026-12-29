@@ -10,6 +10,7 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { inChrome } from "../base/ui-marks.js";
 
 import { byRenderedOrder } from "../lib/shadow-tree.js";
+import { isTask } from "../lib/work-standing.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { answeredInWords } from "../records/questions/model.js";
 import { questionWord } from "../records/questions/answer.js";
@@ -23,7 +24,7 @@ import {
 
 
 } from "../state/work-list-api.js";
-import { hasSource, isTask,               } from "../state/work/source.js";
+import { hasSource,               } from "../state/work/source.js";
 
 import { workListTitleWith } from "./work-list-title.js";
 

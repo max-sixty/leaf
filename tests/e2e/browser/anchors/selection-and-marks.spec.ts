@@ -65,7 +65,7 @@ const SAID_PAGE = leafPage(
   "said",
   `<h1 id="h">This week</h1>
 <div class="cells" id="numbers">
-  <dl id="m-open" class="lf-metric"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
+  <dl id="m-open" class="lf-stat"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
 </div>
 <lf-board id="board">
   <lf-column id="col-now" label="In flight">

@@ -47,5 +47,5 @@ export const SettledRow = <Msg>(
             ? drawInline(h, joinInline([SETTLED, joinInline(names, ", ")], ""))
             : "Settled",
         ),
-      changes ? h.span.class("lf-settled-diff lf-chip").children(`Δ${changes}`) : null,
+      changes ? h.span.class("lf-settled-diff lf-tag").children(`Δ${changes}`) : null,
     );

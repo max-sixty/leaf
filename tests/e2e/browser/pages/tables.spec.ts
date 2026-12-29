@@ -508,9 +508,9 @@ test(
         "long labels",
         `<header><h1>This week</h1><p>${url}</p></header>` +
           '<div><div class="cells">' +
-          `<dl id="long" class="lf-metric"><dt>${url}</dt><dd><strong>1</strong> ` +
+          `<dl id="long" class="lf-stat"><dt>${url}</dt><dd><strong>1</strong> ` +
           `<small>${url}</small></dd></dl>` +
-          '<dl id="next" class="lf-metric"><dt>errors</dt><dd><strong>2</strong>' +
+          '<dl id="next" class="lf-stat"><dt>errors</dt><dd><strong>2</strong>' +
           "</dd></dl></div>" +
           `<dl id="facts" class="lf-facts"><dt>${url}</dt><dd>Imani</dd></dl></div>`,
         { head: CELLS, layout: "workspace" },
@@ -539,7 +539,7 @@ test(
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const tile = (id: string, label: string, figure: string, change = "") =>
-      `<dl id="${id}" class="lf-metric"><dt>${label}</dt><dd><strong>${figure}</strong>${change}</dd></dl>`;
+      `<dl id="${id}" class="lf-stat"><dt>${label}</dt><dd><strong>${figure}</strong>${change}</dd></dl>`;
     await show(
       page,
       serve,
@@ -557,7 +557,7 @@ test(
           '<div id="custom-metrics"><div class="metric" id="custom-metric">' +
           '<div>Pages per month</div><div class="number">37</div>' +
           "<small>Today’s configuration</small></div>" +
-          '<dl class="lf-metric" id="qualified-metric"><dt>Error rate</dt>' +
+          '<dl class="lf-stat" id="qualified-metric"><dt>Error rate</dt>' +
           "<dd><strong>0.42%</strong></dd><small>Baseline 0.31%</small></dl></div>",
         {
           head: `${CELLS}<style>

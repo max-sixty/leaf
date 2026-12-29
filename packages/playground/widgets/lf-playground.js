@@ -83,7 +83,7 @@ import {
   StandingTooltips,
   tooltip,
 } from "/runtime/lib/tooltip.js";
-import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { layoutChanged, tellSet } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
   SampleHostShare,
@@ -557,9 +557,7 @@ const reading = (
         const before = values();
         telling = true;
         const heard = moved.filter((control) => !unpicked(control));
-        for (const control of heard.length ? heard : moved)
-          for (const type of ["input", "change"])
-            control.dispatchEvent(new Event(type, { bubbles: true }));
+        for (const control of heard.length ? heard : moved) tellSet(control);
         telling = false;
         answered(before);
       };

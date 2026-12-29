@@ -33,8 +33,9 @@ ${paragraphs(12)}<p id="listed-result">The result, further down the list</p></di
 <p><input id="step" type="radio" aria-label="Step two">
   <button id="next" type="button">Next step</button></p>
 <p><a id="link" href="#far">Far away</a></p>
+<div class="clipped"><p class="wide">Wider than the page</p>
 <details name="one" open><summary>First</summary><p class="tall">First body</p></details>
-<details name="one"><summary id="second">Second</summary><p class="tall">Second body</p></details>
+<details name="one"><summary id="second">Second</summary><p class="tall">Second body</p></details></div>
 ${paragraphs(3)}
 <iframe id="frame" title="Preview" srcdoc="${FRAME}"></iframe>
 ${paragraphs(20)}<h2 id="far">Far away</h2>${paragraphs(20)}
@@ -63,6 +64,7 @@ ${paragraphs(20)}<h2 id="far">Far away</h2>${paragraphs(20)}
     head:
       "<style>.tall { block-size: 400px } iframe { inline-size: 100%; block-size: 300px }" +
       " #list { block-size: 150px; overflow: auto }" +
+      " .clipped { overflow-x: hidden } .wide { min-inline-size: 200vw }" +
       " #bar { position: sticky; inset-block-end: 0 }</style>",
   },
 );
@@ -154,5 +156,64 @@ test(
         if (id !== "show") await expect(page.locator("#far")).toBeInViewport();
       }
     });
+  },
+);
+
+test(
+  "what the user reads stays as Leaf sets a control for them",
+  { tag: "@firefox" },
+  async ({ context, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "replayed",
+        `<h1>Replayed</h1><lf-playground id="which" label="Which part?"><form>
+<label id="two"><input type="checkbox" name="two"> Two</label>
+<footer><button>Use it</button><button id="reset" type="reset">Reset</button></footer>
+</form><p>The part.</p></lf-playground>${paragraphs(40)}
+<div id="clip">${paragraphs(40)}<h2 id="far">Far away</h2>${paragraphs(40)}</div>${paragraphs(40)}
+<script type="module">
+  document.body.addEventListener("input", () => {
+    document.body.dataset.heard = Number(document.body.dataset.heard ?? 0) + 1;
+    document.getElementById("far").scrollIntoView();
+  });
+</script>`,
+        { head: "<style>#clip { block-size: 600px; overflow: hidden }</style>" },
+      ),
+      { packages: ["playground"] },
+    );
+    await openPage(page, served.url);
+    const other = await openPage(await context.newPage(), served.url);
+    const heard = (tab: Page, times: number) =>
+      expect(tab.locator("body")).toHaveAttribute("data-heard", String(times));
+
+    await page.locator("#two").click();
+    await heard(other, 1);
+    await scrollSettled(other);
+    expect(await pageAt(other), "a setting from another tab").toBe(0);
+    await page.keyboard.press("ControlOrMeta+z");
+    await heard(page, 2);
+    await scrollSettled(page);
+    expect(await pageAt(page), "an undo").toBe(0);
+    await page.locator("#two").click();
+    await heard(page, 3);
+    await page.locator("#reset").click();
+    await heard(page, 4);
+    await scrollSettled(page);
+    expect(await pageAt(page), "a reset").toBe(0);
+
+    // The script scrolls the clipped box too, which stays where it stands on the page.
+    const clip = other.locator("#clip");
+    await other.keyboard.press("Shift");
+    await clip.evaluate((node) => {
+      node.scrollTop = 0;
+      node.scrollIntoView();
+      scrollBy({ top: -50, behavior: "instant" });
+    });
+    await scrollSettled(other);
+    const [read, before] = [await pageAt(other), await topOf(clip)];
+    await page.locator("#two").click();
+    await expect.poll(() => clip.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    await scrollSettled(other);
+    expect([await pageAt(other), await topOf(clip)]).toEqual([read, before]);
   },
 );

@@ -48,3 +48,14 @@ export const layoutChanged = (el         ) =>
 // script dispatches an `lf-announce` CustomEvent on the window carrying them as its
 // `detail`, and Leaf says them in the page's live region. A widget runs `Announce`.
 export const ANNOUNCE = "lf-announce";
+
+/** An event telling the page's scripts that Leaf set a control (`tellSet`). */
+export class SetByLeaf extends Event {}
+// Tell the page's scripts that Leaf set `control` with no act of the user's on it, as
+// for an Undo or a setting from another tab, with the `input` and `change` such an act
+// sends. Leaf keeps what the user reads in place as the scripts answer
+// (readings/user-place.js, `holdSetting`).
+export function tellSet(control         ) {
+  for (const type of ["input", "change"])
+    control.dispatchEvent(new SetByLeaf(type, { bubbles: true }));
+}

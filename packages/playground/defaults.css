@@ -55,6 +55,11 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
     margin-inline: -1.05em 0.05em;
     color: var(--lf-ok);
   }
+  /* The second tick, once the agent has the answer. */
+  &[data-lf-delivered]::before {
+    content: "✓✓" / "";
+    letter-spacing: -0.55em;
+  }
 }
 /* A text box grows with its words, so a condition is sent and read whole. No rule can
  * read a box's sizing or its padding, so each size leaves room for the padding and border

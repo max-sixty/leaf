@@ -26,7 +26,8 @@ import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
-import { answered, collection } from "./standing";
+import { collection } from "../../browser/runtime/lib/work-standing";
+import { answered } from "./standing";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
 
 type Command = Readonly<Record<string, unknown>>;
@@ -1182,6 +1183,34 @@ describe("records/questions", () => {
         [["widget:choice", "widget:y-choice"], [], []],
       );
     }
+  });
+
+  test("a task holds a question asked in words until it ends", () => {
+    const asked: Command = {
+      kind: "comment",
+      id: "q",
+      author: "agent",
+      text: "Which hours count as away?",
+      question: true,
+    };
+    const ownTask: Command = {
+      kind: "task",
+      id: "t1",
+      author: "agent",
+      subject: { kind: "page" },
+      title: "Read the hours off the sessions",
+      gates: ["message:q"],
+    };
+    const end: Command = {
+      kind: "task_status",
+      author: "agent",
+      item: "t1",
+      state: "done",
+    };
+    const [held, tasks] = lists(foldReading(FRAMED, [asked, ownTask]));
+    assert.notInclude(held!, "message:q");
+    assert.deepStrictEqual(tasks, ["t1"]);
+    assert.include(lists(foldReading(FRAMED, [asked, ownTask, end]))[0]!, "message:q");
   });
 
   test("a reply after a thread question is the agent's turn until the agent replies or a gate ends", () => {

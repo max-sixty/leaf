@@ -49,8 +49,8 @@ the reader may never have looked at, and name them in your reply. Give starting 
 only to the settings of one thing, such as a gap and a type size. Where you need a
 decision on each row, write radio buttons with none picked.
 
-The button stays pressed until something changes, and pressed again it takes the answer
-back. Where one press decides, make each answer a button with the same `name` and its own
+The button stays pressed until something changes. Where one press decides, make each
+answer a button with the same `name` and its own
 `value`, which arrives in `values`, with the button's words in `says`. Take out your own
 `fetch`, and hold a form back with the browser's validation, such as `required` or
 `setCustomValidity`; a handler's `preventDefault()` doesn't.

@@ -650,7 +650,7 @@ for (const shown of ["at Fit", "at Fit at the window's foot", "at 100%"] as cons
     await rendered(page);
     if (shown === "at 100%") {
       await shot.getByRole("button", { name: "Image options" }).click();
-      await shot.getByRole("button", { name: "100%", exact: true }).click();
+      await shot.getByRole("radio", { name: "100%", exact: true }).click();
       await page.keyboard.press("Escape");
     }
     await shot.locator(".lf-shotcomparison").click({

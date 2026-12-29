@@ -5,6 +5,7 @@
  * Pure TypeScript functions with zero I/O or global caches.
  */
 import { Predicate, type Types } from "effect";
+import { ended, on } from "../../browser/runtime/lib/work-standing";
 import { getOrInsert } from "../platform/util";
 import type { SourceDocument } from "../source/html";
 import { collapse, pagePassages } from "../source/passages";
@@ -24,10 +25,8 @@ import type { ServedQuestion } from "./served-readings";
 import {
   type DistributiveOmit,
   type WorkRecord,
-  ended,
   eventReference,
   isOpen,
-  on,
 } from "./standing";
 import {
   type FoldedThread,
@@ -164,8 +163,8 @@ export const heldBy = <T extends WorkRecord>(
 };
 
 /**
- * Each thread's id and the questions that `about` (`discussedBy` or `heldBy`) reads from
- * its anchor; a thread with no element has none.
+ * Each thread's id and the questions that `about` reads from its anchor; a thread with no
+ * element has none.
  */
 export const threadTopics = <T extends WorkRecord>(
   threads: ReadonlyMap<string, FoldedThread>,
@@ -213,11 +212,7 @@ export const applyTaskGates = (
   }
   if (gated.size === 0) return;
   for (const record of records) {
-    if (
-      record.source.kind === "widget" &&
-      gated.has(record.id) &&
-      record.next_actor === "user"
-    ) {
+    if (gated.has(record.id) && record.next_actor === "user") {
       record.next_actor = "agent";
     }
   }

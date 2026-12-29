@@ -53,9 +53,6 @@
       var(--lf-fp-max),
       calc(100% - var(--lf-fp-gutter) - var(--lf-safe-left) - var(--lf-safe-right))
     );
-    /* What a keyboard leaves in view of the window, wherever Safari pans it. A field's
-       share of it changes in the same style pass as the card's cap. */
-    --lf-fp-shown: calc(100dvh - var(--lf-keyboard-height, 0px));
     /* How much of the window's top Safari has panned out of view. */
     --lf-fp-panned: calc(var(--lf-keyboard-height, 0px) - var(--lf-keyboard, 0px));
     /* A view is as tall as what it holds, up to this: the window less the row's band
@@ -129,7 +126,7 @@
   .lf-floating-panel:not(:focus-within, :active),
   .lf-floating-panel[data-lf-yields] {
     --lf-safe-bottom: var(--lf-inset-bottom);
-    --lf-fp-shown: 100dvh;
+    --lf-window-shown: 100dvh;
     --lf-fp-panned: 0px;
     --lf-fp-sunk: var(--lf-keyboard-height, 0px);
   }
@@ -520,7 +517,7 @@
     .lf-compose-field
     > leaf-text {
     min-height: min(6lh + var(--lf-line) - 1lh, 19dvh);
-    max-height: calc(0.75 * var(--lf-fp-shown));
+    max-height: calc(0.75 * var(--lf-window-shown));
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
      thread draws in the panel's place for it there (panel/panel-view.ts,
@@ -707,10 +704,9 @@
     display: block;
   }
   .lf-fp-field .lf-compose-field > leaf-text {
+    /* No scrollbar, whose overlay flashed with every line the field scrolled to, and
+       which a press's reach for a finger drew on Android beside an empty field. */
     scrollbar-width: none;
-    /* Half the window that shows, or of the room a phone's thread has: a long comment
-       reads whole before the field scrolls. */
-    max-height: calc(min(var(--lf-fp-shown), var(--lf-thread-room, 100dvh)) / 2);
   }
   /* While widening or narrowing plays (`box-motion.ts`), let `.lf-fp-inner`
      and (in a bare row, or while resizing the reply row) the compose chain fill the
@@ -751,28 +747,6 @@
        ends at the field's own edge. */
     --lf-compose-pad-inline-end: var(--lf-fp-text-edge);
     --lf-field-ground: var(--lf-fp-surface);
-  }
-  /* Words running past the field's top or bottom edge fade into it, so a glance says
-     there is more above or below. The field draws no scrollbar, whose overlay flashed
-     with every line it scrolled to, and which a press's reach for a finger drew on
-     Android beside an empty field. The field says which edges words run past
-     (text-field.js, `more-above`, `more-below`). */
-  .lf-fp-field .lf-compose-field > leaf-text:state(overflows) {
-    --lf-fp-fade-top: 0px;
-    --lf-fp-fade-bottom: 0px;
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 var(--lf-fp-fade-top),
-      #000 calc(100% - var(--lf-fp-fade-bottom)),
-      transparent 100%
-    );
-  }
-  .lf-fp-field .lf-compose-field > leaf-text:state(more-above) {
-    --lf-fp-fade-top: 16px;
-  }
-  .lf-fp-field .lf-compose-field > leaf-text:state(more-below) {
-    --lf-fp-fade-bottom: 16px;
   }
   /* The empty field's words read dimmer than anything written in it, in every empty
      box's face (`--lf-quiet`, text-field.js): the agent's status, whose turn a thread is,
@@ -1131,7 +1105,7 @@
       display: none;
     }
     .lf-floating-panel:not([data-lf-open]) .lf-fp-field .lf-compose-field > leaf-text {
-      max-height: calc(0.75 * var(--lf-fp-shown));
+      max-height: calc(0.75 * var(--lf-window-shown));
     }
   }
 
@@ -1311,6 +1285,7 @@
   /* When a narrow phone holds both Next unread and the sibling-thread switcher, wrap the
      thread presses within the card rather than letting them run past its edge. */
   .lf-fp-head > .lf-fp-thread-controls:has(.lf-margin-preview-nav) {
+    block-size: auto;
     max-width: 100%;
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -1385,9 +1360,9 @@
     display: flex;
     min-width: 0;
   }
-  /* The news qualifies the thread, so it takes the size of the head line's words. It
-     stands at the height of its words, a line an em tall, so its arrival grows no line.
-     The room a pointer aims at reaches above and below them, as tall as a control's. */
+  /* The news stands at the height of its words, a line an em tall, so its arrival grows
+     no line. The room a pointer aims at reaches above and below them, as tall as a
+     control's. */
   .lf-fp-head .lf-thread-news {
     --lf-fp-news-reach: calc((max(var(--lf-fp-press), var(--lf-aim-floor)) - 1lh) / 2);
     flex: 0 1 auto;
@@ -1396,7 +1371,6 @@
     min-height: 0;
     padding-block: var(--lf-fp-news-reach);
     margin-block: calc(-1 * var(--lf-fp-news-reach));
-    font-size: inherit;
     line-height: 1;
   }
   .lf-fp-aux {
@@ -1404,7 +1378,6 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 2px;
   }
   /* The tabs stay on one line beside the presses and Close; when the tabs outrun the
      remaining room, the strip scrolls sideways behind `reach.ts`'s edge fade rather than
@@ -1420,6 +1393,7 @@
   }
   .lf-fp-controls > .lf-fp-aux {
     flex: none;
+    gap: 2px;
     min-width: var(--lf-fp-aux-room);
     justify-content: flex-end;
     margin-inline-start: auto;
@@ -1498,11 +1472,6 @@
   .lf-fp-close[data-lf-unoffered] {
     visibility: hidden;
   }
-  /* Next unread stands in the row at a panel press's height and padding. */
-  .lf-fp-head .lf-next-unread {
-    min-height: var(--lf-fp-press);
-    padding: 0 8px;
-  }
 
   /* The stage fills what `.lf-fp-opened` leaves it under `.lf-fp-card`'s cap, the height
      a list holds against news included. */
@@ -1556,28 +1525,8 @@
   .lf-fp-stage:has(.lf-rows-group > .lf-rows-head)::after {
     content: none;
   }
-  /* A thread that continues past either edge of its view fades out there rather than
-     cutting a line in half. The top fade lies over the view's padding; the lower fade
-     appears only while turns continue past the view's foot (`data-lf-more-below`), so
-     at the end of a thread the last message's half-gap band meets the bottom row flush
-     with no faded strip. A landing stops above the lower fade (`scroll-padding`), so
-     what it brings in, such as a rewrite growing under the user's keys, reads whole.
-     New reply's foot stands at the lower edge on a ground of its own, which fades what
-     passes under it. */
   .lf-fp-view[data-lf-route="thread"] {
-    --lf-fp-fade-end: 0px;
     padding-block: 10px 0;
-    scroll-padding-bottom: var(--lf-fp-fade-end);
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 12px,
-      #000 calc(100% - var(--lf-fp-fade-end)),
-      transparent 100%
-    );
-  }
-  .lf-fp-view[data-lf-route="thread"][data-lf-more-below]:not(:has(.lf-awaited)) {
-    --lf-fp-fade-end: 12px;
   }
   /* New reply (answers.js, `look`) stands on the panel's ground at the view's
      foot, pulling past the transcript's horizontal inset to the panel's edges. */
@@ -1588,9 +1537,8 @@
   /* A resolved thread recesses only its transcript well between the untouched header
      and bottom bar (`--lf-fp-surface`). Painting the 5px clearance under the head line
      and the 1px hairline inside the stage's background keeps geometry identical so
-     head controls never shift on resolve or reopen; the view's top scroll fade clears
-     before the hairline and reaches full opacity before the first line of an anchored
-     quote. */
+     head controls never shift on resolve or reopen; the view's top fade
+     (surfaces.css) starts under the hairline. */
   .lf-fp-opened[data-lf-resolved] > .lf-fp-stage {
     background-color: var(--lf-settled-ground);
     background-image: linear-gradient(
@@ -1601,14 +1549,8 @@
     );
     --lf-ground: var(--lf-settled-ground);
   }
-  .lf-fp-opened[data-lf-resolved] > .lf-fp-stage > .lf-fp-view[data-lf-route="thread"] {
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0 6px,
-      #000 11px,
-      #000 calc(100% - var(--lf-fp-fade-end)),
-      transparent 100%
-    );
+  .lf-fp-opened[data-lf-resolved] > .lf-fp-stage > .lf-fp-view[data-lf-more-above] {
+    --lf-more-up: transparent 6px, #000 12px;
   }
   /* A thread's jumps (surfaces.css) show while its messages stand past the view's
      edge, as reach marks it (`data-lf-more-above`, `data-lf-more-below`, dom/reach.js),
@@ -1673,10 +1615,6 @@
   }
   .lf-fp-item[data-lf-urgent] .lf-fp-value {
     color: var(--lf-accent);
-  }
-  /* A row keeps its dot's room whether or not it has news. */
-  .lf-fp-thread:not([data-lf-unread]) .lf-fp-news-mark {
-    visibility: hidden;
   }
   :is(.lf-fp-thread, .lf-fp-work-line)[data-lf-resolved] .lf-fp-label {
     color: var(--lf-muted);

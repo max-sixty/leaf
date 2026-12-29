@@ -142,6 +142,7 @@ export async function pressEachControl(
         JSON.stringify(entry),
       );
     let flicker: string | null = null;
+    let quiet = false;
     await holdRoutes(page, "**/api/event", async () => {
       const standing = await gestures();
       await page.mouse.click(...point);
@@ -150,26 +151,34 @@ export async function pressEachControl(
       const after = await gestures();
       const added = after
         .filter((entry) => !standing.includes(entry))
-        .map((entry) => JSON.parse(entry) as [string, string, boolean]);
+        .map((entry) => JSON.parse(entry) as [string, string]);
       if (added.length === 0 || !travelling) return;
       sent.push(...added.map(([, kind]) => ({ name: next.name, kind })));
       if (travelling.face !== before.face) {
         flicker = travelling.face;
         return;
       }
-      // Same control still standing for a single non-unsent gesture must take a second press.
-      if (travelling.mark !== mark || added.length > 1 || added[0]![2]) return;
+      // The same control, still standing, takes a second press.
+      if (travelling.mark !== mark || added.length > 1) return;
       await pastADoublePress(page);
       await page.mouse.click(...point);
       await rendered(page);
-      if (String(await gestures()) === String(after)) {
-        failures.push(
-          `${next.name}: a second press while the first travelled sent nothing`,
-        );
-      }
+      quiet = String(await gestures()) === String(after);
     });
     await roundTrip(page);
     await rendered(page);
+    // One such as Done or a preset has nothing left to record on a second press.
+    if (quiet) {
+      await holdRoutes(page, "**/api/event", async () => {
+        await page.mouse.click(...point);
+        await rendered(page);
+        if ((await gestures()).length > 0)
+          failures.push(
+            `${next.name}: a second press while the first travelled sent nothing`,
+          );
+      });
+      await roundTrip(page);
+    }
     if (flicker !== null && (await controlAt(page, point))?.face !== flicker) {
       failures.push(
         `${next.name}: ${before.face} before the press, ${String(flicker)} while its gesture travelled`,

@@ -28,7 +28,7 @@ import {
   anchorLabelWith,
   draftWords,
   messageText,
-  threadHeadingWords,
+  threadRowWords,
   threadName,
   threadPassage,
 } from "../records/thread/messages.js";
@@ -41,7 +41,6 @@ import {
 import { threadLeading, threadWord } from "../records/thread/workflow.js";
 import { shortAgo } from "../state/clock.js";
 import { agentAtom } from "../state/semantic-state.js";
-import { isNews } from "../lib/thread-readings.js";
 import { lastChange, newestFirst } from "../state/thread/model.js";
 import { PageModes } from "../dom/page-modes.js";
 import { WritingResume } from "../records/app-services.js";
@@ -342,11 +341,8 @@ export const createThreads = Effect.gen(function* () {
       const leading = threadLeading(thread, agent);
       const dated = thread.resolved?.ts ?? leading?.since ?? null;
       return {
-        key,
-        heading: threadHeadingWords(get, thread),
-        unread: isNews(thread),
+        ...threadRowWords(get, thread),
         resolved: Boolean(thread.resolved),
-        userTurn: leading?.turn === "user",
         status: threadWord(thread, agent),
         age: dated ? { datetime: dated, text: shortAgo(get, dated) } : null,
       };

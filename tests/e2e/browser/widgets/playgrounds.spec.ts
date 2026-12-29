@@ -1114,13 +1114,11 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
         await f.locator("input").fill(words);
       }
     };
+    const send = (ask: string) =>
+      sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
     for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
       await fill(ask, `Curry for ${ask}`);
-      if (["sent", "edited", "withdrawn", "restated-sent"].includes(ask)) {
-        await sending(page, "choice", () =>
-          page.locator(`#${ask}-ask ${SUBMIT}`).click(),
-        );
-      }
+      if (["sent", "edited", "restated-sent"].includes(ask)) await send(ask);
       if (ask === "edited") await fill(ask, "Pasta instead");
     }
     await page.getByRole("heading", { name: "Dinners" }).click();
@@ -1142,10 +1140,8 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
       expect(await shown()).toEqual(typed);
       await expect(box).toHaveJSProperty("value", "");
     }
-    await pastADoublePress(page);
-    await sending(page, "withdrawal", () =>
-      page.locator(`#withdrawn-ask ${SUBMIT}`).click(),
-    );
+    await send("withdrawn");
+    await undo(page);
     if (arrives === "while away") {
       await page.goto("about:blank");
       await served.publish(2, dinnerAsks("second"), "the next questions");
@@ -2540,20 +2536,24 @@ test("built code reader design comment keeps its identity after revision", async
   await expect(head).not.toHaveAttribute("data-lf-detached", "");
 });
 
-test("a press in flight reads as sent", async ({ page, serve }) => {
+test("a press in flight reads as sent, and a second one leaves it so", async ({
+  page,
+  serve,
+}) => {
   const served = await openServed(serve, page, PLAYGROUND_PAGE);
   const choose = page.locator("#card-playground [data-lf-playground-submit]");
   await holdRoutes(page, "**/api/event", async (held) => {
     await Promise.all([held, choose.press("Enter")]);
     await expect(choose).toHaveAttribute("aria-pressed", "true");
     await expect(choose).toBeFocused();
-    await pastADoublePress(page);
     await choose.press("Enter");
-    await expect(choose).toHaveAttribute("aria-pressed", "false");
+    await expect(choose).toHaveAttribute("aria-pressed", "true");
   });
   await roundTrip(page);
-  const said = (await served.readEvents()).map((e) => String(e["verb"] ?? e.kind));
-  expect(said.slice(-2)).toEqual(["choose", "undo"]);
+  await choose.click();
+  await roundTrip(page);
+  await expect(choose).toHaveAttribute("aria-pressed", "true");
+  expect((await actions(served)).map((e) => e.verb)).toEqual(["choose"]);
 });
 
 test("a playground's fields wear Leaf's border on a page without a theme", async ({
@@ -2663,14 +2663,14 @@ test("reset and a preset rewrite the fields they set", async ({ page, serve }) =
   await accent.fill("#123456");
   await plum.dblclick();
   await expect(accent).toHaveValue("#8b4a5f");
-  await btn(pg, "Undo", true).click();
+  await undo(page);
   await expect(accent).toHaveValue("#123456");
   await plum.focus();
   for (let i = 0; i < 4; i += 1) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(accent).toHaveValue("#8b4a5f");
-  await btn(pg, "Undo", true).click();
-  await expect(btn(pg, "Reset", true)).toBeVisible();
+  await undo(page);
+  await expect(accent).toHaveValue("#123456");
 });
 
 test("a preset under the pointer or the keys washes what it would change", async ({
@@ -3305,7 +3305,7 @@ const TICKET_PAGE = leafPage(
 </form></lf-playground>`,
 );
 
-test("one button undoes changes, then resets, then undoes that", async ({
+test("the reset button resets, and Undo steps back through that and each change", async ({
   page,
   serve,
 }) => {
@@ -3330,23 +3330,23 @@ test("one button undoes changes, then resets, then undoes that", async ({
   const ringed = (label: string) =>
     page.getByLabel(label).evaluate((el) => getComputedStyle(el).outlineStyle);
 
-  // A changed setting: one press of the reset button goes back to what was sent.
+  // Undo of a changed setting goes back to what was sent.
   await page.getByLabel("Never").check();
   await says("edited");
   expect([await ringed("This week"), await ringed("Never")]).toEqual([
     "none",
     "dotted",
   ]);
-  await btn(page, "Undo", true).click();
+  await undo(page);
   await says("chosen");
   await expect(page.getByLabel("This week")).toBeChecked();
 
-  // A reset clears what the user typed, so its own button gives the words back.
-  await btn(page, "Start again").click();
+  // A reset clears what the user typed, and pressed twice it still has.
+  await btn(page, "Start again").dblclick();
   await expect(note).toHaveValue("");
   await says("edited");
   expect([await ringed("This week"), await ringed("Never")]).toEqual(["none", "none"]);
-  await btn(page, "Undo", true).click();
+  await undo(page);
   await expect(note).toHaveValue("Before the clocks change");
   await says("chosen");
 
@@ -3367,17 +3367,12 @@ test("one button undoes changes, then resets, then undoes that", async ({
   await says("edited");
   await sending(page, "second again", () => send.click());
 
-  // Undo then steps back through the words and both answers.
+  // Undo then steps back through the words and the second answer.
   await undo(page);
   await says("edited");
   await undo(page);
   await says("chosen");
-  await pastADoublePress(page);
-  await send.press("Enter");
-  await says("");
   await expect(note).toHaveValue("Before the clocks change");
-  await expect(send).toBeVisible();
-  expect(await onUser(page)).toHaveLength(1);
 });
 
 test("a number box records what it shows", async ({ page, serve }) => {
@@ -3463,52 +3458,6 @@ test("a number out of range is held back by the browser", async ({ page, serve }
       await expect(button).toHaveAttribute("aria-pressed", "true");
       expect(await sent()).toEqual([...before, amount]);
     });
-});
-
-test("a double press or immediate second press sends once and leaves the answer standing", async ({
-  page,
-  serve,
-}) => {
-  const served = await openServed(
-    serve,
-    page,
-    TICKET_PAGE.replace(
-      "</main>",
-      `<lf-playground id="record" label="Record it?"><form>
-<input name="why" value="Rain"><button id="send">Record my choice</button></form></lf-playground></main>`,
-    ),
-  );
-
-  await test.step("double click", async () => {
-    const send = btn(page, "Send it");
-    await sending(page, "the answer", () => send.dblclick());
-    await roundTrip(page);
-    await expect(send).toHaveAttribute("aria-pressed", "true");
-    expect(
-      (await actions(served)).filter((e) => e.widget === "ticket").map((e) => e.verb),
-    ).toEqual(["choose"]);
-  });
-
-  // WebKit counts the second tap of a double tap as one more single press.
-  await test.step("immediate second detail:1 click", async () => {
-    await sending(page, "the choice", () =>
-      page.evaluate(async () => {
-        const send = document.querySelector<HTMLButtonElement>("#send")!;
-        const press = () =>
-          send.dispatchEvent(
-            new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
-          );
-        press();
-        while (send.ariaPressed !== "true") await new Promise(requestAnimationFrame);
-        press();
-      }),
-    );
-    await roundTrip(page);
-    await expect(page.locator("#record[data-lf-playground-chosen]")).toHaveCount(1);
-    expect(
-      (await actions(served)).filter((e) => e.widget === "record").map((e) => e.verb),
-    ).toEqual(["choose"]);
-  });
 });
 
 for (const answers of [1, 4] as const) {
@@ -3708,6 +3657,8 @@ test(
       await page.keyboard.press("ArrowRight");
       await expect(send(id)).toHaveAttribute("aria-pressed", "false");
     }
+    // A key ends the hold on the setting just changed, which would undo a script's scroll.
+    await page.keyboard.press("Shift");
     expect(await boxes(), "once changed").toEqual(before);
   },
 );
@@ -3792,7 +3743,7 @@ test("sent means every field the form has is in the answer", async ({
 
   await added.uncheck();
   await expect(save).toHaveAttribute("title", CHANGED);
-  await btn(page, "Undo", true).click();
+  await undo(page);
   await expect(added).toBeChecked();
   await expect(save).toHaveAttribute("title", SENT);
   await added.uncheck();
@@ -3961,9 +3912,7 @@ test("a settled form says nothing is unsent", async ({ page, serve }) => {
   const served = await openLive(serve, page, asked);
   const pg = page.locator("#shifts");
   const save = pg.locator("form > button").first();
-  const unsent = /Undo/;
   const quiet = async () => {
-    await expect(pg).not.toContainText(unsent, { useInnerText: true });
     await expect(page.locator("[data-lf-playground-changed]")).toHaveCount(0);
     await expect(save).not.toHaveAttribute("title", /Changed/);
   };
@@ -3971,7 +3920,8 @@ test("a settled form says nothing is unsent", async ({ page, serve }) => {
   await sending(page, "the shifts", () => save.click());
   await page.getByRole("heading", { name: "Shifts" }).click();
   await page.getByLabel("Desk").fill("Elm");
-  await expect(pg).toContainText(unsent, { useInnerText: true });
+  await expect(page.locator("[data-lf-playground-changed]")).toHaveCount(1);
+  await expect(save).toHaveAttribute("title", /Changed/);
   await page.getByLabel("Desk").fill("Oak");
   await page.getByRole("heading", { name: "Shifts" }).click();
   await publish(served, page, 2, ended, "settled");
@@ -4271,10 +4221,8 @@ for (const when of ["input", "submit", "neither"] as const) {
     const playground = page.locator("#stall");
     const book = btn(playground, "Book it");
     const takeBack = async () => {
-      await pastADoublePress(page);
-      await sending(page, "the undo", () => book.click());
+      await undo(page);
       await expect(playground).not.toHaveAttribute(CHOSEN, /.*/);
-      await pastADoublePress(page);
     };
     // A digit in Questions gives the form's answer only while none stands, so each round starts
     // with the one before it taken back.
@@ -4566,7 +4514,6 @@ ${sentence}</form></lf-playground><p class="after">After</p>`,
       .filter((e) => (e.kind === "action" || e.kind === "undo") && e["verb"] !== "tune")
       .map((e) => String(e["verb"] ?? e.kind));
     expect(recorded).toEqual(log);
-    await pastADoublePress(page);
   };
 
   await reads(false);
@@ -4579,7 +4526,9 @@ ${sentence}</form></lf-playground><p class="after">After</p>`,
   await reads(true, "choose");
   await reloadReady(page);
   await reads(true);
-  await sending(page, "undo answer", () => save.click());
+  await save.click();
+  await reads(true);
+  await undo(page);
   await reads(false, "undo");
   await save.focus();
   await sending(page, "the size again", async () => {
@@ -4603,8 +4552,6 @@ ${sentence}</form></lf-playground><p class="after">After</p>`,
   });
   await reads(true, "choose", "choose");
   expect((await lastAction(served)).detail.values).toEqual({ size: "6" });
-  await sending(page, "undo last", () => save.dblclick());
-  await reads(false, "undo");
 
   // The other forms press and release in the boxes they stood in.
   for (const id of ["details", "inline"])
@@ -4613,8 +4560,7 @@ ${sentence}</form></lf-playground><p class="after">After</p>`,
       await sending(page, `the ${id} size`, () => button.click());
       await roundTrip(page);
       await wears(button, true);
-      await pastADoublePress(page);
-      await sending(page, "its undo", () => button.click());
+      await undo(page);
       await roundTrip(page);
       await wears(button, false);
     });
@@ -4769,8 +4715,17 @@ test("a setting tried is never marked as on its way to the agent", async ({
   await expect(radius).toHaveValue("13");
 
   // The settings are marked once the user sends them.
-  await sending(page, "the settings", () => btn(pg, "Use these settings").click());
+  const send = btn(pg, "Use these settings");
+  await sending(page, "the settings", () => send.click());
   await expect(marks.filter({ visible: true })).not.toHaveCount(0);
+  await expect(send).toHaveAttribute("title", /^Sent to /);
+
+  // The button says it too once the agent has them, since a phone has no margin.
+  await served.pickUp([(await lastAction(served)).id]);
+  await told(page);
+  await expect(send).toHaveAttribute("title", /^Delivered to /);
+  await sending(page, "a setting changed since", () => radius.press("ArrowRight"));
+  await expect(send).toHaveAttribute("title", /^Changed since /);
 });
 
 /** Two explorers of the same fields, and a script that logs each key as it runs. */
@@ -5758,10 +5713,7 @@ test("a narrow pane of a workspace keeps the preview over its choices", async ({
   expect(form.y + form.height).toBeLessThanOrEqual(pane.y + pane.height);
 });
 
-test("a preset pressed again still stands, and Undo gives back what it replaced", async ({
-  page,
-  serve,
-}) => {
+test("a preset pressed again still stands", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
       "Reminder",
@@ -5790,9 +5742,6 @@ test("a preset pressed again still stands, and Undo gives back what it replaced"
   await early.click();
   await expect(days).toHaveValue("7");
   await expect(early).toHaveAttribute("aria-pressed", "true");
-  await btn(page, "Undo", true).click();
-  await expect(days).toHaveValue("5");
-  await expect(early).toHaveAttribute("aria-pressed", "false");
 });
 
 test("what an option or a preset holds is drawn with it picked, and the rest as it stands", async ({
@@ -6760,7 +6709,7 @@ test("playground keeps a page script's edits until reset or a new choice", async
     filters: { region: "eu-north-1" },
   });
 
-  await btn(playground, "Undo", true).click();
+  await undo(page);
   await expect(billing).toBeChecked();
   await expect(field).toHaveValue("eu-north-1");
   await btn(playground, "Reset", true).click();
@@ -7258,9 +7207,6 @@ test("a press on a playground's control leaves the user in its sample", async ({
   await btn(playground, "Wide", true).click();
   expect(await fieldValues(playground)).toMatchObject({ width: 4 });
   expect(await holdsUser(), "after the preset").toBe(true);
-  // A change of the user's own ends the preset's Undo, and the button resets again.
-  await playground.getByRole("slider", { name: "Width" }).fill("1");
-  await inChild.focus();
   await playground.locator("form button[type=reset]").click();
   expect(await fieldValues(playground)).toMatchObject({ width: 2, dim: false });
   expect(await holdsUser(), "after Reset").toBe(true);

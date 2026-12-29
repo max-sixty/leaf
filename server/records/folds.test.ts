@@ -3,12 +3,12 @@
  * - `standing.ts`: standing helpers & `leading` tie-breaking
  * - `threads.ts`: `InForce`, undo/reopen/resolve/restated/overruled, `ClosureHistory`,
  *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
- *   `threadOutlet`, all-digit ID order preservation
+ *   all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
  *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
  * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks.ts`, `goals.ts`, `read-state.ts`, `workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
- *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
+ *   `answerRef`, `ownTaskIds`, `WorkReading.viewing`
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
@@ -16,6 +16,16 @@
  */
 import { Result } from "effect";
 import { describe, expect, test } from "vitest";
+import { foldedRecordValue } from "../../browser/runtime/lib/question";
+import { isReactionChip, outletOf } from "../../browser/runtime/lib/thread-readings";
+import {
+  collection,
+  ended,
+  isTask,
+  on,
+  rowList,
+  waitsOnStep,
+} from "../../browser/runtime/lib/work-standing";
 import { parseSourceDocument } from "../source/html";
 import {
   askingIds,
@@ -37,10 +47,8 @@ import {
   versionRevisions,
 } from "../source/revisions";
 import {
-  BACKGROUND_DETAIL,
   type PresenceReading,
   TERMINAL,
-  WORKING,
   answerCommand,
   canonicalActivity,
   claimantTurn,
@@ -51,7 +59,6 @@ import {
   nudgeDue,
   parseMoment,
   progressEnds,
-  rowList,
   servedWorkflows,
   sessionPhase,
   sourceHandedOver,
@@ -92,16 +99,12 @@ import { discussedBy, heldBy, threadQuestionReadings } from "./questions";
 import {
   type WorkRecord,
   answered,
-  collection,
-  ended,
   eventReference,
   isOpen,
-  isTask,
   leading,
-  on,
   strength,
 } from "./standing";
-import { goalLeads, goalSteps, waitsOnStep } from "./goals";
+import { goalLeads, goalSteps } from "./goals";
 import { unreadContent } from "./read-state";
 import { TaskReading, answerRef, ownTaskIds } from "./tasks";
 import { WorkReading, pageWork } from "./workflows";
@@ -115,7 +118,6 @@ import {
   sampleEvents,
   settle,
   threadNames,
-  threadOutlet,
   threadStructure,
 } from "./threads";
 
@@ -423,7 +425,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     ]);
   });
 
-  test("progressCompletions, settle, threadOutlet, idSubject, sampleEvents", () => {
+  test("progressCompletions, settle, outletOf, idSubject, sampleEvents", () => {
     const events: Array<EventRecord> = [
       ev({
         kind: "comment",
@@ -463,7 +465,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     const t = threads.get("c1")!;
     expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
-    expect(threadOutlet(t)).toBe("w1");
+    expect(outletOf({ anchor: t.anchor, about: t.root.about })).toBe("w1");
     expect(idSubject(events, new Set(["w1"]), new Map(), new Map(), "c1")).toEqual({
       kind: "thread",
       id: "c1",
@@ -472,6 +474,21 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     expect(
       sampleEvents(sampleDoc, events, new Set(["c1"])).map((e) => e["id"]),
     ).toEqual(["c1", "p1", "a1"]);
+  });
+
+  test("shared cross-runtime predicates: isReactionChip, outletOf, foldedRecordValue", () => {
+    expect(isReactionChip({ kind: "comment", author: "user", emoji: "👍" })).toBe(
+      false,
+    );
+    expect(isReactionChip({ kind: "reply", author: "agent", emoji: "👍" })).toBe(false);
+    expect(outletOf({ anchor: { element: "w1" }, about: "design" })).toBeNull();
+    expect(
+      outletOf({ anchor: { element: "w1", quote: "hi" }, about: null }),
+    ).toBeNull();
+    expect(foldedRecordValue({ value: ["b", "a"] }, { kind: "attribute" })).toEqual([
+      "a",
+      "b",
+    ]);
   });
 });
 
@@ -802,7 +819,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     };
     const termTurn = claimantTurn(terminalPresent, [], now);
     expect(termTurn.running).toBe(true);
-    expect(termTurn.step).toBe(TERMINAL);
+    expect(termTurn.step?.kind).toBe("terminal");
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
@@ -814,7 +831,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     };
     const bgTurn = claimantTurn(bgPresent, [], now);
     expect(bgTurn.running).toBe(false);
-    expect(bgTurn.step).toBe(WORKING);
+    expect(bgTurn.step?.kind).toBe("background");
     expect(nudgeDue(bgPresent, bgTurn)).toBe(true);
     expect(
       sourceHandedOver(
@@ -876,11 +893,11 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
     const work = pageWork(events, reading, 1);
     const bgAct = canonicalActivity("/tmp/p", bgPresent, work, now, bgTurn, new Map());
-    expect(bgAct.state).toBe("running");
-    expect(bgAct.observed).toBe(BACKGROUND_DETAIL);
+    expect(bgAct.state).toBe("waiting");
+    expect(bgAct.step?.kind).toBe("background");
 
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
-    expect(termWs.activity.intervention).toBe("terminal");
+    expect(termWs.activity.step?.kind).toBe("terminal");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");
     expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p", true)).toContain(
       "leaf thread reply",
@@ -1066,18 +1083,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(startHolds({ ts: NOW, turn: "t1" }, livePresent)).toBe(true);
     expect(lined(new Map())).toEqual(new Map());
     expect(servedWorkflows([], () => null, { all: [] })).toEqual([]);
-    expect(
-      rowList({
-        id: "r1",
-        source: { kind: "widget", id: "w1" },
-        thread: null,
-        message: null,
-        prompt: { text: null, target: null },
-        answer: null,
-        end: null,
-        ...on("user"),
-      }),
-    ).toBe("questions");
+    expect(rowList({ source: { kind: "widget" }, ...on("user") })).toBe("questions");
   });
 
   test("an undo names the act it took back, and says where the user had not sent it", () => {
@@ -1308,7 +1314,7 @@ describe("questions a thread holds", () => {
   // Each row of a table has an answer of its own, and the options of a choice share one.
   const registry = {
     "lf-options": { verbs: { choose: { unit: "widget" } } },
-    "lf-table": { verbs: { answer: { unit: "row" }, done: { unit: "widget" } } },
+    "lf-table": { verbs: { mark: { unit: "row" }, done: { unit: "widget" } } },
   } as unknown as Parameters<typeof heldBy>[2];
 
   test.each([

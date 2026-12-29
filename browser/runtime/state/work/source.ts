@@ -3,6 +3,7 @@
    the ids their sources name, and the server's own spellings of a task this tab writes
    before the server reads its gesture. The source owns the answer's shape, so selection
    preserves that relationship for every reader. */
+import { on } from "../../lib/work-standing.js";
 import type {
   CompleteUnion,
   ServedQuestion,
@@ -16,22 +17,6 @@ export type Question = ServedQuestion;
 /** A task on the agent, which an update opened or the agent opened itself
  * (server/records/tasks.ts). */
 export type Task = CompleteUnion<ServedTask>;
-
-/** Whether a record is a task, on the agent's side, rather than a question
- * (server/records/standing.ts, `isTask`). */
-export const isTask = <T extends Question | Task>(
-  record: T,
-): record is Extract<T, { source: { kind: "update" | "task" } }> =>
-  record.source.kind === "update" || record.source.kind === "task";
-
-/** The standing of something open on `actor`, before anyone is seen at work on it
- * (`standing.on`). */
-export const on = (actor: "user" | "agent") =>
-  ({ next_actor: actor, state: "waiting", reason: null, outcome: null }) as const;
-
-/** The standing of something that ended with `outcome` (`standing.ended`). */
-export const ended = (outcome: "done") =>
-  ({ next_actor: null, state: "ended", reason: null, outcome }) as const;
 
 /** The task an update the user handed over opens while someone owes it a move
  * (server/records/tasks.ts, `updateTask`): `source` is the input's id, which is the

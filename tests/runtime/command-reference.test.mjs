@@ -141,7 +141,7 @@ test("an opening reads where the user stands, takes what the keyboard lists ther
       assert.deepEqual(s.model, {
         standing: listed(PAGE),
         query: "al",
-        selectedCommandId: null,
+        steppedCommandId: null,
         notice: "That command is no longer available",
         closing: false,
         picked: null,
@@ -160,47 +160,33 @@ test("↓ from the search chooses the first command, leaving the user typing", (
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
     s.send({ _tag: "Stepped", step: 1 });
-    assert.equal(s.model.selectedCommandId, "page.next");
+    assert.equal(s.model.steppedCommandId, "page.next");
     // Each step has the panel say where the command it chose stands among the ones the
-    // search shows (`SayPlace`), and from the search only the walk's reveal follows:
-    // focus stays in the search.
-    s.expectExact(SayPlace.make({ chosen: "page.next" }), HtmlCommand.ScrollIntoView)
-      .resolve(SayPlace, Component.noop)
-      .resolve(HtmlCommand.ScrollIntoView, { found: true });
-    // From a command, ↓ skips what the reference can't run and moves the user on.
-    s.shared(FocusedCommand, "page.next").send({ _tag: "Stepped", step: 1 });
-    assert.equal(s.model.selectedCommandId, "page.align");
-    s.expectExact(
-      SayPlace.make({ chosen: "page.align" }),
-      HtmlCommand.Focus,
-      HtmlCommand.ScrollIntoView,
-    )
-      .resolve(SayPlace, Component.noop)
-      .resolve(HtmlCommand.Focus, { found: true })
-      .resolve(HtmlCommand.ScrollIntoView, { found: true });
-    // ↓ on the last command chooses it again, and says its place again.
-    s.shared(FocusedCommand, "page.align").send({ _tag: "Stepped", step: 1 });
-    assert.equal(s.model.selectedCommandId, "page.align");
-    s.expectExact(
-      SayPlace.make({ chosen: "page.align" }),
-      HtmlCommand.Focus,
-      HtmlCommand.ScrollIntoView,
-    )
-      .resolve(SayPlace, Component.noop)
-      .resolve(HtmlCommand.Focus, { found: true })
-      .resolve(HtmlCommand.ScrollIntoView, { found: true });
+    // search shows (`SayPlace`), and from the search focus stays there.
+    s.expectExact(SayPlace.make({ chosen: "page.next" })).resolve(
+      SayPlace,
+      Component.noop,
+    );
+    // From a command, ↓ skips what the reference can't run and moves the user on, and on
+    // the last it comes round to the first.
+    for (const [from, to] of [
+      ["page.next", "page.align"],
+      ["page.align", "page.next"],
+    ]) {
+      s.shared(FocusedCommand, from).send({ _tag: "Stepped", step: 1 });
+      assert.equal(s.model.steppedCommandId, to);
+      s.expectExact(SayPlace.make({ chosen: to }), HtmlCommand.Focus)
+        .resolve(SayPlace, Component.noop)
+        .resolve(HtmlCommand.Focus, { found: true });
+    }
   }));
 
-test("words that filter the chosen command away clear the choice", () =>
+test("typing takes back the choice ↓ made", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
-    s.send({ _tag: "Stepped", step: 1 })
-      .resolve(SayPlace, Component.noop)
-      .resolve(HtmlCommand.ScrollIntoView, { found: true });
-    s.send({ _tag: "Searched", query: "align" });
-    assert.equal(s.model.selectedCommandId, null);
-    s.send({ _tag: "Searched", query: "" });
-    assert.equal(s.model.selectedCommandId, null);
+    s.send({ _tag: "Stepped", step: 1 }).resolve(SayPlace, Component.noop);
+    s.send({ _tag: "Searched", query: "next" });
+    assert.equal(s.model.steppedCommandId, null);
   }));
 
 test("clearing the search empties the query and returns focus to the search input", () =>
@@ -306,10 +292,8 @@ test("Enter in the search presses the first command the typed words match", () =
 test("the quick shortcuts preference reads the catalog again where `?` was pressed", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
-    s.send({ _tag: "Stepped", step: -1 })
-      .resolve(SayPlace, Component.noop)
-      .resolve(HtmlCommand.ScrollIntoView, { found: true });
-    assert.equal(s.model.selectedCommandId, "page.align");
+    s.send({ _tag: "Stepped", step: -1 }).resolve(SayPlace, Component.noop);
+    assert.equal(s.model.steppedCommandId, "page.align");
     // With the printed keys off, Align is listed with no key of its own, and still the
     // one Enter presses.
     s.shared(QuickShortcuts, false);
@@ -357,7 +341,7 @@ test("the reference draws once it has read, the chosen command the results' one 
     const model = {
       standing: listed(PAGE),
       query: "",
-      selectedCommandId: "page.align",
+      steppedCommandId: "page.align",
       notice: null,
       closing: false,
       picked: null,
@@ -370,10 +354,12 @@ test("the reference draws once it has read, the chosen command the results' one 
       ["page.align", "0"],
       ["browser.caret", null],
     ]);
-    // Words that filter it away give the stop to the first command shown.
+    // Words that filter it away choose the first command shown.
     s.given({ ...model, query: "next" });
     s.expectMount(KeepPlace({ key: 1 }));
-    s.expectMount(WireSearch({ selected: null, shown: ["page.next"], caret: null }));
+    s.expectMount(
+      WireSearch({ selected: "page.next", shown: ["page.next"], caret: null }),
+    );
     assert.deepEqual(rows(), [["page.next", "0"]]);
     // Words that show nothing say so.
     s.given({ ...model, query: "zzz" });

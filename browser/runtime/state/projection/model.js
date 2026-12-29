@@ -17,24 +17,10 @@ import { byRank } from "../../lib/rank.js";
 
 
 
-
 // A state coordinate, `[owner, unit, verb]`, as the key the folds index it by. The
 // server sends the tuple (server/records/projection.ts); the browser keys it here.
 export const stateCoordinate = (owner        , unit        , verb        ) =>
   JSON.stringify([owner, unit, verb]);
-
-export function foldedValue(
-  event                                     ,
-  record             ,
-) {
-  const value = event.detail.value;
-  // An attribute record is a set, which the server's value lists sorted
-  // (server/records/projection.ts, `foldedValue`); a pending action's value takes the
-  // same shape. Unresolved detail has not passed admission, so a value that is no list
-  // is drawn as it came until admission refuses it.
-  if (record.kind === "attribute" && Array.isArray(value)) return value.toSorted();
-  return value ?? null;
-}
 
 // Whether one value says the same as another: values are JSON, and an
 // attribute record's is a sorted list.

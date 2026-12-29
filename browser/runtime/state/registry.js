@@ -7,8 +7,8 @@
 
 import { elementsIn } from "../base/elements-in.js";
 import { retiredSlot, SUGGESTION } from "../lib/suggestion.js";
-import { runtime } from "./context.js";
 import { isElementName } from "./registry-contract.js";
+
 
 
 
@@ -17,7 +17,7 @@ import { isElementName } from "./registry-contract.js";
 // attributes are words the page says. Empty only during the real fetch interval, when
 // the already-wired chrome can legitimately be used; a failed fetch still rejects
 // startup rather than becoming an empty vocabulary.
-export const registry = runtime.registry;
+export const registry = {}                                                      ;
 
 // Ordinary keys are the authoring vocabulary: exact custom-element names and CSS
 // selectors. Only exact names are widget declarations; `lf-options.selected` is

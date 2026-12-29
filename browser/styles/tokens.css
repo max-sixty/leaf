@@ -213,19 +213,18 @@
      mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
      them, and what they chose or gave: focus, the contents' current section, a thread in
      their turn, the bar beside a question, an unread dot on what waits on them, the count
-     of what waits on them, and a user's given answer (a picked lf-option,
-     a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
-     for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
-     interface's own state: an answer the agent recommends, a thread's marker, the agent at
-     work on the icon and in the bar beside a block, a plan's progress, an unread dot for
-     other agent news, and active UI toggles and current rows (with --lf-accent-tint for
-     their ground). Violet
-     (--lf-mark-ink, below) is a comment's, from the Alt aim that previews it through
-     its draft to its thread, so a comment keeps one colour while it is written and
-     sent. Ink records
-     what changed or is archived: what changed since the version compared wears
-     --lf-muted, and a resolved thread's Reopen disc wears --lf-ink-2 on --lf-chip.
-     Trouble wears --lf-warn and --lf-danger.
+     of what waits on them, a text box's Send, a rewrite's Save, and a user's given answer
+     (a picked lf-option, a chosen panel answer, a pressed Done, or a reaction in force),
+     with --lf-ok-ink for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the
+     agent's and the interface's own state: an answer the agent recommends, a thread's
+     marker, the agent at work on the icon and in the bar beside a block, a plan's
+     progress, an unread dot for other agent news, and active UI toggles and current rows
+     (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
+     comment's, from the Alt aim that previews it through its draft to its thread, so a
+     comment keeps one colour while it is written and sent. Ink records what changed or is
+     archived: what changed since the version compared wears --lf-muted, and a resolved
+     thread's Reopen disc wears --lf-ink-2 on --lf-chip. Trouble wears --lf-warn and
+     --lf-danger.
      So where the user stands beside where the agent works, the two read as two
      parties, as a collaborator's cursor does beside one's own. The user chose this over
      green for what asks alone, which put the user's place and the agent's in one blue.
@@ -1018,11 +1017,9 @@ html:not([data-lf-live]) {
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);
   }
 }
-/* A symbol's face (`.lf-symbol-action`), and the inset the anchored comment box stands its actions
-   in (styles/components/response.css). */
+/* A symbol's face (`.lf-symbol-action`). */
 :root {
   --lf-symbol-action-face: 28px;
-  --lf-compose-action-inset: 6px;
 }
 /* The room a box of text that can scroll sideways keeps below its content for an
    overlay scrollbar's track (styles/components/code-face.css). */

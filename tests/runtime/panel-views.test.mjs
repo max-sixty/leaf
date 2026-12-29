@@ -12,11 +12,7 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
-import {
-  HoldCardSeats,
-  workListView,
-  WalkedCard,
-} from "/runtime/panel/work-list-view.js";
+import { workListView, WalkedCard } from "/runtime/panel/work-list-view.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { NamePending } from "/runtime/records/thread/messages.js";
 import { Exposure } from "/runtime/records/thread/read.js";
@@ -292,16 +288,12 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
     assert.equal(t1.attrs["data-lf-unread"], "");
     assert.equal(t1.attrs["data-lf-turn"], "user");
     assert.equal(
-      Locator.get(t1, Locator.attr("class", "lf-fp-news-mark lf-unread-dot")).attrs[
-        "data-lf-turn"
-      ],
+      Locator.get(t1, Locator.attr("class", "lf-unread-dot")).attrs["data-lf-turn"],
       "user",
     );
     const t2 = s.get(Locator.attr("data-lf-key", "t-2"));
     assert.equal(
-      Locator.get(t2, Locator.attr("class", "lf-fp-news-mark lf-unread-dot")).attrs[
-        "data-lf-turn"
-      ],
+      Locator.get(t2, Locator.attr("class", "lf-unread-dot")).attrs["data-lf-turn"],
       undefined,
     );
     s.expect(Locator.text("Naming thread…")).toExist();
@@ -365,7 +357,7 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
 
 // ---------- WorkListView ----------
 
-test("WorkListView draws Questions cards with choices, answered undo/reply, outlets, and folded Done", () => {
+test("WorkListView draws Questions cards with Show, answered undo/reply, outlets, and folded Done", () => {
   const choiceCard = workListItem("ob-1", {
     list: "user",
     card: true,
@@ -377,27 +369,7 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
     carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }],
     canShow: true,
     commentTarget: "cache-q",
-    answers: {
-      kind: "choices",
-      choices: [
-        {
-          key: "answer:1",
-          label: "edge",
-          chosen: false,
-          commits: false,
-          recommended: true,
-          description: "Fastest reads",
-        },
-        {
-          key: "commit:2",
-          label: "done",
-          chosen: false,
-          commits: true,
-          recommended: false,
-          description: "Record picks",
-        },
-      ],
-    },
+    answers: { kind: "none" },
     discussThread: "t-1",
   });
   const answeredCard = workListItem("ob-2", {
@@ -439,25 +411,12 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       ],
     },
     (s) => {
-      s.expectMount(HoldCardSeats({ open: ["ob-1", "ob-2"] }));
       s.expectMount(WalkedCard());
       const card1 = s.get(Locator.attr("data-lf-key", "ob-1"));
       assert.equal(card1.attrs["data-lf-card"], "");
       assert.equal(card1.attrs["data-lf-walked"], "");
       s.expect(Locator.attr("data-lf-message", "m-1")).toExist();
 
-      s.click(Locator.attr("data-lf-told", ""));
-      s.emitted({
-        _tag: "PressedChoice",
-        key: "ob-1",
-        choiceKey: "answer:1",
-      });
-      s.click(HtmlLocator.role("button", { name: "Done" }));
-      s.emitted({
-        _tag: "PressedChoice",
-        key: "ob-1",
-        choiceKey: "commit:2",
-      });
       s.click(HtmlLocator.role("button", { name: "Discuss" }));
       s.emitted({ _tag: "PressedThread", key: "t-1" });
       s.click(HtmlLocator.role("button", { name: "Comment" }));
@@ -470,6 +429,34 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       s.emitted({ _tag: "PressedReply", key: "t-wait" });
       s.click(Locator.attr("data-lf-band", ""));
       s.emitted({ _tag: "ToggledGroup", key: "done:user" });
+    },
+  );
+
+  // A question on the page is one press, which goes to it and says its place or its
+  // answer; the row gives its keys no question to answer.
+  const onPage = {
+    ...answeredCard,
+    key: "ob-4",
+    message: null,
+    onPage: true,
+    canShow: true,
+  };
+  scene(
+    WorkListView,
+    {
+      kind: "list",
+      empty: null,
+      groups: [
+        { key: "page", title: "Page", folds: false, open: true, items: [onPage] },
+      ],
+    },
+    (s) => {
+      const row = s.get(Locator.attr("data-lf-key", "ob-4"));
+      assert.equal(row.attrs["data-lf-key-scope"], undefined);
+      const press = s.get(Locator.attr("data-lf-walk-key", "card:ob-4"));
+      assert.equal(press.tag, "button");
+      s.click(Locator.attr("data-lf-walk-key", "card:ob-4"));
+      s.emitted({ _tag: "PressedShow", key: "ob-4" });
     },
   );
 
@@ -500,7 +487,6 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       ],
     },
     (s) => {
-      s.expectMount(HoldCardSeats({ open: ["ob-3"] }));
       const head = s.get(Locator.attr("class", "lf-fp-work-head"));
       const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
       assert.ok(Locator.get(reply, Locator.attr("data-lf-symbol", "reply")));
@@ -584,7 +570,6 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
       ],
     },
     (s) => {
-      s.expectMount(HoldCardSeats({ open: ["task-1"] }));
       s.expect(Locator.text("Ship migration")).toExist();
       s.expect(Locator.text("1 of 2")).toExist();
       s.expect(Locator.text("Running runtime tests")).toExist();
@@ -628,7 +613,7 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
   );
 });
 
-test("WorkListView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
+test("WorkListView keeps Done connected when items arrive", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
 
@@ -677,15 +662,6 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
   const doneRestored = host.querySelector(".lf-fp-settled");
   assert.ok(doneRestored);
 
-  const makeCard = (choices) =>
-    workListItem("ob-1", {
-      list: "user",
-      card: true,
-      questionId: "ob-1",
-      name: "Pick options",
-      answers: { kind: "choices", choices },
-    });
-
   props.set({
     kind: "list",
     empty: null,
@@ -697,32 +673,12 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
         folds: false,
         open: true,
         items: [
-          makeCard([
-            {
-              key: "answer:1",
-              label: "A",
-              chosen: false,
-              commits: false,
-              recommended: false,
-              description: null,
-            },
-            {
-              key: "answer:2",
-              label: "B",
-              chosen: false,
-              commits: false,
-              recommended: false,
-              description: null,
-            },
-            {
-              key: "commit:3",
-              label: "Done",
-              chosen: false,
-              commits: true,
-              recommended: false,
-              description: null,
-            },
-          ]),
+          workListItem("ob-1", {
+            list: "user",
+            card: true,
+            questionId: "ob-1",
+            name: "Pick options",
+          }),
         ],
       },
       doneGroup,
@@ -730,51 +686,4 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
   });
   await root.committed();
   assert.equal(host.querySelector(".lf-fp-settled"), doneRestored);
-
-  const bButton = [...host.querySelectorAll(".lf-fp-answer")].find(
-    (node) => node.textContent === "B",
-  );
-  const doneButtonBefore = host.querySelector(".lf-fp-commit");
-  assert.ok(bButton);
-  assert.ok(doneButtonBefore);
-
-  // Removing option B must not reuse B's DOM button for Done.
-  props.set({
-    kind: "list",
-    empty: null,
-    groups: [
-      {
-        key: "el:1",
-        title: "Design",
-        count: 1,
-        folds: false,
-        open: true,
-        items: [
-          makeCard([
-            {
-              key: "answer:1",
-              label: "A",
-              chosen: false,
-              commits: false,
-              recommended: false,
-              description: null,
-            },
-            {
-              key: "commit:3",
-              label: "Done",
-              chosen: false,
-              commits: true,
-              recommended: false,
-              description: null,
-            },
-          ]),
-        ],
-      },
-      doneGroup,
-    ],
-  });
-  await root.committed();
-  const doneButtonAfter = host.querySelector(".lf-fp-commit");
-  assert.equal(doneButtonAfter, doneButtonBefore);
-  assert.notEqual(doneButtonAfter, bButton);
 });

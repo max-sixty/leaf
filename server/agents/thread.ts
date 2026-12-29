@@ -30,7 +30,7 @@ import {
   withCheckedSource,
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
-import { type EventRecord, newEventId, withdrawnIds } from "../records/events";
+import { type EventRecord, withdrawnIds } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
@@ -38,6 +38,7 @@ import { answerRef } from "../records/tasks";
 import {
   activeSummaries,
   isAnswer,
+  settle,
   threadNames,
   threadStructure,
 } from "../records/threads";
@@ -68,11 +69,9 @@ import {
   checkMessageMarkup,
   loadActiveRevision,
   loggedHere,
-  newestInputPlace,
   pageSubject,
   parseAnswerRef,
   refusedFromFindings,
-  startEvent,
   threadMessage,
   widgetAsks,
 } from "./page-ops";
@@ -616,10 +615,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (respondsTarget !== undefined) {
                 const source = txn.events.find((e) => e.id === respondsTarget);
                 if (source !== undefined) named = turnMessage(source);
-                const { places, newest } =
+                const places =
                   thread !== undefined
-                    ? newestInputPlace(work, thread)
-                    : { places: new Map<string, number>(), newest: undefined };
+                    ? settle(thread).places
+                    : new Map<string, number>();
+                const newest = work.durable.newestInputs.get(threadId);
                 const place = places.get(respondsTarget);
                 if (
                   thread === undefined ||
@@ -788,12 +788,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               }
 
               const follow: Array<Readonly<Record<string, unknown>>> = [];
-              if (options?.running !== undefined) {
-                const replyId = newEventId(txn.events);
-                eventFields["id"] = replyId;
-                const turn = yield* sessions.actingTurn(identity?.session);
-                follow.push(startEvent(replyId, options.running, identity, turn));
-              }
               if (options?.resolve) {
                 follow.push({
                   kind: "resolve",

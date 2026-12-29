@@ -32,7 +32,6 @@ import { readFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseSync } from "oxc-parser";
 import {
   SERVER_VENDOR_CONFIG,
   SERVER_VENDOR_DIR,
@@ -1240,6 +1239,9 @@ export async function serverVendorOutputs(
   directory = root,
   entries = SERVER_VENDOR_ENTRIES,
 ) {
+  // Loaded here because Bun never frees a test file's page once a module it imports has
+  // loaded this native parser, and the runtime tests' preload imports this module.
+  const { parseSync } = await import("oxc-parser");
   const traced = await build({
     absWorkingDir: directory,
     entryPoints: entries.map((entry) => path.join(directory, entry)),

@@ -90,8 +90,8 @@ const chippedQuestion = (
   `<lf-options id="${id}-choice" across>` +
   cards
     .map(
-      ([chips, title, attrs], n) =>
-        `<lf-option id="${id}-${n}" label="${title}"${attrs}>${chips.map((c) => `<small class="lf-tag">${c}</small>`).join("")}<strong>${title}</strong><p>Its consequence.</p></lf-option>`,
+      ([chips, title, state], n) =>
+        `<lf-option id="${id}-${n}" label="${title}"${state === "selected" ? " selected" : ""}>${chips.map((c) => `<small class="lf-tag">${c}</small>`).join("")}<strong${state === "recommended" ? ' class="lf-recommended"' : ""}>${title}</strong><p>Its consequence.</p></lf-option>`,
     )
     .join("") +
   `</lf-options></lf-group>`;
@@ -105,7 +105,6 @@ const SEATED_VERBS = {
     unit: "widget",
   },
 };
-const SEATED_QUESTION = { answer: "settle", when: { asks: [true] } };
 
 const strictlyIncreasing = (nums: readonly number[]) =>
   nums.every((n, i) => i === 0 || n > nums[i - 1]!);
@@ -358,7 +357,7 @@ test("compact options marked across lay in one row and stack when narrow", async
       "compact options across",
       '<lf-group id="compact" label="Disposition"><h2 id="compact-h">Disposition</h2>' +
         '<lf-options id="compact-choice" across closed>' +
-        '<lf-option id="c-refund">Refund</lf-option><lf-option id="c-fix" recommended>Fix</lf-option>' +
+        '<lf-option id="c-refund">Refund</lf-option><lf-option id="c-fix" class="lf-recommended">Fix</lf-option>' +
         '<lf-option id="c-escalate">Escalate to engineering</lf-option><lf-option id="c-close">Close</lf-option>' +
         "</lf-options></lf-group>",
     ),
@@ -399,15 +398,15 @@ test(
         "cards laid across opening with chips",
         "<h1>Heat loss</h1>" +
           chippedQuestion("some", [
-            [[], "Seal the hatch", " recommended"],
+            [[], "Seal the hatch", "recommended"],
             [[], "Glaze the bay", ""],
-            [["risky"], "Insulate the floor", " selected"],
+            [["risky"], "Insulate the floor", "selected"],
           ]) +
           chippedQuestion("all", [
             [
               ["£180", "one afternoon", "needs the installer"],
               "Seal the hatch",
-              " recommended",
+              "recommended",
             ],
             [["£1,180"], "Glaze the bay", ""],
             [["risky"], "Insulate the floor", ""],
@@ -558,10 +557,7 @@ test("ideas shortlist survives revision and can reopen", async ({ browser, serve
   await expect(page.locator("#idea-shared-filters")).toHaveAttribute("selected", "");
   await expect(page.locator("#idea-csv-export")).toHaveAttribute("selected", "");
 
-  // A tap elsewhere, so that this one on Done isn't the second of a double tap.
-  await page.locator("h1").tap();
-  await done.tap();
-  await roundTrip(page);
+  await undo(page);
   await expectQuestionsAnswered(page, "0/1");
   await choices.getByText("Export the filtered table", { exact: true }).tap();
   await roundTrip(page);
@@ -896,17 +892,17 @@ test("a widget digit shadows only the matching question alias", async ({
     leafPage(
       "a local digit",
       '<h1>Digits</h1><lf-group id="question" label="Which answer?">' +
-        '<h2 id="question-h">Which answer?</h2><lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+        '<h2 id="question-h">Which answer?</h2><lf-keyboard-probe id="probe"></lf-keyboard-probe></lf-group>',
     ),
     {
       files: pageWidgets(
         {
           "lf-keyboard-probe": {
             description: "Exercises declared keyboard commands and their controls.",
-            attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
+            attributes: { properties: {}, required: ["id"] },
             content: "empty",
             verbs: SEATED_VERBS,
-            question: SEATED_QUESTION,
+            question: "settle",
           },
         },
         { "lf-keyboard-probe.js": widgetFixture("digit-answer-probe") },
@@ -1287,7 +1283,7 @@ test("a seat thread leaves the pick it is about live", async ({ page, serve }) =
     leafPage(
       "seated eligibility",
       '<h1 id="heading">Choose</h1><lf-group id="pick-decision" label="Cap the retries?">' +
-        '<h2 id="pick-decision-h">Cap the retries?</h2><lf-verdict id="pick" asks>Three attempts, then stop.</lf-verdict></lf-group>',
+        '<h2 id="pick-decision-h">Cap the retries?</h2><lf-verdict id="pick">Three attempts, then stop.</lf-verdict></lf-group>',
     ),
     {
       files: pageWidgets(
@@ -1295,11 +1291,11 @@ test("a seat thread leaves the pick it is about live", async ({ page, serve }) =
           "lf-verdict": {
             description:
               "A proposal the user settles with one press and may talk over first.",
-            attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
+            attributes: { properties: {}, required: ["id"] },
             content: "markup",
             verbs: SEATED_VERBS,
-            question: SEATED_QUESTION,
-            example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
+            question: "settle",
+            example: '<lf-verdict id="verdict-example">Ship it?</lf-verdict>',
           },
         },
         { "lf-verdict.js": widgetFixture("seated-ask") },
@@ -1335,7 +1331,7 @@ test("a question's digits answer it from anywhere in its widget", async ({
     leafPage(
       "question keys",
       `<h1 id="title">Release</h1><lf-group id="ship-ask" label="Ship when?"><lf-options id="ship">` +
-        `<lf-option id="ship-friday" label="Friday" recommended>Friday</lf-option>` +
+        `<lf-option id="ship-friday" label="Friday">Friday</lf-option>` +
         `<lf-option id="ship-wait" label="Wait a week">Wait a week</lf-option>` +
         `</lf-options></lf-group><p id="after">After the question.</p>`,
     ),
@@ -1381,7 +1377,6 @@ test("a pick made before the page read another device's leaves that standing, an
     widget: "roof",
     verb: "choose",
     detail: { value: ["tin"] },
-    answered: true,
     attempt: "a".repeat(64),
   });
   await mark("felt").click();
@@ -1390,7 +1385,7 @@ test("a pick made before the page read another device's leaves that standing, an
   await expect(mark("felt")).toHaveAttribute("aria-checked", "false");
   await expect(panelField(page)).toHaveAttribute(
     "placeholder",
-    "Not saved: Chose “Felt” in “Which roof?” — Changed elsewhere",
+    "Not saved: Felt in “Which roof?” — Changed elsewhere",
   );
   await mark("felt").click();
   await roundTrip(page);
@@ -1442,8 +1437,8 @@ test("Done takes words that were typed on another device", async ({
   await expect(field(page)).toHaveJSProperty("value", "");
   const gutter = { value: [], words: ["A gutter"] };
   expect(await recorded()).toEqual([
+    ["mark", gutter],
     ["choose", gutter],
-    ["answer", gutter],
   ]);
 });
 
@@ -1464,7 +1459,7 @@ test("words sent late from another device leave a newer answer standing", async 
   );
   await expect(field(phone)).toHaveJSProperty("value", "A gutter");
   await expect(page.locator("#tin")).toHaveAttribute("selected", "");
-  expect(await recorded()).toEqual([["choose", { value: ["tin"] }]]);
+  expect(await recorded()).toEqual([["mark", { value: ["tin"] }]]);
   await consumeBrowserErrors(phone, httpErrorConsole(400), {
     chromiumOnly: true,
     text: "net::ERR_INTERNET_DISCONNECTED",

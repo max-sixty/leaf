@@ -5,8 +5,9 @@
  * Done sends only the rows the user answered: a Done that swept in the unread rows would
  * leave a user partway down the list with nothing true to press. Done closes the question
  * whatever rows they leave, since a page may ask only about the rows they care about, and
- * the line under the table still counts those. Answering another opens it until the next
- * Done. No control answers several rows at once.
+ * the line under the table still counts those. A row the user answers or clears after Done
+ * takes the answers back first, so the question is open until Done sends them as they now
+ * stand, at each undo too. No control answers several rows at once.
  *
  * A row counts whether or not it shows. An answer given before a filter or a fold hid its
  * row is still the user's, so Done sends it. The line under the table counts the hidden
@@ -25,7 +26,7 @@
  * on its row, for the same keys. Pressing the answer a row has clears it, by its mark or
  * its number, as it does an option.
  *
- * State. `answer` holds each row's ruling by the row's id, so a revision that adds, drops
+ * State. `mark` holds each row's ruling by the row's id, so a revision that adds, drops
  * or reorders rows, or changes a recommendation, leaves the user's rulings alone. `done` carries
  * the answers as the user sent them, and holds until one differs from what it says. */
 import {
@@ -48,10 +49,8 @@ import {
 
 
   sourceText,
-  TakeBack,
 
   widgetProps,
-
   withKeys,
 } from "/runtime/effect-widget.js";
 import { focusDestination, rowWalk, scrollIntoView } from "/runtime/widget-api.js";
@@ -94,7 +93,7 @@ function read(widget                                                  ) {
   const answers = (widget.attrs?.answers ?? "").split(",").map((each) => each.trim());
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer         ) => answers.find((each) => each === answer) ?? "";
-  const given = widget.state?.answer;
+  const given = widget.state?.mark;
   const units = given && "units" in given ? given.units : {};
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
@@ -124,7 +123,8 @@ function read(widget                                                  ) {
   }
   const list = [...rows.values()];
   const done = widget.state?.done;
-  const sent = done && "action" in done && done.action ? done.detail.answered : null;
+  const sent =
+    done && "action" in done && done.action ? (done.detail.answered ?? null) : null;
   return {
     answers,
     table,
@@ -141,13 +141,17 @@ function read(widget                                                  ) {
       .filter(([count]) => count)
       .map((counted) => counted.join(" "))
       .join(", "),
-    /** Whether what the user sent still says each answer they have given. */
+    /** Whether Done has sent an answer that the user hasn't taken back. */
+    sent: sent !== null,
+    /** Whether that answer says each answer the rows show. */
     done:
       sent !== null &&
       list.every(
         ({ id, ruling }) =>
           ((sent                                    )[id] ?? "") === ruling,
       ),
+    /** Whether the agent has that answer. */
+    delivered: Boolean(done && "delivered" in done && done.delivered),
     problems,
   };
 }
@@ -245,14 +249,22 @@ const Attend = Mount.makeStream(
 // ---------- The component ----------
 
 const live = ({ exhibit, state }            ) =>
-  !exhibit && Boolean(state?.answer?.available);
+  !exhibit && Boolean(state?.mark?.available);
 
-// Gives the row `answer`, or clears the one it has.
+const takeBack = () =>
+  RecordAction.make({
+    verb: "done",
+    detail: { value: null },
+    says: "Took back the answers",
+  }).pipe(Command.asNoop);
+
+// Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
 const rule = (props            , row     , answer               ) =>
   live(props)
     ? [
+        ...(read(props).sent ? [takeBack()] : []),
         RecordAction.make({
-          verb: "answer",
+          verb: "mark",
           detail: { row: row.id, answer },
           says: `${answer ?? "Cleared"}: ${row.name}`,
         }).pipe(Command.asNoop),
@@ -324,23 +336,21 @@ const Table = Html.component({
     Walked: ($, { binding }) => $.run(Walk.make({ binding }).pipe(Command.asNoop)),
     PressedDone: ($) => {
       const { answered, changed, left, tally, done } = read($.props);
-      if (!live($.props) || !answered.length) return $.model;
+      if (!live($.props) || !answered.length || done) return $.model;
       return $.run(
-        done
-          ? TakeBack.make({ verb: "done" }).pipe(Command.asNoop)
-          : RecordAction.make({
-              verb: "done",
-              detail: {
-                answered: Object.fromEntries(
-                  answered.map(({ id, ruling }) => [id, ruling]),
-                ),
-                changed: changed.map(({ id }) => id),
-                left: Object.fromEntries(
-                  left.map(({ id, recommended }) => [id, recommended || null]),
-                ),
-              },
-              says: `Done: ${tally}`,
-            }).pipe(Command.asNoop),
+        RecordAction.make({
+          verb: "done",
+          detail: {
+            answered: Object.fromEntries(
+              answered.map(({ id, ruling }) => [id, ruling]),
+            ),
+            changed: changed.map(({ id }) => id),
+            left: Object.fromEntries(
+              left.map(({ id, recommended }) => [id, recommended || null]),
+            ),
+          },
+          says: tally,
+        }).pipe(Command.asNoop),
       );
     },
   },
@@ -355,6 +365,7 @@ const Table = Html.component({
       left,
       changed,
       done,
+      delivered,
       tally,
       problems,
     } = read(h.props);
@@ -372,6 +383,7 @@ const Table = Html.component({
     // One answer on one row: a mark whose press covers its whole cell.
     const mark = (row     , answer        ) => {
       const recommended = row.recommended === answer;
+      const picked = row.ruling === answer;
       return h.td
         .key(`lf-table:${answer}`)
         .class("lf-table-answer")
@@ -381,15 +393,16 @@ const Table = Html.component({
           h.span
             .attrs(offerAttributes("span", "lf-table-mark"))
             .attr("role", "radio")
-            .attr("aria-checked", row.ruling === answer ? "true" : "false")
+            .attr("aria-checked", picked ? "true" : "false")
             .attr(
               "aria-label",
               `${answer}: ${row.name}${recommended ? ", recommended" : ""}`,
             )
+            .attr("title", picked && delivered ? "Delivered" : undefined)
             .attr("aria-disabled", takes ? undefined : "true")
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
-              row.ruling === answer ? symbolSvg(h, "check", "lf-table-check") : null,
+              picked ? symbolSvg(h, delivered ? "pickup" : "check", "lf-picked") : null,
               h.span
                 .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
                 .children(answer),
@@ -435,7 +448,7 @@ const Table = Html.component({
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
                 "aria-description": row.ruling
-                  ? `answered ${row.ruling}`
+                  ? `answered ${row.ruling}${delivered ? ", delivered" : ""}`
                   : row.recommended && `recommended ${row.recommended}`,
               }),
             }
@@ -553,11 +566,4 @@ const Table = Html.component({
   },
 });
 
-const readSource = (source         , state             ) =>
-  read({ ...(source                 ), state });
-
-export default defineWidget("lf-table", Table, {
-  answerWords: (_value         , source         , state             ) =>
-    readSource(source, state).tally,
-  answered: (state             , source         ) => readSource(source, state).done,
-});
+export default defineWidget("lf-table", Table);

@@ -43,7 +43,6 @@ async function serveQuestion(serve: ServeFixture) {
     widget: "jobs",
     verb: "choose",
     detail: { value: ["job-mounts"] },
-    answered: true,
   });
   await served.postEvent({
     kind: "comment",

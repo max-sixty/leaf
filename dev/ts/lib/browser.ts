@@ -35,6 +35,7 @@ import {
   panelView,
   scrollSettled,
 } from "../../../tests/e2e/harness/panel.ts";
+import { FIREFOX_PREFS, LINUX_FONTCONFIG } from "../../../tests/e2e/harness/session.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 export {
@@ -160,13 +161,6 @@ const HELD_CARET_STYLE = `* { caret-animation: manual !important; }
   * { caret-color: transparent !important; }
 }`;
 
-const FIREFOX_PREFS = {
-  "ui.prefersReducedMotion": 0,
-  "privacy.bounceTrackingProtection.mode": 0,
-  "dom.events.testing.asyncClipboard": true,
-  "mousewheel.transaction.timeout": 0,
-} as const;
-
 const POINTER_INIT = `for (const t of ["pointermove","pointerdown","pointerup","dragend"]) addEventListener(t, (e) => { if ((e.pointerType ?? "mouse") === "mouse") globalThis.__lfPointer = { x: e.clientX, y: e.clientY, buttons: e.buttons }; }, { capture: true, passive: true });`;
 const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "person.js");
 const BROWSER_PROBES = "dev/in_page/browser_probes.js";
@@ -200,7 +194,7 @@ export const linuxFontEnv: Effect.Effect<
       }
     }
   }
-  return { FONTCONFIG_FILE: path.join(REPO_ROOT, "tests", "fonts.conf") };
+  return { FONTCONFIG_FILE: LINUX_FONTCONFIG };
 });
 
 /** Launch Playwright's pinned Chromium headless shell inside `Scope`. */

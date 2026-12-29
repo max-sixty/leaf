@@ -1,5 +1,5 @@
 /* The playground's update as stories (`Story`, effect/ui/testing): when what the user set
-   is recorded, what a preset, a reset and their undo leave, and what a press sends, with
+   is recorded, what a preset and a reset leave, and what a press sends, with
    no page behind it. A reading of the form (`Read`) stands for the author's HTML, which
    the browser suite drives. */
 import assert from "node:assert/strict";
@@ -276,38 +276,17 @@ test("a script replaces what it worked out, and nothing the user set by hand", (
   });
 });
 
-test("Undo gives back what a preset or a reset replaced", () =>
+test("a preset sets the fields it names, and a reset its own form's", () =>
   story(
     verbs({ tune: { title: "Ridge note", width: "narrow" }, scripted: ["title"] }),
     (s) => {
-      const { mine } = s.model;
       s.send(Message.PressedPreset({ query: "title=Field+note&tone=loud" }));
       assert.deepEqual(s.mine, { width: "narrow", tone: "loud" });
       s.send(read({ width: "narrow", tone: "loud" }));
-      s.send(Message.WentBack({ form: 0 }));
-      assert.deepEqual(s.model.mine, mine);
-      // A reset is its own form's alone.
       s.send(Message.WasReset({ form: 0 }));
-      s.send(read({ width: "narrow" }));
       assert.deepEqual(s.mine, { width: "narrow" });
-      s.send(Message.WentBack({ form: 1 }));
-      assert.deepEqual(s.mine, { width: "narrow" });
-      s.send(Message.WentBack({ form: 0 }));
-      assert.deepEqual(s.model.mine, mine);
     },
   ));
-
-test("Undo gives back what stood before the presets tried one after another", () =>
-  story(verbs({ tune: { title: "Ridge note" } }), (s) => {
-    s.send(Message.PressedPreset({ query: "title=One&tone=loud" }));
-    s.send(read({ title: "One", tone: "loud" }));
-    s.send(Message.PressedPreset({ query: "title=Two" }));
-    s.send(read({ title: "Two", tone: "loud" }));
-    // The scene is the other form's, and changing it leaves the way back standing.
-    s.send(read({ title: "Two", tone: "loud", width: "narrow" }));
-    s.send(Message.WentBack({ form: 0 }));
-    assert.deepEqual(s.mine, { title: "Ridge note", width: "narrow" });
-  }));
 
 test("pressing the preset that stands does nothing, though the page now starts on it", () =>
   story(verbs({ tune: { title: "Ridge note" } }), (s) => {
@@ -318,8 +297,8 @@ test("pressing the preset that stands does nothing, though the page now starts o
     assert.deepEqual(pending(s, "leaf/RecordAction"), []);
   }));
 
-const press = (button, { entered = false, time = 5000, spoken = {} } = {}) =>
-  Message.Submitted({ button, entered, time, spoken });
+const press = (button, { entered = false, spoken = {} } = {}) =>
+  Message.Submitted({ button, entered, spoken });
 
 test("a press sends the choices and not the scene, after what waits to be recorded", () =>
   story(verbs(), (s) => {
@@ -334,7 +313,8 @@ test("a press sends the choices and not the scene, after what waits to be record
         changed: ["tone"],
         says: { act: "Build it", summary: "A loud card." },
       },
-      says: "Chose “Build it”",
+      // What Questions then shows as the answer.
+      says: "Build it · A loud card. · title: Field note, tone: loud",
     });
   }));
 
@@ -343,47 +323,41 @@ test("a value changed since it was sent is the user's, though the page has it to
     s.send(read({ tone: "loud" }));
     s.send(read());
     assert.deepEqual(s.mine, { tone: "quiet" });
-    s.send(Message.WentBack({ form: 0 }));
-    assert.deepEqual(s.mine, { tone: "loud" });
   }));
 
-test("a preset or a reset after a choice was sent is one change, which Undo gives back", () => {
-  const sent = { title: "Field note", tone: "loud" };
-  const reading = verbs({ tune: { tone: "loud" }, choose: sent });
+test("a preset or a reset after a choice was sent is one change", () => {
+  const reading = verbs({
+    tune: { tone: "loud" },
+    choose: { title: "Field note", tone: "loud" },
+  });
   // The page starts on a quiet tone, which is the user's again once they sent a loud one.
   story(reading, (s) => {
     s.send(Message.PressedPreset({ query: "tone=quiet&title=Two" }));
     s.send(read({ title: "Two" }));
     assert.equal(s.model.unsent, false);
-    s.send(Message.WentBack({ form: 0 }));
-    assert.deepEqual(s.mine, { tone: "loud" });
   });
   story(reading, (s) => {
     s.send(read({ tone: "loud", title: "Two" }));
     s.send(Message.WasReset({ form: 0 }));
     s.send(read());
     assert.equal(s.model.unsent, false);
-    s.send(Message.WentBack({ form: 0 }));
-    assert.deepEqual(s.mine, { tone: "loud", title: "Two" });
-  });
-  // What was sent is the page's own again, so going back to it leaves nothing to record.
-  story(verbs({ choose: { ...sent, tone: "quiet" } }), (s) => {
-    s.send(read({ tone: "loud" }));
-    s.send(Message.WentBack({ form: 0 }));
-    s.send(read());
-    assert.deepEqual(s.mine, {});
-    assert.equal(s.model.unsent, false);
   });
 });
 
-test("a press takes back the answer it gave, but Enter and a double press don't", () =>
+test("a second click of a reset leaves Undo nothing more to take back", () =>
+  story(verbs({ tune: { tone: "loud" } }), (s) => {
+    s.send(Message.WasReset({ form: 0 }));
+    assert.deepEqual(record(s).detail, { values: {} });
+    s.send(read());
+    s.send(Message.WasReset({ form: 0 }));
+    assert.deepEqual(pending(s, "leaf/RecordAction"), []);
+  }));
+
+test("the answer that stands, pressed or entered again, stays", () =>
   story(verbs({ choose: { title: "Field note", tone: "quiet", act: "hold" } }), (s) => {
     s.send(press(1, { entered: true }));
-    assert.deepEqual(pending(s, "leaf/TakeBack"), []);
     s.send(press(1));
-    assert.equal(pending(s, "leaf/TakeBack").length, 1);
-    s.send(press(1, { time: 5100 }));
-    assert.deepEqual(pending(s, "leaf/RecordAction"), []);
+    assert.deepEqual([...s.pending], []);
   }));
 
 test("Enter sends the answer the user gave again, and a press the button pressed", () => {

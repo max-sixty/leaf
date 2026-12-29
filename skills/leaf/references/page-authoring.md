@@ -67,7 +67,7 @@ element you use, with those of the other Leaf elements its `example` uses:
 ```bash
 leaf page reference <page> | jq -r '.["$instructions"] | to_entries[] | .key as $audience | .value | to_entries[] | "# \(.key) (\($audience))\n\n\(.value)"'
 leaf page reference <page> | jq -r 'keys_unsorted[] | select(startswith("$") | not)'
-leaf page reference <page> | jq -c '{ "lf-options", "lf-option" }'
+leaf page reference <page> lf-options lf-option
 ```
 
 Where an entry's `inputs` name a data contract, `.["$data"].contracts["<id>"]` says how to

@@ -264,7 +264,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         }),
       );
       const state = yield* run(["page", "state", pageDir]);
-      assert.strictEqual(state.activity.intervention, "terminal");
+      assert.strictEqual(state.activity.step?.kind, "terminal");
       const [task] = state.tasks;
       assert.deepStrictEqual(
         [task.id, task.state, task.reason],
@@ -425,22 +425,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
 
         // 3. `task create` & `task status` (including validation).
-        const badTask = yield* runMainCli(
-          [
-            "task",
-            "create",
-            pageDir,
-            "page",
-            "--title",
-            "Missing text",
-            "--status",
-            "running",
-          ],
-          { env: baseEnv },
-        );
-        assert.strictEqual(badTask.exitCode, 2);
-        assert.include(JSON.parse(badTask.stdout).error, "requires --text");
-
         const taskCreated = yield* runMainCli(
           [
             "task",
@@ -451,8 +435,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             "Port hooks",
             "--status",
             "running",
-            "--text",
-            "Writing Effect services",
           ],
           { env: baseEnv },
         );
@@ -464,8 +446,12 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const taskRecord = JSON.parse(taskCreated.stdout) as {
           id: string;
           kind: string;
+          state: string;
         };
-        assert.strictEqual(taskRecord.kind, "task");
+        assert.deepStrictEqual(
+          [taskRecord.kind, taskRecord.state],
+          ["task", "running"],
+        );
 
         for (const endStatus of ["failed", "dropped"] as const) {
           const missingReason = yield* runMainCli(
@@ -717,7 +703,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
               widget: "cli-tpick",
               verb: "choose",
               revision: 1,
-              answered: true,
               detail: { value: ["cli-tb"] },
             })
             .pipe(Effect.map((r) => r.record)),
@@ -1430,10 +1415,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ).pipe(Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)));
 
         const delivered = yield* leafJson(env, "wait", pageDir);
-        const [reply] = delivered.batches[0].events;
+        const [{ events, questions }] = delivered.batches;
         const question = { id: "widget:feeder", text: "Which feeder first?" };
-        assert.deepStrictEqual(reply.waiting, [question]);
-        assert.deepStrictEqual(reply.discussed, [question]);
+        assert.deepStrictEqual(events[0].waiting, [question]);
+        assert.deepStrictEqual(questions, [question]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -1835,15 +1820,15 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
 
-  it.live("lists a card move the agent started for the turn-end check", () =>
+  it.live("lists an answer the agent started for the turn-end check", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const { fork, page, run } = yield* heldPage("cli-started-move");
+      const { fork, page, run } = yield* heldPage("cli-started-answer");
       yield* run("page", "init", page, "--package", "default");
       yield* fs.writeFileString(
         `${page}/index.html`,
         '<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1>' +
-          '<lf-board id="jobs"><lf-column id="todo" label="To do"><lf-card id="tea" label="Tea">Tea</lf-card></lf-column><lf-column id="doing" label="Doing"></lf-column></lf-board>' +
+          '<lf-group id="ask" label="Which drink?"><lf-options id="drink"><lf-option id="tea" label="Tea">Tea</lf-option></lf-options></lf-group>' +
           "</main></body></html>",
       );
       const stamped = yield* run("page", "stamp", page, "--text", "Second");
@@ -1852,16 +1837,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           kind: "action",
           author: "user",
           revision: JSON.parse(stamped.stdout).revision,
-          widget: "jobs",
-          verb: "move",
-          detail: { unit: "tea", value: "doing", rank: "0i" },
+          widget: "drink",
+          verb: "choose",
+          detail: { value: ["tea"] },
         }),
       );
       yield* run("task", "status", page, record.id, "running", "--text", "Boiling it");
       const ended = JSON.parse((yield* fork({ turn_end: true })).stdout);
       assert.include(
         ended.do[0].request.prompt,
-        `- ${record.id}, the user's answer on widget jobs: "Boiling it"`,
+        `- ${record.id}, the user's answer on widget drink: "Boiling it"`,
       );
     }).pipe(Effect.scoped, Effect.provide(pageLayer)),
   );
@@ -2279,10 +2264,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ...["--task=Do it", "--running=Doing it"],
       );
       assert.isString(reply.turn, reply.error);
-      const started = yield* withPageTransaction(pageDir, {}, ({ events }) =>
-        Effect.succeed(events.find((event) => event.kind === "start")),
+      const logged = yield* withPageTransaction(pageDir, {}, ({ events }) =>
+        Effect.succeed(events.find((event) => event.id === reply.id)),
       ).pipe(Effect.provide(FileLock.layer));
-      assert.strictEqual(started?.turn, reply.turn);
+      assert.strictEqual(logged?.kind, "reply");
+      assert.strictEqual(logged?.turn, reply.turn);
+      assert.deepStrictEqual(logged?.task, {
+        title: "Do it",
+        state: "running",
+        detail: "Doing it",
+      });
 
       const edit = yield* leaf("thread", "edit", pageDir, id, "--text=<b>y</b>");
       assert.strictEqual(edit.records?.[0]?.revision, 1);

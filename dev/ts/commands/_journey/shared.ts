@@ -274,11 +274,8 @@ const releaseName = (): string => {
   return `${RELEASE_WORDS[first]!}-${RELEASE_WORDS[second]!}`;
 };
 
-const escapeRegex = (text: string): string =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 export const namesRelease = (text: string, marker: string): boolean => {
-  const pattern = marker.split("-").map(escapeRegex).join("[\\W_]*");
+  const pattern = marker.split("-").map(RegExp.escape).join("[\\W_]*");
   return new RegExp(pattern, "i").test(text);
 };
 
@@ -310,7 +307,7 @@ export const boardNamesRelease = (html: string, marker: string): boolean => {
 /** Where `marker`'s words stand in a revision's source, for missing-activation diagnostics. */
 export const releaseWordsIn = (html: string, marker: string): string => {
   const words = marker.split("-");
-  const re = new RegExp(words.map(escapeRegex).join("|"), "gi");
+  const re = new RegExp(words.map(RegExp.escape).join("|"), "gi");
   const found = [...html.matchAll(re)].map((match) =>
     html
       .slice(Math.max(0, match.index - 80), match.index + match[0].length + 80)
@@ -1361,7 +1358,6 @@ export const makeTerminal = (driver: TerminalDriver) => {
         widget: choice.attrs["id"],
         verb: "choose",
         detail: { value: [option.attrs["id"]] },
-        answered: true,
       });
       yield* settle(
         Effect.gen(function* () {

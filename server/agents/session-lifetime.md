@@ -52,8 +52,8 @@ session that restarts takes its pages back one at a time.
 `leaf page state`, the hooks and `leaf page close` take its answer, and the browser
 paints it without deciding again. It weighs the agent's own word against evidence:
 
-- **The agent's word**: a `start` event says it has an item in hand, and a `handover`
-  that it has put everything down ("Workflows and tasks").
+- **The agent's word**: a start says it has an item in hand, and a `handover` that it
+  has put everything down ("Workflows and tasks").
 - **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
   handover or start of the session's own, and on Codex after each tool call, since
   Claude Code runs no hook when the user interrupts.
@@ -61,9 +61,9 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard), which adds what no hook sees: an interrupt on
   Claude Code, a dialog open in the agent's terminal, and a session still busy after its
-  turn closed. No harness says which input a step was for, so its word that the session
-  is busy counts for the page and never for a message. An interrupt or a dialog does
-  reach messages: an unanswered update that the interrupted turn took in and hadn't
+  turn closed. No harness says which page or input a step was for, so its word that the
+  session is busy stays the session's (`step`), and never puts a page or a message at
+  work. An interrupt or a dialog does reach messages: an unanswered update that the interrupted turn took in and hadn't
   started reads `stopped`, and work the turn has in hand reads as waiting on the dialog,
   as does each update the agent hasn't started, since nothing reaches the agent before
   the user answers.
@@ -75,19 +75,25 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 
 The page reads one of four states, the first that holds:
 
-- `running`: a session holds the page, and it has an item in hand, is busy or at a
-  dialog, or has taken an update into its running turn.
+- `running`: a session holds the page, and has an item of it in hand or has taken an
+  update into its running turn.
 - `stalled`: an update's turn has gone silent, or an update is stopped or undelivered
-  and nothing takes input.
+  and nothing takes input, with the session taking no step.
 - `waiting`: an update is owed an answer, or one of the agent's own tasks is open and is
   neither set for later nor waiting on a step.
 - `idle`: none of these.
 
-Beside that, `presence` says
-whether anyone would take input (`here`, `away` between turns, or `gone` when no session
-holds the page), and `intervention` names what only the user can do: answer a dialog in
-the agent's terminal (`terminal`), prompt an idle session (`nudge`), or ask a session to
-claim the page (`reclaim`). Another page learns this page's activity only from the
+Those are the page's own. `step` says what its session is doing now, whichever page that
+is for: `working`, at work in the `background` after its turn closed, or at a dialog in
+its own window (`terminal`), which only the user can answer. Every page the session
+holds serves the same one. So a view that lists pages by session, as Fleet does, says it
+once, on the session, and a finished page of a busy session reads `idle`. The panel on a
+page reads both, since its status is the agent's.
+
+Beside those, `presence` says whether anyone would take input (`here`, `away` between
+turns, or `gone` when no session holds the page), and `intervention` names what else
+only the user can do: prompt an idle session (`nudge`), or ask a session to claim the
+page (`reclaim`). Another page learns this page's activity only from the
 listing that this page's own server publishes (`serving/listing-publisher.ts`).
 
 ### Workflows and tasks
@@ -99,9 +105,10 @@ Each has a **workflow**, which says how far its delivery has got, and may open a
 endings. An answer settles one that an update opened, and a terminal `task_status` ends
 one of the agent's own.
 
-A `start` is the agent's word that it has an item in hand. It ends when:
+A start (a `running` status on a task or update, or a progress message carrying `start`)
+is the agent's word that it has an item in hand. It ends when:
 
-- the item is answered or ended, or a `task_status` moves it;
+- the item is answered or ended, or a non-`running` `task_status` moves it;
 - a `handover` follows it, or a newer start on the item replaces it;
 - the generation of the session that wrote it ends. Neither a later generation under the
   same session id nor a resume that takes this one up again revives it;
@@ -279,8 +286,9 @@ themselves and take none.
 
 ## Lifetime
 
-`service.json` records whether a page should be served and for how long, which any start
-can make persistent (`../../skills/leaf/references/serving-pages.md`, "Page lifetime").
+`service.json` records whether a page should be served and for how long. `leaf server
+start --lifetime` changes how long without restarting a running server
+(`../../skills/leaf/references/serving-pages.md`, "Page lifetime").
 A `session` server retires a second or two after no live session holds its page, and a
 `persistent` one runs until `leaf server stop`. A claim coming or going never changes
 the record, so a session that takes the page after its server retired can revive it.

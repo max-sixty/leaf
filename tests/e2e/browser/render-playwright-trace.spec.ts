@@ -597,7 +597,7 @@ test("a comparison pairs moments and shares the image's view", async ({
   const before = page.locator("#before");
   const after = page.locator("#after");
   await loc(before, "bookmark").click();
-  await press(before, "Image at 100%");
+  await switchRadio(before, "100%");
   await loc(before, "image-viewport").press("ArrowLeft");
   let inspected = await imageView(before);
   await switchRadio(page, "After");
@@ -820,10 +820,10 @@ test("the input an image shows is marked on it and on the timeline", async ({
     };
   };
   expect(await point.evaluate(readHit)).toEqual({ seen: true, out: false });
-  const actual = btn(widget, "Image at 100%");
-  await expect(btn(widget, "Fit image")).toHaveAttribute("aria-pressed", "true");
+  const actual = radio(widget, "100%");
+  await expect(radio(widget, "Fit")).toHaveAttribute("aria-checked", "true");
   await actual.click();
-  await expect(actual).toHaveAttribute("aria-pressed", "true");
+  await expect(actual).toHaveAttribute("aria-checked", "true");
   await expect(loc(widget, "scale")).toHaveText("100%");
   const canvas = loc(widget, "image-viewport");
   await tabOnto(canvas);
@@ -982,7 +982,8 @@ test("paper and an exported file show every recording by name", async ({
     sources: { recording: recorded() },
   });
   await openPage(page, served.url);
-  await expect(page.getByRole("radio")).toHaveText(["recording", "After the fix"]);
+  const chooser = page.getByRole("radiogroup", { name: "Recording", exact: true });
+  await expect(chooser.getByRole("radio")).toHaveText(["recording", "After the fix"]);
   expect(await recordingNames(page)).toEqual(["none", "none"]);
   await expect(page.locator("#after")).toBeHidden();
   await page.emulateMedia({ media: "print" });
@@ -1019,7 +1020,7 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   const picture = loc(widget, "picture");
   const images = loc(widget, "images");
   const position = loc(widget, "position");
-  await press(widget, "Image at 100%");
+  await switchRadio(widget, "100%");
   await loc(widget, "image-viewport").press("ArrowUp");
   const before = await picture.getAttribute("data-lf-datum");
   expect(before).not.toBeNull();

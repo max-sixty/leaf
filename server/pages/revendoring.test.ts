@@ -501,26 +501,12 @@ describe("server/pages/revendoring", () => {
             widget: "thread-choice",
             verb: "choose",
             detail: { value: [], words: ["**My** answer"] },
-            answered: true,
           }),
         );
 
         const registry = yield* readPageVocabulary(pageDir);
-        const options = JSON.parse(JSON.stringify(registry["lf-options"])) as {
-          verbs: Record<string, unknown>;
-        };
-        options.verbs["decide"] = {
-          decides: true,
-          detail: {
-            properties: { outcome: { enum: ["keep"] } },
-            required: ["outcome"],
-          },
-          unit: "widget",
-        };
-        const option = { ...registry["lf-option"]!, "retired-when": "keep" };
         const overlay = yield* makeOverlay(root, {
-          "lf-options": options,
-          "lf-option": option,
+          "lf-option": { ...registry["lf-option"]!, description: "One choice." },
         });
         yield* cmdInit(pageDir, { selected: [...pagePackages, overlay] });
 

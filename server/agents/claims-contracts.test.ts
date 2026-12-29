@@ -628,7 +628,7 @@ describe("agents/claims contracts", () => {
         assert.isTrue(iP! > -1 && iP! < iA! && iA! < iC!);
         assert.deepStrictEqual(started, []);
 
-        yield* startPage(pageB, { persistent: true, harness, serve: fakeServe });
+        yield* startPage(pageB, { lifetime: "persistent", harness, serve: fakeServe });
         yield* startPage(pageB, {
           claim: claimB,
           harness,

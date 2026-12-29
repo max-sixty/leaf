@@ -595,9 +595,17 @@ test("g hints address the visible window while g Shift+P opens the complete map,
         await expect(groups).toHaveCount(count);
         if (query === "Map note 12") await expect(groups).toContainText("Map note 12");
         await rendered(page);
+        // Enter opens the row typing marks, and none before the user has typed.
         expect(await search.getAttribute("aria-keyshortcuts")).toBe(
-          count ? "ArrowDown Enter" : null,
+          count ? (query ? "ArrowDown Enter" : "ArrowDown") : null,
         );
+        const marked = dialog.locator(".lf-page-map-group[data-lf-chosen]");
+        await expect(marked).toHaveCount(count && query ? 1 : 0);
+        if (count && query)
+          await expect(marked.locator(".lf-row").first()).toHaveCSS(
+            "background-image",
+            /linear-gradient/,
+          );
         expect(await readEdges(searchField)).toEqual(beforeSearch);
         expect(await readEdges(close)).toEqual(beforeClose);
         const dialogBox = await readEdges(dialog);
@@ -675,6 +683,7 @@ test("g hints address the visible window while g Shift+P opens the complete map,
   await expect(search).toBeFocused();
   await search.fill("Map note 12");
   await search.focus();
+  await expect(firstVisible).toHaveCSS("background-image", /gradient/);
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
   const threadId = String(
@@ -1008,11 +1017,12 @@ test("a page drawing its own annotations keeps Page Map and the at-work bar", as
   );
   await claimPage(served, isolatedSession.env);
   await served.appendEvent({
-    kind: "start",
+    kind: "task_status",
     author: "agent",
     agent: "Claude",
     item: comment.id,
-    text: "Rewriting Beta",
+    state: "running",
+    detail: "Rewriting Beta",
   });
   await openPage(page, served.url);
   await expect(page.locator(".lf-at-work-bar")).toHaveAttribute("data-lf-for", "b");

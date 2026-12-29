@@ -338,7 +338,7 @@ describe("serving/server-lifetime contracts", () => {
           // 5. Failed change inside withRestartingServer brings persistent server back at same URL,
           //    and preserves its own error even if revival fails on a newer-layer page.
           const failPage = yield* initPage(p.join(dir, "failed-change"));
-          const started = yield* startPage(failPage, { persistent: true });
+          const started = yield* startPage(failPage, { lifetime: "persistent" });
           yield* Effect.gen(function* () {
             const failChange = () =>
               Effect.scoped(
@@ -528,7 +528,7 @@ describe("serving/server-lifetime contracts", () => {
           // 4. movePageServer refuses a page with a broken stylesheet, or a newer layer,
           // without stopping its running server.
           const newerPage = yield* initPage(p.join(dir, "newer-move"));
-          yield* startPage(newerPage, { persistent: true });
+          yield* startPage(newerPage, { lifetime: "persistent" });
           yield* Effect.gen(function* () {
             const before = yield* pageServices.runningServer(newerPage);
             assert.isDefined(before);
@@ -580,8 +580,7 @@ describe("serving/server-lifetime contracts", () => {
               reason: null,
               intervention: null,
               detail: "",
-              observed: "" as const,
-              observed_kind: null,
+              step: null,
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,
               next_transition_at: nextTransitionAt,
@@ -1023,7 +1022,7 @@ describe("serving/server-lifetime contracts", () => {
           // 2. startPage ends service@0.json's server and serves the page at an address of its own.
           const p3 = yield* initPage(p.join(dir, "start-over"));
           const old3 = yield* startOlderShapeServer(p3, 0);
-          const started = yield* startPage(p3, { persistent: true });
+          const started = yield* startPage(p3, { lifetime: "persistent" });
           yield* Effect.gen(function* () {
             assert.isFalse(yield* fs.exists(old3));
             const resp = yield* Effect.promise(() => fetch(started.url));

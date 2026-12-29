@@ -32,6 +32,7 @@ import {
   bySession,
   holder,
   NOTHING_WAITING,
+  sessionStep,
   sessionWaiting,
   type Waiting,
   waitingChanged,
@@ -62,10 +63,11 @@ directory.
 const ORDER_INSTRUCTIONS = `\
 You order the sessions of a sidebar listing a user's live agent sessions, so the
 session most worth their attention comes first. Each session is listed by its name, its
-agent and where it works, then each page it holds: its title, what the agent is doing
-there, and what waits on the user (the questions in their Questions, and threads with
-messages they haven't read). The sidebar shows a session's pages beneath it in an order
-of its own, so you rank sessions, not pages.
+agent, where it works and, where that shows, what it is doing now, then each page it
+holds: its title, where the agent's work on it stands, and what waits on the user (the
+questions in their Questions, and threads with messages they haven't read). The sidebar
+shows a session's pages beneath it in an order of its own, so you rank sessions, not
+pages.
 
 Where most of the listed sessions belong to one piece of work, that is probably what the
 user is on now, and a session on something else matters less unless its question is
@@ -184,21 +186,28 @@ function age(ts: string | null): string | null {
   return "just now";
 }
 
-/** What the agent is doing: its state as Leaf reads it, its own status line, and when it
- *  last acted. */
+/** What the session holding `pages` is doing now, where its harness shows it. */
+function sessionDoing(pages: Session["pages"]): string {
+  const step = sessionStep(pages);
+  if (step === null) return "";
+  const when = age(step.since);
+  return (
+    (step.kind === "terminal"
+      ? " · stopped at a question in its terminal"
+      : " · working") + (when ? ` (began ${when})` : "")
+  );
+}
+
+/** Where the agent's work on a page stands, its own status line, and since when. */
 function agentDoing(activity: ServedLivePage["activity"]): string {
   const doing =
-    activity.intervention === "terminal"
-      ? "stopped at a question in its terminal"
-      : activity.state === "stalled"
-        ? "owes work but has gone quiet"
-        : activity.state === "running"
-          ? "working"
-          : activity.state === "waiting"
-            ? "has open tasks, not running now"
-            : activity.presence === "away"
-              ? "away"
-              : "idle";
+    activity.state === "stalled"
+      ? "owes work but has gone quiet"
+      : activity.state === "running"
+        ? "has it in hand"
+        : activity.state === "waiting"
+          ? "has open tasks, none in hand"
+          : "nothing in hand";
   const status = activity.detail ? `; status: ${clip(activity.detail)}` : "";
   const when = age(activity.ts);
   return `${doing}${status}${when ? ` (last activity ${when})` : ""}`;
@@ -260,7 +269,7 @@ function orderRequest(
     const [first] = pages;
     lines.push(
       `[${index + 1}]${mark} ${clip(title, 90)}`,
-      `    ${first.agent || "Agent"} · ${first.session_cwd || "no working directory"}`,
+      `    ${first.agent || "Agent"} · ${first.session_cwd || "no working directory"}${sessionDoing(pages)}`,
     );
     for (const row of pages)
       lines.push(

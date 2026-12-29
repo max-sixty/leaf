@@ -120,14 +120,6 @@ const eventEntry = (
       { session: event.session ?? null },
     );
   }
-  if (kind === "start") {
-    return entry(
-      at,
-      "agent",
-      `started ${event.item}${inTurn(event.turn)}: “${clip(event.text, 70)}”`,
-      { thread: threads.get(event.item) ?? null },
-    );
-  }
   if (kind === "reply") {
     const said = lines.has(id)
       ? "fork's progress message"
@@ -138,10 +130,14 @@ const eventEntry = (
           : event.failure !== undefined
             ? "failure"
             : "reply";
+    const started =
+      event.task?.state === "running"
+        ? ` (started${event.task.detail ? `: “${clip(event.task.detail, 50)}”` : ""})`
+        : "";
     return entry(
       at,
       "agent",
-      `${said}${inTurn(event.turn)}: “${clip(event.text, 70)}”`,
+      `${said}${inTurn(event.turn)}: “${clip(event.text, 70)}”${started}`,
       { thread },
     );
   }
@@ -156,12 +152,35 @@ const eventEntry = (
   if (kind === "comment" || kind === "version") {
     return entry(at, "agent", `${kind}: “${clip(event.title || event.text, 70)}”`);
   }
-  if (kind === "task_status") {
-    const detail = event.waiting_on || event.detail;
+  if (kind === "task") {
+    if (event.state === "running") {
+      return entry(
+        at,
+        "agent",
+        `started ${id}${inTurn(event.turn)}: “${clip(event.detail || event.title, 70)}”`,
+        { thread: event.subject.kind === "thread" ? event.subject.id : null },
+      );
+    }
     return entry(
       at,
       "agent",
-      `set ${event.item}: ${event.state}${detail ? ` (${clip(detail, 60)})` : ""}`,
+      `task ${id}: “${clip(event.title, 70)}”${event.state ? ` (${event.state})` : ""}`,
+      { thread: event.subject.kind === "thread" ? event.subject.id : null },
+    );
+  }
+  if (kind === "task_status") {
+    if (event.state === "running") {
+      return entry(
+        at,
+        "agent",
+        `started ${event.item}${inTurn(event.turn)}${event.detail ? `: “${clip(event.detail, 70)}”` : ""}`,
+        { thread: threads.get(event.item) ?? null },
+      );
+    }
+    return entry(
+      at,
+      "agent",
+      `set ${event.item}: ${event.state}${event.detail ? ` (${clip(event.detail, 60)})` : ""}`,
     );
   }
   return entry(at, author || "page", kind, { thread });

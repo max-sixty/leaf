@@ -105,7 +105,9 @@ describe("agents/delivery", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-test-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-deliv-test-",
+        });
         const stateHome = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -208,7 +210,9 @@ describe("agents/delivery", () => {
             })}\n`,
             { flag: "a" },
           );
-          yield* delivery.confirmEntered(harness, { transcript_path: transcriptPath });
+          yield* delivery.confirmEntered(harness, {
+            transcript_path: transcriptPath,
+          });
 
           // Cursor advanced past userComment.seq!
           const eventsAfter = yield* readEvents(pageDir);
@@ -237,7 +241,10 @@ describe("agents/delivery", () => {
             }),
           );
           const acked = yield* delivery.cmdDeliveryAck(secondPayload.id);
-          assert.deepStrictEqual(acked, { id: secondPayload.id, ack: "confirmed" });
+          assert.deepStrictEqual(acked, {
+            id: secondPayload.id,
+            ack: "confirmed",
+          });
 
           const eventsAfterSecond = yield* readEvents(pageDir);
           assert.isTrue(
@@ -260,7 +267,9 @@ describe("agents/delivery", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-full-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-deliv-full-",
+        });
         const stateHome = pathService.join(dir, "state");
         const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
@@ -325,7 +334,6 @@ describe("agents/delivery", () => {
                   widget: "auth-pick",
                   verb: "choose",
                   revision: 1,
-                  answered: true,
                   detail: { value: ["opt-jwt"] },
                 });
                 const { record: comment } = yield* txn.appendAdmitted({
@@ -383,7 +391,6 @@ describe("agents/delivery", () => {
                 widget: "auth-pick",
                 verb: "choose",
                 revision: 1,
-                answered: true,
                 detail: { value: ["opt-cookie"] },
               })
               .pipe(Effect.map((r) => r.record)),
@@ -410,7 +417,6 @@ describe("agents/delivery", () => {
                 widget: "auth-pick",
                 verb: "choose",
                 revision: 1,
-                answered: true,
                 detail: { value: [], words: ["Neither"] },
                 says,
               });
@@ -436,7 +442,9 @@ describe("agents/delivery", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-row-" });
+          const dir = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-deliv-row-",
+          });
           const page = yield* canonicalPath(pathService.join(dir, "page"));
           yield* fs.makeDirectory(pathService.join(page, "page/widgets"), {
             recursive: true,
@@ -444,9 +452,11 @@ describe("agents/delivery", () => {
           const ledger = {
             description: "Rows to pick from.",
             attributes: { required: ["id"] },
-            question: { answer: "pick" },
+            question: "pick",
             visual: { prefixes: ["row:"] },
-            verbs: { pick: { detail: { properties: { row: { type: "string" } } } } },
+            verbs: {
+              pick: { detail: { properties: { row: { type: "string" } } } },
+            },
             example: '<lf-ledger id="rows">Rows</lf-ledger>',
           };
           for (const [file, text] of [
@@ -488,10 +498,9 @@ describe("agents/delivery", () => {
                   [held ? "agent" : "user"],
                 );
                 const batch = yield* delivery.batchData(page, txn, [record]);
-                assert.deepStrictEqual(
-                  batch.events[0]!["discussed"],
-                  held ? [{ id: "widget:rows", text: "Which row?" }] : undefined,
-                );
+                assert.deepStrictEqual(batch.questions, [
+                  { id: "widget:rows", text: "Which row?" },
+                ]);
               }),
             );
           }).pipe(
@@ -504,7 +513,9 @@ describe("agents/delivery", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-hint-" });
+      const dir = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-deliv-hint-",
+      });
       const page = yield* canonicalPath(pathService.join(dir, "page"));
       yield* fs.makeDirectory(page);
       yield* fs.writeFileString(pathService.join(page, EVENTS_FILE), "");
@@ -535,7 +546,11 @@ describe("agents/delivery", () => {
             return batch.threads[0]!["summary_hint"];
           });
 
-        const root = yield* say({ kind: "comment", author: "user", text: "Tea?" });
+        const root = yield* say({
+          kind: "comment",
+          author: "user",
+          text: "Tea?",
+        });
         const reply = { kind: "reply", parent: root.id };
         let responds = root.id;
         for (const text of ["Green", "Black", "White"]) {
@@ -544,11 +559,19 @@ describe("agents/delivery", () => {
         }
         yield* say({ ...reply, author: "agent", text: "Mint", responds });
 
-        const first = yield* say({ ...reply, author: "user", text: "Which today?" });
+        const first = yield* say({
+          ...reply,
+          author: "user",
+          text: "Which today?",
+        });
         assert.isUndefined(yield* hinted(first));
         const line = { author: "agent", text: "Looking", ephemeral: true };
         yield* say({ ...reply, ...line });
-        const second = yield* say({ ...reply, author: "user", text: "And tomorrow?" });
+        const second = yield* say({
+          ...reply,
+          author: "user",
+          text: "And tomorrow?",
+        });
         assert.isDefined(yield* hinted(second));
       }).pipe(Effect.provide(makeAgentTestLayer({ XDG_STATE_HOME: `${dir}/state` })));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -560,7 +583,7 @@ const LEDGER = {
   content: "markup",
   attributes: { required: ["id"] },
   verbatim: true,
-  question: { answer: "pick" },
+  question: "pick",
   verbs: {
     pick: {
       detail: { properties: { row: { type: "string" } }, required: ["row"] },
@@ -581,16 +604,18 @@ const choice = (attrs = "") =>
 
 /**
  * A claimed page with a multiple choice, and a ledger that asks for a `pick` and takes a
- * `lock` on any row beside it, which needs no answer. `attends` names a ledger verb that
- * declares `attention`. `heard` hands the agent what is deliverable and returns its ids.
+ * `lock` on any row beside it, which is quiet unless `tasks` has it give the agent work.
+ * A `tick` is quiet until `done` sends it. `heard` hands the agent what is deliverable and returns its ids.
  */
-const makeLedger = Effect.fnUntraced(function* (attends?: "lock" | "pick") {
+const makeLedger = Effect.fnUntraced(function* (tasks = false) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const claims = yield* Claims;
   const sessions = yield* Sessions;
   const delivery = yield* Delivery;
-  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-ledger-" });
+  const dir = yield* fs.makeTempDirectoryScoped({
+    prefix: "leaf-deliv-ledger-",
+  });
   const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
   const put = (file: string, text: string) =>
     fs.writeFileString(pathService.join(pageDir, file), text);
@@ -622,16 +647,12 @@ const makeLedger = Effect.fnUntraced(function* (attends?: "lock" | "pick") {
     }),
   );
   const { pick, lock } = LEDGER.verbs;
-  const attention = true;
   yield* put(
     "page/registry.json",
     JSON.stringify({
       "lf-ledger": {
         ...LEDGER,
-        verbs: {
-          pick: attends === "pick" ? { ...pick, attention } : pick,
-          lock: attends === "lock" ? { ...lock, attention } : lock,
-        },
+        verbs: { pick, lock: tasks ? { ...lock, task: true } : lock },
       },
     }),
   );
@@ -645,12 +666,8 @@ const makeLedger = Effect.fnUntraced(function* (attends?: "lock" | "pick") {
     withPageTransaction(pageDir, {}, (txn) =>
       txn.appendAdmitted({ author: "user", ...event }),
     ).pipe(Effect.map(({ record }) => record.id));
-  const act = (
-    widget: string,
-    verb: string,
-    detail: Record<string, unknown>,
-    answered: boolean,
-  ) => post({ kind: "action", revision: 1, widget, verb, detail, answered });
+  const act = (widget: string, verb: string, detail: Record<string, unknown>) =>
+    post({ kind: "action", revision: 1, widget, verb, detail });
   const deliverable = withPageTransaction(pageDir, {}, (txn) =>
     delivery.deliverable(txn),
   );
@@ -673,13 +690,12 @@ const makeLedger = Effect.fnUntraced(function* (attends?: "lock" | "pick") {
       Effect.andThen(stamp(choice(), "")),
     ),
     post,
-    tick: act("choice", "choose", { value: ["flag"] }, false),
-    done: act("choice", "answer", {}, true),
-    ledger: (verb: "lock" | "pick", row: string, answered: boolean) =>
-      act("rows", verb, { row }, answered),
+    tick: act("choice", "mark", { value: ["flag"] }),
+    done: act("choice", "choose", { value: ["flag"] }),
+    clear: act("choice", "choose", { value: null }),
+    ledger: (verb: "lock" | "pick", row: string) => act("rows", verb, { row }),
     comment: post({ kind: "comment", revision: 1, text: "Thanks, send it." }),
-    undo: (undoes: string, answered?: boolean) =>
-      post({ kind: "undo", undoes, ...(answered !== undefined ? { answered } : {}) }),
+    undo: (undoes: string) => post({ kind: "undo", undoes }),
     deliverable,
     frozen,
     heard: Effect.gen(function* () {
@@ -700,12 +716,14 @@ type Ledger = Effect.Success<ReturnType<typeof makeLedger>>;
 describe("what the user changed beside an open question", () => {
   const onLedger = <A, E, R>(
     use: (page: Ledger) => Effect.Effect<A, E, R>,
-    attends?: "lock" | "pick",
+    tasks?: boolean,
   ) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const state = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-deliv-state-" });
-      return yield* makeLedger(attends).pipe(
+      const state = yield* fs.makeTempDirectoryScoped({
+        prefix: "leaf-deliv-state-",
+      });
+      return yield* makeLedger(tasks).pipe(
         Effect.flatMap(use),
         Effect.provide(
           makeAgentTestLayer({
@@ -717,86 +735,71 @@ describe("what the user changed beside an open question", () => {
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
-  // A lock is no part of the pick its widget waits for, so an agent that proposes moves
-  // hears of it, and hears of it once.
-  it.live("goes with the next delivery, once, less the answer in the making", () =>
+  // A lock waits for no answer, so an agent that proposes moves hears of it, and hears of
+  // it once.
+  it.live("goes with the next delivery, once, and wakes nobody", () =>
     onLedger((p) =>
       Effect.gen(function* () {
-        const first = yield* p.ledger("lock", "a", false);
-        const second = yield* p.ledger("lock", "b", false);
-        const begun = yield* p.ledger("pick", "a", false);
+        const first = yield* p.ledger("lock", "a");
+        const second = yield* p.ledger("lock", "b");
+        assert.deepStrictEqual(yield* p.deliverable, []);
         let asked = yield* p.comment;
         assert.deepStrictEqual(yield* p.heard, [first, second, asked]);
-        let back = yield* p.undo(first, false);
+        const back = yield* p.undo(first);
+        assert.deepStrictEqual(yield* p.deliverable, []);
         asked = yield* p.comment;
         assert.deepStrictEqual(yield* p.heard, [back, asked]);
-        const done = yield* p.ledger("pick", "c", true);
+        const done = yield* p.ledger("pick", "c");
         assert.deepStrictEqual(yield* p.heard, [done]);
-        // The pick begun earlier stands again, still in the making.
-        back = yield* p.undo(done, false);
-        asked = yield* p.comment;
-        assert.deepStrictEqual(yield* p.heard, [back, asked]);
-        yield* p.ledger("lock", "d", true);
-        assert.include(yield* p.heard, begun);
       }),
     ),
   );
 
-  for (const [verb, closes] of [
-    ["lock", "pick"],
-    ["pick", "lock"],
-  ] as const)
+  for (const verb of ["lock", "pick"] as const)
     it.live(`hands each ${verb} that needs the agent over once`, () =>
       onLedger(
         (p) =>
           Effect.gen(function* () {
             for (const row of ["a", "b", "c"]) {
-              const made = yield* p.ledger(verb, row, false);
+              const made = yield* p.ledger(verb, row);
               assert.deepStrictEqual(yield* p.heard, [made]);
             }
-            const closing = yield* p.ledger(closes, "d", true);
-            assert.deepStrictEqual(yield* p.heard, [closing]);
+            const asked = yield* p.comment;
+            assert.deepStrictEqual(yield* p.heard, [asked]);
           }),
-        verb,
+        true,
       ),
     );
 
-  it.live("brings a tick with its Done to a late reading, once", () =>
+  it.live("brings a late reading the Done that sent a tick, once", () =>
     onLedger((p) =>
       Effect.gen(function* () {
         const { cmdDeliveryRead } = yield* Delivery;
         const asked = yield* p.comment;
         const { id } = yield* p.frozen;
-        const ticked = yield* p.tick;
+        yield* p.tick;
         const done = yield* p.done;
-        assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [
-          asked,
-          ticked,
-          done,
-        ]);
+        assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [asked, done]);
         assert.deepStrictEqual(yield* p.deliverable, []);
       }),
     ),
   );
 
-  it.live("leaves out a tick whose Done was taken back unread", () =>
+  it.live("brings a tick, as not sent, whose Done was taken back unread", () =>
     onLedger((p) =>
       Effect.gen(function* () {
-        yield* p.tick;
-        const back = yield* p.undo(yield* p.done, false);
+        const ticked = yield* p.tick;
+        const back = yield* p.undo(yield* p.done);
         const asked = yield* p.comment;
-        assert.deepStrictEqual(yield* p.heard, [back, asked]);
-      }),
-    ),
-  );
-
-  it.live("leaves out a tick never sent once a revision settles its question", () =>
-    onLedger((p) =>
-      Effect.gen(function* () {
-        yield* p.tick;
-        yield* p.stamp(choice(" settled"));
-        const asked = yield* p.comment;
-        assert.deepStrictEqual(yield* p.heard, [asked]);
+        const { batches } = yield* p.frozen;
+        assert.deepStrictEqual(
+          batches[0]!.events.map((event) => [event.id, event["sent"]]),
+          [
+            [ticked, false],
+            [back, undefined],
+            [asked, undefined],
+          ],
+        );
       }),
     ),
   );
@@ -804,11 +807,11 @@ describe("what the user changed beside an open question", () => {
   it.live("reads on past acts on a widget the page no longer declares", () =>
     onLedger((p) =>
       Effect.gen(function* () {
-        yield* p.ledger("lock", "a", false);
-        yield* p.ledger("pick", "a", false);
+        yield* p.ledger("lock", "a");
+        const picked = yield* p.ledger("pick", "a");
         yield* p.dropLedger;
         const asked = yield* p.comment;
-        assert.deepStrictEqual(yield* p.heard, [asked]);
+        assert.deepStrictEqual(yield* p.heard, [picked, asked]);
       }),
     ),
   );
@@ -818,13 +821,13 @@ describe("what the user changed beside an open question", () => {
     onLedger(
       (p) =>
         Effect.gen(function* () {
-          const back = yield* p.undo(yield* p.ledger("lock", "a", false), false);
+          const back = yield* p.undo(yield* p.ledger("lock", "a"));
           const asked = yield* p.comment;
           const deleted = yield* p.undo(asked);
           assert.deepStrictEqual(yield* p.heard, [back, deleted]);
           assert.deepStrictEqual(yield* p.deliverable, []);
         }),
-      "lock",
+      true,
     ),
   );
 
@@ -844,49 +847,56 @@ describe("what the user changed beside an open question", () => {
   );
 
   it.live("brings a late reading the pick that replaced the one it names", () =>
-    onLedger(
-      (p) =>
-        Effect.gen(function* () {
-          const { cmdDeliveryRead } = yield* Delivery;
-          yield* p.ledger("pick", "a", false);
-          const { id } = yield* p.frozen;
-          const second = yield* p.ledger("pick", "b", false);
-          assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [second]);
-          assert.deepStrictEqual(yield* p.deliverable, []);
-        }),
-      "pick",
-    ),
-  );
-
-  // Leaf marks the tick for the agent because it reopens the question.
-  it.live("hands a tick that reopened its question over once", () =>
     onLedger((p) =>
       Effect.gen(function* () {
-        yield* p.tick;
-        yield* p.done;
-        yield* p.heard;
-        const reopened = yield* p.tick;
-        assert.deepStrictEqual(yield* p.heard, [reopened]);
-        const next = yield* p.tick;
-        let asked = yield* p.comment;
-        assert.deepStrictEqual(yield* p.heard, [asked]);
-        yield* p.undo(next, false);
-        asked = yield* p.comment;
-        assert.deepStrictEqual(yield* p.heard, [asked]);
+        const { cmdDeliveryRead } = yield* Delivery;
+        yield* p.ledger("pick", "a");
+        const { id } = yield* p.frozen;
+        const second = yield* p.ledger("pick", "b");
+        assert.deepStrictEqual(idsRead(yield* cmdDeliveryRead(id)), [second]);
+        assert.deepStrictEqual(yield* p.deliverable, []);
       }),
     ),
   );
 
-  it.live("hands only the Done over once a tick it was told of is sent with it", () =>
+  it.live(
+    "tells of a tick after Done with the next delivery, once, and wakes nobody",
+    () =>
+      onLedger((p) =>
+        Effect.gen(function* () {
+          yield* p.tick;
+          const done = yield* p.done;
+          assert.deepStrictEqual(yield* p.heard, [done]);
+          const ticked = yield* p.tick;
+          assert.deepStrictEqual(yield* p.deliverable, []);
+          let asked = yield* p.comment;
+          assert.deepStrictEqual(yield* p.heard, [ticked, asked]);
+          asked = yield* p.comment;
+          assert.deepStrictEqual(yield* p.heard, [asked]);
+          const again = yield* p.done;
+          assert.deepStrictEqual(yield* p.heard, [again]);
+        }),
+      ),
+  );
+
+  it.live("hands an answer cleared over, which owes nothing until its undo", () =>
     onLedger((p) =>
       Effect.gen(function* () {
-        yield* p.tick;
-        yield* p.done;
-        yield* p.heard;
-        const reopened = yield* p.tick;
-        assert.deepStrictEqual(yield* p.heard, [reopened]);
+        const presence = yield* Presence;
+        const owed = Effect.gen(function* () {
+          const events = yield* readEvents(p.pageDir);
+          const { work } = yield* presence.readWork(p.pageDir, events);
+          return work.answers.map(({ input }) => input);
+        });
         const done = yield* p.done;
         assert.deepStrictEqual(yield* p.heard, [done]);
+        assert.deepStrictEqual(yield* owed, [done]);
+        const cleared = yield* p.clear;
+        assert.deepStrictEqual(yield* p.heard, [cleared]);
+        assert.deepStrictEqual(yield* owed, []);
+        const back = yield* p.undo(cleared);
+        assert.include(yield* p.heard, back);
+        assert.deepStrictEqual(yield* owed, [done]);
       }),
     ),
   );
@@ -906,7 +916,7 @@ describe("what the user changed beside an open question", () => {
         onLedger((p) =>
           Effect.gen(function* () {
             const presence = yield* Presence;
-            const first = yield* p.ledger("pick", "a", true);
+            const first = yield* p.ledger("pick", "a");
             yield* p.heard;
             yield* p.post({
               kind: "task_status",
@@ -914,7 +924,7 @@ describe("what the user changed beside an open question", () => {
               item: first,
               state: "done",
             });
-            const second = yield* p.ledger("pick", "b", true);
+            const second = yield* p.ledger("pick", "b");
             const pickup = (phase: string) =>
               p.post({
                 kind: "pickup",
@@ -926,7 +936,7 @@ describe("what the user changed beside an open question", () => {
                 ...(phase === "failed" && { failure: "the harness gave up" }),
               });
             yield* Effect.forEach(before, pickup);
-            yield* p.undo(second, true);
+            yield* p.undo(second);
             yield* Effect.forEach(after, pickup);
             const { work } = yield* presence.readWork(
               p.pageDir,
@@ -966,7 +976,11 @@ describe("what the user changed beside an open question", () => {
         const said = [opened];
         const answers: Array<string> = [];
         for (const n of [1, 2, 3]) {
-          const answer = { author: "agent", text: `A${n}`, responds: said.at(-1)! };
+          const answer = {
+            author: "agent",
+            text: `A${n}`,
+            responds: said.at(-1)!,
+          };
           answers.push(yield* p.post({ ...reply, ...answer }));
           if (n < 3) said.push(yield* p.post({ ...reply, text: `U${n}` }));
         }
@@ -982,7 +996,12 @@ describe("what the user changed beside an open question", () => {
           return [from, through];
         });
         assert.deepStrictEqual(yield* suggested(newest), [opened, answers[1]]);
-        const edit = { kind: "edit", message: newest, base: newest, text: "Again" };
+        const edit = {
+          kind: "edit",
+          message: newest,
+          base: newest,
+          text: "Again",
+        };
         assert.deepStrictEqual(yield* suggested(yield* p.post(edit)), [
           opened,
           answers[1],

@@ -1,3 +1,6 @@
+# `pnpm run test:runtime` passes `--parallel=6`, since Bun takes no worker count here.
+# On an 18-core Mac, a worker per core held twice the memory of six and finished no
+# sooner, and that Mac runs several sessions' checks at once.
 [test]
 root = "tests/runtime"
 preload = ["./tests/runtime/dom.mjs"]

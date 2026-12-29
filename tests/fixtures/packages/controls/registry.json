@@ -20,7 +20,7 @@
         "record": { "attr": "value" }
       }
     },
-    "question": { "answer": "choose" },
+    "question": "choose",
     "outputs": { "value": { "contract": "control-value" } },
     "example": "<lf-group id=\"plan\"><h3>Which plan?</h3><lf-select id=\"plan-choice\"><demo-select placeholder=\"Choose a plan\"><demo-option value=\"starter\">Starter</demo-option><demo-option value=\"team\">Team</demo-option></demo-select></lf-select></lf-group>"
   },

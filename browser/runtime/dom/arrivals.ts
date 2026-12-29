@@ -84,7 +84,7 @@ import {
   treesUnder,
 } from "../lib/shadow-tree.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
-import { scrollMoves } from "../lib/scroll-range.js";
+import { fromEnd, scrollMoves } from "../lib/scroll-range.js";
 import { HOLD, LAYOUT } from "../lib/widget-events.js";
 import { reportFailure } from "../lib/failure.js";
 
@@ -762,7 +762,6 @@ const standing = (box: Element) => ({
   left: box.scrollLeft,
   fromEnd: fromEnd(box),
 });
-const fromEnd = (box: Element) => box.scrollHeight - box.clientHeight - box.scrollTop;
 const awaitsReader = (box: Element) => {
   const at = sequences.get(box)?.reader;
   return Boolean(

@@ -60,8 +60,10 @@ import {
 } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
 import { TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
+import { registered } from "../lib/effect-helpers.js";
 import {
   eachRenderedElement,
+  exitingTopLayer,
   hostIn,
   isElement,
   isHTML,
@@ -393,7 +395,7 @@ const leavesClosedLayer = (left                ) => {
   return (
     layer &&
     !((isHTML(layer, "dialog") && layer.open) || isNativeLayer(layer)) &&
-    (!drawn(layer) || getComputedStyle(layer).getPropertyValue("overlay") === "auto")
+    (!drawn(layer) || exitingTopLayer(layer))
   );
 };
 // A press focuses a node under it, or the control of a label under it.
@@ -649,9 +651,8 @@ export const currentLocationLayer = Layer.effectDiscard(
       setTimeout(lookAgain);
     };
     watchAround(document.documentElement);
-    yield* Effect.acquireRelease(
-      Effect.sync(() => registry.subscribe(here.atom, ({ node }) => watchAround(node))),
-      (stop) => Effect.sync(stop),
+    yield* registered(() =>
+      registry.subscribe(here.atom, ({ node }) => watchAround(node)),
     );
     look(read);
 
@@ -714,10 +715,7 @@ export const currentLocationLayer = Layer.effectDiscard(
       },
       capture,
     );
-    yield* Effect.acquireRelease(
-      Effect.sync(() => onPress(() => () => lookAgain)),
-      (stop) => Effect.sync(stop),
-    );
+    yield* registered(() => onPress(() => () => lookAgain));
 
     // Focus entering a frame reaches this document only as the window's `blur`, and
     // Firefox names the frame a task later, when the key or placement that took it there

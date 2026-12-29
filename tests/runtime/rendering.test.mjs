@@ -198,13 +198,16 @@ test("a task waiting on the frame already asked for runs once that frame has pai
   assert.deepEqual(order, ["nothing owed", "frame", "task"]);
   // A page nobody sees paints no frame to wait for.
   nextRender(() => {});
-  Object.defineProperty(document, "hidden", { value: true, configurable: true });
+  Object.defineProperty(document, "visibilityState", {
+    value: "hidden",
+    configurable: true,
+  });
   try {
     void afterOwedFrame().then(() => order.push("hidden"));
     await null;
     assert.equal(order.at(-1), "hidden");
   } finally {
-    delete document.hidden;
+    delete document.visibilityState;
   }
   await update();
 });
@@ -393,11 +396,14 @@ test("cancellation reentry preserves its successor and retires every queued job"
 test("a hidden page reads settled while work waits for an update it will not get", () => {
   nextRender(() => {});
   assert.equal(Object.values(renderingState()).every(Boolean), false);
-  Object.defineProperty(document, "hidden", { value: true, configurable: true });
+  Object.defineProperty(document, "visibilityState", {
+    value: "hidden",
+    configurable: true,
+  });
   try {
     assert.equal(Object.values(renderingState()).every(Boolean), true);
   } finally {
-    delete document.hidden;
+    delete document.visibilityState;
   }
 });
 

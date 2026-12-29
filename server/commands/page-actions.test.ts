@@ -10,6 +10,7 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { LiveServingLayer } from "../serving-layer";
 import {
   PictureBrowser,
@@ -132,12 +133,10 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stamp-cli-" });
         const stateHome = pathService.join(dir, "state");
         const env: Record<string, string | undefined> = {
+          ...SCRUBBED_IDENTITY_OVERLAY,
           XDG_STATE_HOME: stateHome,
           CLAUDE_CODE_SESSION_ID: "stamp-sess-1",
           LEAF_AGENT: "Builder",
-          CODEX_THREAD_ID: undefined,
-          PI_SESSION_ID: undefined,
-          ANTIGRAVITY_CONVERSATION_ID: undefined,
         };
 
         const pageDir = yield* makePage(dir, "page", {
@@ -343,12 +342,10 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-replace-cli-" });
         const stateHome = pathService.join(dir, "state");
         const env: Record<string, string | undefined> = {
+          ...SCRUBBED_IDENTITY_OVERLAY,
           XDG_STATE_HOME: stateHome,
           CLAUDE_CODE_SESSION_ID: "replace-sess-1",
           LEAF_AGENT: "Builder",
-          CODEX_THREAD_ID: undefined,
-          PI_SESSION_ID: undefined,
-          ANTIGRAVITY_CONVERSATION_ID: undefined,
         };
         const pageDir = yield* makePage(dir, "page", {
           html: workerHtml("active"),
@@ -579,12 +576,10 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-report-cli-" });
         const stateHome = pathService.join(dir, "state");
         const env: Record<string, string | undefined> = {
+          ...SCRUBBED_IDENTITY_OVERLAY,
           XDG_STATE_HOME: stateHome,
           CLAUDE_CODE_SESSION_ID: "worker-1",
           LEAF_AGENT: "Indexer",
-          CODEX_THREAD_ID: undefined,
-          PI_SESSION_ID: undefined,
-          ANTIGRAVITY_CONVERSATION_ID: undefined,
         };
 
         // Page with no index.html -> refuses with no live revision.
@@ -628,12 +623,8 @@ describe("commands/page {stamp, report, picture, _read}", () => {
 
         // Outside a harness session, `report` omits agent/session voice fields.
         const plainEnv: Record<string, string | undefined> = {
+          ...SCRUBBED_IDENTITY_OVERLAY,
           XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: undefined,
-          LEAF_AGENT: undefined,
-          CODEX_THREAD_ID: undefined,
-          PI_SESSION_ID: undefined,
-          ANTIGRAVITY_CONVERSATION_ID: undefined,
         };
         const unvoiced = yield* runMainCli(
           ["page", "report", pageDir, "t-parser", "status", "value=done"],

@@ -309,6 +309,7 @@ const FleetModel = Schema.Struct({
   // What the user groups the sidebar by, or null until they pick (`groupOf`).
   railGroup: Schema.NullOr(RailGroupSchema),
   summaryShows: SummaryShows,
+  summaryAt: Schema.Number,
   railHidden: Schema.Boolean,
   railOverlayOpen: Schema.Boolean,
   quietOpen: Schema.Boolean,
@@ -372,6 +373,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   OpenFirstMatch: {},
   SetGroup: { group: RailGroupSchema },
   SetSummaryShows: { shows: SummaryShows },
+  SummaryStood: { at: Schema.Number },
   SetSearch: { query: Schema.String },
   ClearFilter: {},
   Settle: { glide: Schema.Boolean },
@@ -1803,6 +1805,7 @@ const Fleet = Html.component({
       Schema.decodeUnknownOption(SummaryShows)(props.kept?.summaryShows),
       () => "both"         ,
     ),
+    summaryAt: 0,
     railHidden: props.kept?.railHidden === true,
     railOverlayOpen: false,
     quietOpen: props.kept?.quietOpen === true,
@@ -1900,6 +1903,7 @@ const Fleet = Html.component({
       ),
     SetSummaryShows: ($, { shows }) =>
       $.evolve({ summaryShows: shows }).run(keepValue($.props, "summaryShows", shows)),
+    SummaryStood: ($, { at }) => $.evolve({ summaryAt: at }),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
     // The reader looked away with the pointer still on the rail: the moves held so far
     // apply, and the rows hold again from where they now stand.
@@ -2704,12 +2708,14 @@ const Fleet = Html.component({
                                   source: h.props.order?.origin?.source ?? null,
                                   goals: loading ? null : summary(),
                                   shows: model.summaryShows,
+                                  at: model.summaryAt,
                                 },
                                 onEmit: {
                                   Opened: (question) =>
                                     FleetMessage.SelectPage(question),
                                   Shows: ({ shows }) =>
                                     FleetMessage.SetSummaryShows({ shows }),
+                                  Stood: ({ at }) => FleetMessage.SummaryStood({ at }),
                                 },
                               }),
                             )

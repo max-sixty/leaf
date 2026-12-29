@@ -6151,6 +6151,49 @@ test("an option's picture shows what a press on it would leave", async ({
   await expect(said).toHaveText("calm at 10");
 });
 
+test("a scene form shows option words on hover, without pictures", async ({
+  page,
+  serve,
+}) => {
+  const sceneForm = `<form><fieldset><fieldset id="case"><legend>Case</legend>
+<label id="case-a"><input type="radio" name="case" value="a" checked> Case A</label>
+<label id="case-b"><input type="radio" name="case" value="b"> Case B <small>case b means this</small></label>
+</fieldset></fieldset></form>`;
+  const served = await serve(
+    lookPage(
+      '<p id="said">preview</p>',
+      "",
+      `${GOLD} #look[data-lf-playground-field-case="b"] #said { font-style: italic }`,
+    )
+      .replace('controls="top"', 'controls="rail"')
+      .replace("</form>", `</form>${sceneForm}`),
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
+  const pictures = page.locator(PICTURES);
+  await page.locator("#case-b").hover();
+  await dwelt(page);
+  await expect(page.locator(".lf-preview")).toContainText("case b means this");
+  await expect(pictures).toHaveCount(0);
+
+  await page.locator("#case-a").hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(0);
+
+  await page.locator("#loud").hover();
+  await dwelt(page);
+  await expect(pictures.first()).toBeVisible();
+
+  await page.locator("#case-b").hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(0);
+  await page.locator("#case-b").click();
+  await expect(page.locator("#look")).toHaveAttribute(
+    "data-lf-playground-field-case",
+    "b",
+  );
+});
+
 // A script that draws its preview over as it hears a setting would lose all of this.
 test("aiming at an option leaves alone what the reader has in the page", async ({
   page,

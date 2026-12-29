@@ -2843,6 +2843,7 @@ test("ArrowUp edits a message while sending, keeps typing across admission, and 
 
       const pending = thread.locator('.lf-msg[data-lf-event^="pending:"]');
       await expect(pending).toBeVisible();
+      await expect(pending.locator(".lf-msg-link")).toBeDisabled();
       await page.keyboard.press("c");
       await page.keyboard.press("ArrowUp");
       const editor = pending.locator(".lf-msg-editor leaf-text");
@@ -2872,6 +2873,7 @@ test("ArrowUp edits a message while sending, keeps typing across admission, and 
       await expect(admitted.locator(".lf-msg-text")).toHaveText(
         "First draft. Mid-edit!",
       );
+      await expect(admitted.locator(".lf-msg-link")).toBeEnabled();
     });
 
     await test.step("saving a rewrite while the message is still sending chains both in order", async () => {

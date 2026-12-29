@@ -941,29 +941,28 @@ function controlsView(
           )
         : null,
       message.reactions ? reactionTrigger(h, palette, reacting) : null,
-      message.linkable
-        ? actionPress(
-            h,
-            "symbol",
-            "lf-msg-control lf-msg-link",
-            "Copy link to message",
-            {
-              action: "copy-link",
-              key: "link",
-            },
-            (press) =>
-              press
-                .ref(LinkRef)
-                .attr("tabindex", "-1")
-                .onMount(
-                  PresentCopy({
-                    action: "copy-link",
-                    noun: "link",
-                    beforeCopy: () => messageLink(message.id),
-                  }),
-                ),
-          )
-        : null,
+      actionPress(
+        h,
+        "symbol",
+        "lf-msg-control lf-msg-link",
+        "Copy link to message",
+        {
+          action: "copy-link",
+          key: "link",
+        },
+        (press) =>
+          press
+            .ref(LinkRef)
+            .attr("tabindex", "-1")
+            .attr("disabled", message.linkable ? undefined : "")
+            .onMount(
+              PresentCopy({
+                action: "copy-link",
+                noun: "link",
+                beforeCopy: () => messageLink(message.id),
+              }),
+            ),
+      ),
       markdown
         ? actionPress(
             h,

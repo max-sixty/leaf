@@ -37,12 +37,16 @@ export function projectInteractionBatch(value: unknown): InteractionProjection |
     tab,
     entries: entries.map(
       ({ observed_at, monotonic_ms, sequence, visibility, type, ...open }) => {
-        const { sample, document, ...held } = filterKept(open) as {
+        const {
+          sample,
+          document,
+          userAgent: _userAgent,
+          ...held
+        } = filterKept(open) as {
           sample?: string;
           document?: string;
           userAgent?: string;
         };
-        delete held.userAgent;
         return {
           observed_at,
           monotonic_ms,

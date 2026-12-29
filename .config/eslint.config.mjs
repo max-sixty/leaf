@@ -1339,13 +1339,14 @@ export default [
     plugins: { architecture: architecturePlugin },
     // Core ESLint scope analysis cannot see TypeScript type bindings or type-only
     // imports; `tsc` (`strict`, `noUnusedLocals`, `noUnusedParameters`) enforces both
-    // on `.ts` sources. Every `.ts` file forbids `@ts-*` suppressions and `as any`
-    // casts; browser, package, and in-page blocks below tighten double assertions.
+    // on `.ts` sources. Every `.ts` file defaults to forbidding `@ts-*` suppressions,
+    // `as any`, and `as unknown as`; explicit blocks below allow double assertions only
+    // for listed bridges or non-browser TypeScript.
     rules: {
       "no-undef": "off",
       "no-unused-vars": "off",
       "architecture/no-ts-suppression": "error",
-      "architecture/no-unsafe-cast": ["error", { allowDoubleCast: true }],
+      "architecture/no-unsafe-cast": "error",
     },
   },
   {
@@ -1363,8 +1364,9 @@ export default [
   },
   {
     // Non-browser TypeScript outside browser/, packages/*/widgets/, and in_page/:
-    // disables JS rules that false-positive on Effect pipelines, oxfmt formatting,
-    // and intentional control-character parsing.
+    // keeps `as any` banned while allowing existing `as unknown as` casts, and disables
+    // JS rules that false-positive on Effect pipelines, oxfmt formatting, and
+    // intentional control-character parsing.
     files: [
       "server/**/*.ts",
       "dev/ts/**/*.ts",
@@ -1379,6 +1381,7 @@ export default [
       ".claude/skills/developing-leaf/scripts/*.ts",
     ],
     rules: {
+      "architecture/no-unsafe-cast": ["error", { allowDoubleCast: true }],
       // `Effect.map` callbacks returning void in Effect pipelines and test assertions.
       "array-callback-return": "off",
       // Effect `Effect.fn` traced generators may omit `yield`; `@effect/tsgo` owns `unnecessaryEffectGen`.

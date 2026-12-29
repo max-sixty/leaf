@@ -5,6 +5,7 @@
  * Pure TypeScript functions with zero I/O or global caches.
  */
 import { Predicate, type Types } from "effect";
+import { excerptWords } from "../../browser/runtime/lib/words";
 import { ended, on } from "../../browser/runtime/lib/work-standing";
 import { getOrInsert } from "../platform/util";
 import type { SourceDocument } from "../source/html";
@@ -184,6 +185,14 @@ export const threadTopics = <T extends WorkRecord>(
 
 export const answeredInWords = (record: WorkRecord): boolean =>
   record.source.kind === "message";
+
+const NAMED_QUESTION_CHARS = 120;
+
+/** A question as the agent is told which stand open: its id and its first words. */
+export const namedQuestion = (record: QuestionRecord) => ({
+  id: record.id,
+  text: excerptWords(record.prompt.text, NAMED_QUESTION_CHARS),
+});
 
 /** Hand each open question that a thread at one of `anchors` holds to the agent. */
 const markDiscussed = (

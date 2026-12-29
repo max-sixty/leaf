@@ -205,7 +205,7 @@ export const runtimeAtoms = Object.freeze({
 
 // Whether a host capability, such as a bound file, a connection or the model, can
 // reach the page's server: a live page's, not an export's or a capture's.
-export const serverReachableWith = (get          ) =>
+export const serverReachable = (get          ) =>
   !offlineInteractive && Boolean(get(runtimeAtoms.live));
 
 // Each getter reads its part once, as a press or a send reads it; a reader that follows

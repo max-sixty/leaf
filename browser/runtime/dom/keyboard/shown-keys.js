@@ -65,33 +65,16 @@ const shown = Atom.make((get) => {
 /** The keyboard's reading as the last script left it, for what shows the keys. */
 export const keyReading = (get          ) => get(shown);
 
-/** Bindings of a keyboard reading filtered by `around` scope reach: an `around`
- *  binding reaches an element only while that element stands in that scope. */
-export function reachableBindings(current                               ) {
+/** Whether a binding of `current` reaches an element: one an `around` scope takes reaches
+ *  only what stands in that scope. */
+export function reachOf({ input }                               ) {
   const around = new Set(
-    current.input.scopes.flatMap(({ scope, stands }) =>
-      stands === "around" ? [scope] : [],
-    ),
+    input.scopes.flatMap(({ scope, stands }) => (stands === "around" ? [scope] : [])),
   );
-  let byCommand                                   = null;
-  const filter = (bindings                       , element         ) => {
-    const names = bindings.some(({ to }) => around.has(to.scope))
-      ? scopesAround(element)
-      : null;
-    return bindings.filter(
-      ({ to }) => !around.has(to.scope) || Boolean(names?.has(to.scope)),
-    );
-  };
-  return {
-    reaching: (element         ) => filter(current.reading.bindings, element),
-    forCommand: (command        , element         ) =>
-      filter(
-        (byCommand ??= Map.groupBy(
-          current.reading.bindings,
-          ({ to }) => to.command,
-        )).get(command) ?? [],
-        element,
-      ),
+  return (element         ) => {
+    let names                             = null;
+    return ({ to }            ) =>
+      !around.has(to.scope) || (names ??= scopesAround(element)).has(to.scope);
   };
 }
 /** The words of the mode the user is in ("Draw"), the innermost the reading names in

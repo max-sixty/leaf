@@ -82,20 +82,13 @@ const ownedRecordMembers = (widget         , selector        , record           
       member.localName.startsWith("lf-") && recordedOwner(member, record) === widget,
   );
 
-const recordedAttrValue = (
-  el         ,
-  record                                                       ,
-) =>
-  record.kind === "attribute"
-    ? ownedRecordMembers(el, `[${record.attr}]`, record)
-        .map((member) => member.id)
-        .filter(Boolean)
-        .sort()
-    : el.getAttribute(record.attr);
-
 export function domValue(el         , record             ) {
-  if (record.kind === "attribute" || record.kind === "value")
-    return recordedAttrValue(el, record);
+  if (record.kind === "attribute")
+    return ownedRecordMembers(el, `[${record.attr}]`, record)
+      .map((o) => o.id)
+      .filter(Boolean)
+      .sort();
+  if (record.kind === "value") return el.getAttribute(record.attr);
   if (record.kind === "position") return el.closest(record.within)?.id ?? null;
   return says(el);
 }
@@ -124,7 +117,7 @@ function initialState(
   }
   let value = null;
   if (record?.kind === "attribute" || record?.kind === "value")
-    value = recordedAttrValue(widget, record);
+    value = domValue(widget, record);
   // Markup admitted before a layer change gave its tag a body can lack the <pre>.
   // Its body then reads as empty, as the server reads it (server/source/html.ts).
   else if (record?.kind === "body")

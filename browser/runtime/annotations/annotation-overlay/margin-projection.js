@@ -1863,16 +1863,15 @@ export function createMarginProjection({
           );
         });
       };
-      yield* registered(() =>
-        registry.subscribe(cardFollows, followCard, { immediate: true }),
+      yield* Effect.acquireRelease(
+        Effect.sync(() => [
+          registry.subscribe(cardFollows, followCard, { immediate: true }),
+          registry.subscribe(annotationsHiddenAtom, annotationsHide),
+          registry.subscribe(trace, followTrace, { immediate: true }),
+          () => cancelRender(traceFrame),
+        ]),
+        (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
       );
-      yield* registered(() =>
-        registry.subscribe(annotationsHiddenAtom, annotationsHide),
-      );
-      yield* registered(() =>
-        registry.subscribe(trace, followTrace, { immediate: true }),
-      );
-      yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(traceFrame)));
     }),
   );
   const chrome                   = card.chrome(

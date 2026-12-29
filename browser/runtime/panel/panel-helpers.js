@@ -30,7 +30,6 @@ import {
 } from "../dom/keyboard/key-sequence.js";
 import { pressAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
-
 import { Exposure,                   } from "../records/thread/read.js";
 import { drawInline, InlineSchema, inlineText,             } from "../lib/inline.js";
 import { clockWords } from "../state/clock-words.js";
@@ -47,38 +46,22 @@ export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 // the row keeps it itself.
 export const holdsSearch = (combobox         ) => (combobox ? keepsFocus : {});
 
-/** Wires a panel search input (`asSearchField`), optional opening selection (`caret`),
- *  and combobox `ariaControlsElements` / `ariaActiveDescendantElement` refs. */
-export function wireSearchField
-
-
-
- (
+/** Makes `input` Leaf's search field (`asSearchField`) and a combobox naming the list it
+ *  controls and the chosen row, which `read` gives for each draw. */
+export const wireCombobox =                                          (
   input                  ,
-  options
+  changes                  ,
+  read
 
 
-
-
-
-
-    = {},
-) {
-  return Effect.gen(function* () {
+   ,
+) =>
+  Effect.gen(function* () {
     asSearchField(input);
-    if (options.caret) input.setSelectionRange(...options.caret);
-    if (!options.changes || !options.read) return Component.noop;
     const refs = yield* Renderer.Refs;
-    const { read } = options;
     // The property reads null once the row leaves the page, while the attribute stays.
     let named                 = null;
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        if (named !== null) input.ariaActiveDescendantElement = null;
-        if (input.ariaControlsElements !== null) input.ariaControlsElements = null;
-      }),
-    );
-    yield* Stream.runForEach(options.changes, (next) =>
+    yield* Stream.runForEach(changes, (next) =>
       Effect.gen(function* () {
         const { controls, active } = read(next);
         const row = active ? Option.getOrNull(yield* refs.lookup(active)) : null;
@@ -90,7 +73,6 @@ export function wireSearchField
     );
     return Component.noop;
   });
-}
 
 /** A row of a list's walk, by its walk key, and whether it is the list's one Tab stop. */
 export const walkRow = (key        , isStop         ) => ({

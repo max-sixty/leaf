@@ -266,8 +266,10 @@ export function targetReading({
     if (!presses || !pageKeys) return null;
     const command = member === pageKeys.entered ? "comment.create" : id;
     // A key a chip spells as one keycap, which no row of the sequence's own binds.
-    const binding = (command ? pageKeys.keys.forCommand(command, member) : []).find(
-      ({ binding }) => [...spell(binding)].length === 1 && !own.has(binding),
+    const reaches = pageKeys.reach(member);
+    const binding = (command ? pageKeys.byCommand.get(command) : null)?.find(
+      (key) =>
+        reaches(key) && [...spell(key.binding)].length === 1 && !own.has(key.binding),
     )?.binding;
     return binding === undefined ? null : { code: spell(binding), binding };
   }

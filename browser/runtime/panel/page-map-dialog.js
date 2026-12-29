@@ -59,7 +59,7 @@ import {
   keepPlace,
   placeHere,
 } from "../records/dialog-opening.js";
-import { wireSearchField } from "./panel-helpers.js";
+import { asSearchField } from "../dom/control-labels.js";
 import {
   actionPress,
   pressAttributes,
@@ -492,7 +492,11 @@ const SearchField = Mount.make(
   "PageMap.search",
   { args: { caret: Schema.NullOr(CaretSchema) } },
   (field                  , { caret }                         ) =>
-    wireSearchField(field, { caret }),
+    Effect.sync(() => {
+      asSearchField(field);
+      if (caret) field.setSelectionRange(...caret);
+      return Component.noop;
+    }),
 );
 
 // The search's keys stand on its field, before its typing, which keeps Down and Enter

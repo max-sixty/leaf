@@ -34,11 +34,7 @@ import { documentHoldsKeysAtom, focused, onCurrentLocation } from "../../dom/foc
 import { spell } from "../../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, runsIf,               } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
-import {
-  keyReading,
-  reachableBindings,
-  sayKeys,
-} from "../../dom/keyboard/shown-keys.js";
+import { keyReading, reachOf, sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
@@ -345,10 +341,14 @@ const makeGoToSequence = ({ heldByMode, commentBox }             ) =>
       },
     });
 
-    const readPageKeys = ()              => ({
-      keys: reachableBindings(keyReading(read)),
-      entered: commentBox(read),
-    });
+    const readPageKeys = ()              => {
+      const current = keyReading(read);
+      return {
+        byCommand: Map.groupBy(current.reading.bindings, ({ to }) => to.command),
+        reach: reachOf(current),
+        entered: commentBox(read),
+      };
+    };
     // One change, so nothing reads an armed sequence whose map isn't yet waiting to be
     // read as one with no target.
     const arm = () =>

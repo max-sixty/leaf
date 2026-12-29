@@ -9,7 +9,7 @@
    "focus", target, expanded, land }` over `embed-host.ts` and lands focus directly on
    the focused question through Leaf's canonical arrival rule so digits `1`–`9`, `c`,
    `⌘Z`, and `Escape` work natively inside the frame. */
-import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { parentFocusAtom,                        } from "../base/embed-host.js";
 
 import { inChrome } from "../base/ui-marks.js";
@@ -29,10 +29,6 @@ const STRUCTURE =
 
 const UNFOCUSED        = { target: null, expanded: false };
 
-const questionsAtom = Atom.make((get) =>
-  get(workAtom).all.filter((item)                   => !isTask(item)),
-).pipe(Atom.withEquality(Equal.equals));
-
 /** The authored container to isolate for a focused element, from declared HTML structure:
  *  its asking group, or the section, article or pane directly around the group where the
  *  group is the only one there, so nearby evidence (charts, tables, prose) stays visible;
@@ -49,7 +45,7 @@ function sliceAround(element         )          {
 /** What `target` names, a question, a thread or an element: its slice, null where the page
  *  draws none, and its thread. A question about no element is the whole page's. */
 function resolveFocus(target        , get          ) {
-  const questions = get(questionsAtom);
+  const questions = get(workAtom).all.filter((item)                   => !isTask(item));
   const placeOf = (id               ) =>
     threadList(get).find((thread) => thread.id === id)?.anchor?.element;
   const named = target.startsWith("thread:") ? target.slice("thread:".length) : null;

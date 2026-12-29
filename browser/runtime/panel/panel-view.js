@@ -146,7 +146,7 @@ import {
   PanelRowAnyRef,
   statusNodes,
   StatusWord,
-  wireSearchField,
+  wireCombobox,
 } from "./panel-helpers.js";
 import { workListView, questionWalkStops } from "./work-list-view.js";
 import {
@@ -772,16 +772,13 @@ export const PanelSearchField = Mount.make(
   "FloatingPanel.searchField",
   { args: SearchFacts },
   (input                  , _args             , changes                            ) =>
-    wireSearchField(input, {
-      changes,
-      read: ({ searchMode, activeKey }) => ({
-        controls: isListSearch(searchMode) ? ListboxRef : null,
-        active:
-          isListSearch(searchMode) && activeKey !== null
-            ? PanelRowAnyRef.at(activeKey)
-            : null,
-      }),
-    }),
+    wireCombobox(input, changes, ({ searchMode, activeKey }) => ({
+      controls: isListSearch(searchMode) ? ListboxRef : null,
+      active:
+        isListSearch(searchMode) && activeKey !== null
+          ? PanelRowAnyRef.at(activeKey)
+          : null,
+    })),
 );
 
 // The search field's keys while Menu or Threads search holds it, ahead of what the field

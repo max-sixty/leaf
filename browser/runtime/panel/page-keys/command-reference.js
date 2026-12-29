@@ -97,7 +97,7 @@ import { presented } from "../../dom/geometry.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 
-import { wireSearchField } from "../panel-helpers.js";
+import { wireCombobox } from "../panel-helpers.js";
 import {
   actionPress,
   offerAttributes,
@@ -200,8 +200,6 @@ const commandReferenceBinding = (value                           ) =>
 // Titles are written for the surface that shows them most: a compact lowercase word
 // for a hint, a sentence for a route only the reference shows. Listed
 // together, the reference starts every one with a capital, as a menu does.
-const listedTitle = capitalized;
-
 const referenceKeySteps = (
   keys                                ,
   shown                   ,
@@ -250,7 +248,7 @@ function readingCatalog(commands                       )                   {
                   ? [keys.map(spell)]
                   : [];
             const steps = keySteps.map(stepText);
-            const name = listedTitle(command.title);
+            const name = capitalized(command.title);
             const words = commandReferenceWords(
               `${at.command} ${title} ${steps.join(" ")} ${name} ${description}`,
             );
@@ -688,17 +686,14 @@ export const WireSearch = Mount.make(
             referencePlace.set(null);
         }),
       );
-      return yield* wireSearchField(search, {
-        caret,
-        changes,
-        read: ({ selected, shown }) => {
-          published = { ids: shown, chosen: selected };
-          referencePlace.set(published);
-          return {
-            controls: ResultsRef,
-            active: selected ? RowRef.at(selected) : null,
-          };
-        },
+      if (caret) search.setSelectionRange(...caret);
+      return yield* wireCombobox(search, changes, ({ selected, shown }) => {
+        published = { ids: shown, chosen: selected };
+        referencePlace.set(published);
+        return {
+          controls: ResultsRef,
+          active: selected ? RowRef.at(selected) : null,
+        };
       });
     }),
 );
@@ -792,7 +787,7 @@ const resultsScope = (onCommand         )           => ({
     },
   ].map((row) => ({
     ...row,
-    does: runsIf(Boolean(onCommand)),
+    does: runsIf(onCommand),
     repeat: true,
     travels: true,
     listed: "never",

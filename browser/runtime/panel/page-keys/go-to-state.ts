@@ -3,8 +3,12 @@
    draw (`goToHints`). */
 import { Atom, Command, Equal, Schema } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import { GO_TO_OPEN, type KeyRow } from "../../dom/keyboard/key-reading.js";
-import { keyReading, type reachableBindings } from "../../dom/keyboard/shown-keys.js";
+import {
+  GO_TO_OPEN,
+  type KeyBinding,
+  type KeyRow,
+} from "../../dom/keyboard/key-reading.js";
+import { keyReading, type reachOf } from "../../dom/keyboard/shown-keys.js";
 import { HINT_KEYS, hintState } from "../../readings/key-badges/hints.js";
 import type { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 
@@ -41,12 +45,12 @@ export type TargetFilter = Readonly<{
   ) => boolean;
 }>;
 
-/** The keys that reached the page's commands as the user pressed `g`, by command, each
- *  with the scope that took it where that works only in the element carrying its name,
- *  and the box `c` entered from there. Arming takes the keyboard, so nothing answers
+/** The keys that reached the page's commands as the user pressed `g`, by command, which of
+ *  them reach an element, and the box `c` entered from there. Arming takes the keyboard, so nothing answers
  *  this once the sequence stands. */
 export type ReachedKeys = Readonly<{
-  keys: ReturnType<typeof reachableBindings>;
+  byCommand: ReadonlyMap<string, readonly KeyBinding[]>;
+  reach: ReturnType<typeof reachOf>;
   entered: Element | null;
 }>;
 /** The sequence while it stands, with the kind of target the user asked for alone. */

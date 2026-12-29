@@ -1050,15 +1050,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               yield* Effect.gen(function* () {
                 registry.set(authoredRootAtom, authoredRootOf(doc.documentElement));
                 registry.set(pageSourceAtom, plan.nodes);
-                yield* firstReading(
-                  (get) => (get(pageSourceDrawn.atom) === plan.nodes ? true : null),
-                  registry,
+                yield* firstReading((get) =>
+                  get(pageSourceDrawn.atom) === plan.nodes ? true : null,
                 );
                 placeAgain();
-              }).pipe(
-                Effect.ensuring(Effect.sync(release)),
-                Effect.provideService(Scheduler.Scheduler, syncScheduler),
-              );
+              }).pipe(Effect.ensuring(Effect.sync(release)));
               restoreSelection();
               restoreCarryScroll = restoreCarry(carry.records, carry.held);
               currentIntent.handoff(restoreFocus);

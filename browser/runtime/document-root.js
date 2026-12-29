@@ -93,7 +93,7 @@ import {
 import { VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
-import { keyReading, reachableBindings } from "./dom/keyboard/shown-keys.js";
+import { keyReading, reachOf } from "./dom/keyboard/shown-keys.js";
 import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { UndoKeys } from "./records/undo.js";
 import { ChangesKeys, QuestionKeys, ReadingKeys } from "./panel/page-walk-keys.js";
@@ -551,7 +551,7 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
         (key.getAttribute("data-lf-key-face") ?? key.textContent).trim(),
       ),
     );
-    const reaching = reachableBindings(current).reaching(control);
+    const reaching = reading.bindings.filter(reachOf(current)(control));
     const says = new Set(control.getAttribute("aria-keyshortcuts")?.split(" "));
     // A control may name a command it doesn't run itself, as a menu row or a tab does.
     const command = control.getAttribute("data-lf-command");

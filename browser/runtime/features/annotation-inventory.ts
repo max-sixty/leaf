@@ -64,6 +64,8 @@ import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
+import { answers } from "../state/projection/model.js";
+import { declarationFor } from "../state/registry.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -817,14 +819,13 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
-      // An answer that picks some of the widget's members shows on them that the agent has
-      // it (`delivered`), so the margin adds no second mark.
+      // The margin leaves an answer's Queued and Delivered to the widget that asked
+      // (`delivered`).
       const drawn =
         ["sent", "pickup"].includes(face.kind) &&
         !receipt.unheld &&
-        entry.spec.record?.kind === "attribute" &&
-        Array.isArray(entry.value) &&
-        entry.value.length > 0;
+        declarationFor(byId(entry.e.widget))?.question === entry.e.verb &&
+        answers(entry);
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,

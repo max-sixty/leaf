@@ -350,10 +350,7 @@ const allOptions = (
     };
   });
 
-const pickedIds = (
-  props              ,
-  options                        ,
-)           => [
+const pickedIds = (props              , options                        )           => [
   ...(picksOf(props)?.value ??
     options.filter((option) => option.selected).map((option) => option.id)),
 ];
@@ -777,17 +774,14 @@ export const Options = Html.component({
     },
     PressedDone: ($) => {
       if (!available($.props.state)) return $.model;
-      return $.run(
-        doneStands($.props, $.reads.facts)
-          ? takeBack()
-          : ReadUnsent.make(fieldOf(groupConfig($.props))),
-      );
+      return $.run(ReadUnsent.make(fieldOf(groupConfig($.props))));
     },
     Finished: ($, left) => {
       const { props } = $;
       const { facts } = $.reads;
       const config = groupConfig(props);
       const adds = left.text !== "" && config.offered && available(props.state);
+      if (!adds && doneStands(props, facts)) return $.run(takeBack());
       const picks = pickedWith(props, facts, adds ? left.text : undefined);
       return $.run(
         ...(adds ? [record("mark", picks, `Added “${left.text}”`, left.attempt)] : []),

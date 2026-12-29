@@ -182,6 +182,15 @@ const handedOver = (params: {
       ? { kind: "widget", id: source.widget }
       : { kind: "thread", id: thread ?? "" };
 
+  const widgetQuestions = new Map<string, QuestionRecord>();
+  for (const item of questions.all) {
+    if (item.source.kind === "widget") widgetQuestions.set(item.source.id, item);
+  }
+  const answersQuestion = (source: EventMap["action"]): boolean => {
+    const item = widgetQuestions.get(source.widget);
+    return item !== undefined && answered(item) && item.answer?.event?.id === source.id;
+  };
+
   const publish = (
     source: EventRecord,
     thread: string | null,
@@ -198,6 +207,10 @@ const handedOver = (params: {
     const record = updateTask(source.id, subject, thread, message, {
       nextActor: actor,
       answer,
+      says:
+        thread === null && source.kind === "action" && !answersQuestion(source)
+          ? source.says
+          : undefined,
     });
     records.set(source.id, record);
     return record.id;
@@ -292,11 +305,6 @@ const handedOver = (params: {
     }
   };
 
-  const widgetQuestions = new Map<string, QuestionRecord>();
-  for (const item of questions.all) {
-    if (item.source.kind === "widget") widgetQuestions.set(item.source.id, item);
-  }
-
   const { coordSeq, reopenedSeq, settledSeq } = pageActionClocks(events, byId);
   const inThread = new Map<string | undefined, Array<EventMap["action"]>>();
 
@@ -306,9 +314,7 @@ const handedOver = (params: {
   for (const doc of [page, threadReading]) {
     for (const { event: source, spec } of doc?.projection.actions.values() ?? []) {
       if (source.kind !== "action" || source.author !== "user") continue;
-      const item = widgetQuestions.get(source.widget);
-      const answers =
-        item !== undefined && answered(item) && item.answer?.event?.id === source.id;
+      const answers = answersQuestion(source);
       if (spec.task !== true && !answers) continue;
       if (doc !== page) {
         const threadId = threadReading?.threadByWidget.get(source.widget);
@@ -534,6 +540,11 @@ export class WorkReading {
 
   get updates(): RecordCollection<UpdateTaskRecord> {
     return this.handover.records;
+  }
+
+  /** The place in each thread (`settle`) of its newest input, which a reply answers. */
+  get newestInputs(): ReadonlyMap<string, number> {
+    return this.handover.newest;
   }
 
   get steps(): ReadonlyMap<string, ReadonlyArray<string>> {

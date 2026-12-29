@@ -508,7 +508,7 @@ const asTheyStand = (
   const firstSeq = named[0]!.seq;
   const owing = new Set(work.answers.map((item) => item.task));
   for (const wf of work.workflows) {
-    if (wf.task === null || !owing.has(wf.task)) continue;
+    if (!owing.has(wf.task)) continue;
     const ev = byId.get(wf.input);
     if (ev !== undefined && ev.seq > firstSeq) {
       for (const s of about(ev)) {

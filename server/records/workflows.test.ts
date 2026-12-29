@@ -1245,11 +1245,8 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         [[moved.id, "running"]],
       );
 
-      yield* appendEvent(pageDir, {
-        kind: "reply",
-        author: "agent",
-        parent: asked.id,
-        responds: moved.id,
+      const [owed] = yield* owedOn(pageDir);
+      yield* threadSvc.postReply(pageDir, replyTarget(owed!.answer), {
         text: "Moved it on.",
       });
       const takenIn = yield* readBoth;

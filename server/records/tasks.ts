@@ -173,6 +173,8 @@ export const updateTask = (
   options: {
     readonly nextActor: Actor;
     readonly answer?: EventRecord | null;
+    /** What the press that gave the work says, by which the user knows it. */
+    readonly says?: string | undefined;
   },
 ): UpdateTaskRecord => {
   const answer = options.answer ?? null;
@@ -182,7 +184,7 @@ export const updateTask = (
     source: { kind: "update", id: source, subject },
     thread,
     message,
-    prompt: { text: null, target },
+    prompt: { text: options.says ?? null, target },
     answer: answer !== null ? { value: null, event: eventReference(answer) } : null,
     end: null,
     ...(answer !== null ? ended("done") : on(options.nextActor)),

@@ -36,17 +36,8 @@ import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
 import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
-import { answered, isOpen } from "../records/standing";
 import type { OwnTaskRecord } from "../records/tasks";
-import {
-  type FoldedThread,
-  InForce,
-  exchange,
-  idSubject,
-  settle,
-  threadNames,
-  unsent,
-} from "../records/threads";
+import { InForce, idSubject, threadNames, unsent } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
@@ -1045,56 +1036,6 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     findings,
   };
 });
-
-/**
- * Compute the newest standing input seq in `thread` matching `workflows.ts:handedOver`
- * (covering both user turns in `exchange(thread)` and answered user widget actions
- * inside `thread`).
- */
-export const newestInputPlace = (
-  work: WorkState,
-  thread: FoldedThread,
-): {
-  readonly places: ReadonlyMap<string, number>;
-  readonly newest: number | undefined;
-} => {
-  const walked = settle(thread);
-  const inputs = new Set<string>();
-  for (const turn of exchange(thread)) {
-    if (turn.author !== "agent") inputs.add(turn.id);
-  }
-  const widgetQuestions = new Map(
-    work.durable.questions.all
-      .filter((item) => item.source.kind === "widget")
-      .map((item) => [item.source.id, item] as const),
-  );
-  const latestByUnit = new Map<string, EventMap["action"]>();
-  for (const [coordKey, { event: source }] of work.durable.thread.projection.actions) {
-    if (source.kind !== "action" || source.author !== "user" || unsent(source)) {
-      continue;
-    }
-    const [w, u] = coordKey.split("\0");
-    const key = `${w}\0${u}`;
-    const prev = latestByUnit.get(key);
-    if (prev === undefined || source.seq > prev.seq) {
-      latestByUnit.set(key, source);
-    }
-  }
-  for (const source of latestByUnit.values()) {
-    if (work.durable.thread.threadByWidget.get(source.widget) !== thread.id) continue;
-    const item = widgetQuestions.get(source.widget);
-    if (item !== undefined && !isOpen(item) && answered(item)) {
-      inputs.add(source.id);
-    }
-  }
-  if (inputs.size === 0) return { places: walked.places, newest: undefined };
-  let maxPlace = 0;
-  for (const id of inputs) {
-    const place = walked.places.get(id) ?? 0;
-    if (place > maxPlace) maxPlace = place;
-  }
-  return { places: walked.places, newest: maxPlace };
-};
 
 /** Render `passages` with one block per line using UTF-16 `passages.breaks`. */
 export const passagesLines = (passages: Passages): string => {

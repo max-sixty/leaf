@@ -313,11 +313,20 @@ test("a second press on Done takes the answer back while the picks are what it s
     reading([], sent(["ship"])),
   ])
     tell({ multiple: true, state }, (s) =>
-      s
-        .send({ _tag: "PressedDone" })
+      finish(s)
         .expectExact(cleared("Took back the answer"))
         .resolve(RecordAction, Component.noop),
     );
+  // Words left in the field since are sent rather than passed over.
+  tell({ multiple: true, state: marked(["ship"], [], sent(["ship"])) }, (s) =>
+    finish(s, "Ask Ben")
+      .expectExact(
+        marks(["ship"], "Added “Ask Ben”", ["Ask Ben"]),
+        chose(["ship"], "Ship it, Ask Ben", ["Ask Ben"]),
+      )
+      .resolve(RecordAction, Component.noop)
+      .resolve(RecordAction, Component.noop),
+  );
 });
 
 test("a pick changed after Done takes the answer back, once", () => {

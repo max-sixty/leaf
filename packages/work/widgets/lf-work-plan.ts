@@ -46,7 +46,7 @@ const WorkPlanReading = UiAtom.share(
       const act = item.next_actor === "user";
       const needed = gates.open.get(id);
       // A goal on no list only waits on a step of its own, which says the rest.
-      const waits = !task && source.kind === "task" ? (step?.lead ?? item) : null;
+      const waits = !task && source.kind === "task";
       const held = !task && !waits && item.next_actor === "agent";
       let status;
       let detail: Inline | null | undefined;
@@ -92,7 +92,8 @@ const WorkPlanReading = UiAtom.share(
         standing: stepStanding(step ?? { outcome, lead: item }),
         title: name,
         owner: task || waits ? agent : "Me",
-        status,
+        // A goal is marked by the step that speaks for it, whose own row has the word.
+        status: step && step.lead !== item ? null : status,
         detail: inlineText(detail) === inlineText(name) ? null : detail,
         progress: step?.total ? progressText(step) : null,
         voice: task?.status?.voice,

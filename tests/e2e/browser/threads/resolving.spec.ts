@@ -5,6 +5,8 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  appendAgentReply,
+  appendComment,
   expectOpenThreads,
   openPanelThread,
   PANEL_THREAD,
@@ -18,6 +20,7 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdMatching,
   openPage,
+  PANEL,
   panelSettled,
   rendered,
   resized,
@@ -27,8 +30,6 @@ import {
   told,
 } from "../../harness/waits.ts";
 import {
-  appendAgentReply,
-  appendComment,
   cardAtRest,
   PANEL_NEWS,
   PANEL_REPLY,
@@ -41,7 +42,6 @@ import {
 test.use({ watchShifts: false });
 
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const PANEL = ".lf-floating-panel";
 const FILLER = Array.from(
   { length: 30 },
   (_, i) => `<p id='f${i}'>Filler ${i}. ${"Words. ".repeat(30)}</p>`,

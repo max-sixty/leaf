@@ -3,14 +3,27 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { leafPage, type ServeFixture } from "./serve.ts";
-import { postUserEvent } from "./actions.ts";
 import { REPO_ROOT } from "./session.ts";
+
+export const escapeHtml = (text: string): string =>
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+export const liveSample = (
+  id: string,
+  attrs = "",
+  content = "<p>Practice</p>",
+): string =>
+  `<lf-sample id="${id}"${attrs}><template id="${id}-source" data-sample>${content}</template></lf-sample>`;
 
 export const solidSvg = (width: number, height: number, fill: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
 
-export const mediaPath = (svg: string): string =>
-  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
+export const mediaPath = (data: string | Uint8Array, ext = "svg"): string =>
+  `/media/${crypto.createHash("sha256").update(data).digest("hex").slice(0, 16)}.${ext}`;
 
 /** Widget markup and module pattern held back by tests probing pre-ready arrivals. */
 export const HELD_WIDGET =
@@ -317,7 +330,7 @@ export async function serveQuestions(
   options?: Parameters<ServeFixture>[1],
 ) {
   const served = await serve(QUESTIONS_PAGE, options);
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "honored",
@@ -326,6 +339,23 @@ export async function serveQuestions(
   });
   return served;
 }
+
+export const UNDO_PAGE = leafPage(
+  "undo",
+  `
+<h1 id="h">Undo</h1>
+<lf-draft id="note-cli"><pre>
+First line of the note.
+
+Second paragraph of the note.
+</pre></lf-draft>
+<lf-group id="picks-decision" label="Should we keep the mounts?"><h2 id="picks-decision-h">Should we keep the mounts?</h2>
+<lf-options id="picks">
+  <lf-option id="opt-a">Keep the mounts</lf-option>
+  <lf-option id="opt-b" selected>Replace the mounts</lf-option>
+</lf-options></lf-group>
+`,
+);
 
 /** Structural diagram families whose authored ids reach drawn boxes, plus an XY chart. */
 export const TYPED_PARTS_PAGE = leafPage(

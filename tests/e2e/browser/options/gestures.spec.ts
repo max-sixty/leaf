@@ -1,11 +1,12 @@
 /** Which presses, drags, taps and double presses on an option answer its question, and
  *  which are for its words or for what stands inside it. */
 import type { Locator, Page } from "playwright/test";
-import { centre, writeField } from "../../harness/actions.ts";
+import { boxOf, centre, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  expectKeyFaces,
   holdRoutes,
   openPage,
   rendered,
@@ -17,7 +18,6 @@ import {
   tabOnto,
 } from "../../harness/waits.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
-import { boxOf, expectKeyFaces } from "../widgets/helpers.ts";
 import { loggedActions, loggedValues, ROW_OPTIONS_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });

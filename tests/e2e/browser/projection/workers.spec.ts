@@ -5,12 +5,7 @@ import path from "node:path";
 import type { Route } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
-import {
-  openDevtools,
-  panelField,
-  postUserEvent,
-  writeField,
-} from "../../harness/actions.ts";
+import { openDevtools, panelField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { REPORT_PAGE } from "../../harness/pages.ts";
@@ -190,7 +185,7 @@ test("a pick made while a comparison loads is a change since its version", async
     await compareWith(page, 1);
     const route = await firstView.promise;
 
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "action",
       revision: 1,
       widget: "route",

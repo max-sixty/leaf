@@ -15,15 +15,21 @@ import type * as Gestures from "../../../in_page/gestures.ts";
 import type * as Posts from "../../../in_page/posts.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import {
+  appendComment,
+  boxOf,
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
   openPanelThread,
   pageComment,
   panelField,
+  pressKeys,
+  storedDraftText,
   undo,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { DRAFT_TEXT, JOURNEY_V1, JOURNEY_V2 } from "../../harness/pages.ts";
+import { DRAFT_TEXT, escapeHtml, JOURNEY_V1, JOURNEY_V2 } from "../../harness/pages.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
 import { changeBar } from "../../harness/change-bars.ts";
@@ -33,10 +39,16 @@ import {
   compareWith,
   copiedText,
   draftControl,
+  expectNear,
+  expectNearArray,
+  expectPanelSays,
   heldFrames,
+  type HeldMotionWindow,
+  HOLD_MOTION,
   holdMatching,
   holdRoutes,
   openPage,
+  openTouchPage,
   pressDraftControl,
   refuse,
   rendered,
@@ -55,21 +67,14 @@ import {
   takeBrowserErrors,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
-import { expectNear } from "../margin/helpers.ts";
 import { holdSelection } from "../navigation/helpers.ts";
-import { appendComment } from "../threads/support.ts";
-import { boxOf, HOLD_MOTION } from "../widgets/helpers.ts";
 import {
   expectErrorWaitsInMenu,
-  expectPanelSays,
   fieldPress,
   heardDraft,
-  MARGIN_EDITOR_ROOTS,
   postDraftEdit,
-  press,
   readCaret,
   setCaret,
-  storedDraftText,
   tellOfEdits,
   untilDraftSettled,
 } from "./helpers.ts";
@@ -96,9 +101,7 @@ const MOBILE = {
   isMobile: true,
 };
 
-interface DraftWindow extends Window {
-  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
-  __lfHeld?: Animation[];
+interface DraftWindow extends EditorRootsWindow, HeldMotionWindow {
   __open?: boolean;
   observedS?: KeyboardEvent[];
 }
@@ -107,13 +110,6 @@ interface DrawnSnapshot {
   readonly height: number;
   readonly boxes: Readonly<Record<string, RectTuple>>;
 }
-
-const escapeHtml = (s: string) =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 
 function indexOfExact(haystack: string, needle: string): number {
   const at = haystack.indexOf(needle);
@@ -139,7 +135,7 @@ async function openEdit(page: Page, id: string): Promise<Locator> {
 }
 
 async function openWithRoots(page: Page, url: string): Promise<Page> {
-  await page.addInitScript(MARGIN_EDITOR_ROOTS);
+  await page.addInitScript(EDITOR_ROOTS);
   return openPage(page, url);
 }
 
@@ -162,21 +158,8 @@ async function serveDraft(
   return served;
 }
 
-async function mobilePage(browser: Browser, url: string): Promise<Page> {
-  return openPage(await browser.newPage(MOBILE), url);
-}
-
-function expectTupleNear(
-  actual: readonly number[],
-  expected: readonly number[],
-  tol: number,
-  label: string,
-) {
-  expect(actual.length, label).toBe(expected.length);
-  for (let i = 0; i < expected.length; i += 1) {
-    expectNear(actual[i]!, expected[i]!, tol, `${label}[${i}]`);
-  }
-}
+const mobilePage = (browser: Browser, url: string) =>
+  openTouchPage(browser, url, { isMobile: true });
 
 function expectDrawnNear(
   actual: DrawnSnapshot,
@@ -195,7 +178,7 @@ function expectDrawnNear(
     const act = actual.boxes[key];
     expect(exp, `missing expected drawn word ${key}`).toBeDefined();
     expect(act, `missing actual drawn word ${key}`).toBeDefined();
-    expectTupleNear(act!.slice(0, slice), exp!.slice(0, slice), tol, key);
+    expectNearArray(act!.slice(0, slice), exp!.slice(0, slice), tol, key);
   }
   if (!opts?.keys)
     expectNear(actual.height, expected.height, opts?.heightTol ?? tol, "height");
@@ -229,7 +212,7 @@ async function waitPicturesComplete(page: Page, draftId: string, requireAny = fa
   await page.waitForFunction(
     ([id, needOne]: readonly [string, boolean]) => {
       const ed = document.querySelector(`#${id} leaf-text`);
-      const root = ed ? (window as DraftWindow).marginEditorRoots?.get(ed) : undefined;
+      const root = ed ? (window as DraftWindow).editorRoots?.get(ed) : undefined;
       if (!root) return false;
       const pics = [...root.querySelectorAll<HTMLImageElement>("img.lf-md-picture")];
       return (!needOne || pics.length > 0) && pics.every((img) => img.complete);
@@ -247,7 +230,7 @@ function draftAsDrawn(
       const box = el.getBoundingClientRect();
       const editor = el.querySelector("leaf-text");
       const root = editor
-        ? (window as DraftWindow).marginEditorRoots?.get(editor)
+        ? (window as DraftWindow).editorRoots?.get(editor)
         : el.querySelector(".lf-draft-body");
       if (!root) throw new Error("missing draft root");
       const at = (node: Element | Range): RectTuple => {
@@ -755,7 +738,7 @@ test("a draft edits where it reads", async ({ page, serve }) => {
       await draft.evaluate(
         (el) =>
           (window as DraftWindow)
-            .marginEditorRoots!.get(el.querySelector("leaf-text")!)!
+            .editorRoots!.get(el.querySelector("leaf-text")!)!
             .querySelectorAll(".lf-md-pipe.lf-md-mark").length,
       ),
     ).toBeGreaterThan(0);
@@ -768,13 +751,13 @@ test("a draft edits where it reads", async ({ page, serve }) => {
         (el) =>
           [
             ...(window as DraftWindow)
-              .marginEditorRoots!.get(el.querySelector("leaf-text")!)!
+              .editorRoots!.get(el.querySelector("leaf-text")!)!
               .querySelectorAll(".cm-line"),
           ]
             .at(-1)!
             .getBoundingClientRect().top,
       );
-    await press(page, "ControlOrMeta+End", "Enter", "Enter");
+    await pressKeys(page, "ControlOrMeta+End", "Enter", "Enter");
     await rendered(page);
     const before = await lastLineTop();
     await page.keyboard.type("N");
@@ -789,7 +772,7 @@ test("a draft edits where it reads", async ({ page, serve }) => {
     const pictures = await named.evaluate((field) =>
       [
         ...(window as DraftWindow)
-          .marginEditorRoots!.get(field)!
+          .editorRoots!.get(field)!
           .querySelectorAll<HTMLImageElement>("img.lf-md-picture"),
       ].map((img) => [img.getAttribute("src"), img.alt] as const),
     );
@@ -948,7 +931,7 @@ test(
       draft.evaluate(
         (d) =>
           (window as DraftWindow)
-            .marginEditorRoots!.get(d.querySelector("leaf-text")!)!
+            .editorRoots!.get(d.querySelector("leaf-text")!)!
             .querySelectorAll('[part="lf-external-mark"]').length,
       );
     const marksAway = await markCount();
@@ -1089,10 +1072,10 @@ test(
           stops.push(await caretPos(field));
           expect(stops.at(-1)!).toBeGreaterThan(stops.at(-2)!);
         }
-        await press(page, "ArrowUp", "End");
+        await pressKeys(page, "ArrowUp", "End");
         await page.keyboard.type("by then");
         await stands("| Cy |  |", "| Cy | by then |");
-        await press(page, "ArrowUp", "End");
+        await pressKeys(page, "ArrowUp", "End");
         await page.keyboard.type(" or so");
         await stands("noon \\| |", "noon \\| or so |");
 
@@ -1131,7 +1114,7 @@ test("a new bullet moves the rows below once", async ({ page, serve }) => {
   );
   const draft = page.locator("#list");
   const editor = await openEdit(page, "list");
-  await press(page, "ControlOrMeta+Home", "ArrowDown", "End");
+  await pressKeys(page, "ControlOrMeta+Home", "ArrowDown", "End");
   await rendered(page);
   const below = async () => {
     const drawn = await draftAsDrawn(draft, ["next", "Closing"]);
@@ -1149,7 +1132,7 @@ test("a new bullet moves the rows below once", async ({ page, serve }) => {
   expect(opened[1] - before[1]).toBeGreaterThan(20);
   await page.keyboard.type("n");
   await rendered(page);
-  expectTupleNear(await below(), opened, 0.01, "below after first letter");
+  expectNearArray(await below(), opened, 0.01, "below after first letter");
 });
 
 test("a draft shows each blank line as its body does", async ({ page, serve }) => {
@@ -1249,9 +1232,7 @@ test(
     const measure = (locator: Locator) =>
       locator.evaluate((el) =>
         [
-          ...(window as DraftWindow)
-            .marginEditorRoots!.get(el)!
-            .querySelectorAll(".cm-line"),
+          ...(window as DraftWindow).editorRoots!.get(el)!.querySelectorAll(".cm-line"),
         ].map((line) => ({
           text: line.textContent,
           left: Math.round(line.getBoundingClientRect().left),
@@ -1282,7 +1263,7 @@ test(
     expect(cont[1]!.inItem).toBe(true);
     expectNear(cont[1]!.left, cont[0]!.left, 1, "continuation row");
     expect(await caretTruthfulProbe(page, page.locator("#tight"))).toBeNull();
-    await press(page, "Enter", "Enter");
+    await pressKeys(page, "Enter", "Enter");
     await rendered(page);
     const exited = await measure(tight);
     expect(exited[2]!.inItem).toBe(false);
@@ -1415,7 +1396,7 @@ test(
       const { EditorView } = await import("/vendor/codemirror.esm.js");
       const view = EditorView.findFromDOM(
         (window as DraftWindow)
-          .marginEditorRoots!.get(field)!
+          .editorRoots!.get(field)!
           .querySelector<HTMLElement>(".cm-editor")!,
       )!;
       const text = view.state.doc.toString();
@@ -2117,7 +2098,7 @@ test("Enter on a resting draft copies its Markdown", async ({ page, serve }) => 
   const draft = page.locator("#note");
   const editor = await openEdit(page, "note");
   await page.evaluate(() => navigator.clipboard.writeText("cleared"));
-  await press(page, "End", "Enter");
+  await pressKeys(page, "End", "Enter");
   await page.keyboard.type("Second line.");
   await expect
     .poll(async () => {
@@ -2279,7 +2260,7 @@ test("draft controls survive hiding annotations and Escape saves", async ({
   await allowClipboard(context);
   const page = await openPage(await context.newPage(), served.url);
   const draft = page.locator("#local");
-  await press(page, "g", "Shift+H");
+  await pressKeys(page, "g", "Shift+H");
   await expect(page.locator(CHROME_ROOT)).toHaveAttribute(
     "data-lf-annotations-hidden",
     "",
@@ -2436,7 +2417,7 @@ test("a reopened draft undoes the typing its saved words came from", async ({
   await expect(shown).toHaveText("First words.");
   expect(await actionValues(served)).toEqual(["Second words.", "First words."]);
 
-  await tellOfEdits(page, served);
+  await tellOfEdits(served);
   await served.publish(
     3,
     source("Revised notes", " restated", "Words the agent wrote."),
@@ -2472,7 +2453,7 @@ test("saved words survive a later revision that still marks the draft", async ({
     await pressDraftControl(page, "save", "note");
     await roundTrip(page);
     await expect(shown).toHaveText(words);
-    await tellOfEdits(page, served);
+    await tellOfEdits(served);
   };
 
   await save("Rent rises by five.");
@@ -2664,7 +2645,7 @@ test("an undone save waits for Resume writing across a reload", async ({
   }
   expect(await actionValues(served)).toEqual(["Open Tuesday."]);
 
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expectVal(editor, "Open Tuesday.");
   await page.reload();
   await waitUntilReady(page);
@@ -2721,7 +2702,7 @@ test("an undone edit saved again keeps what a version added", async ({
   await page.reload();
   await waitUntilReady(page);
   await expect(editor).toHaveCount(0);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expectVal(editor, own);
   await page.keyboard.type(" and Mel");
   await sending(page, "the save", () => page.locator("h1").click());
@@ -2765,7 +2746,7 @@ for (const [label, typed] of [
       await reopened.locator("h1").click();
       await roundTrip(reopened);
       expect(await actionValues(served)).toHaveLength(2);
-      await press(reopened, "g", "i");
+      await pressKeys(reopened, "g", "i");
     }
     const newest = `Open Wednesday.${typed}`;
     await expectVal(editor, newest);
@@ -2877,7 +2858,7 @@ test("a click away saves undone words that Resume writing brought back", async (
   await writeField(editor, "Open Tuesday.");
   await sending(page, "the save", () => page.locator("h1").click());
   await undo(page);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expectVal(editor, "Open Tuesday.");
   await sending(page, "the save", () => page.locator("h1").click());
   await expect(editor).toHaveCount(0);
@@ -2947,7 +2928,7 @@ for (const [label, again] of [
     "undone and taken up again",
     async (page: Page) => {
       await undo(page);
-      await press(page, "g", "i");
+      await pressKeys(page, "g", "i");
     },
   ],
   [
@@ -2956,7 +2937,7 @@ for (const [label, again] of [
       await undo(page);
       await page.reload();
       await waitUntilReady(page);
-      await press(page, "g", "i");
+      await pressKeys(page, "g", "i");
       await page.keyboard.type(" Ask Mel.");
     },
   ],
@@ -2964,10 +2945,10 @@ for (const [label, again] of [
     "undone, saved again and undone again",
     async (page: Page) => {
       await undo(page);
-      await press(page, "g", "i");
+      await pressKeys(page, "g", "i");
       await saveLetter(page);
       await undo(page);
-      await press(page, "g", "i");
+      await pressKeys(page, "g", "i");
     },
   ],
   [
@@ -3085,7 +3066,7 @@ for (const [label, typed] of [
     await saveLetter(page);
     expect(await actionValues(served)).toEqual(["One. Two. Three.", typed]);
     takeBrowserErrors(page);
-    await press(other, "g", "i");
+    await pressKeys(other, "g", "i");
     await expectVal(other.locator("#email leaf-text"), "One. Two. Three.");
   });
 
@@ -3116,7 +3097,7 @@ test("two saves undone at once on two devices stay out of the letter unasked", a
   await page.locator("h1").click();
   await roundTrip(page);
   expect(await actionValues(served)).toHaveLength(2);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expectVal(page.locator("#email leaf-text"), "Open Tuesday. Bring a coat.");
 });
 
@@ -3159,7 +3140,7 @@ test("a letter's words taken back unsent outlive their tab", async ({
   const page = await openPage(await context.newPage(), served.baseUrl);
   await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
   await expect(page.locator("#email leaf-text")).toHaveCount(0);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expectVal(page.locator("#email leaf-text"), "Open Tuesday.");
 });
 
@@ -3205,7 +3186,7 @@ for (const [label, first, typed] of [
     await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
     await expectVal(editor, typed);
     await saveLetter(page);
-    await press(other, "g", "i");
+    await pressKeys(other, "g", "i");
     await expectVal(other.locator("#email leaf-text"), first);
   });
 
@@ -3222,7 +3203,7 @@ test("Resume writing opens each letter taken back on its own, newest first", asy
     await undo(page);
   }
   for (const words of ["Open Friday.", "Open Tuesday."]) {
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     await expectVal(editor, words);
     await saveLetter(page);
   }
@@ -3243,14 +3224,14 @@ test("letters taken back stand over what the save they were begun from replaced"
   }
   await undo(page);
   await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expectVal(page.locator("#email leaf-text"), "Open Sunday.");
   await saveLetter(page);
   expect((await leftOut(served)).at(-1)).toEqual([]);
 });
 
 for (const [label, resume] of [
-  ["its keys", (page: Page) => press(page, "g", "i")],
+  ["its keys", (page: Page) => pressKeys(page, "g", "i")],
   ["the notice's button", (page: Page) => fieldPress(page).click()],
 ] as const)
   test(`typing after Resume writing by ${label} adds to the letter taken back`, async ({
@@ -3299,11 +3280,11 @@ for (const devices of ["one device", "two devices"] as const)
     await expectPanelSays(page, "Undone: Edited the draft");
     await expect(fieldPress(page)).toHaveCount(0);
 
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     await expectVal(editor, "Open Friday.");
     await saveLetter(page);
     await expect(letter).toHaveText("Open Friday.");
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     await expectVal(editor, "Open Tuesday.");
   });
 
@@ -3319,7 +3300,7 @@ test("typing in Edit leaves the words an undo took back to Resume writing", asyn
   await undo(page);
   await writeField(await openEdit(page, "email"), "Open Friday.");
   await saveLetter(page);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expectVal(editor, "Open Tuesday.");
 });
 
@@ -4044,7 +4025,7 @@ test("a drag holds the draft preview until release", async ({ page, serve }) => 
     editor.evaluate((el) =>
       [
         ...(window as DraftWindow)
-          .marginEditorRoots!.get(el)!
+          .editorRoots!.get(el)!
           .querySelectorAll(".lf-md-mark"),
       ].map((m) => m.textContent),
     );
@@ -4114,7 +4095,7 @@ test(
 
     const readCounts = (target: Locator) =>
       target.evaluate((el) => {
-        const root = (window as DraftWindow).marginEditorRoots!.get(
+        const root = (window as DraftWindow).editorRoots!.get(
           el.querySelector("leaf-text")!,
         )!;
         const inlines = [...root.querySelectorAll(".lf-md-formula")];
@@ -4216,7 +4197,7 @@ test("typing a formula in a plain draft loads Temml and typesets it", async ({
     const ed = document.querySelector("#plain leaf-text");
     return Boolean(
       ed &&
-      (window as DraftWindow).marginEditorRoots
+      (window as DraftWindow).editorRoots
         ?.get(ed)
         ?.querySelector(".lf-md-formula")
         ?.shadowRoot?.querySelector("math"),

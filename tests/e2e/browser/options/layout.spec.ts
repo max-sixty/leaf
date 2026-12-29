@@ -1,6 +1,6 @@
 /** Where options, their facts, references and the frames that hold them stand. */
 import type { Page } from "playwright/test";
-import { textField, writeField } from "../../harness/actions.ts";
+import { boxOf, textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import {
   CHIP_PAGE,
@@ -10,7 +10,6 @@ import {
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage, resized, rootOverflow, roundTrip } from "../../harness/waits.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import { ground } from "./helpers.ts";
 
 test.use({ watchShifts: false });

@@ -1,12 +1,11 @@
 /** Draw mode and Capture area, which take every press on the page
  *  (`annotations/composing/pointer-claim.ts`). */
 import type { Page } from "playwright/test";
-import { dispatchTouch, openDevtools } from "../harness/actions.ts";
+import { dispatchTouch, openCaptureArea, openDevtools } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, panelControl, rendered, told, wordPoint } from "../harness/waits.ts";
 import { draftMarkId } from "./aim/helpers.ts";
-import { openCaptureArea } from "./threads/support.ts";
 
 const SLIDER = leafPage(
   "A slider",

@@ -3,13 +3,14 @@
  *  section's answer. */
 import type { Locator, Page, Request, Route } from "playwright/test";
 import type * as Gestures from "../../../in_page/gestures.ts";
-import { centre, undo } from "../../harness/actions.ts";
+import { boxOf, centre, commentOn, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { BOARD_PAGE } from "../../harness/pages.ts";
 import { samplePng } from "../../harness/rings.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   heldFrames,
   observeLiveRegion,
   openPage,
@@ -24,9 +25,8 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { commentOn, expectNear } from "../margin/helpers.ts";
 import { SQUEEZED_BOARD_PAGE } from "../navigation/helpers.ts";
-import { boxOf, rep } from "./helpers.ts";
+import { rep } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

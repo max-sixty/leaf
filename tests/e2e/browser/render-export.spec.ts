@@ -1,19 +1,18 @@
 /** Preview, print, and offline export (static and `--runtime`) browser contracts. */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import zlib from "node:zlib";
 import type { Browser, Locator, Page, Route } from "playwright/test";
-import { openPanelThread, writeField } from "../harness/actions.ts";
-import { expect, test } from "../harness/fixtures.ts";
-import { QUESTION_PAGE } from "../harness/pages.ts";
 import {
-  leafPage,
-  patchManifest,
-  runLeaf,
-  type ServeFixture,
-} from "../harness/serve.ts";
+  boxOf,
+  exportBundle,
+  openPanelThread,
+  writeField,
+} from "../harness/actions.ts";
+import { readExample, serveExample } from "../harness/examples.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { mediaPath, QUESTION_PAGE } from "../harness/pages.ts";
+import { leafPage, patchManifest, runLeaf } from "../harness/serve.ts";
 import {
   exampleMediaDir,
   HANDOVER_DEADLINE_MS,
@@ -21,6 +20,7 @@ import {
   REPO_ROOT,
 } from "../harness/session.ts";
 import {
+  expectNear,
   openPage,
   PREVIEW,
   rendered,
@@ -29,23 +29,18 @@ import {
   sending,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { widgetFixture } from "../harness/widget-fixture.ts";
 import { solidPng } from "./drafts/helpers.ts";
-import { claimPage, expectNear } from "./margin/helpers.ts";
-import { boxOf } from "./widgets/helpers.ts";
+import { claimPage } from "./margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
 const DRAWING_ORIGIN = "https://leaf.invalid";
-const pngMediaPath = (png: Uint8Array): string =>
-  `/media/${crypto.createHash("sha256").update(png).digest("hex").slice(0, 16)}.png`;
 const RENDER_VIEWPORT = { width: 1280, height: 720 } as const;
 const COPY =
   "This is a copy, so its controls don’t work. " +
   "To answer, reply to the message it came with.";
-const OFFLINE_WIDGET = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "offline-choice.js"),
-  "utf8",
-);
+const OFFLINE_WIDGET = widgetFixture("offline-choice");
 const OFFLINE_REGISTRY = {
   "lf-offline-test": {
     description: "A page-owned offline export test widget.",
@@ -104,31 +99,6 @@ async function openStatic(
   });
   await page.goto(exported.docUrl, { waitUntil: "load" });
   return { page, ...exported };
-}
-
-async function serveExample(
-  serve: ServeFixture,
-  relStem: string,
-  files?: Readonly<Record<string, string | Buffer>>,
-) {
-  const base = path.join(REPO_ROOT, "examples", relStem);
-  const packages = JSON.parse(
-    fs.readFileSync(`${base}.layer.json`, "utf8"),
-  ) as string[];
-  return serve(fs.readFileSync(`${base}.html`, "utf8"), {
-    packages,
-    reading: packages.includes("reading"),
-    ...(files ? { files } : {}),
-  });
-}
-
-function exportBundle(exported: string): { document: string } {
-  const match =
-    /<script type="application\/gzip" data-lf-export>([^<]*)<\/script>/.exec(exported);
-  expect(match?.[1]).toBeTruthy();
-  return JSON.parse(
-    zlib.gunzipSync(Buffer.from(match![1]!, "base64")).toString("utf8"),
-  );
 }
 
 function fileRequests(page: Page, browserName: string): () => string[] {
@@ -337,7 +307,7 @@ test("an export draws the page as it stands with scripts off", async ({
   serve,
 }) => {
   const shotPng = solidPng(64, 40, [40, 90, 160]);
-  const shotUrl = pngMediaPath(shotPng);
+  const shotUrl = mediaPath(shotPng, "png");
   const served = await serve(
     leafPage(
       "Static export",
@@ -652,7 +622,10 @@ test("a copy on a phone fits its drawings", async ({
 }) => {
   const beforePng = solidPng(1600, 800, [40, 90, 160]);
   const afterPng = solidPng(1600, 800, [160, 90, 40]);
-  const [beforeUrl, afterUrl] = [pngMediaPath(beforePng), pngMediaPath(afterPng)];
+  const [beforeUrl, afterUrl] = [
+    mediaPath(beforePng, "png"),
+    mediaPath(afterPng, "png"),
+  ];
   const served = await serve(
     leafPage(
       "On a phone",
@@ -1154,26 +1127,11 @@ test("an export keeps a trace's images offline", async ({
   isolatedSession: session,
   serve,
 }) => {
-  const dataPath = path.join(
-    REPO_ROOT,
-    "examples",
-    "developer",
-    "playwright-trace-gallery.data.json",
-  );
-  const journey = (
-    JSON.parse(fs.readFileSync(dataPath, "utf8")) as {
-      "release-journey": { images: { url: string }[] };
-    }
-  )["release-journey"];
+  const journey = readExample("developer/playwright-trace-gallery").data[
+    "release-journey"
+  ] as { images: { url: string }[] };
   const urls = [...new Set(journey.images.map((i) => i.url))].sort();
-  const files = Object.fromEntries(
-    urls.map((u) => {
-      const name = u.replace(/^\/media\//, "");
-      return [`media/${name}`, mediaBytes(name)];
-    }),
-  );
-  const served = await serveExample(serve, "developer/playwright-trace-gallery", files);
-  await served.setData("release-journey", journey);
+  const served = await serveExample(serve, "developer/playwright-trace-gallery");
 
   const page = await browser.newPage({
     offline: true,
@@ -1546,7 +1504,7 @@ for (const resolved of [false, true]) {
     serve,
   }) => {
     const evidencePng = solidPng(24, 24, [0, 0, 128]);
-    const evidenceUrl = pngMediaPath(evidencePng);
+    const evidenceUrl = mediaPath(evidencePng, "png");
     const served = await serve(
       leafPage(
         "thread export",

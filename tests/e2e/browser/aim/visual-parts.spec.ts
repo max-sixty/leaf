@@ -2,6 +2,7 @@
  *  drawing, the parts a widget's `visual` contract offers, and a diagram's boxes. */
 import type { Locator, Page } from "playwright/test";
 import {
+  boxOf,
   expectCommentNotes,
   openPanelThread,
   PANEL_THREAD,
@@ -18,8 +19,6 @@ import {
   sending,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { widgetFiles } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   altClick,
   COMMENT_BAR,
@@ -31,6 +30,7 @@ import {
   renderAim,
   SELECT_HINT,
 } from "./helpers.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -221,7 +221,7 @@ async function openVisual(
           visual: { prefixes: ["out", "inn", "htm"] },
           example: '<lf-test-visual id="visual"></lf-test-visual>',
         },
-        "visual-fixture.js",
+        "visual-fixture",
       ),
       events: comments,
     },
@@ -442,7 +442,7 @@ test("a widget's Comment button opens the box on a part of its drawing", async (
           visual: { prefixes: ["thing:"] },
           example: '<lf-picked-part id="plan"></lf-picked-part>',
         },
-        "picked-part.js",
+        "picked-part",
       ),
     },
   );
@@ -489,7 +489,7 @@ const SHADOW_VISUAL = widgetFiles(
     visual: { prefixes: ["wid"] },
     example: '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
   },
-  "shadow-visual.js",
+  "shadow-visual",
 );
 
 test("a shadow visual's surface is clipped by its host", async ({ page, serve }) => {

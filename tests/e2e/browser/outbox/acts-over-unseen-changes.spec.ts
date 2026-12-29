@@ -15,8 +15,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { pageWidgets } from "../widgets/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 
 const SEATING = pageWidgets(
   {

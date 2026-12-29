@@ -3,13 +3,21 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../dev/in_page/raised_errors.ts";
-import { centre, writeField } from "../harness/actions.ts";
+import {
+  appendComment,
+  boxOf,
+  centre,
+  pasteImage,
+  setVisibility,
+  writeField,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 import {
   evaluateProbe,
+  expectNear,
   goToVersions,
   openPage,
   panelMenu,
@@ -22,9 +30,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../harness/waits.ts";
-import { hideAndShow, pasteImage, solidPng } from "./drafts/helpers.ts";
-import { appendComment, expectClose } from "./threads/support.ts";
-import { boxOf } from "./widgets/helpers.ts";
+import { solidPng } from "./drafts/helpers.ts";
 
 const raisedErrors = inPage<typeof RaisedErrors>("dev/in_page/raised_errors.js");
 
@@ -99,7 +105,7 @@ test("an icon seat holds the icon, toggles cleanly, and isolates chrome rest", a
 
   const [seatBox, iconBox] = await Promise.all([boxOf(seat), boxOf(leaf)]);
   for (const k of ["x", "y", "width", "height"] as const)
-    expectClose(iconBox[k], seatBox[k], 1);
+    expectNear(iconBox[k], seatBox[k], 1);
 
   await leaf.click();
   await expect(panel).toHaveAttribute("data-lf-open", "threads");
@@ -110,8 +116,8 @@ test("an icon seat holds the icon, toggles cleanly, and isolates chrome rest", a
   expect(await isOpen(seat)).toBe(true);
   const [openCard, openIcon] = await Promise.all([boxOf(card), boxOf(leaf)]);
   expect(openCard.y + openCard.height).toBeLessThanOrEqual(seatBox.y);
-  expectClose(openIcon.x, seatBox.x, 1);
-  expectClose(openIcon.y, seatBox.y, 1);
+  expectNear(openIcon.x, seatBox.x, 1);
+  expectNear(openIcon.y, seatBox.y, 1);
 
   await leaf.click();
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
@@ -206,8 +212,8 @@ test("the icon flips below wrapped header and clamps height", async ({
   await page.locator(".lf-fp-controls button", { hasText: /^Menu\b/ }).click();
   await expect(page.locator(panelView("menu"))).toBeVisible();
   await settled(page);
-  expectClose((await boxOf(row)).y, rowBox.y, 1);
-  expectClose((await boxOf(controls)).y, ctrlBox.y, 1);
+  expectNear((await boxOf(row)).y, rowBox.y, 1);
+  expectNear((await boxOf(controls)).y, ctrlBox.y, 1);
 
   await page.locator(".lf-fp-controls button", { hasText: /^Threads\b/ }).click();
   await expect(threadsView).toBeVisible();
@@ -250,7 +256,7 @@ test("a long draft and its image stay beside the icon", async ({ page, serve }) 
     boxOf(picture),
     boxOf(words),
   ]);
-  for (const s of ["x", "y", "width"] as const) expectClose(held[s], first[s], 1);
+  for (const s of ["x", "y", "width"] as const) expectNear(held[s], first[s], 1);
   expect(held.y + held.height).toBeLessThanOrEqual(box.y + box.height);
   expect(shown.y).toBeGreaterThanOrEqual(box.y + box.height);
   expect(shown.y + shown.height).toBeLessThanOrEqual(760);
@@ -480,13 +486,13 @@ test.describe("cross-tab fold sync without shift watch", () => {
     await tabA.keyboard.press(".");
     await expect(pA).toHaveAttribute("data-lf-rest", "row");
     await tabB.bringToFront();
-    await hideAndShow(tabB);
+    await setVisibility(tabB, "hidden", "visible");
     await expect(pB).toHaveAttribute("data-lf-rest", "row");
 
     await tabB.keyboard.press(".");
     await expect(pB).toHaveAttribute("data-lf-rest", "mark");
     await tabA.bringToFront();
-    await hideAndShow(tabA);
+    await setVisibility(tabA, "hidden", "visible");
     await expect(pA).toHaveAttribute("data-lf-rest", "mark");
   });
 });

@@ -1,14 +1,12 @@
 /** The size a screenshot comparison draws its captures at: fitted, at 100%, cropped to a
  *  focus, and at two widths, and how a capture larger than its box drags and scrolls. */
 import type { Locator } from "playwright/test";
-import { saveSource } from "../../harness/actions.ts";
+import { boxOf, saveSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { resized, scrollSettled } from "../../harness/waits.ts";
-import { expectNear } from "../margin/helpers.ts";
+import { expectNear, resized, scrollSettled } from "../../harness/waits.ts";
 import {
   boxesOf,
-  boxOf,
   capture,
   imageOptions,
   INK,

@@ -1,14 +1,11 @@
 /** Caret truthfulness and saved/reopened box-parity probes for `lf-draft` editors. */
 import type { Locator, Page } from "playwright/test";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
+import type { EditorRootsWindow } from "../../harness/actions.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { rendered } from "../../harness/waits.ts";
 
 const draftDrawing = inPage<typeof DraftDrawing>("tests/in_page/draft_drawing.js");
-
-interface MarginRootsWindow extends Window {
-  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
-}
 
 export interface DraftBoxGeometry {
   readonly height: number;
@@ -20,7 +17,7 @@ export function draftBoxes(draft: Locator): Promise<DraftBoxGeometry> {
     const box = el.getBoundingClientRect();
     const editor = el.querySelector("leaf-text");
     const root = editor
-      ? (window as MarginRootsWindow).marginEditorRoots?.get(editor)
+      ? (window as EditorRootsWindow).editorRoots?.get(editor)
       : el.querySelector(".lf-draft-body");
     if (!root) throw new Error("missing draft root");
     const boxes = [

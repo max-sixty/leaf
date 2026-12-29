@@ -7,6 +7,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   openPage,
   resized,
   rootOverflow,
@@ -16,8 +17,8 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { askedAgain } from "../startup/helpers.ts";
-import { expectClose, widgetFiles } from "../threads/support.ts";
 import { pagesInPage, show } from "./helpers.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -132,7 +133,7 @@ for (const region of [null, "bounded", "flow"] as const) {
     await resized(page, 1440, 900);
     const after = await pagesInPage.call("place", page);
     expect(after.quote).toBe(before.quote);
-    expectClose(after.top!, before.top!, 1);
+    expectNear(after.top!, before.top!, 1);
   });
 }
 
@@ -449,7 +450,7 @@ test("a control a widget draws in its shadow tree yields to the widget's rules",
           content: "markup",
           example: '<lf-own-controls id="own-controls"><p>Three.</p></lf-own-controls>',
         },
-        "own-controls-stage.js",
+        "own-controls-stage",
       ),
     },
   );

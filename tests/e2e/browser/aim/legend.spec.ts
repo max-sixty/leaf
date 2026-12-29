@@ -8,6 +8,8 @@ import { regionsSideBySide } from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectDesignMode,
+  expectNear,
   openPage,
   panelSettled,
   paneScrollBehavior,
@@ -17,22 +19,21 @@ import {
 } from "../../harness/waits.ts";
 import {
   assertFollowsInEveryFrame,
-  expectNear,
   FOLLOWER_MARK,
   SUBJECT_MARK,
 } from "../margin/helpers.ts";
-import { boxOf, rep } from "../widgets/helpers.ts";
+import { rep } from "../widgets/helpers.ts";
 import {
   enterDesignMode,
-  expectDesignMode,
   legendFor,
   legendStands,
   openSource,
   releaseFocus,
   renderAim,
   SELECT_HINT,
-  takeWrites,
 } from "./helpers.ts";
+import { boxOf } from "../../harness/actions.ts";
+import { takeWrites } from "../../harness/watches.ts";
 
 test.use({ watchShifts: false });
 

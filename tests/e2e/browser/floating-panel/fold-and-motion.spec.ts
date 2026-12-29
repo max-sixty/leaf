@@ -1,7 +1,19 @@
 /** Floating-panel folding, corner minimize, fold/badge/focus-ring paint motion,
  *  More/Less room transitions, send/close/tab height motion, and tall thread expand. */
 import { type Browser, firefox, type Locator, type Page } from "playwright/test";
-import { openQuestions, openThreads, undo, writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  boxOf,
+  EDITOR_ROOTS,
+  openQuestions,
+  openThreads,
+  pasteImage,
+  pressKeys,
+  undo,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import {
   leafPage,
@@ -10,6 +22,8 @@ import {
   type ServeFixture,
 } from "../../harness/serve.ts";
 import {
+  expectNear,
+  holdMotion,
   oneFrame,
   panelMenu,
   panelSettled,
@@ -23,19 +37,15 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
-import { pasteImage, solidPng } from "../drafts/helpers.ts";
+import { solidPng } from "../drafts/helpers.ts";
 import { LONG_THREAD_ROOT, LOW_PASSAGE_PAGE } from "../margin/helpers.ts";
-import { appendComment, expectClose } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
-  agentSaid,
   commandsRan,
   decodePngRgba,
-  EDITOR_ROOTS,
   type EditorRootsWindow,
   expectRest,
-  expectValue,
   expectSays,
+  expectValue,
   field,
   finishPanelTransitions,
   floating,
@@ -43,19 +53,16 @@ import {
   hasCssHeightTransition,
   headOf,
   holdPageMotion,
-  holdPanelHeight,
   leafBtn,
   openWithScript,
   PAGE_ANNOTATED,
   panel,
   pausePanelTransitions,
-  press,
   QUESTION_PAGE,
   raisedErrors,
   rects,
   settled,
   threadsInPanel,
-  userSaid,
   viewOf,
   waitTwoFrames,
 } from "./helpers.ts";
@@ -257,7 +264,7 @@ type Room = Awaited<ReturnType<typeof readRoom>>;
 
 /** Press `trigger` and read the panel from its change of size's first frame to rest. */
 async function roomFrames(page: Page, trigger: Locator): Promise<Room[]> {
-  await holdPanelHeight(page);
+  await holdMotion(page);
   await trigger.click();
   const sizing = await page.waitForFunction(() => {
     const lasts = document
@@ -352,11 +359,11 @@ async function expectRoomMovesTogether(
         (second[part] - first[part]) / (last[part] - first[part]);
       expect(gone("width")).toBeGreaterThan(0.1);
       expect(gone("width")).toBeLessThan(0.9);
-      expectClose(gone("width"), gone("height"), 0.05);
+      expectNear(gone("width"), gone("height"), 0.05);
       for (const frame of frames) {
         expect(frame.iconBottom).toBeLessThanOrEqual(frame.bottom + SLACK);
         expect(frame.keyCorner || frame.key === 1).toBe(true);
-        if (wider) expectClose(frame.rowBottom, frame.bottom, SLACK);
+        if (wider) expectNear(frame.rowBottom, frame.bottom, SLACK);
       }
       for (const { key, send, sendCorner, keyCorner } of [first, last])
         expect({ key, send, sendCorner, keyCorner }).toEqual({
@@ -376,7 +383,7 @@ async function expectRoomMovesTogether(
     const { scrollTop } = await readRoom(page);
     expect(scrollTop).toBeGreaterThan(5);
     const widening = await roomFrames(page, rowExpand);
-    expectClose(widening[0]!.scrollTop, scrollTop, 1);
+    expectNear(widening[0]!.scrollTop, scrollTop, 1);
     expectOneDirection(widening, EDGES);
     expectOneDirection(await roomFrames(page, rowExpand), EDGES);
   });
@@ -384,7 +391,7 @@ async function expectRoomMovesTogether(
   await test.step("a draft as tall at either width holds its height", async () => {
     await draft(`a\nb\nc\nd\n${"longword ".repeat(9)}`);
     const frames = await roomFrames(page, rowExpand);
-    expectClose(frames[0]!.height, frames.at(-1)!.height, SLACK);
+    expectNear(frames[0]!.height, frames.at(-1)!.height, SLACK);
     expectOneDirection(frames, ["height", "top", "width"]);
     await rowExpand.click();
     await settled(page);
@@ -432,7 +439,7 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     await settled(page);
     const leaf = await boxOf(leafBtn(page));
     const vp = page.viewportSize()!;
-    expectClose(
+    expectNear(
       vp.width - (leaf.x + leaf.width),
       vp.height - (leaf.y + leaf.height),
       0.5,
@@ -448,12 +455,12 @@ test("folding persists across reload and writes the Leaf error dot once from Men
 
     await fromBody(page, ".");
     await expectRest(page, "row");
-    await press(page, ".");
+    await pressKeys(page, ".");
     await expectRest(page, "mark");
-    await press(page, ".", "c");
+    await pressKeys(page, ".", "c");
     await expectRest(page, "row");
     await expect(field(page)).toBeFocused();
-    await press(page, "Escape", "g", "Shift+T");
+    await pressKeys(page, "Escape", "g", "Shift+T");
     await expect(viewOf(page, "threads")).toBeVisible();
   });
 
@@ -485,7 +492,7 @@ test("a comment on the page leaves a folded panel folded once it is done", async
   await expectRest(page, "row");
   await panelSettled(page, false);
   await page.keyboard.type("Half a thought");
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await expectRest(page, "mark");
   await panelSettled(page, false);
 
@@ -493,7 +500,7 @@ test("a comment on the page leaves a folded panel folded once it is done", async
   await expectValue(page, "Half a thought");
   await panelSettled(page, false);
   await page.keyboard.type(", now whole");
-  await press(page, "ControlOrMeta+Enter");
+  await pressKeys(page, "ControlOrMeta+Enter");
   await expect(viewOf(page, "thread")).toBeVisible();
   await page.locator(".lf-fp-close").click();
   await expect(viewOf(page, "thread")).toHaveCount(0);
@@ -510,7 +517,7 @@ test("a folded panel shows the page's unsent words, until the user folds it over
   await fromBody(page, "c");
   await expect(field(page)).toBeFocused();
   await page.keyboard.type("Half a thought");
-  await press(page, "Shift+Tab");
+  await pressKeys(page, "Shift+Tab");
   await expect(field(page)).not.toBeFocused();
 
   await test.step("after a view over them closes", async () => {
@@ -533,7 +540,7 @@ test("a folded panel shows the page's unsent words, until the user folds it over
     await fromBody(page, "w");
     const mode = page.locator(".lf-fp-mode", { hasText: "Draw" });
     await expect(mode).toBeVisible();
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(mode).toHaveCount(0);
     await expectRest(page, "row");
   });
@@ -567,7 +574,7 @@ test("a comment taken back stands its words in a folded panel, folded over befor
   await fromBody(page, ".");
   await fromBody(page, "c");
   await page.keyboard.type("Keep the earlier one");
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await expectRest(page, "mark");
   await panelSettled(page, false);
 
@@ -601,9 +608,9 @@ test("the row folds off a covered Tab stop on that page alone, until the user wr
   await panelSettled(page, false);
 
   // The fold outlasts a view opened over it, and is no other page's.
-  await press(page, "o");
+  await pressKeys(page, "o");
   await expect(viewOf(page, "threads")).toBeVisible();
-  await press(page, "o");
+  await pressKeys(page, "o");
   await expect(viewOf(page, "threads")).toHaveCount(0);
   await expectRest(page, "mark");
   const second = await floating(
@@ -616,7 +623,7 @@ test("the row folds off a covered Tab stop on that page alone, until the user wr
   await fromBody(page, "g", "Shift+C");
   await expect(field(page)).toBeFocused();
   await page.keyboard.type("Who goes?");
-  await press(page, "ControlOrMeta+Enter");
+  await pressKeys(page, "ControlOrMeta+Enter");
   await expect(viewOf(page, "thread")).toBeVisible();
   await page.locator(".lf-fp-close").click();
   await expect(viewOf(page, "thread")).toHaveCount(0);
@@ -678,7 +685,7 @@ test("a comment box in the row holds a folded panel up until the box goes", asyn
   await expectRest(page, "row");
   await expect(box).toBeVisible();
   await box.focus();
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await expectRest(page, "mark");
 });
 
@@ -706,8 +713,8 @@ test("corner minimize button shows only near bottom-left and runs panel.floating
       getComputedStyle(document.documentElement).getPropertyValue("--lf-mark-overhang"),
     ),
   );
-  expectClose(button.x, card.x - overhang, 1);
-  expectClose(button.y + button.height, card.y + card.height + overhang, 1);
+  expectNear(button.x, card.x - overhang, 1);
+  expectNear(button.y + button.height, card.y + card.height + overhang, 1);
 
   await fromBody(page, "g", "Shift+T");
   await expect(page.locator(".lf-fp-view")).toHaveAttribute("data-lf-route", "threads");
@@ -735,25 +742,25 @@ test("Questions opened from the folded Leaf icon closes back to folded across ev
   const questions = viewOf(page, "work-list");
   await fromBody(page);
   if ((await panel(page).getAttribute("data-lf-rest")) !== "mark")
-    await press(page, ".");
+    await pressKeys(page, ".");
   await expectRest(page, "mark");
   const rest = await preferredRest(page);
 
   const exits: ReadonlyArray<readonly [string, () => Promise<void>]> = [
     ["the icon again", () => leafBtn(page).click()],
-    ["Escape", () => press(page, "Escape")],
+    ["Escape", () => pressKeys(page, "Escape")],
     [
       "Escape from Threads",
       async () => {
         await page.locator(".lf-fp-tab", { hasText: "Threads" }).click();
         await expect(viewOf(page, "threads")).toBeVisible();
-        await press(page, "Escape");
+        await pressKeys(page, "Escape");
         await expect(page.locator(".lf-fp-view")).toHaveCount(0);
       },
     ],
     ["its close", () => page.locator(".lf-fp-close").click()],
     ["a press beside it", () => page.mouse.click(5, 5)],
-    ["the fold key", () => press(page, ".")],
+    ["the fold key", () => pressKeys(page, ".")],
     [
       "a page key taking focus under it",
       async () => {
@@ -769,7 +776,7 @@ test("Questions opened from the folded Leaf icon closes back to folded across ev
             if (e.key === "F8") link.focus();
           });
         });
-        await press(page, "F8");
+        await pressKeys(page, "F8");
       },
     ],
   ];
@@ -788,7 +795,7 @@ test("Questions opened from the folded Leaf icon closes back to folded across ev
   await expectRest(page, "row");
   await openQuestions(page);
   await settled(page);
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await expect(questions).toHaveCount(0);
   await expectRest(page, "row");
 });
@@ -806,7 +813,7 @@ for (const scheme of ["light", "dark"] as const) {
     const shelf = page.locator(".lf-fp-box .lf-compose-media-item");
     await expect(shelf).toHaveCount(1);
     await expect(shelf.locator("img")).toHaveJSProperty("complete", true);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await settled(page);
 
     const mark = panel(page).locator(".lf-fp-icon > svg[data-lf-symbol=leaf]");
@@ -841,15 +848,15 @@ for (const scheme of ["light", "dark"] as const) {
       got: { x: number; y: number; opacity: number },
       want: { x: number; y: number; opacity: number },
     ) => {
-      expectClose(got.x, want.x, 1);
-      expectClose(got.y, want.y, 1);
-      expectClose(got.opacity, want.opacity, 0.01);
+      expectNear(got.x, want.x, 1);
+      expectNear(got.y, want.y, 1);
+      expectNear(got.opacity, want.opacity, 0.01);
     };
 
     const cdp = await holdPageMotion(page);
     try {
       const row = await reading();
-      await press(page, ".");
+      await pressKeys(page, ".");
       await expectRest(page, "mark");
       expectAt(await seek(0), row);
       const middle = await seek(0.3);
@@ -859,10 +866,10 @@ for (const scheme of ["light", "dark"] as const) {
       expect(row.x).toBeLessThan(middle.x);
       expect(middle.x).toBeLessThan(folded.x);
       expect([middle.opacity, folded.opacity]).toEqual([1, 1]);
-      expectClose(folded.x, target.x + target.width / 2, 0.5);
+      expectNear(folded.x, target.x + target.width / 2, 0.5);
 
       await leafBtn(page).focus();
-      await press(page, ".");
+      await pressKeys(page, ".");
       await expectRest(page, "row");
       expectAt(await seek(0), folded);
       await assertPaints();
@@ -871,11 +878,11 @@ for (const scheme of ["light", "dark"] as const) {
       expect(midOpen.x).toBeLessThan(folded.x);
       expectAt(await seek(1), row);
 
-      await press(page, ".");
+      await pressKeys(page, ".");
       await expectRest(page, "mark");
       const midReverse = await seek(0.3);
       await leafBtn(page).focus();
-      await press(page, ".");
+      await pressKeys(page, ".");
       await expectRest(page, "row");
       expectAt(await seek(0), midReverse);
       await assertPaints();
@@ -890,11 +897,11 @@ for (const scheme of ["light", "dark"] as const) {
       await settled(page);
       await expect(shelf).toBeVisible();
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await press(page, ".");
+      await pressKeys(page, ".");
       await expectRest(page, "mark");
       await oneFrame(page);
       const reducedTarget = await boxOf(leafBtn(page));
-      expectClose((await reading()).x, reducedTarget.x + reducedTarget.width / 2, 0.5);
+      expectNear((await reading()).x, reducedTarget.x + reducedTarget.width / 2, 0.5);
       expect(
         await panel(page).evaluate((el) => el.getAnimations({ subtree: true }).length),
       ).toBe(0);
@@ -914,7 +921,7 @@ test("folded Leaf keeps its badge and resting contour through motion", async ({
     "A tall draft\nwith several\nlines to keep\nwhile the panel\nfolds away.",
   );
   for (let i = 0; i < 4; i += 1) {
-    await press(page, "Tab");
+    await pressKeys(page, "Tab");
     if (await leafBtn(page).evaluate((n) => n === document.activeElement)) break;
   }
   await expect(leafBtn(page)).toBeFocused();
@@ -929,13 +936,13 @@ test("folded Leaf keeps its badge and resting contour through motion", async ({
     });
   const expectAttached = async (offset: { x: number; y: number }) => {
     const now = await attachment();
-    expectClose(now.x, offset.x, 0.25);
-    expectClose(now.y, offset.y, 0.25);
+    expectNear(now.x, offset.x, 0.25);
+    expectNear(now.y, offset.y, 0.25);
   };
 
   const cdp = await holdPageMotion(page);
   try {
-    await press(page, ".");
+    await pressKeys(page, ".");
     await expect(page.locator(".lf-fp-badge")).toHaveText("2");
     await seekPanelFrac(page, 0.2, true);
     const offset = await attachment();
@@ -953,9 +960,9 @@ test("folded Leaf keeps its badge and resting contour through motion", async ({
     await expectAttached(offset);
     expect((await boxOf(leafBtn(page))).x).toBeGreaterThan(first);
 
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await seekPanelFrac(page, 0.3, true);
-    await press(page, ".");
+    await pressKeys(page, ".");
     await seekPanelFrac(page, 0.2, true);
     await expectAttached(offset);
 
@@ -999,11 +1006,11 @@ test("pointer and keyboard folds paint the Leaf mark centred inside its focus ri
     }
     if (route === "keyboard" && rested === "row") {
       await field(page).click();
-      await press(page, "Tab", "Tab");
+      await pressKeys(page, "Tab", "Tab");
       await expect(leafBtn(page)).toBeFocused();
       colours.ring = (await readMarkColours(leafBtn(page))).ring;
     }
-    if (route === "keyboard") await press(page, action);
+    if (route === "keyboard") await pressKeys(page, action);
     else await page.locator(action).click();
     await settled(page);
     await expect(leafBtn(page)).toBeFocused();
@@ -1018,8 +1025,8 @@ test("pointer and keyboard folds paint the Leaf mark centred inside its focus ri
     const mark = inkBoxInRegion(shot, box, colours.mark, 4, scale);
     expect(mark).not.toBeNull();
     const mc = [(mark![0] + mark![2]) / 2, (mark![1] + mark![3]) / 2] as const;
-    expectClose(mc[0], box.x + box.width / 2, 2);
-    expectClose(mc[1], box.y + box.height / 2, 2);
+    expectNear(mc[0], box.x + box.width / 2, 2);
+    expectNear(mc[1], box.y + box.height / 2, 2);
     if (route === "keyboard") {
       const ring = inkBoxInRegion(shot, box, colours.ring, -8, scale);
       expect(ring).not.toBeNull();
@@ -1027,8 +1034,8 @@ test("pointer and keyboard folds paint the Leaf mark centred inside its focus ri
       expect(mark![2]).toBeLessThanOrEqual(ring![2]);
       expect(ring![1]).toBeLessThanOrEqual(mark![1]);
       expect(mark![3]).toBeLessThanOrEqual(ring![3]);
-      expectClose(mc[0], (ring![0] + ring![2]) / 2, 2);
-      expectClose(mc[1], (ring![1] + ring![3]) / 2, 2);
+      expectNear(mc[0], (ring![0] + ring![2]) / 2, 2);
+      expectNear(mc[1], (ring![1] + ring![3]) / 2, 2);
     }
   }
 });
@@ -1046,7 +1053,7 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     await expect(viewOf(page, "threads")).toBeVisible();
     await rendered(page);
     const [tabsBefore] = await rects(page, ".lf-fp-controls");
-    await holdPanelHeight(page);
+    await holdMotion(page);
     await (await panelTab(page, "Menu")).click();
     await expect(viewOf(page, "menu")).toBeVisible();
     await pausePanelTransitions(page);
@@ -1060,25 +1067,25 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
       );
       expect(ctrl!.top).toBeGreaterThanOrEqual(card!.top - 1);
       expect(ctrl!.bottom).toBeLessThanOrEqual(row!.top + 1);
-      expectClose(ctrl!.top, tabsBefore!.top, 1.5);
+      expectNear(ctrl!.top, tabsBefore!.top, 1.5);
     }
     await finishPanelTransitions(page);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(page.locator(".lf-fp-view")).toHaveCount(0);
 
     await field(page).click();
     await writeField(field(page), "Opening a page thread from the panel bar.");
     await rendered(page);
     const bareBefore = (await boxOf(cardLoc)).height;
-    await holdPanelHeight(page);
-    await sending(page, "bare page comment", () => press(page, "Enter"));
+    await holdMotion(page);
+    await sending(page, "bare page comment", () => pressKeys(page, "Enter"));
     await expect(page.locator(".lf-floating-panel .lf-msg")).toHaveCount(1);
     await pausePanelTransitions(page);
     for (const ms of [0, 50]) {
       await seekPanelMs(page, ms);
       const [card, row] = await rects(page, ".lf-fp-card", ".lf-fp-row");
       expect(row!.bottom).toBeLessThanOrEqual(card!.bottom + 1);
-      if (ms === 0) expectClose(card!.height, bareBefore, 1);
+      if (ms === 0) expectNear(card!.height, bareBefore, 1);
     }
     await finishPanelTransitions(page);
     const [cardAfter, headAfter] = await rects(page, ".lf-fp-card", ".lf-fp-head");
@@ -1089,8 +1096,8 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     await writeField(field(page), "Second turn unfolding below turn one.");
     await rendered(page);
     const replyBefore = (await boxOf(cardLoc)).height;
-    await holdPanelHeight(page);
-    await sending(page, "panel reply", () => press(page, "Enter"));
+    await holdMotion(page);
+    await sending(page, "panel reply", () => pressKeys(page, "Enter"));
     await expect(page.locator(".lf-floating-panel .lf-msg")).toHaveCount(2);
     await page.waitForFunction(() =>
       document
@@ -1123,11 +1130,11 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
       expect(m0.top).toBeGreaterThanOrEqual(head!.bottom - 1);
       expect(row!.bottom).toBeLessThanOrEqual(card!.bottom + 1);
       expect(borderImage).toBe("none");
-      expectClose(m1.top, m0.bottom, 0.5);
-      expectClose(m1.bottom, viewR!.bottom, 0.5);
+      expectNear(m1.top, m0.bottom, 0.5);
+      expectNear(m1.bottom, viewR!.bottom, 0.5);
       if (ms === 0) {
-        expectClose(card!.height, replyBefore, 1);
-        expectClose(m1.height, 0, 0.5);
+        expectNear(card!.height, replyBefore, 1);
+        expectNear(m1.height, 0, 0.5);
       }
     }
     await finishPanelTransitions(page);
@@ -1137,15 +1144,17 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
       await boxOf(msgs.nth(1)),
       await boxOf(viewOf(page, "thread")),
     ];
-    expectClose(m1.y, m0.y + m0.height, 0.5);
-    expectClose(m1.y + m1.height, vw.y + vw.height, 0.5);
+    expectNear(m1.y, m0.y + m0.height, 0.5);
+    expectNear(m1.y + m1.height, vw.y + vw.height, 0.5);
     expect((await boxOf(cardLoc)).height).toBeGreaterThan(replyBefore + 30);
 
     await writeField(field(page), "And the mobile cohort too.\nAnd the weekend shift.");
     await rendered(page);
     const preMultiH = (await boxOf(cardLoc)).height;
-    await holdPanelHeight(page);
-    await sending(page, "multi-line reply", () => press(page, "ControlOrMeta+Enter"));
+    await holdMotion(page);
+    await sending(page, "multi-line reply", () =>
+      pressKeys(page, "ControlOrMeta+Enter"),
+    );
     await expect(msgs).toHaveCount(3);
     await page.waitForFunction(() => {
       const held = (window as EditorRootsWindow).__lfHeld ?? [];
@@ -1179,18 +1188,18 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
       return { cardAnim, start, end: card.getBoundingClientRect().height };
     });
     expect(replied.cardAnim).toBe(false);
-    expectClose(replied.start, preMultiH, 1);
+    expectNear(replied.start, preMultiH, 1);
     expect(replied.end).toBeGreaterThan(replied.start + 10);
     await finishPanelTransitions(page);
 
     const measureRow = () => rects(page, ".lf-fp-card", ".lf-fp-row", ".lf-fp-icon");
     const stood = await measureRow();
-    await holdPanelHeight(page);
+    await holdMotion(page);
     await headOf(page, ".lf-fp-close").click();
     await pausePanelTransitions(page);
     const expectPinned = (now: Awaited<ReturnType<typeof measureRow>>) => {
-      expectClose(now[1]!.top, stood[1]!.top, 1);
-      expectClose(now[2]!.top, stood[2]!.top, 1);
+      expectNear(now[1]!.top, stood[1]!.top, 1);
+      expectNear(now[2]!.top, stood[2]!.top, 1);
     };
     expectPinned(await measureRow());
     await seekPanelFrac(page, 0.5);
@@ -1206,8 +1215,8 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     await field(page).click();
     await typeLines(page, "A comment", "that opens", "its thread");
     await settled(page);
-    await holdPanelHeight(page);
-    await press(page, "Enter");
+    await holdMotion(page);
+    await pressKeys(page, "Enter");
     await pausePanelTransitions(page);
     const readSeat = () =>
       page
@@ -1226,8 +1235,8 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     const root = appendComment(served, "Is the window long enough?");
     for (let turn = 0; turn < 8; turn += 1) {
       const text = `Turn ${turn}. ${"Forty-eight hours covers the first cohort. ".repeat(6)}`;
-      if (turn % 2 === 0) agentSaid(served, root, text);
-      else userSaid(served, root, text);
+      if (turn % 2 === 0) appendAgentReply(served, root, text);
+      else appendUserReply(served, root, text);
     }
     await floating(page, served.url);
     await fromBody(page, "t");
@@ -1240,12 +1249,12 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
     await settled(page);
     const [stoodCard, stoodTitle] = await rects(page, ".lf-fp-card", ".lf-fp-title");
     const count = await view.locator(".lf-msg").count();
-    await sending(page, "the reply", () => press(page, "ControlOrMeta+Enter"));
+    await sending(page, "the reply", () => pressKeys(page, "ControlOrMeta+Enter"));
     await expect(view.locator(".lf-msg")).toHaveCount(count + 1);
     await settled(page);
     const [afterCard, afterTitle] = await rects(page, ".lf-fp-card", ".lf-fp-title");
-    expectClose(afterCard!.top, stoodCard!.top, 1);
-    expectClose(afterTitle!.top, stoodTitle!.top, 1);
+    expectNear(afterCard!.top, stoodCard!.top, 1);
+    expectNear(afterTitle!.top, stoodTitle!.top, 1);
   });
 });
 
@@ -1286,8 +1295,8 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
       s: { edge: number; shelf: number; words: number },
       r: readonly [number, number],
     ) => {
-      expectClose(s.shelf - s.edge, r[0], 1);
-      expectClose(s.words - s.edge, r[1], 1);
+      expectNear(s.shelf - s.edge, r[0], 1);
+      expectNear(s.words - s.edge, r[1], 1);
     };
     const init = await readDrawn();
     const resting = [init.shelf - init.edge, init.words - init.edge] as const;
@@ -1296,13 +1305,13 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     await settled(page);
     const card = await boxOf(cardLoc);
     const stood = await readDrawn();
-    await holdPanelHeight(page);
+    await holdMotion(page);
     await expand.click();
     await pausePanelTransitions(page);
     const first = await readDrawn();
-    expectClose(first.edge, stood.edge, 1);
-    expectClose(first.shelf, stood.shelf, 1);
-    expectClose(first.words, stood.words, 1);
+    expectNear(first.edge, stood.edge, 1);
+    expectNear(first.shelf, stood.shelf, 1);
+    expectNear(first.words, stood.words, 1);
 
     await seekPanelFrac(page, 0.5);
     const mid = await readDrawn();
@@ -1313,10 +1322,10 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     expectGaps(await readDrawn(), resting);
 
     await field(page).click();
-    await press(page, "Shift+Enter");
+    await pressKeys(page, "Shift+Enter");
     await settled(page);
     const beforeBs = (await boxOf(cardLoc)).height;
-    await press(page, "Backspace");
+    await pressKeys(page, "Backspace");
     await page.waitForFunction(
       (h: number) =>
         document.querySelector(".lf-fp-card")!.getBoundingClientRect().height < h - 10,
@@ -1361,7 +1370,7 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     const three = await belowEdge();
     expect(three.offered).toBe(false);
     const top = (await boxOf(fieldBox)).y;
-    await press(page, "Shift+Enter");
+    await pressKeys(page, "Shift+Enter");
     await page.waitForFunction(
       (y: number) =>
         document.querySelector(".lf-fp-field")!.getBoundingClientRect().top < y - 10,
@@ -1370,13 +1379,13 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     await oneFrame(page);
     expect(await hasCssHeightTransition(page)).toBe(false);
     const four = await belowEdge();
-    expectClose(four.words, three.words, 1);
-    expectClose(four.mark, three.mark, 1);
+    expectNear(four.words, three.words, 1);
+    expectNear(four.mark, three.mark, 1);
     await settled(page);
     expect((await belowEdge()).offered).toBe(true);
 
     const fourTop = (await boxOf(fieldBox)).y;
-    await press(page, "Backspace");
+    await pressKeys(page, "Backspace");
     await page.waitForFunction(
       (y: number) =>
         document.querySelector(".lf-fp-field")!.getBoundingClientRect().top > y + 10,
@@ -1385,13 +1394,13 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     await oneFrame(page);
     expect(await hasCssHeightTransition(page)).toBe(false);
     const backThree = await belowEdge();
-    expectClose(backThree.words, three.words, 1);
-    expectClose(backThree.mark, three.mark, 1);
+    expectNear(backThree.words, three.words, 1);
+    expectNear(backThree.mark, three.mark, 1);
     expect(backThree.offered).toBe(false);
     await settled(page);
     const rest = await belowEdge();
-    expectClose(rest.words, three.words, 1);
-    expectClose(rest.mark, three.mark, 1);
+    expectNear(rest.words, three.words, 1);
+    expectNear(rest.mark, three.mark, 1);
     expect(rest.offered).toBe(false);
 
     // Menu search shrinks in one frame without tween.
@@ -1409,24 +1418,24 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     );
     expect(await hasCssHeightTransition(page)).toBe(false);
     await settled(page);
-    await press(page, "Escape", "Escape");
+    await pressKeys(page, "Escape", "Escape");
 
     // Mid-tween focus ring and unclipped short lines + send hides mark with zero exit transition.
     await field(page).click();
-    await press(page, "Shift+Enter");
+    await pressKeys(page, "Shift+Enter");
     await page.keyboard.type("Line 4");
     await settled(page);
     const ringColour = () =>
       fieldBox.evaluate((n) => getComputedStyle(n, "::after").outlineColor);
     const ringContent = () =>
       fieldBox.evaluate((n) => getComputedStyle(n, "::after").content);
-    await press(page, "Tab", "Shift+Tab");
+    await pressKeys(page, "Tab", "Shift+Tab");
     await expect(field(page)).toBeFocused();
     const worn = await ringColour();
     expect(await ringContent()).not.toBe("none");
     expect(worn).not.toBe("rgba(0, 0, 0, 0)");
 
-    await holdPanelHeight(page);
+    await holdMotion(page);
     await expand.click();
     await pausePanelTransitions(page);
     const frame = await page.evaluate(() => {
@@ -1447,7 +1456,7 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     await leafBtn(page).focus();
     await expect(field(page)).not.toBeFocused();
     expect(await ringContent()).toBe("none");
-    await press(page, "c");
+    await pressKeys(page, "c");
     await expect(field(page)).toBeFocused();
     expect(await ringColour()).toBe(worn);
     await finishPanelTransitions(page);
@@ -1456,8 +1465,8 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     await expand.hover();
     await expect(expand).toHaveCSS("opacity", "1");
     await field(page).focus();
-    await holdPanelHeight(page);
-    await press(page, "Enter");
+    await holdMotion(page);
+    await pressKeys(page, "Enter");
     await pausePanelTransitions(page);
     expect(
       await page.evaluate(() => {
@@ -1478,7 +1487,7 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     await field(page).click();
     await page.keyboard.type("Line 1");
     while (!(await field(page).evaluate((b) => b.scrollTop > 100))) {
-      await press(page, "Shift+Enter");
+      await pressKeys(page, "Shift+Enter");
       await page.keyboard.type("Another line");
     }
     await settled(page);
@@ -1516,7 +1525,7 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     expect(res.scrollTop).toBeGreaterThan(90);
 
     // A picture pasted while the field grows leaves it holding the whole draft.
-    await holdPanelHeight(page);
+    await holdMotion(page);
     await expand.click();
     await pausePanelTransitions(page);
     await pasteImage(field(page), solidPng(40, 30, [255, 128, 64]));
@@ -1548,7 +1557,7 @@ test("a long draft offers more room at a press, and a view open over it takes th
 
   /** With Threads open, its Close ends the controls and the field reaches the icon. */
   const openThreadsOverDraft = async () => {
-    await press(page, "Escape", "g", "Shift+T");
+    await pressKeys(page, "Escape", "g", "Shift+T");
     await expect(viewOf(page, "threads")).toBeVisible();
     await expect(expand).toBeHidden();
     await expect(close).toBeVisible();
@@ -1575,10 +1584,10 @@ test("a long draft offers more room at a press, and a view open over it takes th
   expect(height).toBeLessThan(page.viewportSize()!.height / 3);
   await openThreadsOverDraft();
 
-  await press(page, "ControlOrMeta+a", "Backspace");
+  await pressKeys(page, "ControlOrMeta+a", "Backspace");
   await expect(expand).toBeHidden();
   await settled(page);
-  expectClose((await boxOf(panel(page))).width, narrow.width, 1);
+  expectNear((await boxOf(panel(page))).width, narrow.width, 1);
 });
 
 /** Open the first of two threads in the panel, with what a test of its width reads. */
@@ -1632,16 +1641,16 @@ test("a thread widens from its head without its reply growing, and stays wide as
   await expectWide(true);
   await expect(field(page)).toBeFocused();
   expect(await width()).toBeGreaterThan(narrow + 200);
-  expectClose((await boxOf(field(page))).height, reply.height, 1);
+  expectNear((await boxOf(field(page))).height, reply.height, 1);
   await head.click();
   await expectWide(false);
-  expectClose(await width(), narrow, 1);
+  expectNear(await width(), narrow, 1);
 
   await head.click();
   await field(page).click();
   await typeLines(page, "one", "two", "three", "four", "five");
   await expect(row).toBeHidden();
-  await sending(page, "the reply", () => press(page, "Enter"));
+  await sending(page, "the reply", () => pressKeys(page, "Enter"));
   await expectWide(true);
   await sending(page, "the resolve", () => headOf(page, ".lf-resolve").click());
   await expect(view).toBeVisible();
@@ -1668,15 +1677,15 @@ test("a thread opens narrow after the panel closes, apart from a draft's own roo
       await back.click();
       await field(page).click();
       await expect(threads).toHaveCount(0);
-      await press(page, "Escape");
+      await pressKeys(page, "Escape");
     },
     Close: () => close.click(),
     c: async () => {
       await back.click();
       await expect(threads).toBeVisible();
-      await press(page, "c");
+      await pressKeys(page, "c");
       await expect(threads).toHaveCount(0);
-      await press(page, "Escape");
+      await pressKeys(page, "Escape");
     },
   })) {
     await test.step(way, async () => {
@@ -1696,7 +1705,7 @@ test("a thread opens narrow after the panel closes, apart from a draft's own roo
   await typeLines(page, "a", "b", "c", "d", "e");
   await row.click();
   await expectWide(true);
-  await press(page, "Escape", "t");
+  await pressKeys(page, "Escape", "t");
   await expect(view).toBeVisible();
   await expectWide(false);
   await close.click();
@@ -1723,7 +1732,7 @@ test.describe("motion of each painted part", () => {
           await boxAtRest(page, name);
           const { frames, marks } = await recordMotion(page, name, async (mark) => {
             if (!scrolled) await mark();
-            await press(page, "Shift+Enter");
+            await pressKeys(page, "Shift+Enter");
             await boxAtRest(page, name);
             if (scrolled) {
               // The line that takes the field to its cap goes unjudged: the field draws
@@ -1734,9 +1743,9 @@ test.describe("motion of each painted part", () => {
               });
               await rendered(page);
             }
-            await holdPanelHeight(page);
+            await holdMotion(page);
             await mark();
-            await press(page, "Backspace");
+            await pressKeys(page, "Backspace");
             await rendered(page);
             await framesDrawn(page, 3);
             expect(
@@ -1763,16 +1772,16 @@ test.describe("motion of each painted part", () => {
         );
         // Where the change ends inside a line, then where it ends at a line's start.
         for (const key of ["ControlOrMeta+Home", "ArrowDown", "End"])
-          await press(page, key);
+          await pressKeys(page, key);
         await removal();
-        for (const key of ["ArrowDown", "Home"]) await press(page, key);
+        for (const key of ["ArrowDown", "Home"]) await pressKeys(page, key);
         await removal();
         // Only the panel's field has a cap short of the window's edge. Fill it to a line
         // short of its cap, so the added line starts it scrolling and the removal ends it.
         if (name !== "panel") return;
-        await press(page, "ControlOrMeta+End");
+        await pressKeys(page, "ControlOrMeta+End");
         while ((await overflow()) <= 0) {
-          await press(page, "Shift+Enter");
+          await pressKeys(page, "Shift+Enter");
           await page.keyboard.insertText("waits");
         }
         for (const key of [
@@ -1782,8 +1791,8 @@ test.describe("motion of each painted part", () => {
           "ArrowUp",
           "ArrowUp",
         ])
-          await press(page, key);
-        await press(page, "End");
+          await pressKeys(page, key);
+        await pressKeys(page, "End");
         await removal(true);
       },
     );
@@ -1845,7 +1854,9 @@ test.describe("motion of each painted part", () => {
             await page.evaluate(() => {
               (window as unknown as LateWindow).__lfLate.on = true;
             });
-          await sending(page, "the reply", () => press(page, "ControlOrMeta+Enter"));
+          await sending(page, "the reply", () =>
+            pressKeys(page, "ControlOrMeta+Enter"),
+          );
           if (name === "late-start") {
             await page.waitForFunction(() =>
               (window as unknown as LateWindow).__lfLate.drawnHeld(),

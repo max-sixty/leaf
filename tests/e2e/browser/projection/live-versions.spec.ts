@@ -6,12 +6,14 @@ import type { Route } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
   openPanelThread,
-  PANEL_THREAD,
-  panelField,
   openThreads,
   pageComment,
+  PANEL_THREAD,
+  panelField,
   reviseSource,
+  saveSource,
   selectWords,
+  ticked,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -20,31 +22,29 @@ import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS } from "../../harness/session.ts";
 import { changeBars } from "../../harness/change-bars.ts";
 import {
+  compareWith,
+  expectPanelSays,
   holdMatching,
   openPage,
   panelControl,
+  panelMenuAt,
   panelView,
   refuse,
-  sending,
   rendered,
+  sending,
   told,
   waitForRevision,
   waitUntilReady,
-  compareWith,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
   executableRevision,
-  expectPanelSays,
   latestPress,
   LIVE_READING,
   LIVE_V1,
   LIVE_V2,
   LIVE_V3,
-  openVersionsMenu,
-  saveSource,
-  ticked,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -115,7 +115,7 @@ test("the live page adopts a revision and stamps it without replacing main", asy
   await expect(
     (await panelControl(page, "versions")).locator(".lf-fp-value"),
   ).toHaveText("Draft");
-  const versions = await openVersionsMenu(page);
+  const versions = await panelMenuAt(page, "versions");
   await expect(versions.locator(".lf-fp-version[data-lf-current]")).toContainText(
     "Current · Draft after v1",
   );
@@ -225,7 +225,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
 
   await latest.press("Enter");
   await expect(page).toHaveTitle("Live third");
-  await openVersionsMenu(page);
+  await panelMenuAt(page, "versions");
   await expect(rows).toHaveCount(3);
   await expect(stampedRow).toHaveCount(1);
   await expect(draftRow).toHaveCount(0);
@@ -280,7 +280,7 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
   expect(asked).toContain(`/triage${own}/versions/v1.html`);
 
   await (
-    await openVersionsMenu(page)
+    await panelMenuAt(page, "versions")
   )
     .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
     .click();
@@ -303,7 +303,7 @@ test("an older version holds the panel open to say so, and leaves the fold as ch
     await expect(panel).toHaveAttribute("data-lf-rest", chosen);
 
     await (
-      await openVersionsMenu(page)
+      await panelMenuAt(page, "versions")
     )
       .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
       .click();
@@ -861,7 +861,7 @@ test("stamped URL stays pinned while the live root follows a draft and surfaces 
     (await panelControl(live, "versions")).locator(".lf-fp-value"),
   ).toHaveText("Draft");
   await expect(
-    (await openVersionsMenu(live)).locator(".lf-fp-version[data-lf-current]"),
+    (await panelMenuAt(live, "versions")).locator(".lf-fp-version[data-lf-current]"),
   ).toContainText("Current · Draft after v1");
   await expect(pinned).toHaveTitle("Live first");
   await expect(pinned).toHaveURL(/\/versions\/v1\.html/);

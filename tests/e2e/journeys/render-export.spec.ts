@@ -3,34 +3,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import zlib from "node:zlib";
 import type { Response } from "playwright/test";
+import { exportBundle } from "../harness/actions.ts";
 import { readExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../harness/session.ts";
+import { exampleMediaDir } from "../harness/session.ts";
 import { openPage, sending, waitUntilReady } from "../harness/waits.ts";
+import { widgetFixture } from "../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
-const SCOPED_MEDIA_SOURCE = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "scoped-media-source.js"),
-  "utf8",
-);
+const SCOPED_MEDIA_SOURCE = widgetFixture("scoped-media-source");
 
 const mediaBytes = (name: string): Buffer =>
   fs.readFileSync(path.join(exampleMediaDir(), name));
-
-function exportBundle(exportedHtml: string): Record<string, unknown> {
-  const match =
-    /<script type="application\/gzip" data-lf-export>([^<]*)<\/script>/.exec(
-      exportedHtml,
-    );
-  expect(match?.[1]).toBeTruthy();
-  return JSON.parse(
-    zlib.gunzipSync(Buffer.from(match![1]!, "base64")).toString("utf8"),
-  ) as Record<string, unknown>;
-}
 
 test("authored video and audio play, seek, and export offline", async ({
   browser,
@@ -80,7 +67,7 @@ test("authored video and audio play, seek, and export offline", async ({
     session.env,
   );
   const exportedSource = JSON.stringify(
-    exportBundle(fs.readFileSync(exported, "utf8")),
+    exportBundle<Record<string, unknown>>(fs.readFileSync(exported, "utf8")),
   );
   for (const filename of ["2930ad3df7819c50.mp4", "b5eb956d4548b3b0.mp3"]) {
     const encoded = fs

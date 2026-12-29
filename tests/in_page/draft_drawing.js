@@ -4,12 +4,11 @@ import {                  EditorView, isolateHistory } from "/vendor/codemirror.
 import { markdownSourceOffset } from "/runtime/lib/markdown.js";
 
 /** The closed shadow root `field` attached, which the suite's init script records as
- *  each field attaches it (`MARGIN_EDITOR_ROOTS` in
- *  `tests/e2e/browser/drafts/helpers.ts`).
+ *  each field attaches it (`EDITOR_ROOTS` in `tests/e2e/harness/actions.ts`).
  *  The global is the init script's, so it is read by narrowing rather than declared
  *  for the whole program the runtime type-checks in. */
 function editorRoot(field         )             {
-  const roots          = Reflect.get(window, "marginEditorRoots");
+  const roots          = Reflect.get(window, "editorRoots");
   const root          = roots instanceof WeakMap ? roots.get(field) : undefined;
   if (!(root instanceof ShadowRoot))
     throw new Error("no shadow root was recorded for the field");

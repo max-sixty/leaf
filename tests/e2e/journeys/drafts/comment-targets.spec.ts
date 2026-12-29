@@ -2,7 +2,7 @@
  *  draft. */
 import type { Page } from "playwright/test";
 import type * as DraftsCommentTargets from "../../../in_page/drafts_comment_targets.ts";
-import { writeField } from "../../harness/actions.ts";
+import { pressKeys, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
@@ -11,7 +11,6 @@ import {
   anchoredEvents,
   BOX,
   chooseCommentTarget,
-  press,
 } from "../../browser/drafts/helpers.ts";
 import { attachmentBoxes } from "../../browser/drafts/probes.ts";
 
@@ -39,7 +38,7 @@ async function checkCommentFollowsThread(
   await resized(page, 880, 900);
   const thread = page.locator(".lf-margin-preview .lf-page-thread");
   if (existingReply) {
-    await press(page, "t", "c");
+    await pressKeys(page, "t", "c");
     await writeField(thread.locator("leaf-text"), existingReply);
     await page.keyboard.press("Escape");
   }
@@ -48,7 +47,7 @@ async function checkCommentFollowsThread(
   const earlier = page.locator(BOX);
   await expect(earlier).toHaveAttribute("aria-label", /Paragraph 3/);
   await writeField(earlier, words);
-  await press(page, "Home", "ArrowRight");
+  await pressKeys(page, "Home", "ArrowRight");
   await rendered(page);
   await expect(page.locator(".lf-anchored-comment-box")).toHaveAttribute(
     "data-lf-placement",
@@ -90,7 +89,7 @@ async function checkCommentFollowsThread(
         ),
       ).toBeLessThanOrEqual(2);
     }
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
   }
   await expect(earlier).toBeFocused();
   await scrollSettled(page);
@@ -100,7 +99,7 @@ async function checkCommentFollowsThread(
   await expect(earlier).toHaveJSProperty("selectionStart", 1);
   await expect(earlier).toHaveJSProperty("selectionEnd", 1);
 
-  await press(page, "Shift+Tab", "Shift+t");
+  await pressKeys(page, "Shift+Tab", "Shift+t");
   await expect(thread).toBeFocused();
   await expect(page.locator("#p3")).not.toBeInViewport();
   await expect(earlier).not.toBeInViewport();
@@ -110,7 +109,7 @@ async function checkCommentFollowsThread(
   const reply = thread.locator("leaf-text");
   await expect(reply).toBeFocused();
   await expect(reply).toHaveJSProperty("value", existingReply);
-  await press(page, "Escape", "g", "i");
+  await pressKeys(page, "Escape", "g", "i");
   await expect(earlier).toBeFocused();
   await expect(earlier).toHaveJSProperty("value", words);
   await expect(earlier).toHaveAttribute("aria-label", /Paragraph 3/);

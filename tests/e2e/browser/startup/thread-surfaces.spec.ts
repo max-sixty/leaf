@@ -6,9 +6,10 @@ import type * as DraftsReplySessions from "../../../in_page/drafts_reply_session
 import type * as StartupThreadSurfaces from "../../../in_page/startup_thread_surfaces.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  commentNote,
   openPanelThread,
   panelField,
-  storedDrafts,
+  storedDraftText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -19,7 +20,7 @@ import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, rendered, roundTrip, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { expectPreviewWords, pressCommentNote } from "./helpers.ts";
+import { expectPreviewWords } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -97,9 +98,6 @@ const visibleFieldValues = (page: Page) =>
   page
     .locator("leaf-text:visible")
     .evaluateAll((fields) => fields.map((f) => (f as HTMLInputElement).value));
-
-const storedDraftText = async (page: Page, ctx: string) =>
-  (await storedDrafts(page))[ctx]?.text ?? null;
 
 async function openSeatPage(page: Page, serve: ServeFixture) {
   const served = await serve(SEAT_HTML, { files: SEAT_FILES, events: SEAT_EVENTS });
@@ -221,7 +219,7 @@ for (const { failure, activation } of [
       reply = panelField(page);
     } else {
       await expect(markers).toHaveCount(2);
-      await pressCommentNote(page, "#broken");
+      await (await commentNote(page, "#broken")).press("Enter");
       fallback = page.locator(
         `.lf-margin-preview .lf-page-thread[data-lf-thread="${SEAT_ROOTS[0]!}"]`,
       );

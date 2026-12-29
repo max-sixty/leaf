@@ -1,21 +1,25 @@
 /** A state read the page can't present leaves everything the user stands in as it was:
  *  the box they type in, its words and selection, the open menu and the announcements. */
 import type { Locator, Page, Route } from "playwright/test";
-import { openPanelThread, panelField, writeField } from "../../harness/actions.ts";
+import {
+  expectOpenThreads,
+  openPanelThread,
+  panelField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   goToVersions,
   openPage,
+  panelMenuAt,
   panelSettled,
   refuse,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { expectOpenThreads } from "../anchors/helpers.ts";
 import { openSeatBox } from "../drafts/helpers.ts";
-import { openVersionsMenu } from "../projection/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { SEAT, VERDICT_FILES } from "../threads/support.ts";
 import { pagesInPage, TWIN_V1, TWIN_V2 } from "./helpers.ts";
@@ -302,7 +306,9 @@ test("a reply notice survives a failed state and keeps its agent", async ({
   );
   await closePanel();
 
-  await expect(await openVersionsMenu(page)).not.toContainText("Rejected version");
+  await expect(await panelMenuAt(page, "versions")).not.toContainText(
+    "Rejected version",
+  );
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await panelSettled(page, false);

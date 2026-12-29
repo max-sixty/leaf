@@ -2,7 +2,12 @@
  *  film part anchors, and incremental comment-box growth without scrolling the page. */
 import type { Locator } from "playwright/test";
 import type * as ControlName from "../../../dev/in_page/control_name.ts";
-import { expectCommentNotes, openPanelThread, writeField } from "../harness/actions.ts";
+import {
+  boxOf,
+  expectCommentNotes,
+  openPanelThread,
+  writeField,
+} from "../harness/actions.ts";
 import { serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
@@ -28,7 +33,7 @@ import {
   shownWindow,
 } from "../browser/aim/helpers.ts";
 import { TYPED_PARTS_PAGE } from "../harness/pages.ts";
-import { boxOf, rep } from "../browser/widgets/helpers.ts";
+import { rep } from "../browser/widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 

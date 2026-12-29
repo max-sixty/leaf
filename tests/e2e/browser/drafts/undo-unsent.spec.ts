@@ -4,10 +4,13 @@
  *  back what they took back. */
 import type { Page, Route } from "playwright/test";
 import {
+  appendAgentReply,
+  appendComment,
   openPanelThread,
   openThreads,
   pageComment,
   panelField,
+  pressKeys,
   reviseSource,
   selectWords,
   textField,
@@ -17,6 +20,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   draftControl,
+  expectPanelSays,
   holdMatching,
   openPage,
   panelView,
@@ -33,8 +37,6 @@ import {
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import {
-  appendAgentReply,
-  appendComment,
   marginCard,
   openMarginCard,
   PANEL_REPLY,
@@ -43,10 +45,8 @@ import {
 import {
   BOX,
   draftTexts,
-  expectPanelSays,
   fieldPress,
   lostError,
-  press,
   restarting,
   tellOfEdits,
 } from "./helpers.ts";
@@ -73,25 +73,25 @@ async function openThreadOn(page: Page, serve: ServeFixture) {
   const root = appendComment(served, ASKED, { anchor: { element: "keep" } });
   await openPage(page, served.baseUrl);
   const thread = await openPanelThread(page, root);
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   return { served, root, thread, reply: page.locator(PANEL_REPLY) };
 }
 async function sendReply(page: Page, words: string) {
   await writeField(page.locator(PANEL_REPLY), words);
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
 }
 async function sendComment(page: Page, words: string) {
   await selectWords(page, "#keep");
-  await press(page, "c");
+  await pressKeys(page, "c");
   await expect(page.locator(BOX)).toBeFocused();
   await page.keyboard.type(words);
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
 }
 async function sendEdit(page: Page, words: string) {
   const message = page.locator(".lf-msg").first();
   await message.getByRole("button", { name: "Edit message", exact: true }).click();
   await writeField(message.locator(".lf-msg-editor leaf-text"), words);
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
 }
 // Every event the page sends, held until `release`.
 const holdSends = (page: Page) => holdMatching(page, () => true);
@@ -135,10 +135,10 @@ test("an undo offers Resume writing only for words the user can't see", async ({
   await rendered(page);
   await expect(word).toHaveCount(0);
 
-  await press(page, "Escape", "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape", "Escape");
   await sendComment(page, "Seven is a lot.");
   await roundTrip(page);
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await undo(page);
   await expect(word).toHaveCount(1);
 
@@ -191,7 +191,7 @@ test("undo takes a reply back as its comment's answer arrives, and keeps its wor
   await openPage(page, served.baseUrl);
   await writeField(await pageComment(page), ASKED);
   const held = await holdSends(page);
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
   const comment = await held.next();
   const reply = page.locator(PANEL_REPLY);
   await writeField(reply, "Make it five.");
@@ -206,7 +206,7 @@ test("undo takes a reply back as its comment's answer arrives, and keeps its wor
       for (const callback of asked) real(callback);
     };
   });
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
   await comment.continue();
   const sent = await held.next();
   await undo(page);
@@ -236,7 +236,7 @@ test("undo takes a comment back before the log answers, with its thread", async 
   await answered(page, served, ["comment"]);
   await expect(threads).toHaveCount(0);
   expect(await draftTexts(page)).toEqual(["Why seven?"]);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(page.locator(BOX)).toBeFocused();
   await expect(page.locator(BOX)).toHaveJSProperty("value", "Why seven?");
 });
@@ -267,12 +267,12 @@ for (const gesture of ["resolve", "reopen"] as const)
         controls.locator(".lf-resolve").click(),
       );
       await openPanelThread(page, root);
-      await press(page, "Escape");
+      await pressKeys(page, "Escape");
     }
     const held = await holdSends(page);
     await controls.locator(gesture === "reopen" ? ".lf-reopen" : ".lf-resolve").click();
     // Reopening puts the user in the reply box, which keeps ⌘Z for its typing.
-    if (gesture === "reopen") await press(page, "Escape");
+    if (gesture === "reopen") await pressKeys(page, "Escape");
     await undo(page);
     const back = controls.locator(gesture === "reopen" ? ".lf-reopen" : ".lf-resolve");
     await expect(panelThread(page, root)).toBeVisible();
@@ -441,7 +441,7 @@ test("an answer in the user's words comes back to its field in the press, once",
   const form = page.locator("#pick .lf-options-write");
   const field = textField(form, { name: "Something else", exact: true });
   await writeField(field, "Ship half");
-  await sending(page, "the answer", () => press(page, "Enter"));
+  await sending(page, "the answer", () => pressKeys(page, "Enter"));
   const own = page.locator("#pick lf-option[data-lf-gen]");
   await expect(own).toHaveCount(1);
   const held = await holdSends(page);
@@ -449,7 +449,7 @@ test("an answer in the user's words comes back to its field in the press, once",
   await expect(own).toHaveCount(0);
   await expect(field).toHaveJSProperty("value", "Ship half");
   await field.focus();
-  await press(page, "ControlOrMeta+End");
+  await pressKeys(page, "ControlOrMeta+End");
   await page.keyboard.type(" on Friday");
   await held.release();
   await answered(page, served, ["action"]);
@@ -537,7 +537,7 @@ for (const heard of [false, true])
     const other = await page.context().newPage();
     await openPage(other, served.baseUrl);
     await openPanelThread(other, root);
-    await press(other, "Escape");
+    await pressKeys(other, "Escape");
     const there = other.locator(PANEL_REPLY);
     const held = [await holdSends(page), await holdSends(other)];
     await undo(page);
@@ -562,11 +562,11 @@ test("words typed around an undo still being sent stay beside the ones it gives 
   const held = await holdSends(page);
   await sendReply(page, "Make it five.");
   await writeField(reply, "Or six.");
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await undo(page);
   await expect(reply).toHaveJSProperty("value", "Make it five.\n\nOr six.");
   await reply.focus();
-  await press(page, "ControlOrMeta+End");
+  await pressKeys(page, "ControlOrMeta+End");
   await page.keyboard.type(" Or ten.");
   const all = "Make it five.\n\nOr six. Or ten.";
   await expect(reply).toHaveJSProperty("value", all);
@@ -609,14 +609,14 @@ for (const [says, before, typed, left] of [
     await sendReply(page, "Make it five.");
     if (before) {
       await writeField(reply, before);
-      await press(page, "Escape");
+      await pressKeys(page, "Escape");
     }
     await undo(page);
     const back = before ? `Make it five.\n\n${before}` : "Make it five.";
     await expect(reply).toHaveJSProperty("value", back);
     if (typed) {
       await reply.focus();
-      await press(page, "ControlOrMeta+End");
+      await pressKeys(page, "ControlOrMeta+End");
       await page.keyboard.type(typed);
     }
     await (await held.next()).continue();
@@ -784,7 +784,7 @@ test("two undos take back a reply and the comment above it, both still being sen
   await openPage(page, served.baseUrl);
   const held = await holdSends(page);
   await writeField(await pageComment(page), "Why seven?");
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
   await sendReply(page, "Make it five.");
   await undo(page);
   await expect(page.locator(PANEL_REPLY)).toHaveJSProperty("value", "Make it five.");
@@ -816,7 +816,7 @@ for (const [stands, drafts] of [
       await expect(thread).toContainText("Reading the policy");
     }
     await writeField(reply, "Make it five.");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     const held = await holdSends(page);
     await undo(page);
     const kept = async () => (await draftTexts(page)).sort();
@@ -860,13 +860,13 @@ for (const left of ["taken back", "refused"] as const)
     const reply = textField(card, { name: "Reply", exact: true });
     const held = await holdSends(page);
     await writeField(reply, "Make it five.");
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await expect(card.locator(".lf-msg")).toHaveCount(2);
     if (left === "taken back") {
       await undo(page);
       await expect(reply).toHaveJSProperty("value", "Make it five.");
     }
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(card).toBeHidden();
     if (left === "refused") await refuseWith(await held.next());
     await held.release();
@@ -903,7 +903,7 @@ test(
     };
     await save("first", "Rent rises by five.");
     await save("second", "Call us on Monday.");
-    await tellOfEdits(page, served);
+    await tellOfEdits(served);
     await waitForRevision(
       page,
       await reviseSource(served, letter("Write to us.", " restated")),

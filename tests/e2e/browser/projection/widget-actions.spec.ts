@@ -5,8 +5,9 @@ import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.t
 import type * as ProjectionWidgetActions from "../../../in_page/projection_widget_actions.ts";
 import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
 import {
+  marginControl,
   openPanelThread,
-  postUserEvent,
+  painted,
   undo,
   writeField,
 } from "../../harness/actions.ts";
@@ -14,6 +15,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import {
+  evaluateProbe,
   openPage,
   panelSettled,
   rendered,
@@ -24,13 +26,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
-import {
-  evaluateProbe,
-  painted,
-  serveDrift,
-  suggestionControl,
-  unfoldedButton,
-} from "./helpers.ts";
+import { serveDrift, unfoldedButton } from "./helpers.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 
 test.use({ watchShifts: false });
@@ -198,7 +194,7 @@ test("a user verb and an agent verb fold independently on one widget and undo re
       "page/widgets/lf-tally.js": widgetFixture("authored-wrapper"),
     },
   });
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "tally-fitted",
@@ -209,7 +205,7 @@ test("a user verb and an agent verb fold independently on one widget and undo re
     ["page", "report", served.pageDir, "tally-fitted", "observe", "value=9"],
     isolatedSession.env,
   );
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "tally-seen",
@@ -272,7 +268,7 @@ test("parent move executes before destination renders selection and clears moved
   await openPage(page, served.url);
   await expect(page.locator("#piece")).toHaveAttribute("selected", "");
 
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "owner",
@@ -313,14 +309,14 @@ test("container and part widgets keep same-named verbs independent", async ({
       "page/widgets/lf-piece.js": widgetFixture("authored-wrapper"),
     },
   });
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "owner",
     verb: "move",
     detail: { unit: "piece", value: "zone-b", rank: "0i" },
   });
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "piece",
@@ -358,6 +354,7 @@ test("page-at-rest probe sees finite animations inside a widget shadow root", as
   );
   expect(documentFiniteAnimations).toBe(0);
 
+  await rendered(page);
   const moving = await evaluateProbe<string[]>(page, "moving");
   expect(moving).toEqual(["<div> in <lf-drift id=drift-note>"]);
 });
@@ -429,7 +426,7 @@ test("replay signatures exclude settlement and runtime paint while detecting rea
   serve,
 }) => {
   const served = await serve(SUGGESTION_PAGE);
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "sug-refill",
@@ -471,7 +468,7 @@ test("a decision detaches element threads and marks passage threads changed when
   serve,
 }) => {
   const served = await serve(SUGGESTION_PAGE);
-  const onElement = await postUserEvent(served.baseUrl, {
+  const onElement = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "Is thistle worth a feeder?",
@@ -508,7 +505,7 @@ test("a decision detaches element threads and marks passage threads changed when
 
   await (
     await unfoldedButton(
-      suggestionControl(page, "sug-thistle", "reject", { visible: false }),
+      marginControl(page, "suggestion:sug-thistle", "reject", { visible: false }),
     )
   ).click();
   await expect(await threadHead(page, () => served.readEvents())).toHaveAttribute(
@@ -555,7 +552,7 @@ test("a decision detaches element threads and marks passage threads changed when
 
   await (
     await unfoldedButton(
-      suggestionControl(page, "sug-refill", "reject", { visible: false }),
+      marginControl(page, "suggestion:sug-refill", "reject", { visible: false }),
     )
   ).click();
   const afterHead = await threadHead(page, () => served.readEvents(), onElement.id);
@@ -589,20 +586,20 @@ test("pre-logged decisions retire both prose slots and nested settled labels at 
 `,
   );
   const served = await serve(combined);
-  const proseComment = await postUserEvent(served.baseUrl, {
+  const proseComment = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "About the old prose.",
     anchor: { element: "replace", quote: "Refill every feeder each morning." },
   });
-  const labelComment = await postUserEvent(served.baseUrl, {
+  const labelComment = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "About the retired label.",
     anchor: { element: "sug-swap", quote: "Settled: Lax cookie" },
   });
   for (const widget of ["sug-refill", "sug-swap"]) {
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "action",
       revision: 1,
       widget,

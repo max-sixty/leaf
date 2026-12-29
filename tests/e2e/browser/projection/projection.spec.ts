@@ -4,7 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as QuestionCounts from "../../../in_page/question_counts.ts";
-import { openPanelThread, textField, undo, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  textField,
+  ticked,
+  undo,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { execLeaf, leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
@@ -21,7 +27,6 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { REPLAYED_PAGE } from "../aim/helpers.ts";
-import { ticked } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

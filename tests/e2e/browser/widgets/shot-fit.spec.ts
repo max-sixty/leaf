@@ -4,8 +4,7 @@ import type { Locator } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, resized } from "../../harness/waits.ts";
-import { expectNear } from "../margin/helpers.ts";
+import { expectNear, openPage, resized } from "../../harness/waits.ts";
 
 // Chromium without `--hide-scrollbars`, so classic scrollbar gutters take room.
 test.use({

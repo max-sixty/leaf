@@ -4,12 +4,15 @@ import {
   PANEL_THREAD,
   panelField,
   selectionField,
+  selectionText,
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import {
+  expectDesignMode,
   openPage,
+  PANEL,
   panelControl,
   panelMenu,
   panelSettled,
@@ -17,14 +20,12 @@ import {
   resized,
   sending,
 } from "../harness/waits.ts";
-import { expectDesignMode } from "../browser/aim/helpers.ts";
-import { UNDO_PAGE } from "../browser/drawing-helpers.ts";
 import { expectPanelOffers } from "../browser/projection/helpers.ts";
-import { searchMarked, selectedText } from "../browser/semantic-selection/helpers.ts";
+import { searchMarked } from "../browser/semantic-selection/helpers.ts";
+import { UNDO_PAGE } from "../harness/pages.ts";
 
 test.use({ watchShifts: false });
 
-const PANEL = ".lf-floating-panel";
 const DESIGN_LEGEND = ".lf-legend-box";
 
 const searchMatchBox = (page: Page) =>
@@ -166,7 +167,7 @@ test("a finger reaches the page commands its keys reach", async ({
   await expect(box).toBeHidden();
   await expect(nextMatch).toBeHidden();
   await expect(comment).toHaveAttribute("placeholder", /“mounts”$/);
-  expect(await selectedText(page)).toBe("mounts");
+  expect(await selectionText(page)).toBe("mounts");
   await page.evaluate(() => getSelection()!.removeAllRanges());
   await expect(comment).toBeHidden();
 

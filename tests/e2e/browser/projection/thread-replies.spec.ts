@@ -8,7 +8,6 @@ import {
   openPanelThread,
   PANEL_THREAD,
   panelField,
-  postUserEvent,
   undo,
   writeField,
 } from "../../harness/actions.ts";
@@ -114,13 +113,13 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
   serve,
 }) => {
   const served = await serve(REPLY_HOST_PAGE);
-  const decision = await postUserEvent(served.baseUrl, {
+  const decision = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "which one wins?",
   });
   await replyAsAgent(served.pageDir, decision.id, MARKDOWN_REPLY, isolatedSession.env);
-  const suggestion = await postUserEvent(served.baseUrl, {
+  const suggestion = await served.postEvent({
     kind: "comment",
     revision: 1,
     suggestion: true,
@@ -177,7 +176,7 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
   });
 
   await test.step("edited message preserves external link mark", async () => {
-    const asked = await postUserEvent(served.baseUrl, {
+    const asked = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Read [the log](https://example.com/log) first.",
@@ -188,7 +187,7 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
     const link = body.locator("a");
     await expect(link).toHaveAttribute("data-lf-external", "");
 
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "edit",
       message: asked.id,
       base: asked.id,
@@ -223,7 +222,7 @@ for (const asynchronous of [false, true]) {
     };
 
     const served = await serve(REPLY_HOST_PAGE, asynchronous ? { files } : {});
-    const question = await postUserEvent(served.baseUrl, {
+    const question = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Please draft it.",
@@ -244,7 +243,7 @@ for (const asynchronous of [false, true]) {
       asynchronous ? "Presentation-only rewrite." : "First line. Second line.",
     );
 
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "action",
       widget: "reply-body",
       verb: "edit",
@@ -295,7 +294,7 @@ test("a newer response crossing a reply widget module load keeps the widget and 
     heldModule.resolve(route);
   });
 
-  const question = await postUserEvent(served.baseUrl, {
+  const question = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "Please draft this.",
@@ -383,7 +382,7 @@ test("reply widgets count in their own tally, replay across revisions, and withd
   serve,
 }) => {
   const served = await serve(REPLY_HOST_PAGE);
-  const decision = await postUserEvent(served.baseUrl, {
+  const decision = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "Which of these?",
@@ -394,7 +393,7 @@ test("reply widgets count in their own tally, replay across revisions, and withd
     `${SAMPLE_TEXT}\n\n${SAMPLE_MARKUP}`,
     isolatedSession.env,
   );
-  const choice = await postUserEvent(served.baseUrl, {
+  const choice = await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "rp-live",
@@ -424,7 +423,7 @@ test("reply widgets count in their own tally, replay across revisions, and withd
   });
 
   await test.step("question in a reply counts in its own tally", async () => {
-    const jobs = await postUserEvent(served.baseUrl, {
+    const jobs = await served.postEvent({
       kind: "comment",
       revision: 2,
       text: "Where should the jobs run?",
@@ -468,7 +467,7 @@ test("thread Done press is not repainted after its undo arrives with the state r
   const accepted = body.state.events.find((e) => e.attempt === attempt);
   expect(accepted).toBeDefined();
 
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "undo",
     undoes: accepted!.id,
   });

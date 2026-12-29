@@ -1,5 +1,5 @@
 /** Shared layout helpers for widget browser specs. */
-import { expect, type Locator, type Page } from "playwright/test";
+import { expect, type Page } from "playwright/test";
 import { leafPage } from "../../harness/serve.ts";
 import { closePanelMenu, panelMenu } from "../../harness/waits.ts";
 
@@ -15,46 +15,6 @@ export const SHADOW_VISUAL_REGISTRY = {
     example: '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
   },
 };
-
-export function pageWidgets(
-  registry: Readonly<Record<string, unknown>>,
-  widgets: Readonly<Record<string, string>>,
-): Record<string, string> {
-  return {
-    "page/registry.json": JSON.stringify(registry, null, 2),
-    ...Object.fromEntries(
-      Object.entries(widgets).map(([file, code]) => [`page/widgets/${file}`, code]),
-    ),
-  };
-}
-
-export async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error("locator has no bounding box");
-  return box;
-}
-
-/** Pause every finite document-timeline `Element.animate` motion at t=0 and record it
- *  on `window.__lfHeld` (dropping finished motions) so tests can inspect or step it. */
-export const HOLD_MOTION = `(() => {
-  window.__lfHeld = [];
-  const inner = Element.prototype.animate;
-  Element.prototype.animate = function (...args) {
-    const motion = inner.apply(this, args);
-    if (
-      motion.timeline !== document.timeline ||
-      motion.effect?.getComputedTiming().endTime === Infinity
-    ) return motion;
-    motion.pause();
-    motion.currentTime = 0;
-    window.__lfHeld.push(motion);
-    motion.finished.then(() => {
-      const at = window.__lfHeld.indexOf(motion);
-      if (at >= 0) window.__lfHeld.splice(at, 1);
-    }, () => {});
-    return motion;
-  };
-})();`;
 
 export async function displayed(page: Page): Promise<void> {
   const handle = await page.waitForFunction(() =>
@@ -122,21 +82,6 @@ export async function expectAcceptAll(page: Page, count: number): Promise<void> 
     await expect(row).toHaveCount(0);
   }
   await closePanelMenu(page);
-}
-
-/** Verify each key badge's `data-lf-key-face` matches `keys` (empty string = absent). */
-export async function expectKeyFaces(
-  badges: Locator,
-  ...keys: readonly string[]
-): Promise<void> {
-  await expect(badges).toHaveCount(keys.length);
-  for (const [i, key] of keys.entries()) {
-    if (key) {
-      await expect(badges.nth(i)).toHaveAttribute("data-lf-key-face", key);
-    } else {
-      await expect(badges.nth(i)).not.toHaveAttribute("data-lf-key-face", /.*/);
-    }
-  }
 }
 
 export const QUESTION_WITH_CONTEXT_PAGE = leafPage(

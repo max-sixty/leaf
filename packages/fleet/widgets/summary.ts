@@ -104,6 +104,7 @@ const Message = UiSchema.TaggedEnum({
   Showed: { token: Schema.Number, chat: Schema.Array(Said) },
   Reached: { token: Schema.Number, key: Schema.String, reply: Schema.Boolean },
   Unfolded: {},
+  Stood: { at: Schema.Number },
 });
 type Message = typeof Message.Type;
 const Events = UiSchema.TaggedEnum({
@@ -113,6 +114,7 @@ const Events = UiSchema.TaggedEnum({
     thread: Schema.NullOr(Schema.String),
   },
   Shows: { shows: SummaryShows },
+  Stood: { at: Schema.Number },
 });
 
 /** The page's threads as they stand, news the reader holds back included: each one's name,
@@ -164,17 +166,20 @@ const ShowNewest = Command.make("FleetSummary.showNewest", {}, () =>
     return Component.noop;
   }),
 );
-// Where the goals stood as a page last took the summary's place, which the user comes
-// back to.
-let goalsAt = 0;
+// Where the user left the goals, which they come back to once a page has had the
+// summary's place.
 const KeepsPlace = Mount.makeStream(
   "FleetSummary.keepsPlace",
-  {},
-  (goals: HTMLElement) =>
-    listenEvents<never>((_send, signal) => {
+  { args: { at: Schema.Number } },
+  (goals: HTMLElement, { at }) =>
+    listenEvents<Message>((send, signal) => {
       const pane = goals.parentElement!;
-      if (goalsAt) pane.scrollTop = goalsAt;
-      pane.addEventListener("scroll", () => (goalsAt = pane.scrollTop), { signal });
+      if (at) pane.scrollTo({ top: at, behavior: "instant" });
+      pane.addEventListener(
+        "scrollend",
+        () => send(Message.Stood({ at: pane.scrollTop })),
+        { signal },
+      );
     }),
 );
 // The message the user stands on, or else the newest.
@@ -207,6 +212,8 @@ export const Summary = Html.component({
     // Null until the page has the listing, so goals and their questions arrive at once.
     goals: Schema.NullOr(SummaryGoals),
     shows: SummaryShows,
+    // How far the goals are scrolled.
+    at: Schema.Number,
   }),
   model: Schema.Struct({
     chat: Schema.Array(Said),
@@ -300,6 +307,7 @@ export const Summary = Html.component({
         : step;
     },
     Unfolded: ($) => $.evolve({ earlier: true }),
+    Stood: ($, { at }) => $.emit(Events.Stood({ at })),
   },
   view: (h, model) => {
     const { widget, source } = h.props;
@@ -508,7 +516,7 @@ export const Summary = Html.component({
               .key("goals")
               .class("lf-fleet-goals")
               .pipe(asReadingRegion({ name: "fleet-goals" }))
-              .children(h.div.onMount(KeepsPlace()).children(goals.map(goal))),
+              .children(h.div.onMount(KeepsPlace({ at: h.props.at })).children(goals.map(goal))),
             withKeys(
               h,
               {

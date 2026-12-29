@@ -1027,17 +1027,15 @@ export const summaryGoals = (
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap((entry) =>
-        sweepStops([entry], {}).map(
-          ({ pageKey, item, label, target, thread }) => ({
-            key: `${pageKey}:${item ?? "terminal"}`,
-            pageKey,
-            label,
-            target,
-            thread,
-            session: entry.title,
-            left: false,
-          }),
-        ),
+        sweepStops([entry], {}).map(({ pageKey, item, label, target, thread }) => ({
+          key: `${pageKey}:${item ?? "terminal"}`,
+          pageKey,
+          label,
+          target,
+          thread,
+          session: entry.title,
+          left: false,
+        })),
       ),
     }))
     .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);

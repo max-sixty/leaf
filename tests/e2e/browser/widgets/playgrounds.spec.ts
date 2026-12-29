@@ -3657,6 +3657,8 @@ test(
       await page.keyboard.press("ArrowRight");
       await expect(send(id)).toHaveAttribute("aria-pressed", "false");
     }
+    // A key ends the hold on the setting just changed, which would undo a script's scroll.
+    await page.keyboard.press("Shift");
     expect(await boxes(), "once changed").toEqual(before);
   },
 );

@@ -1,5 +1,5 @@
-/* Compiled from marks.ts by build/typescript.mjs; edit that file. */ /* The marks Fleet draws of a session or page, in the sidebar's rows (lf-fleet.ts) and the
- * summary's entries (summary.ts): how it stands, and what there waits on the user. */
+/* Compiled from marks.ts by build/typescript.mjs; edit that file. */ /* The marks Fleet draws of a session or page in the sidebar's rows (lf-fleet.ts): how it
+ * stands, and what there waits on the user. */
 
 
 

@@ -1,8 +1,7 @@
 /**
- * Served thread, workflow, activity, tail, gesture, question-value, and state
- * records folded through the live Bun TypeScript server (`server/`), consumed
- * by `tests/served.mjs` for runtime tests. Pass `--gestures` to fold
- * `tests/gesture_cases.json` before and after each gesture instead.
+ * Served thread, workflow, activity, tail, gesture, gesture-case, question-value,
+ * and state records folded through the live Bun TypeScript server (`server/`),
+ * consumed by `tests/served.mjs` for runtime tests.
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Result } from "effect";
@@ -527,7 +526,7 @@ const build = Effect.gen(function* () {
       ) as unknown as ServedReading | ServedTail;
     });
 
-  if (Bun.argv.includes("--gestures")) {
+  const gestureCases = Effect.gen(function* () {
     const page = leafPage("Gesture cases", gestureCasesJson.page);
     const cases = [];
     for (const entry of gestureCasesJson.cases) {
@@ -545,7 +544,7 @@ const build = Effect.gen(function* () {
       page: gestureCasesJson.page,
       cases,
     };
-  }
+  });
 
   const servedAnswer = (
     events: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
@@ -830,6 +829,7 @@ const build = Effect.gen(function* () {
     activity: ((yield* servedReading(PAGE, [], { presence: HELD })) as ServedReading)
       .activity,
     gestures: yield* gestureSequence,
+    gesture_cases: yield* gestureCases,
     tails: yield* tailCases,
     question_row: questionRow,
     state_definitions: stateDefinitionCases(),

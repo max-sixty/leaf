@@ -1,7 +1,7 @@
 /* `<lf-fleet>` pure data rules (`packages/fleet/widgets/{model,listing}.js`): host rewriting and
  * zero-reload deep links, standing words and band classification, the rail's entries
  * (a session with its pages, or a page no session holds) and what each rolls up, the
- * rail's order (sessions that ask first, then the agent's rank) under the one move rule and a filter, whether what waits on the user in an entry
+ * rail's order (sessions with only news last, then the agent's rank) under the one move rule and a filter, whether what waits on the user in an entry
  * changed and the reason it shows, park-until-changed signature matching and the page
  * shown after a park, the counts of what waits on the user, a Sweep's stops, the rows
  * of what the user asked of Fleet's agent, and the page the address names. */
@@ -389,7 +389,7 @@ test("j and k go on from where an answered page's row stood", () => {
   assert.deepEqual(steppingOrder(listed([]), "b", null), entered);
 });
 
-test("a session that asks nothing more drops below those that ask, whatever its rank", () => {
+test("a session left with only messages to read drops below the rest, whatever its rank", () => {
   const news = [{ id: "t1", title: "T", last_unread: "m1" }];
   const listed = (questions) =>
     normalizePages(
@@ -405,16 +405,16 @@ test("a session that asks nothing more drops below those that ask, whatever its 
           questions: [QUESTION],
           activity: { state: "running" },
         }),
-        // A question in the agent's window is one too.
         livePage({
           page_key: "terminal",
           activity: { state: "running", intervention: "terminal" },
         }),
+        livePage({ page_key: "silent", activity: { state: "stalled" } }),
       ],
       BASE,
     );
   const ranked = agentOrder({
-    order: ["top", "works", "terminal"].map((key) => ({
+    order: ["top", "works", "terminal", "silent"].map((key) => ({
       session: key,
       title: key,
       why: key,
@@ -427,12 +427,14 @@ test("a session that asks nothing more drops below those that ask, whatever its 
     "top",
     "works",
     "terminal",
+    "silent",
   ]);
   const answered = listed([]);
   const after = syncRailOrder(railEntries(answered), {}, before.order, before.seq);
   assert.deepEqual(keys(sections(answered, after.order, ranked)[0]), [
     "works",
     "terminal",
+    "silent",
     "top",
   ]);
 });

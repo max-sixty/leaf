@@ -826,7 +826,8 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-asks s {
+  .lf-fleet-asks s,
+  .lf-fleet-asks-open[data-lf-answered] {
     color: var(--lf-muted);
   }
 
@@ -834,7 +835,8 @@ lf-fleet {
     grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--lf-sp-2);
+    /* Clear of the mark on a picked choice's corner. */
+    gap: var(--lf-sp-3);
     margin-block: var(--lf-sp-1) var(--lf-sp-2);
   }
 

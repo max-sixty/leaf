@@ -8,8 +8,8 @@
  * on one.
  *
  * Under a question stand its choices, where its page lists any, and a press on one answers
- * it there (`AnswerQuestion`). Its name opens its page, which is where a question with none
- * is answered. The answered question holds its place with the pick marked, as every row here
+ * it there (`AnswerQuestion`). Its name opens its page, as does the word under a question
+ * with none, which is answered there. The answered question holds its place with the pick marked, as every row here
  * holds while the user is among them, so a press moves nothing and a second one on the pick
  * takes the answer back, as on a list on a page. It goes as they leave.
  *
@@ -411,6 +411,11 @@ export const Summary = Html.component({
     ) => {
       const picked = model.given[one.key]?.choice ?? null;
       const gone = !has(one) && picked === null;
+      const open = Message.OpenedQuestion({
+        pageKey: one.pageKey,
+        target: one.target,
+        thread: one.thread,
+      });
       return h.li
         .key(one.key)
         .class("lf-fleet-asks")
@@ -422,23 +427,17 @@ export const Summary = Html.component({
             .attrs(pressAttributes("inline", "lf-fleet-asks-open"))
             .attr("aria-description", gone ? "Off your list" : undefined)
             .attr("data-lf-hint", "")
-            .on(
-              "click",
-              Message.OpenedQuestion({
-                pageKey: one.pageKey,
-                target: one.target,
-                thread: one.thread,
-              }),
-            )
+            .attr("data-lf-answered", picked === null ? undefined : "")
+            .on("click", open)
             .children(gone ? h.s.children(one.label) : one.label),
           one.session === all[at - 1]?.session ? null : h.small.children(one.session),
-          one.choices.length
-            ? h.div
-                .class("lf-fleet-choices")
-                .attr("role", "group")
-                .attr("aria-label", one.label)
-                .children(
-                  one.choices.map(({ id, name, recommended }) =>
+          h.div
+            .class("lf-fleet-choices")
+            .attr("role", "group")
+            .attr("aria-label", one.label)
+            .children(
+              one.choices.length
+                ? one.choices.map(({ id, name, recommended }) =>
                     h.button
                       .key(id)
                       .attrs(pressAttributes("answer"))
@@ -456,9 +455,12 @@ export const Summary = Html.component({
                           ? h.span.class("lf-recommended").children(name)
                           : name,
                       ),
-                  ),
-                )
-            : null,
+                  )
+                : h.button
+                    .attrs(pressAttributes("inline"))
+                    .on("click", open)
+                    .children("Open its page"),
+            ),
         );
     };
 

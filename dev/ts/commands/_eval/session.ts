@@ -1025,9 +1025,11 @@ export const executeDeliveryScenario = Effect.fn("session.executeDelivery")(func
     yield* copyPageLogs(at.page, work);
     if (workload === null) return;
     // The check runs code the agent wrote, which may never return.
-    const checker = path.join(path.dirname(fixture), "check.py");
-    const checked = yield* runProcess("python3", [
-      ...[checker, kept, String(cutoff / 1000)],
+    const checker = path.join(path.dirname(fixture), "check.ts");
+    const checked = yield* runProcess(process.execPath, [
+      checker,
+      kept,
+      String(cutoff / 1000),
     ]).pipe(
       Effect.timeoutOrElse({
         duration: "1 minute",

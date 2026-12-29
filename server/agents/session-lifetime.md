@@ -156,9 +156,14 @@ updates that the session holding the page before took and left unanswered.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step. The address it sends to belongs to
-  Antigravity's process, which gives it to the agent's commands and not to hooks. So the
-  first prompt after a restart asks the agent to run `leaf server start`, which records the
-  new one. It asks once for each restart, whether or not the user allows the command.
+  Antigravity's Language Server process, stored in one `0600` per-PID record
+  (`antigravity/<pid>@1.json`) rather than per-session state. Antigravity Desktop's
+  sidecar publishes that record at startup, and any `leaf` command that reads the harness
+  environment (`Harnesses.fromEnv`) refreshes it when absent or changed. Hooks receive no
+  address, so where none is recorded for the current process (such as `agy` CLI after a
+  restart before a recording command runs), the prompt hook asks the agent once per
+  process to run `leaf server start`. A wake that cannot send for want of an endpoint or
+  `agentapi` notes a deduplicated `wake_failed` observation on the page.
 - **T3 Code**: no watch and no hooks. The thread stays the session's owner until archived
   or deleted in `statev2.sqlite`, surviving provider idle evictions and provider switches.
   When input waits and the thread is idle with no pending runtime request dialog, the
@@ -397,7 +402,8 @@ and a directory, which is its owner's to remove. While a claim on a page that st
 exists names the session, its files stay, because the page shows that session's last
 turn. Only what described its last process goes. A session that never used Leaf leaves
 no file. A page server also removes, as it starts, the files of sessions that no claim
-names and that have ended or whose owner died without a SessionEnd.
+names and that have ended or whose owner died without a SessionEnd, along with per-PID
+Antigravity endpoint records whose process has exited.
 
 ### Starting a server
 

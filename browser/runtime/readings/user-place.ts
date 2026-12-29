@@ -229,7 +229,7 @@ export const placeInputLayer = Layer.effectDiscard(
     const capture = { capture: true, passive: true, signal };
     for (const type of ["pointerdown", "pointermove", "wheel"] as const)
       window.addEventListener(type, point, capture);
-    const named = () => scrollsAtFocus.set(scrollChoices());
+    const named = () => { console.log('DBG named', scrollChoices(), (focused(read) as Element | null)?.id); scrollsAtFocus.set(scrollChoices()); };
     window.addEventListener(
       "keydown",
       (event) => {

@@ -1570,8 +1570,11 @@ test(
     let failure: unknown = null;
     try { await sending(page, "another answer", () => page.keyboard.press("2")); } catch (e) { failure = e; }
     const after = log.slice(log.indexOf("--- undo"));
-    const odd = after.filter((l) => /DBG (start|end-steer|reader-scroll)/.test(l)).length !== 1 || after.length !== 5;
-    if (failure || odd) throw new Error(`DBGLOG failed=${Boolean(failure)}\n` + log.join("\n") + "\n" + String(failure));
+    const steers = after.filter((l) => /DBG (start|end-steer|reader-scroll)/.test(l));
+    const startAt = after.findIndex((l) => l.startsWith("DBG start"));
+    const namedAt = after.findIndex((l) => /^DBG named \d+ cook/.test(l));
+    const odd = steers.length !== 1 || namedAt < startAt;
+    if (failure || process.env.DBG_ALWAYS || odd) throw new Error(`DBGLOG failed=${Boolean(failure)}\n` + log.join("\n") + "\n" + String(failure));
     const answers = (await served.readEvents()).filter(({ kind }) => kind === "action");
     expect(answers.map(({ detail }) => detail)).toEqual([
       { value: ["me"] },

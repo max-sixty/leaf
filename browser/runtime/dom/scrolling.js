@@ -164,7 +164,7 @@ export const scrollStarts = (box         ) => starts.get(box) ?? 0;
 // Record a landing before native scroll events, even if it coincides with layout. It
 // steers here and never as it ends, since the focus it lands is heard in between.
 export function startScroll(box         ) {
-  console.log("DBG start", box.id||box.tagName, box.scrollTop, new Error().stack .split("\n").slice(2,5).join("|"));
+  console.log("DBG start", choices + 1, box.id||box.tagName, box.scrollTop, new Error().stack .split("\n").slice(2,5).join("|"));
   started.add(box);
   starts.set(box, (starts.get(box) ?? 0) + 1);
   chooseScroll(box);

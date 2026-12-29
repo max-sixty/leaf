@@ -170,7 +170,10 @@ and `record: { kind: "attribute", attr }` a list of the members that carry it. W
 a member's place have kinds of their own (`$verbs`). A `detail` schema holds the rest.
 `h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
 verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
-`units[id]`.
+`units[id]`. The tag's `question` verb also gives `delivered`, true once the agent has
+the answer. The margin doesn't show this, so draw it on the picked answer with
+`symbolSvg(h, delivered ? "pickup" : "check", "lf-picked")` from
+`/runtime/lib/symbols.js`.
 
 **Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
 of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a

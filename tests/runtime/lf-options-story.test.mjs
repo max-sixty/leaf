@@ -307,16 +307,12 @@ const takenBack = {
   choose: { action: "choose", available: true, detail: { value: null } },
 };
 
-test("a second press on Done takes the answer back while the picks are what it sent", () => {
+test("a second press on Done leaves the answer while the picks are what it sent", () => {
   for (const state of [
     marked(["hold", "ship"], [], sent(["ship", "hold"])),
     reading([], sent(["ship"])),
   ])
-    tell({ multiple: true, state }, (s) =>
-      finish(s)
-        .expectExact(cleared("Took back the answer"))
-        .resolve(RecordAction, Component.noop),
-    );
+    tell({ multiple: true, state }, (s) => finish(s).expectNone());
   // Words left in the field since are sent rather than passed over.
   tell({ multiple: true, state: marked(["ship"], [], sent(["ship"])) }, (s) =>
     finish(s, "Ask Ben")

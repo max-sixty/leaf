@@ -598,7 +598,7 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
   });
 });
 
-test("Escape parks on a thread question when its thread closes, and in-flight Done toggles follow its face", async ({
+test("Escape parks on a thread question when its thread closes, and a Done on its way stands through another press", async ({
   page,
   serve,
 }) => {
@@ -637,8 +637,6 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
   await expect(done).not.toHaveAttribute("aria-busy", "true");
   await expect(done).toBeEnabled();
   await done.click();
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await done.click();
   await expect(done).toHaveAttribute("aria-pressed", "true");
 
   await gestures.release();
@@ -648,8 +646,6 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
   await expect(done).toHaveAttribute("aria-pressed", "true");
   const presses = (await served.readEvents()).filter((e) => e["widget"] === "tq-set");
   expect(presses.map((e) => [e["verb"], e["detail"]])).toEqual([
-    ["choose", { value: [] }],
-    ["choose", { value: null }],
     ["choose", { value: [] }],
   ]);
 });

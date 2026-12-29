@@ -18,6 +18,7 @@ export type DocumentConfigShape = Readonly<{
   liveRoot: boolean;
   pageRoot: string | null;
   delivery: DocumentDelivery;
+  interactionLog: boolean;
   shareRoot: string | undefined;
   annotationMode: AuthoredAllocations["data-annotations"];
   offlineInteractive: boolean;
@@ -69,6 +70,7 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     runtime: served?.dataset.lfRuntimeIdentity,
     probe: served?.dataset.lfProbe,
   });
+  const interactionLog = served?.dataset.lfInteractionLog !== "off";
   const shareRoot = served?.dataset.lfShareUrl;
   type Allocations = AuthoredAllocations;
   const allocation = <A extends keyof Allocations>(name: A): Allocations[A] | null =>
@@ -122,6 +124,7 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     liveRoot,
     pageRoot,
     delivery,
+    interactionLog,
     shareRoot,
     annotationMode,
     offlineInteractive,

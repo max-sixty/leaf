@@ -1,7 +1,8 @@
 /* The interaction log's backlog while the server refuses it: 512 records, from which
-   repeated observations such as pointer moves go first. */
+   repeated observations such as pointer moves go first, and its opt-out on read-only
+   documents whose server discards interaction batches. */
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
@@ -20,7 +21,7 @@ let refusing;
 let refusals;
 let accepted;
 
-beforeEach((t) => {
+function startLog(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   refusing = true;
   refusals = 0;
@@ -47,7 +48,7 @@ beforeEach((t) => {
     ),
   );
   log = getService(InteractionLog);
-});
+}
 
 /** Run the log's own delays until `reached`. */
 async function until(t, reached) {
@@ -59,6 +60,7 @@ async function until(t, reached) {
 }
 
 test("a stalled log keeps the user's click and sheds the moves around it", async (t) => {
+  startLog(t);
   log.record("click", { n: 0 });
   await until(t, () => refusals > 0);
   for (let n = 0; n < 1200; n += 1) log.record("pointermove", { n });
@@ -78,6 +80,7 @@ test("a stalled log keeps the user's click and sheds the moves around it", async
 });
 
 test("a stalled log full of clicks drops its oldest click before it takes a move", async (t) => {
+  startLog(t);
   log.record("click", { n: -1 });
   await until(t, () => refusals > 0);
   for (let n = 0; n < 600; n += 1) log.record("click", { n });
@@ -89,4 +92,22 @@ test("a stalled log full of clicks drops its oldest click before it takes a move
     accepted.map(({ type, n }) => [type, n]),
     Array.from({ length: 512 }, (_, i) => ["click", 88 + i]),
   );
+});
+
+test("a document whose server marks the interaction log off posts nothing", async (t) => {
+  const served = document.createElement("script");
+  Object.assign(served.dataset, {
+    lfRuntime: "",
+    lfServer: "",
+    lfInteractionLog: "off",
+  });
+  document.head.append(served);
+  t.after(() => served.remove());
+  startLog(t);
+  log.record("click", { n: 0 });
+  document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  window.dispatchEvent(new Event("pagehide"));
+  t.mock.timers.tick(250);
+  await setImmediate();
+  assert.equal(refusals, 0);
 });

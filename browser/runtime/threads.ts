@@ -469,6 +469,7 @@ const PrimaryReaderMount = Mount.makeStream(
     args: {
       ready: Schema.Number,
       release: Schema.optional(Schema.Number),
+      keeps: Schema.optional(Schema.Boolean),
     },
   },
   (
@@ -476,6 +477,7 @@ const PrimaryReaderMount = Mount.makeStream(
     args: {
       readonly ready: number;
       readonly release?: number | undefined;
+      readonly keeps?: boolean | undefined;
     },
     changes: Stream.Stream<{
       readonly ready: number;
@@ -566,7 +568,7 @@ const PrimaryReaderMount = Mount.makeStream(
         // batch before the new one registers, and retiring the Mount stops the watch.
         yield* registered(() =>
           whileConnected(owner, () =>
-            threads.registerThreadPresentation(owner, reveal),
+            threads.registerThreadPresentation(owner, reveal, args.keeps),
           ),
         );
         yield* measuringParts(
@@ -598,5 +600,7 @@ const PrimaryReaderMount = Mount.makeStream(
  *  shows. Echoing each event's `token` in `ready` acknowledges the exact committed layout
  *  (even across deferred view transitions or empty/unchanged layouts), which Leaf waits
  *  for before it counts the page as presented or a route lands. Advancing `release`
- *  explicitly releases held thread news. The widget needs an `id`. */
+ *  explicitly releases held thread news. A send lands the user on the thread, as Leaf's
+ *  own views do; with `keeps`, as in a chat, it leaves them in the box they wrote in.
+ *  The widget needs an `id`. */
 export const PrimaryReader = PrimaryReaderMount;

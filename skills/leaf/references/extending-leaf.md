@@ -469,12 +469,12 @@ id of a drawing that declares its parts in `visual` (`picture-parts.md`). From
 To draw whole conversations in a layout of your own, mount
 `PrimaryReader({ ready, release })` on an element of the widget's view, and draw a
 `ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its key,
-or `"reply"`. Leaf draws each part there, in the page's tree with the rest of the view,
-where the page's CSS styles it. It emits `Threads` with the threads to lay out, and
-`Open` with one to show. Once you have drawn what one asks for, pass its `token` in
-`ready`. Until then the page, or the link that led there, waits. Raise `release` to
-show news it held back. The widget needs an `id`. `examples/developer/lunch-chat.page` under
-`leaf --root` is a whole one to copy from.
+or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
+`Threads` with the threads to lay out, and `Open` with one to show. Once you have drawn
+what one asks for, pass its `token` in `ready`. Until then the page, or the link that led
+there, waits. Raise `release` to show news it held back. For a chat, pass `keeps: true`:
+a send then leaves the user in the box. The widget needs an `id`.
+`examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
 
 ## Themes, styling, and Leaf's chrome
 

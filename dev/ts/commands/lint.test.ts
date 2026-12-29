@@ -58,4 +58,33 @@ describe("lint", () => {
     expect(findings.map((f) => f.code)).toEqual(["js-children-spread"]);
     expect(findings[0]!.text).toContain("tests/in_page/bad.js:1:");
   });
+
+  it("ignores <style> blocks inside HTML comments while checking real style blocks", async () => {
+    const root = makeTempDir("leaf-lint-html-comment-");
+    mkdirSync(path.join(root, "examples"), { recursive: true });
+
+    const htmlPath = path.join(root, "examples/commented.html");
+    writeFileSync(
+      htmlPath,
+      [
+        "<!doctype html>",
+        "<html>",
+        "<head>",
+        "<!-- <style>lf-chip:defined { color: red; }</style> -->",
+        "<style>",
+        "@media (max-width: 600px) { .a { color: red; } }",
+        "</style>",
+        "</head>",
+        "</html>",
+      ].join("\n"),
+    );
+
+    const findings = await Effect.runPromise(
+      lintRepoFiles(root, [htmlPath]).pipe(Effect.provide(BunServices.layer)),
+    );
+    expect(findings.map((f) => [f.code, f.values["line"]])).toEqual([
+      ["css-responsive-query", 6],
+      ["css-responsive-query", 6],
+    ]);
+  });
 });

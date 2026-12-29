@@ -155,10 +155,10 @@ leaf thread reply <answer.ref> --done --resolve --text "Applied."
 leaf thread resolve <page> <message>
 ```
 
-A reply to a thread the user resolved goes in without reopening it, unless it asks them
-something. Reopen it (`leaf thread reopen <page> <message>`) for news they need to stop
-and read, such as a blocker or a change to something they rely on. Their own resolve
-ended the questions in it, so ask again any that still stands.
+A reply to a resolved thread reopens it. Where the user resolved the thread and your
+answer needs no follow-up, add `--resolve` on a `--done` reply to leave it closed, or
+settle quietly with `--no-reply`. Resolving ended any questions in the thread and a reply
+does not bring them back, so ask again any that still stands.
 
 ## What the user has read
 

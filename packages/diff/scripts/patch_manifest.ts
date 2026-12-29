@@ -29,6 +29,7 @@ const MAX_BEFORE_BYTES = 256 * 1024;
 const MAX_TOTAL_BEFORE_BYTES = 4 * 1024 * 1024;
 const SECTION = /(?<=\n)(?=diff --git )/;
 const MOVED = /\n(?:rename|copy) to ([^\n]+)/;
+const PLUS_HEADER = /\n\+\+\+ ([^\n]+)/;
 const INDEX = /\nindex ([0-9a-f]+)\.\.[0-9a-f]+/;
 const BINARY = /\n(?:Binary files [^\n]+ differ|GIT binary patch)(?:\n|$)/;
 const BINARY_PAYLOAD = /(?<=\nGIT binary patch)(?:\n|$)[^]*/;
@@ -139,21 +140,76 @@ function readGitBlobs(oids: ReadonlySet<string>): ReadonlyMap<string, string> {
   return blobs;
 }
 
+/** Scan one C-quoted Git path token starting at `start`, returning its end index. */
+function scanQuotedTokenEnd(text: string, start: number): number {
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === "\\") {
+      i++;
+    } else if (text[i] === '"') {
+      return i + 1;
+    }
+  }
+  return text.length;
+}
+
+/** Extract the destination path from one `diff --git` section. */
+function sectionPath(section: string): string {
+  const hunk = section.indexOf("\n@@ ");
+  const metadata = hunk < 0 ? section : section.slice(0, hunk);
+  const moved = MOVED.exec(metadata)?.[1];
+  if (moved !== undefined) return gitPath(moved);
+
+  const header = section.split("\n", 1)[0]!.slice("diff --git ".length);
+  const stripDstPrefix = (value: string) => value.replace(/^b\//, "");
+
+  if (header.startsWith('"')) {
+    const firstEnd = scanQuotedTokenEnd(header, 0);
+    if (header[firstEnd] === " ") {
+      return stripDstPrefix(gitPath(header.slice(firstEnd + 1)));
+    }
+  }
+
+  // Unquoted Git paths never contain `"`, so ` "` begins a quoted destination path.
+  const quotedSecond = header.indexOf(' "');
+  if (quotedSecond >= 0 && header.endsWith('"')) {
+    return stripDstPrefix(gitPath(header.slice(quotedSecond + 1)));
+  }
+
+  // Identical unquoted paths (`a/<P> b/<P>`) preserve spaces and embedded `" b/"`.
+  const mid = Math.floor((header.length - 1) / 2);
+  if (header.length % 2 === 1 && header[mid] === " ") {
+    const left = header.slice(0, mid);
+    const right = header.slice(mid + 1);
+    if (
+      (left.startsWith("a/") &&
+        right.startsWith("b/") &&
+        left.slice(2) === right.slice(2)) ||
+      left === right
+    ) {
+      return stripDstPrefix(right);
+    }
+  }
+
+  // Unequal unquoted paths (e.g. `git diff --no-index`): confirm against `+++ ` first.
+  const plus = PLUS_HEADER.exec(metadata)?.[1];
+  if (plus !== undefined && plus !== "/dev/null") {
+    const token = plus.startsWith('"') ? plus : plus.replace(/\t.*$/, "");
+    if (header.endsWith(` ${token}`)) {
+      return stripDstPrefix(gitPath(token));
+    }
+  }
+  const split = header.indexOf(" b/");
+  if (split >= 0) return stripDstPrefix(header.slice(split + 1));
+  const space = header.indexOf(" ");
+  return stripDstPrefix(space >= 0 ? header.slice(space + 1) : header);
+}
+
 /** Group native Git evidence by destination without interpreting its changes. */
 function patchManifest(source: string) {
   const files = new Map<string, string>();
   for (const section of source.split(SECTION)) {
     if (!section.startsWith("diff --git ")) continue;
-    const moved = MOVED.exec(section)?.[1];
-    // Non-moving Git headers repeat the same path. Halving preserves spaces and
-    // embedded " b/" without parsing the file's metadata.
-    const header = section.split("\n", 1)[0]!.slice("diff --git ".length);
-    const path = moved
-      ? gitPath(moved)
-      : gitPath(header.slice(0, Math.floor((header.length - 1) / 2))).replace(
-          /^a\//,
-          "",
-        );
+    const path = sectionPath(section);
     files.set(path, (files.get(path) ?? "") + section.replace(BINARY_PAYLOAD, "\n"));
   }
   const entries = [...files].map(([path, patch]) => ({

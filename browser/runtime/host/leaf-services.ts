@@ -126,6 +126,7 @@ const ThreadActionPayload = Schema.Union([
     text: Schema.String,
     anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
     datum: Schema.optional(Schema.String),
+    attempt: Schema.optional(Schema.String),
   }),
   Schema.Struct({
     kind: Schema.Literal("reply"),
@@ -155,6 +156,10 @@ const ThreadActionPayload = Schema.Union([
   }),
 ]);
 
+/** Act on the page's threads. The `attempt` of a `start` names the generation of one of
+ *  the widget's drafts whose words the comment carries, which Leaf sends as
+ *  `RecordAction` does: the box empties, a refusal or an undo gives the words back, and
+ *  a draft that no longer holds that generation sends nothing. */
 export class ThreadAction extends Command.Service<ThreadAction>()("leaf/ThreadAction", {
   args: { action: ThreadActionPayload },
   success: Delivery,
@@ -242,7 +247,7 @@ export type LeafServices =
 /** Where a thread a widget starts stands (`events.md`, "Anchors"). */
 type ThreadActionsShape = Context.Service.Shape<typeof ThreadActions>;
 type DispatchShape = Context.Service.Shape<typeof CommandDispatch>;
-type Anchor = NonNullable<Parameters<ThreadActionsShape["startThread"]>[0]["anchor"]>;
+type Anchor = NonNullable<Parameters<ThreadActionsShape["startThread"]>[1]["anchor"]>;
 
 /** Send what `sent` sends, and wait for what became of it: Leaf's answer is a promise
  *  of the admitted event, of null where the server refused it, or of nothing where the
@@ -461,10 +466,11 @@ export const leafServicesLayer = (
                   if (!resolved) return null;
                   anchor = resolved;
                 }
-                return threads.startThread({
+                return threads.startThread(identity, {
                   text: action.text,
                   ...(anchor && { anchor }),
-                })?.delivery;
+                  ...(action.attempt && { attempt: action.attempt }),
+                });
               }
               case "reply":
                 return threads.threadActions.reply(

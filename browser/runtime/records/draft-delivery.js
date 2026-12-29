@@ -34,12 +34,14 @@ import {
   joinedDraftPayload,
   holdReply,
   isReply,
+  isRewrite,
   keepWritingPlace,
   loadDraft,
   sendingOf,
   startSending,
   takeSending,
   replyContext,
+  rewriteContext,
   saveDraft,
   settleDraft,
   updateWritingSelection,
@@ -153,7 +155,17 @@ function giveBackRefused(attempt        ) {
   const sent = takeSending(attempt);
   if (!sent) return null;
   const { ctx, words, apart } = sent;
+  // When a message is refused after the user started or queued a rewrite of it, carry
+  // the revised words back into the message's own box and settle the orphaned rewrite.
+  const rewrite = rewriteContext(attempt);
+  const edited = activeDraftRecord(rewrite);
   const now = activeDraftRecord(ctx);
+  if (edited) settleDraft(rewrite, edited.attempt);
+  if (edited?.text.trim()) {
+    if (now?.attempt === attempt) saveDraft(ctx, edited.text, now.payload);
+    else giveBackWords(ctx, edited.text, words.payload);
+    return ctx;
+  }
   if (now?.attempt === attempt || now?.parts?.some((part) => part.attempt === attempt))
     return ctx;
   if (!apart) return null;
@@ -289,7 +301,10 @@ export function keepRefusedWords(attempts                   ) {
   // Each first message's draft, and whether its send carried a held reply into the box
   // under the thread it opened, which that box's words now take the place of.
   const opened                                                      = [];
-  for (const attempt of attempts) {
+  // Rewrites first, so a message refused with one finds the revised words in its draft.
+  const rewrites = (attempt        ) =>
+    Number(isRewrite(sendingOf(attempt)?.ctx ?? ""));
+  for (const attempt of attempts.toSorted((a, b) => rewrites(b) - rewrites(a))) {
     const sent = sendingOf(attempt);
     refused.push(sent);
     if (sent && !isReply(sent.ctx))

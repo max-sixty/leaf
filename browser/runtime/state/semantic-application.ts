@@ -1002,7 +1002,15 @@ export function createSemanticApplication({
   // publishes it.
   const transition = (signal: Signal, admitted: Map<string, Event | null>) => {
     const left: LedgerEntry[] = [];
-    const unresolved = publisher.peek().unresolved.flatMap((item) => {
+    // A gesture drawn on one the log has just named, as a rewrite queued behind its
+    // message is, names it by that id from here.
+    const logged = (pending: string) => admitted.get(pending)?.id ?? null;
+    const unresolved = publisher.peek().unresolved.flatMap((entry) => {
+      const item = {
+        ...entry,
+        event: nameAdmitted(entry.event, logged, EVENT_FIELDS),
+        thread: entry.thread && nameAdmitted(entry.thread, logged, EVENT_FIELDS),
+      };
       if (!admitted.has(item.event.attempt)) return [item];
       const event = admitted.get(item.event.attempt) ?? null;
       const next = advance(item, signal, event);

@@ -472,14 +472,18 @@ function writtenIn(
       const thread = event.parent ? threadNamed(event.parent, threads) : null;
       return thread && text ? { ctx: replyContext(threadKey(thread)), text } : null;
     }
-    case "edit":
+    case "edit": {
+      const target = threadNamed(event.message, threads)?.msgs.find(
+        ({ id }) => id === event.message,
+      );
       return text
         ? {
-            ctx: rewriteContext(event.message),
+            ctx: rewriteContext(target?.key ?? event.message),
             text,
             ...(typeof event.base === "string" && { payload: { over: event.base } }),
           }
         : null;
+    }
     default:
       return null;
   }
@@ -655,7 +659,7 @@ function retainGesture(attempt: string, facts: GestureFacts) {
 const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
   if (id === null) return widgetNamed(get, widget);
   const message = threadNamed(id, get(threadStateAtom))?.msgs.find(
-    (one) => one.id === id,
+    ({ key }) => key === id,
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };

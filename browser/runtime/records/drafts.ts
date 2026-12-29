@@ -978,7 +978,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 //   (`anchoredCommentBoxCtx`), its record holding the anchor (`AnchoredCommentBoxDraft`);
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
 //   message's attempt until the log names the thread);
-// - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
+// - `rewrite`: a rewrite of a message, under that message's key (thread/message-edit.js).
 // - `widget`: the words a widget's verb will record (`widgetDraft`), a value rather than
 //   a message, listed only while the page shown lacks the widget whose box holds them.
 const PREFIX: Record<DraftPart, string> = {

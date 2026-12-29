@@ -25,9 +25,7 @@ export const LoadedCopyLayer = Layer.effect(
       directory: string,
     ): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
       infos.set(directory, yield* fs.stat(directory));
-      const entries = (yield* fs.readDirectoryEntries(directory)).filter(
-        ({ name }) => !name.endsWith(".ts"),
-      );
+      const entries = yield* fs.readDirectoryEntries(directory);
       directories.set(directory, entries);
       yield* Effect.forEach(
         entries,

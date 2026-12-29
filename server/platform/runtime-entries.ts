@@ -6,6 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import kernel from "../../browser/runtime/kernel-registry.json" with { type: "json" };
+import { servedNames } from "./ts-names.ts";
 
 const browser = path.resolve(import.meta.dirname, "../../browser");
 const { paths, prefixes } = kernel["$public-modules"];
@@ -14,8 +15,7 @@ const { paths, prefixes } = kernel["$public-modules"];
 export const publicRuntimeEntries = [
   ...paths,
   ...prefixes.flatMap((prefix) =>
-    fs
-      .readdirSync(path.join(browser, prefix))
+    servedNames(fs.readdirSync(path.join(browser, prefix)))
       .filter((name) => name.endsWith(".js"))
       .sort()
       .map((name) => prefix + name),

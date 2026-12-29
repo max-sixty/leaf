@@ -29,6 +29,7 @@ import {
 import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
 import type { FileLock } from "../platform/file-lock";
+import { readShipped } from "../platform/shipped-js";
 import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
@@ -40,7 +41,7 @@ import {
   revisionEvents,
 } from "../source/revisions";
 import { decodeUtf8Strict, safeUnquote } from "../source/urls";
-import { canonicalPath } from "../storage/files";
+import { canonicalPath, pluginRoot } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
 import { resourceResponse } from "./assets";
 import {
@@ -593,10 +594,24 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
           const service = yield* pageServices
             .readService(source.pageDir)
             .pipe(Effect.orElseSucceed(() => undefined));
-          const symbolRes = runtime.source.get("/runtime/lib/symbols.js");
+          const symbolBytes = yield* Effect.gen(function* () {
+            const pathService = yield* Path.Path;
+            return yield* readShipped(
+              pathService.join(
+                yield* pluginRoot(),
+                "browser",
+                "runtime",
+                "lib",
+                "symbols.js",
+              ),
+            );
+          }).pipe(
+            Effect.provideContext(routeContext),
+            Effect.orElseSucceed(() => undefined),
+          );
           const symbolText =
-            symbolRes !== undefined
-              ? Result.getOrElse(decodeUtf8Strict(symbolRes.data), () => "")
+            symbolBytes !== undefined
+              ? Result.getOrElse(decodeUtf8Strict(symbolBytes), () => "")
               : undefined;
           const html = noKeyHtml(
             service !== undefined && service.serverId === serverId

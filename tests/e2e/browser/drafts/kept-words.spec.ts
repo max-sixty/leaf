@@ -1530,7 +1530,7 @@ test.describe("a form's changes left without a signal", () => {
       await keeps(page, '"undoes":"');
       await page.close();
       const p = await openOrders(user, served);
-      await expect(lost(p)).toContainText("Not undone: Changed “Packing”");
+      await expect(lost(p)).toContainText("Undo failed: Changed “Packing”");
       await expect(line(p, 14)).toHaveValue(SHORT);
       expect(await valuesIn(served)).toEqual([{ s14: SHORT }]);
     });

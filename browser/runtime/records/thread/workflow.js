@@ -30,6 +30,7 @@ import {
 
 
 
+import { capitalized } from "../../lib/words.js";
 
 
 
@@ -61,18 +62,19 @@ export const hasWorkflowLine = (
 // An update a harness queue holds for the agent's next turn reads Queued like any other
 // no turn has taken in: "Up next" would word a difference between two queues that asks
 // nothing different of the user.
+// Quiet names the agent: “Gone quiet” left readers guessing who or what had.
 const REASON_WORDS
 
 
   = Object.freeze({
-  stopped: "Stopped",
-  quiet: "Gone quiet",
-  undelivered: "Still queued",
-  handed_back: "Not answered",
+  stopped: () => "Stopped",
+  quiet: (agent) => `${capitalized(agent)} went quiet`,
+  undelivered: (agent) => `Still queued for ${agent}`,
+  handed_back: () => NOT_ANSWERED.text,
 });
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
-export const NOT_ANSWERED = leafSays(REASON_WORDS.handed_back);
+export const NOT_ANSWERED = leafSays("Not answered");
 const UNHELD = leafSays("No agent");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
@@ -85,15 +87,15 @@ export const RESOLVED = leafSays("Resolved");
 // get through.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafSays("Not sent yet");
+  if (workflow.unsent) return leafSays("Waiting to send");
   const { state, reason } = workflow;
   if (reason === "terminal") return waitsInAgent(agent);
   if (state === "stalled")
     return reason === "undelivered"
       ? workflow.unheld
         ? UNHELD
-        : leafSays(`${REASON_WORDS.undelivered} for ${agent}`)
-      : leafSays(REASON_WORDS[reason ?? "quiet"]);
+        : leafSays(REASON_WORDS.undelivered(agent))
+      : leafSays(REASON_WORDS[reason ?? "quiet"](agent));
   if (state === "running") return agentSays("On it");
   if (reason === "handed_back") return NOT_ANSWERED;
   return workflow.taken_in
@@ -197,9 +199,9 @@ export const ownTaskWord = (
   task.reason === "terminal"
     ? waitsInAgent(agent)
     : task.reason !== null
-      ? leafSays(REASON_WORDS[task.reason])
+      ? leafSays(REASON_WORDS[task.reason](agent))
       : task.state === "stalled"
-        ? leafSays(REASON_WORDS.quiet)
+        ? leafSays(REASON_WORDS.quiet(agent))
         : agentSays(
             task.state === "running"
               ? "On it"

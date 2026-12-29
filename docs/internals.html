@@ -1078,12 +1078,15 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Check and stamp</strong><br />Validate the source, stamp
-                        a version, or export an offline copy.
+                        <strong>Check and stamp</strong><br />Validate the source, run a
+                        browser script on a copy, stamp a version, or export an offline
+                        copy.
                       </td>
                       <td>
-                        <code>leaf page check</code><br /><code>leaf page stamp</code
-                        ><br /><code>leaf page export</code>
+                        <code>leaf page check</code><br /><code>leaf page try</code
+                        ><br /><code>leaf page stamp</code><br /><code
+                          >leaf page export</code
+                        >
                       </td>
                     </tr>
                     <tr>
@@ -2234,8 +2237,8 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >Stages<span popover
                           >Queued, Delivered, On it, or a stalled reason such as Stopped
-                          or Gone quiet; names its thread or widget and the task it
-                          serves.</span
+                          or Claude went quiet; names its thread or widget and the task
+                          it serves.</span
                         ></lf-gloss
                       >
                     </td>
@@ -3510,7 +3513,7 @@ flowchart TD
                   </tr>
                   <tr id="stages-unsent">
                     <th scope="row">
-                      <em>Not sent yet</em>
+                      <em>Waiting to send</em>
                     </th>
                     <td>
                       The tab can’t reach the page’s server, or the server is slow to
@@ -3529,7 +3532,7 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="stages-stale">
-                    <th scope="row"><em>Gone quiet</em></th>
+                    <th scope="row"><em>Claude went quiet</em></th>
                     <td>
                       Another session's start is 15 minutes old without renewal, or a
                       <em>Delivered</em>

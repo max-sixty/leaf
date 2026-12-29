@@ -428,17 +428,27 @@ async function inView(
   if (restored) await settled();
 }
 
+/** The floor a control is held to: the document's (`floor`), or the control's own where
+ *  it declares one. A press that is one of a run too dense for a reach or a floor-tall
+ *  face, as a diff line's number or a walk's pip is, says so by setting its own
+ *  `--lf-aim-floor` to 0px. Only the control's own declaration lowers its floor; one it
+ *  inherits from a container holds it to the document's, and an aim another box covers
+ *  to nothing is short under any floor. */
+const heldTo = (el         , floor        ) => {
+  const read = (at         ) =>
+    parseFloat(getComputedStyle(at).getPropertyValue("--lf-aim-floor"));
+  const parent = el.parentElement ?? shadowHost(el.getRootNode());
+  const own = read(el);
+  return parent && read(parent) === own ? floor : Math.max(own, 1);
+};
+
 /** Every control the layer's floor rule names in `roots`, in each and every shadow tree
  *  within, measured under whatever pointer the page is shown to. checkVisibility() is
  *  asked without `contentVisibilityAuto`, so a control in a content-visibility section
  *  the window has yet to reach counts, as one a user reaches by scrolling to it, and
- *  one a shut fold or an inactive tab skips does not. Each control is held to the floor it
- *  computes, as the floor rule holds it: a press that is one row of a stack of lines,
- *  as a diff line's number is, has no room for a reach or a floor-tall face, and says
- *  so by setting its own `--lf-aim-floor` to 0px. Only the control's own declaration
- *  lowers its floor; one it inherits from a container holds it to the document's, and
- *  an aim another box covers to nothing is short under any floor. `deadline` bounds each
- *  wait for the page to settle after a scroll (`inView`). */
+ *  one a shut fold or an inactive tab skips does not. Each control is held to its own
+ *  floor (`heldTo`). `deadline` bounds each wait for the page to settle after a scroll
+ *  (`inView`). */
 export async function flooredAims(
   roots           ,
   { selectors, deadline }                                         ,
@@ -458,12 +468,7 @@ export async function flooredAims(
       if (shown.visibility === "hidden" || shown.pointerEvents === "none") continue;
       const box = el.getBoundingClientRect();
       if (!box.width || !box.height) continue;
-      const own = parseFloat(shown.getPropertyValue("--lf-aim-floor"));
-      const parent = el.parentElement ?? shadowHost(el.getRootNode());
-      const inherited =
-        parent &&
-        parseFloat(getComputedStyle(parent).getPropertyValue("--lf-aim-floor")) === own;
-      floors.set(el, Math.max(inherited ? floor : own, 1));
+      floors.set(el, heldTo(el, floor));
     }
     for (const el of [root, ...root.querySelectorAll("*")])
       if (isElement(el) && el.shadowRoot) gather(el.shadowRoot);
@@ -525,10 +530,11 @@ export async function offeredAims({
   const found           = [];
   await inView(
     controls,
-    () => floor,
+    (el) => heldTo(el, floor),
     deadline,
     (el) => {
-      const { box, w, h, by } = aim(el, floor);
+      const held = heldTo(el, floor);
+      const { box, w, h, by } = aim(el, held);
       if (!box.width || !box.height) return;
       // Panel bar symbols keep the vertical floor and take `--lf-fp-press` wide
       // (floating-panel.css).
@@ -536,14 +542,14 @@ export async function offeredAims({
         ":is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action, .lf-fp-chooser > select",
       )
         ? Math.min(
-            floor,
+            held,
             parseFloat(getComputedStyle(el).getPropertyValue("--lf-fp-press")),
           )
-        : floor;
+        : held;
       const name =
         (el.className || el.tagName).toString().trim().split(/\s+/)[0] +
         ` ${JSON.stringify((el.textContent || "").trim().slice(0, 32))}`;
-      if (w < widthFloor - 0.5 || h < floor - 0.5)
+      if (w < widthFloor - 0.5 || h < held - 0.5)
         found.push(
           `${name} at ${w.toFixed(1)}x${h.toFixed(1)}${by ? ` under ${by}` : ""}`,
         );

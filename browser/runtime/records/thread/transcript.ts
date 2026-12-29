@@ -891,7 +891,7 @@ function rewriteControls(
       props: field,
       onEmit: (event) =>
         event._tag === "RequestedSend"
-          ? ThreadMessageMessage.Rewrote({ act: "send", value: event.raw })
+          ? ThreadMessageMessage.Rewrote({ act: "send", value: event.text })
           : undefined,
     }),
   ];
@@ -1399,10 +1399,10 @@ const ThreadMessageNoDeps = Html.component({
                     onEmit: {
                       Edited: ({ value }) =>
                         ThreadMessageMessage.Rewrote({ act: "edit", value }),
-                      RequestedSend: ({ raw, lands }) =>
+                      RequestedSend: ({ text, lands }) =>
                         ThreadMessageMessage.Rewrote({
                           act: lands ? "send" : "send-away",
-                          value: raw,
+                          value: text,
                         }),
                       PressedKey: ({ command }) =>
                         command === "message.edit.close"
@@ -1561,7 +1561,12 @@ const LandOnFoldToggle = Command.make(
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
 // head, but dimmed, and under a passing sheen while it is the working message and the
 // work runs, as a title being generated is.
-function faceView(h: TranscriptH, face: FaceRow, arrived: boolean, surface: string) {
+export function faceView<M>(
+  h: Html.H<M>,
+  face: FaceRow,
+  arrived: boolean,
+  surface: string,
+) {
   const words = h.div.class("lf-thread-working-words");
   return h.div
     .key(`face:${face.id}`)

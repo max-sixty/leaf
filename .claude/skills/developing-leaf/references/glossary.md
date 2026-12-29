@@ -26,10 +26,10 @@ speaker, which its face shows (`base/voice.ts`):
 | **Leaf** | Italic | What Leaf infers from the harness or the clock (“Queued for Claude”, “Not answered”, “Working” until the agent writes a status line), its notices and errors, unread counts, “Resolved”, and an empty field's prompt (“Reply…”, “Find…”) |
 | **No one** | The interface's upright face | Names of controls, lists and threads, positions (“3 of 11”) and times. Beside the agent's words in one control, such as the comment field, they take Leaf's italic |
 
-- **Leaf's phrases are a state or a past participle** (“Gone quiet”, “Delivered”). Leaf
+- **Leaf's phrases are a state or a past participle** (“Stopped”, “Delivered”). Leaf
   doesn't put words in the agent's mouth (“Got it”, “Working on it”) or narrate it from
   outside (“Claude is working”, “Waiting for Claude”). It names the agent only where the
-  agent isn't acting (“Queued for Claude”, “Claude awaits”).
+  agent isn't acting (“Queued for Claude”, “Claude went quiet”).
 - ***Me* and *my* are the user** (“Waiting on me”, “my change”), since the agent's lines
   don't use the first person. Don't narrate what the user saw, decided or is doing.
   Instructions to the agent, and the website's prose to visitors, say *you*.
@@ -82,7 +82,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Standing** | Where a piece of work stands: its next actor, state, reason and outcome | |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” |
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; Tasks' “Running”, “Stalled”, “Up next”, “On hold” |
-| **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Gone quiet”, “Still queued” |
+| **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`terminal`, `nudge`, `reclaim`); “Not answering — comment again or ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
@@ -99,7 +99,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer |
 |---|---|---|
-| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
+| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Waiting to send”, “Queued for Claude”, “Still queued for Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
 | **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |
@@ -320,7 +320,9 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” |
 | **Go-to sequence** | The `g` keys, which paint hint codes on targets and go to the one whose code the user types | `g`; “Go to” |
 | **Annotation layer** | Everything Leaf draws over the page's content except the rail | `g H` |
-| **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | |
+| **Walk** | Stepping in order through one kind of destination, such as Questions (`q`), threads (`t`) or changes (`h`) | `records/walks.ts` |
+| **Stop** | One destination of a walk | `Stop` |
+| **Pips** | The strip at the start of the panel's field that shows a walk's stops, one mark each | `records/walk-pips.ts` |
 | **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` |
 | **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` |
 | **Navigation step** | The history entry a route adds once it lands | `records/history.ts` |

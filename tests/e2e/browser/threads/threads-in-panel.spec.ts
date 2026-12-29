@@ -582,8 +582,13 @@ test("t onto a half-written comment leaves the panel's thread", async ({
   await expect(page.locator(PANEL_REPLY)).toHaveJSProperty("value", "Half a reply");
 });
 
-for (const opened of ["from Threads", "from Questions", "by t"] as const) {
-  test(`resolve in the panel opens the thread t would (${opened})`, async ({
+for (const opened of [
+  "from Threads",
+  "by t",
+  "from Questions",
+  "by its words",
+] as const) {
+  test(`resolve in the panel goes on in the walk it was reached by, else back (${opened})`, async ({
     page,
     serve,
   }) => {
@@ -607,10 +612,23 @@ for (const opened of ["from Threads", "from Questions", "by t"] as const) {
     await openPage(page, served.url);
     await leaveHalfWritten(page);
     const view = (name: (typeof names)[number]) => panelThread(page, roots[name]);
+    const resolves = () => sending(page, "the resolve", () => page.keyboard.press("r"));
 
-    await page.keyboard.press("t");
+    if (opened === "by its words") {
+      const { x, y } = await wordPoint(page.locator("#near p"), "question");
+      await page.mouse.click(x, y);
+      await expect(marginCard(page, roots.near)).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else await page.keyboard.press("t");
     await openInPanelBtn(page).click();
     await expect(view("near")).toBeFocused();
+    if (opened === "by its words") {
+      const scrolled = await page.evaluate(() => scrollY);
+      await resolves();
+      await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+      expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+      return;
+    }
     if (opened === "by t") {
       await page.keyboard.press("Shift+t");
     } else {
@@ -627,12 +645,23 @@ for (const opened of ["from Threads", "from Questions", "by t"] as const) {
     }
     await expect(view("far")).toBeFocused();
 
-    for (const name of ["near", "near again", "mid"] as const) {
-      await sending(page, "the resolve that moves on", () => page.keyboard.press("r"));
+    if (opened === "from Questions") {
+      // It was the one question, so there is nowhere on.
+      await resolves();
+      await expect(page.locator(panelView("work-list"))).toBeVisible();
+      return;
+    }
+    for (const name of ["near", "near again"] as const) {
+      await resolves();
       await expect(view(name)).toBeFocused();
     }
-    await sending(page, "the last resolve", () => page.keyboard.press("r"));
-    await expect(page.locator(panelView("threads"))).toBeVisible();
+    // As `t` does, it stops at the comment left half written.
+    await resolves();
+    await expect(
+      page.locator(".lf-anchored-comment-box .lf-compose-field"),
+    ).toBeFocused();
+    await page.keyboard.press("t");
+    await expect(view("mid")).toBeFocused();
   });
 }
 

@@ -493,7 +493,7 @@ test("words a refusal gives back ahead of a dictating box's own stop its dictati
 
 test("a send seated outside its box is the box's send press: over an error it only lifts it and puts the caret at the words' end, else it sends the box's words and leaves the user in the box", async (t) => {
   const draft = "field-seated";
-  const field = box(t, draft, "Seated words", {
+  const field = box(t, draft, "  Seated words\n", {
     seated: true,
     content: "always",
     sends: "save",
@@ -519,7 +519,7 @@ test("a send seated outside its box is the box's send press: over an error it on
   await drawn();
   assert.equal(field.box.querySelector(".lf-compose-error").hidden, true);
   assert.equal(document.activeElement, editor);
-  assert.deepEqual([editor.selectionStart, editor.selectionEnd], [12, 12]);
+  assert.deepEqual([editor.selectionStart, editor.selectionEnd], [15, 15]);
   assert.deepEqual(
     field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
     [],
@@ -532,8 +532,7 @@ test("a send seated outside its box is the box's send press: over an error it on
     [
       {
         _tag: "RequestedSend",
-        text: "Seated words",
-        raw: "Seated words",
+        text: "  Seated words\n",
         alternate: false,
         lands: true,
       },
@@ -737,7 +736,6 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
     {
       _tag: "RequestedSend",
       text: picture,
-      raw: picture,
       alternate,
       lands,
     },

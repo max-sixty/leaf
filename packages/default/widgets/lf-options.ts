@@ -485,7 +485,7 @@ const KeepWords = Command.make("KeepOwnWords", { args: WordsArgs }, ({ group, te
 const unsent = (group: string) => {
   const kept = draft(group, "choose").read();
   return {
-    text: kept?.text.trim() ?? "",
+    text: kept?.text.trim() ? kept.text : "",
     ...(kept?.attempt && { attempt: kept.attempt }),
   };
 };
@@ -905,6 +905,7 @@ export const Options = Html.component({
                         sends: multiple ? "add" : "answer",
                         refusesMedia: "Images can’t go in an answer",
                         cornerAtRest: false,
+                        framed: false,
                         busy: !canChoose,
                       },
                       onEmit: {

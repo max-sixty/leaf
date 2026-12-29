@@ -95,7 +95,7 @@ const {
   closeDraft,
   registerDraftHost,
   rememberWriting,
-  standsOnDraft,
+  standsAtDraft,
   watchDraft,
 } = await import("/runtime/records/draft-editors.js");
 const { giveBackWords, keepRefusedWords, sendDraft, sendMessage, settleSent } =
@@ -667,10 +667,10 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     assert.equal(captureDraftEditing(staticField)?.context, "host:static");
     assert.equal(captureDraftEditing(dynamicField)?.context, "host:dynamic");
 
-    // Prefix host handles standsOnDraft, closeDraft, showDraft, and custom reveal.
+    // Prefix host handles standsAtDraft, closeDraft, showDraft, and custom reveal.
     frameEl.focus();
-    assert.equal(standsOnDraft("prefix:framed"), true);
-    assert.equal(standsOnDraft("host:static"), false);
+    assert.equal(standsAtDraft("prefix:framed"), true);
+    assert.equal(standsAtDraft("host:static"), false);
     closeDraft("prefix:framed");
     assert.equal(closed, true);
 

@@ -2077,6 +2077,25 @@ test("Resume writing takes the error off words saved to a draft that has gone", 
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
+test("a cut or copy with nothing selected takes nothing", async ({
+  context,
+  page,
+  serve,
+}) => {
+  await allowClipboard(context);
+  const served = await serve(COPIED_DRAFT);
+  await openPage(page, served.url);
+  const box = await pageComment(page);
+  await writeField(box, "one two");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("ControlOrMeta+x");
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.keyboard.press("ControlOrMeta+x");
+  await expect(box).toHaveJSProperty("value", "one tw");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(box).toHaveJSProperty("value", "one two");
+});
+
 for (const route of ["pointer", "Tab, Enter", "Tab, Space", "finger"] as const) {
   test(`a draft's copy takes the words just typed (${route})`, async ({
     browser,
@@ -3561,20 +3580,6 @@ for (const [label, android] of [
   });
 }
 
-test("words composed after a fence go below it", async ({ page, serve }) => {
-  await serveDraft(
-    serve,
-    page,
-    "Composing after code",
-    oneDraft("Composing after code", "source", "Alpha."),
-  );
-  const editor = await openEdit(page, "source");
-  await writeField(editor, "```\ncode\n```");
-  await editor.press("ControlOrMeta+End");
-  await composeIme(page, "x");
-  await expectVal(editor, "```\ncode\n```\nx");
-});
-
 test(
   "words typed where a space or break is hidden stay as typed",
   { tag: ["@firefox", "@webkit"] },
@@ -3931,27 +3936,28 @@ test(
 );
 
 test(
-  "Shift+Tab unformats depth one and stops at draft margin",
+  "in a list item Backspace takes a character, and Tab and Shift+Tab leave the field",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     await serveDraft(
       serve,
       page,
-      "Draft Shift+Tab",
+      "Draft list keys",
       '<h1>Draft</h1><button id="before-draft" type="button">Before</button>' +
         '<lf-draft id="notes"><pre>- Bring a mug\n- Meet in the hall</pre></lf-draft>',
     );
     const editor = await openEdit(page, "notes");
-    await setCaret(editor, (await fieldValue(editor)).length);
-    await page.keyboard.press("Shift+Tab");
-    await expect(editor).toBeFocused();
-    await expectVal(editor, "- Bring a mug\nMeet in the hall");
-    await page.keyboard.press("Shift+Tab");
-    await expect(editor).toBeFocused();
-    await expect(page.locator("#before-draft")).not.toBeFocused();
-    await expectVal(editor, "- Bring a mug\nMeet in the hall");
+    await setCaret(editor, "- Bring a mug\n- ".length);
+    await page.keyboard.press("Backspace");
+    await expectVal(editor, "- Bring a mug\n-Meet in the hall");
+    await page.keyboard.type(" ");
     await page.keyboard.press("Tab");
     await expect(draftControl(page, "save", "notes")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(page.locator("#before-draft")).toBeFocused();
+    await expectVal(editor, "- Bring a mug\n- Meet in the hall");
   },
 );
 

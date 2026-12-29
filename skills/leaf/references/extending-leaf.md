@@ -82,8 +82,8 @@ and CSS.
 ### Checking before handoff
 
 `leaf package check PACKAGE --render` draws each example and presses its controls, but
-it refuses what the presses record. So try whatever appears only after an answer
-yourself, on a served copy of a page. Fix its `css-` and `js-` advice too.
+it refuses what the presses record. So try whatever appears only after an answer with
+`leaf page try`, on a page that uses the widget. Fix its `css-` and `js-` advice too.
 
 ## Widget components and lifecycle
 
@@ -182,8 +182,9 @@ Friday"`, and Undo names the press by it in every tab. Without one, Undo says on
 `recorded “ask”`, with the verb's name.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
-verb's draft, so half-typed words survive a reload and its keys, errors and Send are
-Leaf's. The widget needs an `id`:
+verb's draft, so half-typed words survive a reload and its keys, errors, Send, border
+and ring are Leaf's. `framed: false` leaves the last two to a box round it. The widget
+needs an `id`:
 
 ```js
 import { Command, Component, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
@@ -384,7 +385,7 @@ parent to another, such as a card between columns, keeps it only as a bound chil
 `focusDestination(element, cause)`. When a press removes the control that had focus, or
 a script closes a popover, send focus somewhere the user expects, such as the opener
 with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popover`
-class. A widget that steps through stops, such as a diff's changes, keeps `WalkStop` on
+class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
 the current one, with `step` raised at each landing.
 
 ## Scrolling, sizing, and motion

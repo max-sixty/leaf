@@ -371,6 +371,11 @@ test(
         .evaluate((node, y) => scrollBy(0, node.getBoundingClientRect().top - y), top);
       await rendered(page);
     };
+    const fromList = async (id: string) => {
+      await page.locator(".lf-fp-icon").tap();
+      await panelSettled(page, true, "threads");
+      await page.locator(`.lf-fp-thread[data-lf-key="${roots[id]!}"]`).tap();
+    };
     /** The thread open on `id` covers none of its start, and shows some of the answer. */
     const clears = async (id: string) => {
       await threadOpens(page, roots[id]!);
@@ -395,9 +400,7 @@ test(
     ] as const)
       await test.step(`${id} at ${top}, from the list`, async () => {
         await stand(id, top);
-        await page.locator(".lf-fp-icon").tap();
-        await panelSettled(page, true, "threads");
-        await page.locator(`.lf-fp-thread[data-lf-key="${roots[id]!}"]`).tap();
+        await fromList(id);
         await clears(id);
       });
     for (const [before, id] of [
@@ -405,12 +408,32 @@ test(
       ["next", "tall"],
     ] as const)
       await test.step(`${id} by Resolve on the thread before it`, async () => {
-        await stand(id, HEIGHT - 150);
-        await page.locator(`[data-lf-margin-for="${before}"] .lf-margin-marker`).tap();
+        await fromList(before);
         await threadOpens(page, roots[before]!);
+        await stand(id, HEIGHT - 150);
         await page.locator(PANEL).getByRole("button", { name: "Resolve" }).tap();
         await clears(id);
       });
+  },
+);
+
+test(
+  "a tap on the walk's pips in a phone's reply box writes there",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const { served, roots } = await serveThreads(serve, ["p5", "p10", "p20"]);
+    const page = await openPhone(browser, served.url);
+    await page.locator(".lf-fp-icon").tap();
+    await panelSettled(page, true, "threads");
+    await page.locator(`.lf-fp-thread[data-lf-key="${roots["p5"]!}"]`).tap();
+    await threadOpens(page, roots["p5"]!);
+    const { x, y, width, height } = (await page
+      .locator(`${PANEL} .lf-stop`)
+      .last()
+      .boundingBox())!;
+    await page.touchscreen.tap(x + width / 2, y + height / 2);
+    await expect(page.locator(REPLY)).toBeFocused();
+    await expect(panelThread(page, roots["p5"]!)).toBeVisible();
   },
 );
 

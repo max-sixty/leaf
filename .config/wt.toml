@@ -27,7 +27,7 @@ setup = "uv run --frozen leaf-dev setup"
 [[pre-merge]]
 server = "pnpm run test:server --tags-filter='!integration' && pnpm run test:server:edited main"
 # One entry, since Playwright runs clear the output directory they share.
-e2e = "pnpm run test:e2e --project=smoke && pnpm run test:e2e --project=browser --project=firefox-main --project=webkit-main --project=journeys --only-changed=main"
+e2e = "pnpm run test:e2e --project=smoke && pnpm run test:e2e:edited main"
 node-checks = "pnpm run check"
 
 # Refresh the local Antigravity `leaf` plugin from `main` after landing (`wt landed`

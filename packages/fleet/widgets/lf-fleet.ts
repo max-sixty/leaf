@@ -193,7 +193,7 @@ import {
   nextSweepStop,
   type StandingMark,
   type SweepStop,
-  sweepStopAnswered,
+  sweepStopLeft,
   sessionKey,
   sessionPlace,
   steppingOrder,
@@ -610,8 +610,7 @@ const ReadLaunch = Command.make(
   ({ widget }) =>
     Effect.sync(() => {
       const generation = draft(widget, "launch").read();
-      const prompt = generation?.text.trim();
-      if (!generation || !prompt) return FleetMessage.PromptWanted();
+      if (!generation?.text.trim()) return FleetMessage.PromptWanted();
       const values = launchFields(generation.payload);
       const fields = LAUNCH_FIELDS.flatMap((name) => {
         const value = values[name]?.trim();
@@ -620,7 +619,7 @@ const ReadLaunch = Command.make(
       return FleetMessage.LaunchReady({
         attempt: generation.attempt,
         asked: new Date().toISOString(),
-        prompt,
+        prompt: generation.text,
         fields: Object.fromEntries(fields),
       });
     }),
@@ -1743,11 +1742,11 @@ function renderSweep(
         .class("lf-fleet-sweep-count")
         .children(`${sweep.index + 1} of ${sweep.stops.length}`),
       h.span.class("lf-fleet-sweep-text").attr("title", words).children(words),
-      sweepStopAnswered(stop, pages)
+      sweepStopLeft(stop, pages)
         ? h.span
-            .class("lf-fleet-sweep-answered")
+            .class("lf-fleet-sweep-left")
             .attr("data-lf-voice", "leaf")
-            .children("✓ Answered")
+            .children("Left queue")
         : null,
       h.div.class("lf-fleet-sweep-actions").children(
         step("previous", "Previous question", FleetMessage.StepSweep({ delta: -1 })),

@@ -136,8 +136,13 @@ page-level letter must be useful on every page; any other control is reached by 
 native activation, a question's digits or Go-to hints. A lowercase letter steps a walk
 forward and Shift steps it back, wrapping at either end. A walk with nothing to step
 through says so in the panel (`notice`), or that its list can't be had while the server
-is offline, so its letter is live on every page. A question's answers take its widget's
-digits (`1`–`9`), and they answer it wherever the user is in the question.
+is offline, so its letter is live on every page; `h` alone waits for a comparison. A
+question's answers take its widget's digits (`1`–`9`), and they answer it wherever the
+user is in the question.
+
+An act that puts away the stop the user is on, as `r` does a thread, goes on to the next
+stop of the walk they are in, and with no walk standing leaves the page where it is
+(`records/walks.ts`, header).
 
 ## Touch routes
 

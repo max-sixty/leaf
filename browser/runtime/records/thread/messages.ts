@@ -687,15 +687,18 @@ export const ThreadsSay = Html.component({
 });
 
 // A listed draft in words, on one line, as it now stands (records/drafts.js, the drafts list):
-// what its message would say, Drawing for ink alone, read through `get`, so the words
-// follow each edit, which the list itself doesn't move for.
+// what its message would say, Drawing for ink alone, or the reply it holds where it says
+// nothing of its own, read through `get`, so the words follow each edit, which the list
+// itself doesn't move for.
 export const draftWords = (draft: ListedDraft, get: AtomRead): Inline => {
   const reading = get(draftAtom(draft.context));
+  const text = reading && !reading.sending ? reading.text : "";
+  const drawing = draft.part === "comment" ? draft.payload?.drawing : undefined;
   return messageWords({
     attempt: `draft:${draft.context}`,
-    text: reading && !reading.sending ? reading.text : "",
+    text: text.trim() || drawing ? text : (draft.held ?? ""),
     suggestion: draft.part === "comment" && Boolean(draft.payload?.suggest),
-    drawing: draft.part === "comment" ? draft.payload?.drawing : undefined,
+    drawing,
   });
 };
 // Each wording of an agent's authored message parses once into immutable `SourceNode`s

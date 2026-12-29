@@ -5,7 +5,8 @@
  * page's directory, ACTION the id of the action that made the request, and LINE the few
  * words its row in Fleet's sidebar shows. The first answer to an action also takes
  * `--title` and `--text`, and `--question` where the user has to do something, and opens
- * the thread that holds it, as `leaf thread create` does. Later ones change the row's
+ * the thread that holds it, as `leaf thread create` does. It also ends the task the action
+ * opened, since that thread holds whatever is left. Later ones change the row's
  * words alone, as when a launch that failed has since started, and what the agent says of
  * it goes in that thread like any reply.
  *
@@ -85,7 +86,8 @@ await runCommand(async () => {
   const answers = (await pageData<DataFleetAnswers>(url, SOURCE))?.answers ?? {};
   const { title, text, question, failed } = values;
   let thread = answers[request]?.thread;
-  if (thread !== undefined) {
+  const first = thread === undefined;
+  if (!first) {
     if (title || text || question)
       misused(USAGE, `thread ${thread} holds this request's answer: reply there`);
   } else if (title && text) {
@@ -105,5 +107,6 @@ await runCommand(async () => {
     SOURCE,
     JSON.stringify({ answers: { ...answers, [request]: { thread, line, failed } } }),
   );
+  if (first) leaf(["task", "status", page, action, "done"]);
   console.log(thread);
 });

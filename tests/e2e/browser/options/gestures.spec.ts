@@ -494,8 +494,14 @@ test(
       }
     }
     // Each first press's pick and its undo, with the one Done before the last two.
-    const taken = Array.from({ length: 10 }, () => ["choose", "undo"]);
-    taken.splice(8, 0, ["answer"]);
+    // A pick in a list that takes several is a mark, which after Done takes the answer
+    // back, so its undo gives the answer back too.
+    const taken = [
+      ...Array.from({ length: 6 }, () => ["choose", "undo"]),
+      ...Array.from({ length: 2 }, () => ["mark", "undo"]),
+      ["choose"],
+      ...Array.from({ length: 2 }, () => ["choose", "mark", "undo", "undo"]),
+    ];
     expect(await userEvents(served)).toEqual(taken.flat());
 
     await test.step("a pick still on its way", async () => {

@@ -295,7 +295,6 @@ test("the poll leaves the panel where it was", async ({ page, serve }) => {
         widget,
         verb: "decide",
         detail: { outcome: "accept" },
-        answered: true,
       });
     }
   };

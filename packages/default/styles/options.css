@@ -196,18 +196,6 @@ lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
     margin-inline: 6px 0;
   }
 }
-/* The recommendation (`.lf-recommended`, idioms.css) follows the card's title. A card with
- * no `strong` of its own floats it to the end of the first line, which keeps the name level
- * with the mark, or sets a wide opening picture under it. */
-lf-option > .lf-recommended:empty {
-  float: inline-end;
-  font: var(--lf-font-chip);
-  margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
-  &::after {
-    display: block;
-    padding-block: 0;
-  }
-}
 /* A `dl.lf-facts` list docks at the card's end where the card holds it beside a measure
  * of about 46 characters, so figures align down the group, and stacks where it doesn't. */
 lf-option > dl.lf-facts {
@@ -277,8 +265,7 @@ lf-options > [part~="write"]::before {
 }
 /* A frame's trim reaches its first child alone (rendered.css), and the mark stands before
  * the author's words. */
-lf-option > [part~="mark"] + *,
-lf-option > .lf-recommended:empty + * {
+lf-option > [part~="mark"] + * {
   margin-block-start: 0;
 }
 /* The digit that answers with an option, opens the field or presses Done stands in the

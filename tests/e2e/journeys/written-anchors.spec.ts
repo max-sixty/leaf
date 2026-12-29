@@ -192,7 +192,7 @@ test.describe("shipped logs", () => {
         for (const one of carried) {
           const shown = view.locator(`#${one.id}`);
           await expect(shown).toBeVisible();
-          if ("answer" in (registry[one.tag]!.question ?? {}))
+          if (registry[one.tag]!.question)
             await expect(shown.locator("[data-lf-offer]")).not.toHaveCount(0);
         }
         if (carried.length)

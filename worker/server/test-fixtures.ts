@@ -176,7 +176,7 @@ export const initPageWithARequest = Effect.fn("test.initPageWithARequest")(funct
         example: '<lf-archive id="row">Archive</lf-archive>',
         content: "markup",
         verbs: {
-          archive: { unit: "widget", detail: {}, attention: true },
+          archive: { unit: "widget", detail: {}, task: true },
           edit: { unit: "widget", detail: {} },
         },
       },

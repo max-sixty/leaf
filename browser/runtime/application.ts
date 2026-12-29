@@ -29,7 +29,7 @@ import { offlineInteractive } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
 import { questionScope } from "./state/work/source.js";
 import { readWork } from "./records/work/place.js";
-import { bulkAnswers, stampQuestionHere } from "./features/question-view.js";
+import { acceptAll, stampQuestionHere } from "./features/question-view.js";
 import { Traffic } from "./transport/traffic.js";
 import {
   ThreadDestinations,
@@ -442,7 +442,7 @@ export function applicationLayer({
               touchControlsLayer,
               stampQuestionHere,
               // The page's blanket answers, one row of its controls per outcome.
-              bulkAnswers,
+              acceptAll,
               walkPublication,
               // What shows where `c` goes.
               showWhereCommentGoes,

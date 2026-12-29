@@ -576,7 +576,8 @@ export function syncRailOrder(
   for (const entry of entries) {
     if (isParked(entry, parked)) continue;
     const slot = current[entry.key];
-    const moved = slot && (slot.band !== entry.band || slot.onlyNews !== entry.onlyNews);
+    const moved =
+      slot && (slot.band !== entry.band || slot.onlyNews !== entry.onlyNews);
     if (!slot || (moved && !held)) {
       nextSeq += 1;
       next[entry.key] = { band: entry.band, onlyNews: entry.onlyNews, seq: nextSeq };
@@ -708,7 +709,11 @@ export function buildRailSections(
       quiet: [],
     };
     const slot = (entry           )           =>
-      options.railOrder[entry.key] ?? { band: entry.band, onlyNews: entry.onlyNews, seq: 0 };
+      options.railOrder[entry.key] ?? {
+        band: entry.band,
+        onlyNews: entry.onlyNews,
+        seq: 0,
+      };
     for (const entry of unparked) buckets[slot(entry).band].push(entry);
     const rank = (entry           ) =>
       options.agentOrder[entry.key]?.rank ?? Number.MAX_SAFE_INTEGER;

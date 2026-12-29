@@ -2661,14 +2661,14 @@ test("reset and a preset rewrite the fields they set", async ({ page, serve }) =
   await accent.fill("#123456");
   await plum.dblclick();
   await expect(accent).toHaveValue("#8b4a5f");
-  await btn(pg, "Undo", true).click();
+  await undo(page);
   await expect(accent).toHaveValue("#123456");
   await plum.focus();
   for (let i = 0; i < 4; i += 1) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(accent).toHaveValue("#8b4a5f");
-  await btn(pg, "Undo", true).click();
-  await expect(btn(pg, "Reset", true)).toBeVisible();
+  await undo(page);
+  await expect(accent).toHaveValue("#123456");
 });
 
 test("a preset under the pointer or the keys washes what it would change", async ({
@@ -3304,7 +3304,7 @@ const TICKET_PAGE = leafPage(
 </form></lf-playground>`,
 );
 
-test("one button undoes changes, then resets, then undoes that", async ({
+test("the reset button resets, and Undo steps back through that and each change", async ({
   page,
   serve,
 }) => {
@@ -3329,23 +3329,23 @@ test("one button undoes changes, then resets, then undoes that", async ({
   const ringed = (label: string) =>
     page.getByLabel(label).evaluate((el) => getComputedStyle(el).outlineStyle);
 
-  // A changed setting: one press of the reset button goes back to what was sent.
+  // Undo of a changed setting goes back to what was sent.
   await page.getByLabel("Never").check();
   await says("edited");
   expect([await ringed("This week"), await ringed("Never")]).toEqual([
     "none",
     "dotted",
   ]);
-  await btn(page, "Undo", true).click();
+  await undo(page);
   await says("chosen");
   await expect(page.getByLabel("This week")).toBeChecked();
 
-  // A reset clears what the user typed, so its own button gives the words back.
-  await btn(page, "Start again").click();
+  // A reset clears what the user typed, and pressed twice it still has.
+  await btn(page, "Start again").dblclick();
   await expect(note).toHaveValue("");
   await says("edited");
   expect([await ringed("This week"), await ringed("Never")]).toEqual(["none", "none"]);
-  await btn(page, "Undo", true).click();
+  await undo(page);
   await expect(note).toHaveValue("Before the clocks change");
   await says("chosen");
 
@@ -3744,7 +3744,7 @@ test("sent means every field the form has is in the answer", async ({
 
   await added.uncheck();
   await expect(save).toHaveAttribute("title", CHANGED);
-  await btn(page, "Undo", true).click();
+  await undo(page);
   await expect(added).toBeChecked();
   await expect(save).toHaveAttribute("title", SENT);
   await added.uncheck();
@@ -5690,7 +5690,7 @@ test("a narrow pane of a workspace keeps the preview over its choices", async ({
   expect(form.y + form.height).toBeLessThanOrEqual(pane.y + pane.height);
 });
 
-test("a preset pressed again still stands, and Undo gives back what it replaced", async ({
+test("a preset pressed again still stands", async ({
   page,
   serve,
 }) => {
@@ -5722,9 +5722,6 @@ test("a preset pressed again still stands, and Undo gives back what it replaced"
   await early.click();
   await expect(days).toHaveValue("7");
   await expect(early).toHaveAttribute("aria-pressed", "true");
-  await btn(page, "Undo", true).click();
-  await expect(days).toHaveValue("5");
-  await expect(early).toHaveAttribute("aria-pressed", "false");
 });
 
 test("what an option or a preset holds is drawn with it picked, and the rest as it stands", async ({
@@ -6561,7 +6558,7 @@ test("playground keeps a page script's edits until reset or a new choice", async
     filters: { region: "eu-north-1" },
   });
 
-  await btn(playground, "Undo", true).click();
+  await undo(page);
   await expect(billing).toBeChecked();
   await expect(field).toHaveValue("eu-north-1");
   await btn(playground, "Reset", true).click();
@@ -7060,7 +7057,6 @@ test("a press on a playground's control leaves the user in its sample", async ({
   await btn(playground, "Wide", true).click();
   expect(await fieldValues(playground)).toMatchObject({ width: 4 });
   expect(await holdsUser(), "after the preset").toBe(true);
-  // A change of the user's own ends the preset's Undo, and the button resets again.
   await playground.getByRole("slider", { name: "Width" }).fill("1");
   await inChild.focus();
   await playground.locator("form button[type=reset]").click();

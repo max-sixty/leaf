@@ -22,10 +22,10 @@
  *
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
- * and on live samples), fills `<output for>`, marks what a preset would change, undoes a
- * reset, and records. A radio button's label and a preset hold the properties of what they
- * set, so that a style query, which takes the nearest value, draws what is in them as it
- * would stand once picked. */
+ * and on live samples), fills `<output for>`, marks what a preset would change, and
+ * records, so that Undo takes back a reset too. A radio button's label and a preset hold
+ * the properties of what they set, so that a style query, which takes the nearest value,
+ * draws what is in them as it would stand once picked. */
 import {
   Atom,
   AtomRegistry,
@@ -1099,7 +1099,6 @@ type Parts = Readonly<{
   submits: readonly SourceElement[];
   /** The form they send. */
   sent: SourceElement | undefined;
-  resets: ReadonlyMap<SourceElement, number>;
   /** The words sent with the answer that stand among the buttons. */
   said: readonly SourceElement[];
   /** Each radio button's labels, with the button. */
@@ -1164,10 +1163,6 @@ function partsOf({ children = [] }: Props): Parts {
     throw new Error(
       "playground sends one form, and two have a submit button; give each its own lf-playground",
     );
-  const resets = owned.filter(
-    ({ node }) =>
-      ["button", "input"].includes(node.tag) && attrOf(node, "type") === "reset",
-  );
   const said = all.flatMap(({ node, around }) =>
     node.tag === "output" && node.attrs.name && around.at(-1)?.tag === "footer"
       ? [node]
@@ -1190,7 +1185,6 @@ function partsOf({ children = [] }: Props): Parts {
     submits: submits.map(({ node }) => node),
     picks,
     sent: submits[0]?.form,
-    resets: new Map(resets.map(({ node, form }) => [node, forms.indexOf(form)])),
     said,
     drawn: new Set(
       all.flatMap(({ node, around }) =>
@@ -1327,7 +1321,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     spoken: Schema.Record(Schema.String, Schema.String),
   },
   WasReset: { form: Schema.Number },
-  WentBack: { form: Schema.Number },
   /** The keys, which press a button of the form that is sent, or reset it. */
   PressedKey: { button: Schema.NullOr(Schema.Number) },
   /** Whether something in a live sample has focus, as the samples report it. */
@@ -1354,17 +1347,6 @@ const Model = Schema.Struct({
   unsent: Schema.Boolean,
   /** The last of those it refused, until it takes a later one or all are answered. */
   owed: Schema.NullOr(Settings),
-  /** What a reset, or the presets tried since, replaced in the fields of `form` they set,
-   *  and what they left there. */
-  replaced: Schema.NullOr(
-    Schema.Struct({
-      form: Schema.Number,
-      names: Schema.Array(Schema.String),
-      had: Settings,
-      left: Settings,
-      by: Schema.Literals(["reset", "preset"]),
-    }),
-  ),
   aimed: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Tip),
   /** The setting whose pictures or words were put away, until the user aims elsewhere. */
@@ -1500,46 +1482,6 @@ const sending = ({ fields }: Model): Values =>
 
 const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
 
-/** What the last reset or presets replaced, while the fields they set stand as they left
- *  them. */
-const justReplaced = ({ replaced, mine }: Model) =>
-  replaced && same(pick(mine, replaced.names), replaced.left) ? replaced : null;
-
-const putBack = (
-  mine: Settings,
-  { names, had }: Pick<NonNullable<Model["replaced"]>, "names" | "had">,
-) => ({
-  ...only(mine, (name) => !names.includes(name)),
-  ...had,
-});
-
-/** What a press on `form`'s reset button brings back instead of resetting: what a reset or
- *  preset just replaced, or what was sent. */
-function wayBack(props: Props, model: Model, form: number): Settings | null {
-  const { mine, fields } = model;
-  const last = justReplaced(model);
-  if (last?.form === form && !same(last.had, last.left)) return putBack(mine, last);
-  const sent = sentIn(props.state);
-  if (!sent || settled(props)) return null;
-  const moved = fields.filter(
-    (field) =>
-      field.sent &&
-      field.form === form &&
-      field.name in sent &&
-      !same(sent[field.name], field.value),
-  );
-  return moved.length
-    ? over(
-        props,
-        model,
-        settingsWith(
-          Object.fromEntries(moved.map(({ name }) => [name, sent[name]!])),
-          scriptedIn(mine),
-        ),
-      )
-    : null;
-}
-
 // ---------- Playground component ----------
 
 // The words the agent gets, as the page's script last wrote them.
@@ -1627,7 +1569,6 @@ export const Playground = Html.component({
       sent: [],
       unsent: Boolean(held),
       owed: null,
-      replaced: null,
       aimed: null,
       tip: null,
       away: null,
@@ -1726,29 +1667,18 @@ export const Playground = Html.component({
         );
     },
     LeftAlone: ($, { name, had }) => {
-      const mine = putBack($.model.mine, { names: [name], had });
+      const mine = { ...only($.model.mine, (each) => each !== name), ...had };
       const [next, commands] = set($.props, $.model, mine);
       return $.set(next).run(...commands);
     },
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
       const sets = settingsOf(query, model.fields);
-      // The maintainer's choice: pressing the preset that stands does nothing. The way back
-      // is Undo: on the form's reset button, by its key and in the Leaf menu.
+      // The maintainer's choice: pressing the preset that stands does nothing, as pressing
+      // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
       if (holds(valuesOf(model.fields), sets)) return $;
-      const settings = settingsWith(sets);
-      const mine = over(props, model, settings);
-      const form = model.fields.find(({ name }) => name in settings)?.form ?? 0;
-      // The presets tried one after another replace the same thing: what stood before them.
-      const last = justReplaced(model);
-      const earlier = last?.by === "preset" ? last : null;
-      const names = [...new Set([...(earlier?.names ?? []), ...Object.keys(settings)])];
-      const had = pick(earlier ? putBack(model.mine, earlier) : model.mine, names);
-      const [next, commands] = press(props, model, mine);
-      return $.set({
-        ...next,
-        replaced: { form, names, had, left: pick(mine, names), by: "preset" },
-      }).run(...commands);
+      const [next, commands] = press(props, model, over(props, model, settingsWith(sets)));
+      return $.set(next).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
     // Every option of a setting has the same pictures.
@@ -1773,20 +1703,9 @@ export const Playground = Html.component({
           each.form === form ? [[each.name, each.start]] : [],
         ),
       );
-      const names = Object.keys(starts);
-      const mine = over(props, model, settingsWith(starts, names));
+      const mine = over(props, model, settingsWith(starts, Object.keys(starts)));
       const [next, commands] = press(props, model, mine);
-      const [had, left] = [pick(model.mine, names), pick(mine, names)];
-      return $.set({
-        ...next,
-        replaced: { form, names, had, left, by: "reset" },
-      }).run(...commands);
-    },
-    WentBack: ($, { form }) => {
-      const back = wayBack($.props, $.model, form);
-      if (!back) return $;
-      const [next, commands] = press($.props, $.model, back);
-      return $.set({ ...next, replaced: null }).run(...commands);
+      return $.set(next).run(...commands);
     },
     Submitted: ($, { button: at, entered, spoken }) => {
       const { props, model } = $;
@@ -1803,7 +1722,6 @@ export const Playground = Html.component({
       const says = { ...(name && { [name]: said }), ...spoken };
       return $.evolve({
         ...(model.unsent && { unsent: false, sent: [...model.sent, model.mine] }),
-        replaced: null,
       }).run(
         ...(model.unsent ? record(props, model.mine) : []),
         RecordAction.make({
@@ -1834,7 +1752,7 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.exhibit;
-    const { submits, sent: sending, resets, said, picks, drawn } = partsOf(props);
+    const { submits, sent: sending, said, picks, drawn } = partsOf(props);
     const children = props.children ?? [];
     const named = Object.hasOwn(props.attrs ?? {}, "controls")
       ? headed(children, sending)
@@ -1887,40 +1805,21 @@ export const Playground = Html.component({
         },
       });
     };
-    // In Leaf's layout it wears Leaf's mark for either press, so it never changes size.
-    const drawReset = (node: SourceElement, form: number) => {
-      const undoes = wayBack(props, model, form) !== null;
-      const name = undoes ? "Undo" : sourceText(node).trim() || "Reset";
+    // In Leaf's layout it wears Leaf's mark, with the author's words as its name.
+    const drawReset = (node: SourceElement) => {
+      const name = sourceText(node).trim() || "Reset";
       const button = asButton(
         drawSource(h, node, {
           attrs: {
-            type: undoes ? "button" : "reset",
-            ...(node.tag === "input" && undoes && { value: name }),
-            ...(laidOut && {
-              class: actionClass("symbol", node.attrs.class),
-              "aria-label": name,
-            }),
+            class: actionClass("symbol", node.attrs.class),
+            "aria-label": name,
           },
           ...(node.tag === "button" && {
-            children: laidOut
-              ? symbolSvg(
-                  h,
-                  actionSymbol(undoes ? "undo" : "reset"),
-                  "lf-action-symbol",
-                )
-              : undoes
-                ? name
-                : drawSource(h, node.children),
+            children: symbolSvg(h, actionSymbol("reset"), "lf-action-symbol"),
           }),
         }),
       );
-      // The press draws it a reset button again before the browser would act on it.
-      const pressed = undoes
-        ? button.on("click", Message.WentBack({ form }), {
-            preventDefault: true,
-          })
-        : button;
-      return laidOut ? tooltip(h, pressed, { key: node.key, name }) : pressed;
+      return tooltip(h, button, { key: node.key, name });
     };
     // The words sent with the answer, over the page only as the user asks for them. Here
     // they would take more room than the settings that write them. One element takes the
@@ -2094,8 +1993,7 @@ export const Playground = Html.component({
       };
       if (!drawn.has(node)) return drawSource(h, node, { attrs });
       if (submits.includes(node) && interactive) return drawSubmit(node);
-      const reset = resets.get(node);
-      if (reset !== undefined && interactive) return drawReset(node, reset);
+      if (laidOut && attrOf(node, "type") === "reset") return drawReset(node);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
       if (said.includes(node))
@@ -2121,7 +2019,6 @@ export const Playground = Html.component({
       !model.needs &&
       own.every(({ start }) => !words(start === false ? null : start).trim());
     const offered = submits.every(({ attrs }) => (attrs.name ? empty : !own.length));
-    const undo = wayBack(props, model, own[0]?.form ?? 0);
     const rows: DrawnRow<Msg>[] = submits.map((node, button): DrawnRow<Msg> => {
       const chosen = node === sender && stands;
       const { says = sourceText(node).trim(), shut = false } =
@@ -2141,10 +2038,8 @@ export const Playground = Html.component({
       rows.push({
         id: "playground.reset",
         keys: ["Alt+0"],
-        title: undo ? "Undo" : "Reset",
-        message: undo
-          ? Message.WentBack({ form: own[0]?.form ?? 0 })
-          : Message.PressedKey({ button: null }),
+        title: "Reset",
+        message: Message.PressedKey({ button: null }),
       });
 
     const { mine, acted, seen, sampleFocused } = model;

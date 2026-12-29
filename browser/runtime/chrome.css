@@ -334,7 +334,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Previous, the thread's place (`1 of 2`) and Next when two or more threads share a place
+  /* Previous, the thread's place (`1/2`) and Next when two or more threads share a place
      (records/thread/thread-head.js, `threadNavView`), drawn on a margin card's and the
      floating panel's head lines alike. */
   .lf-margin-preview-nav {

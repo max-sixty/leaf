@@ -1114,8 +1114,8 @@ const viewerView = (
               ),
               h.span
                 .class("lf-media-viewer-place")
-                .attr("data-lf-room", `${of} of ${of}`)
-                .children(h.span.children(at ? `${at} of ${of}` : "")),
+                .attr("data-lf-room", `${of}/${of}`)
+                .children(h.span.children(at ? `${at}/${of}` : "")),
               actionPress(
                 h,
                 "symbol",

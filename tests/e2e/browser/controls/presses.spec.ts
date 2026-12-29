@@ -607,9 +607,9 @@ test("each of two quick clicks on Next thread steps a margin card on", async ({
   await page.locator("#words").click({ position: { x: 60, y: 8 } });
   const card = page.locator(".lf-margin-preview");
   const place = card.locator(".lf-margin-preview-position");
-  await expect(place).toHaveText("1 of 4");
+  await expect(place).toHaveText("1/4");
   await card.getByRole("button", { name: "Next thread" }).dblclick();
-  await expect(place).toHaveText("3 of 4");
+  await expect(place).toHaveText("3/4");
   await expect(card.locator(".lf-msg-body")).toHaveText("Third.");
 });
 

@@ -333,10 +333,10 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       const pos = preview.locator(".lf-margin-preview-position");
       await expect(preview).toBeVisible();
       await expect(preview.locator(".lf-margin-thread")).toHaveCount(1);
-      await expect(pos).toHaveText("1 of 2");
+      await expect(pos).toHaveText("1/2");
       await expect(preview).toContainText(COMMENT_ON_QUESTION.text);
       await preview.getByRole("button", { name: "Next thread" }).click();
-      await expect(pos).toHaveText("2 of 2");
+      await expect(pos).toHaveText("2/2");
       await expect(preview.locator(".lf-margin-thread")).toHaveCount(1);
       await expect(preview).toContainText("Check the return visit too.");
       await expect(preview).not.toContainText(COMMENT_ON_QUESTION.text);

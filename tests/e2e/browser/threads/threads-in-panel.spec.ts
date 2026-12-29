@@ -916,19 +916,19 @@ test(
 
         await expect(panelThread(page, first)).toBeVisible();
         await expect(page.locator(".lf-margin-preview")).toBeHidden();
-        await expect(position).toHaveText("1 of 2");
+        await expect(position).toHaveText("1/2");
         await expect(previous).toBeDisabled();
         await expect(next).toBeEnabled();
 
         await next.tap();
         await expect(panelThread(page, second)).toBeVisible();
-        await expect(position).toHaveText("2 of 2");
+        await expect(position).toHaveText("2/2");
         await expect(previous).toBeEnabled();
         await expect(next).toBeDisabled();
 
         await previous.tap();
         await expect(panelThread(page, first)).toBeVisible();
-        await expect(position).toHaveText("1 of 2");
+        await expect(position).toHaveText("1/2");
         await panel.getByRole("button", { name: "Close", exact: true }).tap();
         await expect(panelThread(page, first)).toHaveCount(0);
       });
@@ -950,15 +950,15 @@ test(
         await noPanelThread(page);
         await expect(
           page.locator(".lf-margin-preview .lf-margin-preview-position"),
-        ).toHaveText("1 of 2");
+        ).toHaveText("1/2");
 
         await openInPanelBtn(page).tap();
         await expect(panelThread(page, first)).toBeVisible();
-        await expect(position).toHaveText("1 of 2");
+        await expect(position).toHaveText("1/2");
         await next.tap();
         await expect(panelThread(page, second)).toBeVisible();
         await expect(page.locator(".lf-margin-preview")).toBeHidden();
-        await expect(position).toHaveText("2 of 2");
+        await expect(position).toHaveText("2/2");
       });
     } finally {
       await context.close();

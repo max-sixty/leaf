@@ -3234,7 +3234,7 @@ test("Next unread beside Previous and Next stands on its symbol", async ({
       if (pointer === "finger") await marker.tap();
       else await marker.click();
       const preview = page.locator(".lf-margin-preview");
-      await expect(preview.locator(".lf-margin-preview-position")).toHaveText("1 of 2");
+      await expect(preview.locator(".lf-margin-preview-position")).toHaveText("1/2");
       const press = preview.locator(".lf-next-unread");
       await expect(press).toBeAttached();
       await rendered(page);

@@ -454,9 +454,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       assert.deepEqual(settlePresses(s), [["PressedMinimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       assert.deepEqual(settlePresses(s), [["PressedTab", { tab: "threads" }]]);
-      s.expect(Locator.attr("class", "lf-margin-preview-position")).toHaveText(
-        "1 of 2",
-      );
+      s.expect(Locator.attr("class", "lf-margin-preview-position")).toHaveText("1/2");
       s.expect(HtmlLocator.role("button", { name: "Previous thread" })).toHaveAttribute(
         "disabled",
         "",

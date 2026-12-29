@@ -12,6 +12,12 @@ import type * as Playwright from "playwright-core";
 import { firstLine } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
+  armEntries,
+  type Arms,
+  chooseArms,
+  optionalBaseFlag as baseFlag,
+} from "../../lib/arms.ts";
+import {
   browserProbes,
   type Engine,
   inPage,
@@ -24,21 +30,14 @@ import {
 import { runDirectory, tryAsync, userError } from "../../lib/cli.ts";
 import type * as MarkReadingMod from "../../../in_page/mark_reading.ts";
 import { galleryPage, media, shot } from "../../lib/gallery.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
 import {
-  armEntries,
-  type Arms,
-  baseFlag,
-  browserFlag,
-  capitalize,
-  captureOutcome,
-  chooseArms,
-  frame,
-  openPngEditor,
-  type PngEditor,
-  type Rect,
-  serveArmPage,
-} from "./harness.ts";
+  type CanvasRect,
+  type ImageEditor,
+  openImageEditor,
+} from "../../lib/images.ts";
+import { REPO_ROOT } from "../../lib/repo.ts";
+import { serveArmSource } from "../../lib/visits.ts";
+import { browserFlag, capitalize, captureOutcome, frame } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 
 const REPORT = path.join(REPO_ROOT, ".tmp", "marks", "report");
@@ -441,7 +440,7 @@ const visitMarks = Effect.fn(function* (
   return seen;
 });
 
-export const cropBox = (records: ReadonlyArray<MarkRecord>): Rect => {
+export const cropBox = (records: ReadonlyArray<MarkRecord>): CanvasRect => {
   const ok = records.filter(
     (r): r is MarkRecord & { readonly reading: MarkReading; readonly holder: Box } =>
       r.reading !== undefined && r.holder !== undefined,
@@ -494,7 +493,7 @@ export const writeMarksReport = Effect.fn(function* (
   arms: Arms,
   engine: Engine,
   outDir: string,
-  editPng: PngEditor,
+  editPng: ImageEditor,
   reportDir: string = REPORT,
 ) {
   const mediaDir = path.join(reportDir, "media");
@@ -504,7 +503,7 @@ export const writeMarksReport = Effect.fn(function* (
   const byKey = new Map(
     records.map((r) => [`${r.case}\0${r.mark}\0${r.arm}`, r] as const),
   );
-  const crops = new Map<string, Rect>();
+  const crops = new Map<string, CanvasRect>();
   for (const item of cases) {
     const ran = records.filter((r) => r.case === item.name);
     if (ran.some((r) => r.reading && r.holder)) crops.set(item.name, cropBox(ran));
@@ -593,25 +592,26 @@ export const marksCommand = Command.make(
     const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "marks");
     const arms = yield* chooseArms(Option.getOrUndefined(base), scratch);
     const browser = yield* launchEngine(engine);
-    const editPng = yield* openPngEditor(browser);
+    const { edit: editPng } = yield* openImageEditor(browser);
     const records: Array<MarkRecord> = [];
     for (const layout of Object.keys(LAYOUTS) as ReadonlyArray<LayoutName>) {
       const onLayout = selected.filter((c) => HOLDERS[c.holder]!.layout === layout);
       if (onLayout.length === 0) continue;
       const htmlSource = markFixture(onLayout, layout);
-      fs.writeFileSync(path.join(outDir, `cases-${layout}.html`), htmlSource, "utf8");
+      const fixturePath = path.join(outDir, `cases-${layout}.html`);
+      fs.writeFileSync(fixturePath, htmlSource, "utf8");
       for (const [armName, arm] of armEntries(arms)) {
         const armRecords = yield* Effect.scoped(
           Effect.gen(function* () {
-            const served = yield* serveArmPage(
-              arm,
-              htmlSource,
+            const served = yield* serveArmSource(
+              arm.directory,
+              fixturePath,
               path.join(scratch, `${layout}-${armName}`),
             );
             const page = yield* openTab(browser, WINDOW, {
               scale: SCALE,
             });
-            yield* tryAsync(() => loadPage(page, served.url));
+            yield* tryAsync(() => loadPage(page, served.address));
             return yield* visitMarks(page, onLayout, outDir, armName);
           }),
         ).pipe(

@@ -46,7 +46,7 @@ export const walkPlaywrightSpecs = (
     for (const child of suite.suites ?? [])
       within(child, child.title ? [...titles, child.title] : titles, [
         ...lines,
-        child.line ?? 0,
+        child.line,
       ]);
   };
   for (const suite of report.suites ?? []) within(suite, [], []);

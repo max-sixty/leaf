@@ -615,7 +615,7 @@ test("a page asks its source before reloading, and retries a failed startup modu
       expect(failed).toHaveLength(1);
     } else {
       await expect(
-        retryPage.getByText("Leaf couldn't start. Reload to try again."),
+        retryPage.getByText("Leaf couldn’t start. Reload to try again."),
       ).toBeVisible();
       for (let i = 0; i < 3; i += 1) await retryPage.clock.runFor(1_000);
       expect(rounds).toEqual([]);

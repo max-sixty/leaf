@@ -216,7 +216,8 @@ const FIELD_READINGS                          = Object.freeze([
   // addresses selected words whenever they stand. Its end says Comment… and c, as at
   // rest, which the user chose over c alone after the quote. Where the page shows no
   // keys, as to a finger, that end is blank, so the words say Comment themselves. Under
-  // a draft the mode chip names them.
+  // a draft the mode chip names them. What a finger held that has no words under it
+  // (annotations/composing/held.ts) is offered the same way.
   {
     says: "selection",
     claims: (f) =>
@@ -227,7 +228,7 @@ const FIELD_READINGS                          = Object.freeze([
               [
                 f.goTo && `${f.goTo} · `,
                 !f.keys && "Comment on ",
-                [{ tag: "bdi", children: [`“${f.selected}”`] }],
+                [{ tag: "bdi", children: [f.selected] }],
               ],
               "",
             ),

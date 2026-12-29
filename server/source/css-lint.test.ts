@@ -67,11 +67,15 @@ describe("source/css-lint", () => {
   it("enforces css-layout-isolation and css-page-layer-z-index", () => {
     assert.deepStrictEqual(
       extractLayoutClasses(
-        "/* .layout-comment {} */ .layout-workspace, .layout-column { display: grid; }",
+        '/* .layout-comment {} */ .x { content: ".layout-string"; } [data-x=".layout-attr"] {} .layout-workspace, :is(.layout-column) { display: grid; }',
       ),
       ["layout-column", "layout-workspace"],
     );
     assert.strictEqual(css(".layout-workspace .card { padding: 4px; }").length, 1);
+    assert.deepStrictEqual(
+      css('[data-note=".layout-workspace"] .card { padding: 4px; }'),
+      [],
+    );
     assert.strictEqual(css(":host-context(.dark) .card { padding: 4px; }").length, 1);
 
     assert.deepStrictEqual(
@@ -89,15 +93,31 @@ describe("source/css-lint", () => {
   });
 
   it("enforces css-hover-media with transitive motion custom properties", () => {
-    for (const guard of ["(hover: hover)", "(hover:hover)", "(hover)"]) {
+    for (const guard of [
+      "(hover: hover)",
+      "(hover:hover)",
+      "(hover)",
+      "(hover: hover) and (not (prefers-reduced-motion: reduce))",
+    ]) {
       assert.deepStrictEqual(
         css(`@media ${guard} { .btn:hover { background: var(--lf-card); } }`),
         [],
       );
     }
+    assert.strictEqual(
+      css(
+        "@media (hover: hover), (hover: none) { .btn:hover { background: var(--lf-card); } }",
+      ).length,
+      1,
+    );
     assert.strictEqual(css(".btn:hover { background: var(--lf-card); }").length, 1);
     assert.strictEqual(css(".btn:hover { --lf-motion-disclosure: 1s; }").length, 1);
-    for (const none of ["(hover: none)", "(hover:none)"]) {
+    for (const none of [
+      "(hover: none)",
+      "(hover:none)",
+      "not (hover: hover)",
+      "(hover: none) and (not (prefers-reduced-motion: reduce))",
+    ]) {
       assert.strictEqual(
         css(`@media ${none} { .btn { transition: opacity 150ms; } }`).length,
         1,
@@ -234,6 +254,14 @@ describe("source/css-lint", () => {
     );
     assert.deepStrictEqual(
       css("lf-demo:not([data-lf-rendered]) { display: block; }"),
+      [],
+    );
+    assert.deepStrictEqual(
+      css('lf-demo[data-state=":defined"] { display: block; }'),
+      [],
+    );
+    assert.deepStrictEqual(
+      css('@scope (lf-demo[data-state=":defined"]) { .a { color: inherit; } }'),
       [],
     );
 

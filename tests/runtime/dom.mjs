@@ -24,6 +24,7 @@
    under "Put each assertion at the boundary that owns it". */
 
 import { dirname, resolve } from "node:path";
+import { TokenType, tokenize } from "@csstools/css-tokenizer";
 import { file, plugin } from "bun";
 import { mock } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -213,13 +214,37 @@ if (!("highlights" in globalThis.CSS))
 // puts CodeMirror's styles in (build/vendor.mjs), so a comment field holding words could
 // not build its editor here (text-field.js). A block goes in as one holding its rules
 // unlayered, which a world that lays nothing out reads the same.
+export function unlayerRule(rule) {
+  if (!rule.toLowerCase().includes("@layer")) return rule;
+  const tokens = tokenize({ css: rule });
+  let out = "";
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token[0] === TokenType.EOF) break;
+    if (token[0] === TokenType.AtKeyword && token[4].value.toLowerCase() === "layer") {
+      let j = i + 1;
+      while (
+        j < tokens.length &&
+        tokens[j][0] !== TokenType.OpenCurly &&
+        tokens[j][0] !== TokenType.Semicolon &&
+        tokens[j][0] !== TokenType.EOF
+      ) {
+        j++;
+      }
+      if (j < tokens.length && tokens[j][0] === TokenType.OpenCurly) {
+        out += "@media all {";
+        i = j;
+        continue;
+      }
+    }
+    out += token[1];
+  }
+  return out;
+}
+
 const { insertRule } = window.CSSStyleSheet.prototype;
 window.CSSStyleSheet.prototype.insertRule = function (rule, index) {
-  return insertRule.call(
-    this,
-    rule.replace(/@layer\s+[\w-]+(\s*,\s*[\w-]+)*\s*\{/g, "@media all {"),
-    index,
-  );
+  return insertRule.call(this, unlayerRule(rule), index);
 };
 // Nothing is laid out here, so every box is whatever a test states. The window is the
 // one box this world states itself, as a browser does: the root reports its size, and

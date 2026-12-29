@@ -991,7 +991,7 @@ test("Page Map-only origins do not count as margin entries", async ({
     page.getByRole("navigation", { name: "Page Map, 2 locations" }),
   ).toHaveCount(1);
   await openMapDialog(page);
-  await page.getByRole("button", { name: /^Show Agent's change · / }).focus();
+  await page.getByRole("button", { name: /^Show Agent’s change · / }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#t-mounts")).toBeFocused();
   await expect(marker).not.toBeFocused();

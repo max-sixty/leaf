@@ -1,5 +1,5 @@
-/* The marks Fleet draws of a session or page, in the sidebar's rows (lf-fleet.ts) and the
- * summary's entries (summary.ts): how it stands, and what there waits on the user. */
+/* The marks Fleet draws of a session or page in the sidebar's rows (lf-fleet.ts): how it
+ * stands, and what there waits on the user. */
 import type { Html } from "/vendor/effect-ui.js";
 import type { PriorityCounter, StandingMark, Unread } from "./model.js";
 

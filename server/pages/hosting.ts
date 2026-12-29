@@ -209,6 +209,7 @@ const startedServer = Effect.fn("hosting.startedServer")(function* (
   pageDir: string,
   url: string,
   harness?: HarnessInstance | null,
+  claimed?: boolean,
 ): Effect.fn.Return<
   {
     readonly url: string;
@@ -226,6 +227,9 @@ const startedServer = Effect.fn("hosting.startedServer")(function* (
   const sidecar = active !== null ? yield* harnesses.sidecarUrl(active) : null;
   if (sidecar !== null) {
     yield* noteFindings(agentFindings.sidecarHandoff(sidecar));
+  }
+  if (claimed === true && active !== null) {
+    yield* harnesses.openPreview(active, url).pipe(Effect.ignore);
   }
   const reading = yield* serverReading(pageDir);
   return {
@@ -746,7 +750,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     yield* Effect.forkIn(
       sessions
         .retireDead((rec) => harnesses.ownerLives(rec.owner, rec, rec.id))
-        .pipe(Effect.asVoid, Effect.ignore),
+        .pipe(Effect.andThen(harnesses.retireDead), Effect.asVoid, Effect.ignore),
       scope,
     );
     yield* Effect.forkIn(
@@ -987,7 +991,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
     }),
   );
 
-  return yield* startedServer(canonicalDir, url, harness);
+  return yield* startedServer(canonicalDir, url, harness, claim !== null);
 });
 
 /**

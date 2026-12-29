@@ -242,6 +242,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 
 // A widget's module: references/extending-leaf.md in the Leaf skill.
 const Message = UiSchema.TaggedEnum({
@@ -265,13 +266,21 @@ const Choice = Html.component({
   },
   view: (h) => {
     const choose = h.props.state?.choose;
-    const button = (value, label) =>
-      h.button
+    const button = (value, label) => {
+      const pressed = choose?.value === value;
+      return h.button
         .attrs(pressAttributes("answer"))
-        .attr("aria-pressed", String(choose?.value === value))
+        .attr("aria-pressed", String(pressed))
         .attr("aria-disabled", String(!choose?.available))
+        .attr("title", pressed && choose?.delivered ? "Delivered" : undefined)
         .on("click", Message.Pressed({ value, says: label }))
-        .children(label);
+        .children(
+          pressed
+            ? symbolSvg(h, choose?.delivered ? "pickup" : "check", "lf-picked")
+            : null,
+          label,
+        );
+    };
     return drawRoot(h, (root) =>
       root.children(button("yes", "Yes"), button("no", "No")),
     );

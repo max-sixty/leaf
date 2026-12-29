@@ -384,7 +384,7 @@ test("playing a study in a form leaves the form's answer alone", async ({
   await page.getByRole("button", { name: "Reset" }).click();
   await expect(page.getByLabel("Calm")).toBeChecked();
   await expect(time).toHaveValue("999");
-  await page.locator("#timing").getByRole("button", { name: "Undo" }).click();
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(page.getByLabel("Crisp")).toBeChecked();
 });
 

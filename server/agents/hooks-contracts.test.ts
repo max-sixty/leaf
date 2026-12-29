@@ -65,7 +65,7 @@ import {
 } from "./delivery";
 import { CLAUDE_CODE_SPEC, claudeCodeConfigDir } from "./harnesses/claude-code";
 import { fitsHookContext, Harnesses, type HarnessInstance } from "./harnesses/index";
-import type { EnvironmentHarnessName, HookPayload } from "./harnesses/types";
+import type { HookHarnessName, HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { Presence } from "./presence";
@@ -253,7 +253,7 @@ const txnAppend = (pageDir: string, event: Readonly<Record<string, unknown>>) =>
   );
 
 const watchOnce = (
-  harness: EnvironmentHarnessName,
+  harness: HookHarnessName,
   event: string,
   sessionId = "s1",
   extra: HookPayload = {},
@@ -294,7 +294,7 @@ const appendRawEvent = Effect.fnUntraced(function* (
 });
 
 const fireHook = Effect.fnUntraced(function* (
-  harness: EnvironmentHarnessName,
+  harness: HookHarnessName,
   payload: HookPayload,
   options?: { readonly dropped?: boolean },
 ) {
@@ -1374,7 +1374,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
           const wfBefore = beforeWork.workflows.find((w) => w.input === comment.id)!;
           assert.deepStrictEqual(
             [wfBefore.state, wfBefore.taken_in],
-            ["waiting", false],
+            ["stalled", false],
           );
 
           // Live wait lease changes nothing for prompt handover.

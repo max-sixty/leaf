@@ -24,7 +24,7 @@ speaker, which its face shows (`base/voice.ts`):
 |---|---|---|
 | **Agent** | Regular upright | What the agent wrote (a message, a status line, a task's title), and a label that rests on a command it ran: “On it”, “Your turn”, “Still to do”, “Later”, “Waiting on CI”, “Answered”, and an own task's “Done”, “Failed” or “Dropped” |
 | **Leaf** | Italic | What Leaf infers from the harness or the clock (“Queued for Claude”, “Not answered”, “Working” until the agent writes a status line), its notices and errors, unread counts, “Resolved”, and an empty field's prompt (“Reply…”, “Find…”) |
-| **No one** | The interface's upright face | Names of controls, lists and threads, positions (“3 of 11”) and times. Beside the agent's words in one control, such as the comment field, they take Leaf's italic |
+| **No one** | The interface's upright face | Names of controls, lists and threads, positions (“3 of 11”, or “3/11” between two arrows) and times. Beside the agent's words in one control, such as the comment field, they take Leaf's italic |
 
 - **Leaf's phrases are a state or a past participle** (“Stopped”, “Delivered”). Leaf
   doesn't put words in the agent's mouth (“Got it”, “Working on it”) or narrate it from
@@ -85,7 +85,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; Tasks' “Running”, “Stalled”, “Up next”, “On hold” |
 | **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
-| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Not answering — comment again or ask in Claude” |
+| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
 | **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` |
@@ -100,7 +100,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer |
 |---|---|---|
-| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Waiting to send”, “Queued for Claude”, “Still queued for Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
+| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Waiting to send”, “Queued for Claude”, “Still queued for Claude”, “Saved — ask in Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
 | **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |
@@ -194,7 +194,7 @@ protocol and each record's format.
 |---|---|---|
 | **Update** | One input the user sends the agent, of any kind | `comment`, `reply`, `edit`, `action`, `Workflow.input` |
 | **Action** | A user's update through a widget | `action`, `verb` |
-| **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent's change” |
+| **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent’s change” |
 | **Gesture** | Pointer or key input, in the platform's sense | |
 | **In force** | An event that no undo, restating revision or version note has taken back (`threads.InForce`) | `in_force` |
 | **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused |
@@ -318,6 +318,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Draw mode** | Pointer input becomes a drawing | `w`; “Draw” |
 | **Changes** | The version comparison | `panel/page-walk-keys.ts`; “Changes” |
 | **Select mode** | Shows addressable elements until the user picks one | `s`; “Select” |
+| **Held target** | The picture, or the part of a chart or drawing, that a finger last held, which the panel's field offers to comment on | `heldTarget`; “Comment on …” |
 | **Page search** | Filters or steps through text matches | `/` |
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” |
 | **Go-to sequence** | The `g` keys, which paint hint codes on targets and go to the one whose code the user types | `g`; “Go to” |

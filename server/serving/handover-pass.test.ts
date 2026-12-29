@@ -12,6 +12,7 @@ import {
   Effect,
   FileSystem,
   Layer,
+  Option,
   Path,
   Stream,
 } from "effect";
@@ -20,6 +21,7 @@ import { Delivery, inlineDelivery } from "../agents/delivery";
 import type { HarnessName } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
 import { Presence } from "../agents/presence";
+import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import {
   claimPage,
@@ -40,8 +42,9 @@ import { LiveLayer } from "../live-layer";
 import { cmdClose } from "../pages/hosting";
 import { overranPass, READ_DEADLINE } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { activateSource } from "../records/activation";
-import { handover, parseMoment, sourceHandedOver } from "../records/activity";
+import { handover, sourceHandedOver } from "../records/activity";
 import { acknowledged, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdDataSet } from "../records/page-data";
@@ -59,6 +62,8 @@ import { formatRenderFinding } from "../render/format-finding";
 import { readData } from "../source/data";
 import { LAYER_FILE, readPageCandidate } from "../source/layer";
 import { latestRevision, loadRevision, RevisionCache } from "../source/revisions";
+import { canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { readAndTell, type RenderPass, startHandoverPass, untold } from "./handover";
 import { startListingPublisher } from "./listing-publisher";
 import { makeLivePageSource } from "./page-source";
@@ -328,7 +333,9 @@ describe("serving/handover-pass contracts", () => {
             agent: "Claude",
             session: "s1",
           });
-          const ms = DateTime.toEpochMillis(parseMoment(ho.ts)!);
+          const ms = DateTime.toEpochMillis(
+            Option.getOrThrow(parseRfc3339DateTime(ho.ts)),
+          );
           const [present, turn] = yield* presence.claimantReading(
             pg,
             yield* readEvents(pg),
@@ -427,6 +434,40 @@ describe("serving/handover-pass contracts", () => {
           );
         }),
       ),
+  );
+
+  it.live("a look that fails is retried without a move", () =>
+    withDir("leaf-hp-retry-", (dir, fs, p) =>
+      Effect.gen(function* () {
+        const read = yield* Deferred.make<void>();
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const pg = yield* setupClaimed(p.join(dir, "pg"));
+          yield* sessions.promptTurn("s1");
+          yield* save(pg, "handed over while unreadable");
+          yield* sessions.closeTurn("s1");
+          const claimFile = PAGE_CLAIM.file(
+            (yield* StateHome).claimPath(yield* canonicalPath(pg)),
+            p,
+          );
+          const claim = yield* fs.readFileString(claimFile);
+          yield* fs.writeFileString(claimFile, "{");
+          const pass = yield* passOf(pg);
+          yield* Effect.flip(pass.look);
+          // Long enough for the pass's own first look to fail too; were it to look
+          // later, the test would pass without testing the retry, never fail.
+          yield* Effect.sleep("200 millis");
+          yield* fs.writeFileString(claimFile, claim);
+          yield* Deferred.await(read);
+        }).pipe(
+          Effect.provide(
+            makeLive({ XDG_STATE_HOME: p.join(dir, "state") }, () =>
+              Deferred.succeed(read, undefined).pipe(Effect.as(EMPTY)),
+            ),
+          ),
+        );
+      }),
+    ),
   );
 
   it.live(

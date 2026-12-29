@@ -20,7 +20,7 @@ keeps a turn going.
   noted (`agent-queue.ts`), and Leaf what its forks wrote, changed or found
   (`turn-end-check.ts`, `page-repair.ts`, `summary-fork.ts`). A prompt also queues a
   line where the session has moved to a worktree its own list leaves out
-  (`session-changes.ts`), or Antigravity has restarted
+  (`session-changes.ts`), or Antigravity's process has no recorded endpoint yet
   (`askForEndpoint` in `harnesses/antigravity.ts`).
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
   the turn: why the turn goes on (`remedies` again), with new input where no watch
@@ -33,7 +33,8 @@ keeps a turn going.
 ### Turns that Leaf starts
 
 - **A wake between turns**, from a watch or a nudge: one line for new input or for what
-  the last turn left owed, each quoting the user whole (`wake.ts`).
+  the last turn left owed, each quoting the user whole (`wake.ts`). On a hookless harness
+  such as T3 Code, the wake records a delivery and names `leaf delivery read <id>`.
 - **A turn on Codex**: a pointer through `codex queue` (`deliveryPointerXml` in
   `delivery.ts`), or, from the website's host, the whole delivery as a tool output
   (`worker/server/agent.ts`).
@@ -80,7 +81,9 @@ A hook sends a delivery as a pointer past its harness's `hookContextBytes`, whic
 leaves unset, or when its time is nearly out (`CONFIRM_WITHIN_MS` in
 `hook-transport.ts`). A thread in a delivery shows `SHOWN_MESSAGES` messages
 (`delivery.ts`), and up to as many more that hold a widget. The turn-end check gets
-`PAGE_TEXT_CHARS` characters of each page (`turn-end-check.ts`).
+each page's visible text, up to `PAGE_TEXT_CHARS` characters, and each closed
+`<details>` body that keeps collapsed text within `DETAILS_BUDGET_CHARS`
+(`turn-end-check.ts`).
 
 Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery
 or beside a pointer, a delivery that a command prints or that starts a turn on Codex, a

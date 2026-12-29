@@ -52,7 +52,8 @@ import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
 import { agentFindings, recordWatch } from "./page-ops";
 import { Presence } from "./presence";
-import { type LiveTurn, type SessionLifecycle, parseAwareInstant } from "./schemas";
+import { parseRfc3339Utc } from "../platform/rfc3339";
+import type { LiveTurn, SessionLifecycle } from "./schemas";
 import { ServerControl } from "./server-control";
 import {
   SUCCESSOR_SECONDS,
@@ -637,7 +638,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                 const timestamps =
                   found.kind === "inputs"
                     ? found.items
-                        .map((ev) => parseAwareInstant(ev.ts))
+                        .map((ev) => parseRfc3339Utc(ev.ts))
                         .filter(Option.isSome)
                         .map((opt) => DateTime.toEpochMillis(opt.value) / 1000)
                     : [];

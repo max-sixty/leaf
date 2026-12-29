@@ -287,7 +287,8 @@ describe("agents/claims", () => {
             packagesDir: "/state/leaf/packages",
             accessPath: "/state/leaf/access.json",
             accessLockPath: "/state/leaf/access.lock",
-            antigravityAppPath: "/state/leaf/antigravity-app.json",
+            antigravityDir: "/state/leaf/antigravity",
+            antigravityEndpointPath: (pid) => `/state/leaf/antigravity/${pid}.json`,
             bridgeDir: "/state/leaf/bridge",
             sessionFiles: (sid) => `/state/leaf/sessions/${sid}`,
             sessionFile: (sid, s) => `/state/leaf/sessions/${sid}.${s}`,
@@ -453,7 +454,7 @@ describe("agents/claims", () => {
             home.sessionFile(sessionId, LIFECYCLE_SUFFIX),
             pathService,
           );
-          assert.isTrue(lifecycleDisk.endsWith("@70.lifecycle"));
+          assert.isTrue(lifecycleDisk.endsWith("@71.lifecycle"));
           yield* fs.makeDirectory(pathService.dirname(lifecycleDisk), {
             recursive: true,
           });
@@ -468,7 +469,7 @@ describe("agents/claims", () => {
           yield* fs.writeFileString(
             lifecycleDisk,
             `${JSON.stringify({
-              format: "leaf-session/70",
+              format: "leaf-session/71",
               id: sessionId,
               generation,
               revision: 2,

@@ -40,6 +40,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { landingInPage } from "../anchors/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
 import {
   byEvent,
   cardAtRest,
@@ -498,11 +499,12 @@ test("refused page comments and replies respect reading input and keep drafts wh
 });
 
 test("a new sent message does not hide work on an earlier message", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  await served.run(["page", "claim", served.pageDir]);
+  await claimPage(served, isolatedSession.env);
   const root = await appendComment(served, "Check the capacity.", {
     anchor: { element: "how-cap" },
   });

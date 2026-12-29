@@ -405,7 +405,7 @@ test("retry errors name a reaction, lost access and an undo", async (t) => {
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost access — open the agent's link in a new tab",
+        "Lost access — open the agent’s link in a new tab",
       );
 
       // Reaction succeeds on call 3; undo fails offline on call 4.

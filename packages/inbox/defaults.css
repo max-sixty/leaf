@@ -244,17 +244,6 @@ lf-inbox {
     color: var(--lf-muted);
   }
 
-  .lf-inbox-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px var(--lf-sp-1);
-    border-radius: var(--lf-r-s);
-    background: var(--lf-chip);
-    color: var(--lf-muted);
-    font: var(--lf-font-fine);
-    white-space: nowrap;
-  }
-
   /* Focus pane: provenance bar + full-height live ?focus= iframe. */
   .lf-inbox-focus-pane {
     flex: 1 1 0;
@@ -285,6 +274,10 @@ lf-inbox {
     display: flex;
     align-items: center;
     gap: var(--lf-sp-2);
+  }
+
+  .lf-inbox-prov-meta > .lf-tag {
+    flex: none;
   }
 
   .lf-inbox-prov-title {

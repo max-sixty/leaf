@@ -433,7 +433,7 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     const served = await serve(LONG_PAGE, { comments: 1 });
     await floating(page, served.url);
     await panelMenu(page);
-    await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
+    await page.locator(".lf-fp-item", { hasText: "Fold the panel" }).click();
     await expectRest(page, "mark");
     await expect(page.locator(".lf-fp-field")).toBeHidden();
     await settled(page);
@@ -472,7 +472,7 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     await expect(dot).toBeHidden();
     const menu = await panelMenu(fresh);
     await expect(dot).toBeVisible();
-    await menu.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
+    await menu.locator(".lf-fp-item", { hasText: "Fold the panel" }).click();
     await expectRest(fresh, "mark");
     await expect(dot).toBeVisible();
   });
@@ -706,7 +706,7 @@ test("corner minimize button shows only near bottom-left and runs panel.floating
   await page.mouse.move(card.x + 20, card.y + 6);
   await expect(minimize).toBeHidden();
   await page.mouse.move(card.x + 20, card.y + card.height - 6);
-  await expect(page.getByRole("button", { name: "Fold to the icon" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fold the panel" })).toBeVisible();
   const button = await boxOf(minimize);
   const overhang = await page.evaluate(() =>
     Number.parseFloat(
@@ -1572,9 +1572,9 @@ test("a long draft offers more room at a press, and a view open over it takes th
     await field(page).click();
   };
   await openThreadsOverDraft();
-  await expect(expand).toHaveAttribute("aria-pressed", "false");
+  await expect(expand).toHaveAccessibleName("More room to write");
   await expand.click();
-  await expect(expand).toHaveAttribute("aria-pressed", "true");
+  await expect(expand).toHaveAccessibleName("Less room to write");
   await expect(field(page)).toBeFocused();
   await settled(page);
   expect((await boxOf(panel(page))).width).toBeGreaterThan(narrow.width + 100);

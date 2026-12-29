@@ -232,6 +232,8 @@ test("thread aggregation preserves canonical user attention and question precede
     userAttention: { word: { text: "On you", voice: "agent" }, reason: "question" },
   });
   assert.equal(awaitingUser([recovery]), true);
+  // A question of the page's waits on the user as a thread's does.
+  assert.equal(awaitingUser([{ kind: "question" }]), true);
   assert.equal(readingContext({ items: [recovery] }).text, "Send it again");
   assert.equal(readingContext({ items: [recovery, item] }).text, "On you");
 });

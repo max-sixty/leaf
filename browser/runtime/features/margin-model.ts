@@ -443,8 +443,9 @@ const userAttention = (items: readonly AnnotationItem[]) => {
   }
   return first;
 };
+// Whether a reading waits on the user: on a question of the page's, or in a thread.
 export const awaitingUser = (items: readonly AnnotationItem[]) =>
-  Boolean(userAttention(items));
+  items.some((item) => item.kind === "question" || Boolean(item.userAttention));
 // Agent messages the user has not taken in, across every thread a reading
 // carries: each Thread's canonical `unread`, summed rather than re-derived.
 export const unreadIn = (items: readonly AnnotationItem[]) =>

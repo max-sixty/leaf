@@ -1430,6 +1430,45 @@ test("a slider's number reads as the words around it do", async ({ page, serve }
   expect(await look("#rows output output")).toEqual(await look("output[name=summary]"));
 });
 
+test("a slider stays where it is as its number changes", async ({ page, serve }) => {
+  const scene = (id: string, controls = "") =>
+    `<lf-playground id="${id}" label="Which?" ${controls}><form><label><input type="radio"
+name="place" value="edge" checked> Edge</label><button>Use it</button></form>
+<form class="scene"><label>It needs <output for="pair">992</output> px of your window
+<input type="range" name="pair" min="480" max="1672" step="8" value="992"></label></form>
+<p>The preview</p></lf-playground>`;
+  await openDoc(
+    serve,
+    page,
+    "Pairs",
+    `<h1>Pairs</h1>${scene("own")}${scene("top", 'controls="top"')}
+${scene("rail", 'controls="rail"')}`,
+  );
+  for (const id of ["own", "top", "rail"])
+    await test.step(id, async () => {
+      const form = page.locator(`#${id} > .scene`);
+      const slider = form.getByRole("slider");
+      const stood = await boxOf(slider);
+      await slider.focus();
+      for (const [key, shows] of [
+        ["ArrowRight", "1000"],
+        ["End", "1672"],
+        ["Home", "480"],
+      ] as const) {
+        await page.keyboard.press(key);
+        await expect(form.locator("output")).toHaveText(shows);
+        expect(await boxOf(slider)).toEqual(stood);
+      }
+      // Leaf's layout stands it under its words, which run on one line.
+      if (id !== "own") {
+        const { height } = await boxOf(form.locator("output"));
+        const under = stood.y - (await boxOf(form.locator("label"))).y;
+        expect(under).toBeGreaterThanOrEqual(height);
+        expect(under).toBeLessThan(2 * height);
+      }
+    });
+});
+
 test("a number beside a slider follows it after a save changes it", async ({
   page,
   serve,
@@ -3657,6 +3696,8 @@ test(
       await page.keyboard.press("ArrowRight");
       await expect(send(id)).toHaveAttribute("aria-pressed", "false");
     }
+    // A key ends the hold on the setting just changed, which would undo a script's scroll.
+    await page.keyboard.press("Shift");
     expect(await boxes(), "once changed").toEqual(before);
   },
 );
@@ -6158,6 +6199,49 @@ test("an option's picture shows what a press on it would leave", async ({
     ).toHaveText(words);
   await page.locator("#calm").click();
   await expect(said).toHaveText("calm at 10");
+});
+
+test("a scene form shows option words on hover, without pictures", async ({
+  page,
+  serve,
+}) => {
+  const sceneForm = `<form><fieldset><fieldset id="case"><legend>Case</legend>
+<label id="case-a"><input type="radio" name="case" value="a" checked> Case A</label>
+<label id="case-b"><input type="radio" name="case" value="b"> Case B <small>case b means this</small></label>
+</fieldset></fieldset></form>`;
+  const served = await serve(
+    lookPage(
+      '<p id="said">preview</p>',
+      "",
+      `${GOLD} #look[data-lf-playground-field-case="b"] #said { font-style: italic }`,
+    )
+      .replace('controls="top"', 'controls="rail"')
+      .replace("</form>", `</form>${sceneForm}`),
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
+  const pictures = page.locator(PICTURES);
+  await page.locator("#case-b").hover();
+  await dwelt(page);
+  await expect(page.locator(".lf-preview")).toContainText("case b means this");
+  await expect(pictures).toHaveCount(0);
+
+  await page.locator("#case-a").hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(0);
+
+  await page.locator("#loud").hover();
+  await dwelt(page);
+  await expect(pictures.first()).toBeVisible();
+
+  await page.locator("#case-b").hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(0);
+  await page.locator("#case-b").click();
+  await expect(page.locator("#look")).toHaveAttribute(
+    "data-lf-playground-field-case",
+    "b",
+  );
 });
 
 // A script that draws its preview over as it hears a setting would lose all of this.

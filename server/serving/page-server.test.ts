@@ -235,6 +235,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(docHtml).toContain(`data-lf-page-scope="${server.pageScope}"`);
           expect(docHtml).toContain("data-lf-first-answer");
           expect(docHtml).toContain('id="lf-drafts"');
+          expect(docHtml).not.toContain("data-lf-interaction-log");
 
           const cookieHeader = `${server.cookieName}=${server.token}`;
 
@@ -1408,9 +1409,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           const docRes = yield* Effect.promise(() => fetch(preview.url));
           expect(docRes.status).toBe(200);
-          expect(yield* Effect.promise(() => docRes.text())).toContain(
-            "Preview Revision 2",
-          );
+          const previewHtml = yield* Effect.promise(() => docRes.text());
+          expect(previewHtml).toContain("Preview Revision 2");
+          expect(previewHtml).toContain('data-lf-interaction-log="off"');
 
           // Preview SSE sends one frame and closes immediately
           const newsRes = yield* Effect.promise(() =>
@@ -1502,9 +1503,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             fetch(`${preview.origin}${sampleCreated.url}`),
           );
           expect(sampleDoc.status).toBe(200);
-          expect(yield* Effect.promise(() => sampleDoc.text())).toContain(
-            "Preview r2 child body",
-          );
+          const sampleHtml = yield* Effect.promise(() => sampleDoc.text());
+          expect(sampleHtml).toContain("Preview r2 child body");
+          expect(sampleHtml).toContain('data-lf-interaction-log="off"');
           const sampleState = yield* Effect.promise(() =>
             fetch(`${preview.origin}${sampleCreated.url}api/state`),
           );

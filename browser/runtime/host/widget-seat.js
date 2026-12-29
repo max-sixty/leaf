@@ -86,6 +86,7 @@ import { actionPress } from "../lib/controls.js";
 import { contents, objectRef } from "../lib/effect-helpers.js";
 import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
+import { isViewElement } from "../lib/source-nodes.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
@@ -237,7 +238,7 @@ const originPresentation = (
       marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
     }
     if (origins.has("reported")) {
-      words.push("agent's change");
+      words.push("agent’s change");
       marks[PAGE_PAINT_ATTRIBUTE.reported] = "1";
     }
   }
@@ -794,8 +795,7 @@ const SeatDrafts = Html.component({
                   press.onMount(
                     PresentCopy({
                       value: words,
-                      success: "Draft copied",
-                      error: "Draft not copied",
+                      noun: "draft",
                     }),
                   ),
               ),
@@ -823,7 +823,7 @@ const TellTried = Mount.make(
 // (`data-lf-view`): a widget that failed shows them all, and draws nothing that would name
 // one or put one in another's place.
 const unviewed = (node            )             =>
-  typeof node === "string" || !node.view ? node : sealed({ ...node, view: undefined });
+  !isViewElement(node) ? node : sealed({ ...node, view: undefined });
 
 // The view that stands in a widget's place while its module failed to load or its code
 // threw: its own `<tag>`, holding Leaf's `.lf-error` box beside the widget's authored
@@ -925,7 +925,7 @@ const drawLoadingAuthored =      (
 ) => {
   let first = true;
   const children = standInSource(authoredChildren, unloaded).map((child) => {
-    if (typeof child === "string" || !child.view) return drawSource(h, child);
+    if (!isViewElement(child)) return drawSource(h, child);
     const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
     first = false;
     return drawSource(h, child, {

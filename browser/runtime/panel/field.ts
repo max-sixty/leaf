@@ -22,6 +22,7 @@ import {
   offeredWords,
   offersToFinger,
 } from "../annotations/composing/page-selection.js";
+import { heldTarget, letHeldGo } from "../annotations/composing/held.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
 import {
@@ -274,8 +275,8 @@ export function passing(get: AtomRead = readAtom) {
 }
 
 // What a field says (field-readings.js, `readField`), with the walk's pips the page's
-// field draws before it (`fieldReading`), and what a press on a notice's words does
-// (`opens`).
+// field draws before it (`fieldReading`), and what a press on a notice's words, or on the
+// name of what a finger held, does (`opens`).
 type FieldReading = ReturnType<typeof readField> & {
   readonly pips: WalkStops | null;
   readonly opens: (() => unknown) | null;
@@ -584,10 +585,9 @@ export const createField = Effect.fnUntraced(function* (
     // An error about a draft the field says only while no box on screen holds the draft
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
-    const picked =
-      page || (offersToFinger(get) && !holdsDraft(get, replyContext(key)))
-        ? get(offeredWords)
-        : null;
+    const offers = page || !holdsDraft(get, replyContext(key));
+    const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
+    const held = offers && !picked ? get(heldTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
@@ -602,7 +602,7 @@ export const createField = Effect.fnUntraced(function* (
             ? pressReading(error.press, get)
             : null,
       },
-      selected: picked ? excerptWords(picked.quote, 60) : null,
+      selected: picked ? `“${excerptWords(picked.quote, 60)}”` : (held?.label ?? null),
       notice: notice && {
         message: notice.message,
         press:
@@ -624,7 +624,11 @@ export const createField = Effect.fnUntraced(function* (
       threadPress: () =>
         thread && (drawn ?? thread).resolved ? reopenPress(get) : null,
     });
-    return { ...reading, pips, opens: notice?.opens ?? null };
+    const commentOnHeld = () => {
+      letHeldGo();
+      if (held) comment.commentOn(held);
+    };
+    return { ...reading, pips, opens: held ? commentOnHeld : (notice?.opens ?? null) };
   }
 
   // What stands before an open thread's reply while the field says its turn, beside the
@@ -846,7 +850,11 @@ export const createField = Effect.fnUntraced(function* (
       const { says, opens } = readAtom(reading);
       const quoted = says === "selection" ? readAtom(offeredWords) : null;
       if (quoted) taken = () => commentOnWords(comment, quoted);
-      else if (says === "notice" && pressedEditor(event, PAGE_BOX)) taken = opens;
+      else if (
+        says === "selection" ||
+        (says === "notice" && pressedEditor(event, PAGE_BOX))
+      )
+        taken = opens;
     };
     const holdWords = (event: MouseEvent) => {
       if (!taken) return;

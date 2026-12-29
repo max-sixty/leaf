@@ -229,6 +229,25 @@ test("an unpicked update on an unheld local page says what it waits for", () => 
   ]);
 });
 
+// On an away local page, unpicked updates say they are saved and to ask in the agent
+// instead of promising queued delivery.
+test("an unpicked update on an away local page says it is saved and to ask in the agent", () => {
+  const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
+  assert.deepEqual(said({ ...local("pending:away"), away: true }), [
+    "Saved — ask in Claude",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...local("pending:unsent"), away: true, unsent: true }), [
+    "Waiting to send",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...workflow("sent", SENT), away: true }), [
+    "Saved — ask in Claude",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...late, away: true }), ["Saved — ask in Claude", "leaf"]);
+});
+
 // A fork of the agent's conversation taking an update on is the agent's act, so the
 // server reads the update running before any turn of the session's has taken it in
 // (`server/records/activity.ts`): it reads On it, with the working face, and a blocked

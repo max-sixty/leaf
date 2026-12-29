@@ -239,15 +239,6 @@ export function captureInitialDocument() {
   };
 }
 
-const SOURCE_TEMPLATE_OPEN =
-  /<template\b[^>]*\bid=(?:"lf-source"|'lf-source'|lf-source(?=[\s/>]))[^>]*>/i;
-
-function rawSourceTemplate(html        )                {
-  const open = SOURCE_TEMPLATE_OPEN.exec(html);
-  if (!open) return null;
-  return html.slice(open.index + open[0].length, html.lastIndexOf("</template>"));
-}
-
 /** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`
  *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
  *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
@@ -263,15 +254,13 @@ async function authoredDocument(url        , signal              ) {
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
   if (!parsed.body) throw new Error(`${url} holds no authored document`);
-  const tpl = parsed.body.querySelector                     (
-    ":scope > template#lf-source",
-  );
+  // The browser's own parse of the whole document finds the template, in the live document.
+  const live = document.createElement("template");
+  live.innerHTML = html;
+  const tpl = live.content.querySelector                     ("template#lf-source");
   if (tpl) {
-    const raw = rawSourceTemplate(html) ?? tpl.innerHTML;
-    const parser = document.createElement("template");
-    parser.innerHTML = raw;
     const holder = parsed.createElement("body");
-    holder.append(parsed.importNode(parser.content, true));
+    holder.append(parsed.importNode(tpl.content, true));
     for (const { name, value } of parsed.body.attributes)
       holder.setAttribute(name, value);
     parsed.body.replaceWith(holder);

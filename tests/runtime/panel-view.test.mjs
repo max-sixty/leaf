@@ -450,7 +450,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       assert.deepEqual(settlePresses(s), [["ToggledExpand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
       assert.deepEqual(settlePresses(s), [["PressedIcon", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Fold to the icon" }));
+      s.click(HtmlLocator.role("button", { name: "Fold the panel" }));
       assert.deepEqual(settlePresses(s), [["PressedMinimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       assert.deepEqual(settlePresses(s), [["PressedTab", { tab: "threads" }]]);
@@ -492,7 +492,6 @@ test("expanded thread head and row expand controls both use the collapse icon", 
     const headBtn = host.querySelector(".lf-fp-head-expand");
     const rowBtn = host.querySelector(".lf-fp-expand");
     assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
-    assert.equal(headBtn?.getAttribute("aria-pressed"), "true");
     assert.equal(
       headBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
       "collapse",
@@ -605,8 +604,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
       s.expectMount(
         WatchCopy({
           value: "/tmp/page",
-          success: "Page path copied",
-          error: "Page path not copied · select it to copy",
+          noun: "Page path",
         }),
       );
       s.click(Locator.attr("data-lf-row", "group:navigate"));

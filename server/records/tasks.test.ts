@@ -35,6 +35,7 @@ import { threadCommand } from "../commands/thread";
 import { cmdClaim, cmdClose } from "../pages/hosting";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
+import { Leases } from "../platform/leases";
 import { localNowIso } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { acceptEvent } from "../serving/event-endpoint";
@@ -46,6 +47,7 @@ import type { ComposedRegistry, RegistryObject } from "../source/registry";
 import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { listRevisions, loadRevision } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { withActivatedPage } from "./activation";
 import {
   type PresenceReading,
@@ -261,6 +263,12 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     };
     return cmdClaim(pageDir).pipe(Effect.provide(layerFor()));
   };
+  const watch = (sid = sessionId) =>
+    Effect.gen(function* () {
+      const leases = yield* Leases;
+      const home = yield* StateHome;
+      return yield* leases.takeLease(home.sessionLeasePath(sid, "wait"));
+    }).pipe(Effect.provide(layerFor()));
   const append = (
     event: Readonly<Record<string, unknown>>,
     opts?: { readonly now?: string },
@@ -475,6 +483,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     stamp,
     asking,
     claim,
+    watch,
     append,
     comment,
     reply,
@@ -1216,6 +1225,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const tid = (yield* p.taskCreate("page", "Cut over wake gate")).id;
         const reading = () =>
@@ -1516,6 +1526,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const c1 = yield* p.comment("why?", { id: "c1" });
         yield* p.refuses(
@@ -1670,6 +1681,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           ),
         });
         yield* wPage.claim();
+        yield* wPage.watch();
         yield* wPage.stamp();
         const pick1 = yield* wPage.choose("choice", ["flag-first"]);
         yield* wPage.taskStatus(pick1.id, "running", ["--text", "Building flag"]);
@@ -1981,6 +1993,7 @@ describe("goals (--parent and widget goal attribute)", () => {
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const task = (title: string, ...flags: ReadonlyArray<string>) =>
           p.taskCreate("page", title, ...flags).pipe(Effect.map((r) => r.id));
@@ -2259,6 +2272,41 @@ describe("task gates and atomic compound writes", () => {
           ["widget:decide-a", "widget:decide-b"],
         );
         yield* p.taskStatus(ungated.id, "done");
+
+        // A task that no message started says which questions it leaves standing, and how
+        // to hold one without losing the task's line or the questions it already holds.
+        const own = yield* p.taskCreate(
+          "page",
+          "Redraw both",
+          "--status",
+          "running",
+          "--text",
+          "it's half drawn",
+          "--gates",
+          "widget:decide-a",
+        );
+        const [note] = own["findings"] as ReadonlyArray<{
+          readonly code: string;
+          readonly text: string;
+          readonly values: unknown;
+        }>;
+        assert.strictEqual(note!.code, "open-questions");
+        assert.deepStrictEqual(note!.values, {
+          questions: [{ id: "widget:decide-b", text: "Pick B" }],
+        });
+        assert.include(
+          note!.text,
+          `\`leaf task status ${p.pageDir} ${own.id} running --text 'it'"'"'s half drawn' --gates widget:decide-a --gates <id>\``,
+        );
+        const quiet = yield* p.taskCreate(
+          "page",
+          "Redraw B",
+          "--gates",
+          "widget:decide-b",
+        );
+        assert.isUndefined(quiet["findings"]);
+        yield* p.taskStatus(quiet.id, "done");
+        yield* p.taskStatus(own.id, "done");
 
         const comment = yield* p.comment("Audit this first.", {
           anchor: { element: "grp-a" },

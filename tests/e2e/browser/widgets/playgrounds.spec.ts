@@ -5690,10 +5690,7 @@ test("a narrow pane of a workspace keeps the preview over its choices", async ({
   expect(form.y + form.height).toBeLessThanOrEqual(pane.y + pane.height);
 });
 
-test("a preset pressed again still stands", async ({
-  page,
-  serve,
-}) => {
+test("a preset pressed again still stands", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
       "Reminder",

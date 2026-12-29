@@ -1677,7 +1677,11 @@ export const Playground = Html.component({
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
       if (holds(valuesOf(model.fields), sets)) return $;
-      const [next, commands] = press(props, model, over(props, model, settingsWith(sets)));
+      const [next, commands] = press(
+        props,
+        model,
+        over(props, model, settingsWith(sets)),
+      );
       return $.set(next).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),

@@ -86,7 +86,7 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+P");
   await expect(
-    page.getByRole("button", { name: /^Show Agent's change · / }),
+    page.getByRole("button", { name: /^Show Agent’s change · / }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
 

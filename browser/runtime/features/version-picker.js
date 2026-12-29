@@ -35,7 +35,7 @@ import {
 
 
 
-const LATEST_FAILED = "Latest edit couldn't be shown";
+const LATEST_FAILED = "Latest edit couldn’t be shown";
 
 
 

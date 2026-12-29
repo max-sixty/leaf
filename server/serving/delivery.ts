@@ -10,6 +10,7 @@ import { Predicate, Result } from "effect";
 import { Base64 } from "effect/encoding";
 import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
 import { layoutNames } from "../../browser/runtime/lib/layout-names";
+import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
 import { extractCssUrlSpans } from "../source/css";
 import {
   attributeReferenceSpans,
@@ -22,7 +23,6 @@ import {
   isHtmlTemplate,
   isPlainTextScriptAttrs,
   relTokens,
-  scriptKind,
   type SourceDocument,
 } from "../source/html";
 import { DOCUMENT_LAYER_ORDER } from "../source/layer-sheets";
@@ -553,14 +553,11 @@ const scanDocument = (
           let delivered: string | undefined;
           if (tag === "style") {
             delivered = rebaseCss(body, "/index.html", address, false);
-          } else {
-            const kind = scriptKind(attrs);
-            if ((kind === "module" || kind === "classic") && !attrs.src) {
-              const decoded = decodeUtf8Strict(
-                rebaseModule(textEncoder.encode(body), "/index.html", address),
-              );
-              if (Result.isSuccess(decoded)) delivered = decoded.success;
-            }
+          } else if (isExecutableScript(attrs) && !attrs.src) {
+            const decoded = decodeUtf8Strict(
+              rebaseModule(textEncoder.encode(body), "/index.html", address),
+            );
+            if (Result.isSuccess(decoded)) delivered = decoded.success;
           }
           if (delivered !== undefined && delivered !== body) {
             edits.push([start, end, delivered]);
@@ -572,16 +569,12 @@ const scanDocument = (
           tag === "script" &&
           inHead &&
           !inTemplate &&
-          !("data-lf-runtime" in attrs) &&
-          !("nomodule" in attrs)
+          isExecutableScript(attrs)
         ) {
-          const kind = scriptKind(attrs);
-          if (kind === "module" || kind === "classic") {
-            movedHeadScripts.push([
-              loc.startTag.startOffset,
-              (loc.endTag ?? loc.startTag).endOffset,
-            ]);
-          }
+          movedHeadScripts.push([
+            loc.startTag.startOffset,
+            (loc.endTag ?? loc.startTag).endOffset,
+          ]);
         }
       }
 
@@ -673,6 +666,7 @@ export const pageDelivery = (
     readonly shareUrl?: string | undefined;
     readonly probe?: string | undefined;
     readonly runtimeIdentity?: string | undefined;
+    readonly interactionLog?: boolean | undefined;
     readonly marks?: Readonly<Record<string, string>> | undefined;
   },
 ): Delivery => {
@@ -696,6 +690,7 @@ export const pageDelivery = (
       "data-lf-release": options.releaseId,
       "data-lf-share-url": options.shareUrl,
       "data-lf-runtime-identity": options.runtimeIdentity,
+      "data-lf-interaction-log": options.interactionLog === false ? "off" : undefined,
     },
   });
   return {

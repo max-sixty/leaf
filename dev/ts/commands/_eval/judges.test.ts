@@ -8,6 +8,10 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer, type Scope } from "effect";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
+import {
+  listProcesses,
+  ProcessInfo,
+} from "../../../../server/platform/process-info.ts";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
 import { RevisionCache } from "../../../../server/source/revisions.ts";
 import { armEnvironment, runArmLeaf } from "../../lib/arms.ts";
@@ -511,8 +515,10 @@ describe("eval-pages", () => {
       metadata: { evidence: failing },
     });
     expect(fs.readdirSync(path.join(failing, "browser-actions"))).not.toEqual([]);
-    const { stdout } = await run(runProcess("ps", ["-eo", "args="]));
-    expect(stdout.split("\n").filter((args) => args.includes(cwd))).toEqual([]);
+    const procs = await run(listProcesses.pipe(Effect.provide(ProcessInfo.layer)));
+    expect(procs.filter(({ argv }) => argv.some((arg) => arg.includes(cwd)))).toEqual(
+      [],
+    );
     expect(files(built)).toEqual(before);
   });
 });

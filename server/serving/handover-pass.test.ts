@@ -12,6 +12,7 @@ import {
   Effect,
   FileSystem,
   Layer,
+  Option,
   Path,
   Stream,
 } from "effect";
@@ -41,8 +42,9 @@ import { LiveLayer } from "../live-layer";
 import { cmdClose } from "../pages/hosting";
 import { overranPass, READ_DEADLINE } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { activateSource } from "../records/activation";
-import { handover, parseMoment, sourceHandedOver } from "../records/activity";
+import { handover, sourceHandedOver } from "../records/activity";
 import { acknowledged, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdDataSet } from "../records/page-data";
@@ -331,7 +333,9 @@ describe("serving/handover-pass contracts", () => {
             agent: "Claude",
             session: "s1",
           });
-          const ms = DateTime.toEpochMillis(parseMoment(ho.ts)!);
+          const ms = DateTime.toEpochMillis(
+            Option.getOrThrow(parseRfc3339DateTime(ho.ts)),
+          );
           const [present, turn] = yield* presence.claimantReading(
             pg,
             yield* readEvents(pg),

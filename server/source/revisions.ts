@@ -16,6 +16,7 @@ import {
   Result,
   Schema,
 } from "effect";
+import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,
@@ -43,7 +44,6 @@ import {
   isPlainTextScriptAttrs,
   linksWithRel,
   parseSourceDocument,
-  scriptKind,
   sha256Digest,
 } from "./html";
 import {
@@ -451,8 +451,7 @@ const scriptModules = (
 ): Array<string> => {
   const named: Array<string> = [];
   for (const script of document.inlineScripts) {
-    const kind = scriptKind(script.attrs);
-    if (kind === "module" || kind === "classic") {
+    if (isExecutableScript(script.attrs)) {
       const result = authoredImports(
         textEncoder.encode(script.body),
         "/index.html",
@@ -463,8 +462,7 @@ const scriptModules = (
     }
   }
   for (const script of document.externalScripts) {
-    const kind = scriptKind(script.attrs);
-    if (kind === "module" || kind === "classic") {
+    if (isExecutableScript(script.attrs)) {
       const resolved = resolveDependency(
         script.attrs.src ?? "",
         "/index.html",
@@ -651,7 +649,7 @@ export const executableIdentity = (
   artifact: Pick<RevisionArtifact, "packages" | "hasLayerPackages" | "resources">,
 ): string => {
   const scripted = [...document.inlineScripts, ...document.externalScripts].some(
-    ({ attrs }) => ["module", "classic"].includes(scriptKind(attrs)),
+    ({ attrs }) => isExecutableScript(attrs),
   );
   const modules: Record<string, string> = {};
   for (const [logical, resource] of artifact.resources) {

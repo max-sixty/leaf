@@ -58,6 +58,7 @@ export default {
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
     "evals/{control-legibility,root-guidance}/*.ts",
+    "evals/parent-keeps-leaf-responsive/{check,suite_lab/suite_lab}.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
     "{build,.github/scripts}/**/*.mjs",

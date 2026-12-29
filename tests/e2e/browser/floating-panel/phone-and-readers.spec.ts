@@ -675,7 +675,7 @@ for (const over of ["a question", "words Safari drops"] as const) {
     await expectRest(page, "row");
 
     await phoneMenu(page);
-    await expect(fold).toContainText("Fold to the icon");
+    await expect(fold).toContainText("Fold the panel");
     await fold.tap();
     await expectRest(page, "mark");
     await rendered(page);

@@ -139,7 +139,7 @@ test("a page with nothing wrong says three lines, by keyboard", async ({
 
   if (page.context().browser()!.browserType().name() !== "webkit") {
     await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
-    await tabOnto(about.getByRole("button", { name: "Copy Link", exact: true }));
+    await tabOnto(about.getByRole("button", { name: "Copy link", exact: true }));
     await putPreviewAway(page);
   }
   await page.keyboard.press("Escape");
@@ -171,7 +171,7 @@ test(
         el.scrollWidth - el.clientWidth,
       ]),
     ).toEqual([0, 0]);
-    await about.getByRole("button", { name: "Copy Link", exact: true }).click();
+    await about.getByRole("button", { name: "Copy link", exact: true }).click();
   },
 );
 

@@ -292,6 +292,8 @@ const lineView = <Msg>(
           .ref(PanelRowRef.at(`line:${key}`))
           .attrs(pressAttributes("row", "lf-fp-work-line"))
           .attrs(walkRow(`line:${key}`, stop === `line:${key}`))
+          // A line that goes to the page is heard as a link, one that opens as expandable.
+          .attr("role", goes ? "link" : undefined)
           .attr("aria-expanded", goes ? undefined : opened ? "true" : "false")
           .attr("aria-disabled", goes && !line.canShow ? "true" : undefined)
           .on(

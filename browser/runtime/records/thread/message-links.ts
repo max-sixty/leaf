@@ -26,7 +26,7 @@ import {
 
 /** Why a link to a section the shown revision lacks goes nowhere. */
 export const missingReference = (href: string) =>
-  `§ ${fragmentId(href)} isn't in the version shown`;
+  `§ ${fragmentId(href)} isn’t in the version shown`;
 
 /** Whether `href` names a place on the page. */
 export const pageLink = (href: string | null | undefined): href is string =>

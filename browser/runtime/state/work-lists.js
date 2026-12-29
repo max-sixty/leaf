@@ -24,7 +24,7 @@ export const WORK_LIST_NAMES = Object.freeze({
 export const emptyWorkList = (phase        , owner               ) =>
   phase === "ready"
     ? `No ${WORK_LIST_NAMES[owner].toLowerCase()}`
-    : `${WORK_LIST_NAMES[owner]} couldn't be loaded`;
+    : `${WORK_LIST_NAMES[owner]} couldn’t be loaded`;
 export const NO_QUESTIONS = emptyWorkList("ready", "user");
 
 // Whether a list item asks something of the user, whose row draws its question's

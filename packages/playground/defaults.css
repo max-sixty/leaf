@@ -784,8 +784,8 @@ lf-playground[controls="rail"] {
 
 /* ---------- a picture of each option (pictures.ts) ----------
  *
- * They hang in a row clear of the settings, over the edge of the preview: under the form
- * of the setting aimed at, or beside a rail. The option that stands wears a solid frame in
+ * They hang in a row clear of the settings, over the edge of the preview: under the
+ * choices bar (`top`), or beside a rail. The option that stands wears a solid frame in
  * the accent, and the one aimed at the dashed frame of a state not yet taken. */
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;

@@ -384,7 +384,7 @@ const ServedReading = named(
     ),
     input_wakes: doc(
       Schema.Boolean,
-      "Whether the nudge the claimant's next input gets would start a turn of its session's (`Harness.input_wakes`).",
+      "Whether the nudge the claimant's next input gets would start a turn of its session's, or a wake is already opening one (`Harness.input_wakes`).",
     ),
     session_cwd: doc(
       NullableString,

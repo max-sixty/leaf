@@ -101,10 +101,11 @@ const seatPlaceAtom = Atom.family((key: PlaceKey) =>
     return at?.isConnected && !inChrome(at) ? at : null;
   }),
 );
+export const placeOf = (get: AtomRead, record: WorkRecord) =>
+  get(seatPlaceAtom(placeKey(stopOf(record))));
 /** Where `item` is arrived at, and where that stands on the page. */
 export function seatOf(get: AtomRead, item: WorkListItem): Seat {
-  const stop = questionStop(item.record);
-  return { stop, place: get(seatPlaceAtom(placeKey(stop))) };
+  return { stop: questionStop(item.record), place: placeOf(get, item.record) };
 }
 
 // Every question on the page, whoever it waits on, and the user's tasks, in page order,

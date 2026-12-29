@@ -123,8 +123,8 @@ const AgentWork = Html.component({
       };
       const empty =
         phase === "offline"
-          ? "Tasks couldn't be loaded"
-          : `Nothing waiting on ${agent}`;
+          ? "Tasks couldn’t be loaded."
+          : `Nothing waiting on ${agent}.`;
       return root
         .attr("role", "region")
         .attr("aria-label", "Tasks")

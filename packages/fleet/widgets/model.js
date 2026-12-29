@@ -320,13 +320,15 @@ const leafSaid = (
 
 /** Where the agent's work on a page stands: in hand, or stalled, or else null. */
 export function pageStanding({ activity, agent }                )                  {
-  const { state, reason, detail, ts } = activity;
+  const { state, reason, intervention, detail, ts } = activity;
   if (state === "stalled") {
-    return reason === "stopped"
-      ? leafSaid("stalled", "Stopped", ts, Boolean(ts))
-      : ts
-        ? leafSaid("stalled", `${agent} went quiet`, ts, true)
-        : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
+    return intervention === "nudge"
+      ? leafSaid("stalled", `Won't wake ${agent} — ask in ${agent}`, ts)
+      : reason === "stopped"
+        ? leafSaid("stalled", "Stopped", ts, Boolean(ts))
+        : ts
+          ? leafSaid("stalled", `${agent} went quiet`, ts, true)
+          : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
   }
   if (state !== "running") return null;
   return detail
@@ -353,7 +355,7 @@ function sessionStanding(
   if (step?.kind === "terminal") {
     // The agent's window may be a terminal, an editor's panel or a desktop app, so its
     // name says where.
-    return leafSaid("terminal", `Question waiting in ${agent}`, step.since);
+    return leafSaid("terminal", `Waiting for you in ${agent}`, step.since);
   }
   const own = pages
     .flatMap((page) => page.standing ?? [])

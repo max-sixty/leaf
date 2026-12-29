@@ -279,7 +279,6 @@ describe("commands/page-list", () => {
               server_id: "srv-other",
               url: otherUrl,
               title: "Other Leaf Page",
-              activity: { presence: "here" },
               questions: [{ id: "q1" }],
               threads: { open: 2, unread: 1 },
             }),

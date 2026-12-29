@@ -6,7 +6,6 @@
 import { Html } from "/vendor/effect-ui.js";
 import type { DrawnRow } from "/runtime/effect-widget.js";
 import { actionPress } from "/runtime/lib/controls.js";
-import { capitalized } from "/runtime/lib/words.js";
 import { PresentCopy } from "/runtime/widget-api.js";
 import { Press } from "/runtime/lib/effect-helpers.js";
 
@@ -25,14 +24,7 @@ export const copyMark = <Msg>(
     undefined,
     `Copy ${noun}`,
     { key: "copy", action: "copy" },
-    (press) =>
-      press.ref(Copy).onMount(
-        PresentCopy({
-          value,
-          success: `${capitalized(noun)} copied`,
-          error: `Unable to copy ${noun}`,
-        }),
-      ),
+    (press) => press.ref(Copy).onMount(PresentCopy({ value, noun })),
   );
 
 /** The title of a code block's keys, as `?` and the hints group them, and the id of its

@@ -465,11 +465,11 @@ export const Summary = Html.component({
     return withKeys(
       h,
       {
-        title: "In Fleet's summary",
+        title: "In Fleet’s summary",
         rows: [
           {
             id: "fleet.summary.ask",
-            title: "Write to Fleet's agent",
+            title: "Write to Fleet’s agent",
             keys: ["a"],
             message: Message.WantedBox(),
           },

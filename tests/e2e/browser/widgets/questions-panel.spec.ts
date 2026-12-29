@@ -827,6 +827,25 @@ test("work arriving and ending leaves the lines read while a Done line stands op
   expect(await tops()).toEqual(before);
 });
 
+test("a question's line says its part of the page, and where a press on it goes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(GROUPED_PAGE);
+  await askInThread(served, "title", FORK_QUESTION);
+  await openPage(page, served.url);
+  await openQuestions(page);
+  const runners = onCard(page, "widget:runners");
+  await expect(runners.locator(".lf-fp-work-under")).toHaveText("Rollout");
+  // One that goes to the page is heard as a link, and one that opens as expandable.
+  await expect(
+    runners.getByRole("link", { name: /Include self-hosted runners/ }),
+  ).toBeVisible();
+  await expect(
+    page.locator(QUESTIONS_VIEW).getByRole("button", { expanded: true }),
+  ).toHaveCount(1);
+});
+
 for (const route of ["its words", "Enter"] as const)
   test(`a question's row goes to its widget, where a digit answers it (${route})`, async ({
     page,

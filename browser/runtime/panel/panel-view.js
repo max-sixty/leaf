@@ -798,7 +798,7 @@ const searchScope = (
   isListSearch(searchMode)
     ? {
         scope: SEARCH_SCOPE,
-        title: "In the panel's search",
+        title: "In the panel’s search",
         stands: "around",
         rows: [
           {
@@ -935,7 +935,6 @@ const headView = (
                   (press) =>
                     press
                       .attr("data-lf-carry", "expand")
-                      .attr("aria-pressed", expanded ? "true" : "false")
                       .on("mousedown", () => undefined, keepsFocus)
                       .on("click", FloatingPanelMessage.ToggledExpand()),
                 )
@@ -2148,7 +2147,7 @@ export const FloatingPanelView = (
             h,
             "mark",
             "lf-fp-minimize",
-            "Fold to the icon",
+            "Fold the panel",
             {
               action: "minimize",
               key: "minimize",
@@ -2171,7 +2170,6 @@ export const FloatingPanelView = (
             (press) =>
               press
                 .attr("data-lf-corner", "")
-                .attr("aria-pressed", expanded ? "true" : "false")
                 .on("mousedown", () => undefined, keepsFocus)
                 .on("click", FloatingPanelMessage.ToggledExpand()),
           ),

@@ -26,3 +26,39 @@ export async function swipe(
     await cdp.detach();
   }
 }
+
+/** A finger that can hold, made of the mouse: a touch Chromium is sent
+ *  (`Input.dispatchTouchEvent`) never becomes a long press. Chromium never says it has
+ *  handled what this one does, so a test waits for what comes of it. */
+export async function holdingFinger(page: Page) {
+  const cdp = await openDevtools(page);
+  await cdp.send("Emulation.setEmitTouchEventsForMouse", {
+    enabled: true,
+    configuration: "mobile",
+  });
+  const send =
+    (type: "mousePressed" | "mouseMoved" | "mouseReleased") =>
+    ([x, y]: readonly [number, number]): void => {
+      const button = "left" as const;
+      cdp
+        .send("Input.dispatchMouseEvent", {
+          type,
+          x,
+          y,
+          button,
+          buttons: 1,
+          clickCount: 1,
+        })
+        .catch(() => {});
+    };
+  return {
+    press: send("mousePressed"),
+    move: send("mouseMoved"),
+    lift: send("mouseReleased"),
+    /** Gives the page its mouse back. */
+    leave: async () => {
+      await cdp.send("Emulation.setEmitTouchEventsForMouse", { enabled: false });
+      await cdp.detach();
+    },
+  };
+}

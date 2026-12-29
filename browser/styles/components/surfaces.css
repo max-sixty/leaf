@@ -803,8 +803,6 @@ summary {
 .lf-page-thread {
   --lf-msg-user-ground: var(--lf-card);
   --lf-msg-agent-ground: var(--lf-paper);
-  --lf-msg-user-ink: var(--lf-ok-ink);
-  --lf-msg-agent-ink: var(--lf-accent);
 }
 /* An open resolved thread recesses onto the settled surface while preserving
    user-vs-agent formatting as an orthogonal axis: both message bands step below paper
@@ -986,18 +984,14 @@ summary {
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--lf-font-name);
-  color: var(--lf-ink);
+  color: var(--lf-accent);
 }
-/* In a thread's views each name wears its party's colour, as its message wears its
-   ground (above): the user's the green of their marks and the agent's the blue of its
-   own, so the name says whose words follow before it is read. The user chose this in
-   the playground, knowing the agent's blue is also the links'. */
-.lf-thread-transcript > .lf-msg > .lf-msg-head > b,
-.lf-thread-transcript > .lf-thread-working > .lf-thread-working-head > b {
-  color: var(--lf-msg-agent-ink);
-}
-.lf-thread-transcript > .lf-msg[data-lf-author="user"] > .lf-msg-head > b {
-  color: var(--lf-msg-user-ink);
+/* Each name wears its party's colour, as its message wears its ground (above): the user's
+   the green of their marks and the agent's the blue of its own, so the name says whose
+   words follow before it is read. The user chose this for a thread's views, knowing the
+   agent's blue is also the links'; a question's card follows them. */
+.lf-msg[data-lf-author="user"] > .lf-msg-head b {
+  color: var(--lf-ok-ink);
 }
 /* A checkpoint is agent-written reading context, followed in the transcript by the
    messages it covers, which stand where they were said and are hidden while it is

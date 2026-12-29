@@ -34,6 +34,8 @@ import { stepStanding, type StandingMark } from "../lib/standing-mark.js";
 import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
+import { addressableLabelWith } from "../readings/addressable-names.js";
+import { partOver } from "../records/thread/placement.js";
 import { elementById } from "../readings/passages.js";
 import { questionEnding } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
@@ -72,7 +74,12 @@ import {
   deliveryFor,
   questionFor,
 } from "../records/work-list-work.js";
-import { arrivesAtWith, heldQuestions, questionStop } from "./question-stops.js";
+import {
+  arrivesAtWith,
+  heldQuestions,
+  placeOf,
+  questionStop,
+} from "./question-stops.js";
 import { CommentBox } from "../annotations/composing/box.js";
 import { PageNavigation, Undo } from "../records/app-services.js";
 
@@ -120,7 +127,7 @@ export type WorkLine = Readonly<{
   /** Whether that stands whole. */
   whole: boolean;
   age: AgeProps | null;
-  /** The goal a question stands under. */
+  /** The goal a question stands under, or the part of the page. */
   under: Inline | null;
   /** The question a goal waits on, which its mark leads to. */
   waits: Readonly<{ key: string; title: Inline }> | null;
@@ -647,8 +654,17 @@ export const createWorkLists = Effect.gen(function* () {
       if (owner === "agent")
         return [lineOf(get, steps.get(id) ?? leaf(record), drawing, line)];
       const goal = goalOf([id, ...line.also])?.record;
-      const under = goal ? workListTitleWith(get, goal) : null;
-      return [{ ...lineOf(get, leaf(record), drawing, line), under, word: null }];
+      const drawn = lineOf(get, leaf(record), drawing, line);
+      // The goal it stands under, else, where its line would say nothing more, the part of
+      // the page it stands in.
+      const at = drawn.goes && !drawn.said.length && placeOf(get, record);
+      const part = at && partOver(get, at);
+      const under = goal
+        ? workListTitleWith(get, goal)
+        : part
+          ? addressableLabelWith(get, part)
+          : null;
+      return [{ ...drawn, under, word: null }];
     });
     // What went wrong in a goal stands in its story while that is open.
     const under = ({ steps }: WorkLine): string[] =>

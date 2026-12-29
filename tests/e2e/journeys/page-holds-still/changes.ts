@@ -2,7 +2,6 @@
  *  arrived. */
 import type { Page } from "playwright/test";
 import type * as DiffHolds from "../../../in_page/diff_holds.ts";
-import type * as PageHoldsStill from "../../../in_page/page_holds_still.ts";
 import { panelTabButton } from "../../harness/panel.ts";
 import { appendAgentReply, boxOf, centre } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
@@ -27,14 +26,12 @@ import {
   deckShows,
   mapRow,
   message,
+  pageHoldsStill,
   type Place,
   type Targets,
   threadOf,
 } from "./places.ts";
 
-const pageHoldsStill = inPage<typeof PageHoldsStill>(
-  "tests/in_page/page_holds_still.js",
-);
 const diffHolds = inPage<typeof DiffHolds>("tests/in_page/diff_holds.js");
 
 /** A user at a place on a served page, about to meet a change. */

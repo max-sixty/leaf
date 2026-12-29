@@ -396,29 +396,29 @@ function recordsOf({ value, beforeText, afterText }: SourceProps): Records | nul
 
 // A manifest's patch must describe its keyed logical file, including both native
 // sections of a file-type replacement. All display metadata comes from this parse.
+// Header checks match `\n`-delimited lines above the first hunk (matching
+// `scripts/patch_manifest.ts`) so bare `\r`, U+2028, or U+2029 in patched content or
+// unquoted paths never start a header.
 function fileRecord(file: FileDiffMetadata, section: string): FileRecord {
-  const copyFrom = /^copy from /m.test(section);
-  const copyTo = /^copy to /m.test(section);
-  const renameFrom = /^rename from /m.test(section);
-  const renameTo = /^rename to /m.test(section);
+  const header = section.split("\n@@ ", 1)[0]!;
+  const copyFrom = header.includes("\ncopy from ");
+  const copyTo = header.includes("\ncopy to ");
+  const renameFrom = header.includes("\nrename from ");
+  const renameTo = header.includes("\nrename to ");
   if (copyFrom !== copyTo || renameFrom !== renameTo)
     throw new Error(
       `${file.name} has a copy or rename line that says only from or only to; keep both`,
     );
-  if (/^old mode /m.test(section) !== /^new mode /m.test(section))
+  if (header.includes("\nold mode ") !== header.includes("\nnew mode "))
     throw new Error(
       `${file.name} has only one of its old mode and new mode lines; keep both`,
     );
   if (copyFrom || renameFrom) {
     // Pierre resolves a path from the source headers too. Read its metadata alone
     // to catch a conflicting copy or rename source without decoding Git paths here.
-    const header = section.slice(
-      0,
-      section.search(/^--- /m) < 0 ? section.length : section.search(/^--- /m),
-    );
-    const metadata = parsePatchFiles(header, { throwOnError: true }).flatMap(
-      (patch) => patch.files,
-    )[0];
+    const metadata = parsePatchFiles(header.split("\n--- ", 1)[0]!, {
+      throwOnError: true,
+    }).flatMap((patch) => patch.files)[0];
     if (metadata?.prevName !== file.prevName || metadata?.name !== file.name)
       throw new Error(
         `${file.name} is copied or renamed between other files than its --- and +++ lines name`,
@@ -433,9 +433,11 @@ function fileRecord(file: FileDiffMetadata, section: string): FileRecord {
         : file.type === "deleted"
           ? "delete"
           : "modify";
-  const binary = /^(?:Binary files .+ differ|GIT binary patch)$/m.test(section);
+  const binary = /\n(?:Binary files [^\r\n]+ differ|GIT binary patch)(?:\r?\n|$)/.test(
+    header,
+  );
   // A file header without hunks would silently omit its source evidence.
-  if (!file.hunks.length && /^(?:---|\+\+\+) /m.test(section))
+  if (!file.hunks.length && (header.includes("\n--- ") || header.includes("\n+++ ")))
     throw new Error(`${file.name} has --- or +++ lines but no @@ hunk under them`);
   const oldMode = operation === "add" ? undefined : (file.prevMode ?? file.mode);
   const newMode = operation === "delete" ? undefined : file.mode;
@@ -508,7 +510,7 @@ function parsedFiles(source: string): { file: ParsedFile; text: string }[] {
     (patch) => patch.files,
   );
   const sections = source
-    .split(/(?=^diff --git )/m)
+    .split(/(?<=\n)(?=diff --git )/)
     .filter((section) => section.startsWith("diff --git "));
   if (!files.length) throw new Error("empty diff");
   const alignmentError = () =>
@@ -2475,7 +2477,7 @@ function fileEntry(h: H, props: FileProps) {
                 .class("lf-callout lf-error")
                 .attr("data-lf-tone", "danger")
                 .attr("data-lf-gen", "1")
-                .children(`Couldn't be shown: ${error}`)
+                .children(`Couldn’t be shown: ${error}`)
             : rendering
               ? fileRows(
                   h,
@@ -2564,7 +2566,7 @@ function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
   // stand on the filter's box too, whose Expand all control counts as in it, so Escape
   // there leaves the filter.
   const filterKeys: DrawnKeys<DiffMessage> = {
-    title: "In a diff review's filter",
+    title: "In a diff review’s search",
     rows: [
       {
         id: "diff.search.files",
@@ -2588,7 +2590,7 @@ function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
       {
         id: "diff.search.leave",
         keys: ["Escape"],
-        title: "leave filter",
+        title: "leave search",
         when: query === "",
         message: DiffMessage.PressedLeaveFilter(),
       },

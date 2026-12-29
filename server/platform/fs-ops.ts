@@ -232,7 +232,8 @@ export const openFileDescriptor = (
 
 /**
  * Write all bytes to an open raw POSIX descriptor, retrying `EAGAIN` /
- * `EWOULDBLOCK` and surfacing `EPIPE` as `BrokenPipeError`.
+ * `EWOULDBLOCK` and surfacing `EPIPE` (or macOS `socketpair` `ENOTCONN`) as
+ * `BrokenPipeError`.
  */
 export const writeRawFd = Effect.fnUntraced(function* (
   fd: number,
@@ -254,10 +255,12 @@ export const writeRawFd = Effect.fnUntraced(function* (
           throw cause;
         }
       },
-      catch: (cause): BrokenPipeError | PlatformError.PlatformError =>
-        errorCode(cause) === "EPIPE"
-          ? new BrokenPipeError({ message: `${label} closed (EPIPE)` })
-          : toPlatformError("write", label, cause),
+      catch: (cause): BrokenPipeError | PlatformError.PlatformError => {
+        const code = errorCode(cause);
+        return code === "EPIPE" || code === "ENOTCONN"
+          ? new BrokenPipeError({ message: `${label} closed (${code})` })
+          : toPlatformError("write", label, cause);
+      },
     });
     if (outcome._tag === "again") {
       yield* Effect.sleep("1 millis");

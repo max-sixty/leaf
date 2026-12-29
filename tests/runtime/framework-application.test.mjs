@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
+import { editable } from "../../browser/runtime/state/thread/model.js";
 
 // The registry every application here publishes in, which a test reads a selection of
 // once (`readAtom` reads the page's own).
@@ -779,11 +780,19 @@ test("a local send's workflow takes the served workflow's shape", () => {
   // whether it waits for a server the tab can't reach.
   assert.deepEqual(
     Object.keys(send).sort(),
-    [...Object.keys(servedWorkflow()), "local", "launching", "unheld", "unsent"].sort(),
+    [
+      ...Object.keys(servedWorkflow()),
+      "local",
+      "launching",
+      "unheld",
+      "away",
+      "unsent",
+    ].sort(),
   );
   assert.equal(send.unheld, true);
+  assert.equal(send.away, false);
   // Claiming the page (or serving a hosted publication) clears `unheld` on served and
-  // local workflows alike.
+  // local workflows alike; `away` tracks local `presence === "away"` the same way.
   const served = servedWorkflow({ id: "w-served", input: "c1" });
   const unheldState = state(2, [], {
     workflows: [served],
@@ -791,41 +800,84 @@ test("a local send's workflow takes the served workflow's shape", () => {
   });
   app.adopt(unheldState);
   assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unheld),
+        Boolean(item.away),
+      ]),
     [
-      ["w-served", true],
-      ["pending:send", true],
+      ["w-served", true, false],
+      ["pending:send", true, false],
     ],
   );
   app.adopt(
     state(3, [], {
       workflows: [served],
+      activity: { presence: "away" },
+    }),
+  );
+  assert.deepEqual(
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unheld),
+        Boolean(item.away),
+      ]),
+    [
+      ["w-served", false, true],
+      ["pending:send", false, true],
+    ],
+  );
+  app.adopt(
+    state(4, [], {
+      workflows: [served],
       activity: { presence: "here" },
     }),
   );
   assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unheld),
+        Boolean(item.away),
+      ]),
     [
-      ["w-served", false],
-      ["pending:send", false],
+      ["w-served", false, false],
+      ["pending:send", false, false],
     ],
   );
-  app.adopt({
-    ...state(4, [], {
-      workflows: [served],
-      activity: { presence: "gone" },
-    }),
-    publication: { agent: "Agent" },
-  });
-  assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
-    [
-      ["w-served", false],
-      ["pending:send", false],
-    ],
-  );
+  for (const [taken, presence] of [
+    [5, "gone"],
+    [6, "away"],
+  ]) {
+    app.adopt({
+      ...state(taken, [], {
+        workflows: [served],
+        activity: { presence },
+      }),
+      publication: { agent: "Agent" },
+    });
+    assert.deepEqual(
+      app
+        .peek()
+        .effective.workflows.map((item) => [
+          item.id,
+          Boolean(item.unheld),
+          Boolean(item.away),
+        ]),
+      [
+        ["w-served", false, false],
+        ["pending:send", false, false],
+      ],
+      presence,
+    );
+  }
   // A send is unsent once the server stops answering, though the user made it before.
-  app.adopt(state(5));
+  app.adopt(state(7));
   assert.equal(app.peek().effective.workflows[0].unsent, false);
   for (const reach of ["unreachable", "refused", "faulted", "broken"]) {
     app.setReach({ reach });
@@ -1159,7 +1211,7 @@ for (const { name, event, steps } of lifecycle)
             ? "gesture"
             : null;
       const [thread] = app.peek().effective.thread.collection.threads;
-      return thread?.root.id === "e1" ? "log" : thread ? "gesture" : null;
+      return !thread ? null : thread.workflows.some((w) => w.local) ? "gesture" : "log";
     };
     const signals = {
       accept: () => app.accept("gesture", logged),
@@ -1216,18 +1268,125 @@ test("a reply sent on goes on naming its thread, before and after a reading hold
   );
   const threadNamed = () => {
     const { named, collection } = app.peek().effective.thread;
-    return collection.threads[named.get(app.entry("reply").event.parent)]?.root.text;
+    return collection.threads[named.get(app.entry("reply").event.parent)];
   };
   const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
   app.accept("comment", accepted);
   assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
-  assert.equal(threadNamed(), "Note");
+  assert.deepEqual(
+    threadNamed()?.msgs.map(({ text }) => text),
+    ["Note", "More"],
+  );
   const read = state(2);
   read.events = [accepted];
   read.browser.views[1].thread.threads = [servedThread([accepted])];
   app.adopt(read);
-  assert.equal(threadNamed(), "Note");
+  assert.deepEqual(
+    threadNamed()?.msgs.map(({ text }) => text),
+    ["Note", "More"],
+  );
   assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
+});
+
+test("an accepted thread message stands under its logged id before any reading adopts it", () => {
+  const app = setup();
+  const root = {
+    id: "root",
+    kind: "comment",
+    author: "user",
+    ts: "2026-09-22T10:00:00Z",
+    text: "Opening",
+  };
+  const reading = state(2);
+  reading.browser.views[1].thread.threads = [servedThread([root])];
+  app.adopt(reading);
+
+  const reply = {
+    kind: "reply",
+    parent: "root",
+    attempt: "r1",
+    text: "First draft",
+    revision: 1,
+  };
+  app.enqueue(reply, "2026-09-22T10:01:00Z");
+  const last = () => app.peek().effective.thread.collection.threads[0].msgs.at(-1);
+  assert.equal(last().id, "pending:r1");
+  assert.equal(editable(last()), false);
+
+  const acceptedReply = {
+    ...reply,
+    id: "e-reply",
+    seq: 2,
+    author: "user",
+    ts: "2026-09-22T10:01:01Z",
+  };
+  app.accept("r1", acceptedReply);
+  assert.equal(last().id, "e-reply");
+  assert.equal(last().content_version, "e-reply");
+  assert.equal(editable(last()), true);
+  assert.equal(last().workflows[0]?.local, true);
+  assert.equal(last().workflows[0]?.message, "e-reply");
+
+  // Rewriting the accepted reply before any reading logs it folds in place.
+  const edit = {
+    kind: "edit",
+    message: "e-reply",
+    base: "e-reply",
+    text: "Revised",
+    attempt: "e1",
+  };
+  app.enqueue(edit, "2026-09-22T10:02:00Z");
+  assert.equal(last().text, "Revised");
+  assert.equal(last().content_version, "pending:e1");
+
+  const acceptedEdit = {
+    ...edit,
+    id: "e-edit",
+    seq: 3,
+    author: "user",
+    ts: "2026-09-22T10:02:01Z",
+  };
+  app.accept("e1", acceptedEdit);
+  assert.equal(last().content_version, "e-edit");
+  assert.equal(last().edited?.id, "e-edit");
+
+  // Undoing by the accepted ids withdraws the edit and then the reply at once.
+  app.enqueue(
+    { kind: "undo", undoes: "e-edit", attempt: "u1" },
+    "2026-09-22T10:03:00Z",
+  );
+  assert.equal(last().text, "First draft");
+  assert.equal(last().content_version, "e-reply");
+  assert.equal(last().edited, undefined);
+
+  app.enqueue(
+    { kind: "undo", undoes: "e-reply", attempt: "u2" },
+    "2026-09-22T10:03:01Z",
+  );
+  assert.deepEqual(
+    app.peek().effective.thread.collection.threads[0].msgs.map(({ id }) => id),
+    ["root"],
+  );
+
+  // An accepted resolve keeps no `seq` until a reading logs it, so question walks still
+  // recognize it as locally resolved (`panel/question-walk.ts`).
+  app.enqueue(
+    { kind: "resolve", thread: "root", attempt: "res1" },
+    "2026-09-22T10:04:00Z",
+  );
+  app.accept("res1", {
+    kind: "resolve",
+    thread: "root",
+    attempt: "res1",
+    id: "e-res",
+    seq: 4,
+    author: "user",
+    ts: "2026-09-22T10:04:01Z",
+  });
+  assert.equal(
+    app.peek().effective.thread.collection.threads[0].resolved?.seq,
+    undefined,
+  );
 });
 
 test("a comment the log holds leaves the ledger once its POST accepts it", () => {

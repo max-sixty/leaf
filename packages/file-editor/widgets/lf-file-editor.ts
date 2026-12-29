@@ -1155,7 +1155,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
     ],
   };
   const menuKeys: DrawnKeys<Msg> = {
-    title: "In the file's conflict menu",
+    title: "In the file’s conflict menu",
     rows: [
       ...ChoiceKey.literals.map((key, index) => ({
         id: `file.choice.${key.toLowerCase()}`,

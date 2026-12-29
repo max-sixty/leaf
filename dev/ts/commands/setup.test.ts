@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { parseOsReleaseCodename } from "./setup.ts";
 
 const LINUX = process.platform === "linux";
 const INSTALLERS = [
@@ -357,4 +358,13 @@ describe("Bun", () => {
       expect(finishedBy("present")).not.toContain("fonts");
     });
   }
+});
+
+describe("parseOsReleaseCodename", () => {
+  it("reads bare and quoted VERSION_CODENAME values", () => {
+    expect(parseOsReleaseCodename("ID=ubuntu\nVERSION_CODENAME=noble\n")).toBe("noble");
+    expect(parseOsReleaseCodename('VERSION_CODENAME="noble"\n')).toBe("noble");
+    expect(parseOsReleaseCodename("VERSION_CODENAME='jammy'\n")).toBe("jammy");
+    expect(parseOsReleaseCodename("ID=ubuntu\n")).toBeUndefined();
+  });
 });

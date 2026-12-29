@@ -98,6 +98,7 @@ import {
   layoutWindow,
   placeBox,
   placeHolder,
+  scrollContainer,
   seenRect,
   showsContents,
   shownWindow,
@@ -144,6 +145,8 @@ import { PRESSES, SETTINGS } from "../dom/control-selectors.js";
 import { browserScrolls, finishGlides, watchScrolls } from "../dom/arrivals.js";
 import { pointerAt, pointerRestsAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { scrollLimit } from "../lib/scroll-range.js";
+import { SetByLeaf } from "../lib/widget-events.js";
 
 // The box a control stands at, where a rule names one, as a hidden stand-in stands where
 // what it stands for is (features/details-shelf.js). The first rule matching the node that
@@ -244,16 +247,21 @@ export const placeInputLayer = Layer.effectDiscard(
     // no click, is heard by its `input`. A widget keeps the place around the controls it
     // draws, which can be another: a depth dial keeps the line the user reads instead.
     let endHold                      = null;
+    const hold = (control                ) => {
+      endHold = holdSetting(control, () => {
+        endHold = null;
+      });
+    };
     const set = (event       ) => {
       const at = event.composedPath()[0];
-      if (endHold || !event.isTrusted || !(at instanceof Element)) return;
+      if (endHold || !(at instanceof Element)) return;
+      if (event instanceof SetByLeaf) return hold(null);
+      if (!event.isTrusted) return;
       const settings =
         event.type === "click" ? SETTINGS : "input[type='range'], select";
       const press = pressAt(at);
-      if (!press?.control?.matches(settings) || !authorWrote(press.box)) return;
-      endHold = holdSetting(focusBox(press.box) ?? press.box, () => {
-        endHold = null;
-      });
+      if (press?.control?.matches(settings) && authorWrote(press.box))
+        hold(focusBox(press.box) ?? press.box);
     };
     for (const type of ["click", "input"]) window.addEventListener(type, set, capture);
     yield* Effect.addFinalizer(() => Effect.sync(() => endHold?.()));
@@ -637,17 +645,20 @@ export function holdUserPlace(holds                                      = () =>
 const ANSWER_MS = 300;
 // Keeps `control`, which the user is setting, where it stands on screen until `ANSWER_MS`
 // have passed, the user acts again, or Leaf or a change of the address's fragment takes
-// them somewhere. A control no scroll moves, as one in a stuck bar, leaves what the user
-// reads to be kept, from a scroll alone, since what the setting itself lays out anew may
-// move it. The return ends the hold. Null where nothing is held.
-function holdSetting(control         , ended            ) {
+// them somewhere. A control no scroll moves, as one in a stuck bar, or none, where Leaf set
+// it for them (lib/widget-events.js, `tellSet`), leaves what the user reads to be kept,
+// from a scroll alone, since what the setting itself lays out anew may move it. The
+// return ends the hold. Null where nothing is held.
+function holdSetting(control                , ended            ) {
   const rides = placeOf(control);
   let place = rides ?? readingAt(document.body);
   const boxes = [...scrollersOf(place)];
   if (!place || boxes.some(browserScrolls)) return null;
-  // A box the page's CSS makes scroll goes where the page's code scrolls it, so the box
-  // is what stays (reading-regions.js).
-  for (const box of scrollChainOf(placeHolder(place))) {
+  // A box the page's CSS makes scroll, or clips so that only code scrolls it, goes where
+  // the page's code scrolls it, so the box is what stays (reading-regions.js). A box with
+  // nowhere to go down, as a wrapper clipping only its width, carries nothing.
+  const goesDown = (box         ) => scrollContainer(box) && scrollLimit(box) > 0;
+  for (const box of scrollChainOf(placeHolder(place), goesDown)) {
     if (box === boxes[0]) break;
     place = box;
   }

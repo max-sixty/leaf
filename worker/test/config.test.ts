@@ -124,6 +124,8 @@ describe("deployment configuration", () => {
       "ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local",
     );
     expect(dockerfile).toContain("PATH=/codex-bin:$LEAF_INSTALL/bin:$PATH");
+    expect(dockerfile).toContain("FROM oven/bun:");
+    expect(dockerfile).not.toMatch(/python/i);
     expect(dockerfile).not.toContain("uv sync");
     expect(dockerfile).toContain("WORKDIR $LEAF_INSTALL");
     expect(dockerfile).toContain(

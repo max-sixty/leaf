@@ -76,7 +76,7 @@ included, shows as your finished answer.
    ```
 
    Where the event's `anchor` has a `datum`, that is the item's id in the data. Print the
-   item with Python, since a script may put the words they see together.
+   item with `bun -e`, since a script may put the words they see together.
 
 2. Change the page there, at their passage, or at the part their words are about where
    they chose none. Correct or extend what they asked about, or redo that part as they
@@ -127,7 +127,7 @@ On the page and in the reply:
   fact, number or guess of your own.
 - Where they ask for a judgment that the page doesn't define, such as which planet is most
   like Earth, don't refuse. Pick a simple rule that its data can answer, and work it out
-  over all of the data with a short Python command that prints the answer and nothing
+  over all of the data with a short `bun -e` command that prints the answer and nothing
   else. Give that answer, and say what the rule is on the page and in the reply. If they
   want it marked, mark what the command printed, not a wider group.
 - Where they ask for a filter or to hide something, do it for them in the page's HTML:
@@ -138,7 +138,7 @@ On the page and in the reply:
   nothing is cut:
 
   ```sh
-  python3 -m json.tool --compact page/registry.json
+  bun -e 'console.log(JSON.stringify(await Bun.file("page/registry.json").json()))'
   ```
 
   If an attribute there makes the change, set it on that element in `index.html`, and

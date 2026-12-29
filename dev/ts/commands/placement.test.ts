@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { WINDOWS } from "../lib/browser.ts";
 import { userError } from "../lib/cli.ts";
 import { media, shot } from "../lib/gallery.ts";
+import type { ImageEditor } from "../lib/images.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { useTempDirs } from "../test-helpers.ts";
 import {
@@ -23,7 +24,7 @@ import {
   LAYOUTS as CARD_LAYOUTS,
   windowSections,
 } from "./_placement/cards.ts";
-import { captureOutcome, frame, type PngEditor } from "./_placement/harness.ts";
+import { captureOutcome, frame } from "./_placement/harness.ts";
 import {
   CASES as MARK_CASES,
   cropBox,
@@ -53,7 +54,7 @@ import {
 
 const LAUNCHER = path.join(REPO_ROOT, "dev/leaf-dev");
 const FAKE_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
-const identityPng: PngEditor = (data) => Effect.succeed(data);
+const identityPng: ImageEditor = (data) => Effect.succeed(data);
 const box = (left: number, top: number, right: number, bottom: number): Box => ({
   left,
   top,

@@ -90,6 +90,9 @@ export const cssLanguageOptions = {
 };
 
 // --- CSS Syntax Level 3 token and component-value helpers (`@csstools`) ---
+// Keep these thin wrappers directly on `@csstools` rather than importing
+// `server/source/css.ts`: `css.ts` loads `effect`, which adds ~1.5 s to every ESLint
+// worker startup and no test would catch that performance regression.
 
 function tokenizeNoComments(css) {
   return tokenize({ css }).filter(
@@ -284,8 +287,6 @@ export const MOTION_PROPERTIES = new Set([
 ]);
 export const SUPPRESSED_MOTION_RE =
   /^(?:none|0(?:m?s)?)(?:\s*,\s*(?:none|0(?:m?s)?))*$/i;
-// Retained for `tests/runtime/css-rules.test.mjs`; rules below inspect the CSSTree AST.
-export const REDUCED_MOTION_RE = /prefers-reduced-motion\s*:\s*reduce\b/;
 
 function propertyConsumers(texts) {
   const consumers = new Map();
@@ -382,7 +383,7 @@ function conditionMatchesReducedMotion(node, negated) {
   return false;
 }
 
-function mediaMatchesReducedMotion(prelude) {
+export function mediaMatchesReducedMotion(prelude) {
   if (!prelude?.children) return false;
   for (const child of prelude.children) {
     if (child.type !== "MediaQueryList") continue;
@@ -438,7 +439,6 @@ function expandSelectorList(preludeText, parentSelectors) {
  * Inspect ancestors of a CSS node (`Block`, `Rule`, `Declaration`, `Atrule`):
  * - `inKeyframes`: inside `@keyframes`
  * - `selectors`: expanded complex selectors of enclosing `Rule`s
- * - `media`: normalized `@media` preludes enclosing the node
  * - `mediaNodes`: enclosing `@media` CSSTree `Atrule` nodes
  * - `containers`: normalized `@container` preludes enclosing the node
  * - `scopes`: normalized `@scope` preludes enclosing the node
@@ -449,7 +449,6 @@ export function ancestorInfo(node, sourceCode) {
   const chain = [...ancestors, node];
   let inKeyframes = false;
   let selectors = [];
-  const media = [];
   const mediaNodes = [];
   const containers = [];
   const scopes = [];
@@ -459,7 +458,6 @@ export function ancestorInfo(node, sourceCode) {
       const kw = item.name.toLowerCase();
       if (kw === "keyframes") inKeyframes = true;
       else if (kw === "media" && item.prelude) {
-        media.push(normalizeWs(sourceCode.getText(item.prelude)));
         mediaNodes.push(item);
       } else if (kw === "container" && item.prelude) {
         containers.push(normalizeWs(sourceCode.getText(item.prelude)));
@@ -474,7 +472,7 @@ export function ancestorInfo(node, sourceCode) {
       selectors = expandSelectorList(raw, selectors);
     }
   }
-  return { inKeyframes, selectors, media, mediaNodes, containers, scopes, contexts };
+  return { inKeyframes, selectors, mediaNodes, containers, scopes, contexts };
 }
 
 export function declValueText(decl, sourceCode) {

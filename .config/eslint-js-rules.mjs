@@ -1743,9 +1743,17 @@ export const noUntypedRuntimeReachRule = {
               !parent.computed &&
               parent.key === node &&
               parent.value !== node) ||
+            ((parent?.type === "MethodDefinition" ||
+              parent?.type === "PropertyDefinition") &&
+              !parent.computed &&
+              parent.key === node) ||
+            parent?.type === "ExportSpecifier" ||
+            parent?.type === "ImportSpecifier" ||
             (parent?.type === "VariableDeclarator" && parent.id === node) ||
             (parent?.type === "FunctionDeclaration" && parent.id === node) ||
-            (parent?.type === "FunctionExpression" && parent.id === node)
+            (parent?.type === "FunctionExpression" && parent.id === node) ||
+            (parent?.type === "ClassDeclaration" && parent.id === node) ||
+            (parent?.type === "ClassExpression" && parent.id === node)
           ) {
             return;
           }

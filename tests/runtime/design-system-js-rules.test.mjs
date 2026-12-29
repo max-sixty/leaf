@@ -672,7 +672,12 @@ async function okCases(page: unknown, serve: unknown, fixture: unknown) {
   assert.deepEqual(
     ruleReports(
       noUntypedRuntimeReachRule,
-      'const note = "a.lfReadiness"; const other = `x.lfDrawn`; void [note, other];',
+      [
+        'import { lfParts as parts } from "./x.js";',
+        'export { lfReadiness } from "./x.js";',
+        "export class A { lfReadiness() {} lfDrawn = 1; }",
+        'const note = "a.lfReadiness"; const other = `x.lfDrawn`; void [note, other, parts];',
+      ].join("\n"),
       { filename: file("tests/some_watch.js") },
     ),
     [],

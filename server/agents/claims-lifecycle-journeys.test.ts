@@ -255,7 +255,17 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               server_id: sid,
               url,
               title,
-              activity: { presence: "here", state: "idle" },
+              activity: {
+                presence: "here",
+                state: "idle",
+                reason: null,
+                intervention: null,
+                detail: "",
+                step: null,
+                counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+                ts: null,
+                next_transition_at: null,
+              },
               questions: [],
               threads: { open: 0, unread: 0 },
             });

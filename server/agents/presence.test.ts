@@ -273,8 +273,9 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.deepStrictEqual(minimal!.raw["threads"], { open: 0, unread: 0 });
         assert.strictEqual(minimal!.listing.presence, "away");
 
-        // Partial older-Leaf listing with minimal activity/question rows preserves
-        // readable fields while filling row/activity defaults.
+        // A listing missing a required sub-field inside activity falls back the
+        // whole activity object to idle/away without failing the listing decode,
+        // while keeping readable sibling fields and question-row defaults.
         const partialFile = pathService.join(dir, "partial-key.json");
         yield* fs.writeFileString(
           partialFile,
@@ -283,18 +284,92 @@ describe("agents/presence, agent-queue, session-changes", () => {
             server_id: "srv-partial",
             url: "http://127.0.0.1:8126/p/partial/?t=tok",
             title: "Partial Other Leaf",
-            activity: { presence: "gone" },
+            activity: {
+              presence: "gone",
+              state: "waiting",
+              reason: null,
+              intervention: "reclaim",
+              detail: "Waiting",
+              step: null,
+              ts: null,
+              next_transition_at: null,
+            },
             questions: [{ id: "q1" }],
             threads: { open: 2, unread: 1 },
           }),
         );
         const partial = yield* readPageListing(partialFile);
         assert.isDefined(partial);
-        assert.strictEqual(partial!.listing.presence, "gone");
+        assert.strictEqual(partial!.listing.title, "Partial Other Leaf");
+        assert.strictEqual(partial!.listing.presence, "away");
+        assert.deepStrictEqual(partial!.raw["activity"], {
+          presence: "away",
+          state: "idle",
+          reason: null,
+          intervention: null,
+          detail: "",
+          step: null,
+          counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+          ts: null,
+          next_transition_at: null,
+        });
         assert.strictEqual(partial!.listing.questions, 1);
         assert.deepStrictEqual(partial!.raw["questions"], [
           { id: "q1", kind: "widget", title: null, target: null, thread: null },
         ]);
+        assert.deepStrictEqual(partial!.listing.threads, { open: 2, unread: 1 });
+
+        // Newer-Leaf listing carrying unknown excess keys inside activity (and
+        // nested structs) decodes cleanly without falling back, stripping excess keys.
+        const newerFile = pathService.join(dir, "newer-key.json");
+        yield* fs.writeFileString(
+          newerFile,
+          JSON.stringify({
+            page: pageDir,
+            server_id: "srv-newer",
+            url: "http://127.0.0.1:8127/p/newer/?t=tok",
+            title: "Newer Other Leaf",
+            activity: {
+              presence: "here",
+              state: "running",
+              reason: null,
+              intervention: null,
+              detail: "Revising draft",
+              step: {
+                kind: "working",
+                since: "2026-12-24T12:00:00.000Z",
+                future_step_flag: true,
+              },
+              counts: {
+                running: 1,
+                waiting: 0,
+                stalled: 0,
+                undelivered: 0,
+                future_count: 3,
+              },
+              ts: "2026-12-24T12:00:00.000Z",
+              next_transition_at: null,
+              future_activity_field: "v2",
+            },
+            questions: [],
+            threads: { open: 0, unread: 0 },
+            unread_threads: [],
+          }),
+        );
+        const newer = yield* readPageListing(newerFile);
+        assert.isDefined(newer);
+        assert.strictEqual(newer!.listing.presence, "here");
+        assert.deepStrictEqual(newer!.raw["activity"], {
+          presence: "here",
+          state: "running",
+          reason: null,
+          intervention: null,
+          detail: "Revising draft",
+          step: { kind: "working", since: "2026-12-24T12:00:00.000Z" },
+          counts: { running: 1, waiting: 0, stalled: 0, undelivered: 0 },
+          ts: "2026-12-24T12:00:00.000Z",
+          next_transition_at: null,
+        });
 
         const env = {
           XDG_STATE_HOME: stateHome,

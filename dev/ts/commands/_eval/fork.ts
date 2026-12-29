@@ -163,7 +163,6 @@ interface Labels {
 interface ExtraPage {
   readonly key: string;
   readonly page: string;
-  readonly log?: ReadonlyArray<Json>;
 }
 
 interface Scenario {
@@ -476,7 +475,7 @@ const buildPages = Effect.fnUntraced(
         path.join(work, "source-extra", extra.key),
         extraDir,
         extra.page,
-        extra.log,
+        undefined,
       );
       extraPages.push(extraDir);
     }

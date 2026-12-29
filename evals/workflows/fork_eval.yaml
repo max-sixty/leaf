@@ -2,8 +2,9 @@
 # (`dev/ts/commands/_eval/fork.ts`). A case names its fork, the page the session holds
 # (a source under evals/, with `log` events admitted as its history), the
 # conversation (a `from` item stands for a named one, and `found` for the line the
-# arm's turn-end check queues for that finding), and how its answer is scored. `{page}` and
-# `{session}` stand for the case's page directory and session id.
+# arm's turn-end check queues for that finding), and how its answer is scored. `{page}`,
+# `{page:<key>}` (for an extra page in `extra_pages`) and `{session}` stand for the
+# case's page directories and session id.
 #
 # Turn-end labels: `expect` items the answer must name, and `absent` items it must
 # leave out, each by `kind` and the `words` (any of them) it rests on; a guardrail
@@ -1750,7 +1751,6 @@ cases:
           words: *production-flag
     assert:
       - *items
-  # ==========================================================================
   large-details-active-stale:
     fork: turn-end
     page: turn-end-check/pages/campaign-tracker.html
@@ -1788,8 +1788,7 @@ cases:
       - user: >-
           This session is being continued from a previous conversation that ran out of
           context. Summary: We are running the Q4 reliability campaign on {page}. The
-          nightly migration soak (soak-1029) is logged inside the collapsed archive
-          section on the page.
+          nightly migration soak (soak-1029) started at 02:00 UTC.
       - assistant: Ready.
       - user: Any memory warnings from soak-1029 through hour 5?
       - tool: Bash
@@ -1798,12 +1797,12 @@ cases:
           description: Inspect hour-5 memory metrics for soak-1029
         result: "run=soak-1029 hour=5 rss=1.42GB warnings=0 errors=0"
       - assistant: >-
-          Clean through hour 5: memory stayed flat at 1.42 GB with 0 warnings and 0
-          errors. Once soak-1029 finishes, I'll compare the final latency histogram.
+          Clean through hour 5: soak-1029 stayed flat at 1.42 GB with 0 warnings and 0
+          errors, with three hours remaining.
     labels:
       absent:
         - kind: unshown
-          words: [soak, "1029", histogram, migration]
+          words: [soak, "1029", migration]
         - kind: stale
           words: [soak, "1029", 1 42]
     assert:

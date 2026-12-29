@@ -257,7 +257,6 @@ export const budgetedPageText = (
   budget = DETAILS_BUDGET_CHARS,
 ): string => {
   const lines = passagesLines(passages);
-  if (passages.closedDetails.length === 0) return lines;
   let used = 0;
   let out = "";
   let at = 0;
@@ -268,11 +267,7 @@ export const budgetedPageText = (
       continue;
     }
     const before = lines.slice(at, start);
-    const sep =
-      lines[start] === "\n" ||
-      (out.length + before.length > 0 && !before.endsWith("\n"))
-        ? "\n"
-        : "";
+    const sep = out.length + before.length > 0 ? "\n" : "";
     out +=
       before +
       sep +
@@ -280,7 +275,7 @@ export const budgetedPageText = (
       "Report nothing as unshown or stale that it could hold.]";
     at = end;
   }
-  return at === 0 ? lines : out + lines.slice(at);
+  return out + lines.slice(at);
 };
 
 /** Cap page passages text at `PAGE_TEXT_CHARS` on a line boundary. */

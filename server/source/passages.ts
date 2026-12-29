@@ -426,17 +426,14 @@ export const pagePassages = (
       const summary = children.find(
         (child) => isHtmlElement(child) && child.tagName === "summary",
       );
-      let bodyStart: number | undefined =
-        summary === undefined ? owner.length : undefined;
+      let bodyStart = owner.length;
       inClosedDetails = true;
       for (const child of children) {
         visit(child, context);
         if (child === summary) bodyStart = owner.length;
       }
       inClosedDetails = false;
-      if (bodyStart !== undefined && owner.length > bodyStart) {
-        closedDetails.push([bodyStart, owner.length]);
-      }
+      if (owner.length > bodyStart) closedDetails.push([bodyStart, owner.length]);
     } else {
       for (const child of children) visit(child, context);
     }

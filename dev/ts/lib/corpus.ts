@@ -40,7 +40,6 @@ import {
   dataCompanion,
   dataFile,
   fileBindings,
-  fileStem,
   isDir,
   isFile,
   type LeafRunner,
@@ -50,9 +49,9 @@ import {
   seedLog,
   SOURCE_DIRS,
   sourcePackages,
-  toPosix,
   walkFiles,
 } from "./fixtures.ts";
+import { fileStem, toPosix } from "./paths.ts";
 import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 

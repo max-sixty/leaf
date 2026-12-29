@@ -58,17 +58,16 @@ import { pinnedAssets } from "../../lib/leaf-assets.ts";
 import {
   authoredSources,
   DEVELOPER_GALLERIES,
-  fileStem,
   isDir,
   isFile,
   type LeafRunner,
   preparePage,
   PRODUCT_DOCS,
   readFixture,
-  toPosix,
   walkFiles,
   WORKED_EXAMPLES,
 } from "../../lib/page-fixtures.ts";
+import { fileStem, toPosix } from "../../lib/paths.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {

@@ -55,13 +55,12 @@ export const styleEntries = [
 /** Parse one CSS selector into its lightningcss AST component array.
  * @param {typeof import("lightningcss").transform} transform
  * @param {string} selector
- * @param {string} filename
  * @returns {any[]} */
-function selectorComponents(transform, selector, filename) {
+function selectorComponents(transform, selector) {
   /** @type {any[]} */
   let found = [];
   transform({
-    filename,
+    filename: "selector.css",
     code: Buffer.from(`${selector} {}`),
     visitor: {
       Rule: {
@@ -78,7 +77,7 @@ function selectorComponents(transform, selector, filename) {
  * @param {string} filename */
 async function projectPreWithCode(css, filename) {
   const { transform } = await import("lightningcss");
-  const preWithCode = selectorComponents(transform, "pre:has(> code)", filename);
+  const preWithCode = selectorComponents(transform, "pre:has(> code)");
   return transform({
     filename,
     code: Buffer.from(css),
@@ -234,7 +233,7 @@ async function regions(source, names) {
   const map = new Map(
     Object.entries(LEAF_ONTO_PAGE).map(([key, to]) => [
       key,
-      to === null ? null : selectorComponents(transform, to, source),
+      to === null ? null : selectorComponents(transform, to),
     ]),
   );
   const text = await readFile(resolve(root, source), "utf8");

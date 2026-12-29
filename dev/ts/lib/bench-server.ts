@@ -22,7 +22,6 @@ import { LiveAgentsLayer } from "../../../server/agents/live-layer.ts";
 import { cmdPageState } from "../../../server/commands/page-state.ts";
 import { cmdInit } from "../../../server/pages/vendoring.ts";
 import { jsonlLine } from "../../../server/platform/command-result.ts";
-import { sortJsonValue } from "../../../server/platform/util.ts";
 import { activateSource } from "../../../server/records/activation.ts";
 import { loadPageSnapshotView } from "../../../server/records/admission.ts";
 import {
@@ -147,15 +146,12 @@ const renamedValue = (
   return value;
 };
 
-const unstamped = (record: Readonly<Record<string, unknown>>): string => {
-  const copy: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (key !== "id" && key !== "ts" && key !== "seq") {
-      copy[key] = value;
-    }
-  }
-  return JSON.stringify(sortJsonValue(copy));
-};
+const unstamped = ({
+  id: _id,
+  ts: _ts,
+  seq: _seq,
+  ...rest
+}: Readonly<Record<string, unknown>>) => rest;
 
 const sourcesStartWith = (
   sources: ReadonlyArray<string>,
@@ -254,7 +250,7 @@ const writeLog = Effect.fn("benchServer.writeLog")(function* (
     }
     if (i === lastIndex.get(key)) {
       const made = yield* admit(command);
-      if (unstamped(made) !== unstamped(cloned)) {
+      if (!Bun.deepEquals(unstamped(made), unstamped(cloned))) {
         return yield* Effect.die(
           new Error(
             `admission made ${JSON.stringify(made)} of ${JSON.stringify(command)}, and its copy ${JSON.stringify(cloned)}`,

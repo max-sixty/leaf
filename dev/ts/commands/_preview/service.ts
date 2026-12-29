@@ -90,7 +90,6 @@ import {
 import {
   copyMedia,
   type DataOperation,
-  fileStem,
   incomingFiles,
   isDir,
   type LeafRunner,
@@ -102,9 +101,9 @@ import {
   refreshComposition,
   refreshData,
   refreshMedia,
-  safeRealPath,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
+import { fileStem, resolvePath } from "../../lib/paths.ts";
 import { mergeBase, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { type DevToolsOverlay, startDevTools } from "./devtools.ts";
@@ -901,7 +900,7 @@ export const exportPreview = (
       const suffix = slot ? `-${slot}` : "";
       const out = path.join(outDir, `example-${fileStem(source)}${suffix}.html`);
       yield* leafRunner(["page", "export", pageDir, "-o", out]);
-      const resolved = safeRealPath(out);
+      const resolved = resolvePath(out);
       process.stdout.write(
         `${preparationNote(source, prepared.dataSources, prepared.versions)}\n\n${resolved}\n`,
       );
@@ -921,8 +920,8 @@ export const serveVersions = (
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
-    const resolvedSource = safeRealPath(source);
-    const resolvedRoot = safeRealPath(REPO_ROOT);
+    const resolvedSource = resolvePath(source);
+    const resolvedRoot = resolvePath(REPO_ROOT);
     if (authored && !isWithinDir(resolvedSource, resolvedRoot)) {
       return yield* userError("--authored needs a source inside this checkout");
     }

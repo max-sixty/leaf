@@ -34,9 +34,9 @@ type PlaywrightCaseRecord = {
 const readPlaywrightCases = (reportPath: string): Array<PlaywrightCaseRecord> => {
   const parsed = JSON.parse(fs.readFileSync(reportPath, "utf8")) as PlaywrightReport;
   const cases: Array<PlaywrightCaseRecord> = [];
-  for (const { file, title, tests } of walkPlaywrightSpecs(parsed)) {
+  walkPlaywrightSpecs(parsed.suites, (spec, file, title) => {
     const tier = file.split("/")[0] ?? "";
-    for (const entry of tests) {
+    for (const entry of spec.tests ?? []) {
       const project = entry.projectName ? ` [${entry.projectName}]` : "";
       const durationMs = sum(entry.results ?? [], (r) => r.duration ?? 0);
       cases.push({
@@ -48,7 +48,7 @@ const readPlaywrightCases = (reportPath: string): Array<PlaywrightCaseRecord> =>
         skipped: entry.status === "skipped",
       });
     }
-  }
+  });
   return cases;
 };
 

@@ -52,13 +52,7 @@ import { assetsCheckout, pinnedAssets, pinnedCopy } from "./leaf-assets.ts";
 import { fileStem, resolvePath, toPosix } from "./paths.ts";
 import { REPO_ROOT } from "./repo.ts";
 
-export {
-  fileStem,
-  PRODUCT_DOCS,
-  resolvePath as safeRealPath,
-  toPosix,
-  WORKED_EXAMPLES,
-};
+export { fileStem, PRODUCT_DOCS, resolvePath as safeRealPath, WORKED_EXAMPLES };
 
 export const DEVELOPER_GALLERIES = path.join(WORKED_EXAMPLES, "developer");
 export const CORPUS = path.join(WORKED_EXAMPLES, "corpus.html");

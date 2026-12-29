@@ -179,17 +179,17 @@ const playwrightCopies = Effect.fn(function* (
   const runs = new Map<string, Array<Outcome>>();
   const named = new Set<string>();
 
-  for (const { file, line, title, suiteLines, tests } of walkPlaywrightSpecs(data)) {
+  walkPlaywrightSpecs(data.suites, (spec, file, title, suiteLines) => {
     const specPath = relativeTo(root, path.join(rootDir, file));
-    const where = `${specPath}:${line}`;
+    const where = `${specPath}:${spec.line ?? 0}`;
     named.add(specPath);
     named.add(where);
     for (const n of suiteLines) named.add(`${specPath}:${n}`);
-    for (const test of tests) {
+    for (const test of spec.tests ?? []) {
       const key = `${where} › ${title} [${test.projectName}]`;
       runs.set(key, [...(runs.get(key) ?? []), playwrightOutcome(root, test)]);
     }
-  }
+  });
 
   const errors = (data.errors ?? [])
     .map((e) => (e.message ?? "").replace(ANSI, ""))

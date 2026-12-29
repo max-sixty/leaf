@@ -24,7 +24,8 @@ import {
   MODELS,
   priceUsage,
 } from "./harnesses/models.ts";
-import { refreshComposition, safeRealPath } from "./page-fixtures.ts";
+import { refreshComposition } from "./page-fixtures.ts";
+import { resolvePath } from "./paths.ts";
 import { mergeBase, runChecked, runProcess } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
@@ -63,9 +64,9 @@ export const pairedBaseFlag = Flag.String("base").pipe(
 export const optionalBaseFlag = Flag.String("base").pipe(
   Flag.withOptionalValue(""),
   Flag.optional,
-  Flag.withMetavar("REF"),
+  Flag.withMetavar("[REF]"),
   Flag.withDescription(
-    "Also run the merge base with origin/main, or REF (--base=REF).",
+    "Also run the merge base with origin/main, or REF (--base=REF). Without REF, put it after any arguments.",
   ),
 );
 
@@ -347,8 +348,8 @@ export const armSource = Effect.fn("arms.armSource")(function* (
   authored: boolean,
 ) {
   if (!(authored && arm === "base") || !arms.base) return source;
-  const resolvedRoot = safeRealPath(REPO_ROOT);
-  const resolvedSource = safeRealPath(source);
+  const resolvedRoot = resolvePath(REPO_ROOT);
+  const resolvedSource = resolvePath(source);
   if (!isWithinDir(resolvedSource, resolvedRoot)) {
     return yield* userError("--authored needs a source inside this checkout");
   }

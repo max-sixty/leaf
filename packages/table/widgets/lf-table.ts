@@ -150,6 +150,8 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
         ({ id, ruling }) =>
           ((sent as Readonly<Record<string, string>>)[id] ?? "") === ruling,
       ),
+    /** Whether the agent has that answer. */
+    delivered: Boolean(done && "delivered" in done && done.delivered),
     problems,
   };
 }
@@ -365,6 +367,7 @@ const Table = Html.component({
       left,
       changed,
       done,
+      delivered,
       tally,
       problems,
     } = read(h.props);
@@ -382,6 +385,7 @@ const Table = Html.component({
     // One answer on one row: a mark whose press covers its whole cell.
     const mark = (row: Row, answer: string) => {
       const recommended = row.recommended === answer;
+      const picked = row.ruling === answer;
       return h.td
         .key(`lf-table:${answer}`)
         .class("lf-table-answer")
@@ -391,15 +395,16 @@ const Table = Html.component({
           h.span
             .attrs(offerAttributes("span", "lf-table-mark"))
             .attr("role", "radio")
-            .attr("aria-checked", row.ruling === answer ? "true" : "false")
+            .attr("aria-checked", picked ? "true" : "false")
             .attr(
               "aria-label",
               `${answer}: ${row.name}${recommended ? ", recommended" : ""}`,
             )
+            .attr("title", picked && delivered ? "Delivered" : undefined)
             .attr("aria-disabled", takes ? undefined : "true")
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
-              row.ruling === answer ? symbolSvg(h, "check", "lf-table-check") : null,
+              picked ? symbolSvg(h, delivered ? "pickup" : "check", "lf-picked") : null,
               h.span
                 .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
                 .children(answer),
@@ -445,7 +450,7 @@ const Table = Html.component({
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
                 "aria-description": row.ruling
-                  ? `answered ${row.ruling}`
+                  ? `answered ${row.ruling}${delivered ? ", delivered" : ""}`
                   : row.recommended && `recommended ${row.recommended}`,
               }),
             }

@@ -344,6 +344,8 @@ test("a phone's Send keeps every line of a passage clear of its thread", async (
       await rendered(page);
       await words.evaluate((node) => getSelection()!.selectAllChildren(node));
       await selectionField(page).tap();
+      // As in the reply above, let the tap's held frame draw before typing.
+      await rendered(page);
       await page.keyboard.insertText("Why this?");
       await rendered(page);
       const before = await page.evaluate(() => scrollY);

@@ -11,7 +11,7 @@ import {
   SAMPLE_TEXT,
   SETTLED_PAGE,
 } from "../../harness/pages.ts";
-import { leafPage, type ServedPage, startWork } from "../../harness/serve.ts";
+import { leafPage, startWork } from "../../harness/serve.ts";
 import {
   holdMatching,
   openPage,
@@ -22,7 +22,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
-import { claimPage } from "../margin/helpers.ts";
+import { claimPage, takeIn } from "../margin/helpers.ts";
 import { SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
 import { loggedActions, loggedValues } from "./helpers.ts";
 
@@ -119,37 +119,11 @@ const RECEIPTS_PAGE = leafPage(
 </lf-options></lf-group>`,
 );
 
-/** A turn of the agent's takes in what the user has sent of `kind` that none has, or its
- *  harness gives up on it all with `failure`. */
-async function takeIn(
-  page: Page,
-  served: ServedPage,
-  kind = "action",
-  failure?: string,
-): Promise<void> {
-  const events = await served.readEvents();
-  const taken = new Set(
-    failure
-      ? []
-      : events
-          .filter((event) => event.kind === "pickup")
-          .flatMap((event) => event["events"] as string[]),
-  );
-  const sent = events
-    .filter((event) => event.kind === kind && event["author"] === "user")
-    .map((event) => event["id"] as string);
-  await served.pickUp(
-    sent.filter((id) => !taken.has(id)),
-    failure,
-  );
-  await told(page);
-}
-
-/** The shape a mark's fill is cut to, and whether the mark says the answer has arrived:
- *  in its tooltip, and in sight, where the user's digit would stand. */
+/** The ticks a mark draws, and whether the mark says the answer has arrived: in its
+ *  tooltip, and in sight, where the user's digit would stand. */
 const ticks = (page: Page, option: string) =>
   page.locator(`${option} > .lf-pick`).evaluate((el) => ({
-    shape: getComputedStyle(el, "::before").maskImage,
+    drawn: el.querySelector(".lf-picked")?.getAttribute("data-lf-symbol"),
     delivered:
       (el as HTMLElement).title === "Delivered" && getComputedStyle(el).opacity === "1",
   }));
@@ -190,7 +164,7 @@ test("a pick's second tick says the agent has the answer", async ({
   await takeIn(page, served);
   const two = await ticks(page, "#lease");
   expect(two.delivered).toBe(true);
-  expect(two.shape).not.toBe(one.shape);
+  expect(two.drawn).not.toBe(one.drawn);
   await expect(marginMarker(page, "fix")).toBeHidden();
 
   await test.step("a new pick is one the agent has yet to see", async () => {
@@ -237,6 +211,11 @@ test("a pick's second tick says the agent has the answer", async ({
     await expect(marker).toBeHidden();
     await takeIn(page, served);
     expect(await ticks(page, "#ops")).toEqual(two);
+    // A pick after Done takes the answer back.
+    await sending(page, "another of several", () =>
+      page.locator("#desk > .lf-pick").click(),
+    );
+    expect(await ticks(page, "#ops")).toEqual(one);
   });
 
   await test.step("a pick in a thread, not a comment sent before it", async () => {
@@ -277,7 +256,7 @@ test("a pick the agent doesn't have shows one tick", async ({
   await takeIn(page, served);
   const two = await ticks(page, "#lease");
   expect(two.delivered).toBe(true);
-  expect(two.shape).not.toBe(one.shape);
+  expect(two.drawn).not.toBe(one.drawn);
   await takeIn(page, served, "action", "turn_failed");
   expect(await ticks(page, "#lease")).toEqual(one);
   await expect(marker).toHaveAttribute("aria-label", /^Not answered/);

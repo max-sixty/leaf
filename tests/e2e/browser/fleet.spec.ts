@@ -1713,7 +1713,7 @@ test("a session shows what it has changed", async ({ page, serve }) => {
   await expect(lines).toHaveText([
     "launch/thread-place+1,677 −283",
     `${long}landed`,
-    "leaf.trial+5 −0",
+    "leaf.trial+5",
   ]);
   // A name the menu cuts says itself whole to a resting pointer.
   const cut = lines.nth(1).getByText(long);
@@ -1740,7 +1740,7 @@ test("a session shows what it has changed", async ({ page, serve }) => {
   await expect(bare.locator(".lf-fleet-sub-end")).toHaveText("+1 −2");
   await expect(
     (await openRowMenu(page, bare, "Count")).getByRole("listitem"),
-  ).toHaveText(["leaf · one+1 −0", "site · two+0 −2"]);
+  ).toHaveText(["leaf · one+1", "site · two −2"]);
 });
 
 test("sessions without a page ask Fleet's agent to get one", async ({

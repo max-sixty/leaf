@@ -112,6 +112,8 @@ const choices = new MutationObserver(draw);
 
 // Leaf sends this once it has drawn the page, and again after each revision.
 document.addEventListener("lf-page-interface", () => {
+  // A revision may change the opening run, so read it again from the new markup.
+  opening = undefined;
   choices.disconnect();
   const runs = document.getElementById("retry-runs");
   if (!runs) return;

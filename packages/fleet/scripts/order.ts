@@ -67,15 +67,9 @@ there, and what waits on the user (the questions in their Questions, and threads
 messages they haven't read). The sidebar shows a session's pages beneath it in an order
 of its own, so you rank sessions, not pages.
 
-Rank each session by what the user's answer there is worth to them now: how much the
-work matters to them, and how much the answer moves it. Where most of the listed
-sessions belong to one piece of work, that is probably what the user is on now, and a
-session on something else matters less unless its question is urgent or holds up that
-work. A question that other sessions wait for is worth all the work it frees. An agent
-that has stopped until the user answers loses more to a wait than one with other work to
-do. How quick a question is to answer decides only between sessions otherwise about
-equal. Infer loosely from names, titles and questions which sessions work on related
-things, and say so where one blocks another.
+Where most of the listed sessions belong to one piece of work, that is probably what the
+user is on now, and a session on something else matters less unless its question is
+urgent or holds up that work.
 
 For each session write "why": at most 32 characters, which the sidebar shows on one line
 under the session's name, to the user, saying what waits across its pages or what

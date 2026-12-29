@@ -1902,7 +1902,7 @@
   .lf-fp-work-waits {
     position: absolute;
     z-index: 1;
-    inline-size: 32px;
+    inset-inline-start: calc(16px - var(--lf-symbol-action-hit) / 2);
     color: var(--lf-ok-ink);
   }
   :is([data-lf-state="later"], [data-lf-state="done"], [data-lf-state="dropped"])

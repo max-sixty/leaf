@@ -110,7 +110,7 @@ export async function shareLink(
   await openMenu(page);
   await page.locator('.lf-fp-item[data-lf-row="share"]').click();
   const about = page.getByRole("dialog", { name: "About this page", exact: true });
-  const link = about.getByRole("button", { name: "Copy Link", exact: true });
+  const link = about.getByRole("button", { name: "Copy link", exact: true });
   await about.locator(".lf-dialog-title").hover();
   await page.keyboard.press("Shift");
   await link.focus();

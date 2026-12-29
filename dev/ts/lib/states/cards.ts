@@ -260,7 +260,7 @@ export async function cardClusterResolved(
   );
   const card = page.locator(".lf-margin-preview");
   await card.getByRole("button", { name: "Next thread" }).click();
-  await ctx.expect(card.locator(".lf-margin-preview-position")).toHaveText("2/3");
+  await ctx.expect(card.locator(".lf-margin-preview-position")).toHaveText("2 of 3");
   await card.getByRole("button", { name: "Resolve thread", exact: true }).click();
   await ctx.expect(card.locator(".lf-margin-preview-position")).toHaveText(/^\d\/2$/);
   await settle(page);

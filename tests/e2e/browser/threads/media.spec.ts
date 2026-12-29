@@ -255,7 +255,7 @@ for (const editor of ["comment", "reply"] as const) {
     await btn(page, "View image, 1 of 2", true).click();
     await expect(viewer.locator("img.pswp__img")).toBeVisible();
     await page.keyboard.press("ArrowRight");
-    await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2/2");
+    await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2 of 2");
     await page.keyboard.press("Escape");
     await expect(viewer).toBeHidden();
     await expect(box).toBeFocused();
@@ -500,7 +500,7 @@ test("Left and Right step through the images the page opens", async ({
   const caption = viewer.locator(".lf-media-viewer-caption");
   await page.locator("#pair a.lf-shot-open").first().click();
   await expect(shown).toHaveAttribute("alt", "Before: the rail");
-  await expect(place).toHaveText("1/6");
+  await expect(place).toHaveText("1 of 6");
 
   await page.evaluate(() => {
     const decode = HTMLImageElement.prototype.decode;
@@ -517,15 +517,15 @@ test("Left and Right step through the images the page opens", async ({
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(() => Boolean((window as MediaWindow).finishDecode));
   await expect(shown).toHaveAttribute("alt", "Before: the rail");
-  await expect(place).toHaveText("1/6");
+  await expect(place).toHaveText("1 of 6");
   await page.evaluate(() => (window as MediaWindow).finishDecode?.());
   await expect(shown).toHaveAttribute("alt", "After: the rail");
-  await expect(place).toHaveText("2/6");
+  await expect(place).toHaveText("2 of 6");
 
   for (const [words, at] of [
-    ["The figure", "3/6"],
-    ["Light · Before", "4/6"],
-    ["Dark · Before", "5/6"],
+    ["The figure", "3 of 6"],
+    ["Light · Before", "4 of 6"],
+    ["Dark · Before", "5 of 6"],
   ] as const) {
     await page.keyboard.press("ArrowRight");
     await expect(caption).toHaveText(words);
@@ -533,9 +533,9 @@ test("Left and Right step through the images the page opens", async ({
   }
   await page.keyboard.press("ArrowRight");
   await expect(shown).toHaveAttribute("alt", "Solo");
-  await expect(place).toHaveText("6/6");
+  await expect(place).toHaveText("6 of 6");
   await page.keyboard.press("ArrowRight");
-  await expect(place).toHaveText("1/6");
+  await expect(place).toHaveText("1 of 6");
   await btn(viewer, "Previous image").click();
   await expect(shown).toHaveAttribute("alt", "Solo");
 
@@ -560,7 +560,7 @@ test("Left and Right step through the images the page opens", async ({
     };
   });
   await page.keyboard.press("ArrowRight");
-  await expect(place).toHaveText("5/6");
+  await expect(place).toHaveText("5 of 6");
   await closeEsc(page, viewer);
   await expect(page.locator("#dark")).toBeFocused();
 });
@@ -676,11 +676,11 @@ test("a step from an enlarged image to one that cannot show still steps", async 
     "href",
     new RegExp(`/media/${name.replace(".", "\\.")}$`),
   );
-  await expect(place).toHaveText("2/2");
+  await expect(place).toHaveText("2 of 2");
   await expect(zoom).toHaveText("100%");
   await expect(zoom).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("ArrowLeft");
-  await expect(place).toHaveText("1/2");
+  await expect(place).toHaveText("1 of 2");
   await expect(viewer.locator("img.pswp__img")).toHaveAttribute("alt", "Drawn");
 });
 
@@ -1369,13 +1369,13 @@ test("the viewer's keys stand at its own scope", async ({ page, serve }) => {
   await page.locator("#first").focus();
   await page.keyboard.press("Enter");
   await expect(viewer).toBeVisible();
-  await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("1/2");
+  await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("1 of 2");
   await expect(btn(viewer, "Next image", true)).toHaveAttribute(
     "aria-keyshortcuts",
     "ArrowRight",
   );
   await page.keyboard.press("ArrowRight");
-  await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2/2");
+  await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2 of 2");
   await page.keyboard.press("w");
   await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
   await closeEsc(page, viewer);
@@ -1430,7 +1430,7 @@ test(
     await page.locator("#first").focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("ArrowRight");
-    await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2/3");
+    await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2 of 3");
     await commentFromViewer();
     expect((await storedDrafts(page))['comment:[["element","second"]]']?.text).toBe(
       words,

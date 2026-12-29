@@ -608,26 +608,26 @@ test("resolve in a card moves on to the next thread at its passage", async ({
   await expect(thread).toBeFocused();
   await card.getByRole("button", { name: "Next thread" }).focus();
   await page.keyboard.press("Enter");
-  await expect(pos).toHaveText("2/3");
+  await expect(pos).toHaveText("2 of 3");
   await expect(thread).toBeFocused();
   await scrollSettled(page);
   const scrolled = await page.evaluate(() => scrollY);
 
   await sending(page, "the resolve", () => page.keyboard.press("r"));
-  await expect(pos).toHaveText("2/2");
+  await expect(pos).toHaveText("2 of 2");
   await expect(card).toContainText(said[2]);
   await expect(thread).toBeFocused();
   expect(await page.evaluate(() => scrollY)).toBe(scrolled);
 
   await undo(page);
-  await expect(pos).toHaveText("2/3");
+  await expect(pos).toHaveText("2 of 3");
   await expect(card).toContainText(said[1]);
   await expect(thread).toBeFocused();
 
   await card.getByRole("button", { name: "Next thread" }).click();
-  await expect(pos).toHaveText("3/3");
+  await expect(pos).toHaveText("3 of 3");
   await sending(page, "the second resolve", () => btn(card, "Resolve thread").click());
-  await expect(pos).toHaveText("2/2");
+  await expect(pos).toHaveText("2 of 2");
   await expect(card).toContainText(said[1]);
   await expect(thread).toBeFocused();
   expect(await page.evaluate(() => scrollY)).toBe(scrolled);

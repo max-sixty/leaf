@@ -129,7 +129,7 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
       /^http:\/\/.*[?&]t=/,
     );
     await expect(
-      about.getByRole("button", { name: "Copy Link", exact: true }),
+      about.getByRole("button", { name: "Copy link", exact: true }),
     ).toBeVisible();
     await pressKeys(refused, "Escape");
     await expect(

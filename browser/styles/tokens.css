@@ -4,7 +4,7 @@
  *
  * Every name starts with `--lf-`, so none meets a name a page or its framework coins
  * (`leaf-css/property-prefix`). The ones a page, theme or package may rely on
- * are those the references name (skills/leaf/references/extending-leaf.md, "Cascade layers, sheets, and tokens"), and Leaf's examples, instructions and bundled packages use no other; the
+ * are those the references name (skills/leaf/references/extending-styling.md, "Cascade layers, sheets, and tokens"), and Leaf's examples, instructions and bundled packages use no other; the
  * rest are Leaf's own and change freely. */
 /* The times of motion, registered so each computes to a time a script can read
    (runtime/lib/motion-timing.js, `motionTime`) as a stylesheet reads it with `var()`. */
@@ -661,7 +661,7 @@
 /* The values Leaf derives from a theme's role tokens (colours, corners, lifts and the
    type ladder). A custom property resolves where it is declared, so these are declared on
    `:root` and again on each public chrome part (the panel, a thread card and the
-   anchored comment box), where a theme may restate the role tokens (extending-leaf.md, "Leaf's
+   anchored comment box), where a theme may restate the role tokens (extending-styling.md, "Leaf's
    chrome"). The parts' selectors weigh nothing, so a theme's rule on a part overrides any
    of these. A part nested inside another (such as the panel's inline anchored comment box) inherits
    its parent's role tokens unless restyled itself. */

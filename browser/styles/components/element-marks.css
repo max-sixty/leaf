@@ -519,11 +519,13 @@
   }
 }
 /* A finger held on a picture offers it to comment on
-   (runtime/annotations/composing/held.ts). Safari would open its menu for the picture, or
-   select the nearest words, which Leaf would offer instead. A picture in a link, or in
-   Leaf's picture viewer, keeps what the phone does. */
+   (runtime/annotations/composing/held.ts, `PICTURES`). Safari would open its menu for the
+   picture, or select the nearest words, which Leaf would offer instead. Leaf's picture
+   viewer keeps what the phone does, such as saving the picture. */
 @media (pointer: coarse) {
-  :where(:is(img, video, canvas):not(a[href] *, .lf-chrome *)) {
+  :where(img, video, canvas, svg:not(:is(a[href], button) *)):not(
+    :where(.lf-chrome *)
+  ) {
     -webkit-touch-callout: none;
     user-select: none;
     -webkit-user-select: none;

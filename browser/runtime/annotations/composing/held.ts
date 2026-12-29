@@ -1,9 +1,10 @@
 /* What a finger last held, which the floating panel's field offers to comment on, as it
  * offers words the finger selected (page-selection.ts, `offeredWords`).
  *
- * Where the hold selects words, they are what it offers. So this takes only what has no
- * words under the finger, such as a picture or a chart's point. The next press on the page
- * lets it go. Its box is the one a held Alt draws under a mouse (aim.ts).
+ * It takes pictures alone, a chart or a drawing among them, whole or by the part under the
+ * finger. Anywhere else a hold is the phone's, which selects words or opens a link's menu.
+ * The next press on the page lets it go. Its box is the one a held Alt draws under a mouse
+ * (aim.ts).
  *
  * The user chose this over opening the comment box straight from the hold, which needs its
  * own way to raise a phone's keyboard, and over a button in the panel that starts Select
@@ -21,7 +22,6 @@ import {
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { anchorLabelWith } from "../../records/thread/messages.js";
 import { box } from "./box.js";
-import { pageSelection } from "./capture.js";
 
 const held = createStateAtom<AimTarget | null>(null);
 export const heldTarget = Atom.make((get) =>
@@ -36,11 +36,13 @@ export const heldName = (get: AtomRead) => {
 };
 export const dropHeld = () => held.set(null);
 
-// Later than a phone's own long press, which has usually selected any words by then.
-const HOLD_MS = 600;
+const HOLD_MS = 500;
 const SLOP = 10;
+// As element-marks.css has them, where a finger can't select them. An icon in a control is
+// how the control looks.
+const PICTURES = "img, video, canvas, svg:not(:is(a[href], button) *)";
 const onPicture = (event: Event) =>
-  closestAcross(eventSource(event), "img, video, canvas") !== null;
+  closestAcross(eventSource(event), PICTURES) !== null;
 
 export const heldLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -55,20 +57,17 @@ export const heldLayer = Layer.effectDiscard(
       clearTimeout(timer);
       from = null;
     };
-    // A finger that moves on, however long it rested, was scrolling or sliding, or has
-    // selected the words under it.
+    // A finger that moves on, however long it rested, was scrolling or sliding.
     const movedOn = () => {
       if (from) dropHeld();
       lift();
     };
     listen("pointerdown", (event) => {
       lift();
-      const source = eventSource(event);
-      if (leafSurface(source)) return;
+      if (leafSurface(eventSource(event))) return;
       dropHeld();
-      // A held link opens the phone's own menu.
-      if (event.pointerType !== "touch" || !event.isPrimary) return;
-      if (closestAcross(source, "a[href]")) return;
+      if (event.pointerType !== "touch" || !event.isPrimary || !onPicture(event))
+        return;
       from = { x: event.clientX, y: event.clientY };
       // Read before the page answers the finger, as a chart covers its bar with figures.
       const under = captured(aimTargetAt(elementFromPointAcross(from.x, from.y)));
@@ -82,7 +81,6 @@ export const heldLayer = Layer.effectDiscard(
     });
     listen("pointerup", lift);
     listen("pointercancel", movedOn);
-    listen("selectionchange", () => pageSelection() && movedOn());
     // A held picture opens neither the phone's menu for it (element-marks.css stops
     // Safari's) nor, by the click Safari sends as the finger lifts, what a tap on it does.
     listen("contextmenu", (event) => {

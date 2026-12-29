@@ -1,6 +1,7 @@
-/* Compiled from question.ts by build/typescript.mjs; edit that file. */ /* The rules of a widget's question that the server and the browser share. A tag that
-   declares `question` asks, and an act on the verb it names answers. The answer stands
-   while that act does (`InForce` in server/records/threads.ts, `foldProjection`). */
+/* Compiled from question.ts by build/typescript.mjs; edit that file. */ /* The rules of a widget's question and recorded verb values that the server and the
+   browser share. A tag that declares `question` asks, and an act on the verb it names
+   answers. The answer stands while that act does (`InForce` in
+   server/records/threads.ts, `foldProjection`). */
 
 /** Whether an element of a tag that declares `question` asks: its author ends that with
  *  `settled`. */
@@ -40,3 +41,15 @@ export const fieldValues = (detail         )                     =>
  *  asks again, until an undo of it brings the last of them back. */
 export const givesAnswer = (detail                                   )          =>
   detail["value"] !== null;
+
+/** The value an event's `detail` records for `record`: an attribute record is a set,
+ *  listed sorted so both runtimes compare and draw the same value. */
+export const foldedRecordValue = (
+  detail                                   ,
+  record                           ,
+)          => {
+  const value = detail["value"];
+  return record.kind === "attribute" && Array.isArray(value)
+    ? [...value].sort()
+    : value;
+};

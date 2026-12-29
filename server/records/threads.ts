@@ -15,6 +15,7 @@ import {
 } from "../source/html";
 import { fieldValues } from "../../browser/runtime/lib/question";
 import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
+import { isReactionChip } from "../../browser/runtime/lib/thread-readings";
 import { drawnMarkup, enclosingIds } from "../source/passages";
 import { kindsDeclaring } from "../source/registry";
 import {
@@ -83,9 +84,6 @@ export const exchange = (thread: FoldedThread): Array<FoldedMessage | FoldedEdit
 /** Current content-version id of a folded message: its latest edit id, else its own. */
 export const contentVersion = (message: FoldedMessage): string =>
   message.edited?.id ?? message.id;
-
-export const isReactionChip = (turn: EventRecord, thread: FoldedThread): boolean =>
-  turn.author !== "agent" && Object.hasOwn(turn, "emoji") && turn.id !== thread.root.id;
 
 // --- Undo eligibility (`UndoReading`) ---
 
@@ -683,7 +681,7 @@ const resumes = (reply: EventMap["reply"]): boolean =>
     Boolean(reply.ephemeral) ||
     Boolean(reply.unannounced) ||
     Boolean(reply.no_reply) ||
-    (reply.emoji !== undefined && reply.author !== "agent")
+    isReactionChip(reply)
   );
 
 const usersResolve = (closing: EventRecord): boolean =>
@@ -1152,7 +1150,7 @@ export const unlinedTurns = (
   const waiting = unansweredUpdates(thread).filter(
     (turn) => through === undefined || turn.seq <= through,
   );
-  if (waiting.length === 0 || waiting.every((turn) => isReactionChip(turn, thread))) {
+  if (waiting.length === 0 || waiting.every(isReactionChip)) {
     return [];
   }
   const oldestSeq = waiting[0]!.seq;
@@ -1189,14 +1187,6 @@ export const updatesToAnswer = (
   thread: FoldedThread,
 ): Array<FoldedMessage | FoldedEdit> =>
   thread.answered_by !== null ? [] : unansweredUpdates(thread);
-
-export const threadOutlet = (thread: FoldedThread): string | null => {
-  const anchor = thread.anchor;
-  if (thread.root.about !== undefined || anchor === null) return null;
-  const keys = Object.keys(anchor);
-  if (keys.length !== 1 || keys[0] !== "element") return null;
-  return Predicate.isString(anchor.element) ? anchor.element : null;
-};
 
 // --- Thread identity, memberships, subjects, and sampling ---
 

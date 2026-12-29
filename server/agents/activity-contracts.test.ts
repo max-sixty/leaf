@@ -2,12 +2,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Clock, DateTime, Duration, Effect, Equal } from "effect";
 import { TestClock } from "effect/testing";
+import { waitsOnStep } from "../../browser/runtime/lib/work-standing";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { type CanonicalActivity, workLists } from "../records/activity";
 import { UNNAMED_AGENT, readEvents } from "../records/events";
 import { STRANDED } from "../records/standing";
-import { waitsOnStep } from "../records/goals";
 import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
 import { makeLivePageSource } from "../serving/page-source";

@@ -2026,7 +2026,6 @@ export const Playground = Html.component({
       own.every(({ start }) => !words(start === false ? null : start).trim());
     const offered = submits.every(({ attrs }) => (attrs.name ? empty : !own.length));
     const rows: DrawnRow<Msg>[] = submits.map((node, button): DrawnRow<Msg> => {
-      const chosen = node === sender && stands;
       const { says = sourceText(node).trim(), shut = false } =
         model.buttons[button] ?? {};
       return {

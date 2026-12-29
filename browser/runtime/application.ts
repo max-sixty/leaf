@@ -23,6 +23,9 @@
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
 import { AtomRegistry, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import type { AtomRead } from "./base/state-atom.js";
+import { randomId } from "./base/ids.js";
+import { sendMessage } from "./records/draft-delivery.js";
+import { draftsOfWidget, loadDraft } from "./records/drafts.js";
 import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { DocumentConfig, runtimeAtoms } from "./state/context.js";
@@ -152,7 +155,6 @@ import { elementById, leafOwn } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { panelNodes } from "./panel/panel-nodes.js";
 import { TEXT_FIELD } from "./dom/control-selectors.js";
-import { readAtom } from "./base/state-atom.js";
 import { focused, onCurrentLocation } from "./dom/focus.js";
 import { takesWords } from "./dom/focus-targets.js";
 import { PageModes, pageModesStand, pageModeStands } from "./dom/page-modes.js";
@@ -165,7 +167,6 @@ import type { Anchor } from "../types/domain.js";
 import { immutable } from "./base/snapshot.js";
 // Leaf's text field, the editor every comment box draws (records/comment-field.js).
 import "./annotations/composing/text-field.js";
-import type { CreateComment } from "./records/thread/actions.js";
 import { commandDispatchLayer } from "./records/pending/dispatch.js";
 import { undoLayer } from "./records/undo.js";
 import { writingResumeLayer } from "./records/draft-resume.js";
@@ -367,6 +368,7 @@ export function applicationLayer({
       const margin = overlay?.margin ?? (yield* Margin);
 
       const acts = yield* makeThreadActs;
+      const undo = yield* Undo;
       const threadActions = ThreadActions.of({
         readThreads: readThreadsWithComposing,
         composeThread: (caller, datum) =>
@@ -380,25 +382,42 @@ export function applicationLayer({
         },
         registerThreadPresentation: (owner, open, keeps) =>
           attachPrimary({ owner, open, reader: readerAt(owner), keeps }),
+        keepsWriter: (at) => keepsWriter(get, at),
         // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
         // user on the thread it starts as a send from Leaf's own comment box does
         // (annotations/composing/box.js), with the page left where it stands, and
         // only while the user hasn't moved on. A reader that keeps the user in its box
         // shows the thread with focus left there.
-        startThread: (command: CreateComment) => {
+        startThread: (caller, command) => {
           const intent = retainUserIntent();
-          const started = acts.create({
-            ...command,
-            ...(command.anchor && { anchor: comment.shown(command.anchor) }),
-          });
-          if (started)
-            void acts.open(started.key, {
-              part: "thread",
-              travel: false,
-              focus: !keepsWriter(focused(readAtom)),
-              intent,
+          const { attempt = randomId() } = command;
+          const from =
+            command.attempt &&
+            draftsOfWidget(get, caller.id).find(
+              (ctx) => loadDraft(ctx)?.attempt === attempt,
+            );
+          if (command.attempt && !from) return null;
+          const create = () =>
+            acts.create({
+              ...command,
+              attempt,
+              ...(command.anchor && { anchor: comment.shown(command.anchor) }),
+            })?.delivery;
+          const delivery = from
+            ? sendMessage(from, () => true, create)?.delivery
+            : create();
+          if (!delivery) return null;
+          if (from)
+            undo.retainGesture(attempt, {
+              wrote: { ctx: from, text: command.text ?? "" },
             });
-          return started;
+          void acts.open(attempt, {
+            part: "thread",
+            travel: false,
+            focus: !keepsWriter(get, focused(get)),
+            intent,
+          });
+          return delivery;
         },
         threadActions: acts,
         commands: {
@@ -406,7 +425,7 @@ export function applicationLayer({
           reaction: { actions: acts },
           resolution: {
             actions: acts,
-            undo: yield* Undo,
+            undo,
             scope: yield* Effect.scope,
           },
           showTask,

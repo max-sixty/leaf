@@ -466,8 +466,9 @@ or `"reply"`. Leaf draws each part there, in the page's tree with the rest of th
 where the page's CSS styles it. It emits `Threads` with the threads to lay out, and
 `Open` with one to show. Once you have drawn what one asks for, pass its `token` in
 `ready`. Until then the page, or the link that led there, waits. Raise `release` to
-show news it held back. The widget needs an `id`. `examples/developer/lunch-chat.page` under
-`leaf --root` is a whole one to copy from.
+show news it held back. For a chat, pass `keeps: true`, so that a send leaves the user in
+the box rather than on the thread. The widget needs an `id`.
+`examples/developer/lunch-chat.page` under `leaf --root` is a whole one to copy from.
 
 ## Themes, styling, and Leaf's chrome
 

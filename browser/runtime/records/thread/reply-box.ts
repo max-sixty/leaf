@@ -32,7 +32,6 @@ import { ThreadActions } from "./actions.js";
 import { CommentField, RestPressSchema, CommentFieldProps } from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
 import { WalkStopsSchema } from "../walk-pips.js";
-import { keepsWriter } from "./destination.js";
 import { landInThread, landSent } from "./landing.js";
 
 // ---------------------------------------------------------------------------
@@ -106,7 +105,7 @@ class SendReply extends Command.Service<SendReply>()("ReplyBox.send", {
 }) {}
 const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
-    const { commands } = yield* ThreadActions;
+    const { commands, keepsWriter } = yield* ThreadActions;
     const sessions = yield* EditorSessions;
     return ({ thread, raw, lands }) =>
       Effect.gen(function* () {

@@ -296,8 +296,8 @@ const travel = createStateAtom<UserIntent | null>(null);
 /** The primary reader holding the place now. */
 export const primaryNow = () => readAtom(primary);
 /** Whether `at` stands in a reader that keeps the user where they write as they send. */
-export const keepsWriter = (at: Element | null) => {
-  const reader = primaryNow();
+export const keepsWriter = (get: AtomRead, at: Element | null) => {
+  const reader = get(primary);
   return Boolean(at && reader?.keeps && renderedUnder(at, reader.owner));
 };
 /** The margin's card, where the margin stands. */

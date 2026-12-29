@@ -10,8 +10,13 @@
    tile's whole face (pin-seating.js), Go-to hints a transparent select by the icon it
    lies over (go-to-targets.ts), a card stands past a decision's ring (mark-room.js),
    and a landing shows the whole ring (landing-scroll.js). */
-import { closestAcross, isElement, renderedParent } from "../lib/shadow-tree.js";
-import { DIRECT_PRESSES } from "./control-selectors.js";
+import {
+  closestAcross,
+  isElement,
+  isHTML,
+  renderedParent,
+} from "../lib/shadow-tree.js";
+import { DIRECT_PRESSES, PRESSES } from "./control-selectors.js";
 
 const FACE = '[data-lf-focus-face=""], [data-lf-focus-face="over"]';
 // Mirrors `PAGE_CONTROL` in `build/styles.mjs` (`Face: Choice`), held equal by
@@ -21,7 +26,17 @@ const PAGE_CONTROL_EXCLUDED = ["[data-lf-offer]", ".lf-chrome *"] as const;
 
 /** A box that is the face of a direct press inside it, as an option is of its mark: a press
  *  anywhere on the box is a press on that control. */
-export const PRESS_FACE = `[data-lf-focus-face=""]:has([data-lf-focus-face="control"]:is(${DIRECT_PRESSES}))`;
+const FACED = `[data-lf-focus-face="control"]:is(${DIRECT_PRESSES})`;
+export const PRESS_FACE = `[data-lf-focus-face=""]:has(${FACED})`;
+
+/** The box a press at `node` lands on, and the control the press works: the box itself,
+ *  the one a label names, or the one a face stands for. Null where it lands on neither. */
+export function pressAt(node: Element) {
+  const box = closestAcross(node, `${PRESSES}, ${PRESS_FACE}`);
+  if (!box) return null;
+  if (isHTML(box, "label")) return { box, control: box.control };
+  return { box, control: box.matches(PRESS_FACE) ? box.querySelector(FACED) : box };
+}
 
 // The box that shows `node`'s focus, or null when `node` carries its own ring.
 export function focusBox(node: Element) {

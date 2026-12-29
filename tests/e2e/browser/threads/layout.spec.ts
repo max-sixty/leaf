@@ -21,6 +21,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
+import { panelView } from "../../harness/panel.ts";
 import {
   addTestWidgetPackage,
   leafPage,
@@ -34,6 +35,7 @@ import {
   holdMatching,
   oneFrame,
   openPage,
+  panelSettled,
   rendered,
   resized,
   roundTrip,
@@ -1348,9 +1350,7 @@ test("a thread card opens on its latest message and fades where words run on", a
       const mask = getComputedStyle(el).maskImage;
       const line = el
         .closest(".lf-page-thread")!
-        .querySelector(
-          ":scope > .lf-thread-view > .lf-thread-line > .lf-margin-thread-controls",
-        )!
+        .querySelector(":scope > .lf-thread-view > .lf-margin-thread-controls")!
         .getBoundingClientRect();
       return {
         topFade: mask.includes("linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 12px"),
@@ -1393,12 +1393,84 @@ test("a thread card opens on its latest message and fades where words run on", a
   ).toBe(true);
   expect((await readCardEdges()).topFade).toBe(true);
 
+  // Partway, the messages fade at both edges, and a press on one leaves the fades. The
+  // floating panel's view of the thread scrolls the same way.
+  const pressed = async (box: Locator, scroller: string) => {
+    await box.evaluate((el) => el.scrollTo(0, (el.scrollHeight - el.clientHeight) / 2));
+    await scrollSettled(page, scroller);
+    await rendered(page);
+    const looks = () =>
+      box.evaluate((el) => {
+        const { maskImage, scrollbarWidth, scrollbarColor } = getComputedStyle(el);
+        return { maskImage, scrollbarWidth, scrollbarColor };
+      });
+    const before = await looks();
+    await box.click();
+    await rendered(page);
+    expect(await looks()).toEqual(before);
+    return before;
+  };
+  const inCard = await pressed(transcript, selector);
+  expect(inCard.maskImage).toContain(
+    "rgb(0, 0, 0) calc(100% - 12px), rgba(0, 0, 0, 0)",
+  );
+  await page.getByRole("button", { name: "Open in panel" }).click();
+  const view = page.locator(panelView("thread"));
+  await expect(view).toBeVisible();
+  await panelSettled(page);
+  expect(await pressed(view, panelView("thread"))).toEqual(inCard);
+  await page.getByRole("button", { name: "Show on page", exact: true }).click();
+  await expect(transcript).toBeVisible();
+
   await transcript
     .locator(".lf-msg")
     .nth(10)
     .getByRole("button", { name: "Edit message", exact: true })
     .click();
   await expectJumps(false, false);
+});
+
+test("a thread's head line and unread dots look the same in its card and in the panel", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = await appendComment(served, "Which store?", {
+    anchor: { element: "how-store" },
+  });
+  for (const opening of ["The first.", "Then the second."])
+    await appendAgentReply(served, root, `${opening} ${LANDING_WORDS.repeat(20)}`);
+  await openPage(page, served.url);
+  await resized(page, 1200, 880);
+  await markerFor(page, "how-store").click();
+  const read = async (frame: string) => {
+    await expect(page.locator(`${frame} .lf-next-unread`)).toBeVisible();
+    return page.locator(frame).evaluate((el) => {
+      const face = (selector: string) => {
+        const { fontSize, fontWeight } = getComputedStyle(el.querySelector(selector)!);
+        return `${fontWeight} ${fontSize}`;
+      };
+      const [resolve, close] = ["Resolve thread", "Close"].map((name) =>
+        el.querySelector(`button[aria-label^="${name}"]`)!.getBoundingClientRect(),
+      );
+      const dot = el.querySelector(".lf-msg-new")!;
+      const name = dot.closest(".lf-msg-head")!.querySelector("b")!;
+      return {
+        dotToName: Math.round(
+          name.getBoundingClientRect().left - dot.getBoundingClientRect().right,
+        ),
+        title: face("h2"),
+        unread: face(".lf-next-unread"),
+        apart: close!.left - resolve!.left,
+      };
+    });
+  };
+  const card = await read(".lf-margin-preview");
+  expect(card.unread).toBe(card.title);
+  expect(card.dotToName, "the dot stands before the name").toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Open in panel" }).click();
+  await panelSettled(page);
+  expect(await read(".lf-fp-opened")).toEqual(card);
 });
 
 test("Save takes the press where a thread's jump stood before the edit", async ({

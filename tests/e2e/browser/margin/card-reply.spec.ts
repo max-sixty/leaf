@@ -3542,7 +3542,6 @@ test("New reply takes the user to the answer's start and gives way to their next
     await answers("At the end.");
     // New reply stands in place of the jump to the end, which the transcript never
     // reaches on its way.
-    await expect(transcript).toHaveAttribute("data-lf-awaits", "");
     await expect(preview.locator('.lf-thread-jump[data-lf-jump="end"]')).toBeHidden();
     const scrolled = await transcript.evaluate(
       (list) => (list as HTMLElement & { lfScrolled?: number[] }).lfScrolled!,

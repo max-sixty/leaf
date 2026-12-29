@@ -3,6 +3,7 @@
    (`StopPips`). A press belongs to the stop the pip showed. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { selectableAttributes } from "../lib/controls.js";
+import { keepsFocus } from "../lib/effect-helpers.js";
 import { drawInline, InlineSchema, inlineText, joinInline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 
@@ -169,7 +170,7 @@ export const StopPips = <Msg>(
               .attr("tabindex", "-1")
               .attr("aria-label", inlineText(title))
               .attr("aria-current", index === at ? "true" : undefined)
-              .on("mousedown", () => undefined, { preventDefault: "always" })
+              .on("mousedown", () => undefined, keepsFocus)
               .on("click", onPress(destination))
               .children(stopBar(h, stop, index === at)),
             { key: destination, name: drawInline(h, title) },

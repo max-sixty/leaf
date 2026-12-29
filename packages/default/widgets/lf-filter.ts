@@ -40,6 +40,7 @@ import { reportFailure } from "/runtime/lib/failure.js";
 import {
   offerAttributes,
   pressAttributes,
+  radioGroup,
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
@@ -91,6 +92,7 @@ const FilterScope = Html.component({
 
 const SelectionState = Schema.Literals(["all", "selected", "unselected"]);
 type SelectionState = typeof SelectionState.Type;
+const stateNames = { all: "All", selected: "Selected", unselected: "Unselected" };
 
 const Criteria = Schema.Struct({
   query: Schema.String,
@@ -621,31 +623,16 @@ const Filter = Html.component({
       };
     });
 
-    const toggleState = (target: "selected" | "unselected") =>
-      Message.Changed({
-        criteria: { ...criteria, state: criteria.state === target ? "all" : target },
-      });
     const selectionControls = hasSelection
-      ? h.div
-          .key("state-group")
-          .class("lf-filter-state")
-          .attr("data-lf-gen", "1")
-          .attr("role", "group")
-          .attr("aria-label", "Selection")
-          .children([
-            h.button
-              .key("state-selected")
-              .attrs(pressAttributes("word"))
-              .attr("aria-pressed", criteria.state === "selected" ? "true" : "false")
-              .on("click", toggleState("selected"))
-              .children("Selected"),
-            h.button
-              .key("state-unselected")
-              .attrs(pressAttributes("word"))
-              .attr("aria-pressed", criteria.state === "unselected" ? "true" : "false")
-              .on("click", toggleState("unselected"))
-              .children("Unselected"),
-          ])
+      ? radioGroup(h, {
+          key: "state-group",
+          label: "Selection",
+          items: SelectionState.literals,
+          value: (state) => state,
+          checked: (state) => criteria.state === state,
+          onPick: (state) => Message.Changed({ criteria: { ...criteria, state } }),
+          render: (button, state) => button.children(stateNames[state]),
+        })
       : null;
 
     // A range also takes away the rows that have no number, which its bars don't count.

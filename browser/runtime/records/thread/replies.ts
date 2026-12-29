@@ -46,6 +46,7 @@ import type { AtomRead } from "../../base/state-atom.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { threadKey } from "../../state/thread/model.js";
 import { EditorSessions, engagedAtom, sessionAt } from "../editor-sessions.js";
+import { registered } from "../../lib/effect-helpers.js";
 
 import type { InputField } from "../editor-sessions.js";
 import type { ThreadRecord } from "./thread-card.js";
@@ -157,10 +158,9 @@ const replying = Atom.make((get) =>
   }),
 );
 export const keepRepliedThreads = Layer.effectDiscard(
-  Effect.acquireRelease(
-    Effect.map(AtomRegistry.AtomRegistry, (registry) =>
+  Effect.flatMap(AtomRegistry.AtomRegistry, (registry) =>
+    registered(() =>
       registry.subscribe(replying, applicationState.setReplying, { immediate: true }),
     ),
-    (stop) => Effect.sync(stop),
   ),
 );

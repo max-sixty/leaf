@@ -714,7 +714,10 @@ leaf package check packages/signoff --render</code></pre>
             <p id="record-done">
               To wait until the user presses Done, record what they pick with another
               verb, and record the whole answer with the verb that
-              <code>question</code> names when they press it.
+              <code>question</code> names when they press it. Where a pick changes after
+              Done, first record <code>{ value: null }</code>, so the agent stops acting
+              on an answer the user is changing, and the question asks again until the
+              next Done.
             </p>
             <p id="record-quiet">
               Leaf saves what any other verb records without telling the agent at once.

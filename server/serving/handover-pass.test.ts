@@ -22,7 +22,13 @@ import { Hooks } from "../agents/hooks";
 import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
-import { claimPage, eventually, type Obj, withDir } from "../agents/test-helpers";
+import {
+  claimPage,
+  eventually,
+  hookContext,
+  type Obj,
+  withDir,
+} from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdWait, watchBetweenTurns } from "../agents/watch";
 import { runMainCli } from "../commands/cli-test-helpers";
@@ -59,7 +65,8 @@ import { startListingPublisher } from "./listing-publisher";
 import { makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
 import { PageServices } from "./service-record";
-import { WakeNotifier } from "./services";
+import { noopWakeLayer } from "./serving-test-helpers";
+import type { WakeNotifierService } from "./services";
 
 const FLOW =
   "<!doctype html><html><head><title>F</title></head><body><section id='plan'>" +
@@ -102,13 +109,6 @@ const found = (findings: RenderPass["findings"]) =>
     findings,
     findingCodes: findings.map((f) => String(f["code"])),
   });
-const NOOP_WAKE: WakeNotifier["Service"] = {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(true),
-};
 
 /** Answers `leaf page _read PAGE` by taking the pass here with `draw`, and runs every
  *  other command. */
@@ -140,11 +140,13 @@ const readHere = (draw: Draw) =>
 const makeLive = (
   env: Record<string, string | undefined>,
   draw: Draw = () => Effect.succeed(EMPTY),
-  wake: Partial<WakeNotifier["Service"]> = {},
+  wake: Partial<WakeNotifierService> = {},
 ) =>
   readHere(draw).pipe(
     Layer.provideMerge(ServingRuntime.layer),
-    Layer.provideMerge(Layer.succeed(WakeNotifier, { ...NOOP_WAKE, ...wake })),
+    Layer.provideMerge(
+      noopWakeLayer({ titleUntitledThreads: () => Effect.succeed(true), ...wake }),
+    ),
     Layer.provideMerge(LiveLayer),
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
     Layer.provideMerge(BunServices.layer),
@@ -631,11 +633,7 @@ describe("serving/handover-pass contracts", () => {
           const piC = yield* appendComment(pPi, "readable?");
           yield* sessions.promptTurn("s-pi");
           yield* runPi();
-          const piCtx = (
-            JSON.parse(piOut[0]!) as {
-              hookSpecificOutput: { additionalContext: string };
-            }
-          ).hookSpecificOutput.additionalContext;
+          const piCtx = hookContext(piOut[0]!);
           const [piBatch] = inlineDelivery(piCtx)![0]["batches"] as Array<{
             events: Array<{ id: string }>;
           }>;

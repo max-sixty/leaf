@@ -49,7 +49,12 @@ import { closeNativeLayer, landAtReading } from "../../readings/let-go.js";
 import type { NavigationStep } from "../../dom/arrival-plan.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
-import type { KeyAddress, KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import {
+  runsIf,
+  type KeyAddress,
+  type KeyRow,
+  type KeyScope,
+} from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { selectEnds, selectionAtom } from "../../dom/native-selection.js";
@@ -264,7 +269,6 @@ export const searchMarksLayer = Layer.effectDiscard(
 
 // ---------- keys ----------
 
-const runsIf = (live: boolean) => (live ? ("runs" as const) : ("unavailable" as const));
 const searchDoor = (get: AtomRead): KeyRow => ({
   command: "page.search.open",
   title: "search page",

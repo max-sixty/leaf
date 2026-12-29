@@ -28,9 +28,9 @@ import { FileLock } from "../platform/file-lock";
 import { Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
+import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
-import { SESSIONLESS_ENV } from "../records/contract-test-helpers";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdStamp } from "../records/stamping";
@@ -75,6 +75,7 @@ import { isTurnClosed, Sessions } from "./sessions";
 import {
   type AgentTestLayerOptions,
   type AgentTestServices,
+  hookContext,
   makeAgentTestLayer,
 } from "./test-helpers";
 import { Thread } from "./thread";
@@ -104,10 +105,7 @@ const sessionEnv = (
   session = "s1",
   extra: EnvMap = {},
 ): EnvMap => ({
-  ...SESSIONLESS_ENV,
-  LEAF_DELIVERS: undefined,
-  LEAF_PI_PID: undefined,
-  LEAF_PI_WATCH: undefined,
+  ...SCRUBBED_ENV,
   XDG_STATE_HOME: stateHome,
   CLAUDE_CONFIG_DIR: `${stateHome}/claude-cfg`,
   ...(mode === "claude"
@@ -364,10 +362,6 @@ const ccCtx = (
 
 const piCtx = (event: string, sessionId = "s1", extra: HookPayload = {}) =>
   pi(event, sessionId, extra).pipe(Effect.map(hookContext));
-
-const hookContext = (rawOut: string): string =>
-  (JSON.parse(rawOut) as { hookSpecificOutput: { additionalContext: string } })
-    .hookSpecificOutput.additionalContext;
 
 const inlinedOf = (context: string): Readonly<Record<string, unknown>> => {
   const parsed = inlineDelivery(context);
@@ -1467,7 +1461,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             const first = yield* saveLetter(page, "Pay by 13 January.");
             const asked = yield* say(page, "Thanks, please send it.");
             const second = yield* saveLetter(page, "Pay by 15 January.");
-            assert.deepStrictEqual(yield* boundary(), [asked.id, second.id]);
+            // The comment goes with the draft it was about, and then the draft as it stands.
+            assert.deepStrictEqual(yield* boundary(), [first.id, asked.id, second.id]);
             const again = yield* say(page, "Is it sent?");
             assert.deepStrictEqual(yield* boundary(), [again.id]);
             assert.strictEqual(yield* ackThrough(page), second.seq);

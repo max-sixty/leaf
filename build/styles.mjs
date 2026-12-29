@@ -52,24 +52,32 @@ export const styleEntries = [
   ],
 ];
 
+/** Parse one CSS selector into its lightningcss AST component array.
+ * @param {typeof import("lightningcss").transform} transform
+ * @param {string} selector
+ * @returns {any[]} */
+function selectorComponents(transform, selector) {
+  /** @type {any[]} */
+  let found = [];
+  transform({
+    filename: "selector.css",
+    code: Buffer.from(`${selector} {}`),
+    visitor: {
+      Rule: {
+        style: (/** @type {any} */ rule) => void (found = rule.value.selectors[0]),
+      },
+    },
+  });
+  return found;
+}
+
 /** Rewrite `pre` type selectors in a code-face sheet to `pre:has(> code)` so `ui`
  * pages style `<pre><code>` blocks without reformatting plain ASCII `<pre>` blocks.
  * @param {string} css
  * @param {string} filename */
 async function projectPreWithCode(css, filename) {
   const { transform } = await import("lightningcss");
-  /** @type {any[]} */
-  let preWithCode = [];
-  transform({
-    filename,
-    code: Buffer.from("pre:has(> code) {}"),
-    visitor: {
-      Rule: {
-        style: (/** @type {any} */ rule) =>
-          void (preWithCode = rule.value.selectors[0]),
-      },
-    },
-  });
+  const preWithCode = selectorComponents(transform, "pre:has(> code)");
   return transform({
     filename,
     code: Buffer.from(css),
@@ -222,21 +230,10 @@ async function regions(source, names) {
       include: Features.Nesting,
       visitor,
     }).code.toString();
-  /** @param {string} selector */
-  const components = (selector) => {
-    /** @type {any[]} */
-    let found = [];
-    parse(`${selector} {}`, {
-      Rule: {
-        style: (/** @type {any} */ rule) => void (found = rule.value.selectors[0]),
-      },
-    });
-    return found;
-  };
   const map = new Map(
     Object.entries(LEAF_ONTO_PAGE).map(([key, to]) => [
       key,
-      to === null ? null : components(to),
+      to === null ? null : selectorComponents(transform, to),
     ]),
   );
   const text = await readFile(resolve(root, source), "utf8");

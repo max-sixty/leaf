@@ -7,7 +7,6 @@ import { BunServices } from "@effect/platform-bun";
 import { Deferred, Effect, FileSystem, Layer, Path, Ref, Result, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import browserRegistryJson from "../../browser/registry.json";
-import type { PagePresence } from "../agents/presence";
 import { Thread } from "../agents/thread";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock, type HeldLock } from "../platform/file-lock";
@@ -22,7 +21,9 @@ import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import { activateSource } from "./activation";
 import { workState } from "./activity";
 import { type PageView, admitEvent, createMemoryPageView } from "./admission";
-import { composeDefaultLayer, makeServingTestLayer } from "./contract-test-helpers";
+import { makeServingTestLayer } from "./contract-test-helpers";
+import { composeDefaultLayer } from "../source/registry-test-helpers";
+import { UNCLAIMED, leafPage } from "./test-helpers";
 import { type EventRecord, readEvents, toEventRecord } from "./events";
 import type { RefusedError } from "../platform/refusals";
 import { markupFindings } from "./markup-checks";
@@ -36,30 +37,6 @@ const BASE_REGISTRY = composeDefaultLayer();
 const decodeHistoryRow = Schema.decodeUnknownSync(ServedHistoryRow, {
   onExcessProperty: "error",
 });
-
-const IDLE_PRESENCE: PagePresence = {
-  handover: {},
-  listening: false,
-  unanswered_wake: null,
-  session_alive: null,
-  live_turn: null,
-  session_name: null,
-  input_wakes: false,
-  cursor: 0,
-  user_unacknowledged: 0,
-  agent: "Agent",
-  claim_session: null,
-  turn: null,
-  turn_closed: null,
-  turn_opened: null,
-  session_began: null,
-  claimed_at: null,
-  turn_takes_input: false,
-  session_cwd: null,
-};
-
-const leafPage = (title: string, body: string): string =>
-  `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
 
 const STATED_KIT = leafPage(
   "Kit",
@@ -157,7 +134,7 @@ const servedReading = (
     events,
     readings.get(activeRev)!,
     activeRev,
-    IDLE_PRESENCE,
+    UNCLAIMED,
     NOW,
   );
   const viewed = new Map(

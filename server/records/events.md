@@ -59,7 +59,7 @@ Done by the agent:
   of.
 - <a id="kind-task_status"></a>**`task_status`** changes the state of an open task the
   agent opened itself, or ends the task, and either way ends the start on it. With
-  `state: "done"` it can instead settle the user's answer on a page widget, which no
+  `state: "done"` it can instead settle the user's press on a page widget, which no
   reply can.
 - <a id="kind-start"></a>**`start`** says the agent has a task in hand, with the line
   the page's status shows. A progress message carrying `start` says the same
@@ -239,8 +239,7 @@ later replies and revisions don't change it, and every consumer reads the stamp 
   error, and a render reading that holds a failure.
 - The user's other input has it when its verb declares `task: true`, when it is a
   save that left out a change (`unmerged`; `settledAttention` in `admission.ts`), or
-  when it changes a question, an owed answer, work the agent has in hand or that work's
-  inputs (`attentionReading` in `workflows.ts`). A quiet act (`isQuiet` in
+  when it changes a question or an owed answer (`attentionReading` in `workflows.ts`). A quiet act (`isQuiet` in
   `../../browser/runtime/lib/question.ts`) changes none of these.
 - An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
   since the agent may have been told of that event. The withdrawn event itself is no
@@ -261,7 +260,9 @@ what the user has changed through a widget, such as a saved draft or a moved car
 delivery carries each change as it then stands, so it leaves out one the user replaced
 or took back before the agent heard of it, and a quiet act made before an answer its
 widget has given since, which sent what it held (`changesSince` in
-`../agents/page-ops.ts`). A quiet act in it says `sent: false`. A `resolve` or `reopen` without `attention` goes
+`../agents/page-ops.ts`). Beside words of the user's it also carries each quiet act that
+stood as they wrote them, which the words may be about (`goesAlong` in
+`../agents/delivery.ts`). A quiet act in it says `sent: false`. A `resolve` or `reopen` without `attention` goes
 in no delivery, since it changes nothing the agent has to do, and the next delivery from
 its thread says whether the thread is closed.
 

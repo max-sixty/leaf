@@ -13,6 +13,7 @@ import {
   type SourceDocument,
   parseSourceDocument,
 } from "../source/html";
+import { fieldValues } from "../../browser/runtime/lib/question";
 import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { drawnMarkup, enclosingIds } from "../source/passages";
 import { kindsDeclaring } from "../source/registry";
@@ -409,18 +410,7 @@ const unsentReading = (
   action: EventMap["action"],
   sent: EventMap["action"] | null,
 ): EventMap["action"] => {
-  const detailSchema = action.meaning.state?.detail;
-  const properties =
-    Predicate.isObject(detailSchema) && Predicate.isObject(detailSchema["properties"])
-      ? (detailSchema["properties"] as Readonly<Record<string, unknown>>)
-      : {};
-  let recordedField: string | undefined;
-  for (const [name, schema] of Object.entries(properties)) {
-    if (Predicate.isObject(schema) && Object.hasOwn(schema, "propertyNames")) {
-      recordedField = name;
-      break;
-    }
-  }
+  const recordedField = fieldValues(action.meaning.state?.detail);
   const told =
     recordedField !== undefined && sent !== null
       ? sent.detail[recordedField]

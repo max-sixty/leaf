@@ -30,9 +30,10 @@ import {
 } from "/vendor/effect-ui.js";
 
 import { actionPress } from "../lib/controls.js";
+import { keepsFocus } from "../lib/effect-helpers.js";
 import { restArming } from "../lib/rest-arming.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { KeyScope } from "../dom/keyboard/key-reading.js";
+import { KeyScope, runsIf } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PRESS } from "../lib/keys.js";
 import {
@@ -153,9 +154,6 @@ const FrameEvent = UiSchema.TaggedEnum({
   RequestedEnter: {},
 });
 
-// A press that keeps the caret and focus where they are, as the frame's marks do.
-const keepsFocus = { preventDefault: "always" }         ;
-
 // Send takes presses once the pointer has rested on it (the header). It hears the
 // pointer over the frame it stands in, and the words typed there, which put it away
 // until the pointer comes back.
@@ -240,7 +238,7 @@ const frameScope = (box        , leaves         )           => ({
       command: "text.leave",
       title: leaves ? "back to thread" : "back",
       keys: ["Escape"],
-      does: leaves ? "runs" : "unavailable",
+      does: runsIf(leaves),
     },
     {
       command: "text.enter",
@@ -263,7 +261,7 @@ const microphoneScope = (
       command: "text.dictate",
       title: phase === "idle" ? "dictate" : "stop dictation",
       keys: PRESS,
-      does: hidden || disabled ? "unavailable" : "runs",
+      does: runsIf(!(hidden || disabled)),
     },
   ],
 });

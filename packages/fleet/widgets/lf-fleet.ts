@@ -143,7 +143,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
@@ -202,6 +202,8 @@ import {
   sweepStops,
   syncRailOrder,
   type ThreadStandings,
+  type Unread,
+  unreadIn,
   visiblePagesInSections,
   waitingTitle,
 } from "./model.js";
@@ -984,7 +986,7 @@ const lineCounts = (h: Html.H<FleetMessage>, added: number, removed: number) => 
 type RowLines = {
   readonly mark: StandingMark | "asked" | "failed" | null;
   readonly title: string;
-  readonly unread?: number;
+  readonly unread?: Unread;
   readonly counters?: readonly PriorityCounter[];
   readonly subtitle: RowSubtitle | null;
   readonly ts: string | null;
@@ -998,7 +1000,15 @@ type RowLines = {
  *  row has goes by its place alone, so nothing a row comes to say moves the rows under
  *  it. */
 function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
-  const { mark, title, unread = 0, counters = [], subtitle, ts, changes = [] } = row;
+  const {
+    mark,
+    title,
+    unread = { count: 0, onUser: false },
+    counters = [],
+    subtitle,
+    ts,
+    changes = [],
+  } = row;
   const age = liveAge(h, ts);
   const open = changes.filter(({ landed }) => !landed);
   const added = open.reduce((sum, change) => sum + change.added, 0);
@@ -1070,10 +1080,7 @@ function menuHead(
         ? h.div
             .class("lf-fleet-pop-standing")
             .children(
-              h.span
-                .class("lf-fleet-mark")
-                .attr("data-lf-mark-kind", lead.standing.mark)
-                .attr("aria-hidden", "true"),
+              standingMark(h, lead.standing.mark),
               h.span.children(
                 lead.standing.text,
                 lead.standing.dated ? [" ", liveAge(h, lead.activity.ts)] : null,
@@ -1401,7 +1408,7 @@ function renderPageRow(
       lines: {
         mark: entry ? page.standing.mark : null,
         title: page.title,
-        unread: page.threads.unread,
+        unread: unreadIn(page),
         counters: priorityCounters(page),
         subtitle:
           asked ?? (entry ? rowSubtitle(page, group, entry.options.reason) : null),
@@ -1550,7 +1557,7 @@ function renderRequest(
   const lines = rowLines(h, {
     mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
     title,
-    unread: unread ? 1 : 0,
+    unread: { count: unread ? 1 : 0, onUser },
     counters: onUser ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
     subtitle: requestLine(request, "Requested"),
     ts: asked,
@@ -2009,7 +2016,7 @@ const Fleet = Html.component({
         railOverlayOpen: false,
         popover: null,
       }).run(
-        HtmlCommand.focus(railHidden ? ShowRailRef : HideRailRef, () => Component.noop),
+        HtmlCommand.focus(railHidden ? ShowRailRef : HideRailRef, noop),
         keepValue($.props, "railHidden", railHidden),
       );
     },
@@ -2709,8 +2716,8 @@ const Fleet = Html.component({
                     // What waits on the user across the rail the bar stands for.
                     questions > 0
                       ? h.span
-                          .class("lf-fleet-count lf-fleet-ribbon-count")
-                          .attr("data-lf-count-kind", "questions")
+                          .class("lf-badge-count")
+                          .attr("data-lf-turn", "user")
                           .attr("title", counted(questions, "question"))
                           .children(String(questions))
                       : null,

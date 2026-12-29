@@ -34,6 +34,7 @@ import {
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
 import { asUserError, tryAsync } from "../lib/cli.ts";
+import { toPosix } from "../lib/paths.ts";
 import { runChecked } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
@@ -376,8 +377,6 @@ const BROWSER_PAGE_SIDE_ENTRIES = [
   "layouts.css",
   "state.css",
 ];
-
-const toPosix = (p: string): string => p.split(path.sep).join("/");
 
 const isFile = (p: string): boolean => {
   try {

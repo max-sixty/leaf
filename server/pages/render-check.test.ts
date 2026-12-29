@@ -26,12 +26,7 @@ import {
 import { captureCandidateArtifact } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import { checkMessageDraws, placesJudgedWidget } from "./drawing";
-import {
-  desktopViewport,
-  summarizeBrowserCheck,
-  userEngine,
-  userScheme,
-} from "./page-check";
+import { readBrowserEnvironment, summarizeBrowserCheck } from "./page-check";
 import { capturePageSnapshot } from "./snapshot";
 import { cmdInit } from "./vendoring";
 
@@ -426,34 +421,38 @@ describe("server/pages/render-check", () => {
             );
 
           // Unviewed defaults.
-          const unviewed = yield* withPin(undefined, desktopViewport(pageDir));
-          assert.strictEqual(unviewed.width, 1280);
-          assert.strictEqual(unviewed.height, 720);
-          assert.isTrue(unviewed.from.startsWith("fixed, since no browser"));
-          assert.strictEqual(
-            yield* withPin(undefined, userEngine(pageDir)),
-            "chromium",
-          );
-          assert.strictEqual(yield* withPin(undefined, userScheme(pageDir)), "light");
+          const unviewed = yield* withPin(undefined, readBrowserEnvironment(pageDir));
+          assert.strictEqual(unviewed.desktop.width, 1280);
+          assert.strictEqual(unviewed.desktop.height, 720);
+          assert.isTrue(unviewed.desktop.from.startsWith("fixed, since no browser"));
+          assert.strictEqual(unviewed.engine, "chromium");
+          assert.strictEqual(unviewed.scheme, "light");
 
           // Last reported window wins.
           yield* observeReader(pageDir, readerPayload({ width: 900, height: 700 }));
           yield* observeReader(pageDir, readerPayload({ width: 1728, height: 999 }));
-          assert.deepStrictEqual(yield* withPin(undefined, desktopViewport(pageDir)), {
-            width: 1728,
-            height: 999,
-            from: "the user's window",
-          });
+          assert.deepStrictEqual(
+            (yield* withPin(undefined, readBrowserEnvironment(pageDir))).desktop,
+            {
+              width: 1728,
+              height: 999,
+              from: "the user's window",
+            },
+          );
 
           // Pinned to fixed, and invalid pin rejected.
-          assert.deepStrictEqual(yield* withPin("fixed", desktopViewport(pageDir)), {
-            width: 1280,
-            height: 720,
-            from: "fixed, pinned by LEAF_RENDER_VIEWPORT",
-          });
-          const badPin = yield* withPin("1728x999", desktopViewport(pageDir)).pipe(
-            Effect.flip,
+          assert.deepStrictEqual(
+            (yield* withPin("fixed", readBrowserEnvironment(pageDir))).desktop,
+            {
+              width: 1280,
+              height: 720,
+              from: "fixed, pinned by LEAF_RENDER_VIEWPORT",
+            },
           );
+          const badPin = yield* withPin(
+            "1728x999",
+            readBrowserEnvironment(pageDir),
+          ).pipe(Effect.flip);
           assert.strictEqual(badPin._tag, "RefusedError");
           if (badPin._tag === "RefusedError") {
             assert.include(badPin.reason, "takes only 'fixed'");
@@ -479,7 +478,7 @@ describe("server/pages/render-check", () => {
           for (const [ua, expectedEngine] of agents) {
             yield* observeReader(pageDir, readerPayload({ userAgent: ua }));
             assert.strictEqual(
-              yield* withPin(undefined, userEngine(pageDir)),
+              (yield* withPin(undefined, readBrowserEnvironment(pageDir))).engine,
               expectedEngine,
               ua,
             );
@@ -488,10 +487,12 @@ describe("server/pages/render-check", () => {
             pageDir,
             readerPayload({ userAgent: agents[0]![0], colorScheme: "dark" }),
           );
-          assert.strictEqual(yield* withPin(undefined, userEngine(pageDir)), "firefox");
-          assert.strictEqual(yield* withPin("fixed", userEngine(pageDir)), "chromium");
-          assert.strictEqual(yield* withPin(undefined, userScheme(pageDir)), "dark");
-          assert.strictEqual(yield* withPin("fixed", userScheme(pageDir)), "light");
+          const darkFx = yield* withPin(undefined, readBrowserEnvironment(pageDir));
+          assert.strictEqual(darkFx.engine, "firefox");
+          assert.strictEqual(darkFx.scheme, "dark");
+          const pinned = yield* withPin("fixed", readBrowserEnvironment(pageDir));
+          assert.strictEqual(pinned.engine, "chromium");
+          assert.strictEqual(pinned.scheme, "light");
         }),
       ).pipe(Effect.provide(BunServices.layer)),
   );

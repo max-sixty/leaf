@@ -36,17 +36,8 @@ import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
 import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
-import { answered, isOpen } from "../records/standing";
 import type { OwnTaskRecord } from "../records/tasks";
-import {
-  type FoldedThread,
-  InForce,
-  exchange,
-  idSubject,
-  settle,
-  threadNames,
-  unsent,
-} from "../records/threads";
+import { InForce, idSubject, threadNames, unsent } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
@@ -408,11 +399,18 @@ export const agentFindings = {
       `this session's harness shows Leaf in its own panel; include [Leaf](${url}) beside the page URL so the user can open it inside the app`,
       { url },
     ),
+  turnNotOpened: (): StructuredFinding =>
+    makeStructuredFinding(
+      "turn-not-opened",
+      "advice",
+      "nothing on this machine can start a turn in this Codex task, so the user's updates reach you only while `leaf wait` runs in your turn: send them the page's link in a message, then keep polling `leaf wait` with `write_stdin`. In Codex Cloud, first read `references/codex-cloud.md` in Leaf's skill, which says what link they can open and how to wait",
+      {},
+    ),
   pageOpenOwes: (answers: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "page-open-owes",
       "advice",
-      `${answers.length} user update${answers.length !== 1 ? "s" : ""} with no answer (${answers.join("; ")}); serving or claiming the page does not answer them`,
+      `${formatUnansweredStrings(answers)}; serving or claiming the page does not answer them`,
       { answers },
     ),
   pageReleasedWithWork: (v: {
@@ -472,6 +470,13 @@ export const agentFindings = {
       "advice",
       `${page} is at an older page protocol, and this Leaf could not take it to its own: ${error}`,
       { page, error },
+    ),
+  serverRestarted: (page: string, url: string): StructuredFinding =>
+    makeStructuredFinding(
+      "server-restarted",
+      "advice",
+      `${page}: server had died; restarted at ${url}`,
+      { page, url },
     ),
   serverStaysDown: (page: string): StructuredFinding =>
     makeStructuredFinding(
@@ -1046,56 +1051,6 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
   };
 });
 
-/**
- * Compute the newest standing input seq in `thread` matching `workflows.ts:handedOver`
- * (covering both user turns in `exchange(thread)` and answered user widget actions
- * inside `thread`).
- */
-export const newestInputPlace = (
-  work: WorkState,
-  thread: FoldedThread,
-): {
-  readonly places: ReadonlyMap<string, number>;
-  readonly newest: number | undefined;
-} => {
-  const walked = settle(thread);
-  const inputs = new Set<string>();
-  for (const turn of exchange(thread)) {
-    if (turn.author !== "agent") inputs.add(turn.id);
-  }
-  const widgetQuestions = new Map(
-    work.durable.questions.all
-      .filter((item) => item.source.kind === "widget")
-      .map((item) => [item.source.id, item] as const),
-  );
-  const latestByUnit = new Map<string, EventMap["action"]>();
-  for (const [coordKey, { event: source }] of work.durable.thread.projection.actions) {
-    if (source.kind !== "action" || source.author !== "user" || unsent(source)) {
-      continue;
-    }
-    const [w, u] = coordKey.split("\0");
-    const key = `${w}\0${u}`;
-    const prev = latestByUnit.get(key);
-    if (prev === undefined || source.seq > prev.seq) {
-      latestByUnit.set(key, source);
-    }
-  }
-  for (const source of latestByUnit.values()) {
-    if (work.durable.thread.threadByWidget.get(source.widget) !== thread.id) continue;
-    const item = widgetQuestions.get(source.widget);
-    if (item !== undefined && !isOpen(item) && answered(item)) {
-      inputs.add(source.id);
-    }
-  }
-  if (inputs.size === 0) return { places: walked.places, newest: undefined };
-  let maxPlace = 0;
-  for (const id of inputs) {
-    const place = walked.places.get(id) ?? 0;
-    if (place > maxPlace) maxPlace = place;
-  }
-  return { places: walked.places, newest: maxPlace };
-};
-
 /** Render `passages` with one block per line using UTF-16 `passages.breaks`. */
 export const passagesLines = (passages: Passages): string => {
   if (passages.breaks.size === 0) return passages.text;
@@ -1265,18 +1220,24 @@ export const editedTexts = (
   return out;
 };
 
+const formatUnansweredStrings = (
+  commands: ReadonlyArray<string>,
+  which = "",
+): string => {
+  const updates = `user update${commands.length !== 1 ? "s" : ""}`;
+  return `${commands.length} ${which}${updates} with no answer (${commands.join("; ")})`;
+};
+
 /** Format unanswered user items. */
 export const formatUnanswered = (
   items: ReadonlyArray<ServedAnswer>,
   pageDir: string,
   which = "",
-): string => {
-  const commands = items
-    .map((item) => answerCommand(item.answer, pageDir, true))
-    .join("; ");
-  const updates = `user update${items.length !== 1 ? "s" : ""}`;
-  return `${items.length} ${which}${updates} with no answer (${commands})`;
-};
+): string =>
+  formatUnansweredStrings(
+    items.map((item) => answerCommand(item.answer, pageDir, true)),
+    which,
+  );
 
 /** Format due own-task choices for wake/hook reminders. */
 export const formatOwnTaskChoices = (

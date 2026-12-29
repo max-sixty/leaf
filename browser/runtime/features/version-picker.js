@@ -21,7 +21,8 @@
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import {               } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
-import { LIVE_ROOT, runtime, runtimeAtoms } from "../state/context.js";
+import { capitalized } from "../lib/words.js";
+import { LIVE_ROOT, runtime, runtimeAtoms, shownActive } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import {
   comparisonSelectionAtom,
@@ -126,7 +127,7 @@ const shownBehind = (
 // The base the user last saw (version.js, `sawLast`) while the page being read is newer than it, which Versions offers first,
 // or null.
 const seenBaseFor = (seen                     , currentRevision               ) =>
-  seen && currentRevision !== null && seen.revision < currentRevision ? seen : null;
+  seen && comparableAt(seen.revision, currentRevision) ? seen : null;
 // What a version's name says it is after its number, as in "v3 (latest, last seen)".
 const parenthesized = (roles                    ) => {
   const said = roles.filter(Boolean);
@@ -178,13 +179,13 @@ function menuRows(
     note: notes[entry.version] ?? null,
     current: entry.version === currentStamp,
     active: entry.revision === active.revision,
-    comparable: currentRevision !== null && entry.revision < currentRevision,
+    comparable: comparableAt(entry.revision, currentRevision),
   }));
   if (seen?.visit)
     entries.push({
       revision: seen.revision,
       version: null,
-      name: seen.visit.charAt(0).toUpperCase() + seen.visit.slice(1),
+      name: capitalized(seen.visit),
       note: null,
       current: false,
       active: false,
@@ -227,7 +228,7 @@ const offeredRevision = (
   (
     base ??
     seenBaseFor(seen, revision) ??
-    versions.findLast((entry) => revision !== null && entry.revision < revision)
+    versions.findLast((entry) => comparableAt(entry.revision, revision))
   )?.revision ?? null;
 
 function pickerModel(inputs              ) {
@@ -241,7 +242,7 @@ function pickerModel(inputs              ) {
     versions,
     revisionLabels,
   } = inputs;
-  const shownActive = active && revision === active.revision ? active : null;
+  const shown = shownActive(active, revision);
   const drafts = draftRevisionsFor(currentStamp, revision, active);
   const offered = state !== null && versions.length + drafts.size > 0;
   // On the live page a newer revision stands behind it only while it waits for the user
@@ -249,7 +250,7 @@ function pickerModel(inputs              ) {
   const behind =
     active !== null &&
     revision !== null &&
-    shownActive === null &&
+    shown === null &&
     (inputs.waits || !LIVE_ROOT);
   const sourceFailed = LIVE_ROOT && Boolean(state?.source_error);
   const { base, on } = inputs.comparison;

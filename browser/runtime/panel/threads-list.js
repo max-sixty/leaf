@@ -10,6 +10,7 @@
 
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
+import { keepsFocus } from "../lib/effect-helpers.js";
 import { drawInline, inlineText } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { threadHeadingNodes, ThreadsSay } from "../records/thread/messages.js";
@@ -17,7 +18,6 @@ import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
   BandedGroups,
   holdsSearch,
-  keepsFocus,
   ListboxRef,
   optionAttrs,
   PanelAge,

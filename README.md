@@ -50,6 +50,13 @@ this session”, or it asks again at every step.
 The download holds only what Leaf runs. To update it, see
 [Using a page](https://leaf.page/using/#update).
 
+In a [Codex Cloud](https://learn.chatgpt.com/docs/environments/cloud-environments) task,
+add port 3000 to the environment’s HTTP previews, then ask:
+
+```
+Clone https://github.com/max-sixty/leaf to ~/leaf, and use the skill at ~/leaf/skills/leaf/SKILL.md to suggest three improvements to this project, and do the one I pick.
+```
+
 In Antigravity, for its desktop app and `agy`:
 
 ```

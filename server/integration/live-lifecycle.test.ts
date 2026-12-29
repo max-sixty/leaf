@@ -38,7 +38,7 @@ import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
-import { claimPage, eventually } from "../agents/test-helpers";
+import { claimPage, eventually, hookContext } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { runProcess } from "../commands/cli-test-helpers";
 import { threadCommand } from "../commands/thread";
@@ -429,11 +429,7 @@ describe("integration/live-lifecycle", () => {
               },
             );
             assert.isAbove(hookOut.length, 0);
-            const hookPayload = JSON.parse(hookOut[0]!) as {
-              readonly hookSpecificOutput?: { readonly additionalContext?: string };
-            };
-            const deliveredText =
-              hookPayload.hookSpecificOutput?.additionalContext ?? "";
+            const deliveredText = hookContext(hookOut[0]!);
             assert.include(deliveredText, "Can we ship this checklist today?");
 
             const parsedInline = inlineDelivery(deliveredText);

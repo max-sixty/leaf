@@ -214,7 +214,7 @@ test("an authored pick among several still waits for Done", async ({ page, serve
   await expectQuestionsAnswered(page, "1/3");
 });
 
-test("a pick changed after Done keeps the question answered until Done sends it", async ({
+test("Done after a changed pick sends it, and one more press takes it back", async ({
   page,
   serve,
 }) => {
@@ -229,8 +229,7 @@ test("a pick changed after Done keeps the question answered until Done sends it"
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await sending(page, "a second pick", () => camera.click());
   await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expect(done).toBeEnabled();
-  await expectQuestionsAnswered(page, "1/3");
+  await expectQuestionsAnswered(page, "0/3");
   await sending(page, "Done again", () => done.click());
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestionsAnswered(page, "1/3");
@@ -239,23 +238,37 @@ test("a pick changed after Done keeps the question answered until Done sends it"
   expect(
     (await loggedActions(served))
       .filter((action) => action.verb === "choose")
-      .map((action) => [...(action.detail.value ?? [])].sort()),
-  ).toEqual([["job-mounts"], ["job-camera", "job-mounts"]]);
+      .map((action) => action.detail.value?.toSorted() ?? null),
+  ).toEqual([["job-mounts"], null, ["job-camera", "job-mounts"]]);
 
-  // Going back to the picks Done sent leaves nothing for it to send.
-  await sending(page, "the second pick dropped", () => camera.click());
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await sending(page, "the second pick again", () => camera.click());
-  await expect(done).toHaveAttribute("aria-pressed", "true");
-  await expectQuestionsAnswered(page, "1/3");
-
-  // Taking back the second answer leaves the first, which the picks have moved on from.
   await sending(page, "the answer taken back", () => done.click());
   await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expect(camera).toHaveAttribute("selected", "");
+  await expectQuestionsAnswered(page, "0/3");
+});
+
+test("an undo of a pick changed after Done leaves the picks and the answer agreeing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const done = jobsDone(page);
+  const camera = page.locator("#job-camera");
+  await sending(page, "the first pick", () => page.locator("#job-mounts").click());
+  await sending(page, "Done", () => done.click());
+  await sending(page, "a second pick", () => camera.click());
+
+  await undo(page);
+  await expect(camera).not.toHaveAttribute("selected", "");
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
+  await undo(page);
+  await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestionsAnswered(page, "1/3");
 });
 
-test("a settled question names the answer the agent has, and keeps a pick changed since for Done to send", async ({
+test("a settled question names what the user picked, and Done still sends a pick changed since", async ({
   page,
   serve,
 }) => {
@@ -271,13 +284,13 @@ test("a settled question names the answer the agent has, and keeps a pick change
   await served.publish(2, settled, "Settle the jobs");
   await waitForRevision(page, 2);
   const row = page.locator("#jobs .lf-settled");
-  await expect(row).toHaveText(`Settled: ${mounts}`);
+  await expect(row).toHaveText(`Settled: ${mounts}, ${camera}`);
 
   await row.click();
   await expect(page.locator("#job-camera")).toHaveAttribute("selected", "");
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await sending(page, "Done again", () => done.click());
-  await expect(row).toHaveText(`Settled: ${mounts}, ${camera}`);
+  await expect(done).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a group that comes to take one answer shows the one the user gives it", async ({
@@ -314,10 +327,10 @@ test("Done can be taken back after an empty answer", async ({ page, serve }) => 
   }
   const events = await served.readEvents();
   const answers = events.filter((event) => event["verb"] === "choose");
-  expect(answers.map((event) => event["detail"])).toEqual([{ value: [] }]);
-  expect(
-    events.filter((event) => event.kind === "undo").map((event) => event["undoes"]),
-  ).toEqual([answers[0]!["id"]]);
+  expect(answers.map((event) => event["detail"])).toEqual([
+    { value: [] },
+    { value: null },
+  ]);
 
   await page.locator("#job-mounts").click();
   await roundTrip(page);
@@ -441,6 +454,7 @@ test("a question goes on taking answers once a version removes a picked option",
   await sending(page, "another pick", () => page.locator("#job-heater").click());
   await expect(picked).toHaveCount(3);
   await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
   await sending(page, "Done again", () => done.click());
   await expectQuestionsAnswered(page, "1/3");
   const sent = { value: ["job-camera", "job-heater"], words: ["Oil the gate"] };

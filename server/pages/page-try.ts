@@ -24,17 +24,18 @@ import {
   SourceFindingSchema,
   asRefusal,
   errorMessage,
+  toSourceFinding,
 } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { liveOtherPageOrigins } from "../render/check";
 import { dedupeFindings, type RenderFinding } from "../render/findings";
-import { formatRenderFinding, renderFindingToSource } from "../render/format-finding";
+import { formatRenderFinding } from "../render/format-finding";
 import { rendered } from "../render/probes";
 import { renderPage } from "../render/version";
 import { DRAFTS_RECORD } from "../serving/drafts";
 import { DRAFTS_FILE, pluginRoot } from "../storage/files";
 import { startTemporaryPageServer, watchCallerExit } from "./hosting";
-import { desktopViewport, userEngine, userScheme } from "./page-check";
+import { readBrowserEnvironment } from "./page-check";
 
 /** Playwright's own default. The checks' two minutes would outlast `TRY_LIMIT`, so a
  *  locator that matches nothing would be reported without its line. */
@@ -174,11 +175,10 @@ const driveCopy = Effect.fn("pageTry.driveCopy")(function* (
 ) {
   const pathService = yield* Path.Path;
   yield* watchCallerExit(Effect.sync(() => process.exit(1)));
+  const env = yield* readBrowserEnvironment(pageDir).pipe(Effect.mapError(asRefusal));
   const [{ browser }, liveOrigins] = yield* Effect.all(
     [
-      launchBrowser({ engine: yield* userEngine(pageDir) }).pipe(
-        Effect.mapError(asRefusal),
-      ),
+      launchBrowser({ engine: env.engine }).pipe(Effect.mapError(asRefusal)),
       liveOtherPageOrigins(),
     ],
     { concurrency: "unbounded" },
@@ -187,8 +187,8 @@ const driveCopy = Effect.fn("pageTry.driveCopy")(function* (
   const threw: Array<SourceFinding> = [];
   const raised: Array<RenderFinding> = [];
   const { findings } = yield* renderPage(browser, url, {
-    viewport: yield* desktopViewport(pageDir),
-    scheme: yield* userScheme(pageDir),
+    viewport: env.desktop,
+    scheme: env.scheme,
     liveOrigins,
     pageCode: raised,
     codeOnly: (page) =>
@@ -213,7 +213,7 @@ const driveCopy = Effect.fn("pageTry.driveCopy")(function* (
     findings: [
       ...threw,
       ...dedupeFindings([...raised, ...findings]).map((finding) =>
-        renderFindingToSource(formatRenderFinding(finding)),
+        toSourceFinding(formatRenderFinding(finding)),
       ),
     ],
   };

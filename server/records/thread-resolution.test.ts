@@ -24,13 +24,8 @@ import { latestRevision } from "../source/revisions";
 import { EVENTS_FILE } from "../storage/files";
 import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, readEvents, toEventRecord } from "./events";
-import {
-  FOLD_NOW,
-  foldReading,
-  leafPage,
-  modelLayer,
-  servedThreads,
-} from "./fold-test-helpers";
+import { FOLD_NOW, foldReading, modelLayer, servedThreads } from "./fold-test-helpers";
+import { leafPage } from "./test-helpers";
 import { pageReading } from "./projection";
 import { cmdStamp } from "./stamping";
 import {

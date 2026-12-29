@@ -17,7 +17,8 @@ import { DRAFTS_RECORD } from "../../server/serving/drafts";
 import type { DraftsStore } from "../../server/serving/drafts-store";
 import { NoopWakeLayer } from "../../server/serving/serving-test-helpers";
 import { sha256Hex } from "../../server/storage/state-home";
-import { AgentLog, SITE_MANIFEST, formatAgentLogLines } from "./manifest";
+import { SITE_MANIFEST } from "./constants";
+import { AgentLog, formatAgentLogLines } from "./manifest";
 import {
   blobDigest,
   type DraftsAnswer,

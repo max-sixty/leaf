@@ -17,7 +17,6 @@ import {
   Path,
   Result,
 } from "effect";
-import browserRegistryJson from "../../browser/registry.json";
 import defaultRegistryJson from "../../packages/default/registry.json";
 import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
@@ -44,11 +43,8 @@ import { buildServedReading } from "../serving/served-page";
 import { WakeNotifier } from "../serving/services";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
-import {
-  type ComposedRegistry,
-  type RegistryObject,
-  composeRegistry,
-} from "../source/registry";
+import type { ComposedRegistry, RegistryObject } from "../source/registry";
+import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { listRevisions, loadRevision } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { withActivatedPage } from "./activation";
@@ -67,6 +63,7 @@ import { checkSource } from "./source-checks";
 import { cmdStamp } from "./stamping";
 import { answered, isOpen } from "./standing";
 import { TaskReading, answerRef } from "./tasks";
+import { leafPage } from "./test-helpers";
 import { withPageTransaction } from "./transaction";
 
 const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
@@ -99,9 +96,6 @@ const WORK_PAGE = FLOW_PAGE.replace(
 const OPTIONS_MARKUP =
   '<lf-options id="choice"><lf-option id="a">A</lf-option><lf-option id="b">B</lf-option></lf-options>';
 
-const leafPage = (title: string, body: string): string =>
-  `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
-
 /** A board each of whose moves gives work, and which asks until its order is sent. */
 const QUEUE_BOARD_DECL: RegistryObject = {
   "lf-board": {
@@ -114,31 +108,8 @@ const QUEUE_BOARD_DECL: RegistryObject = {
   },
 };
 
-const composeDefaultRegistry = (
-  pageDeclarations?: RegistryObject,
-): ComposedRegistry => {
-  const layerDeclarations = [
-    browserRegistryJson as RegistryObject,
-    defaultRegistryJson as RegistryObject,
-  ];
-  const widgetPaths = layerDeclarations.flatMap((decl) =>
-    Object.keys(decl)
-      .filter((k) => k.startsWith("lf-"))
-      .map((k) => `widgets/${k}.js`),
-  );
-  const res = composeRegistry({
-    layerDeclarations,
-    ...(pageDeclarations !== undefined ? { pageDeclarations } : {}),
-    packageNames: ["default"],
-    widgetPaths,
-    source: "test",
-  });
-  if (Result.isFailure(res)) throw new Error(JSON.stringify(res.failure));
-  return res.success.registry;
-};
-
-const DEFAULT_REG = composeDefaultRegistry();
-const QUEUE_BOARD_REG = composeDefaultRegistry(QUEUE_BOARD_DECL);
+const DEFAULT_REG = composeDefaultLayer();
+const QUEUE_BOARD_REG = composeDefaultLayer([QUEUE_BOARD_DECL]);
 
 const IDLE_PRESENCE: PresenceReading = {
   session_alive: null,
@@ -1430,7 +1401,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         assert.deepStrictEqual((yield* reading()).openOwnTasks, []);
         assert.isFalse((yield* reading()).starts.has(replyTodo.id));
 
-        // Coalesced page-board batch: settling older unit refuses naming batch head.
+        // Each press on a page widget is a task of its own, which only `done` ends.
         const boardHtml = PAGE.replace(
           "</section>",
           '<lf-board id="q"><lf-column id="todo" label="To do">' +
@@ -1463,47 +1434,57 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           QUEUE_BOARD_REG,
           "2026-10-12T12:00:00+00:00",
         );
-        const badSettle = admitEvents(
-          bView,
-          bEvents,
-          [
-            {
-              kind: "task_status",
-              id: "e3",
-              author: "agent",
-              item: "e1",
-              state: "done",
-            },
-          ],
-          { now: "2026-10-12T12:00:00+00:00" },
-        );
-        assert.isTrue(Result.isFailure(badSettle));
-        if (Result.isFailure(badSettle)) {
-          assert.strictEqual(badSettle.failure.findings![0]!.code, "update-status");
-          assert.include(
-            badSettle.failure.findings![0]!.text,
-            "leaf task status <page> e2 done",
+        const settle = (item: string, state: string, log = bEvents) =>
+          admitEvents(
+            bView,
+            log,
+            [
+              {
+                kind: "task_status",
+                id: `${item}-${state}`,
+                author: "agent",
+                item,
+                state,
+              },
+            ],
+            { now: "2026-10-12T12:00:00+00:00" },
           );
-          assert.notInclude(badSettle.failure.findings![0]!.text, "reply");
+        const dropped = settle("e1", "dropped");
+        assert.isTrue(Result.isFailure(dropped));
+        if (Result.isFailure(dropped)) {
+          assert.strictEqual(dropped.failure.findings![0]!.code, "update-status");
+          assert.include(
+            dropped.failure.findings![0]!.text,
+            "leaf task status <page> e1 done",
+          );
+          assert.notInclude(dropped.failure.findings![0]!.text, "reply");
         }
-        assert.isTrue(
-          Result.isSuccess(
-            admitEvents(
-              bView,
-              bEvents,
-              [
-                {
-                  kind: "task_status",
-                  id: "e3",
-                  author: "agent",
-                  item: "e2",
-                  state: "done",
-                },
-              ],
-              { now: "2026-10-12T12:00:00+00:00" },
-            ),
-          ),
-        );
+        const first = settle("e1", "done");
+        assert.isTrue(Result.isSuccess(first));
+        if (Result.isSuccess(first)) {
+          const log = [...bEvents, ...first.success];
+          assert.isTrue(Result.isSuccess(settle("e2", "done", log)));
+          assert.isTrue(Result.isFailure(settle("e1", "done", log)));
+
+          // Work done stays done where the user takes back a later press that Claude read.
+          const later = [
+            {
+              ...bEvents[0]!,
+              id: "e3",
+              detail: { unit: "c-a", value: "todo", rank: "i" },
+            },
+            {
+              kind: "pickup",
+              id: "p3",
+              author: "agent",
+              phase: "opened",
+              events: ["e3"],
+            },
+            { kind: "undo", id: "u3", author: "user", undoes: "e3" },
+          ].map((event, at) => ({ ...event, seq: log.length + at + 1 }) as EventRecord);
+          assert.isTrue(Result.isSuccess(settle("e3", "done", [...log, later[0]!])));
+          assert.isTrue(Result.isFailure(settle("e1", "done", [...log, ...later])));
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

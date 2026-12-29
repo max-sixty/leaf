@@ -5,8 +5,9 @@
  * Done sends only the rows the user answered: a Done that swept in the unread rows would
  * leave a user partway down the list with nothing true to press. Done closes the question
  * whatever rows they leave, since a page may ask only about the rows they care about, and
- * the line under the table still counts those. After Done, answering another leaves it
- * answered and Done live again, with a change to send. No control answers several rows at once.
+ * the line under the table still counts those. A row the user answers or clears after Done
+ * takes the answers back first, so the question is open until Done sends them as they now
+ * stand, at each undo too. No control answers several rows at once.
  *
  * A row counts whether or not it shows. An answer given before a filter or a fold hid its
  * row is still the user's, so Done sends it. The line under the table counts the hidden
@@ -48,7 +49,6 @@ import {
   type SourceElement,
   type SourceNode,
   sourceText,
-  TakeBack,
   type WidgetKeys,
   widgetProps,
   withKeys,
@@ -63,14 +63,7 @@ import { labelWords } from "/runtime/lib/words.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
 
-type Row = Readonly<{
-  id: string;
-  name: string;
-  recommended: string;
-  ruling: string;
-  /** Whether the agent has the ruling as it stands. */
-  delivered: boolean;
-}>;
+type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
 
 const TableProps = Schema.Struct(widgetProps);
 type TableProps = typeof TableProps.Type;
@@ -102,10 +95,6 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
   const given = widget.state?.answer;
   const units = given && "units" in given ? given.units : {};
-  const done = widget.state?.done;
-  const sent: Readonly<Record<string, string>> | null =
-    done && "action" in done && done.action ? done.detail.answered : null;
-  const delivered = done && "delivered" in done && done.delivered;
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
   else if (!elements(table, "thead").length)
@@ -125,16 +114,17 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     const recommended = offered(advised);
     if (advised && !recommended)
       problems.push(`#${id}'s data-recommended, “${advised}”, is none of \`answers\``);
-    const ruling = offered(units[id]?.detail?.answer);
     rows.set(node, {
       id,
       name,
       recommended,
-      ruling,
-      delivered: Boolean(ruling && delivered && sent?.[id] === ruling),
+      ruling: offered(units[id]?.detail?.answer),
     });
   }
   const list = [...rows.values()];
+  const done = widget.state?.done;
+  const sent =
+    done && "action" in done && done.action ? (done.detail.answered ?? null) : null;
   return {
     answers,
     table,
@@ -151,8 +141,17 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
       .filter(([count]) => count)
       .map((counted) => counted.join(" "))
       .join(", "),
-    /** Whether what the user sent still says each answer they have given. */
-    done: sent !== null && list.every(({ id, ruling }) => (sent[id] ?? "") === ruling),
+    /** Whether Done has sent an answer that the user hasn't taken back. */
+    sent: sent !== null,
+    /** Whether that answer says each answer the rows show. */
+    done:
+      sent !== null &&
+      list.every(
+        ({ id, ruling }) =>
+          ((sent as Readonly<Record<string, string>>)[id] ?? "") === ruling,
+      ),
+    /** Whether the agent has that answer. */
+    delivered: Boolean(done && "delivered" in done && done.delivered),
     problems,
   };
 }
@@ -252,10 +251,18 @@ const Attend = Mount.makeStream(
 const live = ({ exhibit, state }: TableProps) =>
   !exhibit && Boolean(state?.answer?.available);
 
-// Gives the row `answer`, or clears the one it has.
+const takeBack = () =>
+  RecordAction.make({
+    verb: "done",
+    detail: { value: null },
+    says: "Took back the answers",
+  }).pipe(Command.asNoop);
+
+// Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
 const rule = (props: TableProps, row: Row, answer: string | null) =>
   live(props)
     ? [
+        ...(read(props).sent ? [takeBack()] : []),
         RecordAction.make({
           verb: "answer",
           detail: { row: row.id, answer },
@@ -332,7 +339,7 @@ const Table = Html.component({
       if (!live($.props) || !answered.length) return $.model;
       return $.run(
         done
-          ? TakeBack.make({ verb: "done" }).pipe(Command.asNoop)
+          ? takeBack()
           : RecordAction.make({
               verb: "done",
               detail: {
@@ -360,6 +367,7 @@ const Table = Html.component({
       left,
       changed,
       done,
+      delivered,
       tally,
       problems,
     } = read(h.props);
@@ -392,13 +400,11 @@ const Table = Html.component({
               "aria-label",
               `${answer}: ${row.name}${recommended ? ", recommended" : ""}`,
             )
-            .attr("title", picked && row.delivered ? "Delivered" : undefined)
+            .attr("title", picked && delivered ? "Delivered" : undefined)
             .attr("aria-disabled", takes ? undefined : "true")
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
-              picked
-                ? symbolSvg(h, row.delivered ? "pickup" : "check", "lf-picked")
-                : null,
+              picked ? symbolSvg(h, delivered ? "pickup" : "check", "lf-picked") : null,
               h.span
                 .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
                 .children(answer),
@@ -444,7 +450,7 @@ const Table = Html.component({
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
                 "aria-description": row.ruling
-                  ? `answered ${row.ruling}${row.delivered ? ", delivered" : ""}`
+                  ? `answered ${row.ruling}${delivered ? ", delivered" : ""}`
                   : row.recommended && `recommended ${row.recommended}`,
               }),
             }

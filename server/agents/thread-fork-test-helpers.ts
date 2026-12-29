@@ -9,33 +9,19 @@ import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
-import { appendEvent } from "../records/test-helpers";
+import { TEST_PAGE, appendEvent } from "../records/test-helpers";
 import { buildServedReading } from "../serving/served-page";
 import { readData } from "../source/data";
-import { Claims } from "./claims";
 import { Presence } from "./presence";
-import { Sessions } from "./sessions";
 import {
   type AgentTestLayerOptions,
   type AgentTestServices,
+  claimSession,
   createPage,
   envFor,
   harnessOverrides,
   makeAgentTestLayer,
 } from "./test-helpers";
-
-export const PLAN_GROUP = '<lf-options id="plan-choice" settled>';
-export const DEFAULT_PAGE_HTML =
-  '<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>t</title></head>\n<body>\n<main>\n' +
-  '<lf-group id="plan-questions" label="Open questions"><section id="plan">\n' +
-  "<h2>Plan</h2>\n" +
-  '<p id="lede">The cutoff lives in <a href="https://example.test/backfill"><code>jobs/backfill.py:88</code></a>.</p>\n' +
-  '<lf-group id="plan-choice-decision" label="Which plan should lead?">\n' +
-  '<h3 id="plan-choice-question">Which plan should lead?</h3>\n' +
-  `${PLAN_GROUP}\n` +
-  '<lf-option id="flag-first" label="Flag first"><strong>Flag first</strong> Ship dark.</lf-option>\n' +
-  '<lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong> Run backfill.</lf-option>\n' +
-  "</lf-options>\n</lf-group>\n</section></lf-group>\n</main>\n</body>\n</html>\n";
 
 export const sessionEnv = (
   stateHome: string,
@@ -81,11 +67,7 @@ export const initTestPage = Effect.fnUntraced(function* (
   name = "page",
   options?: { readonly html?: string; readonly activate?: boolean },
 ) {
-  const canonical = yield* createPage(
-    parentDir,
-    options?.html ?? DEFAULT_PAGE_HTML,
-    name,
-  );
+  const canonical = yield* createPage(parentDir, options?.html ?? TEST_PAGE, name);
   if (options?.activate ?? true) {
     const res = yield* activateSource(canonical);
     assert.isNull(res.error, res.error ?? undefined);
@@ -93,7 +75,7 @@ export const initTestPage = Effect.fnUntraced(function* (
   return canonical;
 });
 
-export const claimForSession = Effect.fnUntraced(function* (
+export const claimForSession = (
   pageDir: string,
   sessionId: string,
   cwd: string,
@@ -102,26 +84,15 @@ export const claimForSession = Effect.fnUntraced(function* (
     readonly agent?: string;
     readonly pid?: number;
   },
-) {
-  const claims = yield* Claims;
-  const sessions = yield* Sessions;
-  const lc = yield* sessions.ensure(sessionId, {
-    kind: "pid",
-    pid: options?.pid ?? process.pid,
-  });
-  yield* sessions.recordHookSeen(sessionId);
-  yield* claims.publish(pageDir, {
-    page: pageDir,
-    ts: yield* DateTime.now,
+) =>
+  claimSession(pageDir, {
     id: sessionId,
-    generation: lc.generation,
-    acquisition: `acq-${sessionId}-${lc.generation}`,
+    cwd,
     harness: options?.harness ?? "claude-code",
     agent: options?.agent ?? "Claude",
-    cwd,
+    owner: { kind: "pid", pid: options?.pid ?? process.pid },
+    hookSeen: true,
   });
-  return lc;
-});
 
 export const initClaimedPage = (
   parentDir: string,

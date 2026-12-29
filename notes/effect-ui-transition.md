@@ -1,8 +1,8 @@
 # Effect UI transition
 
-The plan for moving Leaf's browser runtime onto Effect UI. It holds the goal, what is
-left, the maintainer's decisions and how the work runs. What is finished lives in the
-code and the commit log: a change that lands takes its item out of this file.
+The move of Leaf's browser runtime onto Effect UI, which the maintainer counts as
+finished. This file holds the goal, where the code stands, the maintainer's decisions and
+how a change is judged.
 `browser/AGENTS.md`, "Renderers", says how the code is written.
 
 ## Goal
@@ -16,7 +16,8 @@ Leaf's browser code reads as if it had been designed around Effect UI from the s
   started with. Lines of code are a rough measure of that, not the aim.
 
 `dev/leaf-dev effect-census` counts the old forms still in the code, and its `--check`
-refuses a change that raises their total.
+refuses a change that raises their total. It isn't a list to work through, since most
+sites it counts are one read as the user acts.
 
 ## Where it stands
 
@@ -29,13 +30,6 @@ offers its keys from a view.
 `CommentBox` (`annotations/composing/box.ts`) is the comment box's one owner. Its state is
 atoms, every gesture that opens or closes the box goes through the service, and a widget's
 seat is judged before the box moves there.
-
-## What's left
-
-**A last look.** For each boundary still standing, name what a user or a package relies on
-it for, and take out any that nobody does. An outside review checks the answer.
-`leaf-dev effect-census --check` guards the count of old forms. It isn't a list to work
-through, since most sites it counts are one read as the user acts.
 
 ## Decisions
 
@@ -52,7 +46,8 @@ The maintainer made these; don't reopen them.
   `Notifications` and `Errors`), rather than Effect-returning methods per synchronous
   helper.
 - The root mounts on `<body>`. `<lf-age>` alone keeps a root of its own.
-- A package's thread reader draws in the page's tree, never in its own shadow root.
+- Packages keep the interface for a thread reader of their own, which draws in the page's
+  tree, never in its own shadow root.
 - A reload brings everything back exactly, a discarded tab's included (`prepaint.ts`).
 - What runs before the app loads (`prepaint.ts`, `bootstrap.ts`) stays outside it, so a
   page whose script fails can still be read and keeps the user's words.
@@ -63,33 +58,17 @@ The maintainer made these; don't reopen them.
 Decisions about one module are in that module's header.
 
 **Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
-(`host/state-feed.ts`, `host/delivery.ts`), apart from what the list above names; the
-algorithms that read the authored page; CodeMirror's editing; the frame pass and the test
-harness; Copy as a button component, the live sample as a scoped fiber and tooltips'
-order, which are small; and Back and Forward on Effect UI's Router, which keeps an
-entry's address and the window's scroll offset and nothing else that Leaf's entry holds
-(`records/history.ts`).
+(`host/state-feed.ts`, `host/delivery.ts`); the algorithms that read the authored page;
+the search for a pin's spot (`pin-seating.ts`); CodeMirror's editing; the frame pass and
+the test harness; Copy as a button component, the live sample as a scoped fiber and
+tooltips' order, which are small; and Back and Forward on Effect UI's Router, which keeps
+an entry's address and the window's scroll offset and nothing else that Leaf's entry
+holds (`records/history.ts`).
 
-## How the work runs
+## Judging a change
 
-- Two sessions keep the overview: one for the browser, one for the server and what joins
-  them. Each file both need has one owner, agreed
-  before a builder starts. Each change gets a fresh builder. Before a builder starts, its
-  brief names the Effect or Effect UI form it uses, and the owner that goes. Changes are
-  built side by side unless one needs a contract another is still writing, and no two
-  builders own one transition.
-- Judge a change by the owner, writer or round trip it takes out. Hold a merge only for
-  what people meet in ordinary use.
-- Answer for growth with `leaf-dev bench`, base beside head. Don't compare designs by
-  timings.
-- Stop and ask the maintainer when a change would reopen a decision, patch or work around
-  Effect, edit the census, leave two owners for one job, weaken a test, reach outside its
-  scope, or need a second try at the same fault. `effect-census --check` refuses a rise
-  in the total of its classes, and prints what each gained and lost. When a change that
-  retires old forms would still raise the total, show the maintainer the counts rather
-  than rewriting the new sites into a form the census doesn't count.
-- After each $1,500 or so of spend, a fresh reviewer in another harness judges the whole
-  effort from the goal, the code and the merged changes, without the overview's own
-  verdict. It asks whether Leaf is closer to plain Effect UI, whether anything rebuilds
-  what Effect UI already has, and which constraints it would drop. If it finds drift, no
-  new work starts until the maintainer decides.
+- Judge a change by the owner, writer or round trip it takes out.
+- Ask the maintainer before a change that would reopen a decision above, patch or work
+  around Effect, edit the census, or leave two owners for one job. When a change that
+  retires old forms would still raise the census's total, show the maintainer the counts
+  rather than rewriting the new sites into a form the census doesn't count.

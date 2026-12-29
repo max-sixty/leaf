@@ -8,7 +8,7 @@ import { Effect, Layer } from "effect";
 import { refusedFromFindings } from "../agents/page-ops";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
-import { toStructuredFinding } from "../platform/refusals";
+import { toSourceFinding, toStructuredFinding } from "../platform/refusals";
 import { readEvents } from "../records/events";
 import {
   markupFindings,
@@ -20,7 +20,6 @@ import { liveOtherPageOrigins } from "../render/check";
 import {
   type FormattedRenderFinding,
   formatRenderFinding,
-  renderFindingToSource,
 } from "../render/format-finding";
 import { readDrawnVisuals } from "../render/version";
 import { startPageServer } from "../serving/page-server";
@@ -48,7 +47,7 @@ import {
 } from "../source/revisions";
 import { MEDIA_DIR } from "../source/urls";
 import { canonicalPath } from "../storage/files";
-import { desktopViewport, runInProcessBrowserCheck, userEngine } from "./page-check";
+import { readBrowserEnvironment, runInProcessBrowserCheck } from "./page-check";
 import { capturePageSnapshot } from "./snapshot";
 
 const DrawingLayer = Layer.mergeAll(ServingRuntime.layer, WakeNotifier.liveLayer);
@@ -152,7 +151,7 @@ export const checkMessageDraws = Effect.fn("drawing.checkMessageDraws")(function
   });
   const found = pageCode.map(formatRenderFinding);
   const toFinding = (finding: FormattedRenderFinding) =>
-    toStructuredFinding(renderFindingToSource(finding));
+    toStructuredFinding(toSourceFinding(finding));
   const failed = found.filter((finding) => finding.refuses);
   if (failed.length > 0) {
     return yield* refusedFromFindings(
@@ -184,12 +183,13 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
         host: "127.0.0.1",
         port: 0,
       });
+      const env = yield* readBrowserEnvironment(canonicalDir);
       const launched = yield* launchBrowser({
-        engine: yield* userEngine(canonicalDir),
+        engine: env.engine,
       }).pipe(Effect.orElseSucceed(() => null));
       if (launched === null) return undefined;
       return yield* readDrawnVisuals(launched.browser, preview.url, {
-        viewport: yield* desktopViewport(canonicalDir),
+        viewport: env.desktop,
         liveOrigins: yield* liveOtherPageOrigins(),
       });
     }),

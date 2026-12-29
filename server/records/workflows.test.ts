@@ -629,7 +629,7 @@ describe("records/workflows — pure folds & ordering", () => {
     const working = attentionReading(
       new AdmissionReadings(view, log, playgroundLayer).work,
     );
-    assert.deepStrictEqual(working.work, [{ id: chosen.id, inputs: [chosen.id] }]);
+    assert.deepStrictEqual(working.answers, [chosen.id]);
 
     // Tuning after submission leaves the playground answered and attention unchanged.
     assert.isFalse(admit({ ...tune, detail: { values: { tone: "calm" } } }).attention);
@@ -733,7 +733,7 @@ describe("records/workflows — pure folds & ordering", () => {
       ["older", "waiting", null, true],
     );
 
-    // Case 3: newer waiting + unrelated thread card-move running (task=null) -> newer waiting stays untouched.
+    // Case 3: newer waiting + a card moved in its thread and running -> the thread's task is the move's.
     const boardLayer: ComposedRegistry = { ...defaultLayer, ...TASK_BOARD };
     const view = createMemoryPageView({
       document: parseSourceDocument(BASE_PAGE),
@@ -792,10 +792,10 @@ describe("records/workflows — pure folds & ordering", () => {
       claimantTurn(heldPresence, cardLog, now),
       new Map(),
     );
-    const cardUpdate = cardAct.records.find((r) => r.id === "newer")!;
+    const cardUpdate = cardAct.records.find((r) => r.id === "card-move")!;
     assert.deepStrictEqual(
       [cardUpdate.workflow, cardUpdate.state, cardUpdate.reason, cardUpdate.taken_in],
-      ["newer", "waiting", null, false],
+      ["card-move", "running", null, true],
     );
 
     // Own task keeps thread on agent; update task speaks ahead of it.
@@ -822,7 +822,7 @@ describe("records/workflows — pure folds & ordering", () => {
       seq: number,
       state: ServedWorkflow["state"],
       reason: ServedWorkflow["reason"] = null,
-      opts?: { readonly taken_in?: boolean; readonly task?: string | null },
+      opts?: { readonly taken_in?: boolean; readonly task?: string },
     ): ServedWorkflow => ({
       id,
       input: id,
@@ -831,7 +831,7 @@ describe("records/workflows — pure folds & ordering", () => {
       seq,
       revision: 1,
       coordinate: ["thread", "root"],
-      task: opts?.task ?? null,
+      task: opts?.task ?? id,
       detail: null,
       detail_seq: null,
       ts: NOW,
@@ -1193,86 +1193,82 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
       ),
   );
 
-  it.live(
-    "a thread move that gives work and answers no question keeps a receipt, owes nothing, and clears on agent turn",
-    () =>
-      Effect.gen(function* () {
-        const threadSvc = yield* Thread;
-        const pageDir = yield* makePageDir(BASE_PAGE, ["default"], TASK_BOARD);
-        yield* claimForCurrentHarness(pageDir);
-        const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
-          .example;
-        const asked = yield* comment(pageDir, "Lay the feeder work out on a board.");
-        yield* sayInThread(pageDir, asked.id, `Here is the board.\n\n${boardExample}`, {
-          author: "agent",
-          responds: asked.id,
-          revision: 1,
-        });
-        let moved = yield* act(pageDir, "feeder-board", "move", {
-          unit: "card-baffle",
-          value: "col-doing",
-          rank: "0i",
-        });
+  it.live("a thread move that gives work owes a reply, and the reply ends it", () =>
+    Effect.gen(function* () {
+      const threadSvc = yield* Thread;
+      const pageDir = yield* makePageDir(BASE_PAGE, ["default"], TASK_BOARD);
+      yield* claimForCurrentHarness(pageDir);
+      const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
+        .example;
+      const asked = yield* comment(pageDir, "Lay the feeder work out on a board.");
+      yield* sayInThread(pageDir, asked.id, `Here is the board.\n\n${boardExample}`, {
+        author: "agent",
+        responds: asked.id,
+        revision: 1,
+      });
+      let moved = yield* act(pageDir, "feeder-board", "move", {
+        unit: "card-baffle",
+        value: "col-doing",
+        rank: "0i",
+      });
 
-        const readBoth = readServedState(pageDir).pipe(
-          Effect.map((st) => ({ st, leading: servedThreads(st.browser)[0]!.leading })),
-        );
+      const readBoth = readServedState(pageDir).pipe(
+        Effect.map((st) => ({ st, leading: servedThreads(st.browser)[0]!.leading })),
+      );
 
-        const initial = yield* readBoth;
-        const [wf0] = initial.st.work.workflows;
-        assert.deepStrictEqual(
-          [wf0!.input, wf0!.subject, wf0!.state, wf0!.taken_in, wf0!.task],
-          [moved.id, { kind: "widget", id: "feeder-board" }, "waiting", false, null],
-        );
-        assert.deepStrictEqual(initial.st.work.answers, []);
-        assert.isNull(initial.leading);
+      const initial = yield* readBoth;
+      const [wf0] = initial.st.work.workflows;
+      assert.deepStrictEqual(
+        [wf0!.input, wf0!.subject, wf0!.state, wf0!.taken_in, wf0!.task],
+        [moved.id, { kind: "widget", id: "feeder-board" }, "waiting", false, moved.id],
+      );
+      assert.deepStrictEqual(
+        initial.st.work.answers.map(({ input }) => input),
+        [moved.id],
+      );
 
-        const delivery = yield* freezeEvents(pageDir, [moved]);
-        assert.isFalse("answer" in delivery.batches[0]!.events[0]!);
+      const delivery = yield* freezeEvents(pageDir, [moved]);
+      assert.isTrue("answer" in delivery.batches[0]!.events[0]!);
 
-        yield* startItem(pageDir, moved.id, "Rearranging the cards");
-        const started = yield* readBoth;
-        assert.strictEqual(started.st.work.workflows[0]!.state, "running");
-        assert.isNull(started.leading);
+      yield* startItem(pageDir, moved.id, "Rearranging the cards");
+      const started = yield* readBoth;
+      assert.strictEqual(started.st.work.workflows[0]!.state, "running");
 
-        moved = yield* act(pageDir, "feeder-board", "move", {
-          unit: "card-baffle",
-          value: "col-done",
-          rank: "0i",
-        });
-        yield* startItem(pageDir, moved.id, "Moving it on");
-        assert.deepStrictEqual(
-          (yield* readBoth).st.work.workflows.map((w) => [w.input, w.state]),
-          [[moved.id, "running"]],
-        );
+      moved = yield* act(pageDir, "feeder-board", "move", {
+        unit: "card-baffle",
+        value: "col-done",
+        rank: "0i",
+      });
+      yield* startItem(pageDir, moved.id, "Moving it on");
+      assert.deepStrictEqual(
+        (yield* readBoth).st.work.workflows.map((w) => [w.input, w.state]),
+        [[moved.id, "running"]],
+      );
 
-        yield* appendEvent(pageDir, {
-          kind: "reply",
-          author: "agent",
-          parent: asked.id,
-          emoji: "👍",
-        });
-        const takenIn = yield* readBoth;
-        assert.deepStrictEqual(takenIn.st.work.workflows, []);
-        assert.isNull(takenIn.leading);
+      const [owed] = yield* owedOn(pageDir);
+      yield* threadSvc.postReply(pageDir, replyTarget(owed!.answer), {
+        text: "Moved it on.",
+      });
+      const takenIn = yield* readBoth;
+      assert.deepStrictEqual(takenIn.st.work.workflows, []);
+      assert.isNull(takenIn.leading);
 
-        yield* threadSvc.cmdResolve(pageDir, asked.id);
-        const later = yield* act(pageDir, "feeder-board", "move", {
-          unit: "card-heater",
-          value: "col-done",
-          rank: "0i",
-        });
-        const afterResolve = yield* readBoth;
-        const [wfLater] = afterResolve.st.work.workflows;
-        assert.deepStrictEqual(
-          [wfLater!.input, wfLater!.state, wfLater!.taken_in, wfLater!.task],
-          [later.id, "waiting", false, null],
-        );
-        assert.isNull(afterResolve.leading);
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(makeAgentsLayer(claudeEnv("wf-board-move-1"))),
-      ),
+      yield* threadSvc.cmdResolve(pageDir, asked.id);
+      const later = yield* act(pageDir, "feeder-board", "move", {
+        unit: "card-heater",
+        value: "col-done",
+        rank: "0i",
+      });
+      const afterResolve = yield* readBoth;
+      const [wfLater] = afterResolve.st.work.workflows;
+      assert.deepStrictEqual(
+        [wfLater!.input, wfLater!.state, wfLater!.taken_in, wfLater!.task],
+        [later.id, "waiting", false, later.id],
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(makeAgentsLayer(claudeEnv("wf-board-move-1"))),
+    ),
   );
 
   it.live(

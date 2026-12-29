@@ -3,8 +3,8 @@
 exports[`agents/agent-context > agent-context catalogue matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
 {
   "budget_summary": {
-    "delivery_clauses_distinct_count": 37,
-    "delivery_clauses_distinct_total_chars": 15546,
+    "delivery_clauses_distinct_count": 36,
+    "delivery_clauses_distinct_total_chars": 15817,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -13,7 +13,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "pointer_xml": 76,
       "wait_ack_bare": 163,
       "wait_ack_claude": 156,
-      "wait_ack_codex": 173,
+      "wait_ack_codex": 329,
     },
     "fork_prompts_static_chars": {
       "line_fork_idle": 998,
@@ -47,7 +47,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "unpicked_antigravity": 108,
       "unpicked_claude": 96,
       "unpicked_codex_listening": 148,
-      "unpicked_codex_unwatched": 117,
+      "unpicked_codex_unwatched": 143,
       "unpicked_embedded": 104,
     },
     "typical_delivery_envelope_bytes": {
@@ -366,7 +366,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.action",
       ],
-      "chars": 145,
+      "chars": 247,
       "opening": "The user saved this without asking you for anything",
       "when": [
         {
@@ -582,71 +582,6 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.action",
       ],
-      "chars": 38,
-      "opening": "This action owes no answer of its own.",
-      "when": [
-        {
-          "not": {
-            "anyOf": [
-              {
-                "required": [
-                  "answer",
-                ],
-              },
-              {
-                "required": [
-                  "command",
-                ],
-              },
-            ],
-          },
-        },
-      ],
-    },
-    "c26": {
-      "applies_to": [
-        "handling.action",
-      ],
-      "chars": 368,
-      "opening": "The user pressed a button and looks there for what comes",
-      "when": [
-        {
-          "not": {
-            "anyOf": [
-              {
-                "required": [
-                  "answer",
-                ],
-              },
-              {
-                "properties": {
-                  "meaning": {
-                    "properties": {
-                      "scope": {
-                        "const": "thread",
-                      },
-                    },
-                    "required": [
-                      "scope",
-                    ],
-                  },
-                },
-                "required": [
-                  "meaning",
-                ],
-              },
-            ],
-          },
-          "required": [
-            "command",
-          ],
-        },
-      ],
-    },
-    "c27": {
-      "applies_to": [
-        "handling.action",
-      ],
       "chars": 366,
       "opening": "Your questions in \`waiting\`, asked in a thread about",
       "when": [
@@ -657,7 +592,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c28": {
+    "c26": {
       "applies_to": [
         "handling.undo",
       ],
@@ -667,7 +602,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c29": {
+    "c27": {
       "applies_to": [
         "handling.report",
       ],
@@ -677,7 +612,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c30": {
+    "c28": {
       "applies_to": [
         "handling.error",
       ],
@@ -687,7 +622,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c31": {
+    "c29": {
       "applies_to": [
         "handling.render",
       ],
@@ -697,7 +632,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c32": {
+    "c30": {
       "applies_to": [
         "answering.reply",
       ],
@@ -707,7 +642,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c33": {
+    "c31": {
       "applies_to": [
         "answering.reply",
       ],
@@ -721,7 +656,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c34": {
+    "c32": {
       "applies_to": [
         "answering.reply",
       ],
@@ -731,7 +666,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c35": {
+    "c33": {
       "applies_to": [
         "answering.reply",
       ],
@@ -757,7 +692,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c36": {
+    "c34": {
       "applies_to": [
         "answering.reply",
         "answering.status",
@@ -772,14 +707,34 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c37": {
+    "c35": {
       "applies_to": [
         "answering.status",
       ],
       "chars": 1496,
       "opening": "It answers a page question and opens a task on you. The",
       "when": [
-        "always",
+        {
+          "not": {
+            "required": [
+              "command",
+            ],
+          },
+        },
+      ],
+    },
+    "c36": {
+      "applies_to": [
+        "answering.status",
+      ],
+      "chars": 575,
+      "opening": "The user pressed a button, which opens a task on you,",
+      "when": [
+        {
+          "required": [
+            "command",
+          ],
+        },
       ],
     },
   },
@@ -801,7 +756,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 \`\`\`",
     "wait_ack_bare": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, start \`leaf wait <page>\` as the next background task.",
     "wait_ack_claude": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, start \`leaf wait\` as the next background task.",
-    "wait_ack_codex": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, run \`leaf wait\` in unified exec and poll it with \`write_stdin\`.",
+    "wait_ack_codex": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, run \`leaf wait\` in unified exec as you did before and poll it with \`write_stdin\`; if you end the turn instead, tell the user that you have stopped watching the page and that a message in this chat brings you back to it.",
   },
   "fork_prompts": {
     "line_fork_idle": "<leaf-line-fork>
@@ -955,7 +910,7 @@ If it is still theirs to decide, ask it yourself (\`references/threads.md\`).",
     "unpicked_antigravity": "<page>: 1 update you haven't picked up. Leaf's Antigravity hooks put them in your context at your next turn.",
     "unpicked_claude": "<page>: 1 update you haven't picked up. Leaf's hook puts them in your context at your next turn.",
     "unpicked_codex_listening": "<page>: 1 update you haven't picked up. Poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.",
-    "unpicked_codex_unwatched": "<page>: 1 update you haven't picked up. Start \`leaf page claim <page>\` so later updates reach this task in new turns.",
+    "unpicked_codex_unwatched": "<page>: 1 update you haven't picked up. Run \`leaf page claim <page>\`, which hands them to this task in a new turn or says how else to get them.",
     "unpicked_embedded": "<page>: 1 update you haven't picked up. The harness holding this page starts its own turn for new input.",
   },
   "wakes": {

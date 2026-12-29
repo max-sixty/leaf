@@ -10,10 +10,8 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { scopesNamed } from "/runtime/dom/keyboard/key-scopes.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { mountChrome } from "./chrome-root.mjs";
-import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
-
-// A task later, the draws queued now have committed.
-const drawn = () => new Promise((committed) => setTimeout(committed));
+import { mountCard, serveThreads } from "./seated-threads.mjs";
+import { settled as drawn, turns } from "./timing.mjs";
 
 // The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
 const cardCommands = {

@@ -8,7 +8,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, FileSystem, Path } from "effect";
 import { runProcess } from "../commands/cli-test-helpers";
-import { SESSIONLESS_ENV } from "../records/contract-test-helpers";
+import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { pluginRoot } from "./files";
 
 const runLeafJson = Effect.fnUntraced(function* (
@@ -35,7 +35,7 @@ describe("storage/loaded-copy", () => {
         yield* fs.makeDirectory(copy);
 
         const env: Record<string, string | undefined> = {
-          ...SESSIONLESS_ENV,
+          ...SCRUBBED_ENV,
           XDG_STATE_HOME: pathService.join(dir, "state"),
         };
 

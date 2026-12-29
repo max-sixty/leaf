@@ -32,6 +32,7 @@ import { appendComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
+import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
@@ -60,7 +61,6 @@ import {
   harnessOverrides,
   hookLines as hook,
   makeAgentTestLayer,
-  writeJsonFile as writeJson,
   writeServiceRecord,
 } from "./test-helpers";
 import { Delivery } from "./delivery";

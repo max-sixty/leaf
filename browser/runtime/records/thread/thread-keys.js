@@ -47,6 +47,7 @@ import {
   KeyRow,
 
   MESSAGE_PLACES,
+  runsIf,
 } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { questionScope, threadAskedQuestions } from "../../state/work/source.js";
@@ -262,13 +263,13 @@ const resolutionRows = (reopen         , drawn         )           => [
         command: "thread.resolution.resolve",
         title: "resolve",
         keys: ["r"],
-        does: drawn ? "runs" : "unavailable",
+        does: runsIf(drawn),
       },
   {
     command: "thread.resolution.reopen",
     title: "reopen",
     keys: ["Shift+r"],
-    does: reopen && drawn ? "runs" : "unavailable",
+    does: runsIf(reopen && drawn),
   },
 ];
 
@@ -368,13 +369,13 @@ const MessageTargets = Html.component({
       command: "message.copy",
       title: "copy message as Markdown",
       keys: ["Mod+c"],
-      does: message.copies && at.caret ? "runs" : "unavailable",
+      does: runsIf(message.copies && at.caret),
     };
     const link         = {
       command: "message.link",
       title: "copy link",
       keys: ["y"],
-      does: message.links ? "runs" : "unavailable",
+      does: runsIf(message.links),
     };
     // Each owner its own scope, around the drawing or beside the user.
     const report = (place              , rows                   ) =>

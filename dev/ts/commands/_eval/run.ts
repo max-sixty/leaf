@@ -40,6 +40,7 @@ import os from "node:os";
 import path from "node:path";
 import { Console, Duration, Effect, FileSystem, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { readEnv } from "../../../../server/platform/util.ts";
 import {
   armEnvironment,
   armEntries,
@@ -71,7 +72,6 @@ import {
 import {
   bunExecutable,
   hostHome,
-  readVariable,
   stopLeftRunning,
 } from "../../lib/harnesses/sandbox.ts";
 import { runChecked, runInherited } from "../../lib/process.ts";
@@ -691,7 +691,7 @@ export const storedRun = Effect.fn("evalRun.storedRun")(function* (
   links: string = RUNS,
 ) {
   const state =
-    (yield* readVariable("XDG_STATE_HOME")) || path.join(os.homedir(), ".local/state");
+    (yield* readEnv("XDG_STATE_HOME")) ?? path.join(os.homedir(), ".local/state");
   const store = path.join(state, "leaf-dev", "eval");
   yield* tryUser(() => {
     fs.mkdirSync(store, { recursive: true });

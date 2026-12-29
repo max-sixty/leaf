@@ -15,7 +15,6 @@ import {
   readEvents,
   withdrawnIds,
 } from "../../server/records/events";
-import { requests } from "../../server/records/workflows";
 import { spliceText } from "../../server/serving/delivery";
 import {
   type HtmlElement,
@@ -26,6 +25,7 @@ import {
   parseSourceDocument,
 } from "../../server/source/html";
 import { atomicReplaceFiles, resolvePageDir } from "../../server/storage/files";
+import { SITE_ORIGIN } from "./constants";
 
 /**
  * The most characters both arguments take together. A playground keeps five lines after
@@ -50,7 +50,7 @@ const written = (
 ): string => {
   const words =
     `${escapeHtml(said, false)} ` +
-    '<a href="https://leaf.page/#install">Get Leaf for your own agent</a>.';
+    `<a href="${SITE_ORIGIN}/#install">Get Leaf for your own agent</a>.`;
   const answers = `data-control="${control}" data-press="${press.id}"`;
   if (!after) return `<p class="demo-choice" ${answers}>${words}</p>`;
   const name = `answer-${press.id}`;
@@ -121,16 +121,15 @@ const writeIndex = (index: string, source: string) =>
 
 /**
  * Answer each control's latest press among `inputs`, or each deck's, that still stands
- * and is over with no words on the page: its task was ended, its turn failed or never
- * started, or it owed no answer. Return those controls.
+ * and is over with no words on the page: its task was ended, or its turn failed or never
+ * started. Return those controls.
  */
 export const answerWordless = Effect.fn("answerChoice.answerWordless")(function* (
   pageDir: string,
   inputs: ReadonlySet<string>,
 ) {
   const events = yield* readEvents(pageDir);
-  const { work } = yield* (yield* Presence).readWork(pageDir, events);
-  const over = new Set(requests(work.durable).map(({ id }) => id));
+  const over = new Set<string>();
   for (const event of events) {
     if (event.kind === "task_status" && event.state === "done") over.add(event.item);
     if (event.kind === "pickup" && event.phase === "failed") {
@@ -197,16 +196,9 @@ const answerChoice = Command.make(
           .map(({ input }) => byId.get(input)!)
           .map((event) => [event["widget"] as string, event]),
       );
-      const asking = new Map(
-        requests(work.durable)
-          .filter(({ meaning }) => meaning.scope === "page")
-          .toSorted((a, b) => a.seq - b.seq)
-          .map((event) => [event.widget, event]),
-      );
-      const presses = new Map<string, EventRecord>([...asking, ...owed]);
-      const press = presses.get(control);
+      const press = owed.get(control);
       if (press === undefined) {
-        const waiting = [...presses.keys()].join(", ") || "none";
+        const waiting = [...owed.keys()].join(", ") || "none";
         return yield* new RefusedError({
           reason: `no press on ${formatQuoted(control)} waits for an answer; controls whose press does: ${waiting}`,
         });
@@ -223,7 +215,6 @@ const answerChoice = Command.make(
         index,
         withAnswer(yield* fs.readFileString(index), control, press, said),
       );
-      if (!owed.has(control)) return;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const exitCode = yield* spawner.exitCode(
         ChildProcess.make("leaf", ["task", "status", pageDir, press.id, "done"], {
@@ -236,7 +227,7 @@ const answerChoice = Command.make(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Answer the visitor's press on CONTROL, the event's `widget`, and end any task it opened: " +
+    "Answer the visitor's press on CONTROL, the event's `widget`, and end the task it opened: " +
       '"You chose CHOSE. In your own project, the agent would WOULD."',
   ),
 );

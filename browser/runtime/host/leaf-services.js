@@ -271,7 +271,7 @@ const hostRequestLayers = Layer.unwrap(
       onError                            = exceptionError,
     )                          =>
       Effect.suspend(() =>
-        serverReachable()
+        serverReachable(readAtom)
           ? client
               .requestJson   (client.pageUrl(path), init, what)
               .pipe(Effect.mapError(onError))

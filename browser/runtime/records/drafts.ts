@@ -74,7 +74,7 @@ import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage
 import { randomId } from "../base/ids.js";
 import { withoutParts, type JoinedPart, type Parted } from "../lib/draft-parts.js";
 import { differing } from "../lib/text-alignment.js";
-import { sameFields } from "../base/snapshot.js";
+import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
 import { selectPart, sendingAtom } from "../state/semantic-state.js";
@@ -222,11 +222,6 @@ const replaces = (copy: DraftCopy, attempt: string) =>
   attempt === copy.pending?.attempt ||
   attempt === copy.record.attempt ||
   copy.ours.has(attempt);
-/** Whether two readings of a draft's value, such as its anchor or drawing, say the same,
- *  as the store would hold them: another tab's write arrives as new objects alike in
- *  content, their members in the order the same code gave them, which JSON keeps. */
-export const alike = (a: unknown, b: unknown) =>
-  a === b || JSON.stringify(a) === JSON.stringify(b);
 // ---------- the reading of each draft ----------
 /** A draft as every view of it in this document reads it, or null where it holds no
  *  generation unsettled: the generation's attempt, words and payload; whether this

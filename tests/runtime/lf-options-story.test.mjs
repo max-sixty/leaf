@@ -300,9 +300,12 @@ test("Done answers with every pick marked, and with the words left in the field"
 });
 
 // The answer Done sent, as the state holds it.
-const sent = (/** @type {string[]} */ value, undoable = true) => ({
-  choose: { action: "choose", available: true, undoable, detail: { value } },
+const sent = (/** @type {string[]} */ value) => ({
+  choose: { action: "choose", available: true, detail: { value } },
 });
+const takenBack = {
+  choose: { action: "choose", available: true, detail: { value: null } },
+};
 
 test("a second press on Done takes the answer back while the picks are what it sent", () => {
   for (const state of [
@@ -310,27 +313,43 @@ test("a second press on Done takes the answer back while the picks are what it s
     reading([], sent(["ship"])),
   ])
     tell({ multiple: true, state }, (s) =>
-      s
-        .send({ _tag: "PressedDone" })
-        .expectExact(TakeBack.make({ verb: "choose" }))
-        .resolve(TakeBack, Component.noop),
+      finish(s)
+        .expectExact(cleared("Took back the answer"))
+        .resolve(RecordAction, Component.noop),
     );
-  tell({ multiple: true, state: reading([], sent([], false)) }, (s) =>
-    s.send({ _tag: "PressedDone" }).expectNone(),
+  // Words left in the field since are sent rather than passed over.
+  tell({ multiple: true, state: marked(["ship"], [], sent(["ship"])) }, (s) =>
+    finish(s, "Ask Ben")
+      .expectExact(
+        cleared("Took back the answer"),
+        marks(["ship"], "Added “Ask Ben”", ["Ask Ben"]),
+        chose(["ship"], "Ship it, Ask Ben", ["Ask Ben"]),
+      )
+      .resolve(RecordAction, Component.noop)
+      .resolve(RecordAction, Component.noop)
+      .resolve(RecordAction, Component.noop),
   );
 });
 
-test("a pick marked after Done leaves the answer sent, and Done live to send the change", () => {
-  const state = marked(["ship"], [], sent(["ship"]));
-  tell({ multiple: true, state }, (s) =>
+test("a pick changed after Done takes the answer back, once", () => {
+  tell({ multiple: true, state: marked(["ship"], [], sent(["ship"])) }, (s) => {
+    s.send({ _tag: "Picked", id: "hold" })
+      .expectExact(
+        cleared("Took back the answer"),
+        marks(["ship", "hold"], "Chose “Hold it”"),
+      )
+      .resolve(RecordAction, Component.noop)
+      .resolve(RecordAction, Component.noop);
+    // The double-click that pick began was for a word, so its answer stands again.
+    s.send({ _tag: "ReachedForWords" })
+      .expectExact(TakeBack.make({ verb: "mark" }), TakeBack.make({ verb: "choose" }))
+      .resolve(TakeBack, Component.noop)
+      .resolve(TakeBack, Component.noop);
+  });
+  tell({ multiple: true, state: marked(["ship", "hold"], [], takenBack) }, (s) =>
     s
       .send({ _tag: "Picked", id: "hold" })
-      .expectExact(marks(["ship", "hold"], "Chose “Hold it”"))
-      .resolve(RecordAction, Component.noop),
-  );
-  tell({ multiple: true, state: marked(["ship", "hold"], [], sent(["ship"])) }, (s) =>
-    finish(s)
-      .expectExact(chose(["ship", "hold"], "Ship it, Hold it"))
+      .expectExact(marks(["ship"], "Dropped “Hold it”"))
       .resolve(RecordAction, Component.noop),
   );
 });

@@ -18,6 +18,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { RefusedError } from "../platform/refusals";
+import { parseJsonObject } from "../platform/util";
 import {
   connectWebSocket,
   type WebSocketConnection,
@@ -52,17 +53,6 @@ export class AppServerTimeoutError extends Schema.TaggedError<
 }
 
 export type JsonRpcMessage = Readonly<Record<string, unknown>>;
-
-const parseJsonObject = (raw: string): Option.Option<JsonRpcMessage> => {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Predicate.isObject(parsed) && !Array.isArray(parsed)
-      ? Option.some(parsed as JsonRpcMessage)
-      : Option.none();
-  } catch {
-    return Option.none();
-  }
-};
 
 /** Open a `Scope`-managed connection to a local Codex App Server (`unix://` or `ws://`). */
 export const connectAppServer = (

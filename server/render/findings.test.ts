@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Path } from "effect";
 import { TestClock } from "effect/testing";
-import { elementAt } from "../platform/refusals";
+import { elementAt, findingToJson, toSourceFinding } from "../platform/refusals";
 import { servedJson } from "./console";
 import {
   dedupeFindings,
@@ -11,12 +11,7 @@ import {
   makeFinding,
   readProbeFinding,
 } from "./findings";
-import {
-  formatRenderFinding,
-  formatScreensJson,
-  renderFindingToJson,
-  renderFindingToSource,
-} from "./format-finding";
+import { formatRenderFinding, formatScreensJson } from "./format-finding";
 import { outputFindings } from "./output-findings";
 import { rendered, tryPlaywright, waitUntilReady } from "./probes";
 
@@ -204,7 +199,7 @@ describe("render/findings", () => {
     assert.strictEqual(found[2]!.values?.["module"], null);
     assert.strictEqual(found[2]!.values?.["document"], "sample-1");
 
-    const sourceFinding = renderFindingToSource(
+    const sourceFinding = toSourceFinding(
       formatRenderFinding(
         makeFinding("past-column", {
           at: "<div id=wide>",
@@ -263,14 +258,17 @@ describe("render/findings", () => {
         ' to give it more room, mark it data-width="wide" or "available" rather than' +
         ' sizing it past the column, or scroll it sideways in a box of its own with class="lf-scroll"',
     );
-    assert.deepStrictEqual(JSON.parse(JSON.stringify(renderFindingToJson(formatted))), {
-      code: "past-column",
-      severity: "advice",
-      at: "<div id=wide>",
-      widths: [360, 400],
-      values: { place: "#wide", past: 74 },
-      text: formatted.text,
-    });
+    assert.deepStrictEqual(
+      JSON.parse(JSON.stringify(findingToJson(formatted, { text: true }))),
+      {
+        code: "past-column",
+        severity: "advice",
+        at: "<div id=wide>",
+        widths: [360, 400],
+        values: { place: "#wide", past: 74 },
+        text: formatted.text,
+      },
+    );
 
     const unmarkable = formatRenderFinding(
       makeFinding("unmarkable", { at: "<div id=ghost>", values: { w: 40, h: 18 } }),

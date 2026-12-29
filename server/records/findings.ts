@@ -15,6 +15,7 @@ import {
   findingToJson,
   formatFindingText,
   formatQuoted,
+  formatSamplePrefix,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
 import {
@@ -394,8 +395,8 @@ const ADMISSION_TEMPLATES = {
   "update-status": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
-      v["settle"] !== undefined && v["settle"] !== null
-        ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["settle"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
+      v["press"] === true
+        ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["item"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
         : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
   },
   "unowed-update": {
@@ -949,11 +950,6 @@ export type CheckFindingValues<K extends CheckFindingCode> = Parameters<
   (typeof CHECK_TEMPLATES)[K]["say"]
 >[1];
 
-const samplePrefix = (samples: ReadonlyArray<string | null> | undefined): string =>
-  samples === undefined || samples.length === 0
-    ? ""
-    : samples.map((s) => `sample ${formatQuoted(s || "<unnamed>")}: `).join("");
-
 export const makeCheckFinding = <K extends CheckFindingCode>(
   code: K,
   at: string,
@@ -975,7 +971,7 @@ export const makeCheckFinding = <K extends CheckFindingCode>(
     options?.samples !== undefined && options.samples.length > 0
       ? [...options.samples]
       : undefined;
-  const said = `${samplePrefix(samples)}${template.say(at, values, options?.nested)}`;
+  const said = `${formatSamplePrefix(samples)}${template.say(at, values, options?.nested)}`;
   const refuses = template.keeps !== undefined;
   const recordValues = values as Readonly<Record<string, unknown>>;
   return {
@@ -1002,7 +998,7 @@ export const withCheckSamples = (
 ): StructuredFinding => {
   if (samples.length === 0) return finding;
   const nextSamples = [...samples, ...(finding.samples ?? [])];
-  const said = `${samplePrefix(samples)}${finding.said}`;
+  const said = `${formatSamplePrefix(samples)}${finding.said}`;
   return {
     ...finding,
     samples: nextSamples,

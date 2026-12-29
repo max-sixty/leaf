@@ -163,6 +163,7 @@
     ],
     "classes": [
       "lf-action-symbol",
+      "lf-badge-count",
       "lf-choice",
       "lf-chrome",
       "lf-compose-error",
@@ -188,7 +189,8 @@
       "lf-rows-empty",
       "lf-rows-head",
       "lf-text-scroller",
-      "lf-ui"
+      "lf-ui",
+      "lf-unread-dot"
     ]
   },
   "$authored": {
@@ -522,7 +524,7 @@
           "when": {
             "required": ["sent"]
           },
-          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say."
+          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say. Where they changed it again after writing to you, the one before their words is what those are about."
         },
         {
           "when": {
@@ -643,34 +645,6 @@
         },
         {
           "when": {
-            "not": {
-              "anyOf": [{ "required": ["answer"] }, { "required": ["command"] }]
-            }
-          },
-          "text": "This action owes no answer of its own."
-        },
-        {
-          "when": {
-            "required": ["command"],
-            "not": {
-              "anyOf": [
-                { "required": ["answer"] },
-                {
-                  "required": ["meaning"],
-                  "properties": {
-                    "meaning": {
-                      "required": ["scope"],
-                      "properties": { "scope": { "const": "thread" } }
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "text": "The user pressed a button and looks there for what comes of it. Before your turn ends, write what you found or changed where they pressed: inside a form right after its last button, and otherwise right under the widget, unless its package says where that goes. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing."
-        },
-        {
-          "when": {
             "required": ["waiting"]
           },
           "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."
@@ -732,7 +706,12 @@
       ],
       "status": [
         {
+          "when": { "not": { "required": ["command"] } },
           "text": "It answers a page question and opens a task on you. The user may still be reading there and choose again, so keep the options and the evidence of the question they answered last until they say they are done or move on. Before your turn ends, say what came of the answer where they pressed: inside a form right after its last button, and otherwise right under the widget. Say what you found or changed, what is still open, and whether picking another would replace what you did or add to it, but not what they picked or sent, which the page already shows. In the same revision, correct every other part the answer made untrue, such as advice they turned down, a plan or patch drawn on another pick, and the page’s title and opening. Settle each question answered earlier, unless its work failed or is half done, as its widget’s instructions say: `settled` on an `lf-options`, for example, folds it to a line that names the pick, and the user can still open it. Cut the words over it to what a later reader needs. Once no question holds up the work, have the page open on what was agreed before you start it (`SKILL.md`, \"Respond to input\"). Once the work is finished, have the question’s heading say the outcome; work that failed or is half done still reads as open. If they choose again, put the question back in its heading before you start. Before work it unblocks, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
+        },
+        {
+          "when": { "required": ["command"] },
+          "text": "The user pressed a button, which opens a task on you, and looks there for what comes of it. Do the work, and before your turn ends write what you found or changed where they pressed: inside a form right after its last button, and otherwise right under the widget, unless its package says where that goes. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing. For work that outlasts your turn, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
         },
         {
           "when": { "required": ["on_hold"] },

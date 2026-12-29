@@ -13,7 +13,7 @@ import { activateSource } from "../../server/records/activation";
 import { readEvents } from "../../server/records/events";
 import { withPageTransaction } from "../../server/records/transaction";
 import { tryPlaywright, waitUntilReady } from "../../server/render/probes";
-import { jsonScript } from "../../server/serving/delivery";
+import { jsonScript } from "../../server/serving/document-markers";
 import { startPageServer } from "../../server/serving/page-server";
 import {
   BROWSER_DIRS,

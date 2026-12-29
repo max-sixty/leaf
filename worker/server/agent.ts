@@ -45,7 +45,6 @@ import {
 } from "../../server/agents/delivery";
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
 import { Inference } from "../../server/agents/inference/index";
-import { CODEX_MODEL } from "../../server/agents/inference/codex-model";
 import { isCodexRateLimited } from "../../server/agents/inference/types";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
@@ -56,11 +55,7 @@ import {
   isTurnOpen,
 } from "../../server/agents/sessions";
 import { Thread } from "../../server/agents/thread";
-import {
-  TITLE_INSTRUCTIONS,
-  TITLE_OUTPUT_SCHEMA,
-  ThreadTitles,
-} from "../../server/agents/thread-titles";
+import { ThreadTitles, generatorForInference } from "../../server/agents/thread-titles";
 import { FileLock, type FileLockError } from "../../server/platform/file-lock";
 import { Leases, type ServerChangingError } from "../../server/platform/leases";
 import { RefusedError, errorMessage } from "../../server/platform/refusals";
@@ -74,7 +69,6 @@ import type {
 import { activateSource, withActivatedPage } from "../../server/records/activation";
 import type { EventRecord } from "../../server/records/events";
 import { appendObservations } from "../../server/records/observations";
-import { requests } from "../../server/records/workflows";
 import {
   type PageTransactionHandle,
   withPageTransaction,
@@ -84,8 +78,8 @@ import type { RevisionCache } from "../../server/source/revisions";
 import { canonicalPath, launcher } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
 import { answerWordless } from "./answer-choice.ts";
+import { HOSTED_MODEL, WEBSITE_AGENT } from "./constants";
 import {
-  WEBSITE_AGENT,
   WEBSITE_AGENT_SESSION,
   agentEventFields,
   faultFields,
@@ -93,8 +87,6 @@ import {
   terminalFault,
 } from "./manifest";
 
-/** Canonical hosted model shared with Codex inference. */
-export const HOSTED_MODEL = CODEX_MODEL;
 export const THREAD_CONFIG = { bypass_hook_trust: true } as const;
 const STREAM_SILENCE = Duration.seconds(120);
 const TURN_ABORT_WAIT = Duration.seconds(20);
@@ -200,9 +192,6 @@ const inputHolders = Effect.fn("agent.inputHolders")(function* (
   const holders = new Map<string, string | null>();
   for (const item of reading.work.answers) {
     holders.set(item.input, waiting.has(item.input) ? null : item.delivery_session);
-  }
-  for (const { id, seq } of requests(reading.work.durable)) {
-    if (waiting.has(id) && seq > tx.cursor && !holders.has(id)) holders.set(id, null);
   }
   return holders;
 });
@@ -1257,26 +1246,9 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         titleFibers,
         threadTitles
           .runTitleTask(
-            (request, targetPageDir) =>
-              inference
-                .inferOnAppServer(endpoint, {
-                  input: request,
-                  pageDir: targetPageDir,
-                  schema: TITLE_OUTPUT_SCHEMA,
-                  instructions: TITLE_INSTRUCTIONS,
-                })
-                .pipe(
-                  Effect.map((res) => {
-                    const val = asRecord(res.value) ?? {};
-                    return {
-                      title: typeof val["title"] === "string" ? val["title"] : "",
-                      model: res.model,
-                      durationMs: res.durationMs,
-                      inputTokens: res.usage.inputTokens,
-                      outputTokens: res.usage.outputTokens,
-                    };
-                  }),
-                ),
+            generatorForInference((request) =>
+              inference.inferOnAppServer(endpoint, request),
+            ),
             pageDir,
             eventId,
             sessionId,

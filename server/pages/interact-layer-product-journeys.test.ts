@@ -5,7 +5,7 @@
 import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { Claims } from "../agents/claims";
-import { appendRawRecord } from "../records/test-helpers";
+import { TEST_PAGE, appendRawRecord, leafPage } from "../records/test-helpers";
 import { runProcess } from "../commands/cli-test-helpers";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -39,8 +39,6 @@ const decodeUtf8 = (b: Uint8Array) => {
     return null;
   }
 };
-const leafPage = (t: string, body: string) =>
-  `<!doctype html><html lang="en"><head><title>${t}</title></head><body><main>${body}</main></body></html>`;
 const PLAIN = leafPage("t", "<h1>Title</h1><p>words</p>");
 
 const layerFiles = (p: string) =>
@@ -146,7 +144,7 @@ describe("Plugin payload, layer, and package journeys", () => {
           "diagram",
           "diff",
         ]);
-        yield* J.writeFiles(page, { "index.html": J.PAGE });
+        yield* J.writeFiles(page, { "index.html": TEST_PAGE });
         yield* c.ok(["page", "stamp", page, "--text", "smoke"], opts);
         expect(versionRevisions(yield* readEvents(page))).toEqual(new Map([[1, 1]]));
       }),
@@ -639,7 +637,7 @@ describe("Settled groups, reply markup, and wire journeys", () => {
           `<lf-group id="pick-decision" label="W?"><h2 id="pick-h">W?</h2><lf-options id="pick"${o}><lf-option id="opt-a" label="A"${s}><strong>A</strong></lf-option><lf-option id="opt-b" label="B"><strong>B</strong></lf-option></lf-options></lf-group>`;
         yield* c.writeHtml(J.inMain(grp("", "")));
         yield* c.stamp();
-        for (const h of [J.inMain(grp(" settled", " selected")), J.PAGE])
+        for (const h of [J.inMain(grp(" settled", " selected")), TEST_PAGE])
           expect((yield* c.chk(h)).status).toBe(0);
       }),
     ));

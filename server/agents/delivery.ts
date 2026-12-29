@@ -29,6 +29,7 @@ import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
+  type EventMap,
   type EventRecord,
   type FoldedMessage,
   type PageLog,
@@ -65,6 +66,7 @@ import {
   settle,
   spokenMessages,
   unlinedTurns,
+  unsent,
 } from "../records/threads";
 import {
   type PageTransactionHandle,
@@ -281,13 +283,12 @@ export const selectPickups = (
     readonly phase: "queued" | "opened" | null;
     readonly inputId?: string | undefined;
   },
-): ReadonlyArray<EventRecord> =>
-  events.filter((event) => {
+): ReadonlyArray<EventMap["pickup"]> =>
+  events.filter((event): event is EventMap["pickup"] => {
     if (event.kind !== "pickup") return false;
-    if (options.phase !== null && event["phase"] !== options.phase) return false;
-    if (options.inputId !== undefined) {
-      const ids = Array.isArray(event["events"]) ? event["events"] : [];
-      if (!ids.includes(options.inputId)) return false;
+    if (options.phase !== null && event.phase !== options.phase) return false;
+    if (options.inputId !== undefined && !event.events.includes(options.inputId)) {
+      return false;
     }
     return true;
   });
@@ -300,11 +301,8 @@ const handedIntoTurn = (
 ): ReadonlyArray<string> => {
   const out: Array<string> = [];
   for (const pickup of selectPickups(events, { phase: "opened" })) {
-    if (pickup["session"] === session && (pickup["turn"] ?? null) === turn) {
-      const ids = Array.isArray(pickup["events"]) ? pickup["events"] : [];
-      for (const id of ids) {
-        if (typeof id === "string") out.push(id);
-      }
+    if (pickup.session === session && (pickup.turn ?? null) === turn) {
+      out.push(...pickup.events);
     }
   }
   return out;
@@ -324,13 +322,12 @@ export const reminded = (
   let running = false;
   for (const event of events) {
     if (event.kind === "pickup") {
-      if (event["phase"] === "opened") {
-        const ids = Array.isArray(event["events"]) ? event["events"] : [];
-        if (ids.some((id) => typeof id === "string" && items.has(id))) {
-          if (!event["reminder"]) {
+      if (event.phase === "opened") {
+        if (event.events.some((id) => items.has(id))) {
+          if (!event.reminder) {
             moved = event.seq;
             running = false;
-          } else if (event["session"] === session) {
+          } else if (event.session === session) {
             named = event.seq;
           }
         }
@@ -507,7 +504,7 @@ const asTheyStand = (
   const firstSeq = named[0]!.seq;
   const owing = new Set(work.answers.map((item) => item.task));
   for (const wf of work.workflows) {
-    if (wf.task === null || !owing.has(wf.task)) continue;
+    if (!owing.has(wf.task)) continue;
     const ev = byId.get(wf.input);
     if (ev !== undefined && ev.seq > firstSeq) {
       for (const s of about(ev)) {
@@ -530,7 +527,9 @@ const asTheyStand = (
   return out;
 };
 
-/** Events that ride alongside deliverable input without waking on their own. */
+/** Events that ride alongside deliverable input without waking on their own. Beside the
+ * user's changes as they now stand go those that stood as the user last wrote, so words
+ * about a setting reach the agent with that setting even once the user has moved it on. */
 const goesAlong = (
   events: ReadonlyArray<EventRecord>,
   work: WorkState,
@@ -539,7 +538,20 @@ const goesAlong = (
   const advice = events.filter(
     (e) => e.seq > toldSeq && e.kind === "render" && e.attention !== true,
   );
-  return [...changesSince(events, work, toldSeq), ...advice];
+  const wrote =
+    events.findLast(
+      (e) => (e.kind === "comment" || e.kind === "reply") && e.author === "user",
+    )?.seq ?? 0;
+  const withdrawn = withdrawnIds(events);
+  const asTheyWrote =
+    wrote > toldSeq
+      ? changesSince(
+          events.filter((e) => e.seq <= wrote),
+          work,
+          toldSeq,
+        ).filter((e) => unsent(e) && !withdrawn.has(e.id))
+      : [];
+  return [...asTheyWrote, ...changesSince(events, work, toldSeq), ...advice];
 };
 
 // ============================================================================
@@ -1431,22 +1443,16 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           phase === "opened" &&
           options?.turn === undefined &&
           resolved !== null &&
-          resolved.claim.id === session &&
-          resolved.session !== null &&
-          resolved.session.turn.kind !== "unstarted"
+          resolved.claim.id === session
         ) {
-          turn = resolved.session.turn.id;
+          turn = turnIdOf(resolved.session);
         }
 
         const newest = new Map<string, readonly [unknown, unknown]>();
         for (const ev of txn.events) {
           if (ev.kind === "pickup") {
-            const evPhase = ev["phase"];
-            const ids = Array.isArray(ev["events"]) ? ev["events"] : [];
-            for (const id of ids) {
-              if (typeof id === "string") {
-                newest.set(`${id}:${String(evPhase)}`, [ev["session"], ev["turn"]]);
-              }
+            for (const id of ev.events) {
+              newest.set(`${id}:${ev.phase}`, [ev.session, ev.turn]);
             }
           }
         }
@@ -1545,12 +1551,9 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
         const handed = new Set<string>();
         for (const pickup of selectPickups(events, { phase: "opened" })) {
-          if (pickup["session"] !== holder.claim.id) continue;
-          const ids = Array.isArray(pickup["events"]) ? pickup["events"] : [];
-          for (const id of ids) {
-            if (typeof id === "string" && (seqs.get(id) ?? 0) > cursor) {
-              handed.add(id);
-            }
+          if (pickup.session !== holder.claim.id) continue;
+          for (const id of pickup.events) {
+            if ((seqs.get(id) ?? 0) > cursor) handed.add(id);
           }
         }
         if (handed.size === 0) return new Set<string>();
@@ -1672,11 +1675,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   }
                   const handed = new Set<string>();
                   for (const pickup of selectPickups(txn.events, { phase: "opened" })) {
-                    if (pickup["session"] !== harness.session) continue;
-                    const ids = Array.isArray(pickup["events"]) ? pickup["events"] : [];
-                    for (const id of ids) {
-                      if (typeof id === "string") handed.add(id);
-                    }
+                    if (pickup.session !== harness.session) continue;
+                    for (const id of pickup.events) handed.add(id);
                   }
                   const unhanded = txn.events.filter(
                     (e) => e.seq > txn.cursor && entered.has(e.id) && !handed.has(e.id),
@@ -1820,7 +1820,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                     reason: "the receiving turn has been replaced",
                   });
                 }
-                turn = observed.turn.kind !== "unstarted" ? observed.turn.id : null;
+                turn = turnIdOf(observed);
               }
               yield* recordPickup(txn, eventsToPickup, {
                 session: sessionId,
@@ -1845,16 +1845,14 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       ) {
         const lifecycle = yield* sessions.readLifecycle(sessionId);
         if (lifecycle === null) return [new Set<string | null>(), []] as const;
-        const currentTurn =
-          lifecycle.turn.kind !== "unstarted" ? lifecycle.turn.id : null;
+        const currentTurn = turnIdOf(lifecycle);
         const inputs = new Set(named.filter(requiresAgentAttention).map((e) => e.id));
         const turns = new Set<string | null>();
         for (const pickup of selectPickups(txn.events, { phase: "opened" })) {
-          if (pickup["session"] !== sessionId) continue;
-          const pTurn = typeof pickup["turn"] === "string" ? pickup["turn"] : null;
+          if (pickup.session !== sessionId) continue;
+          const pTurn = pickup.turn ?? null;
           if (pTurn === currentTurn) continue;
-          const ids = Array.isArray(pickup["events"]) ? pickup["events"] : [];
-          if (ids.some((id) => typeof id === "string" && inputs.has(id))) {
+          if (pickup.events.some((id) => inputs.has(id))) {
             turns.add(pTurn);
           }
         }

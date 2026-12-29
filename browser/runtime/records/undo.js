@@ -236,7 +236,7 @@ import { isQuiet } from "../lib/question.js";
 import { registry } from "../state/registry.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { stateCoordinate } from "../state/projection/model.js";
-import { widgetStateWith } from "../state/widget-reading.js";
+import { standingActs, widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
 import { readWork } from "./work/place.js";
@@ -503,26 +503,28 @@ function moveEditOver(ctx        , from                   , now                 
   saveDraft(ctx, kept.text, { ...edit, over: now });
   return true;
 }
-// Give back the words of a widget's action once the page draws its undo, less those its
-// verb still stands on, which the words given back are an edit of.
+// Give back the words of a widget's action once the page draws its undo, less those the
+// widget still stands on, as a list stands on words it marked and then sent. The words
+// given back are an edit of what the action's own verb stands on.
 function settleActionWords(
   event           ,
   words                                             ,
 ) {
   const { ctx, sent, wrote, widget, verb } = words;
   const { meaning } = event;
-  const state = widgetStateWith(readAtom, widget)[verb];
-  const standing = state && "units" in state ? state.units[unitIn(event) ?? ""] : state;
+  const at = widgetStateWith(readAtom, widget)[verb];
+  const standing = at && "units" in at ? at.units[unitIn(event) ?? ""] : at;
   const { record } = (meaning?.state ?? {})
 
    ;
   const over = record?.kind === "body" ? (standing?.value          ) : null;
-  const held = standing?.detail
-    ? declaredWords({ detail: standing.detail, meaning })
-    : [];
+  const saidBy = ({ detail }                                               ) =>
+    declaredWords({ detail, meaning });
+  const held = standing?.detail ? saidBy({ detail: standing.detail }) : [];
+  const shown = standingActs(readAtom, widget, unitIn(event)).flatMap(saidBy);
   if (!wrote.length && sent)
     return giveBackWords(sent.ctx, sent.text, sent.payload                      );
-  const lost = wrote.filter((said) => !held.includes(said));
+  const lost = wrote.filter((said) => !shown.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");
     if (over === null) return giveBackWords(ctx, text);

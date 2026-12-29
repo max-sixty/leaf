@@ -214,6 +214,11 @@ test("a pick's second tick says the agent has the answer", async ({
     await expect(marker).toBeHidden();
     await takeIn(page, served);
     expect(await ticks(page, "#ops")).toEqual(two);
+    // A pick after Done takes the answer back.
+    await sending(page, "another of several", () =>
+      page.locator("#desk > .lf-pick").click(),
+    );
+    expect(await ticks(page, "#ops")).toEqual(one);
   });
 
   await test.step("a pick in a thread, not a comment sent before it", async () => {

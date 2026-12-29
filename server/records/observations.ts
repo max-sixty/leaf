@@ -20,17 +20,14 @@ import {
   Path,
   type PlatformError,
   Predicate,
-  Result,
   Schema,
 } from "effect";
-import batchSchemaJson from "./interaction-batch.schema.json";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { accountHomeDir, appendFdAtomic, fstatFd } from "../platform/fs-ops";
 import { localNowIso } from "../platform/refusals";
 import { randomHex } from "../platform/util";
 import { readMachineSettings, settingsPath } from "../source/layer";
-import { jsonValidator } from "../source/schema";
 import {
   EVENTS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
@@ -41,6 +38,7 @@ import {
   writeFileDurable,
 } from "../storage/files";
 import { parseJsonlObjects } from "./events";
+import { INTERACTION_CARRIED, filterKept } from "./interaction-batch";
 
 /** The fields every record holds, and those that a reader filters on. */
 export const ObservationRecord = Schema.StructWithRest(
@@ -318,76 +316,6 @@ const textEncoder = new TextEncoder();
 
 const randomHex4 = (): string => randomHex(4);
 
-const batchValidator = jsonValidator({ ...batchSchemaJson });
-
-export interface AdmittedInteractionBatch {
-  readonly tab: string;
-  readonly entries: ReadonlyArray<Readonly<Record<string, unknown>>>;
-}
-
-/** Validate one browser `/api/interaction` batch against `interaction-batch.schema.json`. */
-export const admitInteractionBatch = (
-  batch: unknown,
-): Result.Result<AdmittedInteractionBatch, string> => {
-  const err = batchValidator(batch);
-  if (err !== null) {
-    return Result.fail(`interaction batch: ${err.message}`);
-  }
-  if (
-    !Predicate.isObject(batch) ||
-    !Predicate.isString(batch["tab"]) ||
-    !Array.isArray(batch["entries"])
-  ) {
-    return Result.fail("interaction batch: invalid payload");
-  }
-  const entries = batch["entries"].filter(Predicate.isObject);
-  return Result.succeed({ tab: batch["tab"], entries });
-};
-
-const filterKeptValue = (schema: unknown, value: unknown): unknown => {
-  if (!Predicate.isObject(schema)) return undefined;
-  if (Array.isArray(value)) {
-    const items = value
-      .map((item) => filterKeptValue(schema["items"], item))
-      .filter((item) => item !== undefined);
-    return items.length > 0 ? items : undefined;
-  }
-  if (Predicate.isObject(value)) {
-    const props = Predicate.isObject(schema["properties"]) ? schema["properties"] : {};
-    const filtered = filterKeptFields(props, value);
-    return Object.keys(filtered).length > 0 ? filtered : undefined;
-  }
-  if (typeof value === "string" && Predicate.isString(schema["pattern"])) {
-    const match = new RegExp(schema["pattern"]).exec(value);
-    return match !== null ? match[0] : undefined;
-  }
-  if (typeof value === "boolean") {
-    return schema["type"] === "boolean" ? value : undefined;
-  }
-  if (typeof value === "number") {
-    return schema["type"] === "number" ? value : undefined;
-  }
-  return undefined;
-};
-
-const filterKeptFields = (
-  fields: Readonly<Record<string, unknown>>,
-  values: Readonly<Record<string, unknown>>,
-): Record<string, unknown> => {
-  const out: Record<string, unknown> = {};
-  for (const [name, value] of Object.entries(values)) {
-    const kept = filterKeptValue(fields[name], value);
-    if (kept !== undefined) out[name] = kept;
-  }
-  return out;
-};
-
-const INTERACTION_CARRIED: ReadonlyArray<string> =
-  batchSchemaJson.properties.entries.items.required;
-const INTERACTION_KEPT: Readonly<Record<string, unknown>> = {
-  ...batchSchemaJson.$defs.kept.properties,
-};
-
 /**
  * Filter admitted browser interaction entries down to safe metadata unless
  * `full_trace = true` is set in `~/.config/leaf/config.toml`.
@@ -412,7 +340,7 @@ export const keptInteractionEntries = Effect.fn("observations.keptInteractionEnt
       }
       return {
         ...base,
-        ...filterKeptFields(INTERACTION_KEPT, entry),
+        ...filterKept(entry),
       };
     });
   },

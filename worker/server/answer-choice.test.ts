@@ -283,7 +283,7 @@ describe("answer-choice", () => {
 
           const other = page.answer("this", "that", "do it");
           expect(other.exitCode).toBe(1);
-          expect(other.output).toContain("controls whose press does: row");
+          expect(other.output).toContain("controls whose press does: none");
         }),
       initPageWithARequest,
     ));

@@ -209,8 +209,8 @@ test("a reply's widget that cannot draw is reported as its thread opens", async 
   const served = await serve(
     leafPage("bad reply", '<h1 id="t">Bad</h1><p>The numbers are in the thread.</p>'),
   );
-  const root = appendComment(served, "What do the numbers look like?");
-  appendAgentReply(served, root, "See this.", {
+  const root = await appendComment(served, "What do the numbers look like?");
+  await appendAgentReply(served, root, "See this.", {
     markup: `<lf-chart id="t-bad">\n<pre>\n${BAD_CHARTS["bad-label"]}\n</pre></lf-chart>`,
   });
   await openPage(page, served.url);

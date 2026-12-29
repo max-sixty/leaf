@@ -1,34 +1,18 @@
 /** What a test worker (`harness/leaf-host.ts`) and its host (`main.ts`) exchange. */
+import type { ServedEvent } from "../../../browser/types/contract.ts";
+import type { DeliveryBatch } from "../../../server/agents/delivery-types.ts";
+import type {
+  ReplyAddress,
+  ReplyOptions,
+} from "../../../server/agents/thread-types.ts";
+import type { OutputReading, RenderFinding } from "../../../server/render/findings.ts";
 
 /** A test's environment, which stands in for that of a `leaf` process of its own. */
 export type HostSessionEnv = Readonly<Record<string, string | undefined>>;
 
-export interface HostOutputReading {
-  readonly tag: string;
-  readonly id: string;
-  readonly output: string;
-  readonly contract: string;
-  readonly value: unknown;
-  readonly document?: string;
-}
-
 export interface HostComposedDoc {
   readonly html: string;
   readonly media: Readonly<Record<string, string>>;
-}
-
-export interface HostReplyAddress {
-  readonly parent?: string;
-  readonly responds?: string;
-}
-
-export interface HostReplyOptions {
-  readonly done?: boolean;
-  readonly ephemeral?: boolean;
-  readonly question?: boolean;
-  readonly task?: Readonly<Record<string, unknown>>;
-  readonly running?: string;
-  readonly identity?: Readonly<{ readonly agent: string; readonly session?: string }>;
 }
 
 export type HostOperation =
@@ -36,6 +20,7 @@ export type HostOperation =
       readonly op: "run";
       readonly args: readonly string[];
       readonly env: HostSessionEnv;
+      readonly input?: string | undefined;
     }
   | {
       readonly op: "serve";
@@ -47,16 +32,22 @@ export type HostOperation =
     }
   | {
       readonly op: "outputFindings";
-      readonly outputs: readonly HostOutputReading[];
+      readonly outputs: readonly OutputReading[];
       readonly registry: Readonly<Record<string, unknown>>;
     }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }
+  | {
+      readonly op: "appendEvents";
+      readonly pageDir: string;
+      readonly events: readonly Readonly<Record<string, unknown>>[];
+      readonly env: HostSessionEnv;
+    }
   | { readonly op: "stop"; readonly url: string }
   | {
       readonly op: "postReply";
       readonly pageDir: string;
-      readonly address: HostReplyAddress;
-      readonly options: HostReplyOptions & { readonly text: string };
+      readonly address: ReplyAddress;
+      readonly options: ReplyOptions & { readonly text: string };
       readonly env: HostSessionEnv;
     }
   | {
@@ -98,8 +89,28 @@ export type HostOperation =
       readonly env: HostSessionEnv;
     };
 
+export type HostOp = HostOperation["op"];
+
+export interface HostResultMap {
+  readonly run: string;
+  readonly serve: string;
+  readonly outputFindings: readonly RenderFinding[];
+  readonly events: readonly ServedEvent[];
+  readonly appendEvents: void;
+  readonly stop: void;
+  readonly postReply: ServedEvent;
+  readonly failAnswer: ServedEvent;
+  readonly freezeEvent: DeliveryBatch;
+  readonly pickUp: void;
+  readonly prepareAuthored: number;
+  readonly composeDoc: HostComposedDoc;
+  readonly takeWaitLease: void;
+  readonly releaseWaitLease: void;
+  readonly claimCodex: void;
+}
+
 export type HostRequest = HostOperation & { readonly id: number };
 
-export type HostAnswer =
-  | { readonly id: number; readonly value: string }
+export type HostAnswer<Op extends HostOp = HostOp> =
+  | { readonly id: number; readonly value: HostResultMap[Op] }
   | { readonly id: number; readonly error: string };

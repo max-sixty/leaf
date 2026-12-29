@@ -88,7 +88,7 @@ async function serveVersionedFixture(
   const events = await served.readEvents();
   const last = events.at(-1);
   if (last) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "ack",
       author: "page",
       attention: false,
@@ -1323,7 +1323,7 @@ test("a pane comment stays in its reading region", async ({ page, serve }) => {
   const served = await serve(source, {
     events: [anchoredComment("left-start", "enough words to preserve", root)],
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: root,

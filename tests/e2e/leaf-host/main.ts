@@ -1,9 +1,10 @@
 /**
  * One Bun process per Playwright test worker that serves its tests' pages,
- * runs the page, data and thread commands the harness needs, and drives the server-only
- * thread, delivery, and Codex-claim calls that have no CLI flag, through the modules
- * `bin/leaf` runs. A `leaf` process compiles Leaf's source and reads all it ships again each time
- * it starts, which took longer than most tests' own steps.
+ * runs the page, data, thread, task, file, session and delivery commands the
+ * harness needs, appends locked test events, and drives the server-only thread,
+ * delivery, and Codex-claim calls that have no CLI flag, through the modules
+ * `bin/leaf` runs. A `leaf` process compiles Leaf's source and reads all it ships
+ * again each time it starts, which took longer than most tests' own steps.
  *
  * Tests share only what no test can change: the loaded copy of Leaf and the serving
  * runtime prepared from it. Every service that holds a page, log, session or state home
@@ -27,15 +28,21 @@ import {
   Layer,
   Option,
   Scope,
+  Stdio,
+  Stream,
 } from "effect";
 import { Command } from "effect/cli";
 import type {
   HostAnswer,
   HostComposedDoc,
+  HostOp,
+  HostOperation,
   HostRequest,
+  HostResultMap,
   HostSessionEnv,
 } from "./messages.ts";
 import { composeProductDoc, mediaUrl } from "../../../dev/ts/lib/docs.ts";
+import { userError } from "../../../dev/ts/lib/errors.ts";
 import { pinnedAssets } from "../../../dev/ts/lib/leaf-assets.ts";
 import {
   type LeafRunner,
@@ -48,27 +55,46 @@ import { Claims } from "../../../server/agents/claims.ts";
 import { Delivery } from "../../../server/agents/delivery.ts";
 import { Sessions } from "../../../server/agents/sessions.ts";
 import { Thread } from "../../../server/agents/thread.ts";
-import { dataCommand } from "../../../server/commands/data.ts";
-import { pageCommand } from "../../../server/commands/page-events.ts";
-import { threadCommand } from "../../../server/commands/thread.ts";
+import { subcommandLoaders } from "../../../server/commands/loaders.ts";
 import { LiveLayer } from "../../../server/live-layer.ts";
 import { startTemporaryPageServer } from "../../../server/pages/hosting.ts";
 import { renewForCommand } from "../../../server/pages/renewal.ts";
 import { runLeafCommand } from "../../../server/platform/cli-presenter.ts";
+import { FileLock } from "../../../server/platform/file-lock.ts";
+import { appendFdAtomic } from "../../../server/platform/fs-ops.ts";
 import { Leases, WAITER_LOCK } from "../../../server/platform/leases.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
-import { randomHex } from "../../../server/platform/util.ts";
-import { initialTailState, readTail } from "../../../server/records/events.ts";
+import { randomHex, STDIN_PIPED_ENV } from "../../../server/platform/util.ts";
+import {
+  endLastLine,
+  initialTailState,
+  readTail,
+} from "../../../server/records/events.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
 import { outputFindings } from "../../../server/render/output-findings.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { WakeNotifier } from "../../../server/serving/services.ts";
 import type { ComposedRegistry } from "../../../server/source/registry.ts";
+import { canonicalPath, EVENTS_FILE } from "../../../server/storage/files.ts";
 import { LoadedCopyLayer } from "../../../server/storage/loaded-copy.ts";
 import { StateHome } from "../../../server/storage/state-home.ts";
 
+const WARM_SUBCOMMANDS = [
+  "page",
+  "data",
+  "thread",
+  "task",
+  "file",
+  "session",
+  "delivery",
+] as const;
+
+const WARM_COMMAND_SET: ReadonlySet<string> = new Set(WARM_SUBCOMMANDS);
+
 const leafCommand = Command.make("leaf").pipe(
-  Command.withSubcommands([pageCommand, dataCommand, threadCommand]),
+  Command.withSubcommands(
+    await Promise.all(WARM_SUBCOMMANDS.map((name) => subcommandLoaders[name]())),
+  ),
 );
 
 const PageLayer = WakeNotifier.liveLayer.pipe(Layer.provideMerge(LiveLayer));
@@ -82,6 +108,8 @@ const shared = await Effect.runPromise(
     Scope.makeUnsafe(),
   ),
 );
+
+const utf8Encoder = new TextEncoder();
 
 /** Runs `effect` as a `leaf` process with `env` would, over the shared copy of Leaf. */
 const inSession = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>) =>
@@ -99,6 +127,43 @@ const inSession = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>)
 const withLive = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.provide(LiveLayer), (provided) => inSession(env, provided));
 
+const runInHost = (
+  args: readonly string[],
+  env: HostSessionEnv,
+  input?: string,
+): Effect.Effect<string, unknown> => {
+  const stdout: Array<string> = [];
+  const stderr: Array<string> = [];
+  const stdinLayer = Stdio.layerTest({
+    stdin: input === undefined ? Stream.empty : Stream.make(utf8Encoder.encode(input)),
+  });
+  const effectiveEnv: HostSessionEnv = {
+    ...env,
+    [STDIN_PIPED_ENV]: input === undefined ? "0" : "1",
+  };
+  return runLeafCommand(leafCommand, args, {
+    writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
+    writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
+  }).pipe(
+    Effect.provideService(
+      SignalExit,
+      SignalExit.of({
+        setExitCode: () => Effect.void,
+        receivedSignal: Effect.undefined,
+      }),
+    ),
+    Effect.provide(stdinLayer),
+    (command) => inSession(effectiveEnv, command),
+    Effect.flatMap(({ exitCode }) =>
+      exitCode === 0
+        ? Effect.succeed(stdout.join("\n"))
+        : Effect.fail(
+            `exit code ${exitCode}\n${[...stderr, ...stdout].filter(Boolean).join("\n")}`,
+          ),
+    ),
+  );
+};
+
 const servers = new Map<string, Scope.Closeable>();
 const waitLeases = new Map<string, Scope.Closeable>();
 
@@ -106,39 +171,43 @@ const closing = (scopes: Map<string, Scope.Closeable>, key: string) => {
   const scope = scopes.get(key);
   scopes.delete(key);
   return scope === undefined
-    ? Effect.succeed("")
-    : Scope.close(scope, Exit.void).pipe(Effect.as(""));
+    ? Effect.void
+    : Scope.close(scope, Exit.void).pipe(Effect.asVoid);
 };
 
-const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
+const answer = (
+  request: HostOperation,
+): Effect.Effect<HostResultMap[HostOp], unknown> => {
   switch (request.op) {
-    case "run": {
-      const out: Array<string> = [];
-      const say = (line: string) => Effect.sync(() => void out.push(line));
-      return runLeafCommand(leafCommand, request.args, {
-        writeStdout: say,
-        writeStderr: say,
-      }).pipe(
-        Effect.provideService(
-          SignalExit,
-          SignalExit.of({
-            setExitCode: () => Effect.void,
-            receivedSignal: Effect.undefined,
-          }),
-        ),
-        (command) => inSession(request.env, command),
-        Effect.flatMap(({ exitCode }) =>
-          exitCode === 0
-            ? Effect.succeed(out.join("\n"))
-            : Effect.fail(`exit code ${exitCode}\n${out.join("\n")}`),
-        ),
-      );
-    }
+    case "run":
+      return runInHost(request.args, request.env, request.input);
     case "events":
       return inSession(
         request.env,
-        readTail(`${request.pageDir}/events.jsonl`, initialTailState(), 0),
-      ).pipe(Effect.map(({ events }) => JSON.stringify(events)));
+        readTail(`${request.pageDir}/${EVENTS_FILE}`, initialTailState(), 0),
+      ).pipe(Effect.map(({ events }) => events));
+    case "appendEvents":
+      return withLive(
+        request.env,
+        Effect.gen(function* () {
+          if (request.events.length === 0) return;
+          const fileLock = yield* FileLock;
+          const resolvedPageDir = yield* canonicalPath(request.pageDir);
+          const eventsPath = path.join(resolvedPageDir, EVENTS_FILE);
+          const payload = utf8Encoder.encode(
+            request.events.map((event) => `${JSON.stringify(event)}\n`).join(""),
+          );
+          yield* fileLock.withLock(
+            eventsPath,
+            (lock) =>
+              Effect.gen(function* () {
+                const end = yield* endLastLine(resolvedPageDir, lock.fd);
+                yield* appendFdAtomic(lock.fd, payload, end);
+              }),
+            { openExisting: true },
+          );
+        }),
+      );
     case "serve": {
       const scope = Scope.makeUnsafe();
       const start = renewForCommand(request.pageDir).pipe(
@@ -164,9 +233,7 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
     }
     case "outputFindings":
       return Effect.succeed(
-        JSON.stringify(
-          outputFindings(request.outputs, request.registry as ComposedRegistry),
-        ),
+        outputFindings(request.outputs, request.registry as ComposedRegistry),
       );
     case "stop":
       return closing(servers, request.url);
@@ -176,7 +243,7 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
         Thread.use((t) =>
           t.postReply(request.pageDir, request.address, request.options),
         ),
-      ).pipe(Effect.map((record) => JSON.stringify(record)));
+      );
     case "failAnswer":
       return withLive(
         request.env,
@@ -189,7 +256,12 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
             { attempt: "the-failed-attempt" },
           ),
         ),
-      ).pipe(Effect.map((record) => JSON.stringify(record)));
+      ).pipe(
+        Effect.filterOrFail(
+          (record) => record !== null,
+          () => "failAnswer did not write a receipt",
+        ),
+      );
     case "freezeEvent":
       return withLive(
         request.env,
@@ -200,7 +272,7 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
             ]),
           ),
         ),
-      ).pipe(Effect.map((batch) => JSON.stringify(batch)));
+      );
     case "pickUp":
       return withLive(
         request.env,
@@ -215,14 +287,20 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
             ),
           ),
         ),
-      ).pipe(Effect.as(""));
+      ).pipe(Effect.asVoid);
     case "prepareAuthored": {
       const runLeaf: LeafRunner = (args, stdin) =>
-        runChecked(path.resolve("bin/leaf"), args, {
-          env: request.env,
-          label: `leaf ${args.join(" ")}`,
-          ...(stdin === undefined ? {} : { stdin }),
-        });
+        WARM_COMMAND_SET.has(args[0] ?? "")
+          ? runInHost(args, request.env, stdin).pipe(
+              Effect.mapError((cause) =>
+                userError(`leaf ${args.join(" ")} failed:\n${String(cause)}`),
+              ),
+            )
+          : runChecked(path.resolve("bin/leaf"), args, {
+              env: request.env,
+              label: `leaf ${args.join(" ")}`,
+              ...(stdin === undefined ? {} : { stdin }),
+            });
       return withLive(
         request.env,
         Effect.gen(function* () {
@@ -233,7 +311,7 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
           const { versions } = yield* preparePage(request.pageDir, fixture, runLeaf, {
             currentNote: "t",
           });
-          return String(versions);
+          return versions;
         }),
       );
     }
@@ -248,7 +326,7 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
             .map((file) => [mediaUrl(file), file] as const)
             .filter(([url]) => html.includes(url));
           const composed: HostComposedDoc = { html, media: Object.fromEntries(media) };
-          return JSON.stringify(composed);
+          return composed;
         }),
       );
     case "takeWaitLease": {
@@ -263,7 +341,6 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
         Effect.flatMap(Effect.fromOption),
         Effect.map(() => {
           waitLeases.set(request.pageDir, scope);
-          return "";
         }),
       );
     }
@@ -304,13 +381,16 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
         Effect.flatMap((services) => Effect.provideContext(acquire, services)),
         Scope.provide(scope),
         (claiming) => inSession(request.env, claiming),
-        Effect.as(""),
+        Effect.asVoid,
       );
     }
   }
 };
 
-const toAnswer = (id: number, exit: Exit.Exit<string, unknown>): HostAnswer =>
+const toAnswer = (
+  id: number,
+  exit: Exit.Exit<HostResultMap[HostOp], unknown>,
+): HostAnswer =>
   Exit.isSuccess(exit)
     ? { id, value: exit.value }
     : { id, error: Cause.pretty(exit.cause) };

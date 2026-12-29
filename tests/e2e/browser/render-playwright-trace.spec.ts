@@ -947,7 +947,7 @@ test("a comment on a hidden recording's capture shows that recording at it", asy
   const { served } = await tracePage(serve, compared(trace("before"), trace("after")), {
     sources: { recording: rec },
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: "capture-comment",
     author: "user",

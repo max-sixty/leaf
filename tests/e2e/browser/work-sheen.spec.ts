@@ -2,7 +2,7 @@
  *  each one running redraws its page at every refresh. */
 import type { Frame, Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
+import { leafPage, type ServedPage } from "../harness/serve.ts";
 import { contentFrameOf, openPage, waitUntilReady } from "../harness/waits.ts";
 import { claimPage } from "./margin/helpers.ts";
 
@@ -14,11 +14,11 @@ async function work(
   env: NodeJS.ProcessEnv,
   subject: string,
 ): Promise<void> {
-  await claimPage(served.pageDir, env);
+  await claimPage(served, env);
   const says = ["--title", "Move the budget", "--text", "Moving the budget"];
-  await runLeaf(
+  await served.run(
     ["task", "create", served.pageDir, subject, "--status", "running", ...says],
-    env,
+    { env },
   );
 }
 
@@ -121,12 +121,17 @@ test("a thread's working line rests while it is scrolled out of view", async ({
   page,
   serve,
 }) => {
-  const comment = { id: "c0000001", kind: "comment", author: "user", revision: 1 };
+  const comment = {
+    id: "c0000001",
+    kind: "comment" as const,
+    author: "user" as const,
+    revision: 1,
+  };
   const served = await serve(leafPage("Plan", "<h1>Plan</h1>"), {
     events: [
       { ...comment, author: "user", text: "Can it wait?" },
       ...Array.from({ length: 12 }, () => ({
-        kind: "reply",
+        kind: "reply" as const,
         author: "agent" as const,
         parent: comment.id,
         revision: 1,

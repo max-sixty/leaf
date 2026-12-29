@@ -25,7 +25,7 @@ const renderControls = inPage<typeof RenderControls>(
 
 type SeedEvents = NonNullable<NonNullable<Parameters<ServeFixture>[1]>["events"]>;
 const agentNote = (element: string, text: string) => ({
-  kind: "comment",
+  kind: "comment" as const,
   author: "agent" as const,
   agent: "Claude",
   revision: 1,
@@ -34,7 +34,7 @@ const agentNote = (element: string, text: string) => ({
 });
 const owedQuestion = (id: string, element: string, ask: string, reply: string) => [
   {
-    kind: "comment",
+    kind: "comment" as const,
     author: "user" as const,
     revision: 1,
     id,
@@ -42,7 +42,7 @@ const owedQuestion = (id: string, element: string, ask: string, reply: string) =
     anchor: { element },
   },
   {
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Claude",
     revision: 1,

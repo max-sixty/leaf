@@ -243,7 +243,9 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
           Math.min(wide ? 888 : 768, initial.shellWidth - 95) - 1,
         );
 
-        const comment = served.appendEvent(commentOn("passage", "A first thought"));
+        const comment = await served.appendEvent(
+          commentOn("passage", "A first thought"),
+        );
         await told(page);
         const marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]');
         await expect(marker).toBeVisible();
@@ -252,7 +254,11 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
         await expect(page.locator(".lf-margin-preview")).toBeVisible();
         expect(await position()).toEqual(initial);
 
-        served.appendEvent({ kind: "resolve", author: "user", thread: comment.id });
+        await served.appendEvent({
+          kind: "resolve",
+          author: "user",
+          thread: comment.id,
+        });
         await told(page);
         await threadReading.waitFor("holdsOpenThreads", page, [0], {
           polling: PROBE_POLL_MS,
@@ -650,7 +656,7 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
       expect(await tabIn()).toBe("row-4");
 
       await scrollToY(between);
-      served.appendEvent(commentOn("late"));
+      await served.appendEvent(commentOn("late"));
       await told(page);
       await expect(rowFor(page, "late").locator(".lf-margin-marker")).toBeVisible();
       await rendered(page);

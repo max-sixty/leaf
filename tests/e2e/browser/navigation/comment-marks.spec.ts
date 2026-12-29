@@ -456,7 +456,7 @@ for (const [label, replyParagraphs] of [
       ...(replyParagraphs > 0
         ? [
             {
-              kind: "reply",
+              kind: "reply" as const,
               author: "agent" as const,
               parent: firstId,
               revision: 1,
@@ -980,7 +980,7 @@ test("a commented block says so to a screen reader user", async ({ page, serve }
   await page.keyboard.press("t");
   await expect(inline2).toBeFocused();
 
-  served.appendEvent({ kind: "resolve", author: "user", thread: c1 });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: c1 });
   await note.focus();
   await told(page);
   await expect(note).toHaveText("1 comment");
@@ -1012,7 +1012,7 @@ test("a commented block says so to a screen reader user", async ({ page, serve }
       subtree: true,
     });
   });
-  served.appendEvent(userComment("On the page as a whole.", {}));
+  await served.appendEvent(userComment("On the page as a whole.", {}));
   await told(page);
   expect(await page.evaluate(() => (window as MarksWindow).__churn)).toBe(0);
 
@@ -1044,13 +1044,13 @@ test("a commented block says so to a screen reader user", async ({ page, serve }
   const c4 = String(
     (await served.readEvents()).filter((e) => e.kind === "comment").at(-1)!["id"],
   );
-  served.appendEvent({ kind: "resolve", author: "user", thread: c4 });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: c4 });
   await told(page);
   await expectCommentNotes(page, "#p2", 0);
   await expect(page.locator("#p2")).not.toHaveAttribute("aria-details", /.*/);
   expect((await accessibleDetails(page, "#p1"))[0]).toMatch(/^1 comment on /);
 
-  served.appendEvent(
+  await served.appendEvent(
     userComment("Crosses the boundary.", { quote: "to land in it. A short second" }),
   );
   await told(page);
@@ -1220,7 +1220,7 @@ test("a comment leaves its block as the page wrote it", async ({ page, serve }) 
       after: document.getElementById("after")!.getBoundingClientRect().top,
     }));
   const before = await readList();
-  served.appendEvent(userComment("Is this list complete?", { element: "list" }));
+  await served.appendEvent(userComment("Is this list complete?", { element: "list" }));
   await told(page);
   await expectCommentNotes(page, "#list", 1);
   expect(await readList()).toEqual(before);

@@ -4,7 +4,7 @@ import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { Effect } from "effect";
 import { type Browser, expect, type Page } from "playwright/test";
-import type { DrawnVisual } from "../../../../server/records/render-reading.ts";
+import type { DrawnVisual } from "../../../../server/records/render-reading-schema.ts";
 import {
   dedupeFindings,
   type RenderFinding,

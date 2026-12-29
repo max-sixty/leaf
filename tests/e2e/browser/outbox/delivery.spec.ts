@@ -251,7 +251,7 @@ test.describe("a complete read that accounts for a held gesture", () => {
     const move = await held.next();
     const cut = await cutOff(page);
     const { answer, event } = await acceptUnanswered(move);
-    served.appendEvent({ kind: "undo", author: "user", undoes: event.id });
+    await served.appendEvent({ kind: "undo", author: "user", undoes: event.id });
     cut.restore();
     await told(page);
     cut.cut();
@@ -273,7 +273,7 @@ test.describe("a complete read that accounts for a held gesture", () => {
     await accept.click();
     const settlement = await held.next();
     const { answer, event } = await acceptUnanswered(settlement);
-    served.appendEvent({ kind: "undo", author: "user", undoes: event.id });
+    await served.appendEvent({ kind: "undo", author: "user", undoes: event.id });
     cut.restore();
     await told(page);
     cut.cut();
@@ -719,10 +719,10 @@ test.describe("undo while the page is busy", () => {
     await marginControl(page, "suggestion:sug-refill", "accept").click();
     await roundTrip(page);
     // Enough turns to fill the thread view, so the answer draws below the fold.
-    const thread = appendComment(served, "Please add the supporting detail.");
+    const thread = await appendComment(served, "Please add the supporting detail.");
     for (let turn = 0; turn < 6; turn += 1) {
-      appendAgentReply(served, thread, `Turn ${turn} from the agent. `.repeat(6));
-      appendUserReply(served, thread, `Turn ${turn} from the user. `.repeat(6));
+      await appendAgentReply(served, thread, `Turn ${turn} from the agent. `.repeat(6));
+      await appendUserReply(served, thread, `Turn ${turn} from the user. `.repeat(6));
     }
     await told(page);
     await openPanelThread(page, thread);
@@ -730,8 +730,8 @@ test.describe("undo while the page is busy", () => {
     const { accepted, candidate, read, reads } = await holdCandidate(
       page,
       served,
-      () => {
-        appendAgentReply(served, thread, "Here is the detail.", {
+      async () => {
+        await appendAgentReply(served, thread, "Here is the detail.", {
           markup:
             '<lf-preparation id="detail">\n<p>Supporting detail</p></lf-preparation>',
         });

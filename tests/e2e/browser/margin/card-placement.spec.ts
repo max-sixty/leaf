@@ -164,25 +164,29 @@ async function assertHeadLineWithNews(
   options: { readonly finger: boolean; readonly title?: string },
 ) {
   const served = await serve(PANEL_PAGE);
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "Keep the logo where it is",
-    anchor: { element: "h-how" },
-    ts: new Date(Date.now() - 51 * 24 * 60 * 60 * 1000).toISOString(),
-  }).id;
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Keep the logo where it is",
+      anchor: { element: "h-how" },
+      ts: new Date(Date.now() - 51 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+  ).id;
   if (options.title) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "thread_title",
       author: "agent",
       thread: root,
       title: options.title,
     });
   }
-  const first = appendAgentReply(served, root, "The status line can drop one.");
+  const first = await appendAgentReply(served, root, "The status line can drop one.");
   if (options.title) {
-    appendComment(served, "Make the banner quieter", { anchor: { element: "h-how" } });
+    await appendComment(served, "Make the banner quieter", {
+      anchor: { element: "h-how" },
+    });
   }
   const page = await open(served.url);
 
@@ -193,7 +197,7 @@ async function assertHeadLineWithNews(
   await page.keyboard.type("Also check the dark scheme");
   await rendered(page);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "edit",
     author: "agent",
     agent: "Codex",
@@ -201,7 +205,7 @@ async function assertHeadLineWithNews(
     message: first.id,
     text: "The status line can drop one weight.",
   });
-  appendAgentReply(served, root, "And the banner can keep its own.");
+  await appendAgentReply(served, root, "And the banner can keep its own.");
   await told(page);
 
   const line = preview.locator(".lf-margin-thread-controls");
@@ -379,14 +383,13 @@ test.describe("margin card placement", () => {
 
   test("work on a pick under an open card leaves the card where it stands", async ({
     isolatedSession,
-    leafHost,
     page,
     serve,
   }) => {
     const served = await serve(PICK_UNDER_A_CARD, {
       events: [{ ...LONG_THREAD_ROOT, anchor: { element: "row" } }],
     });
-    await claimPage(served.pageDir, isolatedSession.env, leafHost);
+    await claimPage(served, isolatedSession.env);
     await openPage(page, served.url);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await resized(page, 1400, 900);
@@ -399,7 +402,7 @@ test.describe("margin card placement", () => {
     await sending(page, "the pick", () =>
       page.locator("#row").click({ position: { x: 20, y: 10 } }),
     );
-    await startWork(served.pageDir, "Drawing the row", isolatedSession.env, {
+    await startWork(served, "Drawing the row", {
       subject: "choice",
     });
     await told(page);
@@ -414,14 +417,13 @@ test.describe("margin card placement", () => {
 
   test("a row arriving takes the room below the markers already seated", async ({
     isolatedSession,
-    leafHost,
     page,
     serve,
   }) => {
     const served = await serve(PICK_UNDER_A_CARD, {
       events: [{ ...LONG_THREAD_ROOT, anchor: { element: "row" } }],
     });
-    await claimPage(served.pageDir, isolatedSession.env, leafHost);
+    await claimPage(served, isolatedSession.env);
     await openPage(page, served.url);
     await resized(page, 1400, 900);
     await rendered(page);
@@ -430,7 +432,7 @@ test.describe("margin card placement", () => {
     await sending(page, "the pick", () =>
       page.locator("#two").click({ position: { x: 20, y: 10 } }),
     );
-    await startWork(served.pageDir, "Keeping two rows", isolatedSession.env, {
+    await startWork(served, "Keeping two rows", {
       subject: "choice",
     });
     await told(page);
@@ -591,7 +593,7 @@ test.describe("margin card placement", () => {
     const served = await serve(QUESTION_PAGE, {
       events: [{ ...COMMENT_ON_QUESTION, id: commentId }],
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "agent",
       agent: "Codex",
@@ -635,7 +637,7 @@ test.describe("margin card placement", () => {
         },
       ],
     });
-    appendAgentReply(served, root, "They fill 90 shelves. ".repeat(6));
+    await appendAgentReply(served, root, "They fill 90 shelves. ".repeat(6));
     await openPage(page, served.url);
     await resized(page, 1100, 860);
     const card = page.locator(".lf-margin-preview");
@@ -993,7 +995,7 @@ test.describe("margin card placement", () => {
           document.getElementById("log")!.getBoundingClientRect().top,
       ),
     ).toBe(true);
-    appendAgentReply(served, root, "Its first copy missed rows taken late.");
+    await appendAgentReply(served, root, "Its first copy missed rows taken late.");
     await told(page);
     await rendered(page);
     await page.mouse.wheel(0, -400);
@@ -1306,7 +1308,7 @@ test.describe("margin card placement", () => {
       "Detailed reply so the card is tall enough to span above the block. ".repeat(18);
     const pair = (id: string, element: string, text: string) => [
       {
-        kind: "comment",
+        kind: "comment" as const,
         author: "user" as const,
         revision: 1,
         id,
@@ -1314,7 +1316,7 @@ test.describe("margin card placement", () => {
         anchor: { element },
       },
       {
-        kind: "reply",
+        kind: "reply" as const,
         author: "agent" as const,
         agent: "Test",
         revision: 1,
@@ -1691,7 +1693,8 @@ async function openWorkingCard(
   scrollToEnd = false,
 ) {
   const served = await serve(PANEL_PAGE);
-  const root = served.appendEvent(commentOn(element, "Make the banner quieter")).id;
+  const root = (await served.appendEvent(commentOn(element, "Make the banner quieter")))
+    .id;
   const says = async (text: string, ephemeral = true) => {
     await served.postReply({ parent: root, responds: root }, text, { ephemeral });
     if (page.url() !== "about:blank") await told(page);

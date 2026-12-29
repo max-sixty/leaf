@@ -1175,7 +1175,7 @@ test("each contents row marks where its section's threads, questions, and change
   );
   const served = await serve(fs.readFileSync(earlier, "utf8"));
   await served.publish(2, html, "update runbook");
-  for (const event of options.events ?? []) served.appendEvent(event);
+  for (const event of options.events ?? []) await served.appendEvent(event);
 
   await page.clock.install();
   await openPage(page, served.baseUrl);

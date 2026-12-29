@@ -7,8 +7,17 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
-import type { HostReplyAddress, HostReplyOptions } from "../leaf-host/messages.ts";
-import type { LeafHost, PostedReply } from "./leaf-host.ts";
+import type {
+  ServedEvent,
+  ServedEventResponse,
+} from "../../../browser/types/contract.ts";
+import type { EventMap } from "../../../browser/types/kernel.ts";
+import type { DeliveryBatch } from "../../../server/agents/delivery-types.ts";
+import type {
+  ReplyAddress,
+  ReplyOptions,
+} from "../../../server/agents/thread-types.ts";
+import type { LeafHost } from "./leaf-host.ts";
 import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 import { WIDGET_FIXTURES } from "./widget-fixture.ts";
 
@@ -133,41 +142,38 @@ export async function runLeaf(
   return result.stdout;
 }
 
-/** Run `leaf` and parse the trailing JSON line from stdout. */
-export async function leafJson<T = Record<string, unknown>>(
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-): Promise<T> {
-  return JSON.parse((await runLeaf(args, env)).trim().split("\n").at(-1)!) as T;
-}
-
 /** Take `task` in hand with `line` as its status, opening one on `subject` (`"page"` by
- *  default) where no task is named, and return its id. */
+ *  default) where no task is named, and return its id. Runs through `served`'s warm
+ *  `leaf-host`. */
 export async function startWork(
-  pageDir: string,
+  served: Pick<ServedPage, "pageDir" | "run" | "leafJson">,
   line: string,
-  env: NodeJS.ProcessEnv,
   options?: {
     readonly task?: string | undefined;
     readonly subject?: string | undefined;
+    readonly env?: NodeJS.ProcessEnv | undefined;
   },
 ): Promise<string> {
+  const runOpts = options?.env !== undefined ? { env: options.env } : undefined;
   const id =
     options?.task ??
     (
-      await leafJson<{ readonly id: string }>(
+      await served.leafJson<{ readonly id: string }>(
         [
           "task",
           "create",
-          pageDir,
+          served.pageDir,
           options?.subject ?? "page",
           "--title",
           line.slice(0, 80),
         ],
-        env,
+        runOpts,
       )
     ).id;
-  await runLeaf(["task", "status", pageDir, id, "running", "--text", line], env);
+  await served.run(
+    ["task", "status", served.pageDir, id, "running", "--text", line],
+    runOpts,
+  );
   return id;
 }
 
@@ -295,12 +301,6 @@ async function readSourceDigest(
   return digest;
 }
 
-interface LeafEvent {
-  readonly kind: string;
-  readonly seq: number;
-  readonly [key: string]: unknown;
-}
-
 type PageLayout = "column" | "workspace" | null;
 
 /** Build a complete authored HTML document around `body`. */
@@ -325,12 +325,18 @@ export function leafPage(
   ].join("\n");
 }
 
-interface SeedEvent {
+export interface SeedEvent {
   readonly id?: string;
-  readonly kind: string;
+  readonly kind: keyof EventMap;
   readonly author: "user" | "agent" | "page";
   readonly [key: string]: unknown;
 }
+
+type CarriedEvent = SeedEvent & {
+  readonly id: string;
+  readonly ts: string;
+  readonly attention: boolean;
+};
 
 /** A long scrolling page for tests where the document scrolls under chrome or keys. */
 export const LONG_PAGE = leafPage(
@@ -366,24 +372,40 @@ export interface ServedPage {
   readonly pageDir: string;
   versionUrl(version: number): string;
   publish(version: number, html: string, note: string): Promise<StampResult>;
-  postEvent(
-    event: Readonly<Record<string, unknown>>,
-  ): Promise<LeafEvent & { readonly id: string }>;
-  appendEvent(event: SeedEvent): Record<string, unknown> & { readonly id: string };
+  postEvent(event: Readonly<Record<string, unknown>>): Promise<ServedEvent>;
+  appendEvent(event: SeedEvent): Promise<CarriedEvent>;
   nudge(): void;
-  readEvents(): Promise<LeafEvent[]>;
+  readEvents(): Promise<ServedEvent[]>;
+  /** Run an eligible warm command (`page`, `data`, `thread`, `task`, `file`, `session`,
+   *  `delivery`) through the worker's `leaf-host`. */
+  run(
+    args: readonly string[],
+    options?: {
+      readonly input?: string | undefined;
+      readonly env?: NodeJS.ProcessEnv | undefined;
+    },
+  ): Promise<string>;
+  /** Run an eligible warm command through the worker's `leaf-host` and parse the
+   *  trailing JSON line from stdout. */
+  leafJson<T = Record<string, unknown>>(
+    args: readonly string[],
+    options?: {
+      readonly input?: string | undefined;
+      readonly env?: NodeJS.ProcessEnv | undefined;
+    },
+  ): Promise<T>;
   /** Store a data source's value, raw where it is text, and return its revision. */
   setData(source: string, value: unknown): Promise<string>;
   /** Post an agent reply directly through `Thread.postReply`. */
   postReply(
-    address: HostReplyAddress,
+    address: ReplyAddress,
     text: string,
-    options?: HostReplyOptions,
-  ): Promise<PostedReply>;
+    options?: ReplyOptions,
+  ): Promise<ServedEvent>;
   /** Record a `turn_failed` receipt directly through `Thread.failAnswer`. */
-  failAnswer(responds: string): Promise<PostedReply>;
-  /** Freeze one logged event into a delivery batch JSON string. */
-  freezeEvent(eventId: string): Promise<string>;
+  failAnswer(responds: string): Promise<ServedEvent>;
+  /** Freeze one logged event into a delivery batch. */
+  freezeEvent(eventId: string): Promise<DeliveryBatch>;
   /** Record that the claiming session took `eventIds` in (or failed to) through
    *  `Delivery.recordPickup`. */
   pickUp(eventIds: readonly string[], failure?: string): Promise<void>;
@@ -392,18 +414,16 @@ export interface ServedPage {
    *  `postReply` helper voiced as Codex. */
   claimForCodex(): Promise<
     (
-      address: HostReplyAddress,
+      address: ReplyAddress,
       text: string,
-      options?: Omit<HostReplyOptions, "identity">,
-    ) => Promise<PostedReply>
+      options?: Omit<ReplyOptions, "identity">,
+    ) => Promise<ServedEvent>
   >;
   stop(): Promise<void>;
 }
 
 /** One carried log record: an agent's never asks for attention, a user's does. */
-function carriedRecord(
-  event: SeedEvent,
-): Record<string, unknown> & { readonly id: string } {
+function carriedRecord(event: SeedEvent): CarriedEvent {
   return {
     id: crypto.randomBytes(4).toString("hex"),
     ts: new Date().toISOString(),
@@ -414,17 +434,6 @@ function carriedRecord(
 
 function carriedLine(event: SeedEvent): string {
   return `${JSON.stringify(carriedRecord(event))}\n`;
-}
-
-/** Append to a running page's log under its lock, as every writer Leaf has does. */
-function appendToLog(pageDir: string, lines: string): void {
-  const append =
-    'open(my $log, ">>", $ARGV[0]) or die $!; flock($log, LOCK_EX) or die $!; print $log <STDIN>; close($log) or die $!;';
-  execFileSync(
-    "perl",
-    ["-MFcntl=:flock", "-e", append, path.join(pageDir, "events.jsonl")],
-    { input: lines },
-  );
 }
 
 export function authenticatedUrl(baseUrl: string, relativePath: string): string {
@@ -440,17 +449,14 @@ export function authenticatedUrl(baseUrl: string, relativePath: string): string 
 export async function postUserEvent(
   baseUrl: string,
   event: Readonly<Record<string, unknown>>,
-): Promise<LeafEvent & { readonly id: string }> {
+): Promise<ServedEvent> {
   const response = await fetch(authenticatedUrl(baseUrl, "/api/event"), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(event),
   });
-  const body = (await response.json()) as {
-    ok?: boolean;
-    event?: LeafEvent & { readonly id: string };
-  };
-  if (!response.ok || !body.ok || !body.event) {
+  const body = (await response.json()) as ServedEventResponse;
+  if (!response.ok || !body.ok) {
     throw new Error(
       `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
     );
@@ -612,9 +618,9 @@ export function createServeFixture(
       postEvent(event: Readonly<Record<string, unknown>>) {
         return postUserEvent(running.baseUrl, event);
       },
-      appendEvent(event: SeedEvent) {
+      async appendEvent(event: SeedEvent) {
         const record = carriedRecord(event);
-        appendToLog(pageDir, `${JSON.stringify(record)}\n`);
+        await host.appendEvents(pageDir, [record], env);
         return record;
       },
       nudge() {
@@ -622,7 +628,20 @@ export function createServeFixture(
         fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
       },
       async readEvents() {
-        return JSON.parse(await host.events(pageDir, env)) as LeafEvent[];
+        return [...(await host.events(pageDir, env))];
+      },
+      run(args, options) {
+        return host.run(args, options?.env ?? env, options?.input);
+      },
+      async leafJson<T = Record<string, unknown>>(
+        args: readonly string[],
+        options?: {
+          readonly input?: string | undefined;
+          readonly env?: NodeJS.ProcessEnv | undefined;
+        },
+      ): Promise<T> {
+        const stdout = await host.run(args, options?.env ?? env, options?.input);
+        return JSON.parse(stdout.trim().split("\n").at(-1)!) as T;
       },
       async setData(source, value) {
         const [text, ...raw] =

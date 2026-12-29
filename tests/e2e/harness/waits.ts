@@ -15,6 +15,7 @@ import {
   type Request,
   type Route,
 } from "playwright/test";
+import type { ServedState } from "../../../browser/types/contract.ts";
 import type * as LayoutPasses from "../../../dev/in_page/layout_passes.ts";
 import type * as PanelSeat from "../../../dev/in_page/panel_seat.ts";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
@@ -103,7 +104,7 @@ export async function told(page: Page): Promise<void> {
     if (!answer.ok()) {
       throw new Error(`the server would not say what it holds: ${answer.status()}`);
     }
-    const body = (await answer.json()) as HeldServerState;
+    const body = (await answer.json()) as ServedState;
     await waitUntilReady(page, { reading: body.reading, taken: body.taken });
   } finally {
     await answer.dispose();
@@ -266,7 +267,7 @@ interface SignalWindow extends Window {
 /** Fetch a held state read, or a held event with the state its answer carries, as a
  *  whole reading, where the page's own request asks for a patch against the reading it
  *  holds (`leaf-held-basis`). `postData` replaces the request's body. */
-export async function fetchWholeState<T>(
+export async function fetchWholeState<T = ServedState>(
   route: Route,
   postData?: string,
 ): Promise<{ response: APIResponse; body: T }> {

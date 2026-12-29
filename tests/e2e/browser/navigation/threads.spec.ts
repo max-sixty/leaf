@@ -139,8 +139,8 @@ const linkedThread = (page: Page, name: string) =>
 
 async function serveReplyThread(serve: ServeFixture) {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Where does this end?");
-  const reply = appendAgentReply(served, root, "At the last paragraph.").id;
+  const root = await appendComment(served, "Where does this end?");
+  const reply = (await appendAgentReply(served, root, "At the last paragraph.")).id;
   return { served, root, reply };
 }
 
@@ -473,7 +473,7 @@ for (const [activation, surface] of [
       },
     );
     const roots = await commentIds(served);
-    appendAgentReply(
+    await appendAgentReply(
       served,
       roots[0]!,
       "Consider this reference.\n\n[Read the conclusion](#arrival).",
@@ -534,10 +534,10 @@ for (const surface of ["panel", "margin"] as const) {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, "Where did it go?", {
+    const root = await appendComment(served, "Where did it go?", {
       anchor: { element: "how-cap" },
     });
-    appendAgentReply(
+    await appendAgentReply(
       served,
       root,
       "It moved; [see the old section](#removed-section).",
@@ -922,10 +922,10 @@ test("the thread walk reaches drafts without a page box", async ({ page, serve }
 
   await page.keyboard.press("ControlOrMeta+Shift+s");
   await expect(panelField(page)).toHaveJSProperty("value", "");
-  const firstId = appendComment(served, "First discussion.", {
+  const firstId = await appendComment(served, "First discussion.", {
     anchor: { element: "first", quote: "First paragraph" },
   });
-  const secondId = appendComment(served, "Second discussion.", {
+  const secondId = await appendComment(served, "Second discussion.", {
     anchor: { element: "second", quote: "Second paragraph" },
   });
   await expect(await commentNote(page, "#second")).toBeVisible();
@@ -975,7 +975,9 @@ test("a step off a draft that the user gives up closes nothing later", async ({
   const served = await serve(
     leafPage("A step given up", '<h1>A step given up</h1><p id="first">First.</p>'),
   );
-  const thread = appendComment(served, "About it.", { anchor: { element: "first" } });
+  const thread = await appendComment(served, "About it.", {
+    anchor: { element: "first" },
+  });
   await openPage(page, served.url);
   await writeDraftElsewhere(page, "reply:gone-thread", "Orphaned reply words.");
   await heardDraft(page, "reply:gone-thread", "Orphaned reply words.");
@@ -1305,13 +1307,13 @@ for (const width of [1200, 600] as const) {
 
 test("a thread walk shows one thread at a time", async ({ page, serve }) => {
   const served = await serve(INLINE_PAGE);
-  const first = appendComment(served, "About the bold text.", {
+  const first = await appendComment(served, "About the bold text.", {
     anchor: { element: "p", quote: "bold text" },
   });
-  const second = appendComment(served, "About the neighbour.", {
+  const second = await appendComment(served, "About the neighbour.", {
     anchor: { element: "p2", quote: "neighbouring block" },
   });
-  const general = appendComment(served, "About the whole page.");
+  const general = await appendComment(served, "About the whole page.");
   await openPage(page, served.url);
   const view = await openPanelThread(page, general);
   await page.keyboard.press("Escape");
@@ -1445,13 +1447,16 @@ test("a walk lands on a thread in its seat in view", async ({ page, serve }) => 
   const served = await serve(
     SEATED_QUESTION_PAGE.replace("</main>", `${fillers}</main>`),
   );
-  const roots = Array.from({ length: 6 }, (_, n) =>
-    appendComment(
-      served,
-      `Thread ${n}. ${"These jobs can share one visit. ".repeat(4)}`,
-      { anchor: { element: "jobs" } },
-    ),
-  );
+  const roots: string[] = [];
+  for (let n = 0; n < 6; n += 1) {
+    roots.push(
+      await appendComment(
+        served,
+        `Thread ${n}. ${"These jobs can share one visit. ".repeat(4)}`,
+        { anchor: { element: "jobs" } },
+      ),
+    );
+  }
   await openPage(page, served.url);
   await resized(page, 1280, 600);
   await page.locator("#f6").click();
@@ -1468,7 +1473,7 @@ test("a walk lands on a thread in its seat in view", async ({ page, serve }) => 
 
 test("forced colors keep inline thread focus visible", async ({ browser, serve }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = appendComment(served, "Which job should come first?", {
+  const root = await appendComment(served, "Which job should come first?", {
     anchor: { element: "jobs" },
   });
   const page = await openPage(
@@ -1502,8 +1507,8 @@ test("forced colors keep inline thread focus visible", async ({ browser, serve }
 
 test("inline thread surface has room without focus reflow", async ({ page, serve }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  appendComment(served, "First job note", { anchor: { element: "jobs" } });
-  const root = appendComment(served, "Which job should come first?", {
+  await appendComment(served, "First job note", { anchor: { element: "jobs" } });
+  const root = await appendComment(served, "Which job should come first?", {
     anchor: { element: "jobs" },
   });
   await openPage(page, served.url);
@@ -1612,7 +1617,7 @@ test("inline thread surface has room without focus reflow", async ({ page, serve
 
 test("submitting a reply reveals its new message", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Where should this explanation go?");
+  const root = await appendComment(served, "Where should this explanation go?");
   await openPage(page, served.url);
   await resized(page, 800, 520);
   const view = await openPanelThread(page, root);
@@ -1658,8 +1663,8 @@ test("submitting a reply reveals its new message", async ({ page, serve }) => {
 
 test("r resolves the focused thread while x is unbound", async ({ page, serve }) => {
   const served = await serve(NOTED_PAGE);
-  const c1 = appendComment(served, "First thought.");
-  appendComment(served, "Second thought.");
+  const c1 = await appendComment(served, "First thought.");
+  await appendComment(served, "Second thought.");
   await openPage(page, served.url);
 
   await page.keyboard.press("?");
@@ -1704,15 +1709,16 @@ test("r resolves a thread from wherever the user stands in it", async ({
   serve,
 }) => {
   const served = await serve(NOTED_PAGE);
-  const threads = Array.from({ length: 4 }, (_, i) => {
-    const root = appendComment(served, `Thought ${i}.`);
-    appendAgentReply(
+  const threads: string[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    const root = await appendComment(served, `Thought ${i}.`);
+    await appendAgentReply(
       served,
       root,
       `Reply ${i}, citing [a source](https://example.com/${i}).`,
     );
-    return root;
-  });
+    threads.push(root);
+  }
   await openPage(page, served.url);
   const resolved = async () =>
     (await served.readEvents())
@@ -1881,9 +1887,9 @@ test("Back to a hidden fragment opens the thread its entry names", async ({
         '<details id="more" open><summary>More</summary><p id="foot">The foot.</p></details>',
     ),
   );
-  const root = appendComment(served, "About the whole page.");
+  const root = await appendComment(served, "About the whole page.");
   for (let n = 0; n < 3; n += 1) {
-    appendAgentReply(
+    await appendAgentReply(
       served,
       root,
       `Reply ${n}. ${"More of the explanation. ".repeat(12)}`,
@@ -1921,8 +1927,8 @@ for (const [label, anchor] of [
     const served = await serve(LONG_PAGE);
     const extra = anchor ? { anchor } : undefined;
     const threads = [
-      appendComment(served, "First question?", extra),
-      appendComment(served, "Second question?", extra),
+      await appendComment(served, "First question?", extra),
+      await appendComment(served, "Second question?", extra),
     ];
     await openPage(page, served.url);
     await openThreads(page);
@@ -1958,7 +1964,7 @@ test("Back from a thread opened from Threads returns to its row", async ({
     [2, "Second question?"],
     [3, "Third?"],
   ] as const) {
-    appendComment(served, text, {
+    await appendComment(served, text, {
       anchor: { element: `p${n}`, quote: `Paragraph ${n}.` },
     });
   }
@@ -2151,12 +2157,12 @@ test("a finger copies a reply's link", async ({ browser, serve }) => {
 
 test("a link to a folded message opens its fold", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Where does this end?");
-  const said = Array.from(
-    { length: 3 },
-    (_, n) => appendAgentReply(served, root, `Step ${n}.`).id,
-  );
-  served.appendEvent({
+  const root = await appendComment(served, "Where does this end?");
+  const said: string[] = [];
+  for (let n = 0; n < 3; n += 1) {
+    said.push((await appendAgentReply(served, root, `Step ${n}.`)).id);
+  }
+  await served.appendEvent({
     kind: "summary",
     author: "agent",
     agent: "Claude",
@@ -2181,13 +2187,17 @@ for (const [label, named] of [
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Where does this end?", { author: "agent" });
-    const event = served.appendEvent({
-      kind: "reply",
-      parent: root,
-      revision: 1,
-      ...named,
-    }).id;
+    const root = await appendComment(served, "Where does this end?", {
+      author: "agent",
+    });
+    const event = (
+      await served.appendEvent({
+        kind: "reply",
+        parent: root,
+        revision: 1,
+        ...named,
+      })
+    ).id;
     await openPage(page, threadUrl(served.url, event));
     await expect(panelThread(page, root)).toBeFocused();
   });
@@ -2198,8 +2208,8 @@ test(
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Where does this end?");
-    appendAgentReply(served, root, "See [the last paragraph](#p59).");
+    const root = await appendComment(served, "Where does this end?");
+    await appendAgentReply(served, root, "See [the last paragraph](#p59).");
     await openPage(page, threadUrl(served.url, root));
     const thread = panelThread(page, root);
     await expect(thread).toBeFocused();
@@ -2480,7 +2490,7 @@ test("a card the user scrolled away stays there until they go back into it", asy
     await page.keyboard.press("F2");
     await expect(page.locator("body")).not.toHaveAttribute("data-lf-go-to-active", "");
     const thread = (await page.locator(MARGIN_THREAD).getAttribute("data-lf-thread"))!;
-    appendAgentReply(served, thread, "A turn arriving while the card is away.");
+    await appendAgentReply(served, thread, "A turn arriving while the card is away.");
     await told(page);
     await expect(card).toContainText("A turn arriving while the card is away.");
     await page.keyboard.press("c");
@@ -2541,14 +2551,16 @@ test("a space parts New from a thread's title, and a folded group's title from i
   serve,
 }) => {
   const served = await serve(QUESTION_WITH_CONTEXT_PAGE);
-  appendComment(served, "Has the hall confirmed?", {
+  await appendComment(served, "Has the hall confirmed?", {
     author: "agent",
     agent: "Claude",
     title: "Booking",
     anchor: { element: "storage-context-1" },
   });
-  const closed = appendComment(served, "Is the band paid?", { title: "The band" });
-  served.appendEvent({ kind: "resolve", author: "user", thread: closed });
+  const closed = await appendComment(served, "Is the band paid?", {
+    title: "The band",
+  });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: closed });
   await openPage(page, served.url);
   await openThreads(page);
   const threads = page.locator(panelView("threads"));

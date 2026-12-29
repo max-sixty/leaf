@@ -201,7 +201,7 @@ async function openReplyDraft(
   files?: Readonly<Record<string, string | Uint8Array>>,
 ) {
   const served = await serve(LONG_PAGE, files ? { files } : undefined);
-  const thread = appendComment(served, "Can you show me the fault?");
+  const thread = await appendComment(served, "Can you show me the fault?");
   await openPage(page, served.url);
   await page.keyboard.press("t");
   await expect(page.locator(PANEL_THREAD)).toBeVisible();
@@ -741,7 +741,7 @@ test("a capture in a table or reply table is named by its heads", async ({
     { files: { [`media/${SAMPLE_PNG}`]: examplePng(SAMPLE_PNG) } },
   );
   const md = `[![Release output](/media/${SAMPLE_PNG})](/media/${SAMPLE_PNG})`;
-  appendComment(
+  await appendComment(
     served,
     `| | Light | Dark |\n|---|---|---|\n| Before | ${md} | ${md} |`,
     { author: "agent" },
@@ -1375,7 +1375,7 @@ test(
       ),
       { files: shotFiles() },
     );
-    const thread = appendComment(served, "Too dark", {
+    const thread = await appendComment(served, "Too dark", {
       anchor: { element: "discussed" },
     });
     await openPage(page, served.url);

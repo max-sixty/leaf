@@ -601,6 +601,11 @@ test("g hints address the visible window while g Shift+P opens the complete map,
         );
         const marked = dialog.locator(".lf-page-map-group[data-lf-chosen]");
         await expect(marked).toHaveCount(count && query ? 1 : 0);
+        if (count && query)
+          await expect(marked.locator(".lf-row").first()).toHaveCSS(
+            "background-image",
+            /linear-gradient/,
+          );
         expect(await readEdges(searchField)).toEqual(beforeSearch);
         expect(await readEdges(close)).toEqual(beforeClose);
         const dialogBox = await readEdges(dialog);

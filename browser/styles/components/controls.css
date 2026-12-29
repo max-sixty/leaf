@@ -2434,9 +2434,9 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-row:where(:not(:disabled, [aria-disabled="true"])):is(
     :focus-visible,
-    [role="option"][aria-selected="true"],
-    [data-lf-chosen] > .lf-rows > :nth-child(1 of .lf-row)
-  ) {
+    [role="option"][aria-selected="true"]
+  ),
+[data-lf-chosen] > * > .lf-row:nth-child(1 of .lf-row) {
   background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
 }
 @media (hover: hover) {

@@ -112,7 +112,7 @@ import {
   readAtom,
   weakFamily,
 } from "../base/state-atom.js";
-import { holdRendering } from "../base/rendering.js";
+import { withRenderingHold } from "../base/rendering.js";
 import { THREAD } from "./thread/selectors.js";
 import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
 import {
@@ -127,7 +127,6 @@ import {
   Command as UiCommand,
   Component,
   Effect,
-  Exit,
   Html,
   HtmlCommand,
   ListNavigation,
@@ -692,14 +691,10 @@ const Prepare = Mount.makeStream(
         const drawings = new Map                           ();
         return Stream.switchMap(changes, ({ request }) =>
           Stream.fromEffect(
-            Effect.acquireUseRelease(
-              Effect.sync(holdRendering),
-              () => prepared(column, request, drawings, opening),
-              (release, exit) =>
-                Effect.sync(() =>
-                  release(Exit.hasInterrupts(exit) ? "cancel" : "settle"),
-                ),
-            ).pipe(Effect.map((shown) => MediaViewerMessage.Prepared({ shown }))),
+            prepared(column, request, drawings, opening).pipe(
+              withRenderingHold,
+              Effect.map((shown) => MediaViewerMessage.Prepared({ shown })),
+            ),
           ),
         );
       }),

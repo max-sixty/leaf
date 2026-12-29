@@ -67,14 +67,16 @@ there, and what waits on the user (the questions in their Questions, and threads
 messages they haven't read). The sidebar shows a session's pages beneath it in an order
 of its own, so you rank sessions, not pages.
 
-Put first what the user's answers unblock most: a question other sessions' work depends
-on, a session that can't go on without it, a decision that takes one click. Put later
-what can wait: threads that only report, and sessions with nothing waiting on the user.
-Fleet itself lifts sessions that sit idle until the user answers above those whose agent
-is working, the moment either changes, so rank each session by what answering it is
-worth, not by whether its agent is working right now. Weigh how long something has
-waited. Infer loosely from names, titles and questions which sessions work on related
-things, and say so where one blocks another.
+Rank each session by what the user's answer there is worth to them now: how much the
+work matters to them, and how much the answer moves it. The listing shows what they are
+working on, since most of their sessions are usually part of it, and a session on
+something else matters less unless its question is urgent or holds up that work. A
+question that other sessions wait for is worth all the work it frees. An agent that has
+stopped until the user answers loses more to a wait than one with other work to do. How
+long a question has waited, and how quick it is to answer, decide between sessions
+otherwise about equal. Put last threads that only report, and sessions with nothing
+waiting on the user. Infer loosely from names, titles and questions which sessions work
+on related things, and say so where one blocks another.
 
 For each session write "why": at most 32 characters, which the sidebar shows on one line
 under the session's name, to the user, saying what waits across its pages or what

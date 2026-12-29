@@ -1,8 +1,7 @@
 /* `<lf-fleet>` pure data rules (`packages/fleet/widgets/{model,listing}.js`): host rewriting and
  * zero-reload deep links, standing words and band classification, the rail's entries
  * (a session with its pages, or a page no session holds) and what each rolls up, the
- * rail's order (sessions idle until the user answers first, then the agent's rank)
- * under the one move rule and a filter, whether what waits on the user in an entry
+ * rail's order (the agent's rank within each band) under the one move rule and a filter, whether what waits on the user in an entry
  * changed and the reason it shows, park-until-changed signature matching and the page
  * shown after a park, the counts of what waits on the user, a Sweep's stops, the rows
  * of what the user asked of Fleet's agent, and the page the address names. */
@@ -230,12 +229,12 @@ test("a session's pages make one entry, standing where its most urgent page woul
     [session.title, solo.title, left.session],
     ["Campaign: prose", "Solo page", null],
   );
-  // It stands in its most urgent page's band and is not idle while its agent works;
-  // its row shows the newest status line, and its pages' items by page.
-  assert.deepEqual([session.band, session.idle], ["needs_attention", false]);
+  // It stands in its most urgent page's band; its row shows the newest status line, and
+  // its pages' items by page.
+  assert.equal(session.band, "needs_attention");
   assert.equal(rowSubtitle(session.lead, "attention").text, "Building");
   assert.deepEqual(session.waiting, { questions: ["asks:w:1"], unread: [] });
-  // A question waiting in a terminal on any page leads, and holds the session idle.
+  // A question waiting in a terminal on any page leads.
   const [blocked] = railEntries(
     normalizePages(
       [
@@ -245,7 +244,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
       BASE,
     ),
   );
-  assert.deepEqual([blocked.lead.page_key, blocked.idle], ["terminal", true]);
+  assert.equal(blocked.lead.page_key, "terminal");
   // Without a name, the session goes by where it works.
   const [unnamed] = railEntries(normalizePages([prose("a"), prose("b")], BASE));
   assert.equal(unnamed.title, "leaf · feature");
@@ -390,57 +389,7 @@ test("j and k go on from where an answered page's row stood", () => {
   assert.deepEqual(steppingOrder(listed([]), "b", null), entered);
 });
 
-test("Needs attention puts sessions idle until the user answers above working ones", () => {
-  const pages = normalizePages(
-    [
-      livePage({
-        page_key: "working-asks",
-        title: "A",
-        questions: [QUESTION],
-        activity: { state: "running" },
-      }),
-      livePage({
-        page_key: "waiting-asks",
-        title: "A2",
-        questions: [QUESTION],
-        activity: { state: "waiting" },
-      }),
-      livePage({
-        page_key: "unread",
-        title: "B",
-        threads: { unread: 1 },
-        unread_threads: [{ id: "t1", title: "T", last_unread: "m1" }],
-      }),
-      livePage({
-        page_key: "idle-asks",
-        title: "C",
-        questions: [QUESTION],
-        activity: { state: "idle" },
-      }),
-      livePage({ page_key: "run", title: "D", activity: { state: "running" } }),
-      // A question in the terminal holds the session as a question does.
-      livePage({
-        page_key: "terminal",
-        title: "E",
-        activity: { state: "running", intervention: "terminal" },
-      }),
-    ],
-    BASE,
-  );
-  const { order } = syncRailOrder(railEntries(pages), {}, {}, 0);
-  assert.deepEqual(
-    sections(pages, order).map((s) => [s.id, keys(s)]),
-    [
-      [
-        "needs_attention",
-        ["terminal", "idle-asks", "working-asks", "waiting-asks", "unread"],
-      ],
-      ["working", ["run"]],
-    ],
-  );
-});
-
-test("the agent's rank orders rows within each group, with rows it left out last", () => {
+test("the agent's rank orders Needs attention, with rows it left out last", () => {
   const pages = normalizePages(
     ["a", "b", "c", "d"].map((key) =>
       livePage({
@@ -464,8 +413,8 @@ test("the agent's rank orders rows within each group, with rows it left out last
   // A repeated row keeps its first place.
   assert.equal(order.c.rank, 1);
   const { order: railOrder } = syncRailOrder(railEntries(pages), {}, {}, 0);
-  // `d` ranks first, but its agent is working, so it follows the idle sessions.
-  assert.deepEqual(keys(sections(pages, railOrder, order)[0]), ["c", "a", "b", "d"]);
+  // `d` ranks first, and stands first though its agent is at work.
+  assert.deepEqual(keys(sections(pages, railOrder, order)[0]), ["d", "c", "a", "b"]);
 });
 
 test("a new row places at once; another move waits while the move is held", () => {

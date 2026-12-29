@@ -11,21 +11,21 @@
  * session (`leadPage`: a question in the agent's window or a stall on any page first, else the
  * newest status line), and parks, ranks and ends as one.
  *
- * Rail order in Attention grouping (maintainer choice, Fleet agent-order page,
- * 18 Dec 2026): the listing settles an entry's band and, within Needs attention,
- * whether its session sits idle until the user answers (`idle`), which puts it before
- * the entries whose agent has work. The agent holding Fleet ranks the sessions within
- * each of those groups (`agentOrder`, from the `fleet-order` data that
- * `scripts/order.ts` writes); a page no session holds keeps Fleet's own order. One move
- * rule covers both: a change of an existing entry's band or `idle`, like a new order,
- * applies whenever the reader is outside the sidebar, and while their pointer or focus
- * is in it, or it stands open over the page as on a phone, the move is held
- * (`syncRailOrder`'s `held`) until they leave or look away (`lf-fleet.ts`). An entry
- * held above its own band draws a muted title (`isHeld`), and one held in a folded band
- * draws its row under that band's heading (`drawn`), since the fold would hide a
- * session that has come to need the user. A new entry is the exception: it places at
- * once, at the end of its group until the agent ranks it, since holding it would hide
- * it. A filter shows the entries it matches in that same order.
+ * Rail order in Attention grouping (maintainer choice, Fleet agent-order page, 18 Dec
+ * 2026): the listing settles an entry's band, and the agent holding Fleet ranks the
+ * sessions within each band (`agentOrder`, from the `fleet-order` data that
+ * `scripts/order.ts` writes); a page no session holds keeps Fleet's own order. Whether
+ * a session's agent is at work moves no row within Needs attention, since the rank
+ * weighs that beside how much the user's answer matters. One move rule covers both: a
+ * change of an existing entry's band, like a new order, applies whenever the reader is
+ * outside the sidebar, and while their pointer or focus is in it, or it stands open
+ * over the page as on a phone, the move is held (`syncRailOrder`'s `held`) until they
+ * leave or look away (`lf-fleet.ts`). An entry held above its own band draws a muted
+ * title (`isHeld`), and one held in a folded band draws its row under that band's
+ * heading (`drawn`), since the fold would hide a session that has come to need the
+ * user. A new entry is the exception: it places at once, at the end of its band until
+ * the agent ranks it, since holding it would hide it. A filter shows the entries it
+ * matches in that same order.
  *
  * An entry in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
@@ -122,9 +122,6 @@ export type FleetPage = ServedLivePage &
     standing: Standing;
     band: RailBand;
     rank: number;
-    // Whether the row's session sits idle in Needs attention until the user answers:
-    // something waits on them and nothing is the agent's move.
-    idle: boolean;
     waiting: Waiting;
     parkSignature: string;
   }>;
@@ -142,14 +139,12 @@ export type RailEntry = Readonly<{
   pages: readonly [FleetPage, ...FleetPage[]];
   lead: FleetPage;
   band: RailBand;
-  idle: boolean;
   waiting: Waiting;
   parkSignature: string;
 }>;
 
 export type RailSlot = Readonly<{
   band: RailBand;
-  idle: boolean;
   seq: number;
 }>;
 
@@ -292,16 +287,6 @@ export function isTerminalBlocked(page: Pick<ServedLivePage, "activity">): boole
   return page.activity.intervention === "terminal";
 }
 
-/** Whether a session sits idle until the user answers: a question waits in its
- *  agent's window, or something waits on them while the agent is idle or awaits a nudge. */
-function waitsOnlyOnReader(page: ServedLivePage): boolean {
-  return (
-    isTerminalBlocked(page) ||
-    (page.questions.length > 0 &&
-      (page.activity.state === "idle" || page.activity.intervention === "nudge"))
-  );
-}
-
 function pageParkSignature(page: ServedLivePage, waiting: Waiting): string {
   const act = page.activity;
   return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.questions.join(",")}|${waiting.unread.join(",")}`;
@@ -442,7 +427,6 @@ export function normalizePages(
         standing: describeStanding(raw),
         band,
         rank,
-        idle: band === "needs_attention" && waitsOnlyOnReader(raw),
         waiting,
         parkSignature: pageParkSignature(raw, waiting),
       };
@@ -502,12 +486,6 @@ export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
       pages: group,
       lead,
       band,
-      // A session sits idle until the user answers where it waits in its own window, or
-      // where one of its pages waits only on the user and none has its agent at work.
-      idle:
-        group.some(isTerminalBlocked) ||
-        (group.some((page) => page.idle) &&
-          group.every((page) => page.idle || page.activity.state !== "running")),
       waiting: sessionWaiting(group),
       parkSignature: [...group]
         .sort((a, b) => a.page_key.localeCompare(b.page_key))
@@ -574,9 +552,9 @@ function filterRequests(
   );
 }
 
-/** Each unparked entry's slot: a new entry joins the end of its group, and an existing
- *  entry whose band or `idle` changed moves to the end of its new group unless `held`,
- *  when it keeps its slot until a later sync. */
+/** Each unparked entry's slot: a new entry joins the end of its band, and an existing
+ *  entry whose band changed moves to the end of its new one unless `held`, when it keeps
+ *  its slot until a later sync. */
 export function syncRailOrder(
   entries: readonly RailEntry[],
   parked: ParkedMap,
@@ -589,10 +567,10 @@ export function syncRailOrder(
   for (const entry of entries) {
     if (isParked(entry, parked)) continue;
     const slot = current[entry.key];
-    const moved = slot && (slot.band !== entry.band || slot.idle !== entry.idle);
+    const moved = slot && slot.band !== entry.band;
     if (!slot || (moved && !held)) {
       nextSeq += 1;
-      next[entry.key] = { band: entry.band, idle: entry.idle, seq: nextSeq };
+      next[entry.key] = { band: entry.band, seq: nextSeq };
     } else {
       next[entry.key] = slot;
     }
@@ -721,15 +699,12 @@ export function buildRailSections(
       quiet: [],
     };
     const slot = (entry: RailEntry): RailSlot =>
-      options.railOrder[entry.key] ?? { band: entry.band, idle: entry.idle, seq: 0 };
+      options.railOrder[entry.key] ?? { band: entry.band, seq: 0 };
     for (const entry of unparked) buckets[slot(entry).band].push(entry);
     const rank = (entry: RailEntry) =>
       options.agentOrder[entry.key]?.rank ?? Number.MAX_SAFE_INTEGER;
     const byPlace = (a: RailEntry, b: RailEntry) =>
-      Number(slot(b).idle) - Number(slot(a).idle) ||
-      rank(a) - rank(b) ||
-      slot(a).seq - slot(b).seq ||
-      compareEntries(a, b);
+      rank(a) - rank(b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
     for (const list of Object.values(buckets)) list.sort(byPlace);
     const folding = (band: "stranded" | "quiet", open: boolean) => {
       const held = buckets[band].filter((entry) => entry.band !== band);

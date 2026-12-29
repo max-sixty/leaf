@@ -230,7 +230,7 @@ describe("durable website page records", () => {
         manifest,
       ))!;
       expect(Buffer.from(await response.arrayBuffer()).equals(body)).toBe(true);
-      // Served as Python captured it, so it is cached as the live answer would be.
+      // Served as the container captured it, so it is cached as the live answer would be.
       expect(response.headers.get("Cache-Control")).toBe(
         "private, max-age=31536000, immutable",
       );

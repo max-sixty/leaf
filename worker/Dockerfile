@@ -1,8 +1,6 @@
 # syntax=docker/dockerfile:1
-# Each base follows its line's newest release: Node's LTS and Debian's stable release.
-# No tag names a Debian release, since such a tag stops updating once Debian moves
-# past it. Python stays on one minor version for helper scripts such as
-# `python3 -m json.tool` in `worker/hosted-agent.md`.
+# Node's image follows its LTS release. Bun's is the version CI runs, on Debian with CA
+# certificates, and gets Debian's updates only when that version moves.
 FROM node:lts-slim AS codex
 
 # Installs only the Codex release that package.json pins among its development
@@ -18,23 +16,23 @@ RUN npm install --no-save --ignore-scripts --no-audit --no-fund \
     && cp "$codex_vendor"/*/codex-path/rg /codex-bin/rg \
     && cp -R "$codex_vendor"/*/codex-resources /codex-bin/codex-resources \
     && test -x /codex-bin/codex-resources/bwrap
-COPY --from=oven/bun:1.5.0-slim /usr/local/bin/bun /codex-bin/bun
-# These programs are most of the image, and stay the same from one upload to the next. A
+# Codex is a large part of the image and stays the same from one upload to the next. A
 # layer is new if any file's time in it is, and Cloudflare's machines fetch every new layer
 # before a visitor's container can start on them, so give the files a fixed time.
 RUN find /codex-bin -exec touch --no-dereference --date=@0 {} +
 
-FROM python:3.14-slim
+FROM oven/bun:1.5.0-slim
 
 # Where Codex installs the Leaf plugin.
 ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local
 WORKDIR /app
-ENV LEAF_SITE_ROOT=/app/site \
+ENV LANG=C.UTF-8 \
+    LEAF_SITE_ROOT=/app/site \
     CODEX_HOME=/codex-home \
     PATH=/codex-bin:$LEAF_INSTALL/bin:$PATH
 
 COPY --from=codex /codex-bin /codex-bin
-RUN ln -s /codex-bin/rg /codex-bin/bun /usr/local/bin/
+RUN ln -s /codex-bin/rg /usr/local/bin/
 
 # Leaf and its website server run from the copy Codex installs, as a user's Codex runs
 # the plugin it installed. The plugin is the installation `leaf-dev site build` built its

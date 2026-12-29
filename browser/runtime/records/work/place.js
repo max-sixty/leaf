@@ -121,7 +121,7 @@ const listsAtom = Atom.make((get) => {
     status: workStatus(row, agent),
     detail:
       row.record.state === "running"
-        ? (row.record.start?.text ?? row.workflow?.detail)
+        ? (row.record.start?.text ?? row.workflow?.detail ?? null)
         : workResult(get, row) || null,
   });
   return {

@@ -19,7 +19,6 @@
     },
     "verbs": {
       "limits": {
-        "unsent": true,
         "detail": {
           "properties": {
             "says": {
@@ -66,7 +65,6 @@
         }
       },
       "pick": {
-        "unsent": true,
         "unit": "place",
         "detail": {
           "properties": {
@@ -107,7 +105,6 @@
         }
       },
       "compare": {
-        "unsent": true,
         "detail": {
           "properties": {
             "places": {
@@ -144,7 +141,6 @@
         }
       },
       "letter": {
-        "unsent": true,
         "unit": "agent",
         "detail": {
           "properties": {
@@ -168,7 +164,7 @@
         }
       },
       "handover": {
-        "attention": true,
+        "task": true,
         "detail": {
           "properties": {
             "says": {
@@ -303,7 +299,6 @@
         }
       },
       "order": {
-        "unsent": true,
         "detail": {
           "properties": {
             "places": {

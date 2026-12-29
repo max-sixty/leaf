@@ -19,7 +19,6 @@
     },
     "verbs": {
       "plan": {
-        "unsent": true,
         "detail": {
           "properties": {
             "says": {
@@ -67,7 +66,6 @@
         }
       },
       "home": {
-        "unsent": true,
         "detail": {
           "properties": {
             "says": {
@@ -172,7 +170,6 @@
         }
       },
       "letter": {
-        "unsent": true,
         "unit": "to",
         "detail": {
           "properties": {
@@ -195,7 +192,7 @@
         }
       },
       "handover": {
-        "attention": true,
+        "task": true,
         "detail": {
           "properties": {
             "says": {

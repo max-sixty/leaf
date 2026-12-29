@@ -68,16 +68,15 @@ const appendAction = (
   widget: string,
   verb: string,
   detail: Readonly<Record<string, unknown>>,
-  opts?: { readonly answered?: boolean; readonly revision?: number },
+  revision = 1,
 ) =>
   appendEvent(pageDir, {
     kind: "action",
     author: "user",
-    revision: opts?.revision ?? 1,
+    revision,
     widget,
     verb,
     detail,
-    ...(opts?.answered !== undefined ? { answered: opts.answered } : {}),
   });
 
 const receiveLatest = Effect.fnUntraced(function* (pageDir: string, sid = "s1") {
@@ -352,20 +351,9 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
     revision: 1,
     text: 'Which region?\n\n<lf-options id="thread-region"><lf-option id="thread-east" label="East"><strong>East</strong></lf-option></lf-options>',
   });
-  yield* appendAction(
-    pShare,
-    "thread-region",
-    "choose",
-    { value: ["thread-east"] },
-    { answered: true },
-  );
-  const moveDone = yield* appendAction(
-    pShare,
-    "thread-region",
-    "answer",
-    {},
-    { answered: true },
-  );
+  const moveDone = yield* appendAction(pShare, "thread-region", "choose", {
+    value: ["thread-east"],
+  });
   const threadFollow = yield* appendUserReply(pShare, threadAsked.id, "and West?");
   yield* receiveLatest(pShare, "s1");
   const shareReason = (yield* piStop("s1"))!;
@@ -419,27 +407,16 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   const claims = yield* Claims;
   const lease = yield* holdLease(home.sessionLeasePath("s1", "wait"));
 
-  // 1. Optional draft (receipt only) + page pick (owed until `task status done`, stamp does not clear).
+  // 1. A draft's save (quiet) + page pick (owed until `task status done`, stamp does not clear).
   const p1Html = BASE_PAGE.replace(PAGE_GROUP, '<lf-options id="choice">').replace(
     "</section>",
     '<lf-draft id="note"><pre>Blue room.</pre></lf-draft></section>',
   );
   const p1 = yield* initPage(path.join(dir, "pick-draft"), p1Html);
   yield* claimSession(p1, { id: "s1", harness: "pi" });
-  const edit = yield* appendAction(
-    p1,
-    "note",
-    "edit",
-    { value: "Green room." },
-    { answered: true },
-  );
+  const edit = yield* appendAction(p1, "note", "edit", { value: "Green room." });
   const stEdit = yield* stateOf(p1);
-  expectFields(stEdit.workflows[0]!, {
-    input: edit.id,
-    state: "waiting",
-    taken_in: false,
-    task: null,
-  });
+  assert.deepStrictEqual(stEdit.workflows, []);
   assert.deepStrictEqual(stEdit.activity.counts, {
     running: 0,
     waiting: 0,
@@ -447,13 +424,9 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     undelivered: 0,
   });
 
-  const picked = yield* appendAction(
-    p1,
-    "choice",
-    "choose",
-    { value: ["backfill-first"] },
-    { answered: true },
-  );
+  const picked = yield* appendAction(p1, "choice", "choose", {
+    value: ["backfill-first"],
+  });
   const stPick = yield* stateOf(p1);
   assert.deepStrictEqual(owedOf(stPick)[0]!["answer"], {
     kind: "status",
@@ -504,13 +477,9 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   );
   const p2 = yield* initPage(path.join(dir, "preselected"), p2Html);
   yield* claimSession(p2, { id: "s1", harness: "pi" });
-  const prePick = yield* appendAction(
-    p2,
-    "choice",
-    "choose",
-    { value: ["flag-first"] },
-    { answered: true },
-  );
+  const prePick = yield* appendAction(p2, "choice", "choose", {
+    value: ["flag-first"],
+  });
   assert.strictEqual(prePick["attention"], true);
   yield* receiveLatest(p2, "s1");
   const preOwes = `\`leaf task status ${p2} ${prePick.id} done\``;
@@ -532,21 +501,11 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   const p3Html = BASE_PAGE.replace("</section>", `${draftTag}${sugTag}</section>`);
   const p3 = yield* initPage(path.join(dir, "remove-widgets"), p3Html);
   yield* claimSession(p3, { id: "s1", harness: "pi" });
-  const draftEdit = yield* appendAction(
-    p3,
-    "notes",
-    "edit",
-    { value: "Updated." },
-    { answered: true },
-  );
+  const draftEdit = yield* appendAction(p3, "notes", "edit", { value: "Updated." });
   assert.deepStrictEqual(owedOf(yield* stateOf(p3)), []);
-  const accepted = yield* appendAction(
-    p3,
-    "sug-rollout",
-    "decide",
-    { outcome: "accept" },
-    { answered: true },
-  );
+  const accepted = yield* appendAction(p3, "sug-rollout", "decide", {
+    outcome: "accept",
+  });
   yield* receiveLatest(p3, "s1");
   yield* startItem(p3, accepted.id, "Applying suggestion");
   yield* stampHtml(
@@ -572,13 +531,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     BASE_PAGE.replace(PAGE_GROUP, '<lf-options id="choice">'),
   );
   yield* claimSession(p4, { id: "s1", harness: "pi" });
-  const first = yield* appendAction(
-    p4,
-    "choice",
-    "choose",
-    { value: ["flag-first"] },
-    { answered: true },
-  );
+  const first = yield* appendAction(p4, "choice", "choose", { value: ["flag-first"] });
   yield* thread.failAnswer(p4, first.id, "turn_failed", "Send it again.", {
     attempt: `fail-${first.id}`,
   });
@@ -588,19 +541,14 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     ),
   );
   yield* taskDone(p4, first.id);
-  const second = yield* appendAction(
-    p4,
-    "choice",
-    "choose",
-    { value: ["backfill-first"] },
-    { answered: true },
-  );
+  const second = yield* appendAction(p4, "choice", "choose", {
+    value: ["backfill-first"],
+  });
   yield* taskDone(p4, second.id);
   yield* appendEvent(p4, {
     kind: "undo",
     author: "user",
     undoes: second.id,
-    answered: true,
   });
   yield* receiveLatest(p4, "s1");
   assert.deepStrictEqual(
@@ -614,13 +562,10 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
 
   // 5. Answer in words settles via `task status done` without markup echo.
   const p5 = yield* initPage(path.join(dir, "words"), p2Html);
-  const wordsPick = yield* appendAction(
-    p5,
-    "choice",
-    "choose",
-    { value: [], words: ["Neither yet."] },
-    { answered: true },
-  );
+  const wordsPick = yield* appendAction(p5, "choice", "choose", {
+    value: [],
+    words: ["Neither yet."],
+  });
   assert.deepStrictEqual(
     owedOf(yield* stateOf(p5)).map((w) => w["input"]),
     [wordsPick.id],
@@ -634,17 +579,14 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     ["Neither yet."],
   );
 
-  // 6. Multi-choice tick before Done hands nothing over; Done delivers [tick, done] and settles via `task status done`.
+  // 6. Multi-choice tick before Done hands nothing over; Done delivers itself alone and settles via `task status done`.
   const p6Html = BASE_PAGE.replace(PAGE_GROUP, '<lf-options id="choice" multiple>');
   const p6 = yield* initPage(path.join(dir, "multi"), p6Html);
   yield* claimSession(p6, { id: "s1", harness: "pi" });
-  const tick = yield* appendAction(
-    p6,
-    "choice",
-    "choose",
-    { value: ["flag-first"], words: ["Both, staged."] },
-    { answered: false },
-  );
+  yield* appendAction(p6, "choice", "mark", {
+    value: ["flag-first"],
+    words: ["Both, staged."],
+  });
   const ticked = yield* stateOf(p6);
   assert.deepStrictEqual(
     userQs(ticked).map((q) => (q["source"] as { id: string }).id),
@@ -656,7 +598,10 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   );
   assert.isNull(yield* piStop("s1"));
 
-  const doneAct = yield* appendAction(p6, "choice", "answer", {}, { answered: true });
+  const doneAct = yield* appendAction(p6, "choice", "choose", {
+    value: ["flag-first"],
+    words: ["Both, staged."],
+  });
   assert.deepStrictEqual(userQs(yield* stateOf(p6)), []);
   assert.deepStrictEqual(owedOf(yield* stateOf(p6))[0]!["answer"], {
     kind: "status",
@@ -669,7 +614,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   );
   assert.deepStrictEqual(
     multiBatch.events.map((e) => e["id"]),
-    [tick.id, doneAct.id],
+    [doneAct.id],
   );
   yield* stampHtml(
     p6,
@@ -690,74 +635,6 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     { value: ["flag-first"], words: ["Both, staged."] },
   );
   yield* claims.remove(p6);
-
-  // 7. Queue board (page & thread) holds until queue empties, then hands all 3 cards coalesced onto card-c.
-  const board =
-    '<lf-board id="triage"><lf-column id="queue" label="Queued">' +
-    '<lf-card id="card-a" label="Rolling expiry"><strong>Rolling expiry</strong></lf-card>' +
-    '<lf-card id="card-b" label="Bounded fallback"><strong>Bounded fallback</strong></lf-card>' +
-    '<lf-card id="card-c" label="Retry budget"><strong>Retry budget</strong></lf-card>' +
-    '</lf-column><lf-column id="keep" label="Kept"></lf-column><lf-column id="pass" label="Passed"></lf-column></lf-board>';
-  for (const where of ["page", "thread"] as const) {
-    const pQ = yield* initPage(path.join(dir, `queue-${where}`), BASE_PAGE);
-    yield* declareOnPage(
-      pQ,
-      "lf-board",
-      (decl) => void (decl["question"] = { answer: "move" }),
-    );
-    if (where === "page") {
-      yield* stampHtml(
-        pQ,
-        BASE_PAGE.replace(
-          "</section>",
-          `<lf-group id="triage-decision" label="Which?"><h3 id="triage-h">Which?</h3>${board}</lf-group></section>`,
-        ),
-        "board",
-      );
-    } else {
-      yield* cmdStamp(pQ, "board-vocab");
-      yield* appendEvent(pQ, {
-        kind: "comment",
-        author: "agent",
-        revision: 2,
-        text: `Sort these.\n\n${board}`,
-      });
-    }
-    const sort = (card: string, rank: string, emptied = false) =>
-      appendAction(
-        pQ,
-        "triage",
-        "move",
-        { unit: card, value: "keep", rank },
-        { answered: emptied, revision: 2 },
-      );
-    yield* sort("card-a", "i");
-    yield* sort("card-b", "r");
-    const sorting = yield* stateOf(pQ);
-    assert.deepStrictEqual(sorting.workflows, []);
-    assert.deepStrictEqual(
-      userQs(sorting).map((q) => (q["source"] as { id: string }).id),
-      ["triage"],
-    );
-
-    const last = yield* sort("card-c", "w", true);
-    const finished = yield* stateOf(pQ);
-    assert.deepStrictEqual(userQs(finished), []);
-    assert.deepStrictEqual(
-      finished.workflows
-        .map((w) => (w["coordinate"] as ReadonlyArray<string>)[1])
-        .sort(),
-      ["card-a", "card-b", "card-c"],
-    );
-    assert.deepStrictEqual(
-      owedOf(finished).map((w) => (w["coordinate"] as ReadonlyArray<string>)[1]),
-      ["card-c"],
-    );
-    if (where === "page") {
-      yield* taskDone(pQ, last.id);
-      assert.deepStrictEqual((yield* stateOf(pQ)).workflows, []);
-    }
-  }
   yield* lease.release;
 });
 
@@ -950,7 +827,7 @@ describe("agents/stop-guard", () => {
               "picks",
               "choose",
               { value: ["flag-first"] },
-              { answered: true, revision: 2 },
+              2,
             );
             yield* taskDone(page, pick.id);
             yield* appendRawRecord(page, {
@@ -1224,7 +1101,7 @@ describe("agents/stop-guard", () => {
   );
 
   it.live(
-    "page-pick `task status done` settlement matrix (draft, pick, preselected, removed, undo, words, multi-choice, queue board)",
+    "page-pick `task status done` settlement matrix (draft, pick, preselected, removed, undo, words, multi-choice)",
     () =>
       withAgentEnv(
         { prefix: "leaf-stop-picks-", harness: "pi", sid: "s1" },

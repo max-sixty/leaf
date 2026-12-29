@@ -10,7 +10,7 @@
    supplies `resume` through `watchDraft`; any other draft is held by a live editor
    registered for its context, each for its owner's lifetime. */
 
-import { runtime } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
@@ -48,11 +48,11 @@ import {
   hasEditorsForContext,
 } from "./draft-editors.js";
 import { giveBackWords } from "./draft-delivery.js";
-import { readAtom } from "../base/state-atom.js";
+import {               } from "../base/state-atom.js";
 import { pagePresented } from "../base/page-paint.js";
 import { GO_TO_OPEN, runsIf } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
-import { Command, Effect, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Command, Effect, Layer } from "/vendor/effect-ui.js";
 
 
 
@@ -156,6 +156,8 @@ export const ResumeWritingKeys = pageCommand(
 // where the caller opens it where the user stands (`travel: false`), as a press on its
 // passage's margin marker does (thread/destination.js).
 export const makeWritingResume = Effect.gen(function* () {
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const read           = (atom) => registry.get(atom);
   const { arriveEditor } = yield* AnchorTravel;
   const holdsBox = (ctx        ) => {
     const host = findDraftHost(ctx);
@@ -169,7 +171,7 @@ export const makeWritingResume = Effect.gen(function* () {
   const refuse = (ctx        ) => {
     if (draftHoldsWork(ctx)) {
       getService(Errors).raiseError(
-        `Draft kept; can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
+        `Draft kept; can't be edited ${registry.get(runtimeAtoms.showsActive) ? "here" : "on this version"}`,
       );
       return;
     }
@@ -223,7 +225,7 @@ export const makeWritingResume = Effect.gen(function* () {
     if (
       field?.isConnected &&
       field.checkVisibility() &&
-      !editor?.closed(readAtom) &&
+      !editor?.closed(read) &&
       !("disabled" in field && field.disabled)
     ) {
       const box = route.control ? (editor?.box() ?? null) : null;
@@ -239,7 +241,7 @@ export const makeWritingResume = Effect.gen(function* () {
     }
     // A document behind the active one may lack a box the active one holds, so only
     // the active document moves the words to the page.
-    if (runtime.showsActive && !holdsBox(target)) {
+    if (registry.get(runtimeAtoms.showsActive) && !holdsBox(target)) {
       // A reload doesn't ask for the words, so they stay with a widget that still stands,
       // as they do until the page has drawn the box they may have there.
       if ((route.travel === false || !pagePresented()) && standsInWidget(target)) {

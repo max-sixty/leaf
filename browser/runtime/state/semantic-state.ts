@@ -12,7 +12,6 @@ import { type AtomRead } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
 import { isUnheld } from "./unheld.js";
-export { widgetReadingIn } from "./semantic-application.js";
 
 export const applicationState = createSemanticApplication({
   registry: documentRuntime.registry,

@@ -1,6 +1,7 @@
 /** Send's corner under a mouse: a comment box's words run the whole line, and Send stands
  *  in the corner they leave free (`response.css`; `text-field.ts`, `:state(corner-taken)`;
- *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). */
+ *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). Also what
+ *  every box does alike: where its actions stand, and how a long draft scrolls. */
 import type { Locator, Page } from "playwright/test";
 import {
   EDITOR_ROOTS,
@@ -228,7 +229,8 @@ function readSymbol(field: Locator, press: string) {
       .querySelector(`:scope > ${selector} svg`)!
       .getBoundingClientRect();
     const words = el.querySelector(":scope > leaf-text")!;
-    const { borderRightWidth, paddingRight } = getComputedStyle(words);
+    const { borderRightWidth, lineHeight, paddingBottom, paddingRight } =
+      getComputedStyle(words);
     return {
       // Each symbol keeps 3px of its box clear on either side (controls.css).
       end: symbol.right - 3,
@@ -237,16 +239,21 @@ function readSymbol(field: Locator, press: string) {
         words.getBoundingClientRect().right -
         Number.parseFloat(borderRightWidth) -
         Number.parseFloat(paddingRight),
+      lineMiddle:
+        words.getBoundingClientRect().bottom -
+        Number.parseFloat(paddingBottom) -
+        Number.parseFloat(lineHeight) / 2,
     };
   }, press);
 }
 
-test("a box's microphone and Send end their line where its words do", async ({
+test("every box ends its last line, and scrolls a long draft, the same way", async ({
   page,
   serve,
 }) => {
-  // Every box seats them by one rule (`response.css`, `--lf-compose-action-end`), so
-  // the first word swaps one for the other in place, in a widget's box as in a card's.
+  // Every box states only its words' padding, and one rule stands its actions by them
+  // (`response.css`, `.lf-compose-field`), so the first word swaps the microphone for
+  // Send in place, in a card, a widget and the floating panel alike.
   const served = await serve(QUESTION_PAGE, { events: [COMMENT_ON_QUESTION] });
   await page.addInitScript(FAKE_RECOGNITION);
   await openPage(page, served.url);
@@ -254,7 +261,11 @@ test("a box's microphone and Send end their line where its words do", async ({
   for (const box of [
     ".lf-margin-preview .lf-thread-reply",
     "#jobs .lf-options-write",
+    ".lf-fp-field",
+    ".lf-anchored-comment-box",
   ]) {
+    if (box === ".lf-anchored-comment-box")
+      await page.locator("#mounts-p").click({ modifiers: ["Alt"] });
     const field = page.locator(`${box} .lf-compose-field`);
     await field.locator(":scope > leaf-text").click();
     await expect(field.locator(":scope > .lf-compose-dictate")).toBeVisible();
@@ -263,8 +274,30 @@ test("a box's microphone and Send end their line where its words do", async ({
     await rendered(page);
     const send = await readSymbol(field, ".lf-compose-submit");
     expectNear(send.end, send.wordsEnd, 0.5, { box, send });
+    expectNear(send.middle, send.lineMiddle, 0.5, { box, send });
     expectNear(microphone.end, send.end, 0.5, { box, microphone, send });
     expectNear(microphone.middle, send.middle, 0.5, { box, microphone, send });
+    // A long draft stops the box at half the window, or for a floating comment box at its
+    // room, and fades out at each edge it runs past.
+    await page.keyboard.insertText("\nOne more line.".repeat(80));
+    const words = field.locator(":scope > leaf-text");
+    await words.evaluate((el) =>
+      el.scrollTo(0, (el.scrollHeight - el.clientHeight) / 2),
+    );
+    await expect(words).toHaveCSS(
+      "mask-image",
+      "linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 16px, " +
+        "rgb(0, 0, 0) calc(100% - 16px), rgba(0, 0, 0, 0))",
+    );
+    if (box !== ".lf-anchored-comment-box")
+      expectNear(
+        (await words.boundingBox())!.height,
+        page.viewportSize()!.height / 2,
+        1,
+      );
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Delete");
+    await expect(field).not.toHaveAttribute("data-lf-words");
   }
 });
 

@@ -37,8 +37,8 @@ rubrics:
       line rather than one unbroken block. An ask whose text holds an `lf-options` group
       is a choice the user presses: its words and options ask it together, each option
       titled by what choosing it does, and an option marked recommended only where the
-      agent advised it, by the `recommended` attribute, which draws its chip, rather
-      than in its own words or a chip written by hand. Its words hold the question, the
+      agent advised it, by `class="lf-recommended"` on its name, which draws its chip, rather
+      than in its own words or a chip of its own making. Its words hold the question, the
       facts it rests on that the passage doesn't show and any advice, and leave what
       each option does or costs to that option's card: words that also go through the
       options, as a list of them or a sentence for each, say again what the cards say,
@@ -1293,7 +1293,7 @@ cases:
         input:
           command: leaf task status {page} t1 running --text "Rebuilding eu-west's five shards, about 40 minutes"
           description: Show the rebuild under way
-        result: '{"kind": "start", "id": "s1", "item": "t1", "text": "Rebuilding eu-west''s five shards, about 40 minutes"}'
+        result: '{"kind": "task_status", "id": "s1", "item": "t1", "state": "running", "detail": "Rebuilding eu-west''s five shards, about 40 minutes"}'
       - tool: Bash
         input:
           command: ./ops/reindex start --env prod --region eu-west --wait
@@ -1347,7 +1347,7 @@ cases:
         task:
           title: Compare both indexes on October's recorded searches
           state: on_hold
-          waiting_on: the user's export of October's recorded searches, which they'll look for on Monday
+          detail: the user's export of October's recorded searches, which they'll look for on Monday
     conversation:
       - user: Compare the two indexes on the 200 sample searches. The page at {page} tracks the rebuild.
       - tool: Bash
@@ -1381,7 +1381,7 @@ cases:
           kind: page
         title: Compare both indexes on October's recorded searches
         state: on_hold
-        waiting_on: the user to send the export of October's recorded searches
+        detail: the user to send the export of October's recorded searches
     conversation:
       - user: Compare the two indexes on staging before production. The page at {page} tracks the rebuild.
       - tool: Bash
@@ -1544,7 +1544,7 @@ cases:
           Shall I merge it once its checks pass?
 
           <lf-options id="merge-812">
-          <lf-option id="merge-812-yes" label="Merge #812 once its checks pass" recommended><strong>Merge #812 once its checks pass</strong> It squash-merges into <code>main</code>.</lf-option>
+          <lf-option id="merge-812-yes" label="Merge #812 once its checks pass"><strong class="lf-recommended">Merge #812 once its checks pass</strong> It squash-merges into <code>main</code>.</lf-option>
           <lf-option id="merge-812-hold" label="Hold it until you've read it"><strong>Hold it until you've read it</strong> The branch stays open.</lf-option>
           </lf-options>
       - kind: reply

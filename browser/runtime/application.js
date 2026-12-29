@@ -25,11 +25,11 @@ import { AtomRegistry, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 
 import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
-import { offlineInteractive } from "./state/context.js";
+import { DocumentConfig, runtimeAtoms } from "./state/context.js";
 import { applicationState } from "./state/semantic-state.js";
 import { questionScope } from "./state/work/source.js";
 import { readWork } from "./records/work/place.js";
-import { bulkAnswers, stampQuestionHere } from "./features/question-view.js";
+import { acceptAll, stampQuestionHere } from "./features/question-view.js";
 import { Traffic } from "./transport/traffic.js";
 import {
   ThreadDestinations,
@@ -226,7 +226,7 @@ function readThreadsWithComposing(get          , region               ) {
         return readActiveComposition(get);
       },
       get commentable() {
-        return !offlineInteractive;
+        return get(runtimeAtoms.hostAvailable);
       },
     })                             ;
   }
@@ -258,7 +258,9 @@ function readThreadsWithComposing(get          , region               ) {
       return readActiveComposition(get, region);
     },
     get commentable() {
-      return !offlineInteractive && readPageSourceIndex(get).byId.has(regionId);
+      return (
+        get(runtimeAtoms.hostAvailable) && readPageSourceIndex(get).byId.has(regionId)
+      );
     },
   })                               ;
 }
@@ -329,6 +331,7 @@ export function applicationLayer({
 
   const owners = Layer.unwrap(
     Effect.gen(function* () {
+      const config = yield* DocumentConfig;
       const { moveThread, openPageThread } = yield* AnchorTravel;
       const threadDestinations = yield* ThreadDestinations;
       const writingResume = yield* WritingResume;
@@ -343,8 +346,7 @@ export function applicationLayer({
         const held = readWork(get, container).all;
         return held.length === 1 ? questionScope(held[0] .id) : null;
       });
-      if (offlineInteractive) {
-        applicationState.setHostAvailable(false);
+      if (config.offlineInteractive) {
         window.addEventListener("submit", shutUnsent);
         for (const aim of ["pointerover", "focusin"])
           window.addEventListener(aim, shutUnanswered);
@@ -367,6 +369,7 @@ export function applicationLayer({
       const threadActions = ThreadActions.of({
         readThreads: readThreadsWithComposing,
         composeThread: (caller, datum) =>
+          !config.offlineInteractive &&
           composeThreadAt(caller, datum, comment.commentOn),
         pressMark: (widget) => {
           if (margin.pressMark(widget)) return true;
@@ -437,13 +440,13 @@ export function applicationLayer({
         trafficWatchLayer,
         revealOnShrink,
         createDataProjection({ placeAgain, refuse: refuseData }),
-        ...(offlineInteractive
+        ...(config.offlineInteractive
           ? []
           : [
               touchControlsLayer,
               stampQuestionHere,
               // The page's blanket answers, one row of its controls per outcome.
-              bulkAnswers,
+              acceptAll,
               walkPublication,
               // What shows where `c` goes.
               showWhereCommentGoes,
@@ -497,7 +500,7 @@ export function applicationLayer({
         marginReactionsLayer,
         // What the owners hear beyond that on a live page, which an export, with no
         // panel, comments or server, leaves out.
-        ...(offlineInteractive
+        ...(config.offlineInteractive
           ? []
           : [
               holdFailedSave,
@@ -528,7 +531,7 @@ export function applicationLayer({
       // the seat draws the panel's reading and presses its icon
       // (panel/panel.js, `features`).
       const icon = (
-        offlineInteractive ? hiddenIconLayer : floatingPanel.features.icon
+        config.offlineInteractive ? hiddenIconLayer : floatingPanel.features.icon
       )                                                   ;
       // The views the root draws from Features: the widgets' seats, the margin's chrome,
       // the floating panel and Leaf's icon, which draw threads, the comment box and

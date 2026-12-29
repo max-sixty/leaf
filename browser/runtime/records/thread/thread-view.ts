@@ -419,59 +419,55 @@ export const ThreadCardView = Html.component({
     ];
     // A head line standing in the thread stands over its messages in the card's grid
     // (annotation-chrome.css), so the two stand as the view's own children rather than
-    // in a content region. Its title and its own controls are the container's, each in
-    // a box laid out as what it holds; the notice, Next unread and the resolution stand
-    // among them, first the notice, held news taking its room from the title.
+    // in a content region. Its title and its own controls are the container's; the
+    // notice, Next unread and the resolution stand among them, first the notice, held
+    // news taking its room from the title.
     return h.div.class("lf-thread-view").children(
       reports,
       line
         ? [
             h.div
               .key("line")
-              .class("lf-thread-line")
+              .class("lf-margin-thread-controls")
               .children(
-                h.div.class("lf-margin-thread-controls").children(
-                  h.h2
-                    .class("lf-margin-thread-title")
-                    .children(viewHeadingNodes(h, line.title)),
-                  h.span.class("lf-thread-meta-actions").children(
-                    news
-                      ? headNewsView(h, news, ThreadCardMessage.ClickedNews())
-                      : null,
-                    nextUnreadView(
-                      h,
-                      props.unread,
-                      ThreadCardMessage.ClickedNextUnread(),
-                    ),
-                    threadNavView(h, line, (delta) =>
-                      ThreadCardMessage.ClickedStep({ delta }),
-                    ),
-                    actionPress(
-                      h,
-                      "symbol",
-                      "lf-margin-preview-expand lf-thread-move",
-                      undefined,
-                      {
-                        action: "open-in-panel",
-                        key: "expand",
-                      },
-                      (press) =>
-                        press
-                          .attr("data-lf-carry", "move")
-                          .on("click", ThreadCardMessage.ClickedOpenInPanel()),
-                    ),
-                    resolutionControl,
-                    actionPress(
-                      h,
-                      "symbol",
-                      "lf-margin-preview-close",
-                      "Close thread card",
-                      { action: "close", key: "dismiss" },
-                      (press) =>
-                        press
-                          .attr("data-lf-carry", "close")
-                          .on("click", ThreadCardMessage.ClickedDismiss()),
-                    ),
+                h.h2
+                  .class("lf-margin-thread-title")
+                  .children(viewHeadingNodes(h, line.title)),
+                h.span.class("lf-thread-meta-actions").children(
+                  news ? headNewsView(h, news, ThreadCardMessage.ClickedNews()) : null,
+                  nextUnreadView(
+                    h,
+                    props.unread,
+                    ThreadCardMessage.ClickedNextUnread(),
+                  ),
+                  threadNavView(h, line, (delta) =>
+                    ThreadCardMessage.ClickedStep({ delta }),
+                  ),
+                  actionPress(
+                    h,
+                    "symbol",
+                    "lf-margin-preview-expand lf-thread-move",
+                    undefined,
+                    {
+                      action: "open-in-panel",
+                      key: "expand",
+                    },
+                    (press) =>
+                      press
+                        .attr("data-lf-carry", "move")
+                        .on("click", ThreadCardMessage.ClickedOpenInPanel()),
+                  ),
+                  resolutionControl,
+                  actionPress(
+                    h,
+                    "symbol",
+                    "lf-margin-preview-close",
+                    "Close thread card",
+                    { action: "close", key: "dismiss" },
+                    (press) =>
+                      press
+                        .attr("data-lf-carry", "close")
+                        .on("click", ThreadCardMessage.ClickedDismiss()),
                   ),
                 ),
               ),
@@ -489,6 +485,7 @@ export const ThreadCardView = Html.component({
                   thread: props.transcript.thread,
                   hint: props.reply.hint,
                   releases: props.reply.releases,
+                  ring: "over",
                 },
                 onEmit: {
                   Changed: () => ThreadCardMessage.ReplyChanged(),

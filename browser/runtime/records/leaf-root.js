@@ -28,7 +28,7 @@ import {
 
 
 } from "../state/page-source.js";
-import { matchesWhen } from "../lib/declared-fact.js";
+import { stillAsks } from "../lib/question.js";
 import { declarationFor, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
@@ -93,15 +93,13 @@ export function planRevision(
     return drawn.at === element ? next !== undefined : next === drawn.src;
   };
   // Whether the revision settles a question `node` stands in: a widget over it asks
-  // (`question.when`), and won't as the revision writes it. Settled, a widget drops the
+  // and won't as the revision writes it. Settled, a widget drops the
   // fields that took its answer.
   const settles = (node      ) => {
     for (let at              = node; at; at = composedParentNode(at)) {
       const src = drawnFrom(at);
-      const when = src && registry[src.tag]?.question?.when;
-      const next = when && drawnByKey.get(src.key);
-      if (!next || !matchesWhen(src.attrs, when)) continue;
-      if (!matchesWhen(next.attrs, when)) return true;
+      const next = src && registry[src.tag]?.question && drawnByKey.get(src.key);
+      if (next && stillAsks(src.attrs) && !stillAsks(next.attrs)) return true;
     }
     return false;
   };

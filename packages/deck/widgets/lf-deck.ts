@@ -75,7 +75,6 @@ import {
 } from "/runtime/lib/inline.js";
 import {
   agentName,
-  answerWords,
   focusDestination,
   nameOf,
   onUserInput,
@@ -93,6 +92,7 @@ import { atLayoutPrecision } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { userScrollsAcross } from "/runtime/lib/scroll-range.js";
+import { walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { counted } from "/runtime/lib/words.js";
 
@@ -142,10 +142,8 @@ const cardNodesOf = (children: readonly SourceNode[] | undefined): SourceElement
   (children ?? []).filter(isCardNode);
 
 const sourceContainsId = (node: SourceElement, targetId: string): boolean => {
-  if (node.attrs.id === targetId) return true;
-  if (node.tag === "template" || node.opaque) return false;
-  for (const child of node.children)
-    if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
+  for (const element of walkSourceElements([node]))
+    if (element.attrs.id === targetId) return true;
   return false;
 };
 
@@ -184,18 +182,18 @@ function readCard(
     reading: {
       held: all,
       waitingIds: user.map((item) => item.id),
-      recap: recap && { ...recap, ...recapWords(get, all, waiting, agent) },
+      recap: recap && { ...recap, ...recapWords(all, waiting, agent) },
       mark: waiting ? "waiting" : !total ? "" : open ? "agent" : "done",
     },
   };
 }
 
-function recapWords(get: typeof readAtom, held: Held, waiting: boolean, agent: string) {
+function recapWords(held: Held, waiting: boolean, agent: string) {
   if (waiting) return { words: "Waiting on me", voice: "leaf" } as const;
   if (held.some((item) => item.state !== "ended"))
     return { words: `Waiting on ${agent}`, voice: "leaf" } as const;
   const words = joinInline(
-    held.map((item) => answerWords(get, item)),
+    held.map((item) => item.answer?.says ?? ""),
     "; ",
   );
   return words ? { words } : ({ words: "Answered", voice: "leaf" } as const);

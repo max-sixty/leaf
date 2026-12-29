@@ -12,7 +12,6 @@
    A thread an outlet seats is the page's drawing of it beside its target, so a node inside
    an outlet stands at the thread's place, and the comment box's while it stands there
    (`declareOutletSide`). */
-import { offlineInteractive } from "../../state/context.js";
 import { aimTargetAt, keyedTarget } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
@@ -62,7 +61,7 @@ function commentTarget(caller: WidgetIdentity, datum: string | undefined) {
 }
 
 /** Open Leaf's comment box on the widget `caller`, or on what it draws for `datum`;
- *  false offline, and where that isn't there to comment on (`commentTarget`). */
+ *  false where that isn't there to comment on (`commentTarget`). */
 export function composeThread(
   caller: WidgetIdentity,
   datum: string | undefined,
@@ -72,7 +71,6 @@ export function composeThread(
     point?: Element | null;
   }) => unknown,
 ): boolean {
-  if (offlineInteractive) return false;
   const target = commentTarget(caller, datum);
   if (target?.anchor.element !== caller.id) return false;
   open(target);

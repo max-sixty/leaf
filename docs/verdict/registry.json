@@ -9,7 +9,7 @@
     "verbs": {
       "decide": { "record": { "attr": "verdict" } }
     },
-    "question": { "answer": "decide" },
+    "question": "decide",
     "visual": { "prefixes": ["choice:"] },
     "example": "<lf-group id=\"release\"><h3>Ship 4.2 today?</h3><lf-verdict id=\"verdict\"></lf-verdict></lf-group>"
   }

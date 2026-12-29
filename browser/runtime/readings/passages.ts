@@ -175,6 +175,7 @@ import {
   queryAllUnder,
 } from "../dom/shadow.js";
 import { emptied, registry, settlementIn, upgrades } from "../state/registry.js";
+import { SUGGESTION } from "../lib/suggestion.js";
 import { PAGE_PAINT_ATTRIBUTE, pageUpgraded } from "../base/page-paint.js";
 import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
@@ -260,7 +261,7 @@ export type Outline = {
 };
 type Reading = keyof typeof READINGS;
 
-type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[] }>;
+type Settlements = ReadonlyMap<string, { tag: string; retires: string }>;
 
 // ---------- passages ----------
 // A passage is a list of {node, start, end} segments, and everything that reads the
@@ -286,11 +287,8 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[]
 // away kept reading as attached in the panel and jumped nowhere, and a quote from
 // elsewhere could match inside the invisible half of a replacement.
 //
-// Which slots retire is the registry's to say, so this and the server's reading
-// (server/source/passages.ts) of the same page follow one declaration: `retired-when`
-// names the decision that removes the element, `owners` the wrapper the decision is
-// recorded on. Composition stamps that relation, owner by owner, into `$decisions`
-// (`stampDerivedStates` in server/source/registry.ts). Which outcome stands is the
+// Which slot an outcome retires is one rule this and the server's reading
+// (server/source/passages.ts) share (lib/suggestion.js). Which outcome stands is the
 // application's reading of the log and this tab's own gestures, so the readings take it
 // from the publisher, as each widget's `Seat` does (host/widget-seat.js,
 // `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
@@ -303,11 +301,11 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[]
 // widget's state; the page reading is forgotten exactly when it moves
 // (`drainReading`).
 function settlementsOf(root: ReturnType<typeof readApplication>) {
-  const holders: Map<string, { tag: string; retires: readonly string[] }> = new Map();
+  const holders: Map<string, { tag: string; retires: string }> = new Map();
   for (const [id, { state }] of root.effective.widgets) {
     const tag = root.document.authored.get(id)?.tag;
     const retires = tag === undefined ? null : settlementIn(tag, state)?.retires;
-    if (tag !== undefined && retires?.length) holders.set(id, { tag, retires });
+    if (tag !== undefined && retires) holders.set(id, { tag, retires });
   }
   return holders;
 }
@@ -342,9 +340,7 @@ function retiredSlot(el: Element, holders?: Settlements) {
   // Read once by default, as the walk's drain reads it: the page's reading is forgotten
   // when a settlement moves.
   const settlement = (holders ?? settlementsWith(readAtom)).get(id);
-  return (
-    settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
-  );
+  return settlement?.tag === holder.localName && settlement.retires === el.localName;
 }
 
 // An element the user's decision took off the page, asked of an element rather
@@ -1393,8 +1389,7 @@ function sourceElement(
       if (!holder) return false;
       const own = holder.attrs.id ? settled?.get(holder.attrs.id) : undefined;
       return (
-        SKIP_TAGS.has(node.tag) ||
-        (own?.tag === holder.tag && own.retires.includes(node.tag))
+        SKIP_TAGS.has(node.tag) || (own?.tag === holder.tag && own.retires === node.tag)
       );
     },
   });
@@ -1584,9 +1579,7 @@ const shapesOnly = ({ type, target, addedNodes, removedNodes }: MutationRecord) 
 // A settlement is found by its holder's id (`retiredSlot`), so an id coming or going on an
 // element whose slots a decision can retire can move what they say.
 const namesDecided = ({ attributeName, target }: MutationRecord) =>
-  attributeName === "id" &&
-  isElement(target) &&
-  Boolean(registry.$decisions?.[target.localName]);
+  attributeName === "id" && isElement(target) && target.localName === SUGGESTION;
 // Whether an attribute record moves what the walk reads: a class only where it puts
 // `.lf-ui` on or takes it off, a `name` only on a slot, any other marker the walk reads
 // always, and an id, the attributes a part is named by (`renames`) or the marks naming a datum (`DATA_MARKS`)

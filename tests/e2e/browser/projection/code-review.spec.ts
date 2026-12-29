@@ -461,9 +461,7 @@ test("native CallDiff JSON preserves spaced paths and exact patch destinations",
 
   await openPage(page, served.url);
   const widget = page.locator("#calls");
-  await expect(widget.locator(".lf-call-summary")).toHaveText(
-    "2 call trees · 2 added · 2 removed",
-  );
+  await expect(widget.locator(".lf-call-summary")).toHaveText("2 call trees +2 −2");
   const paths = capture.trees.map((entry) => entry.tree.file!);
   expect(
     await page.locator("#patch .lf-diff-head .lf-diff-base").allInnerTexts(),
@@ -1895,12 +1893,10 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   const lines = widget.locator(".lf-call-line");
 
   await expect(lines).toHaveCount(3);
-  await expect(widget.locator(".lf-call-summary")).toHaveText(
-    "1 call tree · 1 added · 0 removed",
-  );
+  await expect(widget.locator(".lf-call-summary")).toHaveText("1 call tree +1");
   // Generated counts stay marked `data-lf-gen="1"` so version diffs skip them.
   await expect(widget.locator(".lf-call-summary")).toHaveAttribute("data-lf-gen", "1");
-  await expect(widget.locator(".lf-call-group-count")).toHaveAttribute(
+  await expect(widget.locator(".lf-call-line .lf-call-group-count")).toHaveAttribute(
     "data-lf-gen",
     "1",
   );

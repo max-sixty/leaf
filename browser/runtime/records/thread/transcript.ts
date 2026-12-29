@@ -1715,8 +1715,8 @@ export const ThreadMessages = Html.component({
     for (const row of rows)
       if (row.kind === "summary" && (h.reads.folds[row.id] ?? kept.has(row.id)))
         expanded.add(row.id);
-    // The region the thread's news appends in. One that scrolls alone says while New reply
-    // waits at its foot, which a fade there leaves whole.
+    // The region the thread's news appends in. One that scrolls alone shows its focus on
+    // the card round it, as its messages do.
     const transcript = h.div
       .class("lf-thread-transcript")
       .attr("data-lf-reflow", "append");
@@ -1724,7 +1724,7 @@ export const ThreadMessages = Html.component({
       h.props.region === null
         ? transcript
         : transcript
-            .attr("data-lf-awaits", awaited ? "" : undefined)
+            .attr("data-lf-focus-face", "control")
             .pipe(asReadingRegion({ name: h.props.region }))
     ).children(
       rows.map((row) => {

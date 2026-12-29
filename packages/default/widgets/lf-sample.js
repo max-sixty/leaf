@@ -346,32 +346,6 @@ const LivePage = Mount.makeStream(
 );
 
 const FullButton = Html.ref("Sample.full", "button");
-/** What a sample tells page scripts, from its own element, once its page loaded. */
-export const SAMPLE_READY = "lf-sample-ready";
-/** What a sample tells page scripts, with the failure, once its page failed. */
-const SAMPLE_FAILED = "lf-sample-failed";
-/** The detail of a sample's word about its page's load: the sample, and the failure
- *  where the page failed. */
-
-// Tells page scripts the sample's page loaded (`SAMPLE_READY`) or failed
-// (`SAMPLE_FAILED`, with the failure), from the sample's own element.
-export const TellLoad = Command.make(
-  "TellSampleLoad",
-  { args: { failure: Schema.NullOr(Schema.String) } },
-  ({ failure }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const sample = Option.getOrNull(yield* refs.lookup(SampleRoot));
-      sample?.dispatchEvent(
-        new CustomEvent            (failure === null ? SAMPLE_READY : SAMPLE_FAILED, {
-          bubbles: true,
-          composed: true,
-          detail: failure === null ? { sample } : { sample, failure },
-        }),
-      );
-      return Component.noop;
-    }),
-);
 // Puts the user on the sample.
 const ReturnToSample = Command.make("ReturnToSample", {}, () =>
   Effect.gen(function* () {
@@ -422,12 +396,8 @@ export const SampleComponent = Html.component({
   update: {
     StartedLoad: ($) =>
       $.evolve({ loadState: "loading", failure: null, focusedContent: false }),
-    SucceededLoad: ($) =>
-      $.evolve({ loadState: "ready", failure: null }).run(
-        TellLoad.make({ failure: null }),
-      ),
-    FailedLoad: ($, { failure }) =>
-      $.evolve({ loadState: "failed", failure }).run(TellLoad.make({ failure })),
+    SucceededLoad: ($) => $.evolve({ loadState: "ready", failure: null }),
+    FailedLoad: ($, { failure }) => $.evolve({ loadState: "failed", failure }),
     DepartedDocument: ($) =>
       $.evolve({ loadState: "idle", failure: null, focusedContent: false }),
     ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),

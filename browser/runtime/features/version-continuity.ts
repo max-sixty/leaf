@@ -148,7 +148,7 @@ import {
 } from "../records/history.js";
 import type { CapturedView, Restoration } from "../records/history.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
-import { runtime } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 import type { ServerClientService } from "../transport/server-client.js";
@@ -304,7 +304,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     return {
       page: standing(null),
       partShown: fragmentShown(fragmentAddress(location.hash)),
-      revision: runtime.currentRevision,
+      revision: get(runtimeAtoms.revision),
       activeRegion: active?.id,
       regions,
     };
@@ -1102,7 +1102,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     // another revision since the tab last left it, whose new entry the view saved at
     // `pagehide` places (`savedView`), a passage being a better landmark there than the
     // old document's pixels.
-    const currentRevision = runtime.currentRevision;
+    const currentRevision = get(runtimeAtoms.revision);
     // What the tab can't read is no saved view.
     const savedView = offline
       ? null
@@ -1176,7 +1176,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     const landDefaultFocus = () => {
       if (
         !intent() ||
-        !arrival.landsAutofocus(Boolean(aimedAt), runtime.currentRevision)
+        !arrival.landsAutofocus(Boolean(aimedAt), get(runtimeAtoms.revision))
       )
         return;
       landAutofocus?.();
@@ -1243,7 +1243,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
             ...captureView(),
             newestShown: Math.max(
               savedView?.newestShown ?? 0,
-              runtime.currentRevision ?? 0,
+              get(runtimeAtoms.revision) ?? 0,
             ),
           });
       },
@@ -1292,7 +1292,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
-          arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
+          arrival.restoresSavedView(Boolean(aimedAt), get(runtimeAtoms.revision))
         ) {
           restoreOnceDrawn(savedView, currentIntent);
         } else landDefaultFocus();

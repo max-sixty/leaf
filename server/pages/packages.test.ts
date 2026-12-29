@@ -84,14 +84,17 @@ describe("pages/packages (pure helpers)", () => {
 
   it("builds starter widget declaration, module, and stylesheet", () => {
     assert.deepStrictEqual(starterElementDeclaration("lf-risk-note"), {
-      description: "A yes-or-no choice the user makes with a press.",
+      description:
+        "A yes-or-no question. Put it in an `lf-group` whose heading asks it.",
       attributes: {
         properties: { choice: { enum: ["yes", "no"] } },
         required: ["id"],
       },
       content: "empty",
+      question: "choose",
       verbs: { choose: { record: { attr: "choice" } } },
-      example: '<lf-risk-note id="risk-note"></lf-risk-note>',
+      example:
+        '<lf-group id="risk-note-question"><h2>Go ahead?</h2><lf-risk-note id="risk-note"></lf-risk-note></lf-group>',
     });
     assert.include(
       starterWidgetModule("lf-risk-note"),
@@ -791,7 +794,7 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
         const ref = yield* cmdReference(diffPage);
         const producer = (
-          (ref.$data.contracts["unified-diff"] as RegistryObject)[
+          (ref.$data!.contracts["unified-diff"] as RegistryObject)[
             "instructions"
           ] as RegistryObject
         )["producer"] as string;

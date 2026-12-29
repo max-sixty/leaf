@@ -64,8 +64,7 @@ export const fleetRow = (
       reason: null,
       intervention: null,
       detail: "",
-      observed: "",
-      observed_kind: null,
+      step: null,
       counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
       ts: anHourAgo,
       next_transition_at: null,
@@ -155,9 +154,7 @@ export async function fleetRowMarks(
   const pages = [
     fleetRow(origin, "baffles", "Fit the squirrel baffles", "Claude", 2, 1, {
       activity: {
-        state: "running",
-        intervention: "terminal",
-        observed_kind: "terminal",
+        step: { kind: "terminal", since: null },
       },
     }),
     importer,
@@ -248,19 +245,34 @@ export async function fleetRequests(
   await serveFleetListing(page, ctx, [importer, survey]);
 }
 
+/** Open the `···` menu of the row titled `title`. */
+const openRowMenu = async (
+  page: Playwright.Page,
+  ctx: DriveContext,
+  title: string,
+): Promise<void> => {
+  const name = `Details and actions for ${title}`;
+  const more = page.getByRole("button", { name, includeHidden: true });
+  await page.locator(".lf-fleet-row-shell", { has: more }).hover();
+  await more.click();
+  await ctx.expect(page.getByRole("dialog", { name })).toBeVisible();
+  await settle(page);
+};
+
 export async function fleetRowPopover(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   await fleetRowMarks(page, ctx);
-  const title = "Cut the importer over";
-  const row = page.locator(".lf-fleet-row-shell", { hasText: title });
-  await row.hover();
-  await row.getByRole("button", { name: `Details and actions for ${title}` }).click();
-  await ctx
-    .expect(page.getByRole("dialog", { name: `Details and actions for ${title}` }))
-    .toBeVisible();
-  await settle(page);
+  await openRowMenu(page, ctx, "Cut the importer over");
+}
+
+export async function fleetPageMenu(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  await openRowMenu(page, ctx, "Ship the importer release");
 }
 
 export async function fleetAgentOrder(
@@ -268,8 +280,14 @@ export async function fleetAgentOrder(
   ctx: DriveContext,
 ): Promise<void> {
   const origin = await page.evaluate<string>("location.origin");
-  const working = { state: "running" };
-  const importer = { session: "importer", name: "Importer release" };
+  // The importer's session works, on the schema: each page it holds says so of it.
+  const step = { kind: "working", since: DateTime.formatIso(DateTime.nowUnsafe()) };
+  const working = { state: "running", step };
+  const importer = {
+    session: "importer",
+    name: "Importer release",
+    activity: { step },
+  };
   const camera = fleetRow(origin, "camera", "Nest box camera", "Claude", 1, 0);
   camera.questions[0]!.title = "Which box should it watch first?";
   const pages = [
@@ -342,17 +360,7 @@ export async function fleetSessionMenu(
   ctx: DriveContext,
 ): Promise<void> {
   await fleetAgentOrder(page, ctx);
-  const row = page.locator('lf-fleet [data-lf-row="session"]').first();
-  await row.hover();
-  await row
-    .getByRole("button", { name: "Details and actions for Importer release" })
-    .click();
-  await ctx
-    .expect(
-      page.getByRole("dialog", { name: "Details and actions for Importer release" }),
-    )
-    .toBeVisible();
-  await settle(page);
+  await openRowMenu(page, ctx, "Importer release");
 }
 
 export async function fleetSessions(

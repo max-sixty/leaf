@@ -24,7 +24,7 @@
         "record": { "attr": "verdict" }
       }
     },
-    "question": { "answer": "decide" },
+    "question": "decide",
     "visual": { "prefixes": ["choice:"] },
     "inputs": {
       "notes": {

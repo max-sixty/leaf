@@ -31,7 +31,6 @@ import {
   PressPicker,
   SearchSteps,
 } from "/runtime/annotations/composing/page-search.js";
-import { HoldCardSeats } from "/runtime/panel/work-list-view.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { DoPress, pressesOn } from "/runtime/panel/presses.js";
 import {
@@ -440,7 +439,6 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     }),
     (s) => {
       s.expectMount(PresentView({ opening: "3", route: "work-list" }));
-      s.expectMount(HoldCardSeats({ open: [] }));
       s.click(HtmlLocator.role("button", { name: "Question" }));
       assert.deepEqual(settlePresses(s), [["TurnedTab", { tab: "user" }]]);
       assert.deepEqual(settleHtmlCommands(s), [
@@ -1153,21 +1151,11 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
       // forward lands on "find-commands" and wraps back to "versions".
       const step = (direction) => {
         s.send({ _tag: "SteppedSearch", direction });
-        const scrolled = settleHtmlCommands(s);
-        return [s.model.searchSelection?.key, scrolled];
+        return s.model.searchSelection?.key;
       };
-      assert.deepEqual(step(1), [
-        "find-commands",
-        [["HtmlCommand.scrollIntoView", "FloatingPanel.row[find-commands]"]],
-      ]);
-      assert.deepEqual(step(1), [
-        "versions",
-        [["HtmlCommand.scrollIntoView", "FloatingPanel.row[versions]"]],
-      ]);
-      assert.deepEqual(step(-1), [
-        "find-commands",
-        [["HtmlCommand.scrollIntoView", "FloatingPanel.row[find-commands]"]],
-      ]);
+      assert.equal(step(1), "find-commands");
+      assert.equal(step(1), "versions");
+      assert.equal(step(-1), "find-commands");
     },
   );
 
@@ -1185,17 +1173,10 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
     (s, change) => {
       s.send({ _tag: "SteppedSearch", direction: -1 });
       assert.equal(s.model.searchSelection?.key, "t-last");
-      assert.deepEqual(settleHtmlCommands(s), [
-        ["HtmlCommand.scrollIntoView", "FloatingPanel.row[t-last]"],
-      ]);
       s.send({ _tag: "SteppedSearch", direction: 1 });
       assert.equal(s.model.searchSelection?.key, "t-first");
-      assert.deepEqual(settleHtmlCommands(s), [
-        ["HtmlCommand.scrollIntoView", "FloatingPanel.row[t-first]"],
-      ]);
       s.send({ _tag: "SteppedSearch", direction: 1 });
       assert.equal(s.model.searchSelection?.key, "t-last");
-      settleHtmlCommands(s);
       // Typing writes no Model, so the field keeps the letter just typed until the
       // props carrying it arrive. Those props advance `queryEdit`, which ends the
       // highlight's hold: stepping forward starts again from the first row.
@@ -1205,7 +1186,6 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
       change((props) => ({ ...props, query: "match", queryEdit: 1 }));
       s.send({ _tag: "SteppedSearch", direction: 1 });
       assert.equal(s.model.searchSelection?.key, "t-last");
-      settleHtmlCommands(s);
     },
   );
 

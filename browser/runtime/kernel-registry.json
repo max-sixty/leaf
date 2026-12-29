@@ -47,7 +47,6 @@
       "--lf-code-size",
       "--lf-col",
       "--lf-col-pad",
-      "--lf-compose-action-foot",
       "--lf-compose-pad-block",
       "--lf-compose-pad-inline-end",
       "--lf-compose-pad-inline-start",
@@ -105,6 +104,8 @@
       "--lf-motion-fold",
       "--lf-motion-mark",
       "--lf-muted",
+      "--lf-natural-width",
+      "--lf-offer-hover",
       "--lf-offer-hover-shadow",
       "--lf-ok",
       "--lf-ok-ink",
@@ -124,6 +125,7 @@
       "--lf-raise-2",
       "--lf-reach-room",
       "--lf-ring-at",
+      "--lf-room",
       "--lf-rule",
       "--lf-sans",
       "--lf-series-1",
@@ -179,6 +181,7 @@
       "lf-mark-bar",
       "lf-media-frame",
       "lf-on-axis",
+      "lf-picked",
       "lf-popover",
       "lf-preview",
       "lf-redline",
@@ -208,7 +211,7 @@
     "widget": "lf-[a-z0-9]+(?:-[a-z0-9]+)*"
   },
   "$marks": {
-    "description": "The declarations a stylesheet reads, each named by its fact (`$keys`) and painted on the element as the attribute `attribute` names, because neither a stylesheet nor the prepaint, which runs before the registry has loaded (`runtime/prepaint.js`), can read the registry: the room it takes (`space`), whether its blocks stand in the page's flow (`flow`), whether it sets inline among words (`inline`), quotes what it holds (`exhibit`), holds its own height (`bound`), the reading structure it supplies (`reading-role`), and whether it shows one member at a time (`views`). The room is only ever past the measure: a widget read as lines of text keeps to the measure in its own stylesheet (`max-inline-size: var(--lf-measure)`), so `space` names a breakout and nothing else. `authored` is the attribute an occurrence writes to override its tag's declaration. The override means something only on a block inside `body` other than `main`, since the room and the bound size a block in the page's flow and on `main` or `body` would size the page itself, so elsewhere it is inert. `message` says whether the mark holds in a thread's message too: each is the element's own fact wherever it renders, except the room and whether blocks share it (`space`, `flow`), which are the document's to hand out; a message renders in the panel, whose width bounds it and which has no margin. `presence` paints only whether a declaration exists, without serializing its rules. `role` maps each of the fact's values to an ARIA role, painted as `role` beside the mark with the element's resolved name (`addressableName`) as `aria-label`, each unless the element writes it itself: a stylesheet reads the role too (`element-marks.css`), and a widget that draws nothing needs no module to tell assistive technology what it is. A declaration that holds only for some occurrences, `{when: {attribute: [values]}}` where its fact admits that form, is painted only on an occurrence whose attributes match. The runtime paints a page's document from this table (`readings/declared-marks.ts`), and also paints `flow` on each `section`, `article` and `details` that carries no Layout and no `data-width`, so a stylesheet selects every flow by its attribute alone. Beside these it paints structural facts an element's children or page position decide rather than any declaration: a flow's reach (`data-lf-reach`), which of a box's children are panes (`data-lf-panes`), the page's Layout boxes (`data-lf-layout-box`), each Layout-free shell that holds them (`data-lf-layout-shell`: `\"views\"` on `main` when a direct view holder's members hold Layouts, and `\"\"` on `main` for direct Layout children and on each Layout-holding view member), and Layout reading regions (`data-lf-scroll=\"layout\"` on non-pane workspace body children). A layer that declares a different table changes nothing (`mergeLayerDeclarations`), so every composed vocabulary carries the kernel's table, from which the runtime paints a message it renders and tells the paint from the author's attributes (`isPagePaint`). Those attribute names are also the theme's contract: runtime modules import them from `runtime/state/kernel-facts.js`, which reads this table, and `build/registry.test.mjs` holds every stylesheet, the prepaint and every package module that spells one out to this table.",
+    "description": "The declarations a stylesheet reads, each named by its fact (`$keys`) and painted on the element as the attribute `attribute` names, because neither a stylesheet nor the prepaint, which runs before the registry has loaded (`runtime/prepaint.js`), can read the registry: the room it takes (`space`), whether its blocks stand in the page's flow (`flow`), whether it sets inline among words (`inline`), quotes what it holds (`exhibit`), holds its own height (`bound`), the reading structure it supplies (`reading-role`), and whether it shows one member at a time (`views`). The room is only ever past the measure: a widget read as lines of text keeps to the measure in its own stylesheet (`max-inline-size: var(--lf-measure)`), so `space` names a breakout and nothing else. `authored` is the attribute an occurrence writes to override its tag's declaration. The override means something only on a block inside `body` other than `main`, since the room and the bound size a block in the page's flow and on `main` or `body` would size the page itself, so elsewhere it is inert. `message` says whether the mark holds in a thread's message too: each is the element's own fact wherever it renders, except the room and whether blocks share it (`space`, `flow`), which are the document's to hand out; a message renders in the panel, whose width bounds it and which has no margin. `presence` paints only whether a declaration exists, without serializing its rules. `role` maps each of the fact's values to an ARIA role, painted as `role` beside the mark with the element's resolved name (`addressableName`) as `aria-label`, each unless the element writes it itself: a stylesheet reads the role too (`element-marks.css`), and a widget that draws nothing needs no module to tell assistive technology what it is. A declaration that holds only for some occurrences, `{when: {attribute: [values]}}` where its fact admits that form, is painted only on an occurrence whose attributes match. The runtime paints a page's document from this table (`readings/declared-marks.ts`), and also paints `flow` on each `section`, `article` and `details` that carries no Layout and no `data-width`, so a stylesheet selects every flow by its attribute alone. Beside these it paints structural facts an element's children or page position decide rather than any declaration: which of a box's children are panes (`data-lf-panes`), the page's Layout boxes (`data-lf-layout-box`), each Layout-free shell that holds them (`data-lf-layout-shell`: `\"views\"` on `main` when a direct view holder's members hold Layouts, and `\"\"` on `main` for direct Layout children and on each Layout-holding view member), and Layout reading regions (`data-lf-scroll=\"layout\"` on non-pane workspace body children). How far a flow's blocks break out of it (`data-lf-reach`) is measured as they lay out (`readings/flow-reach.ts`). A layer that declares a different table changes nothing (`mergeLayerDeclarations`), so every composed vocabulary carries the kernel's table, from which the runtime paints a message it renders and tells the paint from the author's attributes (`isPagePaint`). Those attribute names are also the theme's contract: runtime modules import them from `runtime/state/kernel-facts.js`, which reads this table, and `build/registry.test.mjs` holds every stylesheet, the prepaint and every package module that spells one out to this table.",
     "content": { "attribute": "data-lf-content", "message": true },
     "verbatim": { "attribute": "data-lf-verbatim", "message": true },
     "space": {
@@ -321,7 +324,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `server/source/passages.ts`), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 95,
+    "protocol": 98,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `defineRecord` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
       "since": 55,
@@ -429,12 +432,6 @@
             }
           },
           "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-comment-field`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and say so in your reply. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Commands\")."
-        },
-        {
-          "when": {
-            "required": ["unsent"]
-          },
-          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds what they had changed and not yet sent, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
         }
       ],
       "reply": [
@@ -477,12 +474,6 @@
         },
         {
           "when": {
-            "required": ["unsent"]
-          },
-          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds what they had changed and not yet sent, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
-        },
-        {
-          "when": {
             "required": ["waiting"]
           },
           "text": "Your questions in `waiting`, asked with a widget in this thread, still wait on the user's pick, even where their words answer them. Judge from each one's `text` whether the words do. If they answer every one and nothing else in the thread waits on the user, close the thread: `--resolve` on a `--done` reply, or `leaf thread resolve <page> <message>` after any other. Otherwise leave it open, and take each answered one off Questions by rewriting the message that asks it, with its widget retired: `leaf thread edit <page> <message>`, with `settled` on an `lf-options`, for example."
@@ -511,12 +502,6 @@
         },
         {
           "when": {
-            "required": ["unsent"]
-          },
-          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds what they had changed and not yet sent, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
-        },
-        {
-          "when": {
             "required": ["suggestion"],
             "properties": {
               "suggestion": { "const": true },
@@ -542,10 +527,28 @@
         },
         {
           "when": {
+            "required": ["sent"]
+          },
+          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say. Where they changed it again after writing to you, the one before their words is what those are about."
+        },
+        {
+          "when": {
+            "required": ["detail"],
+            "properties": {
+              "detail": {
+                "required": ["value"],
+                "properties": { "value": { "const": null } }
+              }
+            }
+          },
+          "text": "The user cleared their answer, so the question asks again. If you acted on the answer, undo or redo what depended on it."
+        },
+        {
+          "when": {
             "required": ["detail"],
             "properties": { "detail": { "required": ["unmerged"] } }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated` without `required`, which would ask them again. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
         },
         {
           "when": {
@@ -647,34 +650,6 @@
         },
         {
           "when": {
-            "not": {
-              "anyOf": [{ "required": ["answer"] }, { "required": ["command"] }]
-            }
-          },
-          "text": "This action owes no answer of its own."
-        },
-        {
-          "when": {
-            "required": ["command"],
-            "not": {
-              "anyOf": [
-                { "required": ["answer"] },
-                {
-                  "required": ["meaning"],
-                  "properties": {
-                    "meaning": {
-                      "required": ["scope"],
-                      "properties": { "scope": { "const": "thread" } }
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "text": "The user pressed a button and looks there for what comes of it. Before your turn ends, write what you found or changed where they pressed: inside a form right after its last button, and otherwise right under the widget, unless its package says where that goes. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing."
-        },
-        {
-          "when": {
             "required": ["waiting"]
           },
           "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."
@@ -704,11 +679,11 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. Read every waiting event, then answer each in words as soon as you have tried the case most likely to prove your answer wrong, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission) — puts the reply in Questions even where the decision itself is already there. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, which a later session isn't told about, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. Read every waiting event, then answer each in words as soon as you have tried the case most likely to prove your answer wrong, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission), which puts the reply in Questions. Where one of the batch's `questions` already asks it, answer `--done` instead, or the user finds one decision there twice. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, which a later session isn't told about, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
         },
         {
-          "when": { "required": ["discussed"] },
-          "text": "The user's decisions in `discussed` are what their message is about, so they left Questions when the user wrote and return there once you answer, unless an open task names them in `gates`. Where your answer is a `--task` that one of them waits on, such as what the user asked to see before deciding or carrying out an answer they gave in words, add `--gates <id>` for it: the decision then stays out of Questions until the task ends. Leave out one the user can decide now."
+          "when": { "required": ["questions"] },
+          "text": "The batch's `questions` are what the page still asks the user. Each stands in Questions, the user's list, except while you owe an answer about it or an open task of yours names it in `gates`. It belongs there while you would act on an answer given now. So where your answer is a `--task`, add `--gates <id>` for each question whose answer has to wait for that task: the task redraws, settles or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it. That question leaves Questions at once and returns when the task ends, if the page still asks it. Leave the others there, since the user may be about to answer one: a question the task touches only in part or only gathers more evidence on, or one whose pick you would act on now."
         },
         {
           "text": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the whole passage it turns on, conditions included (collapse long passages in `<details>`). Say in the reply anything else you noticed that they would want to know, such as a wrong figure elsewhere on the page. They may never look at the terminal."
@@ -731,16 +706,21 @@
         },
         {
           "when": { "required": ["on_hold"] },
-          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
         }
       ],
       "status": [
         {
+          "when": { "not": { "required": ["command"] } },
           "text": "It answers a page question and opens a task on you. The user may still be reading there and choose again, so keep the options and the evidence of the question they answered last until they say they are done or move on. Before your turn ends, say what came of the answer where they pressed: inside a form right after its last button, and otherwise right under the widget. Say what you found or changed, what is still open, and whether picking another would replace what you did or add to it, but not what they picked or sent, which the page already shows. In the same revision, correct every other part the answer made untrue, such as advice they turned down, a plan or patch drawn on another pick, and the page’s title and opening. Settle each question answered earlier, unless its work failed or is half done, as its widget’s instructions say: `settled` on an `lf-options`, for example, folds it to a line that names the pick, and the user can still open it. Cut the words over it to what a later reader needs. Once no question holds up the work, have the page open on what was agreed before you start it (`SKILL.md`, \"Respond to input\"). Once the work is finished, have the question’s heading say the outcome; work that failed or is half done still reads as open. If they choose again, put the question back in its heading before you start. Before work it unblocks, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
         },
         {
+          "when": { "required": ["command"] },
+          "text": "The user pressed a button, which opens a task on you, and looks there for what comes of it. Do the work, and before your turn ends write what you found or changed where they pressed: inside a form right after its last button, and otherwise right under the widget, unless its package says where that goes. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing. For work that outlasts your turn, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
+        },
+        {
           "when": { "required": ["on_hold"] },
-          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
         }
       ]
     },
@@ -923,7 +903,7 @@
               "type": "object",
               "properties": {
                 "says": {
-                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Five are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one whose unsent work changes, and one whose own words the action sets. A Done has the words of the pick it confirms.",
+                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Five are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one the user changes without sending it, and one whose own words the action sets.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },
@@ -932,18 +912,13 @@
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },
-                "picked": {
-                  "description": "The options a multiple choice held as the user pressed its Done.",
-                  "type": "array",
-                  "items": { "type": "string" }
-                },
                 "words": {
-                  "description": "What the user had written in their own words beside that pick (`$verbs.words`), or, on an edit of an element's words, the paragraphs they changed since the agent last received the log.",
+                  "description": "On an edit of an element's words, the paragraphs they changed since the agent last received the log.",
                   "type": "array",
                   "items": { "type": "string" }
                 },
                 "sent": {
-                  "description": "False on an action whose verb records work the user hasn't sent (`$verbs.unsent`).",
+                  "description": "False on an action the user hasn't sent, which is one whose verb is quiet (`$verbs`), unless it lists words it left out for the agent to put back (`unmerged`).",
                   "const": false
                 },
                 "element": {
@@ -961,11 +936,6 @@
                   "description": "On a drawing, a digest of the source of the element it was drawn on, layout white space aside, and of the files that source names (`elementMarkup`), which says which revisions show it. Absent where the page's author didn't write the element.",
                   "type": "string",
                   "pattern": "^[0-9a-f]{16}$"
-                },
-                "unsent": {
-                  "description": "The actions holding work the user hadn't sent, on the widgets their words are about, as they wrote (`unsentWork`, `server/records/admission.ts`).",
-                  "type": "array",
-                  "items": { "type": "object" }
                 }
               },
               "additionalProperties": false
@@ -1075,12 +1045,12 @@
                   "pattern": "\\S",
                   "not": { "pattern": "[\\r\\n]" }
                 },
-                "state": { "enum": ["waiting", "later", "on_hold"] },
-                "waiting_on": {
+                "state": { "enum": ["waiting", "running", "later", "on_hold"] },
+                "detail": {
                   "type": "string",
                   "minLength": 1,
-                  "pattern": "\\S",
-                  "not": { "pattern": "[\\r\\n]" }
+                  "maxLength": 500,
+                  "pattern": "\\S"
                 },
                 "gates": {
                   "type": "array",
@@ -1090,19 +1060,7 @@
                 }
               },
               "required": ["title"],
-              "additionalProperties": false,
-              "dependentSchemas": {
-                "state": {
-                  "not": {
-                    "properties": { "state": { "const": "on_hold" } },
-                    "not": { "required": ["waiting_on"] }
-                  }
-                },
-                "waiting_on": {
-                  "required": ["state"],
-                  "properties": { "state": { "const": "on_hold" } }
-                }
-              }
+              "additionalProperties": false
             },
             "ephemeral": { "const": true },
             "unannounced": { "const": true },
@@ -1473,12 +1431,13 @@
             },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 },
-            "state": { "enum": ["waiting", "later", "on_hold"] },
-            "waiting_on": {
+            "turn": { "type": "string", "minLength": 1 },
+            "state": { "enum": ["waiting", "running", "later", "on_hold"] },
+            "detail": {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
+              "maxLength": 500,
+              "pattern": "\\S"
             },
             "gates": {
               "type": "array",
@@ -1497,52 +1456,6 @@
             "seq",
             "subject",
             "title"
-          ],
-          "additionalProperties": false,
-          "dependentSchemas": {
-            "state": {
-              "not": {
-                "properties": { "state": { "const": "on_hold" } },
-                "not": { "required": ["waiting_on"] }
-              }
-            },
-            "waiting_on": {
-              "required": ["state"],
-              "properties": { "state": { "const": "on_hold" } }
-            }
-          }
-        }
-      },
-      "start": {
-        "record": {
-          "type": "object",
-          "properties": {
-            "attention": { "type": "boolean" },
-            "id": { "type": "string", "minLength": 1 },
-            "ts": { "type": "string", "minLength": 1 },
-            "author": { "const": "agent" },
-            "kind": { "const": "start" },
-            "seq": { "type": "integer", "minimum": 1 },
-            "item": { "type": "string", "minLength": 1 },
-            "text": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
-            },
-            "turn": { "type": "string", "minLength": 1 },
-            "agent": { "type": "string", "minLength": 1 },
-            "session": { "type": "string", "minLength": 1 }
-          },
-          "required": [
-            "attention",
-            "id",
-            "ts",
-            "author",
-            "kind",
-            "seq",
-            "item",
-            "text"
           ],
           "additionalProperties": false
         }
@@ -1576,22 +1489,15 @@
             "seq": { "type": "integer", "minimum": 1 },
             "item": { "type": "string", "minLength": 1 },
             "state": {
-              "enum": ["waiting", "later", "on_hold", "done", "failed", "dropped"]
-            },
-            "following": {
-              "type": "object",
-              "properties": {
-                "page": { "type": "string", "minLength": 1 },
-                "task": { "type": "string", "minLength": 1 }
-              },
-              "required": ["page", "task"],
-              "additionalProperties": false
-            },
-            "waiting_on": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
+              "enum": [
+                "running",
+                "waiting",
+                "later",
+                "on_hold",
+                "done",
+                "failed",
+                "dropped"
+              ]
             },
             "gates": {
               "type": "array",
@@ -1604,6 +1510,7 @@
               "maxLength": 500,
               "pattern": "\\S"
             },
+            "turn": { "type": "string", "minLength": 1 },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 }
           },
@@ -1616,28 +1523,6 @@
             "seq",
             "item",
             "state"
-          ],
-          "oneOf": [
-            {
-              "properties": { "state": { "const": "on_hold" }, "detail": false },
-              "required": ["waiting_on"]
-            },
-            {
-              "properties": {
-                "state": { "enum": ["waiting", "later"] },
-                "waiting_on": false,
-                "following": false,
-                "detail": false
-              }
-            },
-            {
-              "properties": {
-                "state": { "enum": ["done", "failed", "dropped"] },
-                "waiting_on": false,
-                "following": false,
-                "gates": false
-              }
-            }
           ],
           "additionalProperties": false
         }
@@ -1821,10 +1706,9 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": ["origin", "unit", "record", "decides", "detail"],
+                  "required": ["origin", "unit", "record", "detail"],
                   "additionalProperties": false
                 }
               },
@@ -1832,7 +1716,6 @@
               "additionalProperties": false
             },
             "revision": { "type": "integer", "minimum": 1 },
-            "answered": { "type": "boolean" },
             "attempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$" }
           },
           "required": [
@@ -1922,7 +1805,6 @@
             "kind": { "const": "undo" },
             "seq": { "type": "integer", "minimum": 1 },
             "undoes": { "type": "string", "minLength": 1 },
-            "answered": { "type": "boolean" },
             "attempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$" }
           },
           "required": ["attention", "id", "ts", "author", "kind", "seq", "undoes"],
@@ -1964,10 +1846,9 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": ["origin", "unit", "record", "decides", "detail"],
+                  "required": ["origin", "unit", "record", "detail"],
                   "additionalProperties": false
                 }
               },

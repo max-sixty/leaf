@@ -717,7 +717,7 @@ test("options laid across share one row of equal columns or all stack", async ({
     `<lf-options id="${id}" across ${attributes}>${options}</lf-options></lf-group>`;
   const names = (key: string) =>
     `<lf-option id="${key}-fix">Fix</lf-option>` +
-    `<lf-option id="${key}-escalate" recommended>Escalate to engineering</lf-option>` +
+    `<lf-option id="${key}-escalate" class="lf-recommended">Escalate to engineering</lf-option>` +
     `<lf-option id="${key}-refund">Refund</lf-option>` +
     `<lf-option id="${key}-close">Close</lf-option>`;
   const served = await serve(
@@ -730,8 +730,8 @@ test("options laid across share one row of equal columns or all stack", async ({
           "cards",
           "closed",
           '<lf-option id="c-fix" label="Fix"><strong>Fix</strong> Patch it.</lf-option>' +
-            '<lf-option id="c-escalate" label="Escalate to engineering" recommended>' +
-            "<strong>Escalate to engineering</strong> Hand it to the owning team.</lf-option>" +
+            '<lf-option id="c-escalate" label="Escalate to engineering">' +
+            '<strong class="lf-recommended">Escalate to engineering</strong> Hand it to the owning team.</lf-option>' +
             '<lf-option id="c-close" label="Close"><strong>Close</strong> Resolve now.</lf-option>',
         ) +
         group(

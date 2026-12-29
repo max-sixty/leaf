@@ -1428,7 +1428,7 @@ test("a pending drop draws other choices and the next reading", async ({
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
-test("another tab names a move it takes back in the board's words", async ({
+test("another tab names the answer a move gave as it takes it back", async ({
   page,
   serve,
 }) => {
@@ -1439,9 +1439,7 @@ test("another tab names a move it takes back in the board's words", async ({
   );
   const other = await openPage(await page.context().newPage(), served.baseUrl);
   await undo(other);
-  await expect(other.locator(".lf-live")).toHaveText(
-    "Undone: Moved “Keep the rail” to Next just now",
-  );
+  await expect(other.locator(".lf-live")).toHaveText("Undone: Next just now");
 });
 
 test("a section and a board answer one decision", async ({ page, serve }) => {
@@ -1462,7 +1460,7 @@ test("a section and a board answer one decision", async ({ page, serve }) => {
   await stands("col-open", null);
   expect(await actionPicks(served)).toEqual([
     ["rail", "choose", { value: ["rail-next"] }],
-    ["rail", "choose", { value: [] }],
+    ["rail", "choose", { value: null }],
   ]);
 
   await page.locator("#rail-section").scrollIntoViewIfNeeded();
@@ -1719,7 +1717,7 @@ test("a column two options name takes no drop", async ({ page, serve }) => {
     await sending(page, "the pick", () => page.locator("#rail-soon").click());
     await expect(page.locator("#col-next > #card-rail")).toHaveCount(1);
     expect((await actionPicks(served)).slice(1)).toEqual([
-      ["rail", "choose", { value: [] }],
+      ["rail", "choose", { value: null }],
       ["rail", "choose", { value: ["rail-later"] }],
       ["rail", "choose", { value: ["rail-soon"] }],
     ]);

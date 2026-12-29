@@ -163,7 +163,7 @@
           Leaf supplies the interface and the record of the exchange between the user
           and the agent: comments attached to passages, interactive widgets, decisions,
           and versions. The agent supplies the content and does the work, using its
-          existing tools in Claude Code, Codex, Antigravity, or Pi.
+          existing tools in Claude Code, Codex, Antigravity, T3 Code, or Pi.
         </p>
         <nav aria-label="Topics">
           <p id="topics">
@@ -256,7 +256,7 @@ flowchart TD
                   <th scope="row">Agent and harness</th>
                   <td>
                     The agent writes content and answers updates. Its harness—Claude
-                    Code, Codex, Antigravity, or Pi—runs its turns; Leaf’s
+                    Code, Codex, Antigravity, T3 Code, or Pi—runs its turns; Leaf’s
                     <a href="#harnesses">harness integration</a> delivers page updates
                     to it.
                   </td>
@@ -1305,6 +1305,11 @@ flowchart TD
                     <td>Hook returns an inline delivery</td>
                   </tr>
                   <tr>
+                    <th scope="row">T3 Code</th>
+                    <td><code>t3 thread send</code></td>
+                    <td>Wake points at <code>leaf delivery read</code></td>
+                  </tr>
+                  <tr>
                     <th scope="row">Hosted Codex (<code>leaf.page</code>)</th>
                     <td>Embedded App Server</td>
                     <td>App Server opens the turn with the delivery</td>
@@ -1395,6 +1400,10 @@ flowchart TD
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#antigravity"
                     >Antigravity</a
+                  >,
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#t3-code"
+                    >T3 Code</a
                   >, and
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#pi"
@@ -1560,7 +1569,7 @@ flowchart TD
               <code>leaf</code> commands. Support differs where Leaf depends on
               primitives the harness exposes to plugins: lifecycle hooks, idle wakes,
               sandbox access, in-session UI, model completions, and conversation forks.
-              Claude Code, Codex, and Antigravity are the primary targets; Pi is an
+              Claude Code, Codex, Antigravity, and T3 Code are supported; Pi is an
               experimental trial.
             </p>
             <section id="harness-matrix">
@@ -1575,6 +1584,7 @@ flowchart TD
                     <th scope="col" data-harness="claude-code">Claude Code</th>
                     <th scope="col" data-harness="codex">Codex</th>
                     <th scope="col" data-harness="antigravity">Antigravity</th>
+                    <th scope="col" data-harness="t3-code">T3 Code</th>
                     <th scope="col" data-harness="pi">
                       <lf-gloss>Pi<span popover>Experimental trial.</span></lf-gloss>
                     </th>
@@ -1582,7 +1592,7 @@ flowchart TD
                 </thead>
                 <tbody>
                   <tr class="site-group-row">
-                    <th colspan="5">Delivery and lifecycle</th>
+                    <th colspan="6">Delivery and lifecycle</th>
                   </tr>
                   <tr id="harness-row-mid-turn">
                     <th scope="row">Mid-turn delivery</th>
@@ -1594,6 +1604,15 @@ flowchart TD
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
+                    </td>
+                    <td>
+                      <lf-gloss
+                        ><span class="m-no"><span class="site-sr-only">No</span></span
+                        ><span popover
+                          >Updates wait until the turn ends, or the agent reads them
+                          with <code>leaf page state</code>.</span
+                        ></lf-gloss
+                      >
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
@@ -1611,6 +1630,9 @@ flowchart TD
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
+                      <span class="m-no"><span class="site-sr-only">No</span></span>
+                    </td>
+                    <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                   </tr>
@@ -1624,6 +1646,15 @@ flowchart TD
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
+                    </td>
+                    <td>
+                      <lf-gloss
+                        ><span class="m-yes"><span class="site-sr-only">Yes</span></span
+                        ><span popover
+                          >Wakes idle threads via <code>t3 thread send</code> with a
+                          <code>leaf delivery read</code> pointer.</span
+                        ></lf-gloss
+                      >
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
@@ -1641,6 +1672,15 @@ flowchart TD
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
+                      <lf-gloss
+                        ><span class="m-no"><span class="site-sr-only">No</span></span
+                        ><span popover
+                          >Confirmed when the agent runs
+                          <code>leaf delivery read</code>.</span
+                        ></lf-gloss
+                      >
+                    </td>
+                    <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                   </tr>
@@ -1649,6 +1689,7 @@ flowchart TD
                     <td><span class="m-val">9,990 B</span></td>
                     <td><span class="m-val">10,000 B</span></td>
                     <td><span class="m-val">48,000 B</span></td>
+                    <td><span class="m-val">n/a</span></td>
                     <td><span class="m-val">Unlimited</span></td>
                   </tr>
                   <tr id="harness-row-status">
@@ -1676,6 +1717,15 @@ flowchart TD
                       >
                     </td>
                     <td>
+                      <lf-gloss
+                        ><span class="m-yes"><span class="site-sr-only">Yes</span></span
+                        ><span popover
+                          >Reads thread title, runs, and pending dialogs from T3 Code’s
+                          <code>statev2.sqlite</code>.</span
+                        ></lf-gloss
+                      >
+                    </td>
+                    <td>
                       <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
                   </tr>
@@ -1693,9 +1743,12 @@ flowchart TD
                     <td>
                       <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
+                    <td>
+                      <span class="m-no"><span class="site-sr-only">No</span></span>
+                    </td>
                   </tr>
                   <tr class="site-group-row">
-                    <th colspan="5">Sandbox and responsiveness</th>
+                    <th colspan="6">Sandbox and responsiveness</th>
                   </tr>
                   <tr id="harness-row-sandbox">
                     <th scope="row">Sandbox access for <code>leaf</code></th>
@@ -1707,6 +1760,14 @@ flowchart TD
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
+                    </td>
+                    <td>
+                      <lf-gloss
+                        ><span class="m-val">n/a</span
+                        ><span popover
+                          >Depends on the underlying provider T3 Code runs.</span
+                        ></lf-gloss
+                      >
                     </td>
                     <td>
                       <lf-gloss
@@ -1742,9 +1803,12 @@ flowchart TD
                     <td>
                       <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
+                    <td>
+                      <span class="m-no"><span class="site-sr-only">No</span></span>
+                    </td>
                   </tr>
                   <tr class="site-group-row">
-                    <th colspan="5">In-session interface</th>
+                    <th colspan="6">In-session interface</th>
                   </tr>
                   <tr id="harness-row-ui">
                     <th scope="row">Live pages UI in harness</th>
@@ -1772,6 +1836,15 @@ flowchart TD
                       >
                     </td>
                     <td>
+                      <lf-gloss
+                        ><span class="m-partial">Browser</span
+                        ><span popover
+                          >Opens claimed pages in T3 Code’s built-in browser pane via
+                          <code>t3 browser open --in-app --reuse</code>.</span
+                        ></lf-gloss
+                      >
+                    </td>
+                    <td>
                       <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
                   </tr>
@@ -1792,11 +1865,19 @@ flowchart TD
                       <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
                     <td>
+                      <lf-gloss
+                        ><span class="m-no"><span class="site-sr-only">No</span></span
+                        ><span popover
+                          >Visible message sent via <code>t3 thread send</code>.</span
+                        ></lf-gloss
+                      >
+                    </td>
+                    <td>
                       <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
                   </tr>
                   <tr class="site-group-row">
-                    <th colspan="5">Model calls and conversation forks</th>
+                    <th colspan="6">Model calls and conversation forks</th>
                   </tr>
                   <tr id="harness-row-inference">
                     <th scope="row">Thread titles and widget <code>/api/llm</code></th>
@@ -1808,6 +1889,16 @@ flowchart TD
                     </td>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
+                    </td>
+                    <td>
+                      <lf-gloss
+                        ><span class="m-partial">3 providers</span
+                        ><span popover
+                          >Routes through the thread’s active provider CLI
+                          (<code>claude</code>, <code>codex</code>, or
+                          <code>agy</code>).</span
+                        ></lf-gloss
+                      >
                     </td>
                     <td>
                       <lf-gloss
@@ -1833,11 +1924,17 @@ flowchart TD
                     <td>
                       <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
+                    <td>
+                      <span class="m-no"><span class="site-sr-only">No</span></span>
+                    </td>
                   </tr>
                   <tr id="harness-row-summary-fork">
                     <th scope="row">Summary fork (auto-fold long threads)</th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
+                    </td>
+                    <td>
+                      <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
                     <td>
                       <span class="m-no"><span class="site-sr-only">No</span></span>
@@ -1863,11 +1960,17 @@ flowchart TD
                     <td>
                       <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
+                    <td>
+                      <span class="m-no"><span class="site-sr-only">No</span></span>
+                    </td>
                   </tr>
                   <tr id="harness-row-fork-subagent">
                     <th scope="row">Parallel fork subagent</th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
+                    </td>
+                    <td>
+                      <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
                     <td>
                       <span class="m-no"><span class="site-sr-only">No</span></span>
@@ -1892,13 +1995,13 @@ flowchart TD
             <section id="harness-delivery">
               <h2>Delivery and idle wakes</h2>
               <p id="harness-delivery-summary">
-                Every harness takes page updates mid-turn (<a href="#delivery"
+                Hooked harnesses take page updates mid-turn (<a href="#delivery"
                   >ack rules</a
-                >), and in each of them Leaf reminds the agent of an answer it still
-                owes. In Claude Code and Pi, where a watch follows the turn, the
-                reminder opens a turn of its own; in Codex and Antigravity it keeps the
-                ending turn going. Harnesses also differ in how Leaf wakes an idle
-                session and reads live turn state between hooks.
+                >) and remind the agent of an answer it still owes. In Claude Code and
+                Pi, where a watch follows the turn, the reminder opens a turn of its
+                own; in Codex and Antigravity it keeps the ending turn going. Harnesses
+                also differ in how Leaf wakes an idle session and reads live turn state
+                between hooks.
               </p>
               <details id="harness-delivery-details">
                 <summary>Per-harness wake and status mechanics</summary>
@@ -1921,6 +2024,13 @@ flowchart TD
                     <code>conversation_summaries.db</code>; in <code>agy</code> CLI that
                     RPC returns 404, so both come from
                     <code>conversation_summaries.db</code>.
+                  </li>
+                  <li>
+                    <strong>T3 Code:</strong> has no hooks or between-turn watch; the
+                    page server reads thread liveness, titles, active runs, and pending
+                    dialogs from <code>statev2.sqlite</code> and wakes idle threads via
+                    <code>t3 thread send</code> pointing at
+                    <code>leaf delivery read</code>.
                   </li>
                 </ul>
               </details>
@@ -1978,9 +2088,10 @@ flowchart TD
             <section id="harness-ui">
               <h2>In-session interface</h2>
               <p id="harness-ui-summary">
-                Claude Code shows a live status band above the prompt, Codex Desktop
-                opens a browser pane beside chat, and Antigravity Desktop embeds live
-                pages in a sidecar; <code>agy</code> CLI and Pi use an external browser.
+                Claude Code shows a live status band above the prompt, Codex Desktop and
+                T3 Code open a browser pane beside chat, and Antigravity Desktop embeds
+                live pages in a sidecar; <code>agy</code> CLI and Pi use an external
+                browser.
               </p>
               <details id="harness-ui-details">
                 <summary>Per-harness UI surfaces</summary>
@@ -2008,6 +2119,12 @@ flowchart TD
                     multiple pages or a list of other live pages when empty); a
                     <code>sidecar://leaf/leaf/</code> link in chat opens the pane.
                   </li>
+                  <li>
+                    <strong>T3 Code:</strong> starting a claimed page invokes
+                    <code>t3 browser open --in-app --reuse</code> to open or reveal the
+                    page in the thread’s built-in browser pane without falling back to a
+                    system browser.
+                  </li>
                 </ul>
               </details>
             </section>
@@ -2016,7 +2133,8 @@ flowchart TD
               <h2>Model calls and forks</h2>
               <p id="harness-inference-summary">
                 Stateless completions power automatic thread titles and widget
-                <code>/api/llm</code> on every harness. Conversation forks (<a
+                <code>/api/llm</code> on every harness (on T3 Code, for threads running
+                Claude Code, Codex, or Antigravity). Conversation forks (<a
                   href="#forks"
                   >line fork</a
                 >, <a href="#path-beside">summary fork</a>, and
@@ -2033,8 +2151,11 @@ flowchart TD
                   <strong>Stateless completions</strong> use each harness’s own login:
                   <code>$.model.complete</code> on Claude Code,
                   <code>ctx.modelRegistry.streamSimple</code> on Pi (on the active
-                  model), an ephemeral App Server thread on Codex, and
-                  <code>agy</code> on Antigravity.
+                  model), an ephemeral App Server thread on Codex, <code>agy</code> on
+                  Antigravity, and on T3 Code the thread’s active provider CLI (<code
+                    >claude -p</code
+                  >, ephemeral Codex App Server, or <code>agy</code>) read from
+                  <code>statev2.sqlite</code>.
                 </p>
                 <p id="harness-forks-summary">
                   <strong>Conversation forks</strong> depend on Claude Code’s in-process
@@ -2058,8 +2179,8 @@ flowchart TD
                 In Claude Code, the agent can give a thread message to a background
                 <code>fork</code> subagent, which inherits the cached transcript and
                 answers the thread directly. Leaf’s instructions ask for that only
-                there. In Antigravity the agent delegates to fresh research subagents,
-                and the parent keeps page ownership.
+                there. In Antigravity and T3 Code the agent delegates to fresh subagents
+                or child threads, and the parent keeps page ownership.
               </p>
               <details id="harness-subagents-details">
                 <summary>Per-harness subagent wiring</summary>
@@ -2120,6 +2241,10 @@ flowchart TD
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#antigravity"
                     >Antigravity</a
+                  >,
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#t3-code"
+                    >T3 Code</a
                   >, and
                   <a
                     href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#pi"
@@ -2817,18 +2942,12 @@ flowchart TD
     "record": {"kind": "attribute", "attr": "selected"},
     "words": true
   },
-  "answer": {
-    "detail": {"properties": {
-      "value": {"type": "array", "items": {"type": "string"}},
-      "words": {"type": "array", "items": {"type": "string"}}
-    }}
+  "mark": {
+    "record": {"kind": "attribute", "attr": "selected"},
+    "words": true
   }
 },
-"question": {
-  "answer": "choose",
-  "when": {"settled": [false]},
-  "receipt": true
-}
+"question": "choose"
 </code></pre>
                 <lf-note at="2"
                   >The verb's name, which the widget sends as the event's
@@ -2848,30 +2967,17 @@ flowchart TD
                   list in <code>detail.words</code>.</lf-note
                 >
                 <lf-note at="6"
-                  ><code>answer</code> is the Done press that closes a
-                  <code>multiple</code> choice. It carries the picks and words it sends,
-                  so the question opens again once the user changes them.</lf-note
+                  >Each pick in a <code>multiple</code> choice, before Done sends them.
+                  It is neither the answer nor a task, so Leaf saves it and tells nobody
+                  until the user sends something.</lf-note
                 >
-                <lf-note at="13"
-                  >The widget decides whether its question is answered. After each pick,
-                  Done or undo, Leaf calls the module's static <code>answered</code> and
-                  sends the result with the action. A single choice is answered once the
-                  user picks an option or types an answer, and a
-                  <code>multiple</code> one once the user presses Done. An option the
-                  author pre-selected answers nothing.</lf-note
-                >
-                <lf-note at="14"
-                  >The question's typed answer comes from the current
-                  <code>choose</code> value.</lf-note
-                >
-                <lf-note at="15"
-                  >The widget asks only while its markup lacks <code>settled</code>, the
-                  attribute the agent adds once it has carried the decision
-                  out.</lf-note
-                >
-                <lf-note at="16"
-                  >The widget shows on the pick whether the agent has it, with one tick
-                  or two, so the margin adds no Queued or Delivered mark.</lf-note
+                <lf-note at="11"
+                  >The widget asks, and <code>choose</code> answers: the pick itself, or
+                  the Done press that sends a <code>multiple</code> choice's picks. The
+                  answer stands until the user clears it, undoes it, or a revision asks
+                  again. An option the author pre-selected answers nothing, and an
+                  <code>lf-options</code> marked <code>settled</code> asks
+                  nothing.</lf-note
                 >
               </lf-code>
               <p id="coordinate">
@@ -2966,15 +3072,14 @@ flowchart TD
                to paste here, when the door would store anything different:
                server/source/product-page.test.ts -->
                 <lf-code id="captured-log">
-                  <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
+                  <pre><code class="language-json">{"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},
- "says": "Answered “After the canary is healthy”", "answered": true, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
- "id": "f541943a",
+ "says": "After the canary is healthy", "attempt": "1f82bf7ba6828718a418aa6076e29c63",
+ "id": "f541943a", "ts": "2026-09-23T22:09:53-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
    "depends": ["ship"],
    "state": {"origin": "lf-options",
-     "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
      "detail": {"type": "object",
@@ -2987,17 +3092,17 @@ flowchart TD
        "required": ["value"],
        "additionalProperties": false}},
    "answer": null},
+ "attention": true,
  "facts": {"says": {}, "names": {}},
- "attention": true, "ts": "2026-09-23T22:09:53-07:00", "seq": 2}
-{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
+ "seq": 2}
+{"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
- "says": "Chose “Later”", "answered": true, "attempt": "26e7a30143df35cda03ec8b7b164f2b6", "author": "user",
- "id": "0450d79c",
+ "says": "Later", "attempt": "26e7a30143df35cda03ec8b7b164f2b6",
+ "id": "0450d79c", "ts": "2026-09-23T22:09:54-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
    "depends": ["ship", "ship-later"],
    "state": {"origin": "lf-options",
-     "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
      "detail": {"type": "object",
@@ -3010,22 +3115,22 @@ flowchart TD
        "required": ["value"],
        "additionalProperties": false}},
    "answer": null},
+ "attention": true,
  "facts": {"says": {"ship-later": "Later Next week, after the load test."},
    "names": {"ship-later": "Later"}},
- "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 3}
-{"kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c", "answered": true, "author": "user",
- "id": "6d9e1f06", "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 4}
-{"kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "f541943a", "answered": false, "author": "user",
- "id": "935db19d", "attention": true, "ts": "2026-09-23T22:09:55-07:00", "seq": 5}
-</code></pre>
+ "seq": 3}
+{"author": "user", "kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c",
+ "id": "6d9e1f06", "ts": "2026-09-23T22:09:54-07:00", "attention": true, "seq": 4}
+{"author": "user", "kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "f541943a",
+ "id": "935db19d", "ts": "2026-09-23T22:09:55-07:00", "attention": true, "seq": 5}</code></pre>
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
                     <code>widget</code>, <code>verb</code>, <code>detail</code>,
                     <code>says</code>, the widget's name for what the user did, which
-                    Undo shows, <code>answered</code>, the widget's word on whether its
-                    question is answered, and <code>attempt</code>, its retry key. Leaf
-                    added the remaining fields. <code>attention</code> records whether
-                    the agent must hear of the event, as it must of an answer.</lf-note
+                    Undo and Questions show, and <code>attempt</code>, its retry key.
+                    Leaf added the remaining fields. <code>attention</code> records
+                    whether the agent must hear of the event, as it must of an
+                    answer.</lf-note
                   >
                   <lf-note at="5"
                     >Leaf derives <code>meaning</code> and refuses a sender that
@@ -3047,7 +3152,7 @@ flowchart TD
                     >Leaf generates the eight-hex <code>id</code>; <code>seq</code> is
                     the record's line in the log.</lf-note
                   >
-                  <lf-note at="21"
+                  <lf-note at="20"
                     >The widget said this action answers its question, so it completes
                     the question. <code>null</code> means it closes no thread; a widget
                     with a <code>resolves</code> attribute would name one here.</lf-note
@@ -3431,10 +3536,10 @@ flowchart TD
             <section id="stages">
               <h2>Stages of an update</h2>
               <p id="stages-lede" class="gist">
-                A label beside each comment or widget update records its delivery and
-                handling from recorded evidence alone.
+                A label beside each comment or answer records its delivery and handling
+                from recorded evidence alone.
                 <strong>On it</strong> relays the agent’s own word, with the age of the
-                line that said it; italic labels are Leaf’s observations. A pick in
+                line that said it; italic labels are Leaf’s observations. An answer in
                 <code>lf-options</code> shows one tick in place of
                 <em>Queued for Claude</em> and two in place of <em>Delivered</em>.
               </p>
@@ -3778,12 +3883,12 @@ flowchart TD
                 </tbody>
               </table>
               <p id="progress-lists-answer">
-                The user answers a question in the widget or thread that asks it, or on
-                its card in Questions; Leaf adds no control of its own for ending one. A
-                widget’s question is answered when the widget says so
-                (<code>question</code>): after a pick, or after Done on a multi-select
-                choice. A question in a thread is answered by the user’s reply there, in
-                words or a reaction such as 👍. The agent ends its own tasks with
+                The user answers a question in the widget or thread that asks it, where
+                its card in Questions takes them; Leaf adds no control of its own for
+                ending one. A widget’s question is answered by the verb its
+                <code>question</code> names: a pick, or Done on a multi-select choice. A
+                question in a thread is answered by the user’s reply there, in words or
+                a reaction such as 👍. The agent ends its own tasks with
                 <code>leaf task status ... done|failed|dropped</code>, settles the
                 user’s answer on a page widget with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
@@ -7209,7 +7314,7 @@ flowchart LR
     "verbs": {
       "decide": { "record": { "attr": "verdict" } }
     },
-    "question": { "answer": "decide" },
+    "question": "decide",
     "visual": { "prefixes": ["choice:"] },
     "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
@@ -7252,10 +7357,10 @@ flowchart LR
                     >The widget asks the user something, where one that only records
                     would leave <code>question</code> out. The question is the heading
                     of the group around the widget, and it stays in Questions, the
-                    user’s list of everything waiting on them, until it is answered.
-                    <code>answer</code> names the verb whose value is the answer, so the
-                    question is answered once <code>decide</code> has one. Leaf then
-                    delivers that answer to the agent.</lf-note
+                    user’s list of everything waiting on them, until it is answered. It
+                    names the verb that answers, so a press of
+                    <code>decide</code> answers the question. Leaf then delivers that
+                    answer to the agent.</lf-note
                   >
                   <lf-note at="13"
                     >Each button is a part of the widget that a user can comment on, and
@@ -7306,7 +7411,7 @@ const Verdict = Html.component({
             RecordAction.make({
               verb: "decide",
               detail: { value },
-              says: `Chose “${label}”`,
+              says: label,
             }).pipe(Command.asNoop),
           ),
   },

@@ -48,7 +48,7 @@ import {
   aimPlacement,
   paintAim,
 } from "../../readings/target-paint.js";
-import { offlineInteractive } from "../../state/context.js";
+import { DocumentConfig } from "../../state/context.js";
 import { designStands, designTarget, takesDesignPress } from "../design-mode.js";
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
@@ -113,6 +113,7 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
   static          layer = Layer.effect(
     Aim,
     Effect.gen(function* () {
+      const config = yield* DocumentConfig;
       const registry = yield* AtomRegistry.AtomRegistry;
       const margin = yield* Margin;
       const { choose } = yield* SelectMode;
@@ -197,14 +198,14 @@ export class Aim extends Context.Service                 ()("leaf/Aim") {
         (event) => {
           Atom.batch(() => {
             // A page loaded under a held key hears no keydown.
-            if (!offlineInteractive)
+            if (!config.offlineInteractive)
               modifierHeld.set(event.getModifierState(AIM_MODIFIER));
             invalidate(pointerMoved);
           });
         },
         { signal },
       );
-      if (!offlineInteractive) yield* holdModifier;
+      if (!config.offlineInteractive) yield* holdModifier;
 
       return Aim.of({
         pointed,

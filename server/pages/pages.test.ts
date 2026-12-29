@@ -74,7 +74,6 @@ import {
   cmdStop,
   handoffPage,
   hideFromGit,
-  resolveServiceLifetime,
   startManagedPageServer,
   startTemporaryPageServer,
   withRestartingServer,
@@ -329,21 +328,7 @@ describe("server/pages/exporting", () => {
 });
 
 describe("server/pages/hosting", () => {
-  it("defaults unclaimed starts to persistent, verifies running-leaf provenance, reports restart notes, and stops cleanly with 'stopped' exit reason", async () => {
-    // Lifecycle parity #1: unclaimed server start defaults to persistent
-    expect(resolveServiceLifetime({ hasClaim: false })).toBe("persistent");
-    expect(resolveServiceLifetime({})).toBe("persistent");
-    expect(resolveServiceLifetime({ hasClaim: true })).toBe("session");
-    expect(resolveServiceLifetime({ hasClaim: true, persistent: true })).toBe(
-      "persistent",
-    );
-    expect(
-      resolveServiceLifetime({
-        hasClaim: true,
-        recordedLifetime: "persistent",
-      }),
-    ).toBe("persistent");
-
+  it("verifies running-leaf provenance, reports restart notes, and stops cleanly with 'stopped' exit reason", async () => {
     const layer = makePagesLayer();
     await Effect.runPromise(
       Effect.scoped(

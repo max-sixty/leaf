@@ -1754,7 +1754,7 @@ describe("integration/live-lifecycle", () => {
         yield* activateSource(canonPage);
 
         yield* Effect.acquireRelease(
-          startPage(canonPage, { persistent: true, claim: null }),
+          startPage(canonPage, { lifetime: "persistent", claim: null }),
           () => cmdStop(canonPage).pipe(Effect.ignore),
         );
 
@@ -1800,7 +1800,7 @@ describe("integration/live-lifecycle", () => {
         );
 
         const starting = yield* startPage(canonPage, {
-          persistent: true,
+          lifetime: "persistent",
           claim: null,
         }).pipe(Effect.provideService(Leases, observedLeases), Effect.forkScoped);
         const sawServingHeld = yield* Deferred.await(startReachedLock);

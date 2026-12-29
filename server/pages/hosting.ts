@@ -74,6 +74,7 @@ import {
   PageServices,
   SERVICE,
   SERVICE_FILE,
+  type ServiceLifetime,
   type ServiceRecord,
   pageOrigin,
   pageUrl,
@@ -112,19 +113,6 @@ const serveErrorDetail = (err: {
   if (err.message.length > 0) return err.message;
   return String(err.cause ?? "bind failed");
 };
-
-/**
- * Resolve effective server lifetime: unclaimed starts, explicit persistent
- * requests, and pages already recorded as persistent stay `"persistent"`.
- */
-export const resolveServiceLifetime = (options: {
-  readonly persistent?: boolean | undefined;
-  readonly hasClaim?: boolean | undefined;
-  readonly recordedLifetime?: "session" | "persistent" | undefined;
-}): "session" | "persistent" =>
-  options.persistent || !options.hasClaim || options.recordedLifetime === "persistent"
-    ? "persistent"
-    : "session";
 
 /** Keep a page inside a project's `.leaf/` ignored by Git. */
 export const hideFromGit = Effect.fn("hosting.hideFromGit")(function* (
@@ -608,7 +596,7 @@ export interface ManagedServerOptions {
   readonly host: string;
   readonly bind: string;
   readonly port?: number | undefined;
-  readonly lifetime: "session" | "persistent";
+  readonly lifetime: ServiceLifetime;
 }
 
 export interface ManagedServerHandle extends PageServerHandle {
@@ -859,17 +847,17 @@ const restartServer = (
 
 /**
  * Ensure `pageDir` is served at its requested or recorded address, reusing an
- * already-running server when its host, bind, port, lifetime, and Leaf runtime
- * all match. Pass `serve` to host the server in-process (`server run`) instead
- * of spawning a detached child.
+ * already-running server when its host, bind, port, and Leaf runtime match
+ * (updating `service.json` in place when only `lifetime` changes). Pass `serve`
+ * to host the server in-process (`server run`) instead of spawning a detached
+ * child.
  */
 export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
   pageDir: string,
   options?: {
     readonly host?: string | undefined;
     readonly port?: number | undefined;
-    readonly persistent?: boolean | undefined;
-    readonly hasClaim?: boolean | undefined;
+    readonly lifetime?: ServiceLifetime | undefined;
     readonly alongside?: boolean | undefined;
     readonly claim?: PageClaim | null | undefined;
     readonly harness?: HarnessInstance | null | undefined;
@@ -941,11 +929,9 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
         host: options?.host,
         port: options?.port,
       });
-      const lifetime = resolveServiceLifetime({
-        persistent: options?.persistent,
-        hasClaim: claim !== null ? true : options?.hasClaim,
-        recordedLifetime: existing?.lifetime,
-      });
+      const lifetime: ServiceLifetime =
+        options?.lifetime ??
+        (claim === null ? "persistent" : (existing?.lifetime ?? "session"));
       const running = yield* pageServices.runningServer(canonicalDir);
       const token = yield* pageServices.hostKey;
 
@@ -953,18 +939,23 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
         running !== undefined &&
         Predicate.isObject(running.runtime) &&
         (yield* isRunningLeaf(running.runtime));
-      const matches =
+      const sameServer =
         sameLeaf &&
         running.host === access.host &&
         running.bind === access.bind &&
-        (access.port === undefined || running.port === access.port) &&
-        (!options?.persistent || running.lifetime === "persistent");
+        (access.port === undefined || running.port === access.port);
+      const switches =
+        sameServer &&
+        options?.lifetime !== undefined &&
+        running.lifetime !== options.lifetime;
 
-      if (!matches && claim === null) yield* claims.refuseHeld(canonicalDir, harness);
+      if ((!sameServer || switches) && claim === null) {
+        yield* claims.refuseHeld(canonicalDir, harness);
+      }
       // A server started for the page would refuse it too, but could pass back only words.
       yield* requireLayerRecord(canonicalDir);
       let servedUrl: string;
-      if (matches && running !== undefined) {
+      if (sameServer && running !== undefined) {
         servedUrl = pageUrl(canonicalDir, running.host, running.port, token);
       } else {
         const serviceOpts: ManagedServerOptions = {
@@ -985,6 +976,12 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
       }
       if (claim !== null) {
         yield* publishClaimUnderLog(canonicalDir, claim);
+      }
+      if (switches && running !== undefined) {
+        yield* pageServices.writeService(canonicalDir, {
+          ...running,
+          lifetime,
+        });
       }
       return servedUrl;
     }),

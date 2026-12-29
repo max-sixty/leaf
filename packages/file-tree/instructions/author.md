@@ -23,7 +23,7 @@ instructions show the pair.
 
 The producer supplies the paths, optional datum keys, and what happened to each file:
 its `additions` and `deletions`, and its Git `status`. The tree shows the counts beside
-the name, with "new", "deleted" or "renamed" where the status says so.
+the name, with "added", "deleted" or "renamed" where the status says so.
 Its optional `current` path keeps selection aligned with the file its viewer shows.
 Selecting a keyed file reveals that datum through the declared reference. A tree
 bound directly to a source keeps selection local. Files are data, not actions:

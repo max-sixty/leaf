@@ -13,7 +13,7 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { SHARE_ROOT, runtime, runtimeAtoms, shareUrl } from "../state/context.js";
+import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -32,6 +32,7 @@ import { counted } from "../lib/words.js";
 import {
   DialogEvents,
   EntryPlaceSchema,
+  dialogHead,
   dialogSlot,
   handOn,
   keepPlace,
@@ -42,6 +43,7 @@ import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { errorsAtom, type RaisedError } from "../transport/errors.js";
+import { sessionReferenceAtom } from "../transport/server-client.js";
 
 const NEW_ISSUE = "https://github.com/max-sixty/leaf/issues/new";
 // GitHub refuses an address past 8 KB. Five errors of 150 characters stay inside it
@@ -186,10 +188,11 @@ const aboutRows = (get: AtomRead) => {
     const { example, checkout, interaction } = state.preview;
     rows.push({ label: "Preview", value: said(example, checkout, interaction) });
   }
-  if (runtime.sessionReference)
+  const sessionReference = get(sessionReferenceAtom);
+  if (sessionReference)
     rows.push({
       label: "Session reference",
-      value: runtime.sessionReference,
+      value: sessionReference,
       copies: true,
     });
   return rows;
@@ -341,16 +344,8 @@ export const AboutPage = Html.component({
         props: { scope: ABOUT_SCOPE },
         onEmit: { Pressed: () => AboutMessage.Dismissed() },
       }),
-      h.div.class("lf-dialog-head").children(
-        h.strong.class("lf-dialog-title").children("About this page"),
-        actionPress(
-          h,
-          "symbol",
-          "",
-          "Close About this page",
-          { key: "close", action: "close" },
-          (press) => press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
-        ),
+      dialogHead(h, "About this page", (press) =>
+        press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
       ),
       h.div.class("lf-about-body").children(
         h.pre.class("lf-about-report").children(h.props.opening.report),

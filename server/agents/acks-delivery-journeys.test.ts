@@ -206,7 +206,6 @@ describe("agents/acks-delivery-journeys", () => {
             kind: "undo",
             author: "user",
             undoes: acc.id,
-            answered: false,
           });
           const w2 = yield* waitEmitted(p2);
           assert.strictEqual(w2.exitCode, 0);
@@ -357,14 +356,8 @@ describe("agents/acks-delivery-journeys", () => {
           author: "agent",
           subject: { kind: "page" },
           title: "Work on the page",
-          session: "s0",
-          ts,
-        });
-        yield* appendEvent(ccPage, {
-          kind: "start",
-          author: "agent",
-          item: oldTask.id,
-          text: "an old task",
+          state: "running",
+          detail: "an old task",
           session: "s0",
           ts,
         });

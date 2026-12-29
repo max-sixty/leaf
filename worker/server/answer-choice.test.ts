@@ -50,9 +50,8 @@ const openPage = Effect.fnUntraced(function* (
           author: "user",
           revision: 1,
           widget,
-          verb: "words" in detail ? "answer" : "choose",
+          verb: "choose",
           detail,
-          answered: true,
         }),
       ).pipe(
         Effect.map(({ record }) => record.id),
@@ -85,7 +84,6 @@ const openPage = Effect.fnUntraced(function* (
           kind: "undo",
           author: "user",
           undoes: press,
-          answered: false,
         }),
       ).pipe(Effect.provide(layer)),
     /** Ends a turn that took `presses` and failed, and returns the controls the site answered. */
@@ -285,7 +283,7 @@ describe("answer-choice", () => {
 
           const other = page.answer("this", "that", "do it");
           expect(other.exitCode).toBe(1);
-          expect(other.output).toContain("controls whose press does: row");
+          expect(other.output).toContain("controls whose press does: none");
         }),
       initPageWithARequest,
     ));

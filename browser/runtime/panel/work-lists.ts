@@ -29,11 +29,10 @@ import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
-import { answerWordsWith, questionEndingWith } from "../records/questions/answer.js";
+import { questionEnding } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
 import { shownWalk } from "../records/walk-position.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
-import { choicesOf } from "../records/questions/offered.js";
 import {
   messageReading,
   threadHeadingWords,
@@ -41,7 +40,7 @@ import {
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { ownTaskWord, workflowStep } from "../records/thread/workflow.js";
-import { offlineInteractive, runtimeAtoms } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
 import { clockTime } from "../lib/clock-time.js";
 import { packageReads } from "../records/thread/destination.js";
@@ -134,6 +133,7 @@ function planStepProps(step: PlanStep, get: AtomRead): PlanStepProps {
   const { record, steps } = step;
   const standing = stepStanding(step);
   const start = "start" in record ? record.start : null;
+  const runningText = start?.text || null;
   return {
     key: record.id,
     standing,
@@ -143,14 +143,16 @@ function planStepProps(step: PlanStep, get: AtomRead): PlanStepProps {
       standing !== "user" && record.state === "running" && start
         ? ageProps(start.ts, get)
         : null,
-    runningText: start ? start.text : null,
-    detail: start
+    runningText,
+    detail: runningText
       ? null
       : record.end?.detail
         ? [agentSays(record.end.detail)]
         : record.state === "on_hold"
           ? runOf(ownTaskWord(record, get(agentAtom)))
-          : null,
+          : "detail" in record && record.detail
+            ? [agentSays(record.detail)]
+            : null,
     steps: steps.map((child) => planStepProps(child, get)),
   };
 }
@@ -179,7 +181,7 @@ const workOn = (item: CurrentWorkListItem, agent: string) => ({
   word: workStatus(item, agent),
   ...(item.kind === "task" && item.record.source.kind === "task"
     ? {
-        line: item.record.start ? agentSays(item.record.start.text) : null,
+        line: item.record.start?.text ? agentSays(item.record.start.text) : null,
         since: item.record.start?.ts ?? null,
       }
     : {
@@ -190,8 +192,8 @@ const workOn = (item: CurrentWorkListItem, agent: string) => ({
 
 // What a work-list card offers for an answer: for work that ended, how and when; once
 // answered, the answer, whom it went to, Undo while it can be taken back, and the thread
-// that waits on the user since; for an open question, its choices; else a reply to the
-// thread that asks it in words; or nothing.
+// that waits on the user since; a reply to the thread that asks an open question in
+// words; or nothing, as for a widget's question, which the card's Show takes the user to.
 type CardAnswers =
   | { readonly kind: "none" }
   | {
@@ -205,10 +207,6 @@ type CardAnswers =
       readonly handoff: ReturnType<typeof workStatus> | null;
       readonly canUndo: boolean;
       readonly waitingThread: string | null;
-    }
-  | {
-      readonly kind: "choices";
-      readonly choices: NonNullable<ReturnType<typeof choicesOf>>;
     }
   | { readonly kind: "reply"; readonly thread: string };
 const NO_ANSWERS: CardAnswers = { kind: "none" };
@@ -229,9 +227,9 @@ const emptyListText = (owner: WorkListOwner, get: AtomRead = readAtom) =>
   `${emptyWorkList(get(workListsAtom).phase, owner)}.`;
 
 // The stop the `q` walk stands on while the field shows it (records/walk-position.js,
-// `shownWalk`): its row in Questions wears the ring a focused row wears, and the list
-// brings it into view as the walk reaches it (work-list-view.js, `WalkedCard`), so the
-// list follows the walk rather than standing where it was.
+// `shownWalk`): its row in Questions wears a wash, and the list brings it into view as
+// the walk reaches it (work-list-view.js, `WalkedCard`), so the list follows the walk
+// rather than standing where it was.
 const walkedStop = (get: AtomRead = readAtom) => {
   const walk = shownWalk(get);
   return walk?.kind === "question" ? walk.target : null;
@@ -324,7 +322,7 @@ export const createWorkLists = Effect.gen(function* () {
   // where that is its `place`; `leads` whether it is the first item of the walk's stop it
   // stands at, which alone wears the walk's ring. `drawing` collects the ids of the
   // messages this paint's cards have drawn so far, so a later card offers a widget's
-  // choices of its own in place of one already drawn (work-list-view.js, `askedMessage`).
+  // words of its own in place of one already drawn (work-list-view.js, `askedMessage`).
   function itemOf(
     get: AtomRead,
     item: CurrentWorkListItem,
@@ -355,8 +353,7 @@ export const createWorkLists = Effect.gen(function* () {
     // A question asked in words reads as its whole thread message (work-list-view.js,
     // `askedMessage`), images and all, when Leaf's reader owns conversations; otherwise
     // its plain text stands under the thread's name. A widget asked in a thread draws its message's
-    // live widgets directly in the card (once per message across the view via `drawing`),
-    // so only a second card sharing that message falls back to `choicesOf`.
+    // live widgets directly in the card, once per message across the view (`drawing`).
     const message =
       asking && thread && reader
         ? { thread, reading: asking }
@@ -399,25 +396,18 @@ export const createWorkLists = Effect.gen(function* () {
         ? threadNamed(thread)
         : words(title);
     const answered = Boolean(record && record.state === "ended");
-    const choices =
-      record && !answered && record.source.kind === "widget" && !(holding && message)
-        ? choicesOf(get, record)
-        : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = arrivesAtWith(get, item);
+    // A question a widget on the page asks, rather than one in a thread's message.
+    const onPage = record?.source.kind === "widget" && record.thread === null;
     const commentPlace =
-      !offlineInteractive &&
-      card &&
-      list === "user" &&
-      canShow &&
-      record &&
-      record.thread === null &&
-      record.source.kind === "widget"
+      get(runtimeAtoms.hostAvailable) && card && list === "user" && canShow && onPage
         ? questionPlace(record, pageWork ?? get(workAtom), null, get)
         : null;
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
     // What the card offers for an answer (`CardAnswers`). Discuss leads to the item's
-    // thread but where the answer's own presses do.
+    // thread but where the answer's own presses do, and stays on an answered question of
+    // the page's, whose row keeps its height.
     const ending = !record && item.record.state === "ended" ? itemEnding(item) : null;
     const next = answered && record ? deliveryFor(get, record.id) : null;
     const answers: CardAnswers = ending
@@ -431,18 +421,16 @@ export const createWorkLists = Effect.gen(function* () {
       : answered && record
         ? {
             kind: "answered",
-            ending: runOf(questionEndingWith(get, record)),
+            ending: runOf(questionEnding(record)),
             handoff: (next && workStatus(next, get(agentAtom))) ?? null,
             canUndo: Boolean(gesture),
             waitingThread: waiting?.thread.key ?? null,
           }
         : list !== "user"
           ? NO_ANSWERS
-          : choices?.length
-            ? { kind: "choices", choices }
-            : inWords && thread
-              ? { kind: "reply", thread: thread.key }
-              : NO_ANSWERS;
+          : inWords && thread
+            ? { kind: "reply", thread: thread.key }
+            : NO_ANSWERS;
     const stop = questionStop(item.record);
     const kind = item.owner === "user" ? "" : agentNoun(item);
     const where = says === "place" ? "" : placeWith(get, item);
@@ -457,7 +445,9 @@ export const createWorkLists = Effect.gen(function* () {
       const showStage =
         item.record.source.kind !== "task" ||
         reason ||
-        state === "on_hold" ||
+        (state === "on_hold" &&
+          "detail" in item.record &&
+          Boolean(item.record.detail)) ||
         state === "stalled";
       if (showStage || work.since)
         end = {
@@ -477,8 +467,7 @@ export const createWorkLists = Effect.gen(function* () {
       end = { words: [{ inline: where }], age: null };
     }
     const question = list === "agent" ? questionFor(get, item.id) : null;
-    const answer =
-      question?.source.kind === "widget" ? answerWordsWith(get, question) : null;
+    const answer = question?.source.kind === "widget" ? question.answer?.says : null;
     const name = inlineText(title)
       ? heading
       : thread
@@ -490,6 +479,7 @@ export const createWorkLists = Effect.gen(function* () {
       card: card !== null,
       opened,
       questionId: record?.id ?? null,
+      onPage,
       walked,
       where,
       kind,
@@ -515,12 +505,13 @@ export const createWorkLists = Effect.gen(function* () {
       commentTarget,
       answers,
       discussThread:
-        answers.kind === "answered" || answers.kind === "reply"
+        answers.kind === "reply" ||
+        (answers.kind === "answered" && (!onPage || answers.waitingThread))
           ? null
           : (conversation?.key ?? null),
       end,
       runningLine: work?.line ?? null,
-      result: answer || (ending ? workResult(get, item) : null),
+      result: answer || workResult(get, item),
       state: item.record.state,
       previewAt,
     };

@@ -31,6 +31,10 @@ export const plainPress = (event            ) =>
   !event.metaKey &&
   !event.shiftKey;
 
+// Whether a key is pressed with no modifier, for itself rather than an input method.
+export const plainKey = ({ shift, ctrl, alt, meta, composing }                 ) =>
+  !shift && !ctrl && !alt && !meta && !composing;
+
 // The same plain primary press on an Effect UI pointer/click handler payload.
 export const plainClick = ({ button, alt, ctrl, meta, shift }                     ) =>
   button === 0 && !alt && !ctrl && !meta && !shift;

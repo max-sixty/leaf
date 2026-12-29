@@ -18,7 +18,7 @@ import type {
   ServedStallReason,
   ServedStart,
   ServedSubject,
-  ServedWorkKind,
+  ServedStep,
   ServedWorkListRow,
   ServedWorkReason,
   ServedWorkflow,
@@ -63,9 +63,7 @@ export type { ServedWorkflow };
 const WORKING_GRACE = Duration.minutes(15);
 const PICKUP_GRACE = Duration.minutes(2);
 const ZERO_GRACE = Duration.zero;
-export const WORKING = "working";
 export const TERMINAL = "terminal";
-export const BACKGROUND_DETAIL = "in the background";
 
 const AWARE_ISO_RE = /(?:[Zz]|[+-]\d{2}:\d{2})$/;
 
@@ -164,8 +162,7 @@ export interface Turn {
   readonly running: boolean;
   readonly ended: DateTime.DateTime | null;
   readonly renewed: DateTime.DateTime | null;
-  readonly step: ServedWorkKind | null;
-  readonly step_since: DateTime.DateTime | null;
+  readonly step: ServedStep | null;
 }
 
 export type ServedAnswer = ServedWorkflow & {
@@ -278,57 +275,39 @@ export const claimantTurn = (
   const opened = parseMoment(present.turn_opened);
   const closed = parseMoment(present.turn_closed);
   if (present.session_alive !== true) {
-    return {
-      running: false,
-      ended: closed,
-      renewed: null,
-      step: null,
-      step_since: null,
-    };
+    return { running: false, ended: closed, renewed: null, step: null };
   }
   const live = present.live_turn ?? { state: null, since: null };
   const said = live.state;
   const since = parseMoment(live.since);
   const newest = latestMoment([opened, closed, since]);
-  let step: ServedWorkKind | null = null;
-  let stepSince: DateTime.DateTime | null = null;
-  if (said === "busy") {
-    step = WORKING;
-    stepSince = newest;
-  } else if (
-    said === TERMINAL &&
-    since !== null &&
+  const isNewest = (moment: DateTime.DateTime | null) =>
+    moment !== null &&
     newest !== null &&
-    DateTime.toEpochMillis(since) === DateTime.toEpochMillis(newest)
-  ) {
-    step = TERMINAL;
-    stepSince = since;
-  }
+    DateTime.toEpochMillis(moment) === DateTime.toEpochMillis(newest);
+  const taking = (kind: ServedStep["kind"], from: DateTime.DateTime | null) => ({
+    kind,
+    since: from !== null ? formatMomentIso(from) : null,
+  });
+  const atDialog =
+    said === TERMINAL && isNewest(since) ? taking(TERMINAL, since) : null;
 
   if (!turnOpen(present) || opened === null) {
-    return {
-      running: false,
-      ended: closed,
-      renewed: null,
-      step,
-      step_since: stepSince,
-    };
+    const step =
+      said === "busy"
+        ? taking(isNewest(closed) ? "background" : "working", newest)
+        : atDialog;
+    return { running: false, ended: closed, renewed: null, step };
   }
-  if (step === TERMINAL) {
-    return { running: true, ended: null, renewed: null, step, step_since: stepSince };
+  if (atDialog !== null) {
+    return { running: true, ended: null, renewed: null, step: atDialog };
   }
   if (
     said === "idle" &&
     since !== null &&
     DateTime.isGreaterThanOrEqualTo(since, opened)
   ) {
-    return {
-      running: false,
-      ended: since,
-      renewed: null,
-      step: null,
-      step_since: null,
-    };
+    return { running: false, ended: since, renewed: null, step: null };
   }
   const renewed = latestMoment([
     opened,
@@ -339,8 +318,7 @@ export const claimantTurn = (
     running: DateTime.isLessThan(now, DateTime.addDuration(renewed, WORKING_GRACE)),
     ended: null,
     renewed,
-    step,
-    step_since: step !== null ? opened : null,
+    step: said === "busy" ? taking("working", opened) : null,
   };
 };
 
@@ -451,7 +429,7 @@ const standWorkflows = (
           rest.delivery_session === (present.claim_session ?? null) &&
           rest.delivery_turn === (present.turn ?? null);
         handling = inTurn && turn.running;
-        if (!handling && rest.task !== null && owed.has(rest.task)) {
+        if (!handling && owed.has(rest.task)) {
           state = "stalled";
           reason = inTurn && turn.ended !== null ? "stopped" : "quiet";
         }
@@ -491,7 +469,6 @@ const standWorkflows = (
       !(start !== null && held) &&
       pickup === "opened" &&
       !handling &&
-      rest.task !== null &&
       owed.has(rest.task)
     ) {
       left.push(item);
@@ -501,10 +478,10 @@ const standWorkflows = (
 
   const covered = new Set<string>();
   for (const item of result) {
-    if (starts.has(item.id) && item.task !== null) covered.add(item.task);
+    if (starts.has(item.id)) covered.add(item.task);
   }
   for (const item of left) {
-    if (item.task !== null && covered.has(item.task)) {
+    if (covered.has(item.task)) {
       item.state = "waiting";
       item.reason = null;
     }
@@ -562,7 +539,7 @@ const standRecords = (
 ): Array<UpdateTaskRecord> => {
   const serving = new Map<string, Array<ServedWorkflow>>();
   for (const item of workflows) {
-    if (item.task !== null) getOrInsert(serving, item.task, () => []).push(item);
+    getOrInsert(serving, item.task, () => []).push(item);
   }
   return updates.map((record) => {
     const held = serving.get(record.id);
@@ -642,7 +619,7 @@ export const canonicalActivity = (
 
   const inHandStarts = new Map<string, ServedStart>([...starts, ...ownStarts]);
 
-  if (turn.step === TERMINAL) {
+  if (turn.step?.kind === TERMINAL) {
     for (const item of [...mutableWorkflows, ...ownTasks]) {
       const start = inHandStarts.get(item.id);
       if (
@@ -708,8 +685,10 @@ export const canonicalActivity = (
       : "away";
   const attended = presence === "here" || presence === "away";
   const silent = turn.renewed !== null && !turn.running;
+  // A session still taking a step may yet come back to what its last turn left.
   const left = answers.filter(
     (item) =>
+      turn.step === null &&
       item.state === "stalled" &&
       (item.reason === "quiet" ? silent : presence !== "here"),
   );
@@ -726,12 +705,9 @@ export const canonicalActivity = (
       if (newestStart === null || s.seq > newestStart.seq) newestStart = s;
     }
     state = "running";
-    detail = newestStart!.text;
+    detail = newestStart!.text ?? "";
     ts = newestStart!.ts;
     detailSource = { event_id: newestStart!.id, item: newestStart!.item };
-  } else if (attended && turn.step !== null) {
-    state = "running";
-    ts = turn.step_since !== null ? formatMomentIso(turn.step_since) : null;
   } else if (attended && handling.length > 0) {
     let latest = handling[0]!;
     for (let i = 1; i < handling.length; i++) {
@@ -761,12 +737,6 @@ export const canonicalActivity = (
     state = "idle";
   }
 
-  const background =
-    turn.step === WORKING &&
-    turn.step_since !== null &&
-    turn.ended !== null &&
-    DateTime.toEpochMillis(turn.step_since) === DateTime.toEpochMillis(turn.ended);
-
   const servedAnswers: Array<ServedAnswer> = answers.map((item) => ({
     ...item,
     task: owing.get(item.input)!.id,
@@ -794,6 +764,7 @@ export const canonicalActivity = (
     ts,
     next_transition_at:
       nextTransition !== null ? formatMomentIso(nextTransition) : null,
+    step: turn.step,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
     records: standRecords(updates, servedWorkflowsList),
@@ -806,9 +777,7 @@ export const canonicalActivity = (
       presence,
       state: "running",
       reason: null,
-      intervention: turn.step === TERMINAL ? "terminal" : null,
-      observed: background ? BACKGROUND_DETAIL : "",
-      observed_kind: turn.step,
+      intervention: null,
     };
   }
   if (state === "stalled" && reason !== null) {
@@ -823,8 +792,6 @@ export const canonicalActivity = (
           : presence === "gone" && answers.length > 0
             ? "reclaim"
             : null,
-      observed: "",
-      observed_kind: null,
     };
   }
   if (state === "waiting") {
@@ -834,8 +801,6 @@ export const canonicalActivity = (
       state: "waiting",
       reason: null,
       intervention: presence === "gone" && answers.length > 0 ? "reclaim" : null,
-      observed: "",
-      observed_kind: null,
     };
   }
   return {
@@ -844,8 +809,6 @@ export const canonicalActivity = (
     state: "idle",
     reason: null,
     intervention: null,
-    observed: "",
-    observed_kind: null,
   };
 };
 
@@ -891,7 +854,7 @@ export const servedWorkflows = (
     thread: subjectThread(workflow.subject),
   }));
   const orderKey = (workflow: ServedWorkflow): ReadonlyArray<number> => {
-    const record = workflow.task !== null ? byId.get(workflow.task) : undefined;
+    const record = byId.get(workflow.task);
     const [stateRank, takenIn] = strength(workflow);
     return [
       record !== undefined && record.next_actor === "user" ? 1 : 0,
@@ -1145,7 +1108,7 @@ const questionRows = (
 };
 
 export const workLists = (
-  workflows: ReadonlyArray<Readonly<{ readonly task: string | null }>>,
+  workflows: ReadonlyArray<Readonly<{ readonly task: string }>>,
   records: ReadonlyArray<WorkRecord>,
   threads: ReadonlyMap<string, FoldedThread>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
@@ -1159,11 +1122,7 @@ export const workLists = (
   const servedOrder: Array<string> = [];
   const seenServed = new Set<string>();
   for (const workflow of workflows) {
-    if (
-      workflow.task !== null &&
-      owing.has(workflow.task) &&
-      !seenServed.has(workflow.task)
-    ) {
+    if (owing.has(workflow.task) && !seenServed.has(workflow.task)) {
       seenServed.add(workflow.task);
       servedOrder.push(workflow.task);
     }

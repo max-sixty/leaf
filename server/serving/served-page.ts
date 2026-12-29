@@ -126,7 +126,12 @@ const browserProjection = (
     const standing = projection.inForce.get(event.id) ?? event;
     const entryEvent: EventMap["action"] | EventMap["report"] =
       event.kind === "action"
-        ? servedEvent({ ...event, detail: standing.detail })
+        ? servedEvent({
+            ...event,
+            detail: standing.detail,
+            // Whether it still answers its question, which a revision that asks again ends.
+            meaning: (standing as EventMap["action"]).meaning,
+          })
         : servedEvent({ ...event, detail: standing.detail });
     entries.push({
       event: entryEvent,

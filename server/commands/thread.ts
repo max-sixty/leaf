@@ -236,31 +236,31 @@ const threadReplyCommand = resultCommand(
         ),
       ),
     ),
-    running: Flag.optional(
-      Flag.String("running").pipe(
-        Flag.withMetavar("LINE"),
-        Flag.withDescription(
-          "with --task: you are on it now; LINE says what you are doing",
-        ),
+    running: Flag.String("running").pipe(
+      Flag.withOptionalValue(""),
+      Flag.optional,
+      Flag.withMetavar("LINE"),
+      Flag.withDescription(
+        "with --task: you are on it now; optional LINE says what you are doing (write after arguments, or attach with =, or it takes the next one as LINE)",
       ),
     ),
     later: Flag.Boolean("later").pipe(
       Flag.withDefault(false),
       Flag.withDescription("with --task: put it off, with no reminders"),
     ),
-    onHold: Flag.optional(
-      Flag.String("on-hold").pipe(
-        Flag.withMetavar("WHAT"),
-        Flag.withDescription(
-          "with --task: it waits on WHAT, which you don't control, with no reminders",
-        ),
+    onHold: Flag.String("on-hold").pipe(
+      Flag.withOptionalValue(""),
+      Flag.optional,
+      Flag.withMetavar("WHAT"),
+      Flag.withDescription(
+        "with --task: it waits on something you don't control, with no reminders; optional WHAT names it (write after arguments, or attach with =, or it takes the next one as WHAT)",
       ),
     ),
     gates: Flag.String("gates").pipe(
-      Flag.withMetavar("widget:ID"),
+      Flag.withMetavar("ID"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "with --task: keep widget ID's question out of Questions until the task ends; repeat for more",
+        "with --task: keep question ID out of Questions until the task ends; repeat for more",
       ),
     ),
     ephemeral: Flag.Boolean("ephemeral").pipe(
@@ -354,14 +354,21 @@ const threadReplyCommand = resultCommand(
         });
       }
 
+      const taskState = Option.isSome(args.running)
+        ? "running"
+        : args.later
+          ? "later"
+          : Option.isSome(args.onHold)
+            ? "on_hold"
+            : undefined;
+      const taskText =
+        (Option.isSome(args.running)
+          ? args.running.value
+          : Option.getOrUndefined(args.onHold)) || undefined;
       const taskObj = Option.isSome(args.task)
         ? {
             title: collapse(args.task.value),
-            ...taskFields(
-              args.later ? "later" : Option.isSome(args.onHold) ? "on_hold" : undefined,
-              Option.getOrUndefined(args.onHold),
-              args.gates,
-            ),
+            ...taskFields(taskState, taskText, args.gates),
           }
         : undefined;
 
@@ -375,7 +382,6 @@ const threadReplyCommand = resultCommand(
         ephemeral: args.ephemeral,
         question: questionOpt,
         task: taskObj,
-        running: Option.getOrUndefined(args.running),
         parentTask: Option.getOrUndefined(args.parentTask),
         resolve: args.resolve,
         quote: Option.getOrUndefined(args.quote),

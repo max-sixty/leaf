@@ -13,10 +13,10 @@ const WINDOW = `<fieldset id="window"><legend>Window</legend>
 <label><input type="radio" name="window" value="wide" checked> Wide</label>
 <label><input type="radio" name="window" value="phone"> Phone</label></fieldset>`;
 
-const playground = (controls: string, forms: string) =>
+const playground = (controls: string, forms: string, attrs = "") =>
   leafPage(
     "Headings",
-    `<h1>Headings</h1><div style="container-type: inline-size"><lf-playground id="pg" label="Which?" controls="${controls}" data-width="available">
+    `<h1>Headings</h1><div style="container-type: inline-size"><lf-playground id="pg" label="Which?" controls="${controls}" data-width="available"${attrs}>
 ${forms}<p>The preview.</p></lf-playground></div>`,
   );
 
@@ -90,6 +90,7 @@ test("a playground that sends nothing is headed Scene once", async ({
       "top",
       `<form id="look"><fieldset>${SIZE}</fieldset></form>
 <form id="unsent"><fieldset>${WINDOW}</fieldset></form>`,
+      " settled",
     ),
   );
   await openPage(page, served.url);

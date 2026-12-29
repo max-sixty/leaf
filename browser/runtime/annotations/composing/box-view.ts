@@ -69,7 +69,7 @@ import { leaveCommand } from "../../records/dialog-opening.js";
 import { anchoredCommentBoxCtx, draftsAtom } from "../../records/drafts.js";
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
-import { offlineInteractive } from "../../state/context.js";
+import { runtimeAtoms } from "../../state/context.js";
 import { Margin } from "../overlay.js";
 import { boxChoices, reactHere } from "../reactions.js";
 import {
@@ -131,15 +131,15 @@ const openBox = (get: AtomRead) => {
     label: targetName(quote),
     quote,
     suggest,
-    reactions: offlineInteractive
-      ? null
-      : {
+    reactions: get(runtimeAtoms.hostAvailable)
+      ? {
           does: runsIf(reactionAvailable(get)),
           chips: boxChoices(get, anchor).map(({ emoji, inForce }) => ({
             emoji,
             pressed: Boolean(inForce),
           })),
-        },
+        }
+      : null,
     draft: on.draft,
     blank: on.blank,
     hint: suggest
@@ -243,7 +243,7 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
           case "PressedSuggest":
             return comment.toggleSuggest();
           case "PressedReaction":
-            return reactHere(message.emoji, boxAnchor(get), { threads, comment });
+            return reactHere(message.emoji, boxAnchor(get), { threads, comment, get });
           default:
             return undefined;
         }
@@ -474,9 +474,8 @@ const field = (
     props: {
       draft: open.draft,
       blank: { text: "", payload: open.blank },
-      // A floating comment box rings its box over it; one in a row or an outlet rings the
-      // editor alone (`.lf-response-control`).
-      ring: floating ? "over" : "self",
+      // A floating comment box is the card's edge, which its ring stands over.
+      ring: floating ? "over" : "box",
       name: "comment",
       label: open.label ? `Comment on ${open.label}` : "Comment",
       hint: open.hint,

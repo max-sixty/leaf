@@ -317,6 +317,8 @@ export const CommentFieldProps = Schema.Struct({
   sends: Schema.String,
   action: Schema.optional(Schema.String),
   sendClass: Schema.optional(Schema.String),
+  // Whose colour the frame's Send wears: the user's unless its owner says otherwise.
+  sendTone: Schema.optional(Schema.Literals(["user", "accent"])),
   seated: Schema.optional(Schema.Boolean),
   // The words of a second send beside the field, as an outlet's hold offers.
   alternate: Schema.optional(Schema.NullOr(Schema.String)),
@@ -354,10 +356,10 @@ export const CommentFieldProps = Schema.Struct({
   // Attributes of the owner's on the editor, such as an id other controls name.
   marks: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   // What draws the box's focus ring (element-marks.css, `data-lf-focus-face`): its own
-  // frame, as a comment box's (`box`, the default), or a floating comment box's over it
-  // (`over`); a surface around it, as the floating panel's field and an option group
-  // (`surface`); or the editor itself, as an outlet's comment box rings (`self`).
-  ring: Schema.optional(Schema.Literals(["box", "over", "surface", "self"])),
+  // frame, on its edge (`box`, the default), or over it where the field meets its card's
+  // edge, as a floating comment box and a card's reply box do (`over`); or a surface
+  // around it, as the floating panel's field and an option group (`surface`).
+  ring: Schema.optional(Schema.Literals(["box", "over", "surface"])),
 });
 export type CommentFieldProps = typeof CommentFieldProps.Type;
 
@@ -1107,6 +1109,7 @@ const mediaItem = (
       press
         .attr("data-lf-frame", sent ? undefined : "")
         .attr("data-lf-media-url", url)
+        .on("mousedown", () => undefined, keepsFocus)
         .attr(
           "aria-label",
           numbered ? `View image, ${index + 1} of ${total}` : "View image",
@@ -1359,6 +1362,7 @@ const CommentFieldNoDeps = Html.component({
       label: capitalized(props.sends),
       action: props.action ?? "send",
       className: props.sendClass ?? "",
+      tone: props.sendTone ?? "user",
       disabled: !canSend,
       sending: session.send === false,
       hidden: micShown || closed || (!corner && !(holds && model.own)),
@@ -1380,7 +1384,7 @@ const CommentFieldNoDeps = Html.component({
       .attr("name", props.name)
       .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")
       .attr(KEY_SCOPE, scope)
-      .attr("data-lf-focus-face", ring === "self" ? undefined : "control")
+      .attr("data-lf-focus-face", "control")
       .attr("placeholder", placeholder || undefined)
       .attr("aria-label", props.label)
       .attr("aria-busy", uploading ? "true" : undefined)
@@ -1616,6 +1620,7 @@ export const WidgetField = <M>(
       ...props,
       draft,
       content: "text",
+      sendTone: "accent",
       ring: framed ? "box" : "surface",
       shelf: "under",
     },

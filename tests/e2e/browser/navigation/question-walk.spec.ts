@@ -1724,7 +1724,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
   await expectWalkPosition(page, "2 questions");
 });
 
-test("c continues the card beside a question in a commented block", async ({
+test("q leaves an enclosing section's thread card behind and comments on the question", async ({
   page,
   serve,
 }) => {
@@ -1733,10 +1733,16 @@ test("c continues the card beside a question in a commented block", async ({
       "calls",
       `<h1>Review</h1>
 <section id="calls"><h2>Judgment calls</h2>
+<p id="calls-note">Context before the picks. <button id="calls-action" type="button">Inspect</button></p>
 <lf-group id="mark-ask" label="Cut the mark?"><h3 id="mark-ask-h">Cut the mark?</h3>
 <lf-options id="mark">
   <lf-option id="mark-keep">Keep it</lf-option>
   <lf-option id="mark-cut">Remove it</lf-option>
+</lf-options></lf-group>
+<lf-group id="second-ask" label="Keep the badge?"><h3 id="second-ask-h">Keep the badge?</h3>
+<lf-options id="badge">
+  <lf-option id="badge-keep">Keep it</lf-option>
+  <lf-option id="badge-drop">Drop it</lf-option>
 </lf-options></lf-group></section>`,
     ),
   );
@@ -1744,14 +1750,56 @@ test("c continues the card beside a question in a commented block", async ({
     element: "calls",
   });
   await openPage(page, served.url);
-  const thread = page.locator(
-    `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
-  );
-  await page.keyboard.press("q");
-  await expect(page.locator("#mark-ask")).toBeFocused();
-  await expect(thread).toBeVisible();
-  await page.keyboard.press("c");
-  await expect(thread.locator("leaf-text")).toBeFocused();
+  const card = page.locator(".lf-margin-preview");
+  const thread = card.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
+  const anchoredCommentBox = page.locator(".lf-anchored-comment-box-draft");
+
+  for (const [label, width] of [
+    ["sidecar", 740],
+    ["desktop", 1200],
+  ] as const) {
+    await test.step(label, async () => {
+      await resized(page, width, 900);
+      await page.keyboard.press("t");
+      await expect(thread).toBeFocused();
+
+      // Stepping to a question inside the commented section closes the section's card
+      // and never reopens it across further q presses or Escape + q.
+      await page.keyboard.press("q");
+      await expect(page.locator("#mark-ask")).toBeFocused();
+      await expect(card).toBeHidden();
+      await page.keyboard.press("q");
+      await expect(page.locator("#second-ask")).toBeFocused();
+      await expect(card).toBeHidden();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("q");
+      await expect(page.locator("#second-ask")).toBeFocused();
+      await expect(card).toBeHidden();
+
+      // c on the inner question opens a comment box for the question, not the section's thread.
+      await page.keyboard.press("c");
+      await expect(anchoredCommentBox).toBeVisible();
+      await expect(anchoredCommentBox).toContainText("Keep the badge?");
+      await page.keyboard.press("Escape");
+      await expect(anchoredCommentBox).toBeHidden();
+    });
+  }
+
+  await test.step("clicking an option inside a child question dismisses the outer section's card", async () => {
+    await page.keyboard.press("t");
+    await expect(thread).toBeFocused();
+    await page.locator("#mark-keep").click();
+    await expect(card).toBeHidden();
+  });
+
+  await test.step("desktop non-question control in the section still accompanies and continues on c", async () => {
+    await page.locator("h1").click();
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#calls-action")).toBeFocused();
+    await expect(thread).toBeVisible();
+    await page.keyboard.press("c");
+    await expect(thread.locator("leaf-text")).toBeFocused();
+  });
 });
 
 test("c from a shot in a question's group comments on the question", async ({
@@ -2232,7 +2280,6 @@ test("q goes on past a question whose answer the agent dropped", async ({
     widget: "ship",
     verb: "choose",
     detail: { value: ["ship-yes"] },
-    answered: true,
   });
   await served.appendEvent({
     kind: "pickup",
@@ -2268,7 +2315,7 @@ test("travel to an answered question clears the Questions view that would cover 
   const served = await serve(
     leafPage(
       "Links to an ask",
-      `<h1>Links to an ask</h1><p><a id="go" href="#two-ask">Go to two</a></p>${ask("one")}${ask("two")}${ask("three")}${"<p>Words to scroll by.</p>".repeat(30)}`,
+      `<h1>Links to an ask</h1><p><a id="go" href="#two-ask">Go to two</a></p>${["one", "two", "three", "four", "five", "six"].map(ask).join("")}${"<p>Words to scroll by.</p>".repeat(30)}`,
     ),
   );
   await page.setViewportSize({ width: 700, height: 500 });

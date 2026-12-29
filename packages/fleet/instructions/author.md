@@ -12,19 +12,20 @@ Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The scri
 
 ## Launch requests
 
-Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to start an agent session. Fleet shows the request as a row in its sidebar until the thread that answers it is resolved. Its `detail` holds the user's `prompt` and whichever of `repo`, `harness` (`claude-code`, `codex` or `antigravity`), `branch` and `model` they filled in. Start the session and leave the task itself to it:
+Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to start an agent session. Fleet shows the request as a row in its sidebar until the thread that answers it is resolved. Its `detail` holds the user's `prompt`, which is all they were asked for. Start the session and leave the task itself to it:
 
-1. Decide what they left out: the repository from the prompt's words, such as a path or the name of a repository on this machine, and the harness from the words, or else your own. Where you can't tell which repository they mean, ask instead of launching, as step 3 answers, with `--question` and words such as "Which repository?".
-2. Pipe the action's own fields, with yours under them, to the launcher, which prints its result as JSON:
+1. Decide where it runs from the prompt's words. The repository is one they name, by its path or its name on this machine, or else the one the task is about; give the launcher its path. The harness (`claude-code`, `codex` or `antigravity`) is one they name, or else your own. Give a branch or a model only where they name one. Where you can't tell which repository they mean, ask instead of launching, as step 3 answers, with `--question` and words such as "Which repository?".
+2. Pipe the prompt with what you decided to the launcher, with `""` for a branch or model they didn't name, and it prints its result as JSON:
 
    ```bash
    leaf page events <page> \
-     | jq -c --arg id <action id> --arg repo <repository> --arg harness <harness> \
-       'select(.id == $id) | {repo: $repo, harness: $harness} + .detail' \
+     | jq -c --arg id <action id> --arg repo <path> --arg harness <harness> \
+         --arg branch <branch> --arg model <model> \
+         'select(.id == $id) | .detail + {$repo, $harness, $branch, $model}' \
      | leaf package run fleet launch.ts <page>
    ```
 
-3. Answer with the result, which opens a thread with your message and puts a few words on the request's row:
+3. Answer with the result, which opens a thread with your message, puts a few words on the request's row and ends the task the request opened on you:
 
    ```bash
    leaf package run fleet answer.ts <page> <action id> "Started · Claude Code in leaf" \

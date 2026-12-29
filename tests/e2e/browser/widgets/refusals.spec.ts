@@ -27,11 +27,11 @@ const pick = (page: Page, id: string) => page.locator(`#${id} .lf-pick`).click()
 
 /** What each refused press is called where it is said. */
 const NAMES: Record<string, string> = {
-  option: "Chose “Tin” in “Which roof?”",
+  option: "Tin in “Which roof?”",
   "table row": "“Hoe” · Keep: Hoe",
   suggestion: "Accepted suggested change: New fence. in “Old fence. → New fence.”",
   "board's card": "“Paint” · Moved to Done",
-  "form's send": "Pressed “Use this size” in “What size?”",
+  "form's send": "Width: 3 in “What size?”",
 };
 const refused = (name: string) => `Not saved: ${NAMES[name]} — refused here`;
 
@@ -97,7 +97,7 @@ test("undoing the thing a press was refused on says what it took", async ({
   await sending(page, "the refused pick", () => pick(page, "felt"));
   await expect(panelField(page)).toHaveAttribute(
     "placeholder",
-    "Not saved: Chose “Felt” in “Which roof?” — refused here",
+    "Not saved: Felt in “Which roof?” — refused here",
   );
   await undo(page);
   await expect(panelField(page)).toHaveAttribute("placeholder", /Undone/);

@@ -56,6 +56,7 @@ import { beginArrival, mountHistory } from "./records/history.js";
 import { runHeadScripts } from "./records/leaf-root.js";
 import { watchMediaImages } from "./records/media.js";
 import { watchNativeContent } from "./records/native-content.js";
+import { watchFlowReach } from "./readings/flow-reach.js";
 import {
   createThreadAddress,
   urlThreadId,
@@ -74,7 +75,7 @@ import {
   markStartupFailed,
   whenArrived,
 } from "./readings/presentation.js";
-import { offlineInteractive, runtime } from "./state/context.js";
+import { DocumentConfig, runtimeAtoms } from "./state/context.js";
 import { whenApplicationPresented } from "./state/semantic-state.js";
 import { Notifications } from "./transport/notifications.js";
 import { ServerClient, type ServerClientService } from "./transport/server-client.js";
@@ -143,6 +144,7 @@ const reporting = (report: (error: unknown) => void) =>
 export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
+      const config = yield* DocumentConfig;
       const registry = yield* AtomRegistry.AtomRegistry;
       const serverClient = yield* ServerClient;
       const notifications = yield* Notifications;
@@ -174,7 +176,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         const navigationKind = readNavigationKind();
         const arrivalUrl = new URL(location.href);
 
-        if (!offlineInteractive && designModeKept()) enterDesignMode(modes);
+        if (!config.offlineInteractive && designModeKept()) enterDesignMode(modes);
         // The entry's `?thread=` (records/thread/address.js).
         // The thread view standing open: the open thread where the floating panel or a
         // margin card draws it (records/thread/destination.js, `drawnAtom`).
@@ -222,7 +224,9 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         // `beginArrival`), whose intent every route it starts runs under, and which the
         // handoff of a reload Leaf asked for joins (features/version.js,
         // `installArrival`).
-        const restoration = offlineInteractive ? null : beginArrival(navigationKind);
+        const restoration = config.offlineInteractive
+          ? null
+          : beginArrival(navigationKind);
         const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
         const landAutofocus = () => {
           let host: Element | null = null;
@@ -233,12 +237,12 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
             }
           }
           if (!host) return;
-          const target = (!offlineInteractive && arrivalFocusIn(host)) || host;
+          const target = (!config.offlineInteractive && arrivalFocusIn(host)) || host;
           if (focused(read) !== target) focusDestination(target, "move");
         };
         const { arrival, landFragment, landArrival, reapplyCarry } =
           versions.installArrival({
-            offline: offlineInteractive,
+            offline: config.offlineInteractive,
             navigation: navigationKind,
             restoration,
             url: arrivalUrl,
@@ -263,6 +267,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         yield* Effect.promise(() => runHeadScripts(scripts));
         reapplyCarry?.();
         watchNativeContent();
+        watchFlowReach();
         watchMediaImages();
         yield* Layer.build(onScreenKeyboardLayer);
         // The page as its scripts leave it, every widget they changed drawn.
@@ -274,7 +279,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
             openThread: (threadId) =>
               void anchorTravel.openPageThread(threadId, { intent: arrivalIntent }),
             landSlice: (slice) => {
-              const target = !offlineInteractive ? arrivalFocusIn(slice) : null;
+              const target = !config.offlineInteractive ? arrivalFocusIn(slice) : null;
               if (!target) return false;
               if (focused(read) !== target) focusDestination(target, "move");
               return true;
@@ -322,7 +327,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
           margin.flushLayout();
           landFragment();
           yield* Effect.promise(() => deferredArrival(arriving(landArrival)));
-          if (arrival.showsUpdatedNotice(runtime.currentRevision))
+          if (arrival.showsUpdatedNotice(read(runtimeAtoms.revision)))
             notifications.notice("Page updated", {
               background: true,
             });

@@ -34,7 +34,6 @@ import { Claims } from "../agents/claims";
 import { Delivery, inlineDelivery } from "../agents/delivery";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
-import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
@@ -878,11 +877,9 @@ describe("integration/live-lifecycle", () => {
             author: "agent",
             title: "measuring",
             subject: { kind: "page" },
+            state: "running",
+            detail: "measuring",
           });
-          yield* appendEvent(
-            neighbor,
-            startEvent(task.id, "measuring", undefined, null),
-          );
 
           const serverScope = yield* Scope.make();
           const managed = yield* startManagedPageServer(neighbor, {
@@ -902,7 +899,7 @@ describe("integration/live-lifecycle", () => {
             readonly activity: {
               readonly state: string;
               readonly presence: string;
-              readonly observed_kind: string | null;
+              readonly step: { readonly kind: string } | null;
               readonly counts: { readonly undelivered: number };
             };
           };
@@ -941,7 +938,7 @@ describe("integration/live-lifecycle", () => {
           yield* sessions.closeTurn("invisible");
           yield* awaitListing((r) => r.activity.presence === "away");
 
-          // External Claude Code terminal dialog file flips observed_kind to "terminal" and back.
+          // External Claude Code terminal dialog file flips the step to "terminal" and back.
           yield* fs.makeDirectory(claudeSessions, { recursive: true });
           const ccRecord = pathService.join(claudeSessions, `${agent.pid}.json`);
           const nowMs = yield* Clock.currentTimeMillis;
@@ -954,7 +951,7 @@ describe("integration/live-lifecycle", () => {
               statusUpdatedAt: nowMs + 1000,
             }),
           );
-          yield* awaitListing((r) => r.activity.observed_kind === "terminal");
+          yield* awaitListing((r) => r.activity.step?.kind === "terminal");
           yield* fs.remove(ccRecord);
           yield* awaitListing((r) => r.activity.presence === "away");
 
@@ -1374,13 +1371,14 @@ describe("integration/live-lifecycle", () => {
           // Repair claim + declare running work -> SAME server incarnation recovers listing publication.
           yield* fs.remove(claimFile);
           yield* claimPage(neighbor, "repaired-sess");
-          const t = yield* appendEvent(neighbor, {
+          yield* appendEvent(neighbor, {
             kind: "task",
             author: "agent",
             title: "repaired",
             subject: { kind: "page" },
+            state: "running",
+            detail: "repaired",
           });
-          yield* appendEvent(neighbor, startEvent(t.id, "repaired", undefined, null));
           const [row] = yield* eventually(
             presence
               .otherPages(asking)
@@ -1754,7 +1752,7 @@ describe("integration/live-lifecycle", () => {
         yield* activateSource(canonPage);
 
         yield* Effect.acquireRelease(
-          startPage(canonPage, { persistent: true, claim: null }),
+          startPage(canonPage, { lifetime: "persistent", claim: null }),
           () => cmdStop(canonPage).pipe(Effect.ignore),
         );
 
@@ -1800,7 +1798,7 @@ describe("integration/live-lifecycle", () => {
         );
 
         const starting = yield* startPage(canonPage, {
-          persistent: true,
+          lifetime: "persistent",
           claim: null,
         }).pipe(Effect.provideService(Leases, observedLeases), Effect.forkScoped);
         const sawServingHeld = yield* Deferred.await(startReachedLock);

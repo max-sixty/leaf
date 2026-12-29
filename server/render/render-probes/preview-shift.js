@@ -1,8 +1,8 @@
 /* Layout shift caused by switching page-local preview or tuning controls.
  *
  * Authored previews (`<form method="dialog">` and authored `button[aria-pressed]` bars)
- * and tuning hosts (registered widgets whose registry entry declares an `unsent: true`
- * verb, such as `lf-playground`) switch between states that can differ in height or
+ * and tuning hosts (registered widgets whose registry entry declares a quiet verb, such as
+ * `lf-playground`) switch between states that can differ in height or
  * width. The render check runs this probe last at the desktop viewport with non-error
  * event posts held pending (`server/render/console.ts` `withHoldingPresses`), re-discovering live eligible actions
  * on each step so control rebuilds (`replaceChildren()`) never drop actions. It holds

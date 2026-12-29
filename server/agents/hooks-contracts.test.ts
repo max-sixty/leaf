@@ -1467,7 +1467,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             const first = yield* saveLetter(page, "Pay by 13 January.");
             const asked = yield* say(page, "Thanks, please send it.");
             const second = yield* saveLetter(page, "Pay by 15 January.");
-            assert.deepStrictEqual(yield* boundary(), [asked.id, second.id]);
+            // The comment goes with the draft it was about, and then the draft as it stands.
+            assert.deepStrictEqual(yield* boundary(), [first.id, asked.id, second.id]);
             const again = yield* say(page, "Is it sent?");
             assert.deepStrictEqual(yield* boundary(), [again.id]);
             assert.strictEqual(yield* ackThrough(page), second.seq);

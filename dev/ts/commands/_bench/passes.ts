@@ -36,7 +36,12 @@ import {
   until,
 } from "./inputs.ts";
 import { COLLECTIONS, collectionSources } from "./pages.ts";
-import { attribute, profiledSpan, withPaintRecording } from "./profile.ts";
+import {
+  attribute,
+  GECKO_MEASURE_PREFIX,
+  profiledSpan,
+  withPaintRecording,
+} from "./profile.ts";
 import {
   type BenchRecord,
   createRecord,
@@ -96,7 +101,7 @@ const perInput = async (
   tab: Tab,
   name: string,
   readings: Record<string, number>,
-  read: (act: () => Promise<void>) => Promise<Record<string, number>>,
+  read: (act: () => Promise<void>, samples: number) => Promise<Record<string, number>>,
 ): Promise<void> => {
   const each = INPUTS[name]!;
   const { page } = tab;
@@ -130,7 +135,7 @@ const perInput = async (
     const measured = await read(async () => {
       for (let j = 0; j < samples; j++) await one(goals);
       if (!each.each) await tab.quiet(600);
-    });
+    }, samples);
     for (const [measure, value] of Object.entries(measured)) {
       const reading = `${name} ${measure}`;
       readings[reading] = (readings[reading] ?? 0) + value / each.count;
@@ -210,17 +215,44 @@ const cpuPass = (pass: Pass) =>
   onTab(pass, async (tab, clock) => {
     const { page } = tab;
     const { readings } = pass.record;
-    const timed = (name: string, act: () => Promise<void>) =>
-      profiledSpan(page, pass.profiles, name, async () => {
+    const isFirefox = pass.browser.browserType().name() === "firefox";
+    const timed = async (
+      name: string,
+      samples: number | null,
+      act: () => Promise<void>,
+    ) => {
+      const measure = async () => {
         const start = await clock.read();
         const began = performance.now();
         await act();
         const cpu = (await clock.read()) - start;
         return { cpu, elapsed: performance.now() - began };
+      };
+      if (pass.profiles === null) return measure();
+      if (!isFirefox) return profiledSpan(page, pass.profiles, name, measure);
+      if (samples === null) return measure();
+      const label = JSON.stringify({
+        page: pass.record.page,
+        arm: pass.record.arm,
+        size: pass.record.size,
+        input: name,
+        samples,
       });
+      const startMark = `lf-bench-start:${label}`;
+      await page.evaluate((m) => performance.mark(m), startMark);
+      const result = await measure();
+      await page.evaluate(
+        ([prefix, m, s]) => {
+          performance.measure(`${prefix}${m}`, s);
+          performance.clearMarks(s);
+        },
+        [GECKO_MEASURE_PREFIX, label, startMark] as const,
+      );
+      return result;
+    };
 
     let idle = 0;
-    const load = await timed("load", async () => {
+    const load = await timed("load", null, async () => {
       await loadPage(page, pass.served.address);
       idle = await tab.settled();
     });
@@ -232,8 +264,10 @@ const cpuPass = (pass: Pass) =>
 
     await eachInput(pass, "cpu", tab, async (name) => {
       const answers: Array<number> = [];
-      await perInput(tab, name, readings, async (act) => {
-        const [{ cpu, elapsed }, posts] = await withPosts(page, () => timed(name, act));
+      await perInput(tab, name, readings, async (act, samples) => {
+        const [{ cpu, elapsed }, posts] = await withPosts(page, () =>
+          timed(name, samples, act),
+        );
         answers.push(...posts.map(({ ms }) => ms));
         return { cpu: cpu - idle * elapsed };
       });

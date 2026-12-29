@@ -323,12 +323,11 @@ export default Command.make(
         }),
       ).pipe(Effect.provide(VisitsLayer));
       if (geckoPath !== undefined && fs.existsSync(geckoPath)) {
-        const raw = yield* tryUser(
-          () => JSON.parse(fs.readFileSync(geckoPath, "utf8")) as GeckoProfile,
-        );
-        for (const line of formatGeckoProfile(readGeckoProfile(raw))) {
-          yield* Console.log(line);
-        }
+        const lines = yield* tryUser(() => {
+          const raw = JSON.parse(fs.readFileSync(geckoPath, "utf8")) as GeckoProfile;
+          return formatGeckoProfile(readGeckoProfile(raw));
+        });
+        for (const line of lines) yield* Console.log(line);
       }
     }
 

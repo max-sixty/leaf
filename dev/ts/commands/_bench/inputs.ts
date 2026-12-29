@@ -140,10 +140,7 @@ export type Tab = ReturnType<typeof createTab>;
 export const createTab = (
   page: Playwright.Page,
   served: ServedPage,
-  settled: () => Promise<number> = async () => {
-    await page.waitForTimeout(600);
-    return 0;
-  },
+  settled: () => Promise<number>,
 ) => {
   let serial = 0;
   const { directory } = served;

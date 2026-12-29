@@ -27,6 +27,7 @@ import {
   formatMarks,
   formatProfile,
   functionName,
+  GECKO_MEASURE_PREFIX,
   type GeckoProfile,
   owners,
   parseProfile,
@@ -387,8 +388,13 @@ describe("bench profile & clock", () => {
     expect(mainThreadMs(process.pid)).toBeGreaterThan(0);
   });
 
-  it("splits Gecko shutdown profile input windows by owner", () => {
-    const profile: GeckoProfile = {
+  it("splits Gecko shutdown profile input windows by owner and CPU delta unit", () => {
+    const makeProfile = (
+      unit: string,
+      scale: number,
+      markers: ReadonlyArray<readonly [number, number, object]>,
+    ): GeckoProfile => ({
+      meta: { sampleUnits: { threadCPUDelta: unit } },
       processes: [
         {
           meta: {
@@ -403,7 +409,6 @@ describe("bench profile & clock", () => {
             {
               name: "GeckoMain",
               processType: "tab",
-              pid: 4242,
               stringTable: [
                 "RefreshDriver tick",
                 "collect (http://127.0.0.1:1/abc/revisions/def/runtime/readings/passages.js:10:2)[9]",
@@ -412,14 +417,8 @@ describe("bench profile & clock", () => {
                 "gc",
               ],
               markers: {
-                schema: { startTime: 0, data: 1 },
-                data: [
-                  [1000, { type: "DOMEvent", eventType: "wheel" }],
-                  [1050, { type: "DOMEvent", eventType: "wheel" }],
-                  [1100, { type: "DOMEvent", eventType: "wheel" }],
-                  [1150, { type: "DOMEvent", eventType: "wheel" }],
-                  [1200, { type: "DOMEvent", eventType: "wheel" }],
-                ],
+                schema: { startTime: 0, endTime: 1, data: 2 },
+                data: markers,
               },
               frameTable: {
                 schema: { location: 0, category: 1 },
@@ -444,37 +443,62 @@ describe("bench profile & clock", () => {
                 schema: { stack: 0, time: 1, threadCPUDelta: 2 },
                 data: [
                   // Element.matches inside passages.js (Layout category) credits passages.js.
-                  [1, 1020, 5000],
+                  [1, 1020, 5 * scale],
                   // Geometry read credits Geometry reads even inside script.
-                  [2, 1060, 3000],
+                  [2, 1060, 3 * scale],
                   // GC / CC credits GC / CC rather than JS.
-                  [3, 1120, 2000],
-                  // Outside window: ignored.
-                  [1, 5000, 99000],
+                  [3, 1120, 2 * scale],
+                  // Second window of the same input merges cleanly.
+                  [1, 2020, 5 * scale],
+                  // Outside any measure window: ignored.
+                  [1, 5000, 99 * scale],
                 ],
               },
             },
           ],
         },
       ],
-    };
-
-    const windows = readGeckoProfile(profile);
-    expect(windows).toHaveLength(1);
-    expect(windows[0]).toMatchObject({
-      event: "wheel",
-      pid: "4242",
-      start: 1000,
-      steps: 5,
-      owners: [
-        ["Passage reading", 1],
-        ["Geometry reads, style and layout", 0.6],
-        ["GC / CC", 0.4],
-      ],
-      top: [["collect (runtime/readings/passages.js:10:2)", 1]],
     });
-    expect(formatGeckoProfile(windows).join("\n")).toContain(
-      "wheel pid4242 t1000 (5 steps)",
+
+    const label = (samples: number) =>
+      `${GECKO_MEASURE_PREFIX}${JSON.stringify({
+        page: "document",
+        arm: "head",
+        size: 16,
+        input: "walk",
+        samples,
+      })}`;
+    const markers = [
+      [1000, 1200, { type: "UserTiming", entryType: "measure", name: label(2) }],
+      [2000, 2100, { type: "UserTiming", entryType: "measure", name: label(3) }],
+    ] as const;
+
+    for (const [unit, scale] of [
+      ["µs", 1000],
+      ["ns", 1_000_000],
+    ] as const) {
+      const windows = readGeckoProfile(makeProfile(unit, scale, markers));
+      expect(windows).toHaveLength(1);
+      expect(windows[0]).toEqual({
+        page: "document",
+        arm: "head",
+        size: 16,
+        input: "walk",
+        steps: 5,
+        owners: [
+          ["passages.js", 2],
+          ["Geometry reads, style and layout", 0.6],
+          ["GC / CC", 0.4],
+        ],
+        top: [["collect (runtime/readings/passages.js:10:2)", 2]],
+      });
+      expect(formatGeckoProfile(windows).join("\n")).toContain(
+        "document (head, size 16) walk (5 steps):",
+      );
+    }
+
+    expect(() => readGeckoProfile(makeProfile("cycles", 1, markers))).toThrow(
+      'unexpected Firefox threadCPUDelta unit: "cycles"',
     );
   });
 });

@@ -278,8 +278,8 @@ type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: str
 // panel paints the icon (`.lf-dot` in chrome.css, `toneOf` in
 // state/activity-words.js), warning when the agent is away or updates wait on an unheld
 // page (`reclaim`), and muted otherwise where no session holds the page.
-function toneOf({ presence, state, intervention }: Leaf["activity"]) {
-  if (state === "running") return "suggestion";
+function toneOf({ presence, state, step, intervention }: Leaf["activity"]) {
+  if (state === "running" || step) return "suggestion";
   if (presence === "here") return state === "stalled" ? "warning" : "success";
   return presence === "away" || intervention === "reclaim" ? "warning" : "inactive";
 }
@@ -287,9 +287,9 @@ function toneOf({ presence, state, intervention }: Leaf["activity"]) {
 /** What a line says of the agent's work, in the band's own few words: its sentence while
  * it works, Quiet or Away when it has gone silent, and nothing while it is ready, the
  * usual case, which the tone already says. */
-function statusOf({ presence, state, detail }: Leaf["activity"]) {
+function statusOf({ presence, state, step, detail }: Leaf["activity"]) {
   // The agent's own sentence, or none: the tone of the word Leaf says it works.
-  if (state === "running") return detail;
+  if (state === "running" || step) return detail;
   if (presence === "here") {
     return state === "stalled" ? (detail ? `Quiet — ${detail}` : "Quiet") : "";
   }

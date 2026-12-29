@@ -43,7 +43,6 @@ const PROMPT = "Fix the flaky bench test";
 interface Marks {
   readonly questions?: number;
   readonly unread?: number;
-  readonly terminal?: boolean;
 }
 
 interface ListedOptions {
@@ -53,7 +52,7 @@ interface ListedOptions {
   readonly name?: string | null;
   readonly cwd?: string;
   readonly state?: string;
-  readonly intervention?: string | null;
+  readonly step?: { readonly kind: string; readonly since: string | null } | null;
   readonly detail?: string;
   readonly ts?: string;
 }
@@ -71,7 +70,7 @@ function listed(
     name = null,
     cwd,
     state = "waiting",
-    intervention = null,
+    step = null,
     detail = "",
     ts = new Date(Date.now() - 4 * 60_000).toISOString(),
   }: ListedOptions = {},
@@ -88,10 +87,9 @@ function listed(
       presence: "here",
       state,
       reason: null,
-      intervention,
+      intervention: null,
       detail,
-      observed: "",
-      observed_kind: null,
+      step,
       counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
       ts,
       next_transition_at: null,
@@ -130,18 +128,15 @@ const running = (
 function sessionPages(
   marks: Readonly<Record<string, Marks>>,
 ): Record<string, unknown>[] {
-  return Object.entries(marks).map(
-    ([title, { questions = 0, unread = 0, terminal = false }], n) =>
-      listed(n.toString(16).repeat(32), title, {
-        questions: Array.from({ length: questions }, (_, q) => `q${q}`),
-        unread,
-        session: "prose",
-        name: "Campaign: prose",
-        cwd: "/Users/max/workspace/aviary",
-        state: terminal ? "running" : "waiting",
-        intervention: terminal ? "terminal" : null,
-        ts: new Date().toISOString(),
-      }),
+  return Object.entries(marks).map(([title, { questions = 0, unread = 0 }], n) =>
+    listed(n.toString(16).repeat(32), title, {
+      questions: Array.from({ length: questions }, (_, q) => `q${q}`),
+      unread,
+      session: "prose",
+      name: "Campaign: prose",
+      cwd: "/Users/max/workspace/aviary",
+      ts: new Date().toISOString(),
+    }),
   );
 }
 
@@ -280,7 +275,7 @@ test("a page's row holds its marks still as its menu button shows", async ({
   const ends: Record<string, Marks> = {
     "Cut the film": { unread: 1 },
     "Fit the baffles": { unread: 1, questions: 1 },
-    "Draft the minutes": { unread: 1, questions: 12, terminal: true },
+    "Draft the minutes": { unread: 1, questions: 12 },
     "Mount the poles, and say which of the ladders reaches them": {},
   };
   await listPages(page, sessionPages(ends));
@@ -307,46 +302,45 @@ test("a page's row holds its marks still as its menu button shows", async ({
   }
 });
 
-test("a row's menu puts words to its session's mark", async ({ page, serve }) => {
+test("a row's menu says how its session or page stands, each only of itself", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(FLEET, ON_FLEET);
-  const [asks, idle, silent, recent] = sessionPages({
-    "Cut the film": { questions: 1 },
-    "Fit the baffles": { unread: 1 },
-    "Count the nests": {},
-    "Map the feeders": { unread: 1 },
-  });
+  const step = { kind: "working", since: new Date().toISOString() };
+  const survey = { session: "survey", name: "Campaign: survey", step };
   await listPages(page, [
-    {
-      ...asks,
-      claim_session: "film",
-      activity: { ...(asks?.activity as object), state: "running" },
-    },
-    idle,
-    // One session, silent on its lead page, whose other page was active since.
-    {
-      ...silent,
-      claim_session: "survey",
-      activity: {
-        ...(silent?.activity as object),
-        state: "stalled",
-        ts: new Date(Date.now() - 20 * 60_000).toISOString(),
-      },
-    },
-    { ...recent, claim_session: "survey" },
+    listed("a".repeat(32), "Cut the film", { questions: ["q1"], step }),
+    listed("b".repeat(32), "Fit the baffles", { unread: 1 }),
+    listed("c".repeat(32), "Count the nests", {
+      ...survey,
+      state: "running",
+      detail: "counting the last boxes",
+    }),
+    listed("d".repeat(32), "Map the feeders", { ...survey, state: "idle" }),
   ]);
   await openPage(page, served.url);
 
-  for (const [title, words, waits] of [
-    ["Cut the film", "Working", "Questions"],
-    ["Fit the baffles", "Idle", "Unread threads"],
-    ["Map the feeders", "Claude went quiet 20m ago", "Unread threads"],
-  ] as const) {
-    const row = page.locator(".lf-fleet-row-shell", { hasText: title });
+  const standing = async (title: string) => {
+    const row = page.locator(".lf-fleet-row-shell", {
+      has: page.getByRole("button", {
+        name: `Details and actions for ${title}`,
+        includeHidden: true,
+      }),
+    });
     const menu = await openRowMenu(page, row, title);
-    await expect(menu.getByText(words, { exact: true })).toBeVisible();
-    await expect(menu.getByText(waits, { exact: true })).toBeVisible();
+    await expect(menu).toBeVisible();
+    const words = await menu.locator(".lf-fleet-pop-standing").allInnerTexts();
     await page.keyboard.press("Escape");
-  }
+    await expect(menu).toBeHidden();
+    return words;
+  };
+  expect(await standing("Cut the film")).toEqual(["Working"]);
+  expect(await standing("Fit the baffles")).toEqual(["Idle"]);
+  expect(await standing("Campaign: survey")).toEqual(["counting the last boxes"]);
+  expect(await standing("Count the nests")).toEqual(["counting the last boxes"]);
+  // Its session works, but on the other page.
+  expect(await standing("Map the feeders")).toEqual([]);
 });
 
 test("another page's listing reaches the reader on its news without refetching state", async ({
@@ -1315,8 +1309,7 @@ test("the address names the shown page and a Sweep steps through what waits", as
   await listPages(page, [
     listed(importer, "Cut the importer over", { questions: ["q1", "q2"] }),
     listed(baffles, "Fit the baffles", {
-      state: "running",
-      intervention: "terminal",
+      step: { kind: "terminal", since: null },
     }),
     listed(survey, "Survey notes", { state: "running", detail: "counting" }),
   ]);
@@ -1850,8 +1843,7 @@ test("a ring turns on a working session whose counts look like any other", async
   await listPages(page, [
     listed("a".repeat(32), "Fit the baffles", {
       questions: ["q1", "q2"],
-      state: "running",
-      intervention: "terminal",
+      step: { kind: "terminal", since: null },
     }),
     listed("d".repeat(32), "Draft the minutes", {
       questions: ["q1"],

@@ -64,8 +64,7 @@ export const fleetRow = (
       reason: null,
       intervention: null,
       detail: "",
-      observed: "",
-      observed_kind: null,
+      step: null,
       counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
       ts: anHourAgo,
       next_transition_at: null,
@@ -155,9 +154,7 @@ export async function fleetRowMarks(
   const pages = [
     fleetRow(origin, "baffles", "Fit the squirrel baffles", "Claude", 2, 1, {
       activity: {
-        state: "running",
-        intervention: "terminal",
-        observed_kind: "terminal",
+        step: { kind: "terminal", since: null },
       },
     }),
     importer,

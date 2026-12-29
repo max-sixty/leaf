@@ -902,7 +902,7 @@ describe("integration/live-lifecycle", () => {
             readonly activity: {
               readonly state: string;
               readonly presence: string;
-              readonly observed_kind: string | null;
+              readonly step: { readonly kind: string } | null;
               readonly counts: { readonly undelivered: number };
             };
           };
@@ -941,7 +941,7 @@ describe("integration/live-lifecycle", () => {
           yield* sessions.closeTurn("invisible");
           yield* awaitListing((r) => r.activity.presence === "away");
 
-          // External Claude Code terminal dialog file flips observed_kind to "terminal" and back.
+          // External Claude Code terminal dialog file flips the step to "terminal" and back.
           yield* fs.makeDirectory(claudeSessions, { recursive: true });
           const ccRecord = pathService.join(claudeSessions, `${agent.pid}.json`);
           const nowMs = yield* Clock.currentTimeMillis;
@@ -954,7 +954,7 @@ describe("integration/live-lifecycle", () => {
               statusUpdatedAt: nowMs + 1000,
             }),
           );
-          yield* awaitListing((r) => r.activity.observed_kind === "terminal");
+          yield* awaitListing((r) => r.activity.step?.kind === "terminal");
           yield* fs.remove(ccRecord);
           yield* awaitListing((r) => r.activity.presence === "away");
 

@@ -37,7 +37,6 @@ import {
   versionRevisions,
 } from "../source/revisions";
 import {
-  BACKGROUND_DETAIL,
   type PresenceReading,
   TERMINAL,
   WORKING,
@@ -875,11 +874,11 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
     const work = pageWork(events, reading, 1);
     const bgAct = canonicalActivity("/tmp/p", bgPresent, work, now, bgTurn, new Map());
-    expect(bgAct.state).toBe("running");
-    expect(bgAct.observed).toBe(BACKGROUND_DETAIL);
+    expect(bgAct.state).toBe("waiting");
+    expect(bgAct.step?.kind).toBe("background");
 
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
-    expect(termWs.activity.intervention).toBe("terminal");
+    expect(termWs.activity.step?.kind).toBe("terminal");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");
     expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p", true)).toContain(
       "leaf thread reply",

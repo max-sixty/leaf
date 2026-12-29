@@ -2393,7 +2393,7 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
                 Effect.map(
                   ({ work }) =>
                     [
-                      work.activity.intervention,
+                      work.activity.step?.kind ?? null,
                       work.answers[0]?.state,
                       work.answers[0]?.reason,
                     ] as const,

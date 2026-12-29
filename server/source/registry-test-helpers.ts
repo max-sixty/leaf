@@ -143,11 +143,9 @@ export const composeDefaultRegistryResult = (
   extra: ReadonlyArray<Obj> = [],
   extraWidgets: ReadonlyArray<string> = [],
   source = "test-layer",
-  pageDeclarations?: Obj,
 ) =>
   composeRegistry({
     layerDeclarations: [browserJson as Obj, defaultJson as Obj, ...extra],
-    ...(pageDeclarations !== undefined ? { pageDeclarations } : {}),
     packageNames: ["default"],
     widgetPaths: [...DEFAULT_WIDGETS, ...extraWidgets],
     source,
@@ -156,14 +154,8 @@ export const composeDefaultRegistryResult = (
 export const composeDefaultLayer = (
   extra: ReadonlyArray<Obj> = [],
   extraWidgets: ReadonlyArray<string> = [],
-  pageDeclarations?: Obj,
 ): ComposedRegistry => {
-  const res = composeDefaultRegistryResult(
-    extra,
-    extraWidgets,
-    "test-layer",
-    pageDeclarations,
-  );
+  const res = composeDefaultRegistryResult(extra, extraWidgets);
   if (Result.isFailure(res)) {
     throw new Error(res.failure.map((f) => f.text).join("; "));
   }
@@ -186,22 +178,6 @@ export const stripRegistryOrigin = (
     severity: finding.severity,
     ...(finding.at !== undefined ? { at: finding.at } : {}),
     ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
-  };
-};
-
-export const elementDecl = (tag: string, upgrade = false): Record<string, any> => {
-  const n = tag.replace(/^lf-/, "");
-  return {
-    description: `Block for ${n}.`,
-    attributes: {
-      type: "object",
-      properties: {},
-      required: ["id"],
-      additionalProperties: false,
-    },
-    ...(upgrade ? { verbatim: true } : {}),
-    example: `<${tag} id="${n}"><p>Example block.</p></${tag}>`,
-    content: "markup",
   };
 };
 

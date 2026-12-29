@@ -106,9 +106,6 @@ const sessionEnv = (
   extra: EnvMap = {},
 ): EnvMap => ({
   ...SCRUBBED_ENV,
-  LEAF_DELIVERS: undefined,
-  LEAF_PI_PID: undefined,
-  LEAF_PI_WATCH: undefined,
   XDG_STATE_HOME: stateHome,
   CLAUDE_CONFIG_DIR: `${stateHome}/claude-cfg`,
   ...(mode === "claude"

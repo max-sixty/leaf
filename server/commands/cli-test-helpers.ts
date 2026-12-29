@@ -31,7 +31,7 @@ export const relPkg = (
   dir: string,
   base: string = process.cwd(),
 ): string => {
-  const r = pathService.relative(base, dir).replaceAll("\\", "/");
+  const r = pathService.relative(base, dir);
   return r.startsWith(".") ? r : `./${r}`;
 };
 
@@ -139,28 +139,6 @@ export const runMainCli = (
     );
     return { exitCode, stdout: out.join(""), stderr: err.join("") };
   });
-
-/** Run a `leaf` command in this process, throwing if its exit code is non-zero. */
-export const cliOk = (
-  args: ReadonlyArray<string>,
-  options?: Parameters<typeof runMainCli>[1],
-) =>
-  runMainCli(args, options).pipe(
-    Effect.map((res) => {
-      if (res.exitCode !== 0) {
-        throw new Error(
-          `leaf ${args.join(" ")} (${res.exitCode}):\n${res.stdout}${res.stderr}`,
-        );
-      }
-      return res;
-    }),
-  );
-
-/** Run a `leaf` command in this process, asserting exit code 0 and parsing JSON stdout. */
-export const cliJson = <T = Record<string, unknown>>(
-  args: ReadonlyArray<string>,
-  options?: Parameters<typeof runMainCli>[1],
-) => cliOk(args, options).pipe(Effect.map((res) => JSON.parse(res.stdout) as T));
 
 /** Run a `leaf` command in a process of its own. */
 export const runMainProcess = Effect.fnUntraced(function* (

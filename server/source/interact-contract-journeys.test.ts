@@ -6,7 +6,7 @@ import { Deferred, Effect, Fiber, Layer, Ref, type Scope } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
-import { appendRawRecord } from "../records/test-helpers";
+import { TEST_PAGE, TEST_PAGE_GROUP, appendRawRecord } from "../records/test-helpers";
 import { Thread } from "../agents/thread";
 import { checkPageStatic } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
@@ -83,7 +83,7 @@ const runRevendorRace = <W, E>(prefix: string, setup: RaceSetup<W, E>) =>
         yield* cmdInit(p, { selected: J.pagePackages() });
         const canon = yield* canonicalPath(p);
         const ov = `${c.dir}/.leaf`;
-        yield* J.writeFiles(canon, { "index.html": J.PAGE });
+        yield* J.writeFiles(canon, { "index.html": TEST_PAGE });
         yield* c.fs.makeDirectory(ov, { recursive: true });
         const makeWriter = yield* setup(canon, ov);
         const selected = [...J.pagePackages(), c.path.relative(process.cwd(), ov)];
@@ -144,10 +144,10 @@ describe("Authored markup journeys", () => {
         const tabs = `</section>${tab("page-tabs", ' flow="page"')}${tab("boxed-tabs", "")}`;
         const tbl =
           '</lf-options>\n<table id="kept" data-width="wide"><tr><td>A</td></tr></table>\n  </lf-group>';
-        let html = J.PAGE.replace("<main>", '<main data-width="wide">');
+        let html = TEST_PAGE.replace("<main>", '<main data-width="wide">');
         html = html
           .replace("</section>", tabs)
-          .replace(J.PAGE_GROUP, '<lf-options id="plan-choice">');
+          .replace(TEST_PAGE_GROUP, '<lf-options id="plan-choice">');
         const res = yield* c.chk(html.replace("</lf-options>\n  </lf-group>", tbl));
         const rows = J.found(res.findings, "inert-allocation").map(
           (f) => `${f.at}|${f.values["attr"]}|${f.values["holds"]}|${f.severity}`,
@@ -177,7 +177,7 @@ describe("Authored markup journeys", () => {
         const want = [["ids-taken-by-events", { ids: ["6d1d57ac"] }]];
         expect(bad.status).toBe(1);
         expect(bad.findings.map((f) => [f.code, f.values])).toEqual(want);
-        yield* c.writeHtml(J.PAGE);
+        yield* c.writeHtml(TEST_PAGE);
         yield* c.stamp("first");
         const msg =
           'See:\n\n<lf-code id="6d1d57ac">\n<pre><code>1</code></pre></lf-code>';
@@ -318,7 +318,7 @@ describe("Revendoring & vocabulary journeys", () => {
         const reg: any = yield* J.candidateReg(p);
         const board = structuredClone(reg["lf-board"]);
         yield* J.writeFiles(p, {
-          "index.html": J.PAGE.replace("</section>", `${board.example}\n</section>`),
+          "index.html": TEST_PAGE.replace("</section>", `${board.example}\n</section>`),
         });
         yield* cmdStamp(p, "stamped");
         board.verbs.move.record.within = "lf-options";
@@ -440,7 +440,7 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
         expect((yield* c.check()).status).toBe(0);
 
         yield* c.writeHtml(
-          J.PAGE.replace(J.PAGE_GROUP, '<lf-options id="opts" pinned>'),
+          TEST_PAGE.replace(TEST_PAGE_GROUP, '<lf-options id="opts" pinned>'),
         );
         for (const sub of [true, false]) {
           yield* c.patchReg((r) => {
@@ -540,9 +540,9 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
         const p = `${c.dir}/page`;
         yield* cmdInit(p, { selected: [c.path.relative(process.cwd(), pkg)] });
         const canon = yield* canonicalPath(p);
-        const body = [cache, log, purge, J.PAGE_GROUP].join("\n");
+        const body = [cache, log, purge, TEST_PAGE_GROUP].join("\n");
         yield* J.writeFiles(canon, {
-          "index.html": J.PAGE.replace(J.PAGE_GROUP, body),
+          "index.html": TEST_PAGE.replace(TEST_PAGE_GROUP, body),
         });
         expect((yield* checkPageStatic(canon)).status).toBe(0);
         yield* cmdStamp(canon, "stamped");
@@ -589,7 +589,7 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
           const board =
             '<lf-board id="board"><lf-column id="todo" label="To do" tint="plain"><lf-card id="card" flag="no">Card</lf-card></lf-column><lf-column id="done" label="Done" tint="plain"></lf-column></lf-board>';
           yield* c.writeHtml(
-            J.PAGE.replace(/<main>[\s\S]*?<\/main>/, `<main>${board}</main>`),
+            TEST_PAGE.replace(/<main>[\s\S]*?<\/main>/, `<main>${board}</main>`),
           );
           yield* c.stamp();
           const srv = yield* startPageServer({ pageDir: c.pageDir });
@@ -730,7 +730,7 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
           if (complaint) expect(text).toContain(complaint);
         }
 
-        yield* c.writeHtml(J.PAGE);
+        yield* c.writeHtml(TEST_PAGE);
         const pOpts = { contract: "parent", tag: "lf-parent-data" };
         const cOpts = { contract: "child", tag: "lf-child-data", activate: false };
         yield* J.declareDataInput(c.pageDir, "shared", { type: "string" }, pOpts);

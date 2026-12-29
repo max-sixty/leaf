@@ -15,7 +15,7 @@ import {
 } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
 import { cmdStamp } from "../records/stamping";
-import { TEST_PAGE, TEST_PAGE_GROUP, appendEvent } from "../records/test-helpers";
+import { TEST_PAGE, appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import type { PageServerHandle } from "../serving/page-server";
 import { readData } from "../source/data";
@@ -27,17 +27,14 @@ import {
 } from "../source/registry";
 import { latestRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
-import { elementDecl } from "./registry-test-helpers";
 
 export const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const BIN_LEAF = `${REPO_ROOT}/bin/leaf`;
 export const COMMAND_HUB_PACKAGE = `${REPO_ROOT}/tests/fixtures/packages/work`;
 export const WIDGET_FIXTURES = `${REPO_ROOT}/tests/fixtures/widgets`;
-export const PAGE_GROUP = TEST_PAGE_GROUP;
-export const PAGE = TEST_PAGE;
 
-export const inMain = (m: string, p = PAGE) => p.replace("</main>", `${m}</main>`);
-export const inPlan = (m: string, p = PAGE) =>
+export const inMain = (m: string, p = TEST_PAGE) => p.replace("</main>", `${m}</main>`);
+export const inPlan = (m: string, p = TEST_PAGE) =>
   p.replace("<h2>Plan</h2>", `<h2>Plan</h2>${m}`);
 export const pkgFlags = (ps: ReadonlyArray<string>) =>
   ps.flatMap((p) => ["--package", p]);
@@ -106,7 +103,7 @@ export const apiReq = (srv: PageServerHandle, route: string, body?: Obj) =>
     };
   });
 
-export { elementDecl, writeFiles };
+export { writeFiles };
 
 export type JourneyLayerEnv = Layer.Success<ReturnType<typeof makeServingTestLayer>>;
 
@@ -196,6 +193,23 @@ export const readContracts = (p: string) =>
       Object.entries(d.sources).map(([k, v]) => [k, v.contract]),
     );
   });
+
+export const elementDecl = (tag: string, upgrade = false): Record<string, any> => {
+  const n = tag.replace(/^lf-/, "");
+  const attrs = {
+    type: "object",
+    properties: {},
+    required: ["id"],
+    additionalProperties: false,
+  };
+  return {
+    description: `Block for ${n}.`,
+    attributes: attrs,
+    ...(upgrade ? { verbatim: true } : {}),
+    example: `<${tag} id="${n}"><p>Example block.</p></${tag}>`,
+    content: "markup",
+  };
+};
 
 export const addTestWidget = (pkgDir: string, tag: string, upgrade = false) =>
   Effect.gen(function* () {
@@ -301,7 +315,7 @@ export const withJourneyPage = <A, E>(
   withInitializedPage(
     {
       prefix,
-      html: o?.html ?? PAGE,
+      html: o?.html ?? TEST_PAGE,
       packages: o?.packages ?? pagePackages(),
       layer: (stateHome) => makeServingTestLayer(stateHome, o?.env),
     },

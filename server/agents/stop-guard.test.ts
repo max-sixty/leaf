@@ -20,6 +20,7 @@ import { PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { readPageCandidate } from "../source/layer";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import {
   appendComment,
   appendEvent,
@@ -41,7 +42,6 @@ import {
   makeSpyFileLock,
   startItem,
   withAgentEnv,
-  writeJsonFile,
 } from "./test-helpers";
 import { Delivery, inlineDelivery, presented } from "./delivery";
 import { ANSWER_INSTRUCTION } from "./harnesses/types";

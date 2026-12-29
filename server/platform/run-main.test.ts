@@ -261,7 +261,6 @@ runMain(program, { disableErrorReporting: true });
                 ...process.env,
                 ...SCRUBBED_ENV,
                 XDG_STATE_HOME: stateHome,
-                LEAF_AGENT: undefined,
                 ...extraEnv,
               }).filter((entry): entry is [string, string] => entry[1] !== undefined),
             );

@@ -34,17 +34,9 @@ export const UNCLAIMED: PagePresence = {
   session_cwd: null,
 };
 
-export const leafPage = (
-  title: string,
-  body: string,
-  options?: { readonly head?: string | undefined },
-): string => {
-  const head = options?.head ? `\n${options.head}` : "";
-  return (
-    `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n` +
-    `<title>${title}</title>${head}\n</head>\n<body>\n<main class="layout-column">${body}</main>\n</body>\n</html>\n`
-  );
-};
+export const leafPage = (title: string, body: string, head = ""): string =>
+  `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n` +
+  `<title>${title}</title>${head ? `\n${head}` : ""}\n</head>\n<body>\n<main class="layout-column">${body}</main>\n</body>\n</html>\n`;
 
 export const TEST_PAGE_GROUP = '<lf-options id="plan-choice" settled>';
 
@@ -60,26 +52,23 @@ export const TEST_PAGE =
   '<lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong> Verify, then flip.</lf-option>' +
   "</lf-options></lf-group></section></lf-group></main></body></html>\n";
 
-export const readComposedRegistry = (packageNames: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const pathService = yield* Path.Path;
-    const root = yield* pluginRoot();
-    const packages = yield* readLayerPackages({ packages: packageNames }, root);
-    const { registry } = yield* composePageFromSnapshots({
-      packages,
-      packageNames,
-      pageRegistryPath: "page/registry.json",
-      pageWidgets: [],
-      layerPath: pathService.join(root, LAYER_FILE),
-    });
-    return registry;
-  });
-
 export const loadComposedRegistry = (
   packageNames: ReadonlyArray<string>,
 ): Promise<ComposedRegistry> =>
   Effect.runPromise(
-    readComposedRegistry(packageNames).pipe(Effect.provide(BunServices.layer)),
+    Effect.gen(function* () {
+      const pathService = yield* Path.Path;
+      const root = yield* pluginRoot();
+      const packages = yield* readLayerPackages({ packages: packageNames }, root);
+      const { registry } = yield* composePageFromSnapshots({
+        packages,
+        packageNames,
+        pageRegistryPath: "page/registry.json",
+        pageWidgets: [],
+        layerPath: pathService.join(root, LAYER_FILE),
+      });
+      return registry;
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 
 export const appendEvent = (

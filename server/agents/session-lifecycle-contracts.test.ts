@@ -22,6 +22,7 @@ import { cmdClaim } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { Leases, ServerChangingError } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
+import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { acknowledged, readEvents } from "../records/events";
 import { appendComment as addComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
@@ -57,7 +58,6 @@ import {
   harnessOverrides,
   hookContext,
   hookLines as hook,
-  writeJsonFile as writeJson,
 } from "./test-helpers";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Hooks } from "./hooks";

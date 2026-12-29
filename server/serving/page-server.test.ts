@@ -1603,9 +1603,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               heard = (JSON.parse(frame.data) as { reading: string }).reading;
             }
           }
-
-          yield* tabA.close;
-          yield* tabB.close;
         }),
       ).pipe(Effect.provide(layer)),
     );
@@ -1657,7 +1654,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const before = yield* reading;
           yield* sessions.queueLines(session, ["Leaf: a line for the next prompt."]);
           expect(yield* reading).toBe(before);
-          yield* tab.close;
           yield* sessions.endSession(session);
         }),
       ).pipe(Effect.provide(makeTestLayer())),
@@ -1695,7 +1691,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           let told = first;
           while (told === first) told = (yield* tab.nextEvent("news", 60_000)).data;
           expect(yield* shown).toBe("by hand");
-          yield* tab.close;
         }),
       ).pipe(Effect.provide(makeTestLayer())),
     );
@@ -1772,7 +1767,6 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               }
             }
           }
-          yield* tab.close;
         }),
       ).pipe(Effect.provide(layer)),
     );

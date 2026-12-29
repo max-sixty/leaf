@@ -104,7 +104,7 @@ const QUEUE_BOARD_DECL: RegistryObject = {
 };
 
 const DEFAULT_REG = composeDefaultLayer();
-const QUEUE_BOARD_REG = composeDefaultLayer([], [], QUEUE_BOARD_DECL);
+const QUEUE_BOARD_REG = composeDefaultLayer([QUEUE_BOARD_DECL]);
 
 const IDLE_PRESENCE: PresenceReading = {
   session_alive: null,

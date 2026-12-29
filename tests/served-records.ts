@@ -23,7 +23,7 @@ import {
 import {
   UNCLAIMED,
   leafPage,
-  readComposedRegistry,
+  loadComposedRegistry,
 } from "../server/records/test-helpers";
 import {
   type Coordinate,
@@ -506,7 +506,7 @@ const stateDefinitionCases = () =>
   }));
 
 const build = Effect.gen(function* () {
-  const defaultLayer = yield* readComposedRegistry([]);
+  const defaultLayer = yield* Effect.promise(() => loadComposedRegistry([]));
   const tailStore = makeTailStore();
 
   const servedReading = (

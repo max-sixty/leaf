@@ -4,6 +4,7 @@
  * journey tests.
  */
 import { BunServices } from "@effect/platform-bun";
+import { assert } from "@effect/vitest";
 import {
   type Cause,
   Clock,
@@ -20,7 +21,6 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
-  cliOk,
   collectStreamText,
   runMainCli,
   runProcess,
@@ -213,8 +213,14 @@ export const runHook = Effect.fnUntraced(function* (
   return yield* runScrubbed(yield* launcher(), args, options);
 });
 
-export const leafOk = (args: ReadonlyArray<string>, env: EnvRecord) =>
-  cliOk(args, { env: { ...SCRUBBED_ENV, ...env } });
+export const leafOk = Effect.fnUntraced(function* (
+  args: ReadonlyArray<string>,
+  env: EnvRecord,
+) {
+  const res = yield* runLeaf(args, { env });
+  assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
+  return res;
+});
 
 export const promptHook = (sessionId = "s1", promptId?: string) =>
   hook(

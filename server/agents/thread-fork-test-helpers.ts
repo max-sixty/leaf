@@ -5,11 +5,11 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert } from "@effect/vitest";
 import { DateTime, Effect, FileSystem, Path, type Scope } from "effect";
-import { cliJson, runMainCli } from "../commands/cli-test-helpers";
+import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
-import { TEST_PAGE, TEST_PAGE_GROUP, appendEvent } from "../records/test-helpers";
+import { TEST_PAGE, appendEvent } from "../records/test-helpers";
 import { buildServedReading } from "../serving/served-page";
 import { readData } from "../source/data";
 import { Presence } from "./presence";
@@ -22,9 +22,6 @@ import {
   harnessOverrides,
   makeAgentTestLayer,
 } from "./test-helpers";
-
-export const PLAN_GROUP = TEST_PAGE_GROUP;
-export const DEFAULT_PAGE_HTML = TEST_PAGE;
 
 export const sessionEnv = (
   stateHome: string,
@@ -70,11 +67,7 @@ export const initTestPage = Effect.fnUntraced(function* (
   name = "page",
   options?: { readonly html?: string; readonly activate?: boolean },
 ) {
-  const canonical = yield* createPage(
-    parentDir,
-    options?.html ?? DEFAULT_PAGE_HTML,
-    name,
-  );
+  const canonical = yield* createPage(parentDir, options?.html ?? TEST_PAGE, name);
   if (options?.activate ?? true) {
     const res = yield* activateSource(canonical);
     assert.isNull(res.error, res.error ?? undefined);
@@ -97,9 +90,8 @@ export const claimForSession = (
     cwd,
     harness: options?.harness ?? "claude-code",
     agent: options?.agent ?? "Claude",
-    pid: options?.pid,
+    owner: { kind: "pid", pid: options?.pid ?? process.pid },
     hookSeen: true,
-    acquisition: (g) => `acq-${sessionId}-${g}`,
   });
 
 export const initClaimedPage = (
@@ -161,7 +153,13 @@ export const cli = (
 export const cliOk = <T = Record<string, unknown>>(
   args: ReadonlyArray<string>,
   env: Record<string, string | undefined>,
-) => cliJson<T>(args, { env }).pipe(Effect.scoped);
+) =>
+  cli(args, env).pipe(
+    Effect.map((r) => {
+      assert.strictEqual(r.exitCode, 0, r.stderr || r.stdout);
+      return JSON.parse(r.stdout) as T;
+    }),
+  );
 
 export const readServedView = (pageDir: string) =>
   Effect.gen(function* () {

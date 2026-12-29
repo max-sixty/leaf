@@ -17,7 +17,7 @@ import { ServingRuntime } from "../serving/runtime";
 import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
-import { elementDecl } from "../source/registry-test-helpers";
+import { elementDecl } from "../source/journey-test-helpers";
 import { latestRevision } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath, pluginRoot } from "../storage/files";
 import { capturePageSnapshot } from "./snapshot";

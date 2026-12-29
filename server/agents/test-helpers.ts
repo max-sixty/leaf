@@ -357,8 +357,6 @@ export const expectFields = <T extends object>(
   assert.deepStrictEqual(picked, expected);
 };
 
-export { writeJsonFile };
-
 /** Write a page's `layer.json` at `protocol` (default `KERNEL_PROTOCOL`). */
 export const writeLayer = (pageDir: string, protocol = KERNEL_PROTOCOL) =>
   Path.Path.use((p) =>
@@ -368,16 +366,10 @@ export const writeLayer = (pageDir: string, protocol = KERNEL_PROTOCOL) =>
     }),
   );
 
-/** Extract `additionalContext` (or Stop `reason` when `"decision"` is set) from hook JSON output. */
-export const hookContext = (stdout: string): string => {
-  const parsed = JSON.parse(stdout) as {
-    readonly decision?: unknown;
-    readonly reason?: unknown;
-    readonly hookSpecificOutput?: { readonly additionalContext?: unknown };
-  };
-  if ("decision" in parsed) return String(parsed.reason ?? "");
-  return String(parsed.hookSpecificOutput?.additionalContext ?? "");
-};
+/** Extract `hookSpecificOutput.additionalContext` from hook JSON output. */
+export const hookContext = (stdout: string): string =>
+  (JSON.parse(stdout) as { hookSpecificOutput: { additionalContext: string } })
+    .hookSpecificOutput.additionalContext;
 
 /** Create an unactivated page directory with `events.jsonl`, `layer.json`, and `index.html`. */
 export const createPage = Effect.fnUntraced(function* (
@@ -424,16 +416,14 @@ export const claimOf = (
   cwd: string,
   ts: DateTime.Utc,
   acquisition = `acq-${id}`,
-  harness: HarnessName = "claude-code",
-  agent = "Claude",
 ): PageClaim => ({
   page,
   ts,
   id,
   generation,
   acquisition,
-  harness,
-  agent,
+  harness: "claude-code",
+  agent: "Claude",
   cwd,
 });
 
@@ -461,40 +451,35 @@ export const claimFromEnv = Effect.fnUntraced(function* (pageDir: string) {
 export const claimSession = Effect.fnUntraced(function* (
   pageDir: string,
   options: {
-    readonly id?: string | undefined;
-    readonly harness?: HarnessName | undefined;
-    readonly agent?: string | undefined;
-    readonly pid?: number | undefined;
-    readonly owner?: SessionOwner | undefined;
-    readonly cwd?: string | undefined;
-    readonly job?: string | undefined;
-    readonly appServerPid?: number | undefined;
-    readonly acquisition?: string | ((generation: string) => string) | undefined;
-    readonly hookSeen?: boolean | undefined;
-    readonly turnOpened?: DateTime.Utc | undefined;
-    readonly turnClosed?: DateTime.Utc | undefined;
+    readonly id?: string;
+    readonly harness?: HarnessName;
+    readonly agent?: string;
+    readonly pid?: number;
+    readonly owner?: SessionOwner;
+    readonly cwd?: string;
+    readonly job?: string;
+    readonly appServerPid?: number;
+    readonly acquisition?: string;
+    readonly hookSeen?: boolean;
+    readonly turnOpened?: DateTime.Utc;
+    readonly turnClosed?: DateTime.Utc;
   } = {},
 ) {
   const claims = yield* Claims;
   const sessions = yield* Sessions;
   const home = yield* StateHome;
-  const proc = yield* ProcessInfo;
   const sid = options.id ?? "s1";
   const deadPid =
     options.owner === undefined &&
     options.pid !== undefined &&
-    options.pid !== process.pid &&
-    !(yield* proc.pidAlive(options.pid));
+    options.pid !== process.pid;
   const owner: SessionOwner =
     options.owner ??
     (options.job !== undefined
       ? ({ kind: "job", dir: options.job } as const)
       : options.appServerPid !== undefined
         ? ({ kind: "app-server", pid: options.appServerPid } as const)
-        : ({
-            kind: "pid",
-            pid: deadPid ? process.pid : (options.pid ?? process.pid),
-          } as const));
+        : ({ kind: "pid", pid: process.pid } as const));
   yield* sessions.ensure(sid, owner);
   if (options.hookSeen) {
     yield* sessions.recordHookSeen(sid);
@@ -514,26 +499,15 @@ export const claimSession = Effect.fnUntraced(function* (
   }
   const latest = (yield* sessions.readLifecycle(sid))!;
   const harness = options.harness ?? "claude-code";
-  const acquisition =
-    typeof options.acquisition === "function"
-      ? options.acquisition(latest.generation)
-      : (options.acquisition ?? `acq-${sid}`);
+  const acquisition = options.acquisition ?? `acq-${sid}-${latest.generation}`;
   const agent =
     options.agent ?? (yield* Harnesses).specFor(harness).defaultAgent ?? "Agent";
   const cwd = options.cwd ?? (yield* Path.Path).dirname(pageDir);
-  const published = yield* claims.publish(
-    pageDir,
-    claimOf(
-      pageDir,
-      sid,
-      latest.generation,
-      cwd,
-      yield* DateTime.now,
-      acquisition,
-      harness,
-      agent,
-    ),
-  );
+  const published = yield* claims.publish(pageDir, {
+    ...claimOf(pageDir, sid, latest.generation, cwd, yield* DateTime.now, acquisition),
+    harness,
+    agent,
+  });
   if (deadPid) {
     yield* SESSION_LIFECYCLE.write(home.sessionFile(sid, LIFECYCLE_SUFFIX), {
       ...latest,

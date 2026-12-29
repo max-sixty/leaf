@@ -18,6 +18,7 @@ import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment, appendEvent, appendUserReply } from "../records/test-helpers";
 import { Claims } from "./claims";
 import {
@@ -31,7 +32,6 @@ import {
   initPage,
   startItem,
   withAgentEnv,
-  writeJsonFile,
 } from "./test-helpers";
 import { Delivery, inlineDelivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";

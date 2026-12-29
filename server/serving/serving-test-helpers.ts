@@ -9,13 +9,12 @@ import {
   ConfigProvider,
   Duration,
   Effect,
-  Exit,
   FileSystem,
   Layer,
   Option,
   Queue,
   Schema,
-  Scope,
+  type Scope,
   Stream,
 } from "effect";
 import { Sse } from "effect/encoding";
@@ -165,9 +164,6 @@ export const openSseReader = Effect.fn("test.openSseReader")(function* (
   const res = yield* Effect.promise(() => fetch(url, { headers }));
   expect(res.status).toBe(200);
   expect(res.headers.get("content-type")).toContain("text/event-stream");
-  const readerScope = yield* Scope.make();
-  const close = Scope.close(readerScope, Exit.void);
-  yield* Effect.addFinalizer(() => close);
 
   const queue = yield* Stream.fromReadableStream({
     evaluate: () => res.body!,
@@ -177,7 +173,6 @@ export const openSseReader = Effect.fn("test.openSseReader")(function* (
     Stream.pipeThroughChannel(Sse.decode()),
     Stream.map((ev): SseEventFrame => ({ event: ev.event, data: ev.data })),
     Stream.toQueue({ capacity: "unbounded" }),
-    Scope.provide(readerScope),
   );
 
   const nextEvent = (
@@ -223,7 +218,7 @@ export const openSseReader = Effect.fn("test.openSseReader")(function* (
       Effect.map(Option.getOrElse(() => false)),
     );
 
-  return { headers: res.headers, nextEvent, close, waitClosed };
+  return { headers: res.headers, nextEvent, waitClosed };
 });
 
 export const readNewsSnapshot = (url: string, headers?: Record<string, string>) =>

@@ -43,6 +43,7 @@ import {
 } from "../serving/service-record";
 import { readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, KERNEL_PROTOCOL, launcher } from "../storage/files";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment } from "../records/test-helpers";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -81,7 +82,6 @@ import {
   freeLoopbackPort,
   hook,
   hookContext,
-  writeJsonFile,
   writeLayer,
   writeServiceRecord,
 } from "./test-helpers";

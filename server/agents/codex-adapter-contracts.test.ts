@@ -71,7 +71,7 @@ import { CODEX_SPEC } from "./harnesses/codex";
 import { fitsHookContext, type HarnessInstance } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { hookContext, makeAgentTestLayer } from "./test-helpers";
+import { makeAgentTestLayer } from "./test-helpers";
 import { Presence } from "./presence";
 import {
   DELIVERY,
@@ -200,6 +200,13 @@ const makeCodexLayer = (
 
 const hookPromptXml = (reason: string) =>
   `<hook_prompt hook_run_id="stop:0">${reason.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")}</hook_prompt>`;
+
+const hookContext = (output: string): string => {
+  const parsed = JSON.parse(output) as Rec;
+  return "decision" in parsed
+    ? String(parsed["reason"] ?? "")
+    : String((parsed["hookSpecificOutput"] as Rec)["additionalContext"] ?? "");
+};
 
 const batchEvs = (b: Rec) => b["events"] as ReadonlyArray<Rec>;
 

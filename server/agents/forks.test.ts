@@ -15,13 +15,11 @@ import { acceptEvent } from "../serving/event-endpoint";
 import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, pluginRoot } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
-import { appendEvent } from "../records/test-helpers";
+import { TEST_PAGE, TEST_PAGE_GROUP, appendEvent } from "../records/test-helpers";
 import { queuedAgentLines } from "./agent-queue";
 import { makeAgentTestLayer } from "./test-helpers";
 import {
   type AgentsEnvCtx,
-  DEFAULT_PAGE_HTML,
-  PLAN_GROUP,
   act,
   claimForSession,
   initClaimedPage,
@@ -619,8 +617,8 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
   const idxRet = pathService.join(pRet, "index.html");
   yield* fs.writeFileString(
     idxRet,
-    DEFAULT_PAGE_HTML.replace(
-      PLAN_GROUP,
+    TEST_PAGE.replace(
+      TEST_PAGE_GROUP,
       '<lf-options id="picks" resolves="which">',
     ).replace(
       '<lf-option id="flag-first" label="Flag first">',

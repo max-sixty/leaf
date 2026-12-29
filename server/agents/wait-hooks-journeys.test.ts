@@ -17,6 +17,7 @@ import { launcher } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
 import {
@@ -51,7 +52,6 @@ import {
   freeLoopbackPort,
   hook,
   hookContext,
-  writeJsonFile,
   writeServiceRecord,
 } from "./test-helpers";
 import { Thread } from "./thread";

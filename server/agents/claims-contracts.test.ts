@@ -32,6 +32,7 @@ import { FileLock } from "../platform/file-lock";
 import { LOCK_SH, LOCK_UN } from "../platform/flock";
 import { openFileDescriptor } from "../platform/fs-ops";
 import { runScrubbed } from "../platform/launcher-test-helpers";
+import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { Posix } from "../platform/posix";
 import { withActivatedPage } from "../records/activation";
@@ -62,7 +63,6 @@ import {
   createPage,
   fakeProcLayer,
   hookLines as hook,
-  writeJsonFile as writeJson,
   writeServiceRecord,
 } from "./test-helpers";
 import { detachedEnvOverlay, Harnesses, type HarnessInstance } from "./harnesses/index";

@@ -28,7 +28,7 @@ import {
   revisionEvents,
 } from "../source/revisions";
 import { REVISIONS_DIR } from "../storage/files";
-import { cliJson as runCliJson, runMainCli } from "./cli-test-helpers";
+import { runMainCli } from "./cli-test-helpers";
 import {
   type ThreadPageState,
   type WholePageState,
@@ -1030,9 +1030,12 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           }
 
           const cliJson = <T>(...args: ReadonlyArray<string>) =>
-            runCliJson<T>(args, {
-              env: { XDG_STATE_HOME: p.stateHome, LEAF_STDERR_APART: "0" },
-            });
+            p.cli(...args).pipe(
+              Effect.map((res) => {
+                expect(res.exitCode, res.stderr || res.stdout).toBe(0);
+                return JSON.parse(res.stdout) as T;
+              }),
+            );
           const create = (text: string, title: string) =>
             cliJson<{ id: string }>(
               "thread",

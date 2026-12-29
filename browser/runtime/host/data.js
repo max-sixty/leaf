@@ -28,9 +28,7 @@ import { readWidgetOutput } from "../state/widget-output.js";
 
 // Single writer-owned atom for the last delivered data; every reading derives from it
 // through `get`.
-const deliveredData = createStateAtom                                     (
-  readAtom(runtimeAtoms.data),
-);
+const deliveredData = createStateAtom(readAtom(runtimeAtoms.data));
 
 export function acceptData(
   candidate                                                                    ,

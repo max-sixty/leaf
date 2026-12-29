@@ -51,7 +51,6 @@ import { Drafts } from "../records/drafts.js";
 import {
   completeState,
   heldHeaders,
-  heldReading,
   LayerRefused,
   ServerClient,
 } from "../transport/server-client.js";
@@ -105,14 +104,13 @@ export const readState
 
 
   = Effect.gen(function* () {
-  const registry = yield* AtomRegistry.AtomRegistry;
   const config = yield* DocumentConfig;
   const serverClient = yield* ServerClient;
   const traffic = yield* Traffic;
   return yield* Effect.sync(() => traffic.count("asked")).pipe(
     Effect.andThen(
       Effect.gen(function* () {
-        const held = heldReading((atom) => registry.get(atom));
+        const held = serverClient.heldReading();
         // Coalescing bounds concurrency; this bounds its other dimension. A server that
         // stops answering cannot own the page's single read slot. Network absence is a
         // completed answer so the offline authored page stays honest; malformed JSON or
@@ -195,7 +193,6 @@ export const documentRead
 
 
   = Effect.gen(function* () {
-  const registry = yield* AtomRegistry.AtomRegistry;
   const config = yield* DocumentConfig;
   if (config.offlineInteractive) return { state: config.offlineState, fault: null };
   const carried = document.querySelector                   (
@@ -217,10 +214,7 @@ export const documentRead
   if (!serverClient.admitResponse(answer)) return NOTHING;
   if (!answer.ok) return { state: null, fault: body.error };
   return {
-    state: completeState(
-      body                 ,
-      heldReading((atom) => registry.get(atom)),
-    ),
+    state: completeState(body                 , serverClient.heldReading()),
     fault: null,
   };
 });
@@ -238,9 +232,7 @@ export class StateFeed extends Context.Service                             ()(
       const registry = yield* AtomRegistry.AtomRegistry;
       const serverClock = yield* ServerClock;
       const serverClient = yield* ServerClient;
-      const services = yield* Effect.context
-
-       ();
+      const services = yield* Effect.context                                         ();
       const drafts = yield* Drafts;
       const stateApplication = yield* StateApplication;
       const versions = yield* Versions;

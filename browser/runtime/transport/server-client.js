@@ -85,7 +85,6 @@ import { Traffic } from "./traffic.js";
 import { InteractionLog } from "./interaction-log.js";
 import { Notifications } from "./notifications.js";
 import { Errors } from "./errors.js";
-
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { sendingAtom } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../lib/failure.js";
@@ -126,10 +125,6 @@ import { executeHttp,                 received } from "./http.js";
 // its sources, since data moves only when an agent sets it. A newer reading can be
 // adopted while a request is out, so its reader captures the holding before asking and
 // completes the answer from that.
-export const heldReading = (read          )       => ({
-  data: read(runtimeAtoms.data),
-  state: read(runtimeAtoms.state),
-});
 export const heldHeaders = ({ data, state }      ) => ({
   ...(data.version !== null && { "Leaf-Data-Version": data.version }),
   ...(state?.browser.basis.key && { "Leaf-Held-Basis": state.browser.basis.key }),
@@ -385,6 +380,7 @@ const ANSWER_TIMEOUT_MS = 120_000;
 
 
 
+
 // The reload onto another delivery, or null where the page owes none: `resting` while it
 // may be too soon after the last reload (`sinceReload`) and `waiting` after, both for the
 // user to be done (`midUse`), until Open latest makes it `taken` (`takeReload`, which
@@ -410,7 +406,6 @@ export class ServerClient extends Context.Service                               
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const registry = yield* AtomRegistry.AtomRegistry;
-      const read           = (atom) => registry.get(atom);
       const traffic = yield* Traffic;
       const errors = yield* Errors;
       const notifications = yield* Notifications;
@@ -431,10 +426,7 @@ export class ServerClient extends Context.Service                               
       yield* Atom.mount(sessionReference);
       // The panel can still read the atom as this layer closes, which keeps its value.
       yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          registry.set(reloadAtom, null);
-          registry.set(sessionReference, null);
-        }),
+        Effect.sync(() => registry.set(reloadAtom, null)),
       );
       const channel =
         config.delivery.release && !inSample
@@ -710,13 +702,18 @@ export class ServerClient extends Context.Service                               
         }
       };
 
+      const heldReading = ()       => ({
+        data: registry.get(runtimeAtoms.data),
+        state: registry.get(runtimeAtoms.state),
+      });
+
       const postEvent                                   = (event) =>
         Effect.gen(function* () {
           if (config.offlineInteractive)
             return yield* new EventPostError({
               message: NO_SERVER,
             });
-          const held = heldReading(read);
+          const held = heldReading();
           return yield* Effect.acquireUseRelease(
             Effect.sync(() => {
               traffic.count("sends");
@@ -901,6 +898,7 @@ export class ServerClient extends Context.Service                               
           return owed;
         },
         documentHeaders,
+        heldReading,
         requestJson,
         sameLayer,
         admitResponse,

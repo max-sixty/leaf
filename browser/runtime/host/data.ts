@@ -28,9 +28,7 @@ import type { DataOrigin, SourceReading } from "../../types/domain.js";
 
 // Single writer-owned atom for the last delivered data; every reading derives from it
 // through `get`.
-const deliveredData = createStateAtom<Atom.Type<typeof runtimeAtoms.data>>(
-  readAtom(runtimeAtoms.data),
-);
+const deliveredData = createStateAtom(readAtom(runtimeAtoms.data));
 
 export function acceptData(
   candidate: { version: string | null; sources: Record<string, SourceReading> },

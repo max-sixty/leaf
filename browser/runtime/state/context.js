@@ -99,14 +99,12 @@ export function readDocumentConfig(doc           = document)                    
       throw new Error(`Leaf's interactive export is missing ${path}`);
     return resource + located.hash;
   };
-  const mediaUrl = (href        ) =>
+  const scopedMediaUrl = (href        ) =>
     offlineInteractive
       ? runtimeResource(href)
       : new URL(pageUrl(href.slice(1))).pathname;
   const isPageMediaUrl = (url        ) => {
-    if (!url) return false;
     if (offlineInteractive) {
-      if (!offlineMediaUrls.size) return false;
       const hash = url.indexOf("#");
       return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
     }
@@ -129,7 +127,7 @@ export function readDocumentConfig(doc           = document)                    
     offlineInteractive,
     pageUrl,
     runtimeResource,
-    mediaUrl,
+    scopedMediaUrl,
     isPageMediaUrl,
     offlineState: offlinePayload?.state,
   });
@@ -151,7 +149,7 @@ export const PAGE_ROOT = initialConfig.pageRoot;
 export const SHARE_ROOT = initialConfig.shareRoot;
 export const pageUrl = initialConfig.pageUrl;
 export const annotationMode = initialConfig.annotationMode;
-export const mediaUrl = initialConfig.mediaUrl;
+export const scopedMediaUrl = initialConfig.scopedMediaUrl;
 export const isPageMediaUrl = initialConfig.isPageMediaUrl;
 export const runtimeResource = initialConfig.runtimeResource;
 
@@ -190,6 +188,7 @@ const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
 const undonePart = selectPart((root) => root.effective.undone);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
+// False only in an interactive export; a lost or unreachable server is tracked by `reach`.
 const hostAvailablePart = selectPart((root) => root.effective.hostAvailable);
 const phasePart = selectPart((root) => root.effective.phase);
 const documentPart = selectPart((root) => root.document);

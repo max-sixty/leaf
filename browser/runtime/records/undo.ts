@@ -766,7 +766,7 @@ const available = (get: AtomRead) => !dragHeld(get) && get(nextAtom) !== null;
 // Whether ⌘Z takes nothing because the live version replaced what the newest gesture set.
 const replaced = (get: AtomRead) =>
   get(nextAtom) === null &&
-  get(runtimeAtoms.revision) === get(runtimeAtoms.active)?.revision &&
+  get(runtimeAtoms.showsActive) &&
   newestLogged(get)?.kind === "action";
 const UNDO = { scope: "page", command: "history.undo" } as const;
 // The command stands on the page, and on each untouched box itself, which the keyboard

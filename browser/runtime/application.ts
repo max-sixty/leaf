@@ -346,7 +346,6 @@ export function applicationLayer({
         return held.length === 1 ? questionScope(held[0]!.id) : null;
       });
       if (config.offlineInteractive) {
-        applicationState.setHostAvailable(false);
         window.addEventListener("submit", shutUnsent);
         for (const aim of ["pointerover", "focusin"])
           window.addEventListener(aim, shutUnanswered);

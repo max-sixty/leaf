@@ -320,13 +320,15 @@ const leafSaid = (
 
 /** Where the agent's work on a page stands: in hand, or stalled, or else null. */
 export function pageStanding({ activity, agent }: ServedLivePage): Standing | null {
-  const { state, reason, detail, ts } = activity;
+  const { state, reason, intervention, detail, ts } = activity;
   if (state === "stalled") {
-    return reason === "stopped"
-      ? leafSaid("stalled", "Stopped", ts, Boolean(ts))
-      : ts
-        ? leafSaid("stalled", `${agent} went quiet`, ts, true)
-        : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
+    return intervention === "nudge"
+      ? leafSaid("stalled", `Won't wake ${agent} — ask in ${agent}`, ts)
+      : reason === "stopped"
+        ? leafSaid("stalled", "Stopped", ts, Boolean(ts))
+        : ts
+          ? leafSaid("stalled", `${agent} went quiet`, ts, true)
+          : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
   }
   if (state !== "running") return null;
   return detail

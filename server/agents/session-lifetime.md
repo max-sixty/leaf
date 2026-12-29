@@ -128,10 +128,10 @@ became of that session.
 still owed an answer (even one the agent has in hand), or an open task of the agent's
 own, because closing settles none of them.
 
-An update with no pickup after 2 minutes is `undelivered`. One whose turn was seen to
-end without an answer is `stopped`, and one Leaf merely lost sight of is `quiet`. These
-are the agent's to recover from. Only a harness's failure answer (`failAnswer`) hands an
-update back to the user.
+An update with no pickup is `undelivered` at once while the session is away, and after
+2 minutes otherwise. One whose turn was seen to end without an answer is `stopped`, and
+one Leaf merely lost sight of is `quiet`. These are the agent's to recover from. Only a
+harness's failure answer (`failAnswer`) hands an update back to the user.
 
 ## Watchers
 

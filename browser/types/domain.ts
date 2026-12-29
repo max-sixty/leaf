@@ -53,8 +53,9 @@ export type DataOrigin = {
  * server can classify them: a `local` send waits on the agent, or is handed back where
  * the server refused it, and a widget move has no coordinate the server has read. A send
  * `launching` waits for the server to launch the page's agent first. A workflow marked
- * `unheld` stands on a local page no session holds, and a send `unsent` waits in this tab
- * for a server that can't be reached. */
+ * `unheld` stands on a local page no session holds, one marked `away` on a local page
+ * whose session cannot be woken by new input, and a send `unsent` waits in this tab for
+ * a server that can't be reached. */
 export type Workflow = Published<ServedWorkflow>;
 type Published<T> = T extends unknown
   ? Omit<T, "coordinate"> & {
@@ -62,6 +63,7 @@ type Published<T> = T extends unknown
       local?: boolean;
       launching?: boolean;
       unheld?: boolean;
+      away?: boolean;
       unsent?: boolean;
     }
   : never;

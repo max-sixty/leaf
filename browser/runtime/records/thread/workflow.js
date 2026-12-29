@@ -82,19 +82,22 @@ export const RESOLVED = leafSays("Resolved");
 // A workflow's word, or null where it says none. An update still waiting past the
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a
-// harness gave up on says it wasn't answered, and an unpicked update on an unheld local
-// page says the page has no agent. A send the server hasn't taken says so while it can't
-// get through.
+// harness gave up on says it wasn't answered, an unpicked update on an unheld local page
+// says the page has no agent, and one on an away local page says it is saved and to ask
+// in the agent. A send the server hasn't taken says so while it can't get through.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
   if (workflow.unsent) return leafSays("Waiting to send");
   const { state, reason } = workflow;
   if (reason === "terminal") return waitsInAgent(agent);
+  const waitingWord = workflow.unheld
+    ? UNHELD
+    : workflow.away
+      ? leafSays(`Saved — ask in ${agent}`)
+      : null;
   if (state === "stalled")
     return reason === "undelivered"
-      ? workflow.unheld
-        ? UNHELD
-        : leafSays(REASON_WORDS.undelivered(agent))
+      ? (waitingWord ?? leafSays(REASON_WORDS.undelivered(agent)))
       : leafSays(REASON_WORDS[reason ?? "quiet"](agent));
   if (state === "running") return agentSays("On it");
   if (reason === "handed_back") return NOT_ANSWERED;
@@ -102,9 +105,7 @@ export const workflowWord = (workflow                             , agent       
     ? leafSays("Delivered")
     : workflow.launching
       ? leafSays("Starting the agent")
-      : workflow.unheld
-        ? UNHELD
-        : leafSays(`Queued for ${agent}`);
+      : (waitingWord ?? leafSays(`Queued for ${agent}`));
 };
 
 // When the agent last said it is at work on what its word reads On it for: the start or

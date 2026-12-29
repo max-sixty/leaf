@@ -43,8 +43,11 @@ type Status = {
 };
 
 // Whether the agent is at work, as the status tells it: with an item of this page in
-// hand, or, as the harness shows of its session, on anything at all. The status is the
-// agent's seat on the page, so it says so whichever page the work is for.
+// hand, or, as the harness shows of its session, on anything at all. The maintainer kept
+// "Working" for both (29 Dec 2026), and finds it not that clear on a page whose session
+// works on another. A category of its own for "working, but not on this page" is worth
+// considering. It can't be read off `activity` as it stands: a step with nothing in hand
+// here may also be work on this page that the agent hasn't declared.
 const atWork = ({ state, step }: Pick<Activity, "state" | "step">) =>
   state === "running" || step !== null;
 

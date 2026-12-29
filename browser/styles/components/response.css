@@ -218,9 +218,7 @@ leaf-composition-field,
   .lf-compose-field:where(:has(> .lf-compose-submit))
     > leaf-text:not(.lf-response-control) {
     --lf-field-end-room: 0px;
-    --lf-field-corner: calc(
-      var(--lf-symbol-action-hit) + var(--lf-compose-action-end)
-    );
+    --lf-field-corner: calc(var(--lf-symbol-action-hit) + var(--lf-compose-action-end));
     min-height: 0;
   }
   /* An empty field's actions stand in that corner with no words to give way to, so
@@ -746,9 +744,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
     --lf-comment-text-end: var(--lf-thread-text-inset);
   }
   leaf-text.lf-response-control {
-    --lf-field-corner: calc(
-      var(--lf-symbol-action-hit) + var(--lf-compose-action-end)
-    );
+    --lf-field-corner: calc(var(--lf-symbol-action-hit) + var(--lf-compose-action-end));
   }
 }
 :is(.lf-margin-preview, [data-lf-thread-surface]) .lf-msg,
@@ -912,9 +908,7 @@ leaf-text.lf-response-control {
 .lf-anchored-comment-box .lf-compose-field > .lf-response-trigger {
   position: absolute;
   z-index: 1;
-  inset-inline-end: calc(
-    var(--lf-compose-action-end) + var(--lf-symbol-action-hit)
-  );
+  inset-inline-end: calc(var(--lf-compose-action-end) + var(--lf-symbol-action-hit));
   inset-block-end: var(--lf-compose-action-foot, var(--lf-compose-action-inset));
 }
 .lf-anchored-comment-box .lf-compose-field[data-lf-words] > .lf-response-trigger {

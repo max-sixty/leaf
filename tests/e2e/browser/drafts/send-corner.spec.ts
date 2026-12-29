@@ -224,7 +224,9 @@ for (const commentBox of ["card", "panel"] as const) {
  *  where the field lets its words end. */
 function readSymbol(field: Locator, press: string) {
   return field.evaluate((el, selector) => {
-    const symbol = el.querySelector(`:scope > ${selector} svg`)!.getBoundingClientRect();
+    const symbol = el
+      .querySelector(`:scope > ${selector} svg`)!
+      .getBoundingClientRect();
     const words = el.querySelector(":scope > leaf-text")!;
     const { borderRightWidth, paddingRight } = getComputedStyle(words);
     return {
@@ -249,7 +251,10 @@ test("a box's microphone and Send end their line where its words do", async ({
   await page.addInitScript(FAKE_RECOGNITION);
   await openPage(page, served.url);
   await page.locator('[data-lf-margin-for="bracket"] .lf-margin-marker').click();
-  for (const box of [".lf-margin-preview .lf-thread-reply", "#jobs .lf-options-write"]) {
+  for (const box of [
+    ".lf-margin-preview .lf-thread-reply",
+    "#jobs .lf-options-write",
+  ]) {
     const field = page.locator(`${box} .lf-compose-field`);
     await field.locator(":scope > leaf-text").click();
     await expect(field.locator(":scope > .lf-compose-dictate")).toBeVisible();

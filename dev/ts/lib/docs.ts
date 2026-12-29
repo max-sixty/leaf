@@ -36,7 +36,6 @@ import {
   escapeHtml,
   type HtmlElement,
   htmlElements,
-  type HtmlNode,
   isHtmlElement,
   parseSourceDocument,
 } from "../../../server/source/html.ts";
@@ -114,12 +113,6 @@ export const escapeHtmlFull = (value: string): string =>
 
 const readJsonObject = (filePath: string): JsonObject =>
   JSON.parse(fs.readFileSync(filePath, "utf8")) as JsonObject;
-
-/** Walk all HTML elements in document order beneath `root`. */
-export const walkHtmlElements = (
-  root: HtmlNode,
-  options?: { readonly enterTemplates?: boolean },
-): Array<HtmlElement> => [...htmlElements(root, options)];
 
 export const hasClass = (
   attrs: Readonly<Record<string, string>>,
@@ -210,10 +203,10 @@ const markupRecord = (verbState: JsonObject): string => {
 };
 
 /** The kernel's registry, then each bundled package's, in package order. */
-export const bundledRegistries = (
-  root: string = REPO_ROOT,
-): Array<readonly [name: string, filePath: string]> => {
-  const pkgsDir = path.join(root, "packages");
+export const bundledRegistries = (): Array<
+  readonly [name: string, filePath: string]
+> => {
+  const pkgsDir = path.join(REPO_ROOT, "packages");
   const pkgRegs: Array<readonly [string, string]> = fs
     .readdirSync(pkgsDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -221,11 +214,8 @@ export const bundledRegistries = (
     .sort()
     .map((name) => [name, path.join(pkgsDir, name, "registry.json")] as const)
     .filter(([, regPath]) => fs.existsSync(regPath));
-  return [["kernel", path.join(root, "browser", "registry.json")], ...pkgRegs];
+  return [["kernel", path.join(ASSETS_DIR, "registry.json")], ...pkgRegs];
 };
-
-const registries = (): Array<string> =>
-  bundledRegistries().map(([, regPath]) => regPath);
 
 const verbRows = (): Array<string> => {
   const rows: Array<string> = [];
@@ -873,7 +863,9 @@ export const productDocInputs = (source: string): Array<string> => {
 
   return [
     ...examples,
-    ...(hasComposed || hasPackaged ? registries() : []),
+    ...(hasComposed || hasPackaged
+      ? bundledRegistries().map(([, regPath]) => regPath)
+      : []),
     ...(hasSchemas
       ? [...SERVED_SCHEMA_SOURCES, INTERACTION_BATCH_SOURCE, KERNEL_REGISTRY_PATH]
       : []),

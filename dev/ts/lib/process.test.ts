@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { useTempDirs } from "../test-helpers.ts";
-import { bunArgs } from "./process.ts";
+import { ISOLATED_BUN_FLAGS } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const makeTempDir = useTempDirs("leaf-process-test-");
@@ -35,7 +35,11 @@ runInherited(process.execPath, [${JSON.stringify(childScript)}]).pipe(
   fs.symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(dir, "node_modules"));
   return spawn(
     process.execPath,
-    bunArgs([runnerScript], { tsconfig: path.join(REPO_ROOT, "dev", "tsconfig.json") }),
+    [
+      ...ISOLATED_BUN_FLAGS,
+      `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
+      runnerScript,
+    ],
     {
       cwd: REPO_ROOT,
       detached: options?.detached ?? false,

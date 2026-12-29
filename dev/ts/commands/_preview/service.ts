@@ -36,7 +36,10 @@ import {
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../../../../server/agents/claims.ts";
-import { Harnesses } from "../../../../server/agents/harnesses/index.ts";
+import {
+  Harnesses,
+  SCRUBBED_IDENTITY_OVERLAY,
+} from "../../../../server/agents/harnesses/index.ts";
 import type { PageClaim } from "../../../../server/agents/schemas.ts";
 import { PageInitResultSchema } from "../../../../server/commands/page-export.ts";
 import { LiveLayer } from "../../../../server/live-layer.ts";
@@ -102,7 +105,6 @@ import {
   refreshMedia,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
-import { SCRUBBED_IDENTITY_ENV } from "../../lib/harnesses/environment.ts";
 import { fileStem, resolvePath } from "../../lib/paths.ts";
 import { mergeBase, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -964,7 +966,7 @@ export const serveVersions = (
                 stdout: "pipe",
                 stderr: "pipe",
                 ...(user && name === "base"
-                  ? { env: SCRUBBED_IDENTITY_ENV, extendEnv: true }
+                  ? { env: SCRUBBED_IDENTITY_OVERLAY, extendEnv: true }
                   : {}),
               },
             ),

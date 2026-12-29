@@ -18,22 +18,6 @@ import {
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
 import { REPO_ROOT } from "../repo.ts";
 
-/** Overlay unsetting every invoking harness's session-identity variable (`extendEnv: true`). */
-export const SCRUBBED_IDENTITY_ENV: Readonly<Record<string, undefined>> =
-  Object.fromEntries(HARNESS_IDENTITY_ENV_VARS.map((key) => [key, undefined]));
-
-/** Current process environment scrubbed of invoking harness session-identity variables,
- *  keeping `PATH` and other caller variables intact. */
-export const withoutHarnessIdentity = (
-  extra: Readonly<Record<string, string>> = {},
-): Record<string, string> => {
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && !(key in SCRUBBED_IDENTITY_ENV)) env[key] = value;
-  }
-  return { ...env, ...extra };
-};
-
 /** Provider keys that would bill a child's work to an API account instead of the
  *  signed-in login's usage. */
 const API_KEY_VARIABLES = [

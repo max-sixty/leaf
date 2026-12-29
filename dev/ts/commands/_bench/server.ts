@@ -21,7 +21,7 @@ import {
   PAGE_FILES_DIR,
   pageFiles,
 } from "../../lib/page-fixtures.ts";
-import { bunArgs, runChecked } from "../../lib/process.ts";
+import { ISOLATED_BUN_FLAGS, runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { KEPT } from "./counts.ts";
 import { COLLECTIONS, collectionSources } from "./pages.ts";
@@ -65,9 +65,12 @@ export type ServerRow = Record<string, number> & {
 const runTsMode = <T>(mode: "--cpu" | "--count", plan: BenchPlan) =>
   runChecked(
     process.execPath,
-    bunArgs([RUNNER, mode], {
-      tsconfig: path.join(REPO_ROOT, "dev", "tsconfig.json"),
-    }),
+    [
+      ...ISOLATED_BUN_FLAGS,
+      `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
+      RUNNER,
+      mode,
+    ],
     {
       cwd: REPO_ROOT,
       env: armEnvironment({

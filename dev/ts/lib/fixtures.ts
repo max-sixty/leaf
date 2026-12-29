@@ -125,30 +125,24 @@ export const isFile = (target: string): boolean => {
   try {
     return statSync(target, { throwIfNoEntry: false })?.isFile() ?? false;
   } catch {
+    // Bun throws ENOTDIR even with throwIfNoEntry: false when a tracked directory is replaced by a file.
     return false;
   }
 };
 
-export const isDir = (target: string): boolean => {
-  try {
-    return statSync(target, { throwIfNoEntry: false })?.isDirectory() ?? false;
-  } catch {
-    return false;
-  }
-};
+export const isDir = (target: string): boolean =>
+  statSync(target, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
 /** Copy `from` to `to` recursively, dereferencing symlinks and optionally filtering by basename. */
 export const copyTree = (
   from: string,
   to: string,
-  filter?: (name: string) => boolean,
+  filter: (name: string) => boolean = () => true,
 ): void =>
   cpSync(from, to, {
     recursive: true,
     dereference: true,
-    ...(filter !== undefined
-      ? { filter: (source) => source === from || filter(path.basename(source)) }
-      : {}),
+    filter: (source) => source === from || filter(path.basename(source)),
   });
 
 /** Walk all files beneath `dir`, sorted by POSIX relative path (empty if `dir` is absent). */

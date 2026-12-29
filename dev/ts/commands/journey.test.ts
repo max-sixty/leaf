@@ -37,7 +37,7 @@ import {
   replyBreakdown,
 } from "../lib/reply-phases.ts";
 import { copyPageLogs } from "../lib/page-logs.ts";
-import { bunArgs } from "../lib/process.ts";
+import { ISOLATED_BUN_FLAGS } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { prepareReviewPage } from "../lib/visits.ts";
 import { makeAntigravity, makeAntigravityFold } from "./_journey/antigravity.ts";
@@ -1923,10 +1923,11 @@ describe("HTTP transport diagnostics", () => {
     ({ resets, status, said }) => {
       const probe = spawnSync(
         process.execPath,
-        bunArgs(
-          [
-            "-e",
-            `
+        [
+          ...ISOLATED_BUN_FLAGS,
+          `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
+          "-e",
+          `
 import * as http from "node:http";
 import * as pw from "playwright";
 import { readState } from "${path.join(REPO_ROOT, "dev/ts/lib/page-client.ts")}";
@@ -1960,9 +1961,7 @@ console.log(JSON.stringify({ port, answer, stateAttempts }));
 await api.dispose();
 server.close();
 `,
-          ],
-          { tsconfig: path.join(REPO_ROOT, "dev", "tsconfig.json") },
-        ),
+        ],
         {
           cwd: REPO_ROOT,
           encoding: "utf8",

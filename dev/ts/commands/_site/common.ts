@@ -8,18 +8,20 @@ import { BunServices } from "@effect/platform-bun";
 import { Clock, Effect, Layer, Scope } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
 import { SITE_MANIFEST } from "../../../../worker/server/constants.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
-import { withoutHarnessIdentity } from "../../lib/harnesses/environment.ts";
 import type { LeafRunner } from "../../lib/page-fixtures.ts";
-import { bunArgs, runChecked } from "../../lib/process.ts";
+import { ISOLATED_BUN_FLAGS, runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
 export const SITE = path.join(REPO_ROOT, ".tmp", "site");
 export const HOSTED_PACKAGE = "worker/hosted-agent";
 export const SOCIAL_CARD = "demo/session-card.png";
 export const FILM = "film/uncut.mp4";
+
+const IDENTITY_VARIABLES: ReadonlySet<string> = new Set(HARNESS_IDENTITY_ENV_VARS);
 
 export const SiteServingLayer = LiveServingLayer.pipe(
   Layer.provideMerge(BunServices.layer),
@@ -51,10 +53,22 @@ export const builtRelease = (
 /** The website's Bun server as its container runs it. */
 export const serveSite = (install: string = REPO_ROOT): Array<string> => [
   "bun",
-  ...bunArgs([path.join(install, "worker", "server", "main.ts"), "serve"], {
-    tsconfig: path.join(install, "server", "vendor", "tsconfig.json"),
-  }),
+  ...ISOLATED_BUN_FLAGS,
+  `--tsconfig-override=${path.join(install, "server", "vendor", "tsconfig.json")}`,
+  path.join(install, "worker", "server", "main.ts"),
+  "serve",
 ];
+
+/** This process's environment scrubbed of any invoking harness session identity. */
+export const cleanEnvironment = (
+  extra: Readonly<Record<string, string>> = {},
+): Record<string, string> => {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(Bun.env)) {
+    if (value !== undefined && !IDENTITY_VARIABLES.has(key)) env[key] = value;
+  }
+  return { ...env, ...extra };
+};
 
 /** Create a runner invoking `bin/leaf` from `install` (default: this checkout). */
 export const makeLeafRunner = (
@@ -65,7 +79,7 @@ export const makeLeafRunner = (
   return (args, inputText) =>
     runChecked(launcher, args, {
       cwd: REPO_ROOT,
-      env: env ?? withoutHarnessIdentity(),
+      env: env ?? cleanEnvironment(),
       ...(inputText !== undefined ? { stdin: inputText } : {}),
       label: `leaf ${args.join(" ")}`,
     });

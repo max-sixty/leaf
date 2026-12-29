@@ -150,19 +150,12 @@ export const freePort: Effect.Effect<number, CliError.UserError> = tryAsync(
     }),
 );
 
-/** Isolated Bun CLI arguments (`--no-install --no-env-file --config=/dev/null`) followed by `args`. */
-export const bunArgs = (
-  args: ReadonlyArray<string>,
-  options?: { readonly tsconfig?: string | undefined },
-): Array<string> => [
+/** Flags that isolate a Bun subprocess from ambient installs, `.env`, and `bunfig.toml`. */
+export const ISOLATED_BUN_FLAGS = [
   "--no-install",
   "--no-env-file",
   "--config=/dev/null",
-  ...(options?.tsconfig !== undefined
-    ? [`--tsconfig-override=${options.tsconfig}`]
-    : []),
-  ...args,
-];
+] as const;
 
 /** The merge base of `HEAD` and `origin/main`. */
 export const mergeBase = (root: string = REPO_ROOT) =>

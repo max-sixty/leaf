@@ -59,7 +59,7 @@ export default {
     "dev/ts/drawn-parts.ts",
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
-    "evals/control-legibility/views.ts",
+    "evals/{control-legibility,root-guidance}/*.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",

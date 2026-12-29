@@ -62,6 +62,7 @@
     "ts/dom-compat.d.ts",
     "../tests/e2e/leaf-host/*.ts",
     "../evals/control-legibility/*.ts",
+    "../evals/root-guidance/*.ts",
     "../.config/vitest.server.config.ts",
     "../.config/vitest.dev.config.ts",
     "../oxfmt.config.ts"

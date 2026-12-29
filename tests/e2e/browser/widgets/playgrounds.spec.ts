@@ -2537,7 +2537,10 @@ test("built code reader design comment keeps its identity after revision", async
   await expect(head).not.toHaveAttribute("data-lf-detached", "");
 });
 
-test("a press in flight reads as sent, and a second one leaves it so", async ({ page, serve }) => {
+test("a press in flight reads as sent, and a second one leaves it so", async ({
+  page,
+  serve,
+}) => {
   const served = await openServed(serve, page, PLAYGROUND_PAGE);
   const choose = page.locator("#card-playground [data-lf-playground-submit]");
   await holdRoutes(page, "**/api/event", async (held) => {

@@ -280,7 +280,7 @@ for (const [where, word, id] of [
       `Comment on “${word}”`,
     );
     await expect(page.locator(`#${id}`)).toContainText(word);
-    expect((await served.readEvents()).filter((e) => e.kind === "answer")).toEqual([]);
+    expect((await served.readEvents()).filter((e) => e.kind === "action")).toEqual([]);
     await expect(page.locator("#pick [aria-checked=true]")).toHaveCount(0);
   });
 
@@ -349,7 +349,7 @@ test("an answer to a reply sent over the keyboard comes into sight", async ({
   serve,
 }) => {
   const said = (id: string, author: "user" | "agent", text: string) => ({
-    kind: id === "opening" ? "comment" : "reply",
+    kind: (id === "opening" ? "comment" : "reply") as "comment" | "reply",
     id,
     author,
     ...(id === "opening" ? {} : { parent: "opening" }),

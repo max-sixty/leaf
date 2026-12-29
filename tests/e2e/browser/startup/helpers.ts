@@ -205,15 +205,15 @@ export async function answerAsAnotherRuntime(page: Page): Promise<() => Promise<
 }
 
 export function wakePage(served: Served, text = "Wake.") {
-  served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
+  return served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
 }
 
-export function afterWake<T>(
+export async function afterWake<T>(
   wait: Promise<T>,
   served: Served,
   text?: string,
 ): Promise<T> {
-  wakePage(served, text);
+  await wakePage(served, text);
   return wait;
 }
 

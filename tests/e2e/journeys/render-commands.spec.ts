@@ -141,7 +141,7 @@ ${repeat(2, (i) => question(`part-${i}`, `Ship part ${i}?`))}
     detail: { value: ["ship-yes"] },
     answered: true,
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "pickup",
     author: "page",
     events: [moved.id],
@@ -327,8 +327,8 @@ test("words and controls a widget puts out of reach are reported, in a message t
     ),
     { packages: [...EXAMPLE_PACKAGES, badge] },
   );
-  const root = appendComment(served, "What would the alternative look like?");
-  appendAgentReply(served, root, SAMPLE_TEXT, {
+  const root = await appendComment(served, "What would the alternative look like?");
+  await appendAgentReply(served, root, SAMPLE_TEXT, {
     markup: `${SAMPLE_MARKUP}<lf-badge id="rp-badge">Weighed.</lf-badge>`,
   });
   await openPage(page, served.url);

@@ -8,7 +8,7 @@ import type { Page } from "playwright/test";
 import type * as EditorText from "../../in_page/editor_text.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { leafPage, runLeaf } from "../harness/serve.ts";
+import { leafPage } from "../harness/serve.ts";
 import { holdRoutes, openPage, pressDraftControl, told } from "../harness/waits.ts";
 
 // The diff redraws after awaits the input watch does not track.
@@ -55,22 +55,16 @@ for (const { kind, markup, edit } of EDITORS) {
     const filePath = path.join(isolatedSession.dir, "notes.md");
     if (kind === "file") {
       fs.writeFileSync(filePath, CURRENT, "utf8");
-      await runLeaf(
-        ["file", "bind", served.pageDir, "notes", filePath],
-        isolatedSession.env,
-      );
+      await served.run(["file", "bind", served.pageDir, "notes", filePath]);
     }
-    await runLeaf(
-      [
-        "data",
-        "set",
-        served.pageDir,
-        "earlier",
-        "--text",
-        JSON.stringify({ name: "notes.md", text: EARLIER }),
-      ],
-      isolatedSession.env,
-    );
+    await served.run([
+      "data",
+      "set",
+      served.pageDir,
+      "earlier",
+      "--text",
+      JSON.stringify({ name: "notes.md", text: EARLIER }),
+    ]);
 
     await openPage(page, served.baseUrl);
     const rows = page.locator("#changes .lf-diff-line");
@@ -121,10 +115,7 @@ for (const { kind, markup, edit } of EDITORS) {
     if (kind === "file") {
       const filePath = path.join(isolatedSession.dir, "notes.md");
       fs.writeFileSync(filePath, CURRENT, "utf8");
-      await runLeaf(
-        ["file", "bind", served.pageDir, "notes", filePath],
-        isolatedSession.env,
-      );
+      await served.run(["file", "bind", served.pageDir, "notes", filePath]);
     }
 
     await openPage(page, served.baseUrl);

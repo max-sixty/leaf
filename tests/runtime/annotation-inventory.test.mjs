@@ -533,6 +533,83 @@ test("the threads at a node are read where it stands now, from one filing", () =
   }
 });
 
+test("threadIdsAt stops at a shared question group instead of climbing to an enclosing section", () => {
+  applicationState.identify(1);
+  document.body.innerHTML =
+    '<main><section id="outer">' +
+    '<lf-group id="shared">' +
+    '<lf-options id="pick-a"><lf-option id="opt-a">A</lf-option></lf-options>' +
+    '<lf-options id="pick-b"><lf-option id="opt-b">B</lf-option></lf-options>' +
+    "</lf-group>" +
+    '<lf-group id="shared-quiet">' +
+    '<lf-options id="pick-c"><lf-option id="opt-c">C</lf-option></lf-options>' +
+    '<lf-options id="pick-d"><lf-option id="opt-d">D</lf-option></lf-options>' +
+    "</lf-group>" +
+    "</section></main>";
+  const element = (/** @type {string} */ id) =>
+    /** @type {Element} */ (document.getElementById(id));
+  const widgetQuestion = (/** @type {string} */ id, /** @type {string} */ target) => ({
+    id: `widget:${id}`,
+    source: { kind: "widget", id, tag: "lf-options" },
+    thread: null,
+    message: null,
+    prompt: { text: id, target },
+    answer: null,
+    end: null,
+    next_actor: "user",
+    state: "waiting",
+    reason: null,
+    outcome: null,
+  });
+  const comment = (/** @type {string} */ id) => ({
+    id,
+    seq: 1,
+    ts: "2026-12-28T06:00:00-08:00",
+    author: "user",
+    revision: 1,
+    kind: "comment",
+    text: "Note",
+    attention: true,
+    content_version: id,
+  });
+  const anchors = { "on-outer": "outer", "on-shared": "shared" };
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            work_lists: { questions: [] },
+            questions: [
+              widgetQuestion("pick-a", "shared"),
+              widgetQuestion("pick-b", "shared"),
+              widgetQuestion("pick-c", "shared-quiet"),
+              widgetQuestion("pick-d", "shared-quiet"),
+            ],
+            thread: {
+              threads: Object.entries(anchors).map(([id, target]) =>
+                servedThread([comment(id)], { anchor: { element: target } }),
+              ),
+            },
+          },
+        },
+      },
+    }),
+  );
+  const inventory = inventoryOf({
+    placedAt: (_get, /** @type {keyof typeof anchors} */ id) => {
+      const at = element(anchors[id]);
+      return { ...resolvedElement({ element: at, place: at }), point: null };
+    },
+  });
+  try {
+    assert.deepEqual(inventory.threadIdsAt(readAtom, element("opt-a")), ["on-shared"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, element("opt-b")), ["on-shared"]);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, element("opt-c")), []);
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
 test("each part of a picture threads are about stands its own entry, named and marked by the part", () => {
   applicationState.identify(1);
   const { element } = partsPage();

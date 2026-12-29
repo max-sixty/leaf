@@ -253,7 +253,7 @@ test("Design mode leaves Leaf's surfaces working inside a widget", async ({
 +return "new"
 `,
   );
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,

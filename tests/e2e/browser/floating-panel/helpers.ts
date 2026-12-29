@@ -28,7 +28,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
@@ -184,12 +184,12 @@ export async function settled(page: Page): Promise<void> {
   await expect.poll(() => evaluateProbe<boolean>(page, "restingIn", PANEL)).toBe(true);
 }
 
-export function agendaThreads(served: ServedPage): void {
-  appendComment(served, "Is lunch provided?", {
+export async function agendaThreads(served: ServedPage): Promise<void> {
+  await appendComment(served, "Is lunch provided?", {
     anchor: { element: "lunch", quote: "schedule leaves" },
   });
-  appendComment(served, "Who signs off?");
-  appendComment(served, "Kickoff length", {
+  await appendComment(served, "Who signs off?");
+  await appendComment(served, "Kickoff length", {
     anchor: { element: "agenda", quote: "one more topic" },
   });
 }
@@ -313,8 +313,14 @@ export async function holdPageMotion(page: Page): Promise<CDPSession> {
 }
 
 /** Hold the page for the test's session, as an agent does. */
-export const claimPage = (pageDir: string, env: NodeJS.ProcessEnv) =>
-  runLeaf(["page", "claim", "--alongside", pageDir], env);
+export const claimPage = (
+  served: Pick<ServedPage, "pageDir" | "run">,
+  env?: NodeJS.ProcessEnv,
+) =>
+  served.run(
+    ["page", "claim", "--alongside", served.pageDir],
+    env !== undefined ? { env } : undefined,
+  );
 
 export const decodePngRgba = (page: Page, png: Uint8Array) =>
   page.evaluate(async (encoded: string) => {
@@ -411,6 +417,6 @@ export const pressAndHead = (page: Page, toggleSelector: string) =>
   );
 
 export async function writeHandoverAndTell(served: ServedPage, page: Page) {
-  served.appendEvent({ kind: "handover", author: "agent" });
+  await served.appendEvent({ kind: "handover", author: "agent" });
   await told(page);
 }

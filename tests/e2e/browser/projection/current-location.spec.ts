@@ -150,7 +150,7 @@ const STORE_ASK_PAGE = leafPage(
 /** Carried records of a thread on the ask that the agent has answered. */
 const answeredThread = (id: string, element = "store-ask") => [
   {
-    kind: "comment",
+    kind: "comment" as const,
     author: "user" as const,
     id,
     revision: 1,
@@ -158,7 +158,7 @@ const answeredThread = (id: string, element = "store-ask") => [
     anchor: { element },
   },
   {
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Claude",
     parent: id,

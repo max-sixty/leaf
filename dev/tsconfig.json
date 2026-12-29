@@ -64,6 +64,7 @@
     "../evals/root-guidance/*.ts",
     "../.config/vitest.server.config.ts",
     "../.config/vitest.dev.config.ts",
-    "../oxfmt.config.ts"
+    "../oxfmt.config.ts",
+    "../.claude/skills/developing-leaf/scripts/check_patterns.ts"
   ]
 }

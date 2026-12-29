@@ -1,8 +1,9 @@
 /** One whole exchange on the notification playground: the user sends settings, the agent
  *  takes them, reports, delivers and revises, and the user's comment on the result
  *  survives the revision that answers it. */
+import fs from "node:fs";
+import path from "node:path";
 import { writeField } from "../harness/actions.ts";
-import { readExample, serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { runLeaf } from "../harness/serve.ts";
 import { openPage, sending, told, waitForRevision } from "../harness/waits.ts";
@@ -15,7 +16,7 @@ test("settings sent from a playground come back as a result the user can comment
   page,
   serve,
 }) => {
-  const served = await serveExample(serve, "notification-playground", { log: false });
+  const served = await serve.authored("notification-playground");
   await openPage(page, served.baseUrl);
   await claimPage(served.pageDir, env);
   const latest = async (kind: string) => {
@@ -74,10 +75,12 @@ test("settings sent from a playground come back as a result the user can comment
   await expect(icon).toHaveAttribute("aria-label", creating);
 
   const artifact = "<article>\n  <h1>Checkout needs attention</h1>\n</article>\n";
-  const delivered = readExample("notification-playground").html.replace(
-    '<section id="notification-artifact" hidden>',
-    '<section id="notification-artifact">',
-  );
+  const delivered = fs
+    .readFileSync(path.join(served.pageDir, "index.html"), "utf8")
+    .replace(
+      '<section id="notification-artifact" hidden>',
+      '<section id="notification-artifact">',
+    );
   await served.setData("notification-artifact", artifact);
   const first = await served.publish(2, delivered, "Created the notification");
   await waitForRevision(page, first.revision);

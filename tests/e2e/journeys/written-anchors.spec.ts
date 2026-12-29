@@ -9,7 +9,6 @@ import {
   openThreads,
   PANEL_THREAD,
 } from "../harness/actions.ts";
-import { readExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
@@ -250,19 +249,15 @@ test.describe("shipped logs", () => {
 
 // Native blocks, the bundled widgets and projected text, which the file and the browser
 // could read differently.
-for (const name of ["developer/feature-gallery", "pr-walkthrough", "ship-review"]) {
+for (const name of ["feature-gallery", "pr-walkthrough", "ship-review"]) {
   test(`quotes captured from the file land on their words: ${name}`, async ({
     isolatedSession,
     page,
     serve,
   }) => {
     const { env } = isolatedSession;
-    // The shipped log would paint its own marks among these. A captured diff stays out
-    // too, since the file holds none of its words to quote.
-    const { html, options, data } = readExample(name, { log: false });
-    const served = await serve(html, options);
-    for (const [source, value] of Object.entries(data))
-      await served.setData(source, value);
+    // The shipped log would paint its own marks among these.
+    const served = await serve.authored(name, { log: false });
     await openPage(page, served.baseUrl);
     const words = (await page.locator("main").innerText()).split(/\s+/).filter(Boolean);
     const quotes: { id: string; quote: string }[] = [];

@@ -504,6 +504,13 @@ test("Done takes along the words left in the field", async ({ page, serve }) => 
     "choose",
     { value: ["job-heater"], words: ["Oil the gate"] },
   ]);
+
+  // The words still stand beside the picks, so taking Done back drafts no second copy.
+  await undo(page);
+  await expectQuestionsAnswered(page, "0/3");
+  await expect(own).toContainText("Oil the gate");
+  await expect(field).toHaveJSProperty("value", "");
+  expect(await storedDraftText(page, "widget:choose:jobs")).toBeNull();
 });
 
 test(

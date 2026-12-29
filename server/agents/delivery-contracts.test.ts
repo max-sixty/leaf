@@ -912,6 +912,54 @@ describe("delivery contracts — attention & eligibility rules", () => {
       ),
   );
 
+  it.live("owes a widget's answer beside the work its other button gives", () =>
+    withPage({ stamp: false }, (p) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const presence = yield* Presence;
+        yield* fs.makeDirectory(pathService.join(p.pageDir, "page", "widgets"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(p.pageDir, "page", "widgets", "lf-booking.js"),
+          "export function upgrade() {}\n",
+        );
+        const slot = { properties: { slot: { type: "string" } }, required: ["slot"] };
+        yield* fs.writeFileString(
+          pathService.join(p.pageDir, "page", "registry.json"),
+          JSON.stringify({
+            "lf-booking": {
+              description:
+                "A calendar that takes a booking and can ask for free times.",
+              attributes: { required: ["id"] },
+              question: "book",
+              verbs: { book: { detail: slot }, check: { detail: slot, task: true } },
+              example: '<lf-booking id="visit">Pick a time</lf-booking>',
+            },
+          }),
+        );
+        yield* p.writeHtml(
+          PAGE.replace(
+            "</section>",
+            '<lf-group id="when" label="When?"><lf-booking id="visit">Pick a time</lf-booking></lf-group></section>',
+          ),
+        );
+        yield* p.stamp("rev1");
+        const booked = yield* p.act("visit", "book", { slot: "Friday" });
+        const checked = yield* p.act("visit", "check", { slot: "Saturday" });
+        const { work } = yield* presence.readWork(
+          p.pageDir,
+          yield* readEvents(p.pageDir),
+        );
+        assert.deepStrictEqual(
+          work.answers.map(({ input }) => input),
+          [booked.id, checked.id],
+        );
+      }),
+    ),
+  );
+
   it.live("keeps widget actions, withdrawals, reports, and errors deliverable", () =>
     withPage({ stamp: false }, (p) =>
       Effect.gen(function* () {

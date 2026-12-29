@@ -395,7 +395,7 @@ test("the reference keeps its top and search still when filtering", async ({
         for (const axis of ["x", "y", "width", "height"] as const) {
           expect(Math.abs(field[axis] - initialSearch[axis])).toBeLessThanOrEqual(0.5);
         }
-        expect(dialog.y + dialog.height).toBeLessThanOrEqual(height - 16);
+        expect(dialog.y + dialog.height).toBeLessThanOrEqual(height - 12);
       }
       await page.keyboard.press("Escape");
       await expect(reference).toBeHidden();

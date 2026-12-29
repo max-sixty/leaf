@@ -204,16 +204,17 @@ export const keepPlace =
       }),
   );
 
-/** The native modal `<dialog>` shell shared by Leaf's chrome dialogs: `lf-ui`,
- *  `aria-label`, `closedby="any"` (backdrop click dismissal), key scope, `.modal(open)`,
- *  intercepted `cancel`, `close`, and `keepPlace` mounted directly on the `<dialog>`.
- *  Returns the element builder so callers chain dialog-specific attributes and
- *  `.children(...)`. */
+/** The native modal `<dialog>` shell shared by Leaf's chrome dialogs: their one look
+ *  (`lf-dialog`, chrome.css) unless it `fills` the window, `aria-label`, `closedby="any"`
+ *  (backdrop click dismissal), key scope, `.modal(open)`, intercepted `cancel`, `close`,
+ *  and `keepPlace` mounted directly on the `<dialog>`. Returns the element builder so
+ *  callers chain dialog-specific attributes and `.children(...)`. */
 export function modalDialog                (
   h             ,
   {
     ref,
     className,
+    fills = false,
     label,
     scope,
     open,
@@ -229,11 +230,12 @@ export function modalDialog                (
 
 
 
+
    ,
 ) {
   return h.dialog
     .ref(ref)
-    .class(`lf-ui ${className}`)
+    .class(`lf-ui ${fills ? "" : "lf-dialog "}${className}`)
     .attr("aria-label", label)
     .attr("closedby", "any")
     .attr(KEY_SCOPE, scope)

@@ -784,10 +784,13 @@ export function createAnnotationInventory({
       });
     }
 
-    const contributedTargets = new Set         ();
+    const contributedTarget = new Map                  ();
     for (const offered of contributionEntries()) {
       const node = offered.target();
-      if (node?.isConnected && !inChrome(node)) contributedTargets.add(node);
+      if (!node?.isConnected || inChrome(node)) continue;
+      const source = offered.source();
+      if (source) contributedTarget.set(source, node);
+      if (!contributedTarget.has(node)) contributedTarget.set(node, node);
     }
     const { projection } = reading;
     const activityAlreadyShown = new Set();
@@ -799,9 +802,9 @@ export function createAnnotationInventory({
         ? reading.work.byId.get(`widget:${entry.unit}`)
         : null;
       const target =
-        (question && (!widgetTarget || !contributedTargets.has(widgetTarget))
-          ? questionPlace(question, reading.work, null, get).node
-          : null) ?? widgetTarget;
+        (widgetTarget ? contributedTarget.get(widgetTarget) : null) ??
+        (question ? questionPlace(question, reading.work, null, get).node : null) ??
+        widgetTarget;
       if (!target) continue;
       const receipt = receiptByCoordinate.get(coordinate);
       if (!receipt) continue;
@@ -937,7 +940,9 @@ export function createAnnotationInventory({
       )
         continue;
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
-      const target = byId(subject.id);
+      const subjectTarget = byId(subject.id);
+      const target =
+        (subjectTarget ? contributedTarget.get(subjectTarget) : null) ?? subjectTarget;
       // The start on it, standing or stopped.
       const lineText = task.start?.text ?? null;
       const title = task.prompt.text ?? "";

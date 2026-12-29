@@ -93,7 +93,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const answers = (widget.attrs?.answers ?? "").split(",").map((each) => each.trim());
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
-  const given = widget.state?.answer;
+  const given = widget.state?.mark;
   const units = given && "units" in given ? given.units : {};
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
@@ -247,7 +247,7 @@ const Attend = Mount.makeStream(
 // ---------- The component ----------
 
 const live = ({ exhibit, state }: TableProps) =>
-  !exhibit && Boolean(state?.answer?.available);
+  !exhibit && Boolean(state?.mark?.available);
 
 const takeBack = () =>
   RecordAction.make({
@@ -262,7 +262,7 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
     ? [
         ...(read(props).sent ? [takeBack()] : []),
         RecordAction.make({
-          verb: "answer",
+          verb: "mark",
           detail: { row: row.id, answer },
           says: `${answer ?? "Cleared"}: ${row.name}`,
         }).pipe(Command.asNoop),

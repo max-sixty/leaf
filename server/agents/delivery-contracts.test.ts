@@ -1446,8 +1446,8 @@ const TABLE_ANSWERED =
 
 type WakeAct = "undo" | readonly [string, string, Rec];
 const TABLE_ACTS: ReadonlyArray<WakeAct> = [
-  ["branches", "answer", { row: "csv", answer: "Delete" }],
-  ["branches", "answer", { row: "nav", answer: "Keep" }],
+  ["branches", "mark", { row: "csv", answer: "Delete" }],
+  ["branches", "mark", { row: "nav", answer: "Keep" }],
   [
     "branches",
     "done",
@@ -2406,7 +2406,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & restated
         const row = (r: string, a: string) => ({
           kind: "action",
           widget: "branches",
-          verb: "answer",
+          verb: "mark",
           detail: { row: r, answer: a },
         });
         const done = (m: Record<string, string>) => ({

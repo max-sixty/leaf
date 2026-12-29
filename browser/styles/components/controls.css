@@ -769,6 +769,13 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-disclosure-marker::before {
   transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
 }
+/* The down arrow on a press that opens a menu or drawer turns over while it is open. */
+svg[data-lf-symbol="down"] {
+  transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
+}
+[aria-expanded="true"] > svg[data-lf-symbol="down"] {
+  rotate: 180deg;
+}
 /* The faces of Leaf's control roles, one face each. A widget builds a control by its
  * role (lib/controls.js), and control-faces.js (`ACTION_FACES`) lists the roles, is the one
  * place a role's classes are spelled and says what each role is for. Each face holds

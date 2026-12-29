@@ -99,7 +99,7 @@ test("a comment on external data outdates on change, and stale event responses s
   // 1. Stale-event response carrying newer data still updates [data-lf-datum="api"] without losing the newer event.
   await openPage(page, served.url);
   await startupProjectedData.call("noteServedState", page);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: "newer-event",
     author: "user",
@@ -212,7 +212,7 @@ test("a text document keeps comments on their lines across updates", async ({
     await selectWords(page, LOG_ROWS, row - 1);
     const selected = await anchors.call("selectedPassage", page);
     expect(selected?.anchor).toBeTruthy();
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       author: "user",
       revision: 1,
@@ -701,7 +701,7 @@ test("a source that returns under an unfinished reading stays current", async ({
     };
   });
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: "arriving",
     author: "agent",

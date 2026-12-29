@@ -15,7 +15,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { mediaPath, PANEL_PAGE, solidSvg } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   backGesture,
   dwelt,
@@ -172,26 +172,22 @@ test("modal tooltips take Escape before the modal and placed focus opens no tool
 });
 
 test("walk landings open no tooltip until Tab steps back onto the row", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  await runLeaf(
-    [
-      "thread",
-      "create",
-      served.pageDir,
-      "--element",
-      "lede",
-      "--title",
-      "Which day suits the launch?",
-      "--text",
-      "Which day suits the launch?",
-      "--question",
-    ],
-    isolatedSession.env,
-  );
+  await served.run([
+    "thread",
+    "create",
+    served.pageDir,
+    "--element",
+    "lede",
+    "--title",
+    "Which day suits the launch?",
+    "--text",
+    "Which day suits the launch?",
+    "--question",
+  ]);
   await page.clock.install();
   await openPage(page, served.url);
 
@@ -521,7 +517,6 @@ test("overlapping passages list their threads in reading order and click opens t
 });
 
 test("Threads rows preview their thread and omit status and age once the row shows On it", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -558,19 +553,16 @@ test("Threads rows preview their thread and omit status and age once the row sho
   }
 
   // Once the agent claims and marks the thread running ("On it"), the preview drops On it and age.
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
-  await runLeaf(
-    [
-      "task",
-      "status",
-      served.pageDir,
-      newest.id,
-      "running",
-      "--text",
-      "Reading the lede",
-    ],
-    isolatedSession.env,
-  );
+  await served.run(["page", "claim", served.pageDir]);
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    newest.id,
+    "running",
+    "--text",
+    "Reading the lede",
+  ]);
   await told(page);
   await expect(rows.first()).toContainText("On it");
   const runningParts = await previewParts(rows.first(), "focus");
@@ -747,7 +739,6 @@ test("Go-to hints reach page and message times while activity rows show time on 
 });
 
 test("section link previews name the section while Questions groups whole-section threads under its parent part", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -761,21 +752,18 @@ test("section link previews name the section while Questions groups whole-sectio
 ${"<p>More of the page.</p>".repeat(20)}`,
     ),
   );
-  await runLeaf(
-    [
-      "thread",
-      "create",
-      served.pageDir,
-      "--element",
-      "stall",
-      "--title",
-      "Wait for vendor?",
-      "--text",
-      "Should this wait for the vendor's release?",
-      "--question",
-    ],
-    isolatedSession.env,
-  );
+  await served.run([
+    "thread",
+    "create",
+    served.pageDir,
+    "--element",
+    "stall",
+    "--title",
+    "Wait for vendor?",
+    "--text",
+    "Should this wait for the vendor's release?",
+    "--question",
+  ]);
   await openPage(page, served.url);
   await page.locator("#to-stall").hover();
   await expect(page.locator(`${PREVIEW} .lf-preview-name`)).toHaveText(
@@ -1042,18 +1030,18 @@ test("a link into the page previews where it points", async ({ page, serve }) =>
     detail: { value: ["decision-ship"] },
     answered: true,
   });
-  appendComment(served, "Should this wait for the vendor's release?", {
+  await appendComment(served, "Should this wait for the vendor's release?", {
     author: "agent",
     question: true,
     anchor: { element: "stall" },
   });
-  appendComment(served, "Does backgrounding always clear it?", {
+  await appendComment(served, "Does backgrounding always clear it?", {
     anchor: { element: "stall-detail" },
   });
-  appendComment(served, "Does it cover queued edits?", {
+  await appendComment(served, "Does it cover queued edits?", {
     anchor: { element: "support-playbook" },
   });
-  appendComment(served, "Is this the right title?", {
+  await appendComment(served, "Is this the right title?", {
     anchor: { element: "second-sibling" },
   });
 
@@ -1214,7 +1202,7 @@ test("a thread's words where something else takes the pointer preview that", asy
     { element: "glossed", quote: "a gate" },
     { element: "prose", quote: "marked words" },
   ]) {
-    appendComment(served, `On ${anchor.element}`, { anchor });
+    await appendComment(served, `On ${anchor.element}`, { anchor });
   }
   await page.clock.install();
   await openPage(page, served.url);
@@ -1253,7 +1241,7 @@ test("a thread's words in a widget preview it unless the widget draws them", asy
     { element: "old", quote: "every feeder" },
     { element: "pg-words", quote: "candidate banner" },
   ]) {
-    appendComment(served, `On ${anchor.element}`, { anchor });
+    await appendComment(served, `On ${anchor.element}`, { anchor });
   }
   await page.clock.install();
   await openPage(page, served.url);
@@ -1276,7 +1264,7 @@ test("a thread's words in a widget preview it unless the widget draws them", asy
 
 test("a message's parts follow its accepted edit", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const thread = appendComment(
+  const thread = await appendComment(
     served,
     "## Original heading\n\nWords after the heading.",
   );
@@ -1308,7 +1296,7 @@ test("a control previews its word and every key that presses it", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const thread = appendComment(served, "Could the mobile cohort wait a week?");
+  const thread = await appendComment(served, "Could the mobile cohort wait a week?");
   await page.clock.install();
   await openPage(page, served.url);
   const view = await openPanelThread(page, thread);
@@ -1424,7 +1412,7 @@ test("a passage entered by bold words lets the link and gloss in it preview", as
     ],
     ["Check the first group only.", "partial", "This section keeps the first"],
   ] as const)
-    appendComment(served, text, { anchor: { element, quote } });
+    await appendComment(served, text, { anchor: { element, quote } });
   await page.clock.install();
   await openPage(page, served.url);
   const word = page.locator(PREVIEW).locator(".lf-preview-word");
@@ -1499,10 +1487,14 @@ for (const theme of ["reading", "ui"] as const) {
       packages: ["default", theme],
       reading: theme === "reading",
     });
-    const threadId = appendComment(served, "Why does `page check --render` differ?", {
-      anchor: { element: "fig-render" },
-    });
-    const passageThreadId = appendComment(served, "Quoted inline code", {
+    const threadId = await appendComment(
+      served,
+      "Why does `page check --render` differ?",
+      {
+        anchor: { element: "fig-render" },
+      },
+    );
+    const passageThreadId = await appendComment(served, "Quoted inline code", {
       anchor: {
         element: "fig-render",
         quote: "what page check --render shows",

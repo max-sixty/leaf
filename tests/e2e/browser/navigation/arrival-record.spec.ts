@@ -228,7 +228,7 @@ test("a reload keeps where a card was read to", async ({ page, serve }) => {
     events: [
       userComment("Why here?", { element: "p1", quote: "Paragraph 1." }, { id: root }),
       ...Array.from({ length: 7 }, (_, n) => ({
-        kind: "reply",
+        kind: "reply" as const,
         author: "agent" as const,
         agent: "Claude",
         parent: root,
@@ -1427,7 +1427,7 @@ test(
       events: [
         threadAt(1, root),
         ...Array.from({ length: 7 }, (_, n) => ({
-          kind: "reply",
+          kind: "reply" as const,
           author: "agent" as const,
           agent: "Claude",
           parent: root,

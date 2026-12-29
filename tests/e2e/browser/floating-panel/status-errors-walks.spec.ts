@@ -131,7 +131,7 @@ for (const shownBy of ["placeholder", "menu", "peek"] as const) {
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Can we simplify the logging?");
+    const root = await appendComment(served, "Can we simplify the logging?");
     const codexSay = await served.claimForCodex();
     await floating(page, served.url);
     if (shownBy !== "peek") {
@@ -268,7 +268,7 @@ test("only the folded Leaf shows a status peek and passing notices never interru
 
   await test.step("passing notices stay out of active drafts and show on folded Leaf peek", async () => {
     const served = await serve(LONG_PAGE);
-    appendComment(served, "Is the window long enough?");
+    await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     const peek = page.locator(".lf-fp-peek");
     await renderFloatingPanel.call("notice", page, "Saved for later");
@@ -297,7 +297,6 @@ test("only the folded Leaf shows a status peek and passing notices never interru
 
 test("working status sheen animates words only and responds to media preferences", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
   const withWorking = async (
@@ -309,8 +308,8 @@ test("working status sheen animates words only and responds to media preferences
     ) => Promise<void>,
   ) => {
     const served = await serve(html);
-    await claimPage(served.pageDir, isolatedSession.env);
-    await startWork(served.pageDir, "Drafting the rollout", isolatedSession.env);
+    await claimPage(served);
+    await startWork(served, "Drafting the rollout");
     const page = await openWithScript(browser, served.url, EDITOR_ROOTS);
     await fn(page, inField(page, ".lf-compose-placeholder-words"), served);
   };
@@ -428,13 +427,12 @@ test("working status sheen animates words only and responds to media preferences
 });
 
 test("a refused key stands as an error in the field and menu", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  await claimPage(served.pageDir, isolatedSession.env);
-  await startWork(served.pageDir, "Drafting the rollout", isolatedSession.env);
+  await claimPage(served);
+  await startWork(served, "Drafting the rollout");
   await floating(page, served.url);
   const words = page.locator(".lf-fp-field .lf-compose-placeholder-words");
   const peek = page.locator(".lf-fp-peek");
@@ -447,7 +445,7 @@ test("a refused key stands as an error in the field and menu", async ({
     route.fulfill({ status: 401, body: "{}" }),
   );
   try {
-    served.appendEvent({ kind: "handover", author: "agent" });
+    await served.appendEvent({ kind: "handover", author: "agent" });
     await expectSays(page, "error");
     await expectPlaceholder(page, /^Lost access/);
     const found = /\/\s*([\d.]+)\)$/.exec(
@@ -682,7 +680,7 @@ test("walk pips show beside status, keep shownWindow, and stay between answered 
     await pips.locator(".lf-stop-press").first().click();
     await expectPips(pips, "Question 1 of 2");
     await expect(field(p)).not.toBeFocused();
-    appendComment(served, "Which day suits the launch?", {
+    await appendComment(served, "Which day suits the launch?", {
       author: "agent",
       question: true,
     });
@@ -760,7 +758,7 @@ test("open thread Reply end press aligns with page end press, stands beside walk
   serve,
 }) => {
   const served = await serve(QUESTION_PAGE);
-  appendComment(served, "Is the window long enough?");
+  await appendComment(served, "Is the window long enough?");
   await floating(page, served.url);
   await fromBody(page);
 
@@ -854,9 +852,9 @@ test("thread walk pips stay through resolving and switching, and pressing a shif
       ["p0", "Second on p0"],
       ["p1", "Sole on p1"],
     ] as const) {
-      appendComment(served, text, { anchor: { element: el } });
+      await appendComment(served, text, { anchor: { element: el } });
     }
-    appendComment(served, "General thread");
+    await appendComment(served, "General thread");
     await floating(page, served.url);
     const pips = inField(page, ".lf-stops");
 
@@ -927,7 +925,7 @@ test("a finished stop's pip drops out from where it stood as the walk goes on", 
     ),
   );
   for (const id of ["one", "two", "three", "four"])
-    appendComment(served, `About ${id}?`, { anchor: { element: id } });
+    await appendComment(served, `About ${id}?`, { anchor: { element: id } });
   await floating(page, served.url);
   const strip = inField(page, ".lf-stops");
   const card = page.locator(".lf-margin-preview");
@@ -1052,7 +1050,7 @@ test("the folded icon's status keeps its words while shown and reads the current
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Can we simplify the logging?");
+  const root = await appendComment(served, "Can we simplify the logging?");
   const say = await served.claimForCodex();
   await floating(page, served.url);
   await fromBody(page, ".");
@@ -1098,7 +1096,6 @@ test("the folded icon's status keeps its words while shown and reads the current
 });
 
 test("the field's title gives a status whole only where the field cuts it short", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -1112,13 +1109,12 @@ test("the field's title gives a status whole only where the field cuts it short"
   await expectPlaceholder(page, /^No agent\b/);
   expect(await title()).toBeNull();
 
-  const { env } = isolatedSession;
   const cut = `Editing the README for your 17 comments: ${"cuts, headings and checks; ".repeat(5)}`;
-  await claimPage(served.pageDir, env);
+  await claimPage(served);
   let task: string | undefined;
   const working = async (status: string) => {
     await page.mouse.move(5, 5);
-    task = await startWork(served.pageDir, status, env, { task });
+    task = await startWork(served, status, { task });
     await expect(field(page)).toHaveAttribute("placeholder", new RegExp(status.trim()));
   };
   await working(cut);
@@ -1143,7 +1139,7 @@ test("a pointer press on the joined notice moves the walk, and focus where it st
   await expect(rows).toHaveCount(3);
   /** Let a thread join, press its notice and return its row, where the walk now stands. */
   const pressJoined = async (words: string) => {
-    appendComment(served, words, { author: "agent", agent: "Claude" });
+    await appendComment(served, words, { author: "agent", agent: "Claude" });
     await told(page);
     const notice = page.locator(".lf-fp-joined .lf-thread-news");
     await expectPreviewWords(notice, "1 new thread");

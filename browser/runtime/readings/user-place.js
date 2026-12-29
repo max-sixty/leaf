@@ -241,7 +241,8 @@ export const placeInputLayer = Layer.effectDiscard(
     // section closing above the control carries it up with nothing scrolled at all. The
     // user's click decides, so a radio the page's code picks for a Next button holds
     // nothing, though its `input` is trusted; a range or a select, which a key turns with
-    // no click, is heard by its `input`. A widget keeps the place of what it draws.
+    // no click, is heard by its `input`. A widget keeps the place around the controls it
+    // draws, which can be another: a depth dial keeps the line the user reads instead.
     let endHold                      = null;
     const set = (event       ) => {
       const at = event.composedPath()[0];

@@ -32,7 +32,7 @@ they are in and the secondary controls named below.
 
 - **Controls stay where the user aims.** A press, hover, focus or key moves neither the
   control under it nor that control's neighbours. `runtime/readings/user-place.js`
-  (`holdSetting`) keeps this for a control the user sets, whatever the page's code does. A box grows away from the edge its
+  (`holdSetting`) keeps this for a setting the page's author wrote, whatever the page's code does. A box grows away from the edge its
   controls stand on, or keeps its size while its controls are in use. Where pressing a
   control removes it, the result may take its place, as the next thread's Resolve does
   after a Resolve. Nothing hard to undo arrives under a pointer that hasn't moved.

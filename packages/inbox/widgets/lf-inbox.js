@@ -415,7 +415,7 @@ const Inbox = Html.component({
               h.span.children(provenanceLabel(decision)),
               decision.kind !== "widget"
                 ? h.span
-                    .class("lf-inbox-chip")
+                    .class("lf-tag")
                     .children(decision.kind === "message" ? "Reply" : "Send it again")
                 : null,
             ),
@@ -570,7 +570,7 @@ const Inbox = Html.component({
                                   .class("lf-inbox-prov-title")
                                   .children(provenanceLabel(active)),
                                 activeOffQueue
-                                  ? h.span.class("lf-inbox-chip").children("Left queue")
+                                  ? h.span.class("lf-tag").children("Left queue")
                                   : null,
                               ),
                             h.div.class("lf-inbox-prov-actions").children(

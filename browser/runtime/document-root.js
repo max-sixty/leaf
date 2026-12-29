@@ -143,26 +143,15 @@ import { ResumeWritingKeys } from "./records/draft-resume.js";
 import { FirstUnreadKeys } from "./records/thread/read.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
-import { AboutPage, aboutOpening } from "./panel/page-about.js";
+import { AboutDialog } from "./panel/page-about.js";
 import { questionsCountAtom } from "./state/work-list-api.js";
 import {
-  CommandReference,
+  CommandReferenceDialog,
   commandReferenceLayer,
   ReferenceKeys,
-  referenceOpening,
-
 } from "./panel/page-keys/command-reference.js";
-import {
-  PageMap,
-  mapOpening,
-
-} from "./panel/page-map-dialog.js";
-import {
-  MediaKeys,
-  MediaViewer,
-  viewerOpening,
-
-} from "./records/media.js";
+import { PageMapDialog } from "./panel/page-map-dialog.js";
+import { MediaKeys, MediaViewerDialog } from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { InteractionLog } from "./transport/interaction-log.js";
@@ -181,59 +170,11 @@ const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
 const PressesMark = UiAtom.share(Atom.make(pressesMarkPage), { name: "PressesMark" });
-const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
-const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
-const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
-const ViewerOpening = UiAtom.share(viewerOpening, { name: "ViewerOpening" });
 
 const ChromeMessage = UiSchema.TaggedEnum({
-  ClosedAbout: {},
-  // The command reference opened as `key` has closed; a newer opening stands.
-  ClosedReference: { key: Schema.Number },
-  // The Page Map opened as `key` has closed.
-  ClosedMap: { key: Schema.Number },
-  // The image viewer opened as `key` has closed.
-  ClosedViewer: { key: Schema.Number },
   // A close put the comment box away.
   LeftBox: {},
 });
-
-// The command reference stands open while an opening stands, each opening a new
-// instance (panel/page-keys/command-reference.js).
-const referenceView = (h                                   , opening                ) =>
-  opening && !opening.ended
-    ? CommandReference(h, {
-        key: String(opening.key),
-        props: { opening },
-        onEmit: {
-          RequestedClose: () => ChromeMessage.ClosedReference({ key: opening.key }),
-        },
-      })
-    : null;
-
-// The Page Map stands open while an opening stands, each opening a new instance
-// (panel/page-map-dialog.js).
-const mapView = (h                                   , opening                ) =>
-  opening && !opening.ended
-    ? PageMap(h, {
-        key: String(opening.key),
-        props: { opening },
-        onEmit: { RequestedClose: () => ChromeMessage.ClosedMap({ key: opening.key }) },
-      })
-    : null;
-
-// The image viewer stands open while an opening stands, each opening a new instance
-// (records/media.js).
-const viewerView = (h                                   , opening                ) =>
-  opening
-    ? MediaViewer(h, {
-        key: String(opening.key),
-        props: { opening },
-        onEmit: {
-          RequestedClose: () => ChromeMessage.ClosedViewer({ key: opening.key }),
-        },
-      })
-    : null;
 
 const ChromeRoot = Html.component({
   name: "leaf/Chrome",
@@ -242,10 +183,6 @@ const ChromeRoot = Html.component({
   reads: {
     hidden: AnnotationsHidden,
     pressesMark: PressesMark,
-    about: AboutOpening,
-    reference: ReferenceOpening,
-    map: MapOpening,
-    viewer: ViewerOpening,
     comment: CommentSeat,
     // Whether the comment box stands. Its going is how the chrome hears a close put the
     // box away, and the user the box held is handed on once that close's draw has
@@ -259,17 +196,6 @@ const ChromeRoot = Html.component({
 }).make({
   init: () => null,
   update: {
-    ClosedAbout: ($) => $.run(AboutOpening.set(null)),
-    ClosedReference: ($, { key }) =>
-      $.reads.reference?.key === key && !$.reads.reference.ended
-        ? $.run(ReferenceOpening.set(null))
-        : $.model,
-    ClosedMap: ($, { key }) =>
-      $.reads.map?.key === key && !$.reads.map.ended
-        ? $.run(MapOpening.set(null))
-        : $.model,
-    ClosedViewer: ($, { key }) =>
-      $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
     LeftBox: ($) => $.run(LeaveBox.make({})),
   },
   view: (h) =>
@@ -326,16 +252,10 @@ const ChromeRoot = Html.component({
           props: {},
           fallback: () => contents(h, []),
         }),
-        h.reads.about
-          ? AboutPage(h, {
-              key: "about",
-              props: h.reads.about,
-              onEmit: { RequestedClose: () => ChromeMessage.ClosedAbout() },
-            })
-          : null,
-        referenceView(h, h.reads.reference),
-        mapView(h, h.reads.map),
-        viewerView(h, h.reads.viewer),
+        AboutDialog(h, { key: "about" }),
+        CommandReferenceDialog(h, { key: "reference" }),
+        PageMapDialog(h, { key: "map" }),
+        MediaViewerDialog(h, { key: "viewer" }),
         Keys(h, {}),
         UndoKeys(h, {}),
         ReadingKeys(h, {}),

@@ -2085,23 +2085,20 @@ test.describe("the summary", () => {
     await page.keyboard.press("Escape");
     await expect(choices).toHaveCount(0);
 
-    // Where the page takes no answer, the question is back with its reason.
+    // Undo on its own page asks it again.
     await page.getByRole("button", { name: "Summary" }).click();
-    await asking.appendEvent({
-      id: "cleared",
-      kind: "action",
-      author: "user",
-      revision: 1,
-      widget: "sail",
-      verb: "choose",
-      detail: { value: null },
-    });
+    const last = (await asking.readEvents()).at(-1)!;
+    await asking.postEvent({ kind: "undo", undoes: last.id });
     await expect(choices).toBeVisible();
+
+    // Where the page takes no answer, the question is back, and the notice says why.
     await page.route("**/api/pages/*/answer", (route) =>
       route.fulfill({ status: 400, json: { error: "The question has changed" } }),
     );
     await choice("The 2 pm").click();
-    await expect(page.getByText("Not answered: The question has changed")).toBeVisible();
+    await expect(
+      page.getByText("Not answered: The question has changed").last(),
+    ).toBeVisible();
     await expect(choice("The 2 pm")).toHaveAttribute("aria-pressed", "false");
     takeBrowserErrors(page);
     await live.stop();

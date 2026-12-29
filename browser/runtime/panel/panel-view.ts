@@ -798,7 +798,7 @@ const searchScope = (
   isListSearch(searchMode)
     ? {
         scope: SEARCH_SCOPE,
-        title: "In the panel's search",
+        title: "In the panel’s search",
         stands: "around",
         rows: [
           {

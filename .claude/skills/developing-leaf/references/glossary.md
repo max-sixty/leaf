@@ -24,7 +24,7 @@ speaker, which its face shows (`base/voice.ts`):
 |---|---|---|
 | **Agent** | Regular upright | What the agent wrote (a message, a status line, a task's title), and a label that rests on a command it ran: “On it”, “Your turn”, “Still to do”, “Later”, “Waiting on CI”, “Answered”, and an own task's “Done”, “Failed” or “Dropped” |
 | **Leaf** | Italic | What Leaf infers from the harness or the clock (“Queued for Claude”, “Not answered”, “Working” until the agent writes a status line), its notices and errors, unread counts, “Resolved”, and an empty field's prompt (“Reply…”, “Find…”) |
-| **No one** | The interface's upright face | Names of controls, lists and threads, positions (“3 of 11”) and times. Beside the agent's words in one control, such as the comment field, they take Leaf's italic |
+| **No one** | The interface's upright face | Names of controls, lists and threads, positions (“3 of 11”, or “3/11” between two arrows) and times. Beside the agent's words in one control, such as the comment field, they take Leaf's italic |
 
 - **Leaf's phrases are a state or a past participle** (“Stopped”, “Delivered”). Leaf
   doesn't put words in the agent's mouth (“Got it”, “Working on it”) or narrate it from
@@ -194,7 +194,7 @@ protocol and each record's format.
 |---|---|---|
 | **Update** | One input the user sends the agent, of any kind | `comment`, `reply`, `edit`, `action`, `Workflow.input` |
 | **Action** | A user's update through a widget | `action`, `verb` |
-| **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent's change” |
+| **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent’s change” |
 | **Gesture** | Pointer or key input, in the platform's sense | |
 | **In force** | An event that no undo, restating revision or version note has taken back (`threads.InForce`) | `in_force` |
 | **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused |

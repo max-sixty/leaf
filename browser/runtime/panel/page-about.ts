@@ -284,9 +284,6 @@ const DismissAbout = Command.make(
     ),
 );
 
-const copying = (value: string, noun: string, action = "copy") =>
-  PresentCopy({ value, noun, action });
-
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
   h.div
     .key(label)
@@ -301,7 +298,8 @@ const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
               "",
               `Copy ${label.toLowerCase()}`,
               { key: `copy:${label}`, action: copies },
-              (press) => press.onMount(copying(value, label, copies)),
+              (press) =>
+                press.onMount(PresentCopy({ value, noun: label, action: copies })),
             )
           : null,
         note ? h.small.children(note) : null,
@@ -349,7 +347,7 @@ export const AboutPage = Html.component({
         h.div.class("lf-about-acts").children(
           h.button
             .attrs(pressAttributes("commit"))
-            .onMount(copying(h.props.opening.report, "Report"))
+            .onMount(PresentCopy({ value: h.props.opening.report, noun: "report" }))
             .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy report"),
           h.a
             .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))

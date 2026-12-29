@@ -69,7 +69,7 @@ import {
 
 
 const runs = (live         ) => (live ? "runs" : "unavailable")                  ;
-const FOLDED = "Folded to the icon";
+const FOLDED = "Folded";
 const announce = (words        ) => getService(Notifications).announce(words);
 
 export function createPanelKeys(

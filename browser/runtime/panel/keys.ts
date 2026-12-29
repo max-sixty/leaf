@@ -69,7 +69,7 @@ import {
 
 type Key = readonly [row: KeyRow, run?: () => unknown];
 const runs = (live: boolean) => (live ? "runs" : "unavailable") as KeyRow["does"];
-const FOLDED = "Folded to the icon";
+const FOLDED = "Folded";
 const announce = (words: string) => getService(Notifications).announce(words);
 
 export function createPanelKeys(

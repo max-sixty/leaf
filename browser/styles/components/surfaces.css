@@ -986,10 +986,10 @@ summary {
   font: var(--lf-font-name);
   color: var(--lf-accent);
 }
-/* Each name wears its party's colour, in a thread and on a question's card alike, as its
-   message wears its ground (above): the user's the green of their marks and the agent's
-   the blue of its own, so the name says whose words follow before it is read. The user
-   chose this in the playground, knowing the agent's blue is also the links'. */
+/* Each name wears its party's colour, as its message wears its ground (above): the user's
+   the green of their marks and the agent's the blue of its own, so the name says whose
+   words follow before it is read. The user chose this for a thread's views, knowing the
+   agent's blue is also the links'; a question's card follows them. */
 .lf-msg[data-lf-author="user"] > .lf-msg-head b {
   color: var(--lf-ok-ink);
 }

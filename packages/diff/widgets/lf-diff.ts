@@ -2564,7 +2564,7 @@ function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
   // stand on the filter's box too, whose Expand all control counts as in it, so Escape
   // there leaves the filter.
   const filterKeys: DrawnKeys<DiffMessage> = {
-    title: "In a diff review's filter",
+    title: "In a diff review’s search",
     rows: [
       {
         id: "diff.search.files",
@@ -2588,7 +2588,7 @@ function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
       {
         id: "diff.search.leave",
         keys: ["Escape"],
-        title: "leave filter",
+        title: "leave search",
         when: query === "",
         message: DiffMessage.PressedLeaveFilter(),
       },

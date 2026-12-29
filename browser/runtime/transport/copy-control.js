@@ -170,9 +170,9 @@ const CopyMountArgs = {
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
  *  `pressAttributes`): its value (or `beforeCopy`, which reads it from the
  *  pressed button), the `noun` its outcome names (“Link copied”, “Link not copied”),
- *  and optional `action` symbol to restore after feedback. A key that copies presses the button (lib/effect-helpers.ts,
- *  `Press`). Wire it before commit because a command chosen from the reference can
- *  press a newly drawn button as the view commits. */
+ *  and optional `action` symbol to restore after feedback. A key that copies presses
+ *  the button (lib/effect-helpers.ts, `Press`). Wire it before commit because a command
+ *  chosen from the reference can press a newly drawn button as the view commits. */
 export const PresentCopy = Mount.make(
   "PresentCopy",
   { args: CopyMountArgs, beforeCommit: true },

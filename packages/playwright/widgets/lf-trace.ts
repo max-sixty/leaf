@@ -759,7 +759,7 @@ function MomentList(
       travels: true,
     }));
   const listed = all.filter((one) => here.includes(one) || !one.point);
-  return withKeys(h, { title: "In a recording's moments", rows }, (keys) =>
+  return withKeys(h, { title: "In a recording’s moments", rows }, (keys) =>
     keys
       .scope(h.div)
       .class("lf-trace-bookmark-list lf-rows")
@@ -1118,7 +1118,7 @@ function drawRecording(drawing: Drawing) {
       scope.points.length
         ? withKeys(
             h,
-            { title: "On a recording's timeline", rows: quoted ? [] : onTimeline },
+            { title: "On a recording’s timeline", rows: quoted ? [] : onTimeline },
             (keys) =>
               keys
                 .scope(

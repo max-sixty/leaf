@@ -150,12 +150,12 @@ test("a shot keeps its reserved frame while images load", async ({
     await failedView.focus();
     await refuse(routes.get(failing.src)!);
     const refusal = failed.locator(".lf-error");
-    await expect(refusal).toContainText("a screenshot didn't load");
-    await consumeBrowserErrors(page, "a screenshot didn't load");
+    await expect(refusal).toContainText("a screenshot didn’t load");
+    await consumeBrowserErrors(page, "a screenshot didn’t load");
     await expect(failedView).toBeFocused();
     await view(failed, "Pair").click();
     await expect(failed).toHaveAttribute("data-lf-shot-mode", "pair");
-    await expect(refusal).toContainText("a screenshot didn't load");
+    await expect(refusal).toContainText("a screenshot didn’t load");
 
     const held = page.locator("#held");
     const heldView = held.getByRole("radio").first();

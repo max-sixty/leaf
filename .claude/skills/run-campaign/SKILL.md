@@ -42,10 +42,10 @@ another company review it, since it misses different things.
 Leave yourself time to judge what is worth doing and what to stop. Sessions can share
 most things through issues, branches and files, and come to you for a decision.
 
-- **The maintainer** answers on one page, which is yours. Models don't predict what they
-  will like. Judges matched 32 of 65 of their picks between looks, where guessing gets 26,
-  and posts polished on simulated readers were thrown out. So looks and public words start
-  from a pick or a rough line of theirs.
+- **The maintainer** answers on one page, which is yours. How Leaf looks and what it says
+  in public are matters of their taste. Agents who polish either on each other's judgment
+  can agree on something the maintainer doesn't want, so start from a pick or a rough line
+  of theirs.
 - **Memory.** A conversation that has been summarized many times comes to hold things that
   aren't so. Keep decisions and their evidence on the page or in issues, so that another
   session, or you the next day, can start from those.

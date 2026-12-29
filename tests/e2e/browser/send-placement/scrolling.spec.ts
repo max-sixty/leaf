@@ -10,7 +10,6 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
@@ -630,7 +629,7 @@ for (const shown of ["at Fit", "at Fit at the window's foot", "at 100%"] as cons
     page,
     serve,
   }) => {
-    const served = await serveExample(serve, "release-notes");
+    const served = await serve.authored("release-notes");
     await openPage(page, served.url);
     await resized(page, 1440, 900);
     const shot = page.locator("#rn-console-shot");

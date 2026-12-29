@@ -10,7 +10,6 @@ import {
   setVisibility,
   writeField,
 } from "../harness/actions.ts";
-import { serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
@@ -442,10 +441,7 @@ test("reading a thread moves nothing in it", async ({
 });
 
 test("a card its placement brings into view is read", async ({ browser, serve }) => {
-  const served = await serveExample(
-    serve,
-    "../tests/fixtures/pages/thread-choice-hints",
-  );
+  const served = await serve.authored("thread-choice-hints");
   const context = await browser.newContext({
     viewport: { width: 1200, height: 900 },
     reducedMotion: "reduce",

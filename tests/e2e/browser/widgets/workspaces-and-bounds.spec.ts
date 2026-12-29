@@ -7,7 +7,6 @@ import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
 import type * as WidgetsWorkspaces from "../../../in_page/widgets_workspaces_and_bounds.ts";
 import { boxOf, saveSource } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -1087,12 +1086,9 @@ test("regions inside a bounded pane body flow within the body that scrolls", asy
 
 test("a release page is wide and keeps the log on its newest line", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
-  const served = await serveExample(serve, "live-progress", {
-    env: isolatedSession.env,
-  });
+  const served = await serve.authored("live-progress");
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   await openPage(page, served.baseUrl);
   const bodyIds = ["lp-current-state", "lp-checks", "lp-log", "lp-release"] as const;
@@ -1777,13 +1773,10 @@ test("a bound a revision gives a log's part takes its box from the log", async (
 });
 
 test("monitoring evidence moves without stealing position or the summary", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serveExample(serve, "live-progress", {
-    env: isolatedSession.env,
-  });
+  const served = await serve.authored("live-progress");
   await openPage(page, served.baseUrl);
   await expectQuestionsAnswered(page, "0/1");
   await sending(page, "the rollback pick", () =>
@@ -1879,7 +1872,7 @@ test("monitoring evidence moves without stealing position or the summary", async
     incorporated = incorporated.replace(pattern, () => after);
   }
   const stamped = await served.publish(
-    2,
+    served.version + 1,
     incorporated,
     "Pass the finance check and promote checkout-v2",
   );

@@ -7,7 +7,6 @@ import {
   openQuestions,
   openThreads,
 } from "../harness/actions.ts";
-import { serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import type { ServeFixture } from "../harness/serve.ts";
 import { panelView, waitUntilReady } from "../harness/waits.ts";
@@ -30,15 +29,14 @@ const PAGES = [
   // A multiple choice with Done, and a suggestion's Accept.
   {
     name: "deck",
-    open: (serve: ServeFixture) => serveExample(serve, "developer/deck"),
+    open: (serve: ServeFixture) => serve.authored("deck"),
     controls: ["Accept", "Done"],
     gestures: ["action", "undo"],
   },
   // A required draft's Edit.
   {
     name: "command-hub",
-    open: (serve: ServeFixture) =>
-      serveExample(serve, "../tests/fixtures/pages/command-hub"),
+    open: (serve: ServeFixture) => serve.authored("command-hub"),
     controls: ["Edit"],
     gestures: ["undo"],
   },

@@ -2,10 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { readExample, serveExample } from "../harness/examples.ts";
 import { expect } from "../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../harness/serve.ts";
-import { exampleMediaDir } from "../harness/session.ts";
+import { exampleMediaDir, REPO_ROOT } from "../harness/session.ts";
 import { expectNearObject } from "../harness/waits.ts";
 
 export const RULER = ".lf-axis-tick[data-lf-major]";
@@ -45,7 +44,19 @@ export type Rec = {
 };
 
 export const recorded = (): Rec =>
-  readExample("developer/playwright-trace-gallery").data["release-journey"] as Rec;
+  (
+    JSON.parse(
+      fs.readFileSync(
+        path.join(
+          REPO_ROOT,
+          "examples",
+          "developer",
+          "playwright-trace-gallery.data.json",
+        ),
+        "utf8",
+      ),
+    ) as { "release-journey": Rec }
+  )["release-journey"];
 
 export const part = (r: Rec, kind: string, val: string) => {
   const pre = `trace-${r.archive.sha256}-`;
@@ -105,11 +116,9 @@ export async function tracePage(
 }
 
 export const serveGallery = (serve: ServeFixture) =>
-  serveExample(serve, "developer/playwright-trace-gallery");
+  serve.authored("playwright-trace-gallery");
 export const servePaired = (serve: ServeFixture) =>
-  serveExample(serve, "../tests/fixtures/pages/playwright-paired-results", {
-    packages: ["playwright"],
-  });
+  serve.authored("playwright-paired-results");
 
 export const loc = (w: Locator, cls: string) => w.locator(`.lf-trace-${cls}`);
 export const btn = (w: Locator, name: string) =>

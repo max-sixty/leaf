@@ -2,7 +2,7 @@
  *  agent has it, and agent work standing in an option. */
 import type { Page } from "playwright/test";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
-import { openPanelThread, textField, writeField } from "../../harness/actions.ts";
+import { openPanelThread, textField, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -200,7 +200,7 @@ test("a pick's second tick says the agent has the answer", async ({
     const marker = marginMarker(page, "who");
     await sending(page, "none of them", () => done.click());
     await expect(marker).toHaveAttribute("aria-label", /^Queued for Claude/);
-    await sending(page, "Done taken back", () => done.click());
+    await undo(page);
     await sending(page, "one of several", () =>
       page.locator("#ops > .lf-pick").click(),
     );

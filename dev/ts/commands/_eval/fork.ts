@@ -105,7 +105,6 @@ import {
   tryUser,
   userError,
 } from "../../lib/errors.ts";
-import { preparePage, readFixture, recordRunContext } from "../../lib/fixtures.ts";
 import { armEnvironment } from "../../lib/harnesses/environment.ts";
 import { MODELS, priceUsage } from "../../lib/harnesses/models.ts";
 import { childHome, hostHome, scratch } from "../../lib/harnesses/sandbox.ts";
@@ -118,9 +117,11 @@ import {
   traceResult,
 } from "../../lib/harnesses/traces.ts";
 import { runProcess } from "../../lib/process.ts";
+import { parseCompleteJsonl } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { definition } from "./eval-cases.ts";
 import { type ExecutorOptions, roundedCost, spent } from "./executor.ts";
+import { buildSource } from "./live-copies.ts";
 
 type Json = Readonly<Record<string, unknown>>;
 
@@ -427,15 +428,7 @@ const buildPage = Effect.fnUntraced(
     fs.mkdirSync(path.dirname(source));
     fs.copyFileSync(path.join(REPO_ROOT, "evals", scenario.page), source);
     fs.writeFileSync(path.join(path.dirname(source), "layer.json"), '["reading"]');
-    const runLeaf = (args: ReadonlyArray<string>, stdin?: string) =>
-      runArmLeaf(payload, state, args, stdin === undefined ? {} : { stdin });
-    const fixture = yield* readFixture(source, { runLeaf, runtime: payload });
-    yield* preparePage(page, fixture, runLeaf);
-    yield* recordRunContext(page, {
-      purpose: "automated",
-      run: state,
-      authoredSource: source,
-    });
+    yield* buildSource(payload, state, source, page);
     if (scenario.log !== undefined) {
       yield* armRecords({
         armDir: payload,
@@ -522,12 +515,7 @@ export interface Prefix {
 
 /** The complete records of the transcript at `file`, whose session may be writing. */
 const transcriptRecords = (file: string): Array<TranscriptRecord> =>
-  fs
-    .readFileSync(file, "utf8")
-    .split("\n")
-    .slice(0, -1)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as TranscriptRecord);
+  parseCompleteJsonl(fs.readFileSync(file)) as Array<TranscriptRecord>;
 
 /** The last prompt snapshot in the newest transcript under the Claude Code directory
  *  `config` whose last one was recorded, with its tools, under the identity `cliPrefix`.

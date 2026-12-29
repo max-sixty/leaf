@@ -1,24 +1,24 @@
 /** What arm-scoped admission and media discovery do with a real page's log and layer. */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { readEvents } from "../../../server/records/events.ts";
+import { useTempDirs } from "../test-helpers.ts";
 import { armMissingMedia, armRecords } from "./arm-records.ts";
 import { copyWorkingTree, runArmLeaf } from "./arms.ts";
 import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
+const makeTempDir = useTempDirs("leaf-arm-records-");
 let scratch: string;
 let pageDir: string;
 beforeEach(() => {
-  scratch = mkdtempSync(path.join(os.tmpdir(), "leaf-arm-records-"));
+  scratch = makeTempDir();
   pageDir = path.join(scratch, "page");
 });
-afterEach(() => rmSync(scratch, { recursive: true, force: true }));
 
 const leaf = (...args: ReadonlyArray<string>) =>
   Effect.runPromise(

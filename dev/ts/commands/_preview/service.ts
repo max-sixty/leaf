@@ -50,7 +50,6 @@ import {
   withRestartingServer,
 } from "../../../../server/pages/hosting.ts";
 import { collectFindings } from "../../../../server/platform/command-result.ts";
-import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import {
@@ -103,6 +102,7 @@ import {
   refreshMedia,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
+import { SCRUBBED_IDENTITY_ENV } from "../../lib/harnesses/environment.ts";
 import { fileStem, resolvePath } from "../../lib/paths.ts";
 import { mergeBase, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
@@ -120,9 +120,6 @@ import {
 const WATCH_INTERVAL = Duration.seconds(1);
 
 const WATCHER_NOTE = "server   preview (no task claim; stops with this process)";
-const SCRUBBED_IDENTITY_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
-  HARNESS_IDENTITY_ENV_VARS.map((key) => [key, undefined]),
-);
 
 export const PreviewLiveLayer = LiveLayer.pipe(Layer.provideMerge(BunServices.layer));
 

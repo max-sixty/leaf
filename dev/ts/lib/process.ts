@@ -150,6 +150,20 @@ export const freePort: Effect.Effect<number, CliError.UserError> = tryAsync(
     }),
 );
 
+/** Isolated Bun CLI arguments (`--no-install --no-env-file --config=/dev/null`) followed by `args`. */
+export const bunArgs = (
+  args: ReadonlyArray<string>,
+  options?: { readonly tsconfig?: string | undefined },
+): Array<string> => [
+  "--no-install",
+  "--no-env-file",
+  "--config=/dev/null",
+  ...(options?.tsconfig !== undefined
+    ? [`--tsconfig-override=${options.tsconfig}`]
+    : []),
+  ...args,
+];
+
 /** The merge base of `HEAD` and `origin/main`. */
 export const mergeBase = (root: string = REPO_ROOT) =>
   runChecked("git", ["-C", root, "merge-base", "HEAD", "origin/main"], {

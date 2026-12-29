@@ -13,7 +13,7 @@ import { checkTypescriptOutputs } from "../../../../build/typescript.mjs";
 import { payloadProvenance } from "../../../../server/source/layer.ts";
 import { copyWorkingTree, PAYLOAD } from "../../lib/arms.ts";
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
-import { runInherited } from "../../lib/process.ts";
+import { bunArgs, runInherited } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
 /** Build a new installation tree from this checkout, with its runtime joined. */
@@ -27,10 +27,7 @@ export const prepareDistribution = Effect.fn("site.distribution.prepare")(functi
   yield* copyWorkingTree(output, PAYLOAD);
   yield* runInherited(
     "bun",
-    [
-      ...["--no-install", "--no-env-file", "--config=/dev/null"],
-      path.join(output, "server", "platform", "join-runtime.ts"),
-    ],
+    bunArgs([path.join(output, "server", "platform", "join-runtime.ts")]),
     { cwd: path.join(output, "browser") },
   );
   const producer = yield* payloadProvenance({ root: REPO_ROOT }).pipe(

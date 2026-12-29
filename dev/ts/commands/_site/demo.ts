@@ -55,11 +55,12 @@ import {
   type ViewportWindow,
 } from "../../lib/browser.ts";
 import { asUserError, decodeJson, tryAsync, userError } from "../../lib/cli.ts";
+import { withoutHarnessIdentity } from "../../lib/harnesses/environment.ts";
 import { publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { packageSelectionArgs, sourcePackages } from "../../lib/page-fixtures.ts";
 import { collectText } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { cleanEnvironment, makeLeafRunner } from "./common.ts";
+import { makeLeafRunner } from "./common.ts";
 import { decodeImage } from "./images.ts";
 
 const DEMO_SOURCE = path.join(REPO_ROOT, "examples", "review-a-plan.html");
@@ -558,7 +559,7 @@ export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
         .makeTempDirectoryScoped({ prefix: "leaf-demo-" })
         .pipe(Effect.mapError(asUserError));
       const sessionId = `leaf-demo-${randomHex(16)}`;
-      const demoEnv = cleanEnvironment({
+      const demoEnv = withoutHarnessIdentity({
         XDG_STATE_HOME: path.join(scratch, "state"),
         CLAUDE_CODE_SESSION_ID: sessionId,
         CLAUDE_PID: String(process.pid),

@@ -34,9 +34,9 @@ import {
   elementAttrs,
   escapeHtml,
   type HtmlElement,
+  htmlElements,
   type HtmlNode,
   isHtmlElement,
-  isHtmlTemplate,
   parseSourceDocument,
 } from "../../../server/source/html.ts";
 import {
@@ -116,26 +116,9 @@ const readJsonObject = (filePath: string): JsonObject =>
 
 /** Walk all HTML elements in document order beneath `root`. */
 export const walkHtmlElements = (
-  root: { readonly childNodes: ReadonlyArray<HtmlNode> },
+  root: HtmlNode,
   options?: { readonly enterTemplates?: boolean },
-): Array<HtmlElement> => {
-  const enterTemplates = options?.enterTemplates ?? false;
-  const found: Array<HtmlElement> = [];
-  const stack: Array<HtmlNode> = [...root.childNodes].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if (!isHtmlElement(node)) continue;
-    found.push(node);
-    const children =
-      enterTemplates && isHtmlTemplate(node)
-        ? node.content.childNodes
-        : node.childNodes;
-    for (let i = children.length - 1; i >= 0; i--) {
-      stack.push(children[i]!);
-    }
-  }
-  return found;
-};
+): Array<HtmlElement> => [...htmlElements(root, options)];
 
 export const hasClass = (
   attrs: Readonly<Record<string, string>>,
@@ -169,7 +152,7 @@ export const catalogSources = (root: string = REPO_ROOT): Array<string> => {
   const catalogPath = path.join(root, PRODUCT_DOCS, "examples.html");
   const doc = parseSourceDocument(fs.readFileSync(catalogPath, "utf8"));
   const sources: Array<string> = [];
-  for (const el of walkHtmlElements(doc.tree)) {
+  for (const el of htmlElements(doc.tree)) {
     if (el.tagName !== "a") continue;
     const attrs = elementAttrs(el);
     if (!hasClass(attrs, "example-link") || !attrs["href"]) continue;
@@ -184,7 +167,7 @@ const readDocumentMetadata = (
 ): readonly [title: string, description: string] => {
   const doc = parseSourceDocument(fs.readFileSync(sourcePath, "utf8"));
   let description = "";
-  for (const el of walkHtmlElements(doc.tree)) {
+  for (const el of htmlElements(doc.tree)) {
     if (el.tagName !== "meta") continue;
     const attrs = elementAttrs(el);
     if (attrs["name"]?.toLowerCase() === "description") {
@@ -225,22 +208,27 @@ const markupRecord = (verbState: JsonObject): string => {
   return `<code>${String(shape["attr"])}</code> attribute${written}`;
 };
 
-/** The core layer's registry, then each bundled package's, in package order. */
-const registries = (): Array<string> => {
-  const pkgsDir = path.join(REPO_ROOT, "packages");
-  const pkgRegs = fs
+/** The kernel's registry, then each bundled package's, in package order. */
+export const bundledRegistries = (
+  root: string = REPO_ROOT,
+): Array<readonly [name: string, filePath: string]> => {
+  const pkgsDir = path.join(root, "packages");
+  const pkgRegs: Array<readonly [string, string]> = fs
     .readdirSync(pkgsDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort()
-    .map((name) => path.join(pkgsDir, name, "registry.json"))
-    .filter((regPath) => fs.existsSync(regPath));
-  return [path.join(ASSETS_DIR, "registry.json"), ...pkgRegs];
+    .map((name) => [name, path.join(pkgsDir, name, "registry.json")] as const)
+    .filter(([, regPath]) => fs.existsSync(regPath));
+  return [["kernel", path.join(root, "browser", "registry.json")], ...pkgRegs];
 };
+
+const registries = (): Array<string> =>
+  bundledRegistries().map(([, regPath]) => regPath);
 
 const verbRows = (): Array<string> => {
   const rows: Array<string> = [];
-  for (const regPath of registries()) {
+  for (const [, regPath] of bundledRegistries()) {
     const completed = completeDeclarations(
       structuredClone(readJsonObject(regPath)) as RegistryObject,
     );
@@ -268,14 +256,14 @@ const verbRows = (): Array<string> => {
 const examplePackages = (source: string): string => {
   const doc = parseSourceDocument(fs.readFileSync(source, "utf8"));
   const presentTags = new Set(
-    walkHtmlElements(doc.tree, { enterTemplates: true }).map((el) => el.tagName),
+    [...htmlElements(doc.tree, { enterTemplates: true })].map((el) => el.tagName),
   );
   const used: Array<string> = [];
-  for (const regPath of registries().slice(1)) {
+  for (const [pkg, regPath] of bundledRegistries().slice(1)) {
     const raw = readJsonObject(regPath);
     const tags = Object.keys(raw).filter(isElementName);
     if (tags.some((tag) => presentTags.has(tag))) {
-      used.push(path.basename(path.dirname(regPath)));
+      used.push(pkg);
     }
   }
   return used.join(" · ");
@@ -845,7 +833,6 @@ const renderSchemaList = (
 /** The files `composeProductDoc` reads for one product document, besides the asset pin. */
 export const productDocInputs = (source: string): Array<string> => {
   const doc = parseSourceDocument(fs.readFileSync(source, "utf8"));
-  const elements = walkHtmlElements(doc.tree);
   const examplesDir = path.join(REPO_ROOT, WORKED_EXAMPLES);
   const examples: Array<string> = [];
   let hasComposed = false;
@@ -853,13 +840,13 @@ export const productDocInputs = (source: string): Array<string> => {
   let hasPackaged = false;
   let hasQuoted = false;
 
-  for (const el of elements) {
+  for (const el of htmlElements(doc.tree)) {
     const attrs = elementAttrs(el);
     if (el.tagName === "a" && hasClass(attrs, "example-link")) {
       const name = exampleName(attrs);
       if (name !== null) examples.push(path.join(examplesDir, `${name}.html`));
       if (
-        walkHtmlElements(el).some((child) =>
+        [...htmlElements(el)].some((child) =>
           hasClass(elementAttrs(child), "example-packages"),
         )
       ) {
@@ -905,7 +892,6 @@ export const composeProductDoc = Effect.fn("docs.compose")(function* (
   FileLock | FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > {
   const doc = parseSourceDocument(markup);
-  const elements = walkHtmlElements(doc.tree);
   const examplesDir = options?.examplesDir ?? path.join(REPO_ROOT, WORKED_EXAMPLES);
   const edits: Array<readonly [number, number, string]> = [];
 
@@ -943,7 +929,7 @@ export const composeProductDoc = Effect.fn("docs.compose")(function* (
   let previews = options?.assets;
   let cachedPrompts: Record<PromptName, string> | undefined;
 
-  for (const el of elements) {
+  for (const el of htmlElements(doc.tree)) {
     const attrs = elementAttrs(el);
     if (el.tagName === "nav" && hasClass(attrs, "sitenav")) {
       yield* tryUser(() => fill(el, siteNav(productRoute(source))));
@@ -952,7 +938,7 @@ export const composeProductDoc = Effect.fn("docs.compose")(function* (
     if (el.tagName === "a" && Object.hasOwn(attrs, "href")) {
       const name = exampleName(attrs);
       if (name === null) continue;
-      for (const child of walkHtmlElements(el)) {
+      for (const child of htmlElements(el)) {
         if (child.tagName !== "img") continue;
         const imgAttrs = elementAttrs(child);
         const imgLoc = child.sourceCodeLocation;
@@ -980,7 +966,7 @@ export const composeProductDoc = Effect.fn("docs.compose")(function* (
         const exampleFile = path.join(examplesDir, `${name}.html`);
         yield* tryUser(() => {
           const [, description] = readDocumentMetadata(exampleFile);
-          for (const child of walkHtmlElements(el)) {
+          for (const child of htmlElements(el)) {
             const childAttrs = elementAttrs(child);
             if (hasClass(childAttrs, "example-description")) {
               fill(child, escapeHtml(description, false));

@@ -1,10 +1,10 @@
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import pins from "../../../arms.json" with { type: "json" };
+import { useTempDirs } from "../../test-helpers.ts";
 import {
   chooseArms,
   HARNESSES,
@@ -16,10 +16,7 @@ import {
   scrubApiKeys,
 } from "../arms.ts";
 
-const made: Array<string> = [];
-afterEach(() => {
-  for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
-});
+const makeTempDir = useTempDirs("leaf-payload-arms-");
 
 describe("model pins and prices", () => {
   it("reads the pins of dev/arms.json, and prices every one of them", () => {
@@ -77,8 +74,7 @@ it("scrubs every provider's API key and nothing else", () => {
 });
 
 it("builds eval arms that hold the plugin payload and run, and nothing else", async () => {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-payload-arms-"));
-  made.push(scratch);
+  const scratch = makeTempDir();
   const arms = await Effect.runPromise(
     chooseArms("HEAD", scratch, { paths: PAYLOAD }).pipe(
       Effect.provide(BunServices.layer),

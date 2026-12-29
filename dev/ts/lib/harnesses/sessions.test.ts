@@ -1,11 +1,11 @@
 import { Database } from "bun:sqlite";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { type Cause, ConfigProvider, Effect, Layer, Queue, type Scope } from "effect";
 import type { CliError } from "effect/cli";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useTempDirs } from "../../test-helpers.ts";
 import { userError } from "../errors.ts";
 import { REPO_ROOT } from "../repo.ts";
 import type { LiveChild } from "./child.ts";
@@ -15,13 +15,13 @@ import { childHome } from "./sandbox.ts";
 import { claudeChild, liveSession, openChild, runAgent } from "./sessions.ts";
 import { readTrace, type TraceRecord, traceResult } from "./traces.ts";
 
+const makeTempDir = useTempDirs("leaf-sessions-");
 let dir = "";
 beforeEach(() => {
-  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "leaf-sessions-")));
+  dir = makeTempDir();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
-  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 const run = <A, E>(

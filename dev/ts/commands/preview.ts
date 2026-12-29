@@ -47,7 +47,7 @@ import { authoredFlag, optionalBaseFlag } from "../lib/arms.ts";
 import { userError } from "../lib/cli.ts";
 import { isFile, namedSource } from "../lib/page-fixtures.ts";
 import { resolvePath } from "../lib/paths.ts";
-import { runInherited } from "../lib/process.ts";
+import { bunArgs, runInherited } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { DEFAULT_DEVTOOLS_PORT } from "./_preview/devtools.ts";
 import {
@@ -128,24 +128,23 @@ const runForeignWorker = (options: {
       : path.join(options.runtime, "server", "vendor", "tsconfig.json");
     return yield* runInherited(
       process.execPath,
-      [
-        "--no-install",
-        "--no-env-file",
-        "--config=/dev/null",
-        `--tsconfig-override=${tsconfig}`,
-        path.join(options.runtime, "dev", "ts", "main.ts"),
-        "preview",
-        "--source",
-        options.source,
-        "--runtime",
-        options.runtime,
-        "--slot",
-        path.basename(options.pageDir),
-        ...(options.user ? ["--user"] : []),
-        ...(options.devtoolsPort !== undefined
-          ? ["--devtools-port", String(options.devtoolsPort)]
-          : []),
-      ],
+      bunArgs(
+        [
+          path.join(options.runtime, "dev", "ts", "main.ts"),
+          "preview",
+          "--source",
+          options.source,
+          "--runtime",
+          options.runtime,
+          "--slot",
+          path.basename(options.pageDir),
+          ...(options.user ? ["--user"] : []),
+          ...(options.devtoolsPort !== undefined
+            ? ["--devtools-port", String(options.devtoolsPort)]
+            : []),
+        ],
+        { tsconfig },
+      ),
       {
         cwd: options.runtime,
         env: {

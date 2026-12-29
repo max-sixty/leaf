@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import {
   elementAttrs,
+  htmlElements,
   isHtmlElement,
   isHtmlText,
   parseSourceDocument,
@@ -36,7 +37,6 @@ import {
   mediaUrl,
   productDocInputs,
   servedStateSchema,
-  walkHtmlElements,
 } from "./docs.ts";
 import { ASSETS_LOCK } from "./leaf-assets.ts";
 import {
@@ -74,9 +74,9 @@ const textContent = (node: HtmlNode): string => {
 };
 
 const findOne = (
-  root: { readonly childNodes: ReadonlyArray<HtmlNode> },
+  root: HtmlNode,
   pred: (el: HtmlElement) => boolean,
-): HtmlElement | undefined => walkHtmlElements(root).find(pred);
+): HtmlElement | undefined => [...htmlElements(root)].find(pred);
 
 const headInlineScripts = (source: string): Array<string> => {
   const head = findOne(parseSourceDocument(source).tree, (el) => el.tagName === "head");
@@ -94,7 +94,7 @@ const headInlineScripts = (source: string): Array<string> => {
 const styleBlocks = (
   source: string,
 ): Array<readonly [attrs: Record<string, string>, css: string]> =>
-  walkHtmlElements(parseSourceDocument(source).tree)
+  [...htmlElements(parseSourceDocument(source).tree)]
     .filter(
       (el) =>
         el.tagName === "style" && el.namespaceURI === "http://www.w3.org/1999/xhtml",
@@ -140,7 +140,7 @@ describe("product document composition (docs.ts)", () => {
     const tmp = makeTempDir();
     const source = await runEffect(namedSource("examples"));
     const catalog = fs.readFileSync(source, "utf8");
-    const rawLinks = walkHtmlElements(parseSourceDocument(catalog).tree).filter(
+    const rawLinks = [...htmlElements(parseSourceDocument(catalog).tree)].filter(
       (el) => el.tagName === "a" && hasClass(elementAttrs(el), "example-link"),
     );
     for (const example of catalogSources()) {
@@ -168,7 +168,7 @@ describe("product document composition (docs.ts)", () => {
       composeProductDoc(source, catalog, { examplesDir: tmp }),
     );
     const composedTree = parseSourceDocument(composed).tree;
-    const composedLinks = walkHtmlElements(composedTree).filter(
+    const composedLinks = [...htmlElements(composedTree)].filter(
       (el) => el.tagName === "a" && hasClass(elementAttrs(el), "example-link"),
     );
     expect(composedLinks.map((el) => elementAttrs(el)["href"])).toEqual(
@@ -257,7 +257,7 @@ describe("product document composition (docs.ts)", () => {
     );
     const tree = parseSourceDocument(composed).tree;
     const shown: Record<string, string> = {};
-    for (const el of walkHtmlElements(tree)) {
+    for (const el of htmlElements(tree)) {
       if (el.tagName !== "lf-text-document") continue;
       const attrs = elementAttrs(el);
       if (!Object.hasOwn(attrs, "data-prompt")) continue;
@@ -300,7 +300,7 @@ describe("product document composition (docs.ts)", () => {
     );
     const tree = parseSourceDocument(composed).tree;
     const entries = new Set(
-      walkHtmlElements(tree)
+      [...htmlElements(tree)]
         .filter(
           (el) =>
             el.tagName === "section" && hasClass(elementAttrs(el), "schema-entry"),
@@ -328,7 +328,7 @@ describe("product document composition (docs.ts)", () => {
     expect(entries).toEqual(expected);
 
     const targets = new Set(
-      walkHtmlElements(tree)
+      [...htmlElements(tree)]
         .filter(
           (el) =>
             el.tagName === "a" && (elementAttrs(el)["href"] ?? "").startsWith("#"),
@@ -413,7 +413,7 @@ describe("product document composition (docs.ts)", () => {
     );
     expect(verbsTable).toBeDefined();
     expect(findOne(verbsTable!, (el) => el.tagName === "tr")).toBeDefined();
-    const images = walkHtmlElements(tree).filter((el) => el.tagName === "img");
+    const images = [...htmlElements(tree)].filter((el) => el.tagName === "img");
     expect(images).toHaveLength(1);
     expect(elementAttrs(images[0]!)["src"]).toBe(mediaUrl(catalogPreview));
     expect(inputs[1]).toEqual([]);
@@ -431,7 +431,7 @@ describe("corpus composition (corpus.ts)", () => {
 
     const tocIds = (markup: string): Set<string> =>
       new Set(
-        walkHtmlElements(parseSourceDocument(markup).tree, { enterTemplates: true })
+        [...htmlElements(parseSourceDocument(markup).tree, { enterTemplates: true })]
           .filter((el) => el.tagName === "lf-toc")
           .map((el) => elementAttrs(el)["id"]!),
       );

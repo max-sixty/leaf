@@ -19,7 +19,7 @@ import { MEDIA_TYPES } from "../../../../server/source/urls.ts";
 import { runArmLeaf } from "../../lib/arms.ts";
 import { asUserError, decodeJson, tryUser } from "../../lib/cli.ts";
 import { requireValue } from "../../lib/errors.ts";
-import { isDir, isFile } from "../../lib/fixtures.ts";
+import { copyTree, isDir, isFile } from "../../lib/fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { Sample } from "./eval-records.ts";
 import { digest, sampleAnchor, savedPhase, sortedBy } from "./report-data.ts";
@@ -132,8 +132,7 @@ const exportPhase = Effect.fn("evalReport.exportPhase")(function* (
   source: string,
   target: string,
 ) {
-  const copy = (to: string) =>
-    tryUser(() => fs.cpSync(source, to, { recursive: true, dereference: true }));
+  const copy = (to: string) => tryUser(() => copyTree(source, to));
   const { condition, payload } = sample.diagnostics;
   if (condition === "html") return yield* copy(path.dirname(target));
   const leaf = yield* requireValue(

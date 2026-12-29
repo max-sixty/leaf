@@ -209,3 +209,16 @@ export function heldQuestion(get: AtomRead, node = focused(get)) {
   const scope = closestAcross(place, MESSAGE_BODY);
   return questionPlace(questionHolding(inventory, place), inventory, scope).node;
 }
+
+// The outermost element of the question holding `place` (`prompt.target`, else its
+// widget source), or null when `place` is not inside a question. Matches the server's
+// `discussedBy` (server/records/questions.ts): a thread on an enclosing container
+// outside this boundary is not about the question inside it.
+export function questionBound(get: AtomRead, place: Element): Element | null {
+  const inventory = readWork(get);
+  const question = questionHolding(inventory, place);
+  if (!question) return null;
+  const scope = closestAcross(place, MESSAGE_BODY);
+  const { context, source } = questionPlace(question, inventory, scope, get);
+  return context ?? source;
+}

@@ -68,7 +68,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
 @media screen {
   @scope (html[data-lf-interactive]) {
     :where(lf-tabs[data-lf-views]) {
-      margin: var(--lf-sp-4) 0 var(--lf-sp-5);
       border: 1px solid var(--lf-border);
       border-radius: var(--lf-r);
       --lf-ground: var(--lf-card);

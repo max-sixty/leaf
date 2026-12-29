@@ -264,12 +264,10 @@ leaf-text:not([body]) {
      Keep its scrollbar-clearance float inside the source's own box. */
   display: flow-root;
 }
-/* A caption stands close to the block it names, so that block's own gap is the figure's. */
-figure > [data-lf-content]:has(+ figcaption),
-figure > pre:has(+ figcaption),
-figure > figcaption:first-child + [data-lf-content],
-figure > figcaption:first-child + pre {
-  margin: var(--lf-sp-2) 0;
+/* A caption stands close to the block it names, and the figure keeps the block gap. */
+figure > :has(+ figcaption),
+figure > figcaption:first-child + * {
+  --lf-block-gap: var(--lf-sp-2);
 }
 /* The trim of block-flow frames (`base.css`). A block beside a part Leaf draws in the
  * same box keeps its margin there, since that part may stand in the flow, as a line a

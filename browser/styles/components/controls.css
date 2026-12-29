@@ -2353,7 +2353,6 @@ input[data-lf-voice="leaf"]::placeholder {
     content: "";
     position: absolute;
     inset: min(0px, (100% - var(--lf-aim-floor)) / 2);
-    z-index: -1;
   }
   /* At the track's corner of the label, where a key letter for the radio stands clear of
      its words. */
@@ -2365,7 +2364,6 @@ input[data-lf-voice="leaf"]::placeholder {
     inline-size: 1px;
     block-size: 1px;
     margin: 0;
-    float: none;
   }
   :where(fieldset > label > input[type="radio"]:focus-visible) {
     outline: none;

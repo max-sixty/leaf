@@ -2741,9 +2741,12 @@ test("a preset under the pointer or the keys washes what it would change", async
       const readWashed = () =>
         pg.evaluate((root) =>
           [...root.querySelectorAll("form label")]
-            .filter(
-              (l) => getComputedStyle(l.querySelector("input")!).boxShadow !== "none",
-            )
+            .filter((l) => {
+              const { borderTopStyle, boxShadow } = getComputedStyle(l);
+              return l.closest("fieldset")
+                ? borderTopStyle === "dashed"
+                : boxShadow !== "none";
+            })
             .map((l) => l.textContent?.trim() ?? ""),
         );
       await expect.poll(readWashed, { message: "on arrival" }).toEqual([]);

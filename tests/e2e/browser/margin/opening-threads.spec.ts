@@ -204,13 +204,13 @@ function watchPanelThreads(page: Page): Promise<void> {
 const readPanelThreads = (page: Page) =>
   page.evaluate(() => (window as WatchPanelWindow).panelThreads);
 
-function answeredComment(
+async function answeredComment(
   served: ServedPage,
   text: string,
   anchor: Readonly<Record<string, unknown>>,
-): string {
-  const root = appendComment(served, text, { anchor });
-  appendAgentReply(served, root, "Noted.", { responds: root });
+): Promise<string> {
+  const root = await appendComment(served, text, { anchor });
+  await appendAgentReply(served, root, "Noted.", { responds: root });
   return root;
 }
 
@@ -404,7 +404,7 @@ test("a secondary thread keeps card ownership through membership and posture", a
     (node as HTMLElement).dataset["stableProof"] = "same-thread-button";
   });
 
-  const second = served.appendEvent({
+  const second = await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",
@@ -483,7 +483,7 @@ test("going on from a card into another tab leaves its thread behind", async ({
   serve,
 }) => {
   const answer = {
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Claude",
     revision: 1,
@@ -964,7 +964,7 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
           "and then think of options for ",
         );
         if (posture === "resolved-reply") {
-          served.appendEvent({
+          await served.appendEvent({
             kind: "resolve",
             author: "agent",
             agent: "Codex",
@@ -1230,9 +1230,7 @@ test("a card opens on its first unread reply in LTR and RTL", async ({
             new Set(
               (await served.readEvents())
                 .filter((e) => e.kind === "read")
-                .flatMap((e) =>
-                  (e["messages"] as Array<{ message: string }>).map((m) => m.message),
-                ),
+                .flatMap((e) => e.messages.map((m) => m.message)),
             ),
         )
         .toEqual(new Set([longReply.id, shortReply.id]));
@@ -1245,7 +1243,7 @@ test("a link to a message a summary folds shows it in its card", async ({
   serve,
 }) => {
   const question = {
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Claude",
     parent: LONG_THREAD_ROOT.id,
@@ -1256,7 +1254,7 @@ test("a link to a message a summary folds shows it in its card", async ({
   };
   const answer = { ...LONG_THREAD[1], parent: question.id, id: "c".repeat(32) };
   const summary = {
-    kind: "summary",
+    kind: "summary" as const,
     author: "agent" as const,
     agent: "Claude",
     session: "s",
@@ -1562,7 +1560,7 @@ test("Escape takes down the card Tab into a field brought", async ({ page, serve
 `,
     ),
   );
-  answeredComment(served, "Let me type the number.", { element: "tune" });
+  await answeredComment(served, "Let me type the number.", { element: "tune" });
   await openPage(page, served.url);
   await resized(page, 1201, 900);
   await page.locator("#h").click();
@@ -1577,7 +1575,7 @@ test("tabbing between a block's fields opens no thread over them", async ({
   serve,
 }) => {
   const served = await serve(FIELDS_PAGE);
-  answeredComment(served, "Let me type the numbers.", { element: "tune" });
+  await answeredComment(served, "Let me type the numbers.", { element: "tune" });
   await openPage(page, served.url);
   await resized(page, 1201, 900);
   await expect(markerFor(page, "tune")).toBeVisible();
@@ -1646,7 +1644,7 @@ for (const [move, source, block, from, key, to] of [
     { tag: ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
       const served = await serve(source);
-      answeredComment(served, "Which one lasts?", { element: block });
+      await answeredComment(served, "Which one lasts?", { element: block });
       await openPage(page, served.url);
       await resized(page, 1440, 900);
       await expect(markerFor(page, block)).toBeVisible();
@@ -1668,8 +1666,10 @@ test("a card open on an option follows Tab to its question's thread", async ({
   serve,
 }) => {
   const served = await serve(QUESTION_PAGE);
-  const question = answeredComment(served, "Which lasts?", { element: "tools" });
-  const option = answeredComment(served, "Is it strong?", { element: "tl-clamp" });
+  const question = await answeredComment(served, "Which lasts?", { element: "tools" });
+  const option = await answeredComment(served, "Is it strong?", {
+    element: "tl-clamp",
+  });
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await marginsLaidOut(page);
@@ -1897,7 +1897,7 @@ test("an open preview reconciles arriving threads and hands focus to Close when 
   const preview = page.locator(".lf-margin-preview");
   await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
 
-  const second = served.appendEvent({
+  const second = await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",
@@ -1927,7 +1927,7 @@ test("an open preview reconciles arriving threads and hands focus to Close when 
   await nextThread.focus();
   await expect(nextThread).toBeFocused();
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Claude",
@@ -2099,7 +2099,7 @@ test("only a press on a marker opens its card, which keeps its draft through clo
   for (const route of ["key", "pointer"] as const) {
     await test.step(`Reopen by ${route} returns to the draft the agent resolved under`, async () => {
       await reply.click();
-      served.appendEvent({
+      await served.appendEvent({
         kind: "resolve",
         author: "agent",
         agent: "Codex",
@@ -2227,7 +2227,7 @@ test("margin card place lands focus once across card transitions", async ({
   expect(moves[0]!.thread).toBe(secondId);
 
   await resetMoves();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Claude",
@@ -2268,7 +2268,7 @@ test("revision moving a quoted thread keeps transcript scroll and focus", async 
   const replies = Array.from({ length: 8 }, (_, idx) => {
     const index = idx + 1;
     return {
-      kind: "reply",
+      kind: "reply" as const,
       author: (index % 2 ? "agent" : "user") as "agent" | "user",
       revision: 1,
       parent: root.id,
@@ -2370,7 +2370,7 @@ test("closed margin card with draft reply stays closed on agent reply", async ({
     () => !document.querySelector(".lf-margin-preview .lf-page-thread"),
   );
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -2489,7 +2489,7 @@ test("a keyboard over the page leaves a long thread by its words", async ({
     id: "a".repeat(32),
   };
   const replies = Array.from({ length: 16 }, (_, n) => ({
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Codex",
     session: "playwright-summary",

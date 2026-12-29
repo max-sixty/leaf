@@ -1209,11 +1209,11 @@ test("a thread's jump wears the key that moves its messages while go to stands",
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, `Opening turn. ${LANDING_WORDS}`, {
+  const root = await appendComment(served, `Opening turn. ${LANDING_WORDS}`, {
     anchor: { element: "how-store" },
   });
   for (let turn = 1; turn < 12; turn += 1) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: turn % 2 ? "agent" : "user",
       parent: root,
@@ -1269,7 +1269,9 @@ test("go to names an arriving panel view and gives page-keyed controls their own
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Why forty?", { anchor: { element: "how-cap" } });
+  const root = await appendComment(served, "Why forty?", {
+    anchor: { element: "how-cap" },
+  });
   await openPage(page, served.url);
 
   await test.step("Go to armed as a panel view replaces another names the arriving view stably", async () => {
@@ -1399,8 +1401,10 @@ test("a message's controls wear chips only while they show", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Why forty?", { anchor: { element: "how-cap" } });
-  appendAgentReply(
+  const root = await appendComment(served, "Why forty?", {
+    anchor: { element: "how-cap" },
+  });
+  await appendAgentReply(
     served,
     root,
     "Forty is what the slowest device we ship on can hold.",
@@ -1584,7 +1588,7 @@ test("go to skips a diff's line numbers and reaches a seated thread reply field 
   });
 
   await test.step("Go to reaches a seated thread's reply field directly", async () => {
-    appendComment(served, "Check this line.", {
+    await appendComment(served, "Check this line.", {
       anchor: { element: "patch", datum: lineKey("app.py", "new", "new") },
     });
     await told(page);
@@ -1606,7 +1610,9 @@ test("go to skips a diff's line numbers and reaches a seated thread reply field 
 
 test("go to hints the comment field and panel reply field", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Why forty?", { anchor: { element: "how-cap" } });
+  const root = await appendComment(served, "Why forty?", {
+    anchor: { element: "how-cap" },
+  });
   await openPage(page, served.url);
 
   await page.keyboard.press("t");
@@ -2471,7 +2477,7 @@ test("go to filters keep the margin's questions and threads, and an empty one ho
     ],
   });
   // Answered, so the question waits on the user again rather than on the agent.
-  appendAgentReply(served, "on-question", "Noted.", { responds: "on-question" });
+  await appendAgentReply(served, "on-question", "Noted.", { responds: "on-question" });
   await openPage(page, served.url);
   await resized(page, 1280, 800);
   const live = page.locator(".lf-live");

@@ -955,7 +955,7 @@ test("a secret typed in a playground stays in its field", async ({
     anchor: { element: "account" },
   });
   const frozen = await served.freezeEvent(asked.id);
-  await onlyInTheirFields(frozen);
+  await onlyInTheirFields(JSON.stringify(frozen));
 
   for (const [name, values] of [
     ["account", { who: "Ada" }],
@@ -969,10 +969,7 @@ test("a secret typed in a playground stays in its field", async ({
   expect(await shown()).toEqual({ ...typed, who: "Ada" });
 
   const copyPath = path.join(isolatedSession.dir, "copy.html");
-  await runLeaf(
-    ["page", "export", served.pageDir, "--runtime", "-o", copyPath],
-    isolatedSession.env,
-  );
+  await served.run(["page", "export", served.pageDir, "--runtime", "-o", copyPath]);
   await onlyInTheirFields(fs.readFileSync(copyPath, "utf8"));
 
   await reloadReady(page);

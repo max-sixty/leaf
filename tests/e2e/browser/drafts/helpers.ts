@@ -88,7 +88,7 @@ export async function withContext(
 
 export const anchoredEvents = (items: readonly (readonly [string | null, string])[]) =>
   items.map(([section, quote]) => ({
-    kind: "comment",
+    kind: "comment" as const,
     author: "user" as const,
     revision: 1,
     text: "About this bit.",

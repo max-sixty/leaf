@@ -129,7 +129,7 @@ export type PageHttpApp = Effect.Effect<
   HttpServerRequest.HttpServerRequest | HttpPlatform.HttpPlatform
 >;
 
-const compressNonLoopback = HttpMiddleware.compression({
+const compressForRemote = HttpMiddleware.compression({
   algorithms: ["gzip"],
   minSize: 512,
   levels: { gzip: 6 },
@@ -691,9 +691,9 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       routeContext,
     })(produceResponse);
 
-    // `compressNonLoopback` registers a pre-response handler that runs after
+    // `compressForRemote` registers a pre-response handler that runs after
     // `pageResponseMiddleware` stamps headers, cookies, and `HEAD` stripping.
-    return yield* effective.peerIsLoopback ? finalized : compressNonLoopback(finalized);
+    return yield* effective.browserIsLocal ? finalized : compressForRemote(finalized);
   });
 
   return {

@@ -53,7 +53,6 @@ import {
   type QuestionRecord,
   answeredInWords,
   discussedBy,
-  heldBy,
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
@@ -664,7 +663,7 @@ const waitingAboutWidget = (
     (r) => r.thread === null && r.source.kind === "widget",
   );
   const asked = records.filter(
-    (r) => r.thread !== null && r.next_actor === "user" && answeredInWords(r),
+    (r) => r.thread !== null && r.next_actor !== null && answeredInWords(r),
   );
   const threadSubset = new Map<string, FoldedThread>();
   for (const r of asked) {
@@ -875,12 +874,7 @@ const buildBatchThreads = (
 };
 
 export const applyHandlingClauses = (
-  batch: {
-    readonly page: string;
-    readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
-    readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
-    readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  },
+  batch: Omit<DeliveryBatch, "handling">,
   registry: PageWorkReading["registry"],
   commandIds: ReadonlySet<string>,
 ): {
@@ -899,6 +893,7 @@ export const applyHandlingClauses = (
     const digest = tids.map((tid) => digests.get(tid)).find((d) => d !== undefined);
     const read: Record<string, unknown> = {
       ...event,
+      ...(batch.questions !== undefined ? { questions: batch.questions } : {}),
       ...(batch.on_hold !== undefined ? { on_hold: batch.on_hold } : {}),
       ...(typeof event["id"] === "string" && commandIds.has(event["id"])
         ? { command: true }
@@ -1150,25 +1145,15 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             : null;
           const inThread = waitingInThread(questions, durable.threads);
 
-          const speaking = new Set<string>();
-          const speakingThreads = new Map<string, FoldedThread>();
-          for (const event of batch) {
-            const owed = answersByInput.get(event.id);
-            if (event.author === "user" && owed?.kind === "reply") {
-              speaking.add(event.id);
-              const tids = (factsMap.get(event.id)?.["threads"] ??
-                []) as ReadonlyArray<string>;
-              for (const tid of tids) {
-                const t = durable.threads.get(tid);
-                if (t !== undefined) speakingThreads.set(tid, t);
-              }
-            }
-          }
-          const pageQuestions = questions.filter((q) => q.thread === null);
-          const topics = threadTopics(
-            speakingThreads,
-            heldBy(pageQuestions, durable.within, durable.registry),
+          const owesReply = batch.some(
+            (event) =>
+              event.author === "user" && answersByInput.get(event.id)?.kind === "reply",
           );
+          const asking = !owesReply
+            ? []
+            : questions
+                .filter((q) => q.next_actor !== null)
+                .map((q) => ({ id: q.id, text: q.prompt.text }));
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();
@@ -1219,18 +1204,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               }
             }
 
-            if (speaking.has(event.id)) {
-              const discussed = [
-                ...tids.flatMap((tid) =>
-                  (topics.get(tid) ?? [])
-                    .filter((q) => q.next_actor === "agent")
-                    .map((q) => ({ id: q.id, text: q.prompt.text })),
-                ),
-                ...asked,
-              ];
-              if (discussed.length > 0) entry["discussed"] = discussed;
-            }
-
             captured.push(entry);
           }
 
@@ -1261,23 +1234,19 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               besideLine,
             },
           );
-          const handledResult = applyHandlingClauses(
-            {
-              page: canonical,
-              ...(onHold.length > 0 ? { on_hold: onHold } : {}),
-              threads: digests,
-              events: captured,
-            },
-            registry,
-            commandIds,
-          );
-
-          return {
+          const context = {
             page: canonical,
+            ...(asking.length > 0 ? { questions: asking } : {}),
             ...(onHold.length > 0 ? { on_hold: onHold } : {}),
             threads: digests,
-            handling: handledResult.handling,
-            events: handledResult.events,
+          };
+          return {
+            ...context,
+            ...applyHandlingClauses(
+              { ...context, events: captured },
+              registry,
+              commandIds,
+            ),
           };
         },
       );
@@ -1977,14 +1946,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           return presented(
             {
               id: data.id,
-              batches: data.batches.map((b) => ({
-                page: b.page,
-                ...(b.replaced !== undefined ? { replaced: b.replaced } : {}),
-                ...(b.on_hold !== undefined ? { on_hold: b.on_hold } : {}),
-                threads: b.threads,
-                handling: b.handling,
-                events: b.events,
-              })),
+              batches: data.batches.map(batchToRecord),
             },
             `Acknowledge this delivery with \`leaf delivery ack ${deliveryId}\` before handling its input.`,
             { printed: true },

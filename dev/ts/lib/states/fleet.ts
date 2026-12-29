@@ -308,7 +308,12 @@ export async function fleetAgentOrder(
     return row;
   };
   const pages = [
-    asks(camera, "Which box should it watch first?", "The oak by the gate*", "The barn"),
+    asks(
+      camera,
+      "Which box should it watch first?",
+      "The oak by the gate*",
+      "The barn",
+    ),
     asks(
       fleetRow(
         origin,

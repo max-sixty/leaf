@@ -66,7 +66,8 @@ export const choicesOf = (
   if (document === undefined || widget === undefined) return [];
   const { question: verb, verbs } = elementDeclaration(work.registry, widget.tag)!;
   const record = verbs![verb!]!.record;
-  if (record?.kind !== "attribute" || Object.hasOwn(widget.attrs, "multiple")) return [];
+  if (record?.kind !== "attribute" || Object.hasOwn(widget.attrs, "multiple"))
+    return [];
   const { spoken } = thread === null ? work.page! : work.thread;
   return document.lfElements.flatMap((member) => {
     const { id } = member.attrs;
@@ -84,8 +85,7 @@ export const readingOf = (
   work: WorkReading,
   question: QuestionRecord,
   choices: ReadonlyArray<Choice>,
-): string =>
-  sha256Hex(JSON.stringify([askedAs(work, question), choices])).slice(0, 16);
+): string => sha256Hex(JSON.stringify([askedAs(work, question), choices])).slice(0, 16);
 
 /** An answer from outside the page: a listed question, its choice, or null to take its
  *  answer back, and the `reading` they were listed at. */

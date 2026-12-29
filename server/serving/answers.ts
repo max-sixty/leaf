@@ -37,19 +37,22 @@ export const acceptAnswer = Effect.fn("answers.acceptAnswer")(function* (
 });
 
 /** Post `answer` to a listed page, and give back what its server said. */
-export const handOn = Effect.fn("answers.handOn")(function* (
-  page: Readonly<Record<string, unknown>>,
-  answer: Readonly<Record<string, unknown>>,
-) {
-  const address = new URL(String(page["url"]));
-  const door = new URL("api/answer", address);
-  door.search = address.search;
-  const response = yield* HttpClient.execute(
-    HttpClientRequest.post(door).pipe(
-      // Refused where another page has since taken the port.
-      HttpClientRequest.setHeader("Leaf-Page", keyScope(String(page["page_key"]))),
-      HttpClientRequest.bodyJsonUnsafe(answer),
-    ),
-  );
-  return { status: response.status, body: yield* response.json };
-}, Effect.provide(BunHttpClient.layerOptions({ proxy: false })));
+export const handOn = Effect.fn("answers.handOn")(
+  function* (
+    page: Readonly<Record<string, unknown>>,
+    answer: Readonly<Record<string, unknown>>,
+  ) {
+    const address = new URL(String(page["url"]));
+    const door = new URL("api/answer", address);
+    door.search = address.search;
+    const response = yield* HttpClient.execute(
+      HttpClientRequest.post(door).pipe(
+        // Refused where another page has since taken the port.
+        HttpClientRequest.setHeader("Leaf-Page", keyScope(String(page["page_key"]))),
+        HttpClientRequest.bodyJsonUnsafe(answer),
+      ),
+    );
+    return { status: response.status, body: yield* response.json };
+  },
+  Effect.provide(BunHttpClient.layerOptions({ proxy: false })),
+);

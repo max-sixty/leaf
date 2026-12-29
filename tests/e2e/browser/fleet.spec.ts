@@ -2052,9 +2052,9 @@ test.describe("the summary", () => {
     await expect(choices.getByRole("button")).toHaveText(["The 2 pm", "The 5:30"]);
     await expect(view).toContainText("2 things to decide");
     // One that takes several is answered on its page.
-    await expect(view.getByRole("group", { name: "Which bags are coming?" })).toHaveCount(
-      0,
-    );
+    await expect(
+      view.getByRole("group", { name: "Which bags are coming?" }),
+    ).toHaveCount(0);
     const answers = async () =>
       (await asking.readEvents()).flatMap((event) =>
         event.kind === "action" ? [[event.widget, event.detail, event.says]] : [],

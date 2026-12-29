@@ -242,7 +242,7 @@ page's own boxes.
 | **Layout** | A shipped class that arranges the box it is on | `layout-column`, `layout-workspace` |
 | **Layout box** | A box carrying a page Layout; a box with no Layout of its own that holds one is its **Layout shell** | `layoutBox()`, `data-lf-layout-box`, `data-lf-layout-shell` |
 | **Frame** | A box sized from outside it, such as `main` or a pane, which sets its children's width | `--lf-block-frame` |
-| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available` |
+| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available`; `--lf-natural-width`, the width past which a block has nothing more to draw |
 | **Flow** | A box whose blocks stand in the column's flow and share its room | `data-lf-flow` |
 | **Bounded block** | A block that keeps its own height and scrolls inside it | `bound`, `data-bound` |
 | **Workspace** | A page on `main.layout-workspace` | |

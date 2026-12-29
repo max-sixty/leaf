@@ -4,7 +4,7 @@
 import { Atom, Command, Equal, Schema } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { GO_TO_OPEN, type KeyRow } from "../../dom/keyboard/key-reading.js";
-import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { keyReading, type reachableBindings } from "../../dom/keyboard/shown-keys.js";
 import { HINT_KEYS, hintState } from "../../readings/key-badges/hints.js";
 import type { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 
@@ -46,10 +46,7 @@ export type TargetFilter = Readonly<{
  *  and the box `c` entered from there. Arming takes the keyboard, so nothing answers
  *  this once the sequence stands. */
 export type ReachedKeys = Readonly<{
-  byCommand: ReadonlyMap<
-    string,
-    readonly Readonly<{ binding: string; around: string | null }>[]
-  >;
+  keys: ReturnType<typeof reachableBindings>;
   entered: Element | null;
 }>;
 /** The sequence while it stands, with the kind of target the user asked for alone. */

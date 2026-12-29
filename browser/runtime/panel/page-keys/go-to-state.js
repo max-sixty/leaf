@@ -4,7 +4,7 @@
 import { Atom, Command, Equal, Schema } from "/vendor/effect-ui.js";
 
 import { GO_TO_OPEN,             } from "../../dom/keyboard/key-reading.js";
-import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { keyReading,                        } from "../../dom/keyboard/shown-keys.js";
 import { HINT_KEYS, hintState } from "../../readings/key-badges/hints.js";
 
 
@@ -45,9 +45,6 @@ export const MARGIN_TARGET_KIND = "Margin entry";
  *  with the scope that took it where that works only in the element carrying its name,
  *  and the box `c` entered from there. Arming takes the keyboard, so nothing answers
  *  this once the sequence stands. */
-
-
-
 
 
 

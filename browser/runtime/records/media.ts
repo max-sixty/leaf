@@ -86,7 +86,7 @@ import { claimReachStop, releaseReachStop } from "../dom/focus-targets.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
 import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import type { KeyScope } from "../dom/keyboard/key-reading.js";
+import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
 import { nativeLayers } from "../dom/layer-stack.js";
 import { keeps } from "../lib/keeps.js";
@@ -911,25 +911,25 @@ const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
       command: "image.comment",
       keys: ["c"],
       title: "comment on the image",
-      does: model.shown.image.commentable ? "runs" : "unavailable",
+      does: runsIf(model.shown.image.commentable),
     },
     {
       command: "image.zoom",
       keys: ["z"],
       title: "zoom / fit",
-      does: model.zoom.zoomable ? "runs" : "unavailable",
+      does: runsIf(model.zoom.zoomable),
     },
     {
       command: "image.previous",
       keys: ["ArrowLeft"],
       title: "previous image",
-      does: steps ? "runs" : "unavailable",
+      does: runsIf(steps),
     },
     {
       command: "image.next",
       keys: ["ArrowRight"],
       title: "next image",
-      does: steps ? "runs" : "unavailable",
+      does: runsIf(steps),
     },
     {
       command: "image.pan",

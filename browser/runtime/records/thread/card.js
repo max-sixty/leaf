@@ -68,8 +68,9 @@ import { sameFields } from "../../base/snapshot.js";
 import {
   callbackRef,
   contents,
+  objectRef,
+  objectSchema,
   registered,
-  strictRef,
 } from "../../lib/effect-helpers.js";
 import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
@@ -243,9 +244,7 @@ export class PanelThread extends Context.Service
 // What the card shows
 // ---------------------------------------------------------------------------
 
-const isObject = (value         )                  =>
-  typeof value === "object" && value !== null;
-const ShownSchema = strictRef((value)                       => isObject(value));
+const ShownSchema = objectRef             ();
 
 /** What the card acts by beside its view (`CardWork`): what its transcript acts by, with
  *  its rewrites of the user's own messages. */
@@ -262,11 +261,11 @@ const Asked = Schema.Struct({
 // reading it sent into (`sent`): where the box stood as the user sent, numbered so each
 // send lands once.
 const Sent = Schema.Struct({ foot: SendFootSchema, n: Schema.Number });
-const HelpersSchema = strictRef((value)                   => isObject(value));
+const HelpersSchema = objectRef         ();
 
 const CardRef = Html.ref("ThreadCard.node", "div");
 
-const ReadingSchema = strictRef((value)                         => isObject(value));
+const ReadingSchema = objectRef               ();
 const ThreadCardMessage = UiSchema.TaggedEnum({
   // What the thread's places show changed.
   PlacesChanged: {},
@@ -274,7 +273,7 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   Acquired: { helpers: HelpersSchema },
   // Its view asked for one of the thread's acts.
   Heard: {
-    event: Schema.declare((value)                           => isObject(value)),
+    event: objectSchema                 (),
   },
   // Whether this opening offers Next unread, read once its first placement stands.
   UnreadSeat: { offered: Schema.Boolean },
@@ -674,33 +673,30 @@ const CardWork = Mount.makeStream(
             // dropping to one thread takes its steps away, and a user it drops from one
             // goes on to Close, the line's next control.
             let inside = currentLocationIn(readAtom, node);
-            yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                onCurrentLocation((at, cause, left) => {
-                  const was = inside;
-                  inside = Boolean(at && node.contains(at));
-                  if (
-                    cause === "drop" &&
-                    was &&
-                    left?.matches(".lf-margin-preview-step")
-                  ) {
-                    const close = node.querySelector(".lf-margin-preview-close");
-                    if (close) focusDestination(close, "return");
-                    return;
-                  }
-                  if (!inside || was || cause === "drop" || cause === "return") return;
-                  // No reading brings the draw that shows what the thread held, so an
-                  // arrival on a control in the card, as a press into its reply box or a
-                  // Tab into its reply row, takes the hold a reading takes, which keeps
-                  // what they arrived on where it stood (readings/user-place.js,
-                  // `holdUserPlace`).
-                  keepPlace?.();
-                  keepPlace = current.shown?.held ? holdUserPlace() : null;
-                  if (cause !== "press") return release();
-                  remeasure();
-                }),
-              ),
-              (stop) => Effect.sync(stop),
+            yield* registered(() =>
+              onCurrentLocation((at, cause, left) => {
+                const was = inside;
+                inside = Boolean(at && node.contains(at));
+                if (
+                  cause === "drop" &&
+                  was &&
+                  left?.matches(".lf-margin-preview-step")
+                ) {
+                  const close = node.querySelector(".lf-margin-preview-close");
+                  if (close) focusDestination(close, "return");
+                  return;
+                }
+                if (!inside || was || cause === "drop" || cause === "return") return;
+                // No reading brings the draw that shows what the thread held, so an
+                // arrival on a control in the card, as a press into its reply box or a
+                // Tab into its reply row, takes the hold a reading takes, which keeps
+                // what they arrived on where it stood (readings/user-place.js,
+                // `holdUserPlace`).
+                keepPlace?.();
+                keepPlace = current.shown?.held ? holdUserPlace() : null;
+                if (cause !== "press") return release();
+                remeasure();
+              }),
             );
             // Heard from the card's start, so no placement lands unheard, and in the task
             // it lands in.
@@ -723,13 +719,10 @@ const CardWork = Mount.makeStream(
             // last decision is measured against a drawing they no longer show, so they
             // drop that measure (held-news.ts, `decide`), and the card measures the
             // reading again once that draw stands (`run`).
-            yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                registry.subscribe(threadReadingAtom(key), (reading) => {
-                  if (reading) decideFor({ ...current, reading });
-                }),
-              ),
-              (stop) => Effect.sync(stop),
+            yield* registered(() =>
+              registry.subscribe(threadReadingAtom(key), (reading) => {
+                if (reading) decideFor({ ...current, reading });
+              }),
             );
             yield* Stream.runForEach(changes, (next) => Effect.sync(() => run(next)));
           }),
@@ -896,9 +889,7 @@ const ThreadCardNoDeps = Html.component({
     folded: Schema.Boolean,
     // Whether the surface is giving the thread up, as it fades out.
     leaving: Schema.optional(Schema.Boolean),
-    line: Schema.optional(
-      Schema.NullOr(Schema.declare((value)                    => isObject(value))),
-    ),
+    line: Schema.optional(Schema.NullOr(objectSchema          ())),
     region: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   model: Schema.Struct({

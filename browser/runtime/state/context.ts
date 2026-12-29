@@ -23,7 +23,6 @@ export type DocumentConfigShape = Readonly<{
   annotationMode: AuthoredAllocations["data-annotations"];
   offlineInteractive: boolean;
   pageUrl: (path: string) => string;
-  runtimeModule: (path: string) => string;
   runtimeResource: (path: string) => string;
   isOfflineMediaUrl: (url: string) => boolean;
   offlineState: any;
@@ -94,8 +93,6 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     const hash = url.indexOf("#");
     return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
   };
-  const runtimeModule = (path: string) =>
-    offlineInteractive ? `leaf:${path.startsWith("/") ? path : `/${path}`}` : path;
   const runtimeResource = (path: string) => {
     if (!offlineInteractive)
       return servedLayerRoot
@@ -115,7 +112,6 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     annotationMode,
     offlineInteractive,
     pageUrl,
-    runtimeModule,
     runtimeResource,
     isOfflineMediaUrl,
     offlineState: offlinePayload?.state,
@@ -140,8 +136,13 @@ export const pageUrl = initialConfig.pageUrl;
 export const annotationMode = initialConfig.annotationMode;
 export const offlineInteractive = initialConfig.offlineInteractive;
 export const isOfflineMediaUrl = initialConfig.isOfflineMediaUrl;
-export const runtimeModule = initialConfig.runtimeModule;
 export const runtimeResource = initialConfig.runtimeResource;
+
+/** The active revision when the document is showing it, else null. */
+export const shownActive = <A extends { readonly revision: number }>(
+  active: A | null,
+  revision: number | null,
+): A | null => (active && revision === active.revision ? active : null);
 
 // Each part of the root the runtime reads, through its own selection (`selectPart`),
 // which a reader follows through `get` (`runtimeAtoms`), and the getters of `runtime`
@@ -150,13 +151,11 @@ const activePart = selectPart((root) => root.authoritative?.active ?? null);
 const browserPart = selectPart((root) => root.authoritative?.browser ?? null);
 const revisionPart = selectPart((root) => root.document.revision);
 const currentStampPart = selectPart((root) => {
-  const active = root.authoritative?.active ?? null;
-  const shown = active && root.document.revision === active.revision ? active : null;
+  const shown = shownActive(root.authoritative?.active ?? null, root.document.revision);
   return root.document.live && shown ? shown.version : (root.document.stamp ?? null);
 });
 const currentLabelPart = selectPart((root) => {
-  const active = root.authoritative?.active ?? null;
-  const shown = active && root.document.revision === active.revision ? active : null;
+  const shown = shownActive(root.authoritative?.active ?? null, root.document.revision);
   if (root.document.live && shown) return shown.label;
   const stamp = root.document.stamp ?? null;
   return stamp === null ? null : `v${stamp}`;
@@ -206,16 +205,8 @@ export const runtimeAtoms = Object.freeze({
 
 // Whether a host capability, such as a bound file, a connection or the model, can
 // reach the page's server: a live page's, not an export's or a capture's.
-export const serverReachable = () =>
-  !offlineInteractive && Boolean(readAtom(runtimeAtoms.live));
 export const serverReachableWith = (get: AtomRead) =>
   !offlineInteractive && Boolean(get(runtimeAtoms.live));
-
-// Capture the active reading together with the revision that qualifies it.
-const shownActive = () => {
-  const active = readAtom(runtimeAtoms.active);
-  return active && readAtom(runtimeAtoms.revision) === active.revision ? active : null;
-};
 
 // Each getter reads its part once, as a press or a send reads it; a reader that follows
 // one reads it through `get` (`runtimeAtoms`).
@@ -231,7 +222,10 @@ export const runtime = {
   // showing any other revision is behind it: an older pin, or a tab the agent has
   // since revised.
   get showsActive() {
-    return shownActive() !== null;
+    return (
+      shownActive(readAtom(runtimeAtoms.active), readAtom(runtimeAtoms.revision)) !==
+      null
+    );
   },
   get currentRevision() {
     return readAtom(runtimeAtoms.revision);

@@ -89,7 +89,6 @@ import {
   readingId,
   rowFaces,
   threadControl,
-  controlId,
   type AskedRow,
   type Landing,
   type Place,
@@ -113,6 +112,7 @@ import {
   askedFocus,
   contributionEntryRecord,
   contributionEntrySource,
+  controlId,
   pressContributionControl,
 } from "../../features/contribution-controls.js";
 import {
@@ -1863,15 +1863,16 @@ export function createMarginProjection({
           );
         });
       };
-      yield* Effect.acquireRelease(
-        Effect.sync(() => [
-          registry.subscribe(cardFollows, followCard, { immediate: true }),
-          registry.subscribe(annotationsHiddenAtom, annotationsHide),
-          registry.subscribe(trace, followTrace, { immediate: true }),
-          () => cancelRender(traceFrame),
-        ]),
-        (stops) => Effect.sync(() => stops.forEach((stop) => stop())),
+      yield* registered(() =>
+        registry.subscribe(cardFollows, followCard, { immediate: true }),
       );
+      yield* registered(() =>
+        registry.subscribe(annotationsHiddenAtom, annotationsHide),
+      );
+      yield* registered(() =>
+        registry.subscribe(trace, followTrace, { immediate: true }),
+      );
+      yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(traceFrame)));
     }),
   );
   const chrome: MarginCardChrome = card.chrome(

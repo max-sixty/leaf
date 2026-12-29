@@ -26,7 +26,7 @@ import { sendDraft } from "../records/draft-delivery.js";
 import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
 import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
-import { offlineInteractive, serverReachable } from "../state/context.js";
+import { offlineInteractive, serverReachableWith } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
@@ -271,7 +271,7 @@ const hostRequestLayers = Layer.unwrap(
       onError: (error: unknown) => Error = exceptionError,
     ): Effect.Effect<T, Error> =>
       Effect.suspend(() =>
-        serverReachable()
+        serverReachableWith(readAtom)
           ? client
               .requestJson<T>(client.pageUrl(path), init, what)
               .pipe(Effect.mapError(onError))

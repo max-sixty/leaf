@@ -50,7 +50,7 @@ import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js"
 import { offlineInteractive } from "../../state/context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { PointerClaim } from "./pointer-claim.js";
-import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { CommentBox } from "./box.js";
 import { nearestTarget } from "./select-mode.js";
 
@@ -241,13 +241,13 @@ const Elsewhere = UiAtom.share(
 // whether there is an area to attach. A press `?` asks for without its key is the row's
 // first key's (`firstKey`).
 function areaKeys({ drag, box }: AreaModel): KeyScope {
-  const whileSteering = drag ? "unavailable" : "runs";
+  const whileSteering = runsIf(!drag);
   const rows: KeyRow[] = [
     {
       command: "capture.area.attach",
       keys: ["Enter"],
       title: "Attach capture",
-      does: box && !drag ? "runs" : "unavailable",
+      does: runsIf(Boolean(box && !drag)),
     },
     // A pointer drags the area it wants instead.
     {
@@ -380,7 +380,7 @@ const doorKeys = (openable: boolean): KeyScope => ({
       title: "Capture area",
       keys: [],
       touch: { words: "Capture area", group: "annotate", retains: true },
-      does: openable ? "runs" : "unavailable",
+      does: runsIf(openable),
     },
   ],
 });

@@ -42,6 +42,7 @@
    under a pointer resolving several threads in a row but takes a placement rule and a
    press hold of its own, and still moves ✓ on a card above its subject. */
 import { findThreadEntry, threadReading } from "../../features/margin-model.js";
+import { clamp } from "../../lib/rect.js";
 
 
 
@@ -173,7 +174,7 @@ export function advanceCardIntent(
   const sameRow = inventory.find((entry) => entry.key === prev.entryKey);
   const sameChoice = sameRow ? threadReading(sameRow) : null;
   if (sameRow && sameChoice && sameChoice.items.length > 0) {
-    const nextIndex = Math.min(Math.max(0, prev.index), sameChoice.items.length - 1);
+    const nextIndex = clamp(prev.index, 0, sameChoice.items.length - 1);
     const nextItem = sameChoice.items[nextIndex] ?? sameChoice.items[0];
     return {
       threadKey: nextItem.thread.key,

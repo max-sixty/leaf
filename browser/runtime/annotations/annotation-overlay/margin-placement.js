@@ -12,7 +12,15 @@
    then writes. Each fold answers from its arguments alone, so `tests/runtime/` runs them
    without a browser. */
 
-import { clamp, overlaps, overlapsAcross, shifted, union } from "../../lib/rect.js";
+import {
+  clamp,
+  hasArea,
+  intersect,
+  overlaps,
+  overlapsAcross,
+  shifted,
+  union,
+} from "../../lib/rect.js";
 
 
 
@@ -601,9 +609,10 @@ function leastCovering(
   pressed         ,
   bounds     ,
 ) {
-  const shared = (a     , b     ) =>
-    Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
-    Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const shared = (a     , b     ) => {
+    const cut = intersect(a, b);
+    return hasArea(cut) ? (cut.right - cut.left) * (cut.bottom - cut.top) : 0;
+  };
   const area = (boxes                , seat     ) =>
     boxes.reduce((sum, box) => sum + shared(box, seat), 0);
   let best             = null;

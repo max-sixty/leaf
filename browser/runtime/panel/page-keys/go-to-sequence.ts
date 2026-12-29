@@ -32,13 +32,13 @@ import { letGo } from "../../readings/let-go.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { documentHoldsKeysAtom, focused, onCurrentLocation } from "../../dom/focus.js";
 import { spell } from "../../dom/keyboard/bindings.js";
-import {
-  GO_TO_OPEN,
-  type KeyRow,
-  type KeyScope,
-} from "../../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
-import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
+import {
+  keyReading,
+  reachableBindings,
+  sayKeys,
+} from "../../dom/keyboard/shown-keys.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
@@ -158,8 +158,7 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
   const { filter } = goTo;
   const typed = get(goToHints.typed.atom);
   const back = Boolean(filter || typed);
-  const there = (live: boolean): KeyRow["does"] => (live ? "runs" : "unavailable");
-  const place = there(!back);
+  const place = runsIf(!back);
   return [
     GO_TO_DOOR,
     {
@@ -176,7 +175,7 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
           command,
           title,
           keys: [key],
-          does: there(!back && Boolean(focusedThreadTarget(get))),
+          does: runsIf(!back && Boolean(focusedThreadTarget(get))),
           travels: true,
         })),
         {
@@ -232,7 +231,7 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
           command: "navigation.go-to.back",
           title: typed ? "back one letter" : "all targets",
           keys: back ? ["Escape"] : [],
-          does: there(back),
+          does: runsIf(back),
         },
         // Live at every step, so the panel's Close ends the sequence from any of them.
         {
@@ -346,23 +345,10 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
       },
     });
 
-    const readPageKeys = (): ReachedKeys => {
-      const current = keyReading(read);
-      const around = new Set(
-        current.input.scopes.flatMap(({ scope, stands }) =>
-          stands === "around" ? [scope] : [],
-        ),
-      );
-      const byCommand = Map.groupBy(
-        current.reading.bindings.map(({ binding, to }) => ({
-          command: to.command,
-          binding,
-          around: around.has(to.scope) ? to.scope : null,
-        })),
-        ({ command }) => command,
-      );
-      return { byCommand, entered: commentBox(read) };
-    };
+    const readPageKeys = (): ReachedKeys => ({
+      keys: reachableBindings(keyReading(read)),
+      entered: commentBox(read),
+    });
     // One change, so nothing reads an armed sequence whose map isn't yet waiting to be
     // read as one with no target.
     const arm = () =>

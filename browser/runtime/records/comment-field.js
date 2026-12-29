@@ -77,6 +77,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { capitalized, counted } from "../lib/words.js";
+import { keepsFocus, registered } from "../lib/effect-helpers.js";
 import { actionPress, selectableAttributes } from "../lib/controls.js";
 import { titleWhereCut } from "../lib/tooltip.js";
 import { closestAcross } from "../lib/shadow-tree.js";
@@ -831,15 +832,12 @@ const AttachEditor = Mount.makeStream(
               if (ahead && text === ahead + editor.value) editor.putAhead(ahead);
               else editor.value = text;
             };
-            yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                registry.subscribe(reading, (now) => {
-                  // Words sent over the owner's stand until the view says what the owner's
-                  // are now, since those it said last are the ones these replace.
-                  if (!now?.sending || !current.blank.text) follow(now);
-                }),
-              ),
-              (stop) => Effect.sync(stop),
+            yield* registered(() =>
+              registry.subscribe(reading, (now) => {
+                // Words sent over the owner's stand until the view says what the owner's
+                // are now, since those it said last are the ones these replace.
+                if (!now?.sending || !current.blank.text) follow(now);
+              }),
             );
             // The box stood holding what its draft held, which were the user's words.
             // Firefox lacks speech recognition; WebKit has it only under its prefix.
@@ -951,8 +949,6 @@ const boxKeys = (
 // ---------------------------------------------------------------------------
 
 
-// A press that keeps the caret and focus where they are, as the shelf's marks do.
-const keepsFocus = { preventDefault: "always" }         ;
 const IntoView = Mount.make("CommentField.intoView", {}, (picture             ) =>
   Effect.sync(() => {
     scrollIntoView(picture, { block: "nearest" });
@@ -1580,7 +1576,7 @@ const restPress = (h             , { word, keys, hint, tone }           ) =>
     .attr("data-lf-tone", !hint && tone ? tone : undefined)
     .attr("tabindex", "-1")
     .attr(NOTICE_PRESS, "")
-    .on("mousedown", () => undefined, { preventDefault: "always" })
+    .on("mousedown", () => undefined, keepsFocus)
     .on("click", FieldMessage.PressedRest())
     .onMount(StandsWhereTheUserIs({}))
     .children(

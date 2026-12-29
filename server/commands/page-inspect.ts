@@ -10,12 +10,11 @@ import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { resultCommand } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
+import { PositiveInt } from "../platform/util";
 import { CssCountsSchema, CssFindingSchema } from "../source/css";
 import { inspectPage } from "../source/inspect";
 import { RevisionCache } from "../source/revisions";
 import { resolvePageDir } from "../storage/files";
-
-const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
 const ScriptCounts = Schema.Struct({
   bytes: Schema.Int,

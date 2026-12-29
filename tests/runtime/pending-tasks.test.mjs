@@ -34,8 +34,8 @@ import {
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import "./first-answer.mjs";
+import { settled } from "./timing.mjs";
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const declarations = {
   "lf-plain": {},
   "lf-bound": {

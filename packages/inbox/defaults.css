@@ -97,24 +97,6 @@ lf-inbox {
     white-space: nowrap;
   }
 
-  .lf-inbox-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: 1.25rem;
-    padding: 2px var(--lf-sp-1);
-    border-radius: 999px;
-    font: var(--lf-font-fine);
-    font-variant-numeric: tabular-nums;
-    background: var(--lf-ok-ink);
-    color: var(--lf-ground);
-  }
-
-  .lf-inbox-badge[data-lf-zero="1"] {
-    background: var(--lf-chip);
-    color: var(--lf-muted);
-  }
-
   .lf-inbox-controls {
     flex: none;
     display: flex;

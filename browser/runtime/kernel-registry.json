@@ -163,6 +163,7 @@
     ],
     "classes": [
       "lf-action-symbol",
+      "lf-badge-count",
       "lf-choice",
       "lf-chrome",
       "lf-compose-error",
@@ -187,7 +188,8 @@
       "lf-rows-empty",
       "lf-rows-head",
       "lf-text-scroller",
-      "lf-ui"
+      "lf-ui",
+      "lf-unread-dot"
     ]
   },
   "$authored": {

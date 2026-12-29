@@ -8,8 +8,8 @@ import {
   said,
   servedThreadAbout,
   serveThreads,
-  turns,
 } from "./seated-threads.mjs";
+import { turns } from "./timing.mjs";
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";

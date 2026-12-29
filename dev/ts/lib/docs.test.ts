@@ -1,10 +1,9 @@
 /** Tests for `dev/ts/lib/docs.ts`, `prompts.ts`, and `corpus.ts`. */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Cause, ConfigProvider, Effect, Exit, Layer } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import {
   elementAttrs,
@@ -52,6 +51,7 @@ import {
 } from "./page-fixtures.ts";
 import { PROMPT_NAMES, renderPrompts } from "./prompts.ts";
 import { REPO_ROOT } from "./repo.ts";
+import { useTempDirs } from "../test-helpers.ts";
 
 const TestLayer = Layer.mergeAll(
   BunServices.layer,
@@ -63,19 +63,7 @@ const runEffect = <A, E>(
   eff: Effect.Effect<A, E, Layer.Success<typeof TestLayer>>,
 ): Promise<A> => Effect.runPromise(eff.pipe(Effect.provide(TestLayer)));
 
-const tempDirs: Array<string> = [];
-
-const makeTempDir = (prefix = "leaf-docs-test-"): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-};
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
-});
+const makeTempDir = useTempDirs("leaf-docs-test-");
 
 const textContent = (node: HtmlNode): string => {
   if (isHtmlText(node)) return node.value;

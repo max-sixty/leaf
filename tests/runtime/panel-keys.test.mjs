@@ -10,7 +10,8 @@ import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
-import { settled } from "./keyboard-host.mjs";
+import "./page-inputs.mjs";
+import { settled } from "./timing.mjs";
 import { menuControl, menuOf, versionsReading } from "./panel-fixtures.mjs";
 
 /** @param {object} [overrides] */

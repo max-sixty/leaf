@@ -157,7 +157,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const rows = page.locator("lf-inbox .lf-inbox-row");
   const frameLoc = page.frameLocator('lf-inbox iframe[data-lf-active="1"]');
-  const badge = page.locator("lf-inbox .lf-inbox-badge");
+  const badge = page.locator("lf-inbox .lf-inbox-brand .lf-badge-count");
   const provenance = page.locator("lf-inbox .lf-inbox-provenance");
 
   // 1. Default Queue layout: the first open lands keyboard focus on the question so `1`
@@ -324,7 +324,7 @@ test("the badge counts what waits, whatever the search shows", async ({
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await openPage(page, split.baseUrl);
   const rows = page.locator("lf-inbox .lf-inbox-row");
-  const badge = page.locator("lf-inbox .lf-inbox-badge");
+  const badge = page.locator("lf-inbox .lf-inbox-brand .lf-badge-count");
   const find = page.getByRole("searchbox");
   await expect(rows).toHaveCount(3);
 
@@ -335,7 +335,6 @@ test("the badge counts what waits, whatever the search shows", async ({
     await find.fill(words);
     await expect(rows).toHaveCount(shown);
     await expect(badge).toHaveText("3");
-    await expect(badge).not.toHaveAttribute("data-lf-zero");
   }
   // A question put aside no longer waits, and the search hides that one too.
   await find.fill("");

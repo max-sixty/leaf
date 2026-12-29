@@ -4,6 +4,7 @@
  */
 import { Duration, Effect, type FileSystem, type PlatformError, Schema } from "effect";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
+import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import type { RecordCorruptError } from "../../storage/records";
@@ -212,6 +213,15 @@ export const linesHolding = (
       rest = rest.subarray(end);
     }
   }).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+
+export const processRunsByPid =
+  (processPid: () => Effect.Effect<number | undefined>, proc: ProcessInfo["Service"]) =>
+  (): Effect.Effect<boolean> =>
+    processPid().pipe(
+      Effect.flatMap((pid) =>
+        pid !== undefined ? proc.pidAlive(pid) : Effect.succeed(false),
+      ),
+    );
 
 export const readIntEnv = (name: string): Effect.Effect<number | undefined> =>
   readEnv(name).pipe(

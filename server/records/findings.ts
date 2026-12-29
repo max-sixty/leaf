@@ -15,6 +15,7 @@ import {
   findingToJson,
   formatFindingText,
   formatQuoted,
+  formatSamplePrefix,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
 import {
@@ -959,11 +960,6 @@ export type CheckFindingValues<K extends CheckFindingCode> = Parameters<
   (typeof CHECK_TEMPLATES)[K]["say"]
 >[1];
 
-const samplePrefix = (samples: ReadonlyArray<string | null> | undefined): string =>
-  samples === undefined || samples.length === 0
-    ? ""
-    : samples.map((s) => `sample ${formatQuoted(s || "<unnamed>")}: `).join("");
-
 export const makeCheckFinding = <K extends CheckFindingCode>(
   code: K,
   at: string,
@@ -985,7 +981,7 @@ export const makeCheckFinding = <K extends CheckFindingCode>(
     options?.samples !== undefined && options.samples.length > 0
       ? [...options.samples]
       : undefined;
-  const said = `${samplePrefix(samples)}${template.say(at, values, options?.nested)}`;
+  const said = `${formatSamplePrefix(samples)}${template.say(at, values, options?.nested)}`;
   const refuses = template.keeps !== undefined;
   const recordValues = values as Readonly<Record<string, unknown>>;
   return {
@@ -1012,7 +1008,7 @@ export const withCheckSamples = (
 ): StructuredFinding => {
   if (samples.length === 0) return finding;
   const nextSamples = [...samples, ...(finding.samples ?? [])];
-  const said = `${samplePrefix(samples)}${finding.said}`;
+  const said = `${formatSamplePrefix(samples)}${finding.said}`;
   return {
     ...finding,
     samples: nextSamples,

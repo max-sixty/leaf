@@ -15,7 +15,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
 import { makeRealLiveLayer } from "../agents/journeys-test-helpers";
-import { hook } from "../agents/test-helpers";
+import { hook, hookContext } from "../agents/test-helpers";
 import { Sessions } from "../agents/sessions";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -1559,11 +1559,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       );
     const hook = (event: string, payload: Record<string, unknown> = {}) =>
       claudeHook(env, session, event, payload).pipe(
-        Effect.map((stdout) =>
-          stdout === ""
-            ? ""
-            : String(JSON.parse(stdout).hookSpecificOutput.additionalContext),
-        ),
+        Effect.map((stdout) => (stdout === "" ? "" : hookContext(stdout))),
       );
     const fork = (report: Record<string, unknown>) =>
       runMainCliWithStdin(
@@ -2495,8 +2491,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         yield* comment(page, "Is this still right?");
         yield* fs.remove(pathService.join(page, PACKAGES_DIR), { recursive: true });
 
-        const lines = JSON.parse(yield* promptHook(env, "broken"))
-          .hookSpecificOutput.additionalContext.split("\n")
+        const lines = hookContext(yield* promptHook(env, "broken"))
+          .split("\n")
           .filter((line: string) => line.includes(page));
         assert.strictEqual(lines.length, 1, lines.join("\n"));
         assert.include(lines[0], `${page}: Leaf can't read the page`);

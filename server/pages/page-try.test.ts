@@ -6,7 +6,8 @@
  */
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { runMainProcess, writeFiles } from "../commands/cli-test-helpers";
+import { runMainProcess } from "../commands/cli-test-helpers";
+import { writeFiles } from "../platform/fs-test-helpers";
 import { makePageRunner } from "../records/contract-test-helpers";
 import { DRAFTS_RECORD } from "../serving/drafts";
 import { DRAFTS_FILE } from "../storage/files";

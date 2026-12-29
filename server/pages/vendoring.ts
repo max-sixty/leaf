@@ -26,7 +26,6 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { homeDir } from "../platform/fs-ops";
 import { Leases, type ServerChangingError } from "../platform/leases";
 import {
   RefusedError,
@@ -70,6 +69,7 @@ import {
 import {
   PACKAGES_DIR,
   canonicalPath,
+  expandHome,
   initialized,
   isAbsentError,
   isWithinDir,
@@ -238,9 +238,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   if (named) {
     for (const sel of selected) {
       if (PACKAGE_NAME_RE.test(sel)) continue;
-      const expanded = sel.startsWith("~/")
-        ? pathService.join(homeDir(), sel.slice(2))
-        : sel;
+      const expanded = expandHome(sel, pathService);
       const resolvedRoot = yield* canonicalPath(expanded);
       const dirName = pathService.basename(resolvedRoot);
       const collision = copiesByName.get(dirName);

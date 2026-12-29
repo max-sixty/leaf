@@ -36,7 +36,7 @@ import { drawNodes, drawSource, walkSource } from "/runtime/readings/authored-tr
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { seatLayer } from "/runtime/host/widget-seat.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
-import { settled } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 

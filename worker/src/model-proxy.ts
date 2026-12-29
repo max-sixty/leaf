@@ -16,7 +16,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { errorName, leafAgentLog } from "./agent";
-import { CODEX_MODEL } from "../../server/agents/inference/codex-model";
+import { HOSTED_MODEL } from "../server/constants";
 import { createParser } from "eventsource-parser";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import type { Env } from "./index";
@@ -63,8 +63,6 @@ const isRateLimitError = Schema.is(
   }),
 );
 
-// The model the site pays for, which runs its turns and its thread titles.
-export const HOSTED_MODEL = CODEX_MODEL;
 // A request that costs its tokens at the hosted model's standard rate and nothing else:
 // it leaves unset each field that changes the rate or outlives the connection, and its
 // tools are ones Codex runs, since OpenAI bills the tools it runs itself.

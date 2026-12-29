@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import * as path from "node:path";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { collectStreamText } from "../commands/cli-test-helpers";
+import { writeFile } from "./fs-test-helpers";
 import {
   copyLauncher,
   type RegisteredHarness,
@@ -20,7 +21,6 @@ import {
   runScrubbed,
   SCRUBBED_ENV,
   writeBunStub,
-  writeFile,
   writeStub,
 } from "./launcher-test-helpers";
 import { readEnv } from "./util";

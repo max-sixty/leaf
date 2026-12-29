@@ -8,12 +8,10 @@
  */
 import {
   Bytes,
-  Config,
   Data,
   Duration,
   Effect,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -26,6 +24,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { readEnv } from "../platform/util";
 import { decodeUtf8Strict } from "../source/urls";
 import { canonicalPath } from "../storage/files";
 import { type RecordCorruptError, defineRecord } from "../storage/records";
@@ -231,10 +230,7 @@ export const bindConnection = Effect.fn("connections.bindConnection")(function* 
       status: 400,
     });
   }
-  const credentialOpt = yield* Config.option(Config.String(options.credentialEnv)).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-  );
-  const credential = Option.isSome(credentialOpt) ? credentialOpt.value : "";
+  const credential = (yield* readEnv(options.credentialEnv)) ?? "";
   if (credential.length === 0) {
     return yield* new ConnectionError({
       reason:

@@ -230,16 +230,9 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       flex: none;
       align-self: center;
       margin-inline: 4px 2px;
-      color: var(--lf-ok);
       & > svg {
         inline-size: 14px;
         block-size: 14px;
-      }
-      & > [data-lf-symbol="waiting"] {
-        color: var(--lf-accent);
-      }
-      & > [data-lf-symbol="check"] {
-        color: var(--lf-muted);
       }
     }
     lf-tabs[list="side"][data-lf-views] {

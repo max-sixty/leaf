@@ -44,7 +44,7 @@ import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/box.js";
 import { PanelSeat } from "/runtime/panel/icon.js";
-import { settled } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import {
   findCommands,
   menuControl,
@@ -389,11 +389,9 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
                     steps: [
                       {
                         key: "goal:0.0",
-                        face: "waiting",
-                        word: "Waiting",
-                        mark: null,
+                        standing: "user",
+                        word: "Waiting on me",
                         title: "Approve",
-                        onUser: true,
                         runningAge: null,
                         runningText: null,
                         detail: null,

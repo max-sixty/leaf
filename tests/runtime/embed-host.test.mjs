@@ -5,7 +5,8 @@ import test from "node:test";
 import { embedParentOrigin, notifyParent } from "/runtime/base/embed-host.js";
 import { frameVisibility } from "/runtime/base/frame-visibility.js";
 import { PageKeys } from "/runtime/panel/page-keys/page.js";
-import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { hostKeyboard } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 
 function mockEmbed(t, { url, parent, ancestorOrigins }) {
   const originalUrl = location.href;

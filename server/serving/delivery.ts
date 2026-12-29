@@ -8,6 +8,7 @@
  */
 import { Predicate, Result } from "effect";
 import { Base64 } from "effect/encoding";
+import { layoutNames } from "../../browser/runtime/lib/layout-names";
 import { extractCssUrlSpans } from "../source/css";
 import {
   attributeReferenceSpans,
@@ -38,6 +39,12 @@ import {
   safeUnquote,
 } from "../source/urls";
 import {
+  FIRST_ANSWER_OPEN,
+  SOURCE_TEMPLATE_CLOSE,
+  SOURCE_TEMPLATE_OPEN,
+  jsonScript,
+} from "./document-markers";
+import {
   BROWSER_DIRS,
   escapeRegex,
   type ExecutingArtifact,
@@ -53,7 +60,6 @@ const textEncoder = new TextEncoder();
 const PAGE_PATH_RE = new RegExp(
   `^/(?:(?:page|${MEDIA_DIR}|${BROWSER_DIRS.join("|")})/.+|${LAYER_TOP_FILES.map(escapeRegex).join("|")})$`,
 );
-const LAYOUTS: ReadonlySet<string> = new Set(["column", "workspace"]);
 
 type TextEdit = readonly [start: number, end: number, replacement: string];
 
@@ -124,9 +130,6 @@ const formatAttributes = (
 
 const rawText = (tag: string, text: string): string =>
   text.replace(new RegExp(`</${tag}`, "gi"), `<\\/${tag}`);
-
-export const jsonScript = (value: unknown): string =>
-  JSON.stringify(value).replaceAll("<", "\\u003c");
 
 export const runtimeElement = (
   tag: string,
@@ -311,12 +314,8 @@ const shownElementChildren = (parent: HtmlElement): ReadonlyArray<HtmlElement> =
       isHtmlElement(child) && !("hidden" in elementAttrs(child)),
   );
 
-const layoutNames = (element: HtmlElement): ReadonlyArray<string> =>
-  (elementAttrs(element).class ?? "")
-    .split(/\s+/)
-    .filter((token) => token.startsWith("layout-"))
-    .map((token) => token.slice("layout-".length))
-    .filter((name) => LAYOUTS.has(name));
+const elementLayoutNames = (element: HtmlElement): ReadonlyArray<string> =>
+  layoutNames(elementAttrs(element).class);
 
 /** The Layouts of `main`, or of its children and what a `views` holder shows one at a time. */
 const computePageLayout = (
@@ -330,16 +329,18 @@ const computePageLayout = (
   if (main === undefined) return undefined;
 
   let boxes: Array<HtmlElement>;
-  if (layoutNames(main).length > 0) {
+  if (elementLayoutNames(main).length > 0) {
     boxes = [main];
   } else {
-    boxes = shownElementChildren(main).filter((child) => layoutNames(child).length > 0);
+    boxes = shownElementChildren(main).filter(
+      (child) => elementLayoutNames(child).length > 0,
+    );
     for (const holder of shownElementChildren(main)) {
       const entry = registry[holder.tagName];
       if (!Predicate.isObject(entry) || !Predicate.isObject(entry["views"])) continue;
       for (const view of shownElementChildren(holder)) {
         for (const box of shownElementChildren(view)) {
-          if (layoutNames(box).length > 0) boxes.push(box);
+          if (elementLayoutNames(box).length > 0) boxes.push(box);
         }
       }
     }
@@ -347,7 +348,7 @@ const computePageLayout = (
 
   const names: Array<string> = [];
   for (const box of boxes) {
-    for (const name of layoutNames(box)) {
+    for (const name of elementLayoutNames(box)) {
       if (!names.includes(name)) names.push(name);
     }
   }
@@ -840,11 +841,7 @@ export const composeDocument = (options: {
     (hasRuntime ? deliverySheets(resources, delivery.address, mode) : "") +
     (delivery.head ?? "") +
     (delivery.answer !== undefined
-      ? runtimeElement(
-          "script",
-          { type: "application/json", "data-lf-first-answer": true },
-          jsonScript(delivery.answer),
-        )
+      ? `${FIRST_ANSWER_OPEN}${jsonScript(delivery.answer)}</script>`
       : "") +
     (hasRuntime
       ? runtimeElement("script", {
@@ -872,9 +869,9 @@ export const composeDocument = (options: {
     finalEdits.push([
       scan.bodyTag[1],
       scan.bodyTag[1],
-      `<template id="lf-source">${movedStrings.join("")}`,
+      `${SOURCE_TEMPLATE_OPEN}${movedStrings.join("")}`,
     ]);
-    return `${spliceText(doc.html, finalEdits)}</template>`;
+    return `${spliceText(doc.html, finalEdits)}${SOURCE_TEMPLATE_CLOSE}`;
   }
 
   return spliceText(doc.html, finalEdits);

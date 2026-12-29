@@ -2,13 +2,11 @@
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Exit } from "effect";
@@ -25,6 +23,7 @@ import {
 } from "./arms.ts";
 import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
+import { useTempDirs } from "../test-helpers.ts";
 import { formatTraceback, said } from "./visits.ts";
 
 const checkout = vi.hoisted(() => ({ root: null as string | null }));
@@ -38,16 +37,10 @@ vi.mock("./repo.ts", async (importOriginal) => {
   };
 });
 
-const tempDirs: Array<string> = [];
-const makeTemp = () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "leaf-arms-test-"));
-  tempDirs.push(dir);
-  return dir;
-};
+const makeTemp = useTempDirs("leaf-arms-test-");
 
 afterEach(() => {
   checkout.root = null;
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
 });
 
 const run = <A, E>(eff: Effect.Effect<A, E, BunServices.BunServices>) =>

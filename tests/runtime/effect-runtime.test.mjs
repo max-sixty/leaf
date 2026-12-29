@@ -58,7 +58,7 @@ import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
 import { servedState, servedThread } from "../served.mjs";
-import { settled } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import { closeRoutes, pushRoute } from "/runtime/panel/panel-state.js";
 import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";

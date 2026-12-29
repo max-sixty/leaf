@@ -466,14 +466,18 @@ const Inbox = Html.component({
                     .children(drawSource(h, iconNodes))
                 : null,
               h.header.class("lf-inbox-bar").children(
-                h.div.class("lf-inbox-brand").children(
-                  symbolSvg(h, "inbox", "lf-action-symbol"),
-                  h.span.class("lf-inbox-title").children("Decision Inbox"),
-                  h.span
-                    .class("lf-inbox-badge")
-                    .attr("data-lf-zero", waiting === 0 ? "1" : undefined)
-                    .children(String(waiting)),
-                ),
+                h.div
+                  .class("lf-inbox-brand")
+                  .children(
+                    symbolSvg(h, "inbox", "lf-action-symbol"),
+                    h.span.class("lf-inbox-title").children("Decision Inbox"),
+                    waiting > 0
+                      ? h.span
+                          .class("lf-badge-count")
+                          .attr("data-lf-turn", "user")
+                          .children(String(waiting))
+                      : null,
+                  ),
                 h.div.class("lf-inbox-controls").children(
                   radioGroup(h, {
                     key: "inbox-layout",

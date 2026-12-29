@@ -534,11 +534,9 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
               steps: [
                 {
                   key: "goal:0.0",
-                  face: "running",
-                  word: "Under way",
-                  mark: "activity",
+                  standing: "running",
+                  word: "On it",
                   title: "Port WorkListView",
-                  onUser: false,
                   runningAge: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
                   runningText: "Running runtime tests",
                   detail: null,
@@ -546,11 +544,9 @@ test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", (
                 },
                 {
                   key: "goal:0.1",
-                  face: "waiting",
-                  word: "Not started",
-                  mark: null,
+                  standing: "user",
+                  word: "Waiting on me",
                   title: "Approve rollout",
-                  onUser: true,
                   runningAge: null,
                   runningText: null,
                   detail: null,

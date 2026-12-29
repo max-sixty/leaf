@@ -27,7 +27,6 @@ import { type EventRecord, parseEvents } from "../records/events";
 import type { ServedRevision } from "../records/served-readings";
 import {
   EVENTS_FILE,
-  REVISION_NAME_RE,
   REVISIONS_DIR,
   atomicReplaceFiles,
   canonicalPath,
@@ -71,7 +70,7 @@ import {
   resolveDependency,
   resourceType,
 } from "./urls";
-import { revisionDocument, versionDocument } from "./page-paths";
+import { REVISION_NAME_RE, revisionDocument, versionDocument } from "./page-paths";
 
 const PAGE_DECLARATIONS = "/page/registry.json";
 const PAGE_WIDGET_LOGICAL_RE = /^\/page\/widgets\/lf-[^/]*\.js$/;

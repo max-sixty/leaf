@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { settled } from "./timing.mjs";
 
 const { placeComment } =
   await import("/runtime/annotations/annotation-overlay/composing/floating-response.js");
@@ -24,7 +25,6 @@ for (const [side, size] of [
   Object.defineProperty(document.documentElement, side, { value: size });
 document.body.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 700);
 const { registry } = documentRuntime;
-const settled = () => new Promise((resolve) => setTimeout(resolve));
 
 /** The box as its view's Mount places it, until `go`. */
 const floating = () => {

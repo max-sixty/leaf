@@ -6,6 +6,7 @@
    `widgetProps.exhibit`. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { settled } from "./timing.mjs";
 import {
   Atom,
   BrowserHost,
@@ -104,9 +105,6 @@ import { valueDigest } from "/runtime/lib/digest.js";
 import "./first-answer.mjs";
 
 let tags = 0;
-
-// Every microtask queued so far has run, the draw's and the commit's after it.
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // Accumulated registry and WidgetState store so multiple seated widgets coexist cleanly.
 const registrySnapshot = {

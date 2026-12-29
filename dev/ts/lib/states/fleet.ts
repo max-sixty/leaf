@@ -23,7 +23,7 @@ export interface FleetRow {
     readonly kind: string;
     title: string | null;
     readonly target: null;
-    readonly thread: null;
+    thread: string | null;
   }>;
   readonly threads: { readonly open: number; readonly unread: number };
   readonly unread_threads: Array<{
@@ -142,6 +142,16 @@ export async function fleetRowMarks(
   ctx: DriveContext,
 ): Promise<void> {
   const origin = await page.evaluate<string>("location.origin");
+  // Its unread thread holds a question, where the first row's holds only news.
+  const importer = fleetRow(
+    origin,
+    "importer",
+    "Cut the importer over",
+    "Claude",
+    2,
+    1,
+  );
+  importer.questions[0]!.thread = importer.unread_threads[0]!.id;
   const pages = [
     fleetRow(origin, "baffles", "Fit the squirrel baffles", "Claude", 2, 1, {
       activity: {
@@ -150,7 +160,7 @@ export async function fleetRowMarks(
         observed_kind: "terminal",
       },
     }),
-    fleetRow(origin, "importer", "Cut the importer over", "Claude", 2, 1),
+    importer,
     fleetRow(origin, "survey", "Feeder survey notes", "Codex", 0, 2, {
       activity: { state: "idle" },
     }),

@@ -31,7 +31,6 @@ export const READER_FILE = "reader.json";
 export const DRAFTS_FILE = "drafts.json";
 export const DRAFTS_LOCK = "drafts.lock";
 export const PACKAGES_DIR = "package-copies";
-export const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
 export const STAGED_NAME_RE = /^\.leaf-[A-Za-z0-9._-]+$/;
 
 export { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK };

@@ -2,8 +2,9 @@
  * Pure platform-agnostic utilities and Effect helpers (zero `node:*` or `Bun`
  * references): environment lookups (`Config`), Web Crypto random tokens (`Hex`,
  * `Base64Url`), IP/loopback classifiers (`effect/net`), constant-time string
- * equality, POSIX shell quoting, exponential backoff (capped at 30 s), and
- * `Stdio`-backed stdin readers.
+ * equality, POSIX shell quoting, exponential backoff (capped at 30 s),
+ * `Stdio`-backed stdin readers, shared integer schemas (`NonNegativeInt`,
+ * `PositiveInt`), and plain-object JSON parsing (`parseJsonObject`).
  */
 import {
   Bytes,
@@ -12,7 +13,9 @@ import {
   Effect,
   Option,
   type PlatformError,
+  Predicate,
   Result,
+  Schema,
   Stdio,
   Stream,
 } from "effect";
@@ -127,6 +130,28 @@ export const sortJsonValue = (value: unknown): unknown => {
     return out;
   }
   return value;
+};
+
+export const NonNegativeInt = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(0)),
+);
+
+export const PositiveInt = Schema.Int.pipe(
+  Schema.check(Schema.isGreaterThanOrEqualTo(1)),
+);
+
+/** Parse a JSON string only when its top-level value is a plain object. */
+export const parseJsonObject = (
+  raw: string,
+): Option.Option<Readonly<Record<string, unknown>>> => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Predicate.isObject(parsed) && !Array.isArray(parsed)
+      ? Option.some(parsed as Readonly<Record<string, unknown>>)
+      : Option.none();
+  } catch {
+    return Option.none();
+  }
 };
 
 /** Guidance appended when a command requires a text or JSON body that was omitted. */

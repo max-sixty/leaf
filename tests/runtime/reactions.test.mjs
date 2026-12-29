@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import "./first-answer.mjs";
+import { settled } from "./timing.mjs";
 
 const { putAwayReactions, ReactionKeys, reactionsLayer } =
   await import("/runtime/annotations/reactions.js");
@@ -23,7 +24,7 @@ const { readAtom } = await import("/runtime/base/state-atom.js");
 const { pageScriptsRan } = await import("/runtime/state/page-source.js");
 const { registry } = await import("/runtime/state/registry.js");
 const { handKey } = await import("/runtime/base/field-keys.js");
-const { hostKeyboard, settled } = await import("./keyboard-host.mjs");
+const { hostKeyboard } = await import("./keyboard-host.mjs");
 const { getService } = await import("/runtime/base/document-context.js");
 const { Errors } = await import("/runtime/transport/errors.js");
 const { Notifications } = await import("/runtime/transport/notifications.js");

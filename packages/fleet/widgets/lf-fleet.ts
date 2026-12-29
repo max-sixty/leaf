@@ -110,7 +110,6 @@ import {
   ListNavigation,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
   Stream,
@@ -517,35 +516,29 @@ const ComposerMount = Mount.makeStream(
   "Fleet.composer",
   { args: { widget: Schema.String } },
   (dialog: HTMLDialogElement, { widget }: { readonly widget: string }) =>
-    Stream.callback<FleetMessage>((queue) =>
-      Effect.gen(function* () {
-        const stopResume = draft(widget, "launch").watch(() => {}, {
-          resume: () => ({
-            where: dialog.open ? dialog : (dialog.closest("lf-fleet") ?? dialog),
-            input: () =>
-              dialog.querySelector<HTMLElement & { value: string }>('[name="prompt"]'),
-            open: () => {
-              Queue.offerUnsafe(queue, FleetMessage.OpenComposer());
-            },
-            present: () =>
-              dialog.open ||
-              new Promise<void>((shown) =>
-                dialog.addEventListener("toggle", () => shown(), { once: true }),
-              ),
-          }),
-        });
-        const stopPresses = onPressAway(
-          ([at]) => at === dialog,
-          () => Queue.offerUnsafe(queue, FleetMessage.CloseComposer()),
-        );
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            stopResume();
-            stopPresses();
-          }),
-        );
-      }),
-    ),
+    listenEvents<FleetMessage>((send) => {
+      const stopResume = draft(widget, "launch").watch(() => {}, {
+        resume: () => ({
+          where: dialog.open ? dialog : (dialog.closest("lf-fleet") ?? dialog),
+          input: () =>
+            dialog.querySelector<HTMLElement & { value: string }>('[name="prompt"]'),
+          open: () => send(FleetMessage.OpenComposer()),
+          present: () =>
+            dialog.open ||
+            new Promise<void>((shown) =>
+              dialog.addEventListener("toggle", () => shown(), { once: true }),
+            ),
+        }),
+      });
+      const stopPresses = onPressAway(
+        ([at]) => at === dialog,
+        () => send(FleetMessage.CloseComposer()),
+      );
+      return () => {
+        stopResume();
+        stopPresses();
+      };
+    }),
 );
 
 const SaveLaunchPrompt = Command.make(

@@ -14,13 +14,14 @@ Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The scri
 
 Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to start an agent session. Fleet shows the request as a row in its sidebar until the thread that answers it is resolved. Its `detail` holds the user's `prompt`, which is all they were asked for. Start the session and leave the task itself to it:
 
-1. Decide where it runs from the prompt's words. The repository is one they name, by its path or its name on this machine, or else the one the task is about. The harness (`claude-code`, `codex` or `antigravity`) is one they name, or else your own. Give a branch or a model only where they name one. Where you can't tell which repository they mean, ask instead of launching, as step 3 answers, with `--question` and words such as "Which repository?".
-2. Pipe the prompt with what you decided to the launcher, `branch` and `model` among it where they named one, and it prints its result as JSON:
+1. Decide where it runs from the prompt's words. The repository is one they name, by its path or its name on this machine, or else the one the task is about; give the launcher its path. The harness (`claude-code`, `codex` or `antigravity`) is one they name, or else your own. Give a branch or a model only where they name one. Where you can't tell which repository they mean, ask instead of launching, as step 3 answers, with `--question` and words such as "Which repository?".
+2. Pipe the prompt with what you decided to the launcher, with `""` for a branch or model they didn't name, and it prints its result as JSON:
 
    ```bash
    leaf page events <page> \
-     | jq -c --arg id <action id> --arg repo <repository> --arg harness <harness> \
-       'select(.id == $id) | .detail + {repo: $repo, harness: $harness}' \
+     | jq -c --arg id <action id> --arg repo <path> --arg harness <harness> \
+         --arg branch <branch> --arg model <model> \
+         'select(.id == $id) | .detail + {$repo, $harness, $branch, $model}' \
      | leaf package run fleet launch.ts <page>
    ```
 

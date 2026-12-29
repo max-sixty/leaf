@@ -1086,21 +1086,14 @@ lf-fleet {
   /* The New session dialog: Leaf's comment box near the window's top, with the pictures
    * pasted into it hung below, as a comment on a page hangs them. */
   .lf-fleet-composer {
-    --lf-fleet-composer-top: max(10dvh, 12px);
     position: fixed;
-    inset: var(--lf-fleet-composer-top) 0 auto;
+    inset: max(10dvh, 12px) 0 auto;
     inline-size: min(34rem, calc(100% - 24px));
     margin: 0 auto;
     padding: 0;
-    flex-direction: column;
     overflow: visible;
     border: 0;
     background: none;
-    font: var(--lf-font-ui);
-  }
-
-  .lf-fleet-composer[open] {
-    display: flex;
   }
 
   .lf-fleet-composer::backdrop {

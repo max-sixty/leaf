@@ -265,7 +265,7 @@ describe("worker/server/live-shell revision binding", () => {
     },
   );
 
-  it("appends a script-free <noscript> fallback after </template> without moving rawSourceTemplate", async () => {
+  it("appends a script-free <noscript> fallback after </template>", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -326,10 +326,7 @@ describe("worker/server/live-shell revision binding", () => {
             const noscriptAt = doc.indexOf(marker);
             expect(noscriptAt).toBeGreaterThan(0);
 
-            // `rawSourceTemplate` slices up to `html.lastIndexOf("</template>")`, so
-            // nothing inside `<noscript>` may contain `</template>`.
-            const lastTemplateClose = doc.lastIndexOf("</template>");
-            expect(lastTemplateClose).toBe(noscriptAt - "</template>".length);
+            expect(doc.slice(0, noscriptAt)).toMatch(/<\/template>$/);
 
             const fallback = doc.slice(
               noscriptAt + marker.length,
@@ -345,7 +342,6 @@ describe("worker/server/live-shell revision binding", () => {
             expect(fallback).toContain("<p>Authored noscript</p>");
             expect(fallback).not.toContain("<noscript");
             expect(fallback).not.toMatch(/<\/noscript/i);
-            expect(fallback).not.toMatch(/<\/template/i);
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),

@@ -254,9 +254,9 @@ export const BoundFileBase = UiAtom.family(boundFileBaseAtom, {
   name: "TextDocumentBoundFileBase",
 });
 
-// The candidates of a `srcset`, each its URL and its size, as `640w` or `2x`: a URL runs
-// to HTML's whitespace, and a comma it ends with, or the first after its size, ends the
-// candidate (HTML's "parse a srcset attribute").
+// The candidates of a `srcset`, each its URL and descriptor, as `640w` or `2x`: a URL
+// runs to HTML's whitespace, a trailing comma ends a descriptorless candidate, and
+// commas inside descriptor parentheses do not split candidates (WHATWG HTML).
 function srcsetCandidates(srcset        ) {
   const candidates                     = [];
   let at = 0;
@@ -271,8 +271,13 @@ function srcsetCandidates(srcset        ) {
       candidates.push([url.replace(/,+$/, ""), ""]);
       continue;
     }
-    const comma = srcset.indexOf(",", at);
-    const stop = comma < 0 ? srcset.length : comma;
+    let stop = at;
+    for (let inParens = false; stop < srcset.length; stop++) {
+      const ch = srcset[stop];
+      if (inParens) inParens = ch !== ")";
+      else if (ch === "(") inParens = true;
+      else if (ch === ",") break;
+    }
     candidates.push([url, srcset.slice(at, stop).trim()]);
     at = stop + 1;
   }

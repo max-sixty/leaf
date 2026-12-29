@@ -2,22 +2,13 @@
  * Structural, authored-markup, and registry-declared instance validation rules,
  * plus message-HTML checks (`splitPreformatted`, `messageScriptBodies`).
  *
- * Pure functions over `SourceDocument` and `ComposedRegistry`; selectable package
- * discovery is passed in by callers via `loadSelectableWidgetPackages`.
+ * Pure functions over `SourceDocument` and `ComposedRegistry`.
  */
-import {
-  Effect,
-  FileSystem,
-  Path,
-  type PlatformError,
-  Predicate,
-  Result,
-} from "effect";
+import { Predicate } from "effect";
 import * as parse5 from "parse5";
 import { holdsFor } from "../../browser/runtime/lib/declared-fact";
 import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
 import { elementAt, formatQuoted } from "../platform/refusals";
-import { getOrInsert } from "../platform/util";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
@@ -35,7 +26,6 @@ import {
   linksWithRel,
   shownIn,
 } from "../source/html";
-import { selectablePackages } from "../source/layer";
 import { JOINS_WORDS_TAGS, elementName, parseInlineMarkdown } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
 import {
@@ -46,8 +36,6 @@ import {
   bodyIsData,
   elementDeclaration,
   elementMembers,
-  isElementName,
-  parseRegistryDeclarations,
   retirementSlots,
   stateSpecs,
 } from "../source/registry";
@@ -57,7 +45,6 @@ import {
   jsonValidationErrors,
   schemaReading,
 } from "../source/schema";
-import { isAbsentError } from "../storage/files";
 import {
   type CheckFinding,
   conflictToCheckFinding,
@@ -65,7 +52,6 @@ import {
 } from "./findings";
 import { recordedOwner } from "./projection";
 
-const DEFAULT_PACKAGE_NAME = "default";
 const EXAMPLE_LIMIT = 280;
 
 const NATIVE_COMMANDS: ReadonlySet<string> = new Set([
@@ -438,40 +424,6 @@ const outsideSchema = (name: string): boolean =>
   name !== "hidden" &&
   name !== "inert" &&
   !name.startsWith("data-lf-");
-
-/**
- * Map each widget tag declared by a selectable package (excluding `default`)
- * to the names of the packages declaring it (`_selectable_widget_packages`).
- */
-export const loadSelectableWidgetPackages = Effect.fn(
-  "markupChecks.loadSelectableWidgetPackages",
-)(function* (): Effect.fn.Return<
-  ReadonlyMap<string, ReadonlyArray<string>>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const available = yield* selectablePackages();
-  const providers = new Map<string, Array<string>>();
-
-  for (const { name, root } of available) {
-    if (name === DEFAULT_PACKAGE_NAME) continue;
-    const registryPath = pathService.join(root, "registry.json");
-    const raw = yield* fs
-      .readFileString(registryPath)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-    if (raw === undefined) continue;
-    const parsed = parseRegistryDeclarations(raw, registryPath);
-    if (Result.isFailure(parsed)) continue;
-    for (const key of Object.keys(parsed.success)) {
-      if (isElementName(key)) {
-        getOrInsert(providers, key, () => []).push(name);
-      }
-    }
-  }
-  return providers;
-});
 
 const wrapOpening = (
   tag: string,

@@ -48,9 +48,6 @@ leaf-text:not([body]) {
 }
 .lf-msg-body {
   font: var(--lf-font-message);
-  color: var(--lf-ink);
-}
-.lf-msg-body {
   color: var(--lf-msg-ink, var(--lf-ink));
 }
 /* A message runs to the width of the box that holds it, a card, a seat or the

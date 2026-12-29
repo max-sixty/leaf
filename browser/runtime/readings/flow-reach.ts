@@ -48,7 +48,7 @@ export function watchFlowReach() {
       const style = inlineStyle(flow);
       // Read off the flow, since a revision that rewrites its style takes the width away.
       if (style.getPropertyValue("--lf-reach") === reach) continue;
-      keeps(flow, REACH, reach && "");
+      keeps(flow, REACH, reach ? "" : null);
       style.setProperty("--lf-reach", reach);
       // The flow's content box, which size observers read, hasn't moved.
       layoutChanged(flow);

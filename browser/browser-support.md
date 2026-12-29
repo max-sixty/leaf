@@ -18,21 +18,21 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   only the side the selection began on. Before version 161, a row that a widget moves can
   stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
   a shadow tree of its own.
-- **Firefox.** A diff's folds close at once, without animation. A paragraph can end on a
-  single word. Comment boxes have no dictation. A thread card opened by a click shows no
-  focus ring when you carry on by keyboard. In a scaled slide, pins and cards trail the
-  words during a scroll and catch up as it ends. On a Mac, scrolling past the end of the
-  page with a trackpad bounces sticky side columns too.
+- **Firefox.** A paragraph can end on a single word. Comment boxes have no dictation. A
+  thread card opened by a click shows no focus ring when you carry on by keyboard. In a
+  scaled slide, pins and cards trail the words during a scroll and catch up as it ends.
+  On a Mac, scrolling past the end of the page with a trackpad bounces sticky side
+  columns too.
 - **Safari on a Mac.** The keyboard can't select words on the page, so commenting on a
   passage takes a pointer; Leaf's own keys still move around the page. Tab stops only at
   text fields unless Safari's “Press Tab to highlight each item on a webpage” is on, and
   it never stops at a wide table or diagram that scrolls: click it, then use the arrow
   keys. Find in page opens a fold that holds a match but may not scroll to it. Option
-  titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
-  slides differ as they do in Firefox. An answer that arrives above what you're reading
-  leaves it in place, but when something above is hidden or shown, the page can jump by
-  its height. Before Safari 27 it also jumps when a picture above loads late, or when an
-  answer arrives above as you scroll.
+  titles differ as they do in Chrome. Focus rings after a click and scaled slides differ
+  as they do in Firefox. An answer that arrives above what you're reading leaves it in
+  place, but when something above is hidden or shown, the page can jump by its height.
+  Before Safari 27 it also jumps when a picture above loads late, or when an answer
+  arrives above as you scroll.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
@@ -420,9 +420,7 @@ height measured in pixels there, and `foldBlock` sets `display` in the `style` o
 block that is going away, to keep it drawn until its fold ends. `lf-deck`
 (`packages/deck/widgets/lf-deck.ts`, `animatesDisplay`) likewise holds a leaving card's
 or recap's computed `display` inline there so outgoing slides and the answer beat run as
-they do under CSS `display ... allow-discrete`. The folds of a diff's
-files (`packages/diff/styles/disclosure.css`) also need `interactivity`, which WebKit
-lacks too, so they close at once in both. When Firefox has `calc-size()`,
+they do under CSS `display ... allow-discrete`. When Firefox has `calc-size()`,
 `interpolate-size` and `display` animation, delete the pixel branches, the `display`
 that `foldBlock` sets, and `lf-deck`'s `animatesDisplay` / `leavingDisplay` hold.
 `tests/e2e/browser/widgets/suggestions.spec.ts` ("a decided change folds away rather

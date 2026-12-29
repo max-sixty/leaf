@@ -68,13 +68,8 @@
    as revisions change it. */
 
 import { describeFailure } from "../lib/exception.js";
-import {
-  PAGE_ROOT,
-  isOfflineMediaUrl,
-  offlineInteractive,
-  pageUrl,
-  runtimeResource,
-} from "../state/context.js";
+import { isPageMediaUrl, runtimeAtoms } from "../state/context.js";
+export { scopedMediaUrl } from "../state/context.js";
 import { inBaseLayer } from "../lib/base-layer.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
@@ -167,29 +162,7 @@ const MEDIA_SUFFIX = new RegExp(
 export const isCanonicalMediaUrl = (href: string) =>
   href.startsWith(CANONICAL_MEDIA_ROOT);
 
-export const scopedMediaUrl = (href: string) =>
-  offlineInteractive ? runtimeResource(href) : new URL(pageUrl(href.slice(1))).pathname;
-
 const MEDIA_ZOOM = RUNTIME_PAINT_ATTRIBUTE.mediaZoom;
-
-const pageMediaOrigin = () =>
-  PAGE_ROOT
-    ? new URL("media/", PAGE_ROOT).href
-    : new URL(CANONICAL_MEDIA_ROOT, document.baseURI).href;
-
-/** Whether `url` addresses a file in this page's `/media/` directory across served,
- * subpath-hosted, and offline interactive deliveries. */
-const isPageMediaUrl = (url: string): boolean => {
-  if (!url) return false;
-  if (offlineInteractive) return isOfflineMediaUrl(url);
-  try {
-    const resolved = new URL(url, document.baseURI).href;
-    const prefix = pageMediaOrigin();
-    return resolved.startsWith(prefix) && resolved.length > prefix.length;
-  } catch {
-    return false;
-  }
-};
 
 /** Whether `node` is a standalone authored `/media/…` image that opens the media viewer
  * directly: not inside or acting as a press (`PRESSES`, which includes `img[usemap]`),
@@ -370,7 +343,8 @@ const imageOf = (from: Element) => {
     ...opening,
     ...caption,
     commentable:
-      !offlineInteractive && !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
+      readAtom(runtimeAtoms.hostAvailable) &&
+      !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
   };
 };
 

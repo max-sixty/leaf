@@ -218,11 +218,6 @@ lf-fleet {
     text-align: start;
   }
 
-  .lf-fleet-band-head {
-    display: flex;
-    color: var(--lf-muted);
-  }
-
   .lf-fleet-band-toggle {
     gap: var(--lf-sp-1);
   }

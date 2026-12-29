@@ -7,8 +7,8 @@
  * A mark's face says whose word it is, in Leaf's own colours (tokens.css, "Leaf's own
  * marks"). The answer the agent recommends is a ring in the agent's blue, which the header
  * names once with the recommendation's own chip (idioms.css, `.lf-recommended`) and a
- * stacked row beside the answer. Only the user's answer fills a mark: a green disc with a
- * check, and the ring stays where the agent put it. */
+ * stacked row beside the answer. Only the user's answer fills a mark (controls.css,
+ * `.lf-picked`), and the ring stays where the agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */
 @property --lf-table-short {
@@ -22,7 +22,6 @@ lf-table {
   /* The headers stuck above the table, under which its own stands: a theme's table sets
    * `--lf-top` to nothing for what it holds. */
   --lf-table-top: var(--lf-top, 0px);
-  --lf-table-disc: 18px;
 }
 
 /* A theme's table scrolls sideways in a box of its own where its columns don't fit, which
@@ -154,66 +153,42 @@ lf-table > table > tbody > tr,
 .lf-table-mark {
   cursor: pointer;
   display: inline-grid;
-  grid-template-columns: var(--lf-table-disc);
+  grid-template-columns: var(--lf-choice-mark);
   justify-content: center;
   align-items: center;
   block-size: calc(1lh + 16px);
 }
-.lf-table-mark::before {
+.lf-table-mark[aria-checked="false"]::before {
   content: "";
-  grid-area: 1 / 1;
   box-sizing: border-box;
-  block-size: var(--lf-table-disc);
+  block-size: var(--lf-choice-mark);
   border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-ground));
   border-radius: 50%;
 }
 .lf-table-mark:has(> .lf-recommended)::before {
   border-color: var(--lf-accent);
 }
-.lf-table-mark[aria-checked="true"]::before {
-  border-color: var(--lf-ok);
-  background: var(--lf-ok);
-}
-.lf-table-check {
-  grid-area: 1 / 1;
-  justify-self: center;
-  inline-size: 14px;
-  block-size: 14px;
-  color: light-dark(var(--lf-card), var(--lf-ground));
-}
 /* The word a mark says for itself where no header stands over it. */
 .lf-table-word {
   display: none;
 }
 @media (hover: hover) {
+  /* A ground, since WebKit paints no shadow (`--lf-offer-hover-shadow`) on a table row. */
   lf-table > table > tbody > tr[data-lf-row]:hover {
-    background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
+    background: var(--lf-offer-hover);
   }
   /* Ink, as on an option's mark. A recommended answer keeps its blue, which says what it
    * is. */
-  .lf-table-mark:hover:not(
-      [aria-disabled="true"],
-      [aria-checked="true"],
-      :has(> .lf-recommended)
-    )::before {
+  .lf-table-mark:hover:not([aria-disabled="true"], :has(> .lf-recommended))::before {
     border-color: var(--lf-ink);
   }
 }
 /* A forced palette draws every ring in one colour, so a recommended answer's is
- * dashed. It drops the fill of the user's answer too, so that one is drawn in the palette's
- * own colours. */
+ * dashed. */
 @media (forced-colors: active) {
   .lf-table-key::before,
-  .lf-table-mark:has(> .lf-recommended):not([aria-checked="true"])::before {
+  .lf-table-mark:has(> .lf-recommended)::before {
     border-style: dashed;
-  }
-  .lf-table-mark[aria-checked="true"]::before {
-    forced-color-adjust: none;
-    border-color: CanvasText;
-    background: CanvasText;
-  }
-  .lf-table-check {
-    color: Canvas;
   }
 }
 
@@ -314,7 +289,7 @@ lf-table > table > tbody > tr,
     display: none;
   }
   .lf-table-mark {
-    grid-template-columns: var(--lf-table-disc) auto;
+    grid-template-columns: var(--lf-choice-mark) auto;
     column-gap: var(--lf-sp-1);
     block-size: auto;
     min-block-size: var(--lf-aim-floor);

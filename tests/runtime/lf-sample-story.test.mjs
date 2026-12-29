@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
-import { SampleComponent, TellLoad } from "../../packages/default/widgets/lf-sample.js";
+import { Effect } from "/vendor/effect-ui.js";
+import { SampleComponent } from "../../packages/default/widgets/lf-sample.js";
 
 test("sample Reset replaces the frame once and can retry after failure", () =>
   Effect.gen(function* () {
@@ -24,10 +24,7 @@ test("sample Reset replaces the frame once and can retry after failure", () =>
     assert.equal(story.model.frame, 0);
     story.expectNone();
 
-    story
-      .send({ _tag: "FailedLoad", failure: "Practice could not start" })
-      .expectExact(TellLoad.make({ failure: "Practice could not start" }))
-      .resolve(TellLoad, Component.noop);
+    story.send({ _tag: "FailedLoad", failure: "Practice could not start" });
     assert.equal(story.model.loadState, "failed");
     assert.equal(story.model.failure, "Practice could not start");
 
@@ -37,10 +34,7 @@ test("sample Reset replaces the frame once and can retry after failure", () =>
     assert.equal(story.model.loadState, "loading");
     assert.equal(story.model.failure, null);
 
-    story
-      .send({ _tag: "SucceededLoad" })
-      .expectExact(TellLoad.make({ failure: null }))
-      .resolve(TellLoad, Component.noop);
+    story.send({ _tag: "SucceededLoad" });
     assert.equal(story.model.loadState, "ready");
     story.expectNone();
 

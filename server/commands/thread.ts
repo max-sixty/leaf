@@ -257,10 +257,10 @@ const threadReplyCommand = resultCommand(
       ),
     ),
     gates: Flag.String("gates").pipe(
-      Flag.withMetavar("widget:ID"),
+      Flag.withMetavar("ID"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "with --task: keep widget ID's question out of Questions until the task ends; repeat for more",
+        "with --task: keep question ID out of Questions until the task ends; repeat for more",
       ),
     ),
     ephemeral: Flag.Boolean("ephemeral").pipe(

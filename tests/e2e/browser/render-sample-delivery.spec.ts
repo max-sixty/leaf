@@ -125,15 +125,7 @@ test("sample startup exception keeps its name, stack, and document", async ({
     <h1>Practice</h1>
     <script defer crossorigin="anonymous" src="/page/startup-fault.js"></script>
   </template>
-</lf-sample>
-<p id="heard"></p>
-<script>
-  document.addEventListener("lf-sample-failed", ({ target, detail }) => {
-    const heard = document.getElementById("heard");
-    heard.dataset.sample = detail.sample === target ? target.id : "";
-    heard.textContent = detail.failure;
-  });
-</script>`,
+</lf-sample>`,
     ),
     {
       files: {
@@ -149,11 +141,6 @@ test("sample startup exception keeps its name, stack, and document", async ({
     "Sample startup failed",
   );
   await expect(sample.locator("iframe")).not.toHaveAttribute("src", /.*/);
-  // The page's own script hears the failure from the sample's element, as an author's
-  // would (skills/leaf/references/live-samples.md).
-  const heard = page.locator("#heard");
-  await expect(heard).toHaveText("Sample startup failed");
-  await expect(heard).toHaveAttribute("data-sample", "practice");
 
   const records = await sampleRecords(page, served.pageDir, "failed");
   const failure = records.find((row) => row.phase === "failed")!;
@@ -1045,16 +1032,16 @@ test("a reload reapplies a sample thread target", async ({ page, serve }) => {
   await page.locator("#show-panel").click();
   await renderSampleDelivery.waitFor("threadCommandWaits", child);
 
-  await sampleLoads.call("hear", page);
+  await sampleLoads.call("watch", page);
   const before = await sample.elementHandle();
   try {
     await Promise.all([
       child.waitForNavigation({ waitUntil: "domcontentloaded" }),
       child.evaluate(() => location.reload()),
     ]);
-    await sampleLoads.waitFor("heardReady", page);
+    await sampleLoads.waitFor("hasLoaded", page);
     expect(await sample.evaluate((el, prev) => el === prev, before)).toBe(true);
-    expect(await sampleLoads.call("firstReadyFrom", sample)).toBe(true);
+    expect(await sampleLoads.call("firstLoadedIs", sample)).toBe(true);
   } finally {
     await before?.dispose();
   }

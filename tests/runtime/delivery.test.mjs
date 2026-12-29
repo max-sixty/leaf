@@ -25,7 +25,7 @@ const { getService, provideDocumentLayer } =
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
-const { runtime } = await import("/runtime/state/context.js");
+const { runtimeAtoms } = await import("/runtime/state/context.js");
 const { newAttempt } = await import("/runtime/state/storage.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
@@ -87,7 +87,7 @@ function setupDelivery(t, { stateApplicationLayer } = {}) {
   const appLayer =
     stateApplicationLayer ??
     Layer.succeed(StateApplication, {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (state) =>
         Effect.sync(() => {
           applied.push(state);
@@ -104,7 +104,6 @@ function setupDelivery(t, { stateApplicationLayer } = {}) {
   t.after(() => {
     restoreDelivery();
     window.happyDOM.cancelAsync();
-    runtime.keyRefused = false;
     const remaining = applicationState.peek().unresolved;
     for (const entry of remaining) applicationState.refuse(entry.event.attempt);
   });

@@ -56,10 +56,8 @@ const decodeJsonUnknown = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown),
 );
 
-const globToRegExp = (pattern: string): RegExp => {
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*");
-  return new RegExp(`^${escaped}$`);
-};
+const globToRegExp = (pattern: string): RegExp =>
+  new RegExp(`^${pattern.split("*").map(RegExp.escape).join(".*")}$`);
 
 export interface DeclaredRecord {
   readonly kind: string;

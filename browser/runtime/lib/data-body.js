@@ -7,6 +7,7 @@
    diff's file header, a tree's root and a diagram's source type stop parsing, and a
    walkthrough's `hi` ranges and note anchors all point one line off. */
 
+
 /** The body's text exactly, for a notation whose whitespace is content, such as a diff
  * or exact Markdown source. Throws where the element has no body. */
 export const dataBody = (el         )         => {
@@ -19,3 +20,12 @@ export const dataBody = (el         )         => {
  * whitespace are the `<pre>`'s layout, not lines. */
 export const bodyText = (body                           )         =>
   (body ?? "").replace(/^\n+/, "").trimEnd();
+
+/** The text of a `text-document` contract value, or `""` when absent. */
+export const textDocumentText = (doc                                     )         =>
+  typeof doc === "string" ? doc : (doc?.text ?? "");
+
+/** The file name of a `text-document` contract value, or `null` for plain text or absence. */
+export const textDocumentName = (
+  doc                                     ,
+)                => (typeof doc === "string" ? null : (doc?.name ?? null));

@@ -8,32 +8,13 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import {
-  RefusedError,
-  type StructuredFinding,
-  formatFindingText,
-  formatQuoted,
-} from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { type RevisionCache, requireRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { withActivatedPage } from "./activation";
 import type { AgentVoice } from "./admission";
 import type { EventRecord } from "./events";
-
-const PLAIN_KEEPS = "a command does only what its arguments plainly say";
-
-const detailFieldFinding = (field: string): StructuredFinding => {
-  const said = `detail fields are name=value, got ${formatQuoted(field)}`;
-  return {
-    code: "detail-field",
-    severity: "error",
-    refuses: true,
-    values: { field },
-    said,
-    keeps: PLAIN_KEEPS,
-    text: formatFindingText(said, PLAIN_KEEPS),
-  };
-};
+import { makeCheckFinding } from "./findings";
 
 /** Parse `NAME=VALUE` detail field arguments for `leaf page report`. */
 const parseReportFields = (
@@ -44,7 +25,7 @@ const parseReportFields = (
     for (const field of fields) {
       const eq = field.indexOf("=");
       if (eq <= 0) {
-        const finding = detailFieldFinding(field);
+        const finding = makeCheckFinding("detail-field", "", { field });
         return Effect.fail(
           new RefusedError({
             reason: finding.text,

@@ -15,7 +15,7 @@
    was given, whoever was there.
 
    A test or tool whose browser stands in for the user's says so with an init
-   script (dev/leaf_dev/person.js). */
+   script (dev/scripts/person.js). */
 import { getService } from "../base/document-context.js";
 import { frameVisibility } from "../base/frame-visibility.js";
 import { ServerClient } from "./server-client.js";

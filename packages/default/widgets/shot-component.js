@@ -108,6 +108,7 @@ import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
+import { plainClick } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
@@ -855,10 +856,8 @@ function shotFrame(
     .attrs({ ...generated, "data-lf-state": side });
   return (
     model.view === "slider"
-      ? frame.on("click", ({ button, alt: altKey, ctrl, meta, shift }) =>
-          button === 0 && !altKey && !ctrl && !meta && !shift
-            ? Message.SliderClicked()
-            : undefined,
+      ? frame.on("click", (press) =>
+          plainClick(press) ? Message.SliderClicked() : undefined,
         )
       : frame
   ).children(

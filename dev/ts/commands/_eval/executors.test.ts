@@ -648,7 +648,7 @@ describe("website", () => {
     const codex = `#!/bin/sh\necho '{"installedPath":"${REPO_ROOT}"}'\n`;
     fs.writeFileSync(path.join(bin, "codex"), codex, { mode: 0o755 });
     vi.mocked(serveSite).mockReturnValueOnce([process.execPath, stub]);
-    const withheld = ["GEMINI_API_KEY", "OPENAI_API_KEY", "VIRTUAL_ENV"];
+    const withheld = ["GEMINI_API_KEY", "OPENAI_API_KEY"];
     for (const name of withheld) vi.stubEnv(name, "ambient");
     const host = ConfigProvider.fromEnvRecord({
       PATH: `${bin}:${Bun.env["PATH"]}`,

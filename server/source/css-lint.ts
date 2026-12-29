@@ -32,7 +32,7 @@ import {
   serializeComponentValues,
   tokenizeCss,
 } from "./css";
-import type { SourceFinding } from "./urls";
+import type { SourceFinding } from "../platform/refusals";
 
 const MOTION_PROPERTY_RE =
   /^(?:animation(?:-(?:delay|duration|name|timing-function))?|transition(?:-(?:delay|duration|property|timing-function))?)$/;

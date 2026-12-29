@@ -66,11 +66,11 @@ import {
 } from "./page-fixtures.ts";
 import { REPO_ROOT } from "./repo.ts";
 
-const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
+const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
 export const MAIN_THREAD_SCRIPT = path.join(
   REPO_ROOT,
   "dev",
-  "leaf_dev",
+  "scripts",
   "main_thread.js",
 );
 
@@ -96,7 +96,7 @@ const isIosBrowser = (browser: VisitBrowser): browser is IosSafariSession =>
 
 export const isIosTab = (tab: VisitTab): tab is IosTab => "isIosTab" in tab;
 
-/** Concise one-line error summary matching Python's `visits.said`. */
+/** Concise one-line error summary. */
 export const said = (error: unknown): string => {
   if (error instanceof CliError.UserError) {
     if (error.cause instanceof Error) return said(error.cause);

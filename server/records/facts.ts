@@ -18,6 +18,7 @@ import {
   type ServedActionWords,
   type ServedAnchor,
   agentName,
+  withdrawnIds,
 } from "./events";
 import {
   type StateProjection,
@@ -27,13 +28,7 @@ import {
   rewrittenBodies,
 } from "./projection";
 import type { ServedHistoryRow } from "./served-readings";
-import {
-  type FoldedThread,
-  coordinateKey,
-  eventThreads,
-  unsent,
-  withdrawnIds,
-} from "./threads";
+import { type FoldedThread, coordinateKey, eventThreads, unsent } from "./threads";
 
 const SECTION_EXCERPT_CHARS = 400;
 const PY_WS_LEAD_RE = /^[\s\x1c-\x1f\x85]+/;

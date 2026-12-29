@@ -18,7 +18,7 @@ import browserRegistryJson from "../../browser/registry.json";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { REGISTRATIONS } from "../platform/launcher-test-helpers";
 import type { ServedAnswer } from "../records/activity";
-import { type EventRecord, readEvents } from "../records/events";
+import { type EventRecord, newEventId, readEvents } from "../records/events";
 import { cmdStamp } from "../records/stamping";
 import type { OwnTaskRecord } from "../records/tasks";
 import {
@@ -46,7 +46,7 @@ import { ATTENTION_OPENING, HookTransport, type PagePlan } from "./hook-transpor
 import { Hooks } from "./hooks";
 import { claimFromEnv, createPage, makeAgentTestLayer } from "./test-helpers";
 import { guidance } from "./instructions";
-import { eventClauses, newEventId } from "./page-ops";
+import { eventClauses } from "./page-ops";
 import { repairPrompt } from "./page-repair";
 import { Sessions } from "./sessions";
 import { handedSummaryLine, summaryPrompt, toldSummaryLine } from "./summary-fork";

@@ -20,11 +20,10 @@ import { givesAnswer } from "../../browser/runtime/lib/question";
 import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import {
-  DATA_SOURCE_RECORD,
   dataBindings,
   judgeDataReading,
-  sourceReading,
-  valueRevision,
+  rawSourceReading,
+  suppliedSources,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
 import {
@@ -69,14 +68,15 @@ import {
   schemaComplaint,
   withLeafResources,
 } from "../source/schema";
-import { randomHex } from "../platform/util";
 import { canonicalPath } from "../storage/files";
 import {
   type EventMap,
   type EventRecord,
   acknowledged,
   loggedIds,
+  newEventId,
   toEventRecord,
+  withdrawnIds,
 } from "./events";
 import { described, elementNames, rewrite, widgetFacts } from "./facts";
 import {
@@ -124,7 +124,6 @@ import {
   keepsSettings,
   unsent,
   unshown,
-  withdrawnIds,
 } from "./threads";
 
 // ============================================================================
@@ -304,7 +303,6 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | RevisionCache
   > {
-    const pathService = yield* Path.Path;
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const revisions = listRevisions(events);
     const revMap = new Map<number, SourceReading>();
@@ -351,44 +349,18 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       for (const source of drawn) read.add(source);
     }
 
-    const dataDir = pathService.join(resolvedPageDir, "data");
-    const publicationPaths = yield* DATA_SOURCE_RECORD.glob(dataDir);
-    const rawSources = new Map<string, DataSourceReading>();
-
-    for (const logicalPath of publicationPaths) {
-      const sourceName = pathService.parse(logicalPath).name;
-      if (!read.has(sourceName)) continue;
-      const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
-        Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-      );
-      if (pub === undefined) continue;
-      rawSources.set(sourceName, {
-        contract: pub.contract,
-        revision: valueRevision(pub.value),
-        updated: pub.updated,
-        value: pub.value,
-      });
-    }
-
     const bound = yield* boundPaths(resolvedPageDir);
-    for (const binding of bound.keys()) {
-      rawSources.delete(binding);
-      if (read.has(binding)) {
-        const entry = yield* sourceReading(resolvedPageDir, binding, registry);
-        if (entry !== null) {
-          rawSources.set(binding, entry);
-        }
-      }
-    }
-
+    const supplied = yield* suppliedSources(resolvedPageDir, bound);
     const sources = new Map<
       string,
       (registry: ComposedRegistry) => DataSourceReading | null
     >();
-    for (const [sourceName, raw] of rawSources) {
-      sources.set(sourceName, (registry) =>
-        judgeDataReading(sourceName, raw, registry),
-      );
+    for (const sourceName of read) {
+      if (!supplied.has(sourceName)) continue;
+      const raw = yield* rawSourceReading(resolvedPageDir, sourceName, bound);
+      if (raw !== null) {
+        sources.set(sourceName, (reg) => judgeDataReading(sourceName, raw, reg));
+      }
     }
 
     return createMemoryPageView({
@@ -400,10 +372,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
           : revisions,
       registry: fallbackRegistry,
       isCandidate: options?.candidate !== undefined,
-      supplied: new Set([
-        ...publicationPaths.map((path) => pathService.parse(path).name),
-        ...bound.keys(),
-      ]),
+      supplied,
       sources,
       ...(options?.candidate !== undefined
         ? { within: options.candidate.reading.within }
@@ -647,17 +616,6 @@ export const matchingAttempt = (
     return Result.succeed(structuredClone(existing));
   }
   return Result.succeed(null);
-};
-
-/** Allocate an unused 8-hex-char page-local event id. */
-const newEventId = (
-  events: ReadonlyArray<Readonly<Record<string, unknown>>>,
-): string => {
-  const taken = loggedIds(events);
-  while (true) {
-    const candidate = randomHex(4);
-    if (!taken.has(candidate)) return candidate;
-  }
 };
 
 // ============================================================================
@@ -970,14 +928,9 @@ const datumAnchorError = (
   const element = String(anchor?.element);
   const named = { source, element };
   const rec = pageById.get(element);
-  const inputs =
-    rec !== undefined ? (elementDeclaration(registry, rec.tag)?.inputs ?? {}) : {};
-  const bound = Object.values(inputs).some(
-    (spec) =>
-      spec.source !== undefined &&
-      rec !== undefined &&
-      rec.attrs[spec.source] === source,
-  );
+  const bound =
+    rec !== undefined &&
+    [...dataBindings([rec], registry)].some((binding) => binding.source === source);
   if (!bound) return makeFinding("datum-unbound-source", named);
   const reading = view.source(source, registry);
   if (reading === null) {

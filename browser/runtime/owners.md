@@ -90,7 +90,7 @@ where a package answers with the browser's own call instead.
 | What stands at the reading line, and holding a node across a change anchoring can't keep still             | `readings/user-place.js` `readingAt`, `holdPlaceOf`                                    |
 | Holding what the reader reads across a module's own change that hides it                                   | `readings/user-place.js` `holdPlace`                                                   |
 | Whether a click came from the keyboard                                                                     | `base/pointer.js` `pressIsKeyboardActivation`                                          |
-| Whether a press is a plain primary-button press with no modifier                                           | `lib/keys.js` `plainPress`                                                             |
+| Whether a press is a plain primary-button press with no modifier                                           | `lib/keys.js` `plainPress`, `plainClick`                                               |
 | Which arrow means back along a row, given its text direction                                               | Effect UI's `ListNavigation.arrowKeys`                                                 |
 | Which arrow means back along a row, in the text direction of the node it lays out in                       | `lib/keys.js` `rowArrows`                                                              |
 | Whether any of a node is in front of the user                                                              | `dom/geometry.js` `seenRect`; past the chrome's covers, `shownRect`                    |

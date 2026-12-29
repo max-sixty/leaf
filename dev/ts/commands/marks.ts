@@ -2,7 +2,7 @@
  * Compare Leaf's marks by the questions a reader asks on one sample.
  * `placement marks` puts a few marks on many kinds of box.
  *
- *   uv run leaf-dev marks [--base[=REF]]
+ *   dev/leaf-dev marks [--base[=REF]]
  *
  * Each row in `GROUPS` puts related states side by side. Keep different routes even
  * when their captures look identical: a change may break just one of them. Frame the
@@ -899,7 +899,7 @@ export default makeGalleryCommand({
     return (
       `Read across each row to compare marks on the heat-loss example, drawn in Chromium\n` +
       `at 2× in the light scheme on this tree (${commits.head.slice(0, 10)}).${against}\n` +
-      `Regenerate with <code>uv run leaf-dev marks --base</code>.`
+      `Regenerate with <code>dev/leaf-dev marks --base</code>.`
     );
   },
   visits: (outDir): ReadonlyArray<GalleryVisit> => {

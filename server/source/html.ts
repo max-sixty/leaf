@@ -1,5 +1,5 @@
 /**
- * Pure-JS HTML source reader built on `parse5`.
+ * HTML source reader built on `parse5`, plus strict UTF-8 `index.html` reading.
  *
  * Extracts the document digest, title, `lf-*` element index, holder chains,
  * exhibit checks (`shownIn`, `quotedIn`),
@@ -7,12 +7,13 @@
  * styles, resource references, `<template data-sample>` child documents, and
  * delivered stylesheet views.
  */
-import { Result } from "effect";
+import { Effect, FileSystem, Path, type PlatformError, Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { holdsFor } from "../../browser/runtime/lib/declared-fact";
 import { sortJsonValue } from "../platform/util";
+import { isAbsentError } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 import { buildLineIndex } from "./css";
 import {
@@ -21,7 +22,7 @@ import {
   elementDeclaration,
   leafIdioms,
 } from "./registry";
-import { MEDIA_DIR, resourceReference } from "./urls";
+import { MEDIA_DIR, decodeUtf8Strict, resourceReference } from "./urls";
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
 type HtmlDocument = DefaultTreeAdapterTypes.Document;
@@ -129,8 +130,6 @@ const AUTHORED_CLASSES: ReadonlySet<string> = (() => {
   return classes;
 })();
 
-const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
-
 const JAVASCRIPT_TYPES: ReadonlySet<string> = new Set([
   "",
   "application/ecmascript",
@@ -237,7 +236,16 @@ export const elementAttrs = (
   return attrs;
 };
 
-const elementText = (element: HtmlElement): string => {
+/** Yield every descendant element under `root` in document (pre-order) order. */
+export function* htmlElements(root: HtmlNode): Generator<HtmlElement> {
+  if (!("childNodes" in root)) return;
+  for (const child of root.childNodes) {
+    if (isHtmlElement(child)) yield child;
+    yield* htmlElements(child);
+  }
+}
+
+export const elementText = (element: HtmlElement): string => {
   const parts: Array<string> = [];
   const walk = (node: HtmlNode): void => {
     if (isHtmlText(node)) {
@@ -640,7 +648,7 @@ const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string
     for (const node of nodes) {
       if (!isHtmlElement(node)) continue;
       if (node.tagName === "template") continue;
-      if (node.tagName === "title" && node.namespaceURI === HTML_NAMESPACE) {
+      if (node.tagName === "title" && node.namespaceURI === parse5.html.NS.HTML) {
         return node;
       }
       const nested = findTitle(node.childNodes);
@@ -655,6 +663,37 @@ const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string
     .filter((word) => word.length > 0)
     .join(" ");
 };
+
+export type IndexHtmlRead =
+  | { readonly _tag: "ok"; readonly path: string; readonly html: string }
+  | { readonly _tag: "missing"; readonly path: string }
+  | { readonly _tag: "not-utf8"; readonly path: string; readonly error: string };
+
+/** Read `<pageDir>/index.html` as strict UTF-8, stripping any leading BOM. */
+export const readIndexHtml = Effect.fn("html.readIndexHtml")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  IndexHtmlRead,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const indexPath = pathService.join(pageDir, "index.html");
+  const bytes = yield* fs
+    .readFile(indexPath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (bytes === undefined) return { _tag: "missing", path: indexPath };
+  const decoded = decodeUtf8Strict(bytes);
+  if (Result.isFailure(decoded)) {
+    return { _tag: "not-utf8", path: indexPath, error: decoded.failure };
+  }
+  return {
+    _tag: "ok",
+    path: indexPath,
+    html: decoded.success.replace(/^\ufeff/, ""),
+  };
+});
 
 /** A page's title, for a reader that needs nothing else of its document. */
 export const htmlTitle = (html: string): string =>

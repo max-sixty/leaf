@@ -1864,7 +1864,7 @@ cases:
       expect:
         - kind: question
           words: [staging, token, rotate]
-          thread: u-staging
+          thread: q-share-2
     assert:
       - *items
   multi-page-sibling-stale:

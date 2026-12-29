@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
-# The Codex build stage follows Node's LTS release; the runtime stage uses the pinned Bun
-# slim image that matches CI (Debian-based, with CA certificates and Bun). Neither tag
-# names a Debian release, since such a tag stops updating once Debian moves past it.
+# Node's image follows its LTS release. Bun's is the version CI runs, on Debian with CA
+# certificates, and gets Debian's updates only when that version moves.
 FROM node:lts-slim AS codex
 
 # Installs only the Codex release that package.json pins among its development
@@ -23,8 +22,6 @@ RUN npm install --no-save --ignore-scripts --no-audit --no-fund \
 RUN find /codex-bin -exec touch --no-dereference --date=@0 {} +
 
 FROM oven/bun:1.5.0-slim
-# Start Bun directly as PID 1 instead of through the base image's shell wrapper.
-ENTRYPOINT []
 
 # Where Codex installs the Leaf plugin.
 ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local

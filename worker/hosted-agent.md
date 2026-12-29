@@ -76,7 +76,7 @@ included, shows as your finished answer.
    ```
 
    Where the event's `anchor` has a `datum`, that is the item's id in the data. Print the
-   item with `bun -e`, since a script may put the words they see together.
+   item as JSON with `bun -e`, since a script may put the words they see together.
 
 2. Change the page there, at their passage, or at the part their words are about where
    they chose none. Correct or extend what they asked about, or redo that part as they

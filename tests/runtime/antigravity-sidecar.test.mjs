@@ -60,16 +60,6 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
         exe: "/opt/antigravity/language_server",
         appData: "/Users/test/.gemini/antigravity",
       });
-
-      // Without ANTIGRAVITY_LS_ADDRESS, nothing is written so schema invariants hold.
-      const minimalEnv = { XDG_STATE_HOME: join(root, "xdg") };
-      writeAppEndpoint(minimalEnv, { pid: 4243 });
-      const minimalTarget = join(
-        resolveStateHome(minimalEnv),
-        "antigravity",
-        "4243@1.json",
-      );
-      assert.throws(() => statSync(minimalTarget), { code: "ENOENT" });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

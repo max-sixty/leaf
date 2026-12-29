@@ -38,8 +38,6 @@ export function resolveStateHome(env = process.env) {
  * restart recovers idle wakes without asking the agent to run `leaf server start`.
  */
 export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {}) {
-  const address = env.ANTIGRAVITY_LS_ADDRESS;
-  if (!address) return;
   const home = resolveStateHome(env);
   const dir = join(home, "antigravity");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -52,7 +50,7 @@ export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {})
     format: ANTIGRAVITY_ENDPOINT_FORMAT,
     pid,
     sidecar: true,
-    address,
+    address: env.ANTIGRAVITY_LS_ADDRESS,
     token: env.ANTIGRAVITY_CSRF_TOKEN || "",
     exe: env.ANTIGRAVITY_AGENTAPI_EXE || undefined,
     appData: env.ANTIGRAVITY_APP_DATA_DIR || undefined,

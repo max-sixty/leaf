@@ -573,7 +573,7 @@ describe("agents/antigravity contracts", () => {
             });
             assert.strictEqual(missingEpObs.length, 1);
             assert.strictEqual(missingEpObs[0]!["harness"], "antigravity");
-            assert.strictEqual(missingEpObs[0]!["reason"], "missing_endpoint");
+            assert.strictEqual(missingEpObs[0]!["error"], "missing_endpoint");
 
             // Present endpoint but missing agentapi (non-executable exe & empty PATH):
             // logs ONE wake_failed(missing_agentapi), deduped on repeat.
@@ -593,7 +593,7 @@ describe("agents/antigravity contracts", () => {
             });
             assert.strictEqual(missingApiObs.length, 2);
             assert.strictEqual(missingApiObs[1]!["harness"], "antigravity");
-            assert.strictEqual(missingApiObs[1]!["reason"], "missing_agentapi");
+            assert.strictEqual(missingApiObs[1]!["error"], "missing_agentapi");
           }).pipe(
             Effect.provide(makeLayer({ env: { XDG_STATE_HOME: stateHome, PATH: "" } })),
           );

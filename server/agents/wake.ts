@@ -35,12 +35,13 @@ import {
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
-import { appendObservations, noteObservation } from "../records/observations";
+import { noteObservation } from "../records/observations";
 import type { OwnTaskRecord } from "../records/tasks";
 import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
+import { noteServerFault } from "../serving/lifetime";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
@@ -341,7 +342,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >(),
       );
-      const lastUnavailable = new Map<string, string>();
+      const lastUnavailable = new Map<string, string | null>();
 
       const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
         function* (resolved) {
@@ -661,29 +662,18 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           if (nudged) {
             lastUnavailable.delete(txn.pageDir);
           } else if (unavailable !== undefined) {
-            const { reason, detail } = unavailable;
-            const dedupKey = `${harness.name}\0${reason}\0${detail}`;
-            if (lastUnavailable.get(txn.pageDir) !== dedupKey) {
-              const wrote = yield* withFsPathLock(
-                appendObservations(
+            lastUnavailable.set(
+              txn.pageDir,
+              yield* withFsPathLock(
+                noteServerFault(
                   txn.pageDir,
-                  [
-                    {
-                      source: "server",
-                      type: "wake_failed",
-                      harness: harness.name,
-                      reason,
-                      detail,
-                    },
-                  ],
-                  { wait: false },
+                  "wake_failed",
+                  unavailable.detail,
+                  lastUnavailable.get(txn.pageDir) ?? null,
+                  { harness: harness.name, error: unavailable.reason },
                 ),
-              ).pipe(
-                Effect.map((written) => written.length > 0),
-                Effect.orElseSucceed(() => false),
-              );
-              if (wrote) lastUnavailable.set(txn.pageDir, dedupKey);
-            }
+              ),
+            );
           }
 
           return nudged;

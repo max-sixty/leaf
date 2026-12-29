@@ -1838,7 +1838,8 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-ink-2);
   font-weight: 400;
   line-height: inherit;
-  padding-block: var(--lf-compose-pad-block);
+  padding-block-start: var(--lf-compose-pad-block);
+  padding-block-end: var(--lf-compose-pad-block);
 }
 /* The response face (control-faces.js, `ACTION_FACES`): a choice of the comment box,
    which wears the frame, height and lift the box's field wears too (above) and lays
@@ -2075,7 +2076,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* A page's own text box: a frame of lines, as many as its `rows`. */
 :where(textarea.lf-ui) {
   height: auto;
-  padding-block: var(--lf-sp-2);
+  padding-block-start: var(--lf-sp-2);
+  padding-block-end: var(--lf-sp-2);
 }
 :where(
   select,
@@ -2844,8 +2846,9 @@ input[data-lf-voice="leaf"]::placeholder {
   inset-inline-start: 0;
   inline-size: 8px;
   block-size: 8px;
-  border-inline-start: 1px solid var(--lf-code-border);
-  border-block-start: 1px solid var(--lf-code-border);
+  border: 1px solid var(--lf-code-border);
+  border-block-end-width: 0;
+  border-inline-end-width: 0;
   background: var(--lf-code-chrome);
   transform: rotate(45deg);
 }

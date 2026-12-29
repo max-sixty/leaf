@@ -69,8 +69,10 @@ leaf-composition-field,
   width: 100%;
   min-width: 0;
   max-height: 50vh;
-  padding-block: var(--lf-compose-pad-block);
-  padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-pad-inline-end);
+  padding-block-start: var(--lf-compose-pad-block);
+  padding-block-end: var(--lf-compose-pad-block);
+  padding-inline-start: var(--lf-compose-pad-inline-start);
+  padding-inline-end: var(--lf-compose-pad-inline-end);
   overflow-y: auto;
   &:state(slot-held) {
     overflow: visible;
@@ -178,8 +180,10 @@ leaf-composition-field,
   z-index: 1;
   box-sizing: border-box;
   margin: 0;
-  padding-block: var(--lf-compose-pad-block);
-  padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-pad-inline-end);
+  padding-block-start: var(--lf-compose-pad-block);
+  padding-block-end: var(--lf-compose-pad-block);
+  padding-inline-start: var(--lf-compose-pad-inline-start);
+  padding-inline-end: var(--lf-compose-pad-inline-end);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-danger-ink);

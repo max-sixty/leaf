@@ -2054,6 +2054,21 @@ export default [
     },
   },
   {
+    // The layered sheets that dress what Leaf draws, under `chrome-guard.css`.
+    files: ["browser/styles/components/*.css"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'Declaration[property=/^(?:(?:padding|margin|inset|border)-(?:inline|block)|border-(?:inline|block)-(?:start|end))$/]:has(Function[name="var"])',
+          message:
+            "Safari 26 loses a logical shorthand holding a `var()` where the chrome's guard rolls back to it (browser/browser-support.md, “Style rules Safari 26 loses”). Write the longhands, such as `padding-inline-start` and `-end`.",
+        },
+      ],
+    },
+  },
+  {
     // Kernel stylesheets name no bundled package tag and no coined page class.
     files: ["browser/**/*.css"],
     ignores: ["browser/styles/vendor/**"],

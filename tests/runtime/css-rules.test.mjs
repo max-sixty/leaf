@@ -10,7 +10,6 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   MOTION_PROPERTIES,
-  REDUCED_MOTION_RE,
   SHIPPED_CSS_FILES,
   SUPPRESSED_MOTION_RE,
   ancestorInfo,
@@ -18,6 +17,7 @@ import {
   cssRules,
   declValueText,
   leaksPackageTag,
+  mediaMatchesReducedMotion,
   splitTop,
   stripArguments,
 } from "../../.config/eslint-css-rules.mjs";
@@ -370,7 +370,7 @@ function collectAnimatedPseudos(sheets) {
           if (!MOTION_PROPERTIES.has(prop)) return;
           const info = ancestorInfo(node, sourceCode);
           if (info.inKeyframes) return;
-          if (info.media.some((m) => REDUCED_MOTION_RE.test(m))) {
+          if (info.mediaNodes.some((m) => mediaMatchesReducedMotion(m.prelude))) {
             return;
           }
           const val = declValueText(node, sourceCode);
@@ -443,7 +443,7 @@ function uncoveredMotionPseudos(sheets, gates) {
       gates.state.filename,
       gates.state.code,
       ({ info, sel, important }) => {
-        if (!info.media.some((m) => REDUCED_MOTION_RE.test(m))) {
+        if (!info.mediaNodes.some((m) => mediaMatchesReducedMotion(m.prelude))) {
           return null;
         }
         if (important && sel.includes(".lf-chrome") && sel.includes(".lf-ui")) {

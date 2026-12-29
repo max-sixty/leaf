@@ -240,7 +240,7 @@ import { getService } from "./base/document-context.js";
 
 import { widgetDescriptorFor } from "./records/widget-descriptors.js";
 import { applicationState } from "./state/semantic-state.js";
-import { immutable,                    } from "./state/widget-reading.js";
+
 
 /** Read a widget owner's current semantic reading by its authored `{ id, tag }`. */
 export function readWidget(owner         , get           = readAtom)                {
@@ -259,5 +259,5 @@ export const dispatchWidget = (owner         , command               ) => {
       `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
     );
   const delivery = getService(CommandDispatch).dispatchWidget(descriptor, command);
-  return delivery ? immutable({ reading: readWidget(owner), delivery }) : null;
+  return delivery ? { reading: readWidget(owner), delivery } : null;
 };

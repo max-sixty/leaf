@@ -59,8 +59,11 @@ repos:
   - repo: https://github.com/pre-commit/mirrors-eslint
     rev: v10.9.1
     hooks:
+      # ESLint runs its own workers, so pre-commit's one process per core would start a
+      # full set of them in each.
       - id: eslint
         stages: [manual]
+        require_serial: true
         types: [file]
         types_or: [javascript, ts, css]
         args:

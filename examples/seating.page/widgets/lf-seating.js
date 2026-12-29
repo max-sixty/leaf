@@ -1316,8 +1316,7 @@ const Seating = Html.component({
     Brought: ($, { guest }) => {
       const reading = readFor($.props);
       const host = reading.byId.get(guest);
-      // Count every guest ever brought, not only those still coming, so a new
-      // one never takes the id of a guest marked not coming.
+      // Past the largest number among guests brought, those marked not coming included.
       const mine = Math.max(
         0,
         ...Object.keys($.props.state?.correct?.units ?? {})

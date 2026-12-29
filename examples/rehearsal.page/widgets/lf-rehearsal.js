@@ -1346,7 +1346,7 @@ const Rehearsal = Html.component({
       if (!words) return $;
       const { chosen, whose, book } = $.model;
       const reading = readingOf($.props, $.model);
-      // Past every mark ever written, undone ones included, so no id is reused.
+      // Past the largest number among marks in force: their count drops after an Undo.
       const serial =
         1 +
         Math.max(

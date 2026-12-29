@@ -768,6 +768,10 @@ export async function questionsThreadChoice(
   await card.locator(".lf-fp-work-line").focus();
 }
 
+// Picks the first option of the question `id` on the page, with Questions still open.
+const answerBehind = (page: Playwright.Page, id: string) =>
+  page.locator(`#${id} .lf-pick`).first().dispatchEvent("click");
+
 export async function questionsChoice(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -776,7 +780,7 @@ export async function questionsChoice(
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]',
   );
-  await openLine(card);
+  await card.scrollIntoViewIfNeeded();
 }
 
 export async function questionsChoiceAnswered(
@@ -787,13 +791,14 @@ export async function questionsChoiceAnswered(
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]',
   );
-  await card.locator(".lf-fp-answer").first().click();
-  await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
+  await answerBehind(page, "decision-dedupe");
   // Who the answer goes to, and Undo, follow from the server.
-  await ctx.expect(card.locator(".lf-fp-handoff")).toBeVisible();
+  await ctx
+    .expect(card.locator(".lf-fp-work-said"))
+    .toContainText(/^Answered:.*Queued/);
 }
 
-export async function questionsLongAnswerHeld(
+export async function questionsLongAnswer(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
@@ -801,9 +806,9 @@ export async function questionsLongAnswerHeld(
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:cu-nextest-choice"]',
   );
-  await openLine(card);
-  await card.locator(".lf-fp-answer", { hasText: "Ask Tomasz" }).click();
-  await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
+  await card.scrollIntoViewIfNeeded();
+  await answerBehind(page, "cu-nextest-choice"); // Ask Tomasz
+  await ctx.expect(card.locator(".lf-fp-work-said")).toContainText("Answered:");
 }
 
 export async function tasksRunning(

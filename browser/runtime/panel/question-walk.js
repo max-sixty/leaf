@@ -182,12 +182,6 @@ const walkOver = (region                )               => {
 /** The walk but for its arrival, which readers of where it stands need not have. */
 export const QUESTION_WALK = walkOver(null);
 
-/** Whether an item waiting in Questions is arrived at on `node`. */
-export function questionsList(node                , get           = readAtom) {
-  const on = node && QUESTION_WALK.on(get, locationAt(node));
-  return get(QUESTION_WALK.stops).some(({ key }) => key === on);
-}
-
 export const pageNavigationLayer = Layer.effect(
   PageNavigation,
   Effect.gen(function* () {

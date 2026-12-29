@@ -87,7 +87,7 @@ import { reactionAvailable, ThreadActions } from "../records/thread/actions.js";
 import { reactionKeys } from "../records/thread/reaction-strips.js";
 
 import { threadList, threadStateAtom } from "../records/thread/state.js";
-import { offlineInteractive, runtime } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
 import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { Errors } from "../transport/errors.js";
@@ -110,6 +110,7 @@ import {
   raiseSelection,
 } from "./composing/page-selection.js";
 import { Margin,                    } from "./overlay.js";
+
 
 
 
@@ -164,7 +165,11 @@ export const marginReactionsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const { threadActions: threads } = yield* ThreadActions;
-    const acting = { threads, comment: yield* CommentBox };
+    const acting         = {
+      threads,
+      comment: yield* CommentBox,
+      get: (atom) => registry.get(atom),
+    };
     const stand = (raised               ) => {
       offered?.unregister();
       offered =
@@ -337,11 +342,12 @@ const anchorWord = (anchor        ) => {
 export async function reactHere(
   emoji        ,
   anchor               ,
-  { threads, comment }        ,
+  { threads, comment, get }        ,
 ) {
   const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
-  const revision = runtime.currentRevision;
-  if (!choice || !anchor || revision === null || offlineInteractive) return;
+  const revision = get(runtimeAtoms.revision);
+  if (!choice || !anchor || revision === null || !get(runtimeAtoms.hostAvailable))
+    return;
   const sent = choice.inForce
     ? threads.withdraw(choice.inForce)
     : threads.react(
@@ -350,7 +356,7 @@ export async function reactHere(
           revision,
           emoji,
           anchor: structuredClone(comment.shown(anchor)),
-          ...(pageModeStands(readAtom, "design") && { about: "design"          }),
+          ...(pageModeStands(get, "design") && { about: "design"          }),
         },
         anchorWord(anchor),
       );

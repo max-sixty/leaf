@@ -182,17 +182,16 @@ test("Tasks' lines keep their places as work ends and arrives, and Done keeps wh
   assert.equal(read().done?.items[0]?.opened, true);
 });
 
-test("Questions opens its first, keeps an answered one in place, and lists a new one when it opens again", async (t) => {
+test("Questions' lines go to the page, keep an answered one in place, and list a new one when it opens again", async (t) => {
   serve({ questions: [question("a"), question("b")] });
-  const { workLists, read } = await listsOver(t, "user");
-  const open = () =>
-    read()
-      .lines.filter(({ opened }) => opened)
-      .map(({ key }) => key);
-  assert.deepEqual(open(), ["widget:a"]);
-  // Opening another folds none, so nothing over the press moves.
-  workLists.toggleItem("widget:b");
-  assert.deepEqual(open(), ["widget:a", "widget:b"]);
+  const { read } = await listsOver(t, "user");
+  assert.deepEqual(
+    read().lines.map(({ goes, opened }) => [goes, opened]),
+    [
+      [true, false],
+      [true, false],
+    ],
+  );
 
   serve({ questions: [question("new"), question("a", true), question("b")] });
   assert.deepEqual(keys(read().lines), ["widget:a", "widget:b"]);

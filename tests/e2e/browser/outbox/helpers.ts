@@ -62,7 +62,6 @@ export const act = (
     widget,
     verb,
     detail,
-    ...(verb === "move" ? {} : { answered: true }),
   });
 export const choose = (served: ServedPage, option = "opt-a") =>
   act(served, "picks", "choose", { value: [option] });

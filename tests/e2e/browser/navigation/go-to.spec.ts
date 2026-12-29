@@ -1716,10 +1716,7 @@ test("a segmented choice's letter leaves its words clear", async ({ page, serve 
   }
 });
 
-test("go to hints native controls and questions arrange chooser", async ({
-  page,
-  serve,
-}) => {
+test("go to hints native controls", async ({ page, serve }) => {
   const html = leafPage(
     "Native controls",
     `

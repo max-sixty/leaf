@@ -401,7 +401,7 @@ test("a failed source empties every metric bound to it, says why once, and draws
 test("comparing versions marks a metric whose key changed, as it marks one whose source did", async () => {
   const { paintedSource, changedSince } =
     await import("/runtime/features/version-comparison.js");
-  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true }, $decisions: {} });
+  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
   const painted = (attrs) => {
     const template = document.createElement("template");
     template.innerHTML = `<p>Write latency <lf-metric id="m" ${attrs}></lf-metric></p>`;

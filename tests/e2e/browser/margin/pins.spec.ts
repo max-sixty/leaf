@@ -1240,7 +1240,7 @@ test.describe("pin seating, folding, and controls", () => {
       "<strong>Root cause:</strong> Only <code>eu-west</code> is affected — 92% of its errors " +
       "are HTTP 504 timeouts from cart-service talking to Adyen EU.</p></div>" +
       `<lf-options id="eu-west-choice"${labelled ? " across closed" : ""}>` +
-      '<lf-option id="opt-rollback" recommended>Roll back to 4.11</lf-option>' +
+      '<lf-option id="opt-rollback" class="lf-recommended">Roll back to 4.11</lf-option>' +
       '<lf-option id="opt-drain">Drain eu-west traffic</lf-option></lf-options></lf-group>';
 
     const expectRailKind = async (p: Page, kind: "question" | "sent") => {
@@ -1518,7 +1518,7 @@ test.describe("pin seating, folding, and controls", () => {
         '<lf-pane id="detail" label="Detail"><div id="detail-body"><h2>Ticket</h2><p>Summary of the ticket.</p>' +
         '<lf-group id="ticket-ask" label="Record disposition"><h3 id="ticket-ask-h">Record disposition</h3>' +
         '<lf-options id="ticket-choice" across closed>' +
-        '<lf-option id="opt-refund">Refund</lf-option><lf-option id="opt-fix" recommended>Fix</lf-option>' +
+        '<lf-option id="opt-refund">Refund</lf-option><lf-option id="opt-fix" class="lf-recommended">Fix</lf-option>' +
         '<lf-option id="opt-escalate">Escalate</lf-option><lf-option id="opt-close">Close</lf-option></lf-options>' +
         '<lf-options id="ticket-notify" across closed><lf-option id="opt-notify-yes">Notify</lf-option>' +
         '<lf-option id="opt-notify-no">Silent</lf-option></lf-options></lf-group></div></lf-pane></div>',

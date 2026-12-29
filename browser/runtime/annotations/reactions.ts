@@ -87,7 +87,7 @@ import { reactionAvailable, ThreadActions } from "../records/thread/actions.js";
 import { reactionKeys } from "../records/thread/reaction-strips.js";
 import type { Thread } from "../records/thread/placement.js";
 import { threadList, threadStateAtom } from "../records/thread/state.js";
-import { offlineInteractive, runtime } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
 import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { Errors } from "../transport/errors.js";
@@ -114,6 +114,7 @@ import { Margin, type MarginService } from "./overlay.js";
 type Acting = {
   readonly threads: Context.Service.Shape<typeof ThreadActions>["threadActions"];
   readonly comment: Context.Service.Shape<typeof CommentBox>;
+  readonly get: AtomRead;
 };
 
 // Whether a thread stands on `anchor`, both read from the page as it stands. A quote
@@ -164,7 +165,11 @@ export const marginReactionsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const { threadActions: threads } = yield* ThreadActions;
-    const acting = { threads, comment: yield* CommentBox };
+    const acting: Acting = {
+      threads,
+      comment: yield* CommentBox,
+      get: (atom) => registry.get(atom),
+    };
     const stand = (raised: Raised | null) => {
       offered?.unregister();
       offered =
@@ -337,11 +342,12 @@ const anchorWord = (anchor: Anchor) => {
 export async function reactHere(
   emoji: string,
   anchor: Anchor | null,
-  { threads, comment }: Acting,
+  { threads, comment, get }: Acting,
 ) {
   const choice = anchorChoices(anchor).find((choice) => choice.emoji === emoji);
-  const revision = runtime.currentRevision;
-  if (!choice || !anchor || revision === null || offlineInteractive) return;
+  const revision = get(runtimeAtoms.revision);
+  if (!choice || !anchor || revision === null || !get(runtimeAtoms.hostAvailable))
+    return;
   const sent = choice.inForce
     ? threads.withdraw(choice.inForce)
     : threads.react(
@@ -350,7 +356,7 @@ export async function reactHere(
           revision,
           emoji,
           anchor: structuredClone(comment.shown(anchor)),
-          ...(pageModeStands(readAtom, "design") && { about: "design" as const }),
+          ...(pageModeStands(get, "design") && { about: "design" as const }),
         },
         anchorWord(anchor),
       );

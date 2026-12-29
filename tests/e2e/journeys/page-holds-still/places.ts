@@ -1,7 +1,6 @@
 /** Where the user is: each place's page, how a user gets there, and the box that marks
  *  it. */
 import type { Locator, Page } from "playwright/test";
-import { openLine } from "../../harness/panel.ts";
 import { swipe } from "../../browser/controls/touch.ts";
 import { seatedReply } from "../../browser/drafts/helpers.ts";
 import {
@@ -584,8 +583,7 @@ const putQuestionsRow: Put = async (page) => {
 };
 
 /** Questions open in the panel and scrolled with the wheel past its first cards, the
- *  pointer resting on Ask 6's card, on its answer North, or on its question's words, which
- *  a press there wouldn't act on. No card holds a message for Leaf's reader to draw, and
+ *  pointer resting on Ask 6's card, or on its Comment. No card holds a message for Leaf's reader to draw, and
  *  nothing the user does after the opening or tab press repaints the panel. With `finger`,
  *  a finger touches the page beside the panel before the mouse comes to rest, and the
  *  browser cancels it once the mouse is there, as on a device with both: the mouse's point
@@ -593,10 +591,12 @@ const putQuestionsRow: Put = async (page) => {
  *
  *  With `backFrom`, Questions was first turned to that tab and back, which draws its list
  *  afresh by one of two paths: back from Tasks, the same view draws Questions' cards
- *  again, and back from Threads, Questions opens in a new view. */
+ *  again, and back from Threads, Questions opens in a new view. A card joining between
+ *  cards in sight moves those below it, which anchoring on the first card in view leaves,
+ *  so the Comment under the pointer is the control the hold keeps. */
 const putQuestions =
   (
-    on: "card" | "North" | "words",
+    on: "card" | "Comment",
     options: { readonly backFrom?: "Tasks" | "Threads"; readonly finger?: true } = {},
   ): Put =>
   async (page) => {
@@ -610,7 +610,6 @@ const putQuestions =
     }
     // The wheel goes where the view stands once its opening clip has finished.
     await panelSettled(page, true, "work-list");
-    for (const card of await cards.all()) await openLine(card);
     const view = page.locator(QUESTIONS_VIEW);
     const box = await boxOf(view);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -618,11 +617,7 @@ const putQuestions =
     await expect(view).not.toHaveJSProperty("scrollTop", 0);
     await scrollSettled(page, QUESTIONS_VIEW);
     const card = cards.filter({ hasText: "Ask 6:" });
-    const target = {
-      card,
-      North: card.getByRole("button", { name: "North" }),
-      words: card.locator(".lf-fp-work-name"),
-    }[on];
+    const target = on === "card" ? card : card.locator(".lf-fp-comment");
     await expect(target).toBeInViewport();
     if (!options.finger) {
       await target.hover();
@@ -642,10 +637,10 @@ const putQuestions =
     await touch.detach();
   };
 
-/** The answer North on the card of Ask `ask`: the control itself, so an answer moving
- *  inside a card that stands still moves the place too. */
-const questionsNorth = (ask: number): Put =>
-  found(`.lf-fp-work-item[data-lf-key="widget:ways-${ask}"] button`, "North");
+/** The Comment on the line of Ask `ask`: the control itself, so one moving inside a line that
+ *  stands still moves the place too. */
+const questionsComment = (ask: number): Put =>
+  found(`.lf-fp-work-item[data-lf-key="widget:ways-${ask}"] .lf-fp-comment`);
 
 interface FingerWindow extends Window {
   lfFinger?: readonly [number, number];
@@ -691,16 +686,13 @@ async function liftFingerOver(
   await scrollSettled(page, scroller);
 }
 
-/** Questions swiped by a finger and lifted, with Ask 6's North where the finger set off
+/** Questions swiped by a finger and lifted, with Ask 12's Comment where the finger set off
  *  from and the cards from Ask 4 up in view, so a card joining between Ask 4 and Ask 5
  *  stands below the card anchoring keeps. */
 const putQuestionsSwiped: Put = async (page) => {
   const cards = await openCards(page);
-  for (const card of await cards.all()) await openLine(card);
-  const north = cards
-    .filter({ hasText: "Ask 6:" })
-    .getByRole("button", { name: "North" });
-  await liftFingerOver(page, north, QUESTIONS_VIEW, 450);
+  const comment = cards.filter({ hasText: "Ask 12:" }).locator(".lf-fp-comment");
+  await liftFingerOver(page, comment, QUESTIONS_VIEW, 450);
   await expect(cards.filter({ hasText: "Ask 4:" })).toBeInViewport({ ratio: 1 });
 };
 
@@ -1170,26 +1162,18 @@ export const PLACES: readonly Place[] = [
     engines: BOTH,
   },
   {
-    name: "question-answer",
+    name: "question-show",
     page: "decisions",
-    put: putQuestions("North"),
-    mark: questionsNorth(6),
+    put: putQuestions("Comment"),
+    mark: questionsComment(6),
     around: { "ask above": "p-16" },
     engines: BOTH,
   },
   {
-    name: "question-words",
+    name: "question-show-finger-cancelled",
     page: "decisions",
-    put: putQuestions("words"),
-    mark: found(".lf-fp-work-item", "Ask 6:"),
-    around: { "ask above": "p-16" },
-    engines: BOTH,
-  },
-  {
-    name: "question-answer-finger-cancelled",
-    page: "decisions",
-    put: putQuestions("North", { finger: true }),
-    mark: questionsNorth(6),
+    put: putQuestions("Comment", { finger: true }),
+    mark: questionsComment(6),
     around: { "ask above": "p-16" },
     engines: CHROMIUM,
   },
@@ -1197,7 +1181,7 @@ export const PLACES: readonly Place[] = [
     name: "question-swiped",
     page: "decisions",
     put: putQuestionsSwiped,
-    mark: questionsNorth(4),
+    mark: questionsComment(4),
     around: { "ask above": "p-16" },
     engines: CHROMIUM,
   },

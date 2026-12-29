@@ -273,7 +273,7 @@ import { PanelThread, threadResolution } from "../records/thread/card.js";
 import { mergeSourceAttrs, withSource } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
 import { IconFeature } from "../readings/seat.js";
-import { offlineInteractive } from "../state/context.js";
+import { DocumentConfig } from "../state/context.js";
 import { partCommands } from "../records/thread/message-part.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
@@ -841,6 +841,7 @@ const panelCore = Effect.gen(function* () {
  *  reads (panel-view.js, `FloatingPanelProps`), so the core is built apart from the
  *  view that draws it. */
 export const createPanel = Effect.gen(function* () {
+  const config = yield* DocumentConfig;
   const { drawing, ...asked } = yield* panelCore;
   // ---------- the panel and the icon as the document's root draws them ----------
   // What the view and the icon draw, from the root's first draw.
@@ -904,7 +905,7 @@ export const createPanel = Effect.gen(function* () {
     view: (h) => {
       const box = h.div.class("lf-ui lf-foreground");
       return (
-        offlineInteractive ? box.attr("hidden", "") : box.onMount(PanelHost())
+        config.offlineInteractive ? box.attr("hidden", "") : box.onMount(PanelHost())
       ).children(PanelView(h, { props: {} }));
     },
   });

@@ -2,12 +2,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import type * as Anchors from "../../in_page/anchors.ts";
-import { openPanelThread, openThreads, PANEL_THREAD } from "../harness/actions.ts";
+import {
+  openPanelThread,
+  openQuestions,
+  openThreads,
+  PANEL_THREAD,
+  showDone,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
-import { openPage, panelTab, select, told, wordBox } from "../harness/waits.ts";
+import { openPage, select, told, wordBox } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
@@ -227,27 +233,20 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
     ),
   ).toHaveCount(2);
 
-  // 4. Questions prompt & choice buttons: valid formula typesets, malformed stays raw
-  // code without firing another error.
+  // 4. The Questions row, which then names the answer in plain words.
   await page.locator(".lf-fp-exit").click();
-  const questionsTab = await panelTab(page, "Questions");
-  await questionsTab.click();
+  await openQuestions(page);
   const card = page.locator('.lf-fp-work-item[data-lf-key="widget:opt-math"]');
   await expect(
     card.locator(
       '.lf-fp-work-name .lf-phrasing code.language-math[data-lf-formula="inline"]',
     ),
   ).toHaveCount(1);
-  await expect(
-    card.locator(
-      '.lf-fp-answer .lf-phrasing code.language-math[data-lf-formula="inline"]',
-    ),
-  ).toHaveCount(1);
-  const malformed = await mathInfo(
-    '.lf-fp-work-item[data-lf-key="widget:opt-math"] .lf-fp-answer .lf-phrasing code.language-math',
-  );
-  expect(malformed.map((m) => m.hasMath)).toEqual([true, false]);
-  expect(malformed[1]?.text).toBe("\\frac{a}{");
+  await card.locator(".lf-fp-work-line").press("Enter");
+  await page.keyboard.press("1");
+  await openQuestions(page);
+  await showDone(page);
+  await expect(card.locator(".lf-fp-work-said")).toHaveText("Answered: Use x^2");
   await page.locator(".lf-fp-exit").click();
 
   // 5. Live revisions on a trailing heading (`x^2` → `\frac{a}{b}` → plain

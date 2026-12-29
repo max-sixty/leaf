@@ -2280,7 +2280,6 @@ test("q goes on past a question whose answer the agent dropped", async ({
     widget: "ship",
     verb: "choose",
     detail: { value: ["ship-yes"] },
-    answered: true,
   });
   await served.appendEvent({
     kind: "pickup",

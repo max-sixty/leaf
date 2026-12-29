@@ -111,8 +111,8 @@ export { adoptRegistry } from "./state/registry.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
 // A key binding as the keys Leaf shows spell it on this platform.
 export { spell } from "./dom/keyboard/bindings.js";
-// What each drawing of a question offers as its answers.
-export { offered } from "./records/questions/offered.js";
+// The commands filed under a scope's name, wherever the user is.
+export { scopesNamed } from "./dom/keyboard/key-scopes.js";
 // A press of the command at an address, as a finger asks for it from the page's controls.
 export { askKey } from "./dom/keyboard/key-scopes.js";
 // What a test gives an element of its own its keys with.

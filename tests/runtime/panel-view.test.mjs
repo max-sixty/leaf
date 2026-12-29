@@ -31,7 +31,6 @@ import {
   PressPicker,
   SearchSteps,
 } from "/runtime/annotations/composing/page-search.js";
-import { HoldCardSeats } from "/runtime/panel/work-list-view.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { DoPress, pressesOn } from "/runtime/panel/presses.js";
 import {
@@ -401,7 +400,6 @@ test("emits dock, tab, search, work list, and thread head events", () => {
     }),
     (s) => {
       s.expectMount(PresentView({ opening: "3", route: "work-list" }));
-      s.expectMount(HoldCardSeats({ open: [] }));
       s.click(HtmlLocator.role("button", { name: "Question: Approve" }));
       assert.deepEqual(settlePresses(s), [
         ["PressedQuestion", { key: "widget:rollout" }],

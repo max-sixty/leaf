@@ -11,12 +11,7 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
-import {
-  HoldCardSeats,
-  workListView,
-  WalkedCard,
-} from "/runtime/panel/work-list-view.js";
-import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
+import { workListView, WalkedCard } from "/runtime/panel/work-list-view.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { NamePending } from "/runtime/records/thread/messages.js";
 import { Exposure } from "/runtime/records/thread/read.js";
@@ -64,8 +59,6 @@ const WorkListView = wrapView(
 const scene = (component, props, steps) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(component, props);
-    s.shared(ScopeBindings, {});
-    s.shared(AdvertisesKeys, true);
     return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
@@ -370,8 +363,7 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
 
 // ---------- WorkListView ----------
 
-test("WorkListView draws a question's choices, its answer with Undo and Reply, and what it carries", () => {
-  const to = { question: "question:ob-1", of: "cache-q", command: "1" };
+test("WorkListView draws a question's way to its place, its answer with Undo and Reply, and what it carries", () => {
   const choice = questionLine("ob-1", {
     opened: true,
     walked: true,
@@ -381,31 +373,6 @@ test("WorkListView draws a question's choices, its answer with Undo and Reply, a
     carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }],
     canShow: true,
     commentTarget: "cache-q",
-    answers: {
-      kind: "choices",
-      choices: [
-        {
-          key: "answer:1",
-          id: "1",
-          label: "edge",
-          chosen: false,
-          commits: false,
-          recommended: true,
-          description: "Fastest reads",
-          to,
-        },
-        {
-          key: "commit:2",
-          id: "2",
-          label: "done",
-          chosen: false,
-          commits: true,
-          recommended: false,
-          description: "Record picks",
-          to: { ...to, command: "2" },
-        },
-      ],
-    },
     discussThread: "t-1",
   });
   const answered = questionLine("ob-2", {
@@ -423,7 +390,6 @@ test("WorkListView draws a question's choices, its answer with Undo and Reply, a
     },
   });
   scene(WorkListView, workListOf([choice, answered]), (s) => {
-    s.expectMount(HoldCardSeats({ open: ["ob-1", "ob-2"] }));
     s.expectMount(WalkedCard());
     assert.equal(
       s.get(Locator.attr("data-lf-key", "ob-1")).attrs["data-lf-walked"],
@@ -436,10 +402,6 @@ test("WorkListView draws a question's choices, its answer with Undo and Reply, a
     // Every line of Questions waits on the user, so none wears a mark.
     s.expect(HtmlLocator.role("img")).toHaveCount(0);
 
-    s.click(Locator.attr("data-lf-told", ""));
-    s.emitted({ _tag: "PressedChoice", key: "ob-1", choiceKey: "answer:1" });
-    s.click(HtmlLocator.role("button", { name: "Done" }));
-    s.emitted({ _tag: "PressedChoice", key: "ob-1", choiceKey: "commit:2" });
     s.click(HtmlLocator.role("button", { name: "Discuss" }));
     s.emitted({ _tag: "PressedThread", key: "t-1" });
     s.click(HtmlLocator.role("button", { name: "Comment" }));
@@ -452,6 +414,33 @@ test("WorkListView draws a question's choices, its answer with Undo and Reply, a
     s.emitted({ _tag: "PressedReply", key: "t-wait" });
   });
 
+  // A question on the page is one press, which goes to it and says its answer; the line
+  // gives its keys no question to answer.
+  const onPage = questionLine("ob-4", {
+    goes: true,
+    canShow: true,
+    commentTarget: "cache-q",
+    said: [{ text: "Answered: edge", voice: "leaf" }],
+    answers: {
+      kind: "answered",
+      ending: [{ text: "Answered: edge", voice: "leaf" }],
+      handoff: { text: "Queued for Claude", voice: "leaf" },
+      canUndo: true,
+      waitingThread: null,
+    },
+  });
+  scene(WorkListView, workListOf([onPage]), (s) => {
+    const row = s.get(Locator.attr("data-lf-key", "ob-4"));
+    assert.equal(row.attrs["data-lf-key-scope"], undefined);
+    s.expect(Locator.text("Queued for Claude")).toExist();
+    s.click(Locator.attr("data-lf-walk-key", "line:ob-4"));
+    s.emitted({ _tag: "PressedShow", key: "ob-4" });
+    s.click(HtmlLocator.role("button", { name: "Undo" }));
+    s.emitted({ _tag: "PressedUndo", key: "ob-4" });
+    s.click(HtmlLocator.role("button", { name: "Comment" }));
+    s.emitted({ _tag: "PressedComment", key: "ob-4", target: "cache-q" });
+  });
+
   // A question asked in words offers Reply by its symbol, beside Show.
   const asked = questionLine("ob-3", {
     opened: true,
@@ -460,7 +449,6 @@ test("WorkListView draws a question's choices, its answer with Undo and Reply, a
     answers: { kind: "reply", thread: "t-msg" },
   });
   scene(WorkListView, workListOf([asked]), (s) => {
-    s.expectMount(HoldCardSeats({ open: ["ob-3"] }));
     const reply = s.get(HtmlLocator.role("button", { name: "Reply" }));
     assert.ok(Locator.get(reply, Locator.attr("data-lf-symbol", "reply")));
     s.expect(HtmlLocator.role("button", { name: "Show" })).toExist();
@@ -491,7 +479,6 @@ test("WorkListView draws a goal over its steps, the question it waits on, and fo
     ],
   });
   scene(WorkListView, workListOf([goal], { done: 3 }), (s) => {
-    s.expectMount(HoldCardSeats({ open: ["goal", "task-1"] }));
     s.expect(Locator.text("Ship migration")).toExist();
     s.expect(Locator.text("1 of 2")).toExist();
     s.expect(Locator.text("Running runtime tests")).toExist();
@@ -512,7 +499,7 @@ test("WorkListView draws a goal over its steps, the question it waits on, and fo
   });
 });
 
-test("WorkListView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
+test("WorkListView keeps Done connected when items arrive", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
 
@@ -540,44 +527,4 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
   await root.committed();
   const doneRestored = host.querySelector(".lf-fp-settled");
   assert.ok(doneRestored);
-
-  const choice = (command, label, commits = false) => ({
-    key: `${commits ? "commit" : "answer"}:${command}`,
-    id: command,
-    label,
-    chosen: false,
-    commits,
-    recommended: false,
-    description: null,
-    to: { question: "question:ob-1", of: "w", command },
-  });
-  const asking = (choices) =>
-    workListOf(
-      [
-        questionLine("ob-1", {
-          opened: true,
-          name: "Pick options",
-          answers: { kind: "choices", choices },
-        }),
-      ],
-      { done: 1 },
-    );
-
-  props.set(asking([choice("1", "A"), choice("2", "B"), choice("3", "Done", true)]));
-  await root.committed();
-  assert.equal(host.querySelector(".lf-fp-settled"), doneRestored);
-
-  const bButton = [...host.querySelectorAll(".lf-fp-answer")].find(
-    (node) => node.textContent === "B",
-  );
-  const doneButtonBefore = host.querySelector(".lf-fp-commit");
-  assert.ok(bButton);
-  assert.ok(doneButtonBefore);
-
-  // Removing option B must not reuse B's DOM button for Done.
-  props.set(asking([choice("1", "A"), choice("3", "Done", true)]));
-  await root.committed();
-  const doneButtonAfter = host.querySelector(".lf-fp-commit");
-  assert.equal(doneButtonAfter, doneButtonBefore);
-  assert.notEqual(doneButtonAfter, bButton);
 });

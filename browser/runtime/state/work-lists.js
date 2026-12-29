@@ -34,9 +34,10 @@ export const asksQuestion =                                           (
   item   ,
 )                                                     => item.kind === "question";
 
-// What a row names its item as: a question; a task the agent opened itself; an update's
-// task handed back to the user, one to send again; or one the agent owes, a reply when
-// it stands in a thread, else an answer the agent writes into the page.
+// What a row names its item as: a question; a task the agent opened itself or a button
+// gave it, which goes by its own words; an update's task handed back to the user, one to
+// send again; or one the agent owes, a reply when it stands in a thread, else an answer
+// the agent writes into the page.
 export const itemNoun = (item                                ) =>
   item.kind === "question"
     ? "question"
@@ -46,7 +47,9 @@ export const itemNoun = (item                                ) =>
         ? "resend"
         : item.thread !== null
           ? "reply"
-          : "answer";
+          : item.record.prompt.text
+            ? "task"
+            : "answer";
 
 // How a finished list item other than a question the page asked ended, in the words its
 // row says: a reply the agent sent, or an own task's outcome. A widget's

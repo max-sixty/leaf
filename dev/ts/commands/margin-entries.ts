@@ -104,7 +104,6 @@ const choice = (
   widget,
   verb: "choose",
   detail: { value: [`${widget}-keep`] },
-  answered: true,
   ...fields,
 });
 

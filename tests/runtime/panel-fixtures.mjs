@@ -148,7 +148,9 @@ export const workLine = (
   key,
   list,
   opened: false,
+  goes: false,
   questionId: null,
+  onPage: false,
   walked: false,
   name: { pending: false, name, titled: false },
   standing: "waiting",
@@ -181,7 +183,7 @@ export const questionLine = (/** @type {string} */ key, facts = {}) =>
 /** Questions or Tasks over `lines`, with `done` lines under Done where it holds any. */
 export const workListOf = (
   /** @type {readonly any[]} */ lines,
-  { done = 0, items = [], empty = null, digits = null } = /** @type {any} */ ({}),
+  { done = 0, items = [], empty = null } = /** @type {any} */ ({}),
 ) => ({
   empty,
   lines,
@@ -195,5 +197,4 @@ export const workListOf = (
         items,
       }
     : null,
-  digits,
 });

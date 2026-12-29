@@ -2,10 +2,12 @@
    with, which keep their places while it stands, what `work-list-view.ts` draws of them,
    the fit of a line that opens or folds, and the acts of both lists.
 
-   Questions holds what waits on the user, a line each in page order, and the first with
-   choices stands open, so a digit answers it at once. Tasks holds the agent's work: what stopped or failed, with
-   its reason, then what runs, what is ahead, and Done, for both lists. A goal there
-   opens to its steps, and one that waits on a question leads to it in Questions. */
+   Questions holds what waits on the user, a line each in page order. A question on the
+   page is answered there, so its line goes to it (`goes`), and one asked in a thread
+   opens to its message, which the first of them stands open on. Tasks holds the agent's
+   work: what stopped or failed, with its reason, then what runs, what is ahead, and Done,
+   for both lists. A goal there opens to its steps, and one that waits on a question leads
+   to it in Questions. */
 import { shownView } from "./panel-nodes.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
@@ -32,11 +34,10 @@ import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
-import { answerWordsWith, questionEndingWith } from "../records/questions/answer.js";
+import { questionEnding } from "../records/questions/answer.js";
 import { answeredInWords } from "../records/questions/model.js";
 import { shownWalk } from "../records/walk-position.js";
 import { questionPlace, workAtom, readWork } from "../records/work/place.js";
-import { choicesOf } from "../records/questions/offered.js";
 import {
   messageReading,
   threadHeadingWords,
@@ -44,7 +45,7 @@ import {
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { ownTaskWord, workflowStep } from "../records/thread/workflow.js";
-import { offlineInteractive, runtimeAtoms } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
 import { packageReads } from "../records/thread/destination.js";
 import {
@@ -103,6 +104,8 @@ export type WorkLine = Readonly<{
   key: string;
   list: PanelWorkList;
   opened: boolean;
+  /** Whether its press goes to the question on the page rather than opening the line. */
+  goes: boolean;
   questionId: string | null;
   walked: boolean;
   name: ReturnType<typeof threadHeadingWords>;
@@ -207,9 +210,9 @@ const workOn = (item: CurrentWorkListItem, agent: string) => ({
       }),
 });
 
-// What an open line offers for an answer: once answered, the answer, whom it went to, Undo
-// while it can be taken back, and the thread that waits on the user since; for an open question, its choices; else a reply to the
-// thread that asks it in words; or nothing.
+// What a line offers for an answer: once answered, the answer, whom it went to, Undo while
+// it can be taken back, and the thread that waits on the user since; a reply to the thread
+// that asks an open question in words; or nothing.
 type Answers =
   | { readonly kind: "none" }
   | {
@@ -218,10 +221,6 @@ type Answers =
       readonly handoff: ReturnType<typeof workStatus> | null;
       readonly canUndo: boolean;
       readonly waitingThread: string | null;
-    }
-  | {
-      readonly kind: "choices";
-      readonly choices: NonNullable<ReturnType<typeof choicesOf>>;
     }
   | { readonly kind: "reply"; readonly thread: string };
 const NO_ANSWERS: Answers = { kind: "none" };
@@ -387,8 +386,11 @@ export const createWorkLists = Effect.gen(function* () {
     const item = stands?.item ?? unlisted(step.record);
     const list = stands?.list ?? "done";
     const isGoal = total > 0 || step.steps.length > 0;
-    const opened = opens(get).includes(id);
     const record = asksQuestion(item) ? item.record : null;
+    // One that carries a message asked about it opens to that.
+    const goes =
+      record?.source.kind === "widget" && record.thread === null && !also.length;
+    const opened = !goes && opens(get).includes(id);
     const threads = item.thread || also.length ? get(threadStateAtom) : null;
     const thread = item.thread && threads ? threadByKey(item.thread, threads) : null;
     const inWords = record !== null && answeredInWords(record);
@@ -403,9 +405,8 @@ export const createWorkLists = Effect.gen(function* () {
     const reader = !packageReads();
     // A question asked in words opens to its whole thread message (work-list-view.js,
     // `askedMessage`), images and all, when Leaf's reader owns conversations; otherwise
-    // its plain text stands under the thread's name. A widget asked in a thread draws its message's
-    // live widgets directly in the card (once per message across the view via `drawing`),
-    // so only a second card sharing that message falls back to `choicesOf`.
+    // its plain text stands under the thread's name. A widget asked in a thread draws its
+    // message's live widgets, once per message across the view (`drawing`).
     const shown = asking ?? (holding && !drawing.has(holding.id) ? holding : null);
     const message =
       opened && shown && thread && reader ? { thread, reading: shown } : null;
@@ -436,20 +437,15 @@ export const createWorkLists = Effect.gen(function* () {
         ? threadHeadingWords(get, thread)
         : { pending: false, name: title, titled: false };
     const answered = Boolean(record && record.state === "ended");
-    const choices =
-      record && !answered && record.source.kind === "widget" && !(holding && message)
-        ? choicesOf(get, record)
-        : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = arrivesAtWith(get, item);
     const commentPlace =
-      !offlineInteractive &&
-      opened &&
+      get(runtimeAtoms.hostAvailable) &&
+      (goes || opened) &&
       list === "user" &&
       canShow &&
-      record &&
-      record.thread === null &&
-      record.source.kind === "widget"
+      record?.source.kind === "widget" &&
+      record.thread === null
         ? questionPlace(record, pageWork ?? get(workAtom), null, get)
         : null;
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;
@@ -461,18 +457,16 @@ export const createWorkLists = Effect.gen(function* () {
       answered && record
         ? {
             kind: "answered",
-            ending: runOf(questionEndingWith(get, record)),
+            ending: runOf(questionEnding(record)),
             handoff: (next && workStatus(next, get(agentAtom))) ?? null,
             canUndo: Boolean(gesture),
             waitingThread: waiting?.thread.key ?? null,
           }
         : list !== "user"
           ? NO_ANSWERS
-          : choices?.length
-            ? { kind: "choices", choices }
-            : inWords && thread
-              ? { kind: "reply", thread: thread.key }
-              : NO_ANSWERS;
+          : inWords && thread
+            ? { kind: "reply", thread: thread.key }
+            : NO_ANSWERS;
     const stop = questionStop(item.record).key;
     const walked = list === "user" && !drawing.has(stop) && walkedStop(get) === stop;
     if (list === "user") drawing.add(stop);
@@ -480,8 +474,7 @@ export const createWorkLists = Effect.gen(function* () {
     const work = list === "agent" ? workOn(item, agent) : null;
     const { state, reason } = item.record;
     const question = work ? questionFor(get, id) : null;
-    const answer =
-      question?.source.kind === "widget" ? answerWordsWith(get, question) : null;
+    const answer = question?.source.kind === "widget" ? question.answer?.says : null;
     const speaks = isGoal && outcome === null && lead !== step.record;
     // What was last said of it: the step that speaks for a goal, what a question asks or
     // how it was answered, or a task's own answer, state and line.
@@ -518,6 +511,7 @@ export const createWorkLists = Effect.gen(function* () {
       key: id,
       list,
       opened,
+      goes,
       questionId: record?.id ?? null,
       walked,
       name,
@@ -616,12 +610,11 @@ export const createWorkLists = Effect.gen(function* () {
       );
     if (before?.lines.size && !isNew) return before;
     const lines = asks ? questionLines(get, before) : taskLines(get);
-    // The first question its choices answer, so a digit does, else the first there is.
-    const first =
-      heldQuestions(get).find(
-        ({ id, record }) =>
-          lines.has(id) && !isTask(record) && record.source.kind === "widget",
-      )?.id ?? lines.keys().next().value;
+    // The first question that opens.
+    const first = heldQuestions(get).find(
+      ({ id, record, also }) =>
+        lines.has(id) && (record.thread !== null || also.length),
+    )?.id;
     return {
       route,
       tab: tab(get),
@@ -670,9 +663,6 @@ export const createWorkLists = Effect.gen(function* () {
     );
     const finished = done.filter(({ id }) => !held.has(id) && !told.has(id));
     const isOpen = get(panelAtom).unfolded.has(DONE);
-    const digits = lines.find(
-      ({ opened, answers }) => opened && answers.kind === "choices",
-    );
     return {
       empty: lines.length ? null : emptyListText(owner, get),
       lines: lines.filter(({ key }) => !inStory.has(key)),
@@ -689,8 +679,6 @@ export const createWorkLists = Effect.gen(function* () {
                 : [],
             }
           : null,
-      // The question the digits answer from every line.
-      digits: digits?.questionId ?? null,
     };
   });
   // The item Escape folds: the innermost the user is in of those they opened.

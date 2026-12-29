@@ -3,8 +3,14 @@
 import type { Locator, Page } from "playwright/test";
 import type * as WidgetsQuestionsPanel from "../../../in_page/widgets_questions_panel.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
+import {
+  boxOf,
+  openQuestions,
+  showDone,
+  textField,
+  writeField,
+} from "../../harness/actions.ts";
 import { openLine } from "../../harness/panel.ts";
-import { boxOf, openQuestions, showDone } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
@@ -22,6 +28,7 @@ import {
   rendered,
   resized,
   roundTrip,
+  scrollSettled,
   sending,
   told,
   waitUntilReady,
@@ -57,6 +64,14 @@ function readWorkItems(page: Page) {
       w: Math.round(c.getBoundingClientRect().width),
       h: Math.round(c.getBoundingClientRect().height),
     })),
+  );
+}
+
+/** Picks the first option of a card's question on the page, with Questions left open. */
+async function answerBehind(page: Page, card: Locator): Promise<void> {
+  const id = (await card.getAttribute("data-lf-key"))!.replace("widget:", "");
+  await sending(page, "the answer", () =>
+    page.locator(`#${id} .lf-pick`).first().dispatchEvent("click"),
   );
 }
 
@@ -99,16 +114,21 @@ const SHIP_CHOICE_TEXT =
   '<lf-option id="ship-wait" label="Wait a week"><strong>Wait a week</strong></lf-option>' +
   "</lf-options>";
 
-const WALKED_PAGE = leafPage(
-  "many asks",
-  '<h1 id="title">Kit list</h1>' +
-    Array.from(
-      { length: 12 },
-      (_, i) =>
-        `<lf-group id="ask-${i + 1}" label="Bring item ${i + 1}?"><h2 id="ask-${i + 1}-h">Bring item ${i + 1}?</h2>` +
-        `<lf-options id="pick-${i + 1}"><lf-option id="yes-${i + 1}">Yes</lf-option><lf-option id="no-${i + 1}">No</lf-option></lf-options></lf-group>`,
-    ).join(""),
-);
+const askEach = (length: number, options?: Parameters<typeof leafPage>[2]) =>
+  leafPage(
+    "many asks",
+    '<h1 id="title">Kit list</h1>' +
+      Array.from(
+        { length },
+        (_, i) =>
+          `<lf-group id="ask-${i + 1}" label="Bring item ${i + 1}?"><h2 id="ask-${i + 1}-h">Bring item ${i + 1}?</h2>` +
+          `<lf-options id="pick-${i + 1}"><lf-option id="yes-${i + 1}">Yes</lf-option><lf-option id="no-${i + 1}">No</lf-option></lf-options></lf-group>`,
+      ).join(""),
+    options,
+  );
+
+const WALKED_PAGE = askEach(8);
+const LONG_LIST = askEach(12);
 
 const GROUPED_PAGE = leafPage(
   "grouped asks",
@@ -183,7 +203,7 @@ test("Questions lists what waits on the user, and Done in Tasks what they answer
   // The answer the agent still owes a turn stands among its tasks too.
   const done = (await readWorkItems(page)).filter(({ list }) => list === "done");
   expect(done.map((c) => [c.id, c.list])).toEqual([["widget:honored", "done"]]);
-  expect(done[0]!.said).toMatch(/^Answered: Two-tier gates/);
+  expect(done[0]!.said).toMatch(/^Answered/);
 
   await page.locator("#lq-token").click();
   await expectQuestionsAnswered(page, "2/5");
@@ -217,7 +237,7 @@ test("Questions lists what waits on the user, and Done in Tasks what they answer
   expect(await readWorkItems(page)).toEqual([]);
 });
 
-test("an answered question's words are its widget's semantic state", async ({
+test("an answered question's card says what the press that answered it sent", async ({
   page,
   serve,
 }) => {
@@ -225,7 +245,6 @@ test("an answered question's words are its widget's semantic state", async ({
     leafPage(
       "answer words",
       `<h1 id="h">Answers</h1>
-<lf-group id="note-ask" label="Is this release note right?"><h2 id="note-ask-h">Is this release note right?</h2><lf-draft id="note" required><pre>Adds --dry-run to every mutating command.</pre></lf-draft></lf-group>
 <lf-group id="cache-ask" label="Which cache?"><h2 id="cache-ask-h">Which cache?</h2><lf-options id="cache"><lf-option id="cache-none" label="No cache"><strong>No cache</strong> Read through.</lf-option></lf-options></lf-group>
 <lf-group id="tags-ask" label="Which tags?"><h2 id="tags-ask-h">Which tags?</h2><lf-options id="tags" multiple><lf-option id="tag-alpha" label="Alpha" selected><strong>Alpha</strong></lf-option><lf-option id="tag-beta" label="Beta"><strong>Beta</strong></lf-option></lf-options></lf-group>
 <lf-group id="tone-ask" label="Which notification?"><h2 id="tone-ask-h">Which notification?</h2><lf-playground id="tone" controls="top"><form><fieldset id="format"><legend>Format</legend><label id="format-banner"><input type="radio" name="format" value="banner" checked> Banner</label><label id="format-strip"><input type="radio" name="format" value="strip"> Strip</label></fieldset><button>Use these settings</button></form><p id="tone-preview">The notification.</p><output name="summary">Build the <output for="format"></output> notification.</output></lf-playground></lf-group>`,
@@ -233,44 +252,27 @@ test("an answered question's words are its widget's semantic state", async ({
   );
   await openPage(page, served.url);
 
-  for (const [widget, verb, detail, answered] of [
-    ["note", "edit", { value: "Adds --dry-run to every command." }, true],
-    ["cache", "choose", { value: [], words: ["**Redis** in front"] }, true],
-    ["tags", "answer", {}, true],
-    ["tone", "tune", { values: { format: "strip" } }, false],
-    [
-      "tone",
-      "choose",
-      {
-        values: { format: "strip" },
-        changed: ["format"],
-        says: { summary: "Build the strip one." },
-      },
-      true,
-    ],
-  ] as const) {
-    await served.postEvent({
-      kind: "action",
-      revision: 1,
-      widget,
-      verb,
-      detail,
-      answered,
-    });
-  }
-  await expectQuestionsAnswered(page, "4/4");
-  const output = page.locator("#tone output[name=summary]");
-  await expect(output).toContainText("strip");
-  await page.locator("#tone").getByRole("radio", { name: "Banner" }).click();
-  await expect(output).toContainText("banner");
+  await writeField(textField(page.locator("#cache")), "**Redis** in front");
+  await sending(page, "words of the user's own", () => page.keyboard.press("Enter"));
+  await sending(page, "Done", () => page.locator("#tags .lf-done").click());
+  const tone = page.locator("#tone");
+  await sending(page, "a setting", () =>
+    tone.getByRole("radio", { name: "Strip" }).check(),
+  );
+  await sending(page, "the settings", () =>
+    tone.getByRole("button", { name: "Use these settings" }).click(),
+  );
+  await expectQuestionsAnswered(page, "3/3");
+  // A setting tried since is not what the user sent.
+  await tone.getByRole("radio", { name: "Banner" }).check();
+  await expect(page.locator("#tone output[name=summary]")).toContainText("banner");
 
   await openQuestions(page);
   await showDone(page);
   for (const [at, words] of Object.entries({
-    "widget:note": "Adds --dry-run to every command.",
     "widget:cache": "Redis in front",
     "widget:tags": "Alpha",
-    "widget:tone": "Build the strip one.",
+    "widget:tone": "Build the strip notification.",
   })) {
     await expect(onCard(page, at).locator(".lf-fp-work-said")).toContainText(
       `Answered: ${words}`,
@@ -400,7 +402,7 @@ test("an answered boxless question is taken back from its line in Done", async (
   await expectQuestionsAnswered(page, "0/4");
 });
 
-test("Questions opens from the folded Leaf with the question and answers together", async ({
+test("a row of Questions opened from the folded Leaf goes to its question", async ({
   page,
   serve,
 }) => {
@@ -413,11 +415,12 @@ test("Questions opens from the folded Leaf with the question and answers togethe
   await panelSettled(page, true, "work-list");
   const cards = page.locator(`${QUESTIONS_VIEW} .lf-fp-work-item`);
   await expect(cards.first()).toBeInViewport({ ratio: 1 });
-  const nextTop = (await boxOf(cards.nth(1))).y;
-  await cards.first().locator(".lf-fp-answer").first().click();
-  await roundTrip(page);
-  await expect(cards.first().getByRole("button", { name: "Undo" })).toBeVisible();
-  expectNear((await boxOf(cards.nth(1))).y, nextTop, 1);
+  const id = (await cards.first().getAttribute("data-lf-key"))!.replace("widget:", "");
+  await page.keyboard.press("Enter");
+  await panelSettled(page, false);
+  await expect(page.locator(`:focus:has(#${id})`)).toBeInViewport();
+  await sending(page, "the answer", () => page.keyboard.press("1"));
+  expect((await served.readEvents()).at(-1)!["widget"]).toBe(id);
 });
 
 test("Questions' tabs stand where a view names itself", async ({ page, serve }) => {
@@ -443,10 +446,7 @@ test("Questions' tabs stand where a view names itself", async ({ page, serve }) 
   expect((await boxOf(page.locator(".lf-fp-head"))).height).toBe(0);
 });
 
-test("Show on a question goes where q arrives and only where that is elsewhere", async ({
-  page,
-  serve,
-}) => {
+test("a question's row goes where q arrives", async ({ page, serve }) => {
   const served = await serve(CHANGE_SHAPES_PAGE);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
@@ -458,53 +458,111 @@ test("Show on a question goes where q arrives and only where that is elsewhere",
   await page.locator("#title").click();
 
   await openQuestions(page);
-  const show = (at: string) =>
-    onCard(page, at).getByRole("button", { name: "Show", exact: true });
-  for (const at of ["sug-rewrite", "sug-insert", "sug-delete", "shapes-q"]) {
-    const line = onCard(page, `widget:${at}`).locator(".lf-fp-work-line");
-    if ((await line.getAttribute("aria-expanded")) === "false") await line.click();
-    await expect(show(`widget:${at}`)).toHaveCount(1);
-  }
-  await show("widget:shapes-q").click();
+  await onCard(page, "widget:shapes-q").locator(".lf-fp-work-line").click();
   await expect(page.locator(`#${landed}`)).toBeFocused();
 });
 
-test("the q walk opens its question's line in view and rings it", async ({
+test("the q walk brings its card into view where Questions stands beside its stops", async ({
   page,
   serve,
 }) => {
-  const served = await serve(WALKED_PAGE);
+  // Down the page's left, clear of the panel.
+  const head = "<style>main { max-width: 340px; margin: 0 }</style>";
+  const served = await serve(askEach(20, { head, layout: null }));
   await openPage(page, served.url);
-  await resized(page, 1000, 420);
+  await resized(page, 1440, 700);
   const view = await openQuestions(page);
-  await expect(view.locator(".lf-fp-work-item")).toHaveCount(12);
-  expect(await view.evaluate((v) => v.scrollHeight > v.clientHeight + 40)).toBe(true);
+  await expect(view.locator(".lf-fp-work-item")).toHaveCount(20);
 
-  const shown = (card: Locator) =>
-    card.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      const v = el.closest(".lf-fp-view")!.getBoundingClientRect();
-      return box.top >= v.top - 1 && box.bottom <= v.bottom + 1;
-    });
+  for (const [key, at] of [
+    ["Shift+q", 20],
+    ["q", 1],
+  ] as const) {
+    const card = onCard(page, `widget:pick-${at}`);
+    await expect(card).not.toBeInViewport();
+    await page.keyboard.press(key);
+    await expectWalkPosition(page, `Question ${at} of 20`);
+    await expect(page.locator(`#ask-${at}`)).toBeFocused();
+    await expect(card).toHaveAttribute("data-lf-walked", "");
+    await expect(card).toBeInViewport({ ratio: 1 });
+  }
+});
 
-  const last = onCard(page, "widget:pick-12");
-  expect(await shown(last)).toBe(false);
-  await page.keyboard.press("Shift+q");
-  await expectWalkPosition(page, "Question 12 of 12");
-  await expect(page.locator("#ask-12")).toBeFocused();
-  await expect(view.locator(".lf-fp-work-item[data-lf-walked]")).toHaveCount(1);
-  await expect(last).toHaveAttribute("data-lf-walked", "");
-  expect(await last.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
-  expect(await shown(last)).toBe(true);
-  await expect(last.getByRole("button", { name: "Yes" })).toBeVisible();
+for (const [window, width, height] of [
+  ["wide", 1440, 900],
+  ["phone-width", 390, 700],
+] as const)
+  test(`q and a digit answer every question in sight with Questions open (${window})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(WALKED_PAGE);
+    await openPage(page, served.url);
+    await resized(page, width, height);
+    await openQuestions(page);
+    for (let at = 1; at <= 8; at += 1) {
+      await page.keyboard.press("q");
+      await expect(page.locator(`#ask-${at}`)).toBeFocused();
+      await scrollSettled(page);
+      const options = page.locator(`#pick-${at}`);
+      const { x, y, width: across, height: down } = await boxOf(options);
+      // Nothing of Leaf's stands over either end of the answers.
+      expect(
+        await page.evaluate(
+          ([px, top, foot]) =>
+            [top, foot].map(
+              (py) => document.elementFromPoint(px, py)?.closest("lf-options")?.id,
+            ),
+          [x + across / 2, y + 4, y + down - 4] as const,
+        ),
+      ).toEqual([`pick-${at}`, `pick-${at}`]);
+      await sending(page, "the answer", () => page.keyboard.press("1"));
+    }
+    const answers = (await served.readEvents()).filter(({ kind }) => kind === "action");
+    expect(answers.map(({ widget }) => widget)).toEqual(
+      Array.from({ length: 8 }, (_, i) => `pick-${i + 1}`),
+    );
+    await expectQuestionsAnswered(page, "8/8");
+  });
 
-  const first = onCard(page, "widget:pick-1");
-  await page.keyboard.press("q");
-  await expectWalkPosition(page, "Question 1 of 12");
-  await expect(first).toHaveAttribute("data-lf-walked", "");
-  await expect(last).not.toHaveAttribute("data-lf-walked", "");
-  expect(await shown(first)).toBe(true);
-  await expect(first.getByRole("button", { name: "Yes" })).toBeVisible();
+test("an answer makes no question's row taller, and says whole what became of it", async ({
+  page,
+  serve,
+}) => {
+  const asked = [
+    "Bring item 1?",
+    "Which of the two stores should the drafts move to on Monday?",
+    "How many times should a failed payment be retried before the customer hears about it?",
+  ];
+  const served = await serve(
+    asked.reduce(
+      (html, words, i) => html.replaceAll(`Bring item ${i + 1}?`, words),
+      WALKED_PAGE,
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1280, 800);
+  const view = await openQuestions(page);
+  const heights = () =>
+    view
+      .locator(".lf-fp-work-item")
+      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
+  const before = await heights();
+  for (const [i] of asked.entries()) {
+    const row = onCard(page, `widget:pick-${i + 1}`);
+    await answerBehind(page, row);
+    await expect(row.locator(".lf-fp-said")).toHaveText("Answered: Yes");
+    const status = row.locator(".lf-fp-handoff");
+    await expect(status).toBeVisible();
+    expect(
+      await status.evaluate((el) => {
+        const end = el.closest(".lf-fp-work-said")!.getBoundingClientRect();
+        return el.getBoundingClientRect().right - end.right;
+      }),
+    ).toBeLessThan(1);
+  }
+  const after = await heights();
+  after.forEach((height, i) => expect(height).toBeLessThanOrEqual(before[i]!));
 });
 
 test("Questions lists its questions in the order q walks them", async ({
@@ -536,18 +594,20 @@ test("Questions lists its questions in the order q walks them", async ({
 
 test("Questions keeps one tab stop as its lines open", async ({ page, serve }) => {
   const served = await serve(WALKED_PAGE);
+  for (const asked of ["title", "ask-4"])
+    await askInThread(served, asked, "Can you check this part?");
   await openPage(page, served.url);
   const view = await openQuestions(page);
   const cards = view.locator(".lf-fp-work-item");
-  await expect(cards).toHaveCount(12);
+  await expect(cards).toHaveCount(10);
   const stops = view.locator('.lf-fp-work-line[tabindex="0"]');
   await expect(stops).toHaveCount(1);
 
-  await cards.nth(4).locator(".lf-fp-work-line").click();
-  await expect(cards.nth(4)).toHaveAttribute("data-lf-open", "");
+  await cards.nth(5).locator(".lf-fp-work-line").click();
+  await expect(cards.nth(5)).toHaveAttribute("data-lf-open", "");
   await expect(stops).toHaveCount(1);
   await page.keyboard.press("ArrowDown");
-  await expect(cards.nth(5).locator(".lf-fp-work-line")).toBeFocused();
+  await expect(cards.nth(6).locator(".lf-fp-work-line")).toBeFocused();
   await expect(stops).toHaveCount(1);
 });
 
@@ -562,8 +622,8 @@ test("Questions and the q walk go down the page", async ({ page, serve }) => {
     ),
   );
   await openPage(page, served.url);
-  // 1400px height keeps every stop above the open panel.
-  await resized(page, 1440, 1400);
+  // 1700px height keeps every stop above the open panel.
+  await resized(page, 1440, 1700);
   const view = await openQuestions(page);
   const cards = view.locator(".lf-fp-work-item");
   const keys = ["widget:one-q", "widget:two-q", "widget:three-q", "widget:four-q"];
@@ -625,8 +685,7 @@ test("an answer in Questions keeps its line and the q walk in order", async ({
   const order = await keys();
   expect(order).toHaveLength(3);
   const exitCode = onCard(page, "widget:exit");
-  await exitCode.getByRole("button", { name: "75" }).click();
-  await roundTrip(page);
+  await answerBehind(page, exitCode);
   await expect(exitCode.locator(".lf-fp-said")).toContainText("Answered: 75");
   expect(await keys()).toEqual(order);
   await expect(
@@ -653,7 +712,7 @@ for (const [name, first] of [
     `${name} arriving moves nothing in Questions and waits for the next opening`,
     { tag: "@firefox" },
     async ({ page, serve }) => {
-      const served = await serve(WALKED_PAGE);
+      const served = await serve(LONG_LIST);
       await openPage(page, served.url);
       await resized(page, 1000, 420);
       const view = await openQuestions(page);
@@ -713,7 +772,7 @@ test("work arriving and ending leaves the lines read while a Done line stands op
   page,
   serve,
 }) => {
-  const served = await serve(WALKED_PAGE);
+  const served = await serve(LONG_LIST);
   const task = (id: string, state: string) =>
     served.appendEvent({
       kind: "task",
@@ -736,12 +795,12 @@ test("work arriving and ending leaves the lines read while a Done line stands op
   for (let i = 1; i <= 12; i += 1) await task(`part-${i}`, "later");
   await openPage(page, served.url);
   await resized(page, 1000, 420);
-  await page.locator("#yes-12").click();
-  await roundTrip(page);
+  await status("part-12", "done", "Packed first");
+  await told(page);
 
   await openQuestions(page);
   await showDone(page);
-  const done = onCard(page, "widget:pick-12");
+  const done = onCard(page, "part-12");
   await done.locator(".lf-fp-work-line").click();
   await expect(done).toHaveAttribute("data-lf-open", "");
   await rendered(page);
@@ -769,82 +828,33 @@ test("work arriving and ending leaves the lines read while a Done line stands op
   expect(await tops()).toEqual(before);
 });
 
-test("Questions shows the explanation after a choice label", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "card options",
-      `<h1 id="title">Sidebar</h1><lf-group id="stick-ask" label="How should a long sidebar stick?"><h2 id="stick-ask-h">How should a long sidebar stick?</h2><lf-options id="stick">` +
-        `<lf-option id="stick-box" label="Wrap the blocks in one box" recommended><small class="lf-tag">two days</small> <strong>Wrap the blocks in one box</strong> One mechanism for any number of <em>blocks</em>. <svg class="lf-drawing" viewBox="0 0 10 10"><text x="1" y="8">fig</text></svg></lf-option>` +
-        `<lf-option id="stick-aside" label="Stick the aside itself"><strong>Stick the aside itself</strong> It covers the footer.</lf-option>` +
-        `<lf-option id="stick-rule" label="Keep the one-block rule"><strong>Keep the one-block rule</strong> <p>Authors keep writing one block.</p></lf-option>` +
-        `<lf-option id="stick-none">Leave it</lf-option></lf-options></lf-group>`,
-    ),
-  );
-  await openPage(page, served.url);
-  await resized(page, 390, 844);
-  await openQuestions(page);
+for (const route of ["its words", "Enter"] as const)
+  test(`a question's row goes to its widget, where a digit answers it (${route})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(TWO_DECISIONS_PAGE);
+    await openPage(page, served.url);
+    await openQuestions(page);
+    const card = onCard(page, "widget:ship");
+    // The options are the widget's own, so the card draws no press for any of them.
+    await expect(card.getByRole("button", { name: "Ship Friday" })).toHaveCount(0);
+    const go = card.locator(".lf-fp-work-line");
+    // A digit on the row, whose options are out of sight, gives no answer.
+    await go.focus();
+    await page.keyboard.press("2");
+    await roundTrip(page);
+    expect((await served.readEvents()).map(({ kind }) => kind)).not.toContain("action");
 
-  const card = onCard(page, "widget:stick");
-  const choices = card.locator(".lf-fp-answer[aria-pressed]");
-  await expect(choices).toHaveCount(5);
-  const [box, aside, rule, none] = [0, 1, 2, 3].map((i) => choices.nth(i));
-  await expect(box!.locator(".lf-fp-choice-name")).toHaveText(
-    "Wrap the blocks in one box",
-  );
-  await expect(box!).toHaveAccessibleName(
-    /^Wrap the blocks in one box\W+recommended\b/,
-  );
-  await expect(box!.locator(".lf-fp-choice-says")).toHaveText(
-    "One mechanism for any number of blocks.",
-  );
-  await expect(aside!.locator(".lf-fp-choice-says")).toHaveText(
-    "It covers the footer.",
-  );
-  await expect(rule!.locator(".lf-fp-choice-says")).toHaveText(
-    "Authors keep writing one block.",
-  );
-  await expect(none!).toHaveText("Leave it");
-
-  await aside!.click();
-  await roundTrip(page);
-  await expect(page.locator("#stick-aside")).toHaveAttribute("selected", "");
-  await card.getByRole("button", { name: "Undo" }).click();
-  await roundTrip(page);
-  await expect(page.locator("#stick-aside")).not.toHaveAttribute("selected", "");
-  await expect(aside!.locator(".lf-fp-choice-says")).toHaveText(
-    "It covers the footer.",
-  );
-});
-
-test("a group's Done on its card commits rather than reading as a choice", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "done on its card",
-      `<h1 id="title">Tags</h1><lf-group id="tags-ask" label="Which tags?"><h2 id="tags-ask-h">Which tags?</h2><lf-options id="tags" multiple>` +
-        `<lf-option id="tag-alpha" label="Alpha" recommended selected><strong>Alpha</strong> The first tag.</lf-option>` +
-        `<lf-option id="tag-beta" label="Beta"><strong>Beta</strong> The second tag.</lf-option></lf-options></lf-group>`,
-    ),
-  );
-  await openPage(page, served.url);
-  await openQuestions(page);
-  const card = onCard(page, "widget:tags");
-  const toldChoices = card.locator(".lf-fp-answer[data-lf-told]");
-  await expect(toldChoices).toHaveCount(2);
-  const done = card.getByRole("button", { name: "Done", exact: true });
-  await expect(done).toHaveText("Done");
-  expect((await boxOf(done)).width).toBeLessThan(
-    (await boxOf(toldChoices.first())).width / 3,
-  );
-  await done.click();
-  await roundTrip(page);
-  await expect(page.locator("#tags .lf-done")).toHaveAttribute("aria-pressed", "true");
-});
+    if (route === "Enter") await go.press("Enter");
+    else await go.getByText("Ship on Friday?").click();
+    await expect(page.locator("#ship-ask")).toBeFocused();
+    await sending(page, "the answer", () => page.keyboard.press("2"));
+    await expect(page.locator("#ship-wait")).toHaveAttribute("selected", "");
+    await openQuestions(page);
+    await showDone(page);
+    await expect(card.locator(".lf-fp-work-said")).toHaveText("Answered: Wait a week");
+  });
 
 test("a choice asked in a thread answers on its card", async ({ page, serve }) => {
   const served = await serve(leafPage("ship plan", '<h1 id="title">Ship plan</h1>'), {
@@ -868,8 +878,6 @@ test("a choice asked in a thread answers on its card", async ({ page, serve }) =
   await expect(card.locator(".lf-fp-work-line")).toBeFocused();
   await expectKeyFaces(card.locator("#ship-friday .lf-key-badge"), "1");
   await expectKeyFaces(card.locator("#ship-wait .lf-key-badge"), "2");
-  await rendered(page);
-  await expect(card.locator(".lf-fp-answer:visible")).toHaveCount(0);
 
   await sending(page, "the pick", () => page.keyboard.press("1"));
   const event = (await served.readEvents()).at(-1)!;
@@ -1001,7 +1009,6 @@ test("a choice in a thread the page shows stays there with Questions open", asyn
   await expect(card.locator(".lf-fp-work-line")).toBeFocused();
   await expect(card.locator(".lf-fp-asked .lf-msg")).toContainText("Ship on Friday?");
   await expect(card.locator("#ship")).toBeVisible();
-  await expect(card.locator(".lf-fp-answer")).toHaveCount(0);
   await expect(thread.locator("#ship")).toBeVisible();
   expect((await boxOf(page.locator("#tail"))).y).toBe(tail);
 
@@ -1011,7 +1018,7 @@ test("a choice in a thread the page shows stays there with Questions open", asyn
 });
 
 test(
-  "a thread choice's card shows the choice once as its thread opens and closes",
+  "a thread choice's card keeps showing the choice as its thread opens and closes",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(
@@ -1037,22 +1044,12 @@ test(
     const view = await openQuestions(page);
     const card = onCard(page, "widget:ship");
     const margin = page.locator(".lf-margin-preview");
-    const shown = () =>
-      card.evaluate((el) => ({
-        options: Boolean(el.querySelector("#ship")?.checkVisibility()),
-        choices: [...el.querySelectorAll(".lf-fp-answer")].filter((c) =>
-          c.checkVisibility(),
-        ).length,
-      }));
-
     await expect(card.locator("#ship")).toBeVisible();
-    await rendered(page);
-    expect(await shown()).toEqual({ options: true, choices: 0 });
 
     await page.keyboard.press("q");
     await expect(margin.locator("#ship")).toBeVisible();
     await expect(view).toBeVisible();
-    expect(await shown()).toEqual({ options: true, choices: 0 });
+    await expect(card.locator("#ship")).toBeVisible();
 
     await sending(page, "the margin pick", () => page.keyboard.press("1"));
     await expect(margin.locator("#ship-friday")).toHaveAttribute("selected", "");
@@ -1061,7 +1058,7 @@ test(
     await page.keyboard.press("Escape");
     await expect(margin.locator("#ship")).toBeHidden();
     await expect(view).toBeVisible();
-    expect(await shown()).toEqual({ options: true, choices: 0 });
+    await expect(card.locator("#ship")).toBeVisible();
   },
 );
 
@@ -1094,7 +1091,7 @@ test("an answer about a decision rides on the decision's card", async ({
   expect(gap >= 0 && gap < said.height / 2).toBe(true);
 
   const before = await boxOf(onCard(page, "widget:ship"));
-  await carrier.getByRole("button", { name: "Land it" }).click();
+  await answerBehind(page, carrier);
   await expect(carrier.locator(".lf-fp-said")).toHaveText("Answered: Land it");
   await expect(carrier.getByRole("button", { name: "Reply" })).toBeVisible();
   await told(page);
@@ -1142,10 +1139,7 @@ test("a decision answered on its card keeps the goal its line names", async ({
   await openQuestions(page);
   const under = onCard(page, "widget:timeline").locator(".lf-fp-work-under");
   await expect(under).toHaveText("Set the timeline");
-  await onCard(page, "widget:timeline")
-    .getByRole("button", { name: "Land it" })
-    .click();
-  await roundTrip(page);
+  await answerBehind(page, onCard(page, "widget:timeline"));
   await expect(under).toHaveText("Set the timeline");
 });
 
@@ -1200,7 +1194,7 @@ test("an answer about two decisions stays on the card that carried it", async ({
   const view = await openQuestions(page);
   const carrier = onCard(page, "widget:timeline");
   await expect(carrier.locator(".lf-fp-asked")).toContainText("Previews added");
-  await carrier.getByRole("button", { name: "Land it" }).click();
+  await answerBehind(page, carrier);
   await told(page);
   await expect(onCard(page, "widget:ship").locator(".lf-fp-asked")).toHaveCount(0);
   await expect(view.locator(".lf-fp-asked")).toHaveCount(1);
@@ -1216,7 +1210,7 @@ test("a carried answer the agent ends stays on its card not in Done", async ({
   await openPage(page, served.url);
   const view = await openQuestions(page);
   const carrier = onCard(page, "widget:timeline");
-  await carrier.getByRole("button", { name: "Land it" }).click();
+  await answerBehind(page, carrier);
   await told(page);
   await served.appendEvent({
     kind: "resolve",
@@ -1269,7 +1263,7 @@ test("work views follow the same answer and its delivery", async ({
   await page.emulateMedia({ media: "screen" });
 
   const card = (await openQuestions(page)).locator('[data-lf-key="widget:pilot"]');
-  await card.getByRole("button", { name: "Staff only" }).click();
+  await answerBehind(page, card);
   await expect(card.locator(".lf-fp-handoff")).toBeVisible();
   const transfer = shared.locator(".lf-plan-transfer");
   await expect(transfer).toContainText("Staff only");

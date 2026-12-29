@@ -91,7 +91,6 @@ export const LAYER_TOP_FILES = [
 const KERNEL_BROWSER_FILES = [...KERNEL_ASSET_FILES, "registry.json"] as const;
 
 const BROWSER_FACTS: ReadonlySet<string> = new Set([
-  "$decisions",
   "$languages",
   "$layer",
   "$modules",

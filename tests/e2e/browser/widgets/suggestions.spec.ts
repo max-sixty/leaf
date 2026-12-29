@@ -994,7 +994,6 @@ test(
       await served.postEvent({
         kind: "undo",
         undoes: decision["id"],
-        answered: false,
       });
       await served.postEvent({
         kind: "action",
@@ -1002,7 +1001,6 @@ test(
         widget: "sug",
         verb: "decide",
         detail: { outcome: "reject" },
-        answered: true,
       });
     });
     await told(page);
@@ -1063,7 +1061,7 @@ test("Accept all decides every pending suggestion", async ({ page, serve }) => {
   await (
     await panelMenu(page)
   )
-    .locator('.lf-fp-item[data-lf-row="blanket:accept"]')
+    .locator('.lf-fp-item[data-lf-row="accept-all"]')
     .click();
 
   for (const widget of ["sug-refill", "sug-thistle", "sug-in-card"]) {

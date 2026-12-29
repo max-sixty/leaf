@@ -114,7 +114,6 @@ describe("server/serving read acknowledgement", () => {
           widget: "order",
           verb: "choose",
           detail: { value: ["mounts"] },
-          answered: true,
         });
         assert.deepStrictEqual(chosen.unread(root), {});
 

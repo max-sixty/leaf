@@ -232,10 +232,9 @@
      (`--lf-symbol-action-face`, `.lf-fp-opened`). Rejected: the panel's own face for
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. Questions' cards stand their ring inside their edge, since the panel's
-     rows meet edge to edge (tokens.css, "Where it stands"). While the page stop is in
-     sight, the walked card shows a calm interior wash rather than competing with the
-     stop's Tier 1 ring; when the panel obscures the stop, `work-lists.ts` stamps
-     `[data-lf-proxied]` so the card carries the single Tier 1 ring in its place. */
+     rows meet edge to edge (tokens.css, "Where it stands"). The card
+     of the stop the walk stands on shows a calm interior wash rather than competing with
+     the stop's Tier 1 ring. */
   .lf-fp-work-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
@@ -244,7 +243,7 @@
     background: var(--lf-ok-wash);
   }
   @media (forced-colors: active) {
-    .lf-fp-work-item[data-lf-walked]:not([data-lf-proxied]) {
+    .lf-fp-work-item[data-lf-walked] {
       outline: 1px solid Highlight;
     }
   }
@@ -1857,6 +1856,18 @@
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  /* What became of an answer keeps its words whole, and the answer gives way to them. */
+  .lf-fp-work-item[data-lf-answered] > .lf-row {
+    .lf-fp-work-name {
+      max-width: 45%;
+    }
+    .lf-fp-work-said {
+      display: flex;
+    }
+  }
+  .lf-fp-handoff {
+    flex: none;
+  }
   /* A question's goal is said quietly at its line's end. */
   .lf-fp-work-under {
     flex: 0 999 auto;
@@ -1919,6 +1930,16 @@
     border-radius: var(--lf-r);
     background: var(--lf-ground);
   }
+  /* A question on the page is one press, which goes to it, with what else its line offers
+     beside it. */
+  .lf-fp-work-item:has(> .lf-fp-work-ways) {
+    display: flex;
+    align-items: center;
+    > .lf-row {
+      flex: 1;
+      min-width: 0;
+    }
+  }
   .lf-fp-work-body {
     padding: 0 8px max(4px, var(--lf-reach-room));
   }
@@ -1934,24 +1955,6 @@
     display: flex;
     gap: var(--lf-sp-1);
     margin-inline-start: auto;
-  }
-  /* The digit that gives each answer leads its words while it works, in room it keeps, and
-     a picked answer's check takes its place. */
-  @media (hover: hover) and (pointer: fine) {
-    .lf-fp-answers > :is(.lf-fp-answer, .lf-fp-commit) {
-      position: relative;
-      padding-inline-start: calc(12px + var(--lf-key-badge-size));
-      > .lf-key-badge {
-        inset: 6px auto auto 6px;
-      }
-      &[aria-pressed="true"]::before {
-        position: absolute;
-        inset-inline-start: 10px;
-      }
-      &[aria-pressed="true"] > .lf-key-badge {
-        display: none;
-      }
-    }
   }
   /* An age stands in a room of its own, so a minute ticking over moves no word. */
   .lf-fp-age {
@@ -1982,57 +1985,13 @@
     margin-top: max(2px, var(--lf-reach-room));
     min-height: var(--lf-fp-press);
   }
-  /* Keep the result beside the question. The card itself retains the height
-     of the choices so the next question stays under the reader's pointer, and its
-     ways stand where they did at its foot. */
-  .lf-fp-work-item[data-lf-answered] {
-    &,
-    > .lf-fp-work-body {
-      display: flex;
-      flex-direction: column;
-    }
-    > .lf-fp-work-body,
-    .lf-fp-answers {
-      flex: 1;
-    }
-    .lf-fp-answers {
-      align-items: start;
-      color: var(--lf-ok-ink);
-      > :is(.lf-fp-said, .lf-fp-handoff) {
-        padding-block: calc((var(--lf-fp-press) - 1lh) / 2);
-      }
-    }
-    .lf-fp-work-ways {
-      align-self: end;
-    }
-  }
-  /* A commit among the answers, a group's Done (panel/work-list-view.js, `choiceView`),
-     stands as tall as the answers beside it, inside its one-pixel contour. */
-  .lf-fp-answers > .lf-fp-commit {
-    padding-block: calc((var(--lf-fp-press) - 1lh) / 2 - 1px);
+  .lf-fp-work-item[data-lf-answered] .lf-fp-answers {
+    color: var(--lf-ok-ink);
   }
   /* Discuss and Reply are words in the qualifying size, as Compare is,
      which stands them the line's height exactly (`--lf-line`, above). */
   .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);
-  }
-  /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
-     takes the line, its name over two lines at most of those words
-     (panel/work-list-view.js, `data-lf-told`). */
-  .lf-fp-answer[data-lf-told] {
-    flex: 1 0 100%;
-    padding-block: 3px;
-  }
-  [data-lf-told] > .lf-fp-choice-name {
-    font-weight: 600;
-  }
-  .lf-fp-choice-says {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
   }
   /* What an answer said keeps to one line, ending in an ellipsis, so the line stays a
      button's height (`.lf-fp-answers`, above); Show leads to the whole answer. Its

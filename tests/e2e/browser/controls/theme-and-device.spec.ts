@@ -5,7 +5,7 @@ import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_an
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
-import { openThreads, writeField } from "../../harness/actions.ts";
+import { marginControl, openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
@@ -286,6 +286,28 @@ for (const touch of [false, true]) {
     expect(Math.abs(gridChoice.width - 220)).toBeLessThanOrEqual(0.5);
   });
 }
+
+test("a forced palette still marks a suggestion's new words until it is decided", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Edits",
+      "<h1>Edits</h1>" +
+        '<p>Doors open at <lf-suggestion id="phrase"><lf-old>nine</lf-old><lf-new>ten</lf-new></lf-suggestion>.</p>' +
+        '<lf-suggestion id="block"><lf-old><p>Before</p></lf-old><lf-new><p>After</p></lf-new></lf-suggestion>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ forcedColors: "active" });
+  const phrase = page.locator("#phrase lf-new");
+  await expect(phrase).toHaveCSS("border-bottom-style", "solid");
+  await expect(page.locator("#block lf-new")).toHaveCSS("outline-style", "solid");
+
+  await marginControl(page, "suggestion:phrase", "accept").click();
+  await expect(phrase).toHaveCSS("border-bottom-style", "none");
+});
 
 test("stylesheet motion inputs drive CSS and Web Animations and collapse cleanly under reduced motion", async ({
   browser,

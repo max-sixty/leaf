@@ -173,7 +173,7 @@ export const FoldedProse = Html.component({
         ),
       h.div
         .key("body")
-        .class("lf-prose-diff-body lf-markdown-body")
+        .class("lf-prose-diff-body lf-redline lf-markdown-body")
         .attr("data-lf-gen", "1")
         .children(
           parts.map((part) =>
@@ -199,7 +199,7 @@ const drawProseDiff = (
         .children("No text yet."),
       h.div
         .key("body")
-        .class("lf-prose-diff-body lf-markdown-body")
+        .class("lf-prose-diff-body lf-redline lf-markdown-body")
         .attr("data-lf-gen", "1"),
     ]);
   const { blocks, changedBlocks } = diffProse(before.nodes, after.nodes);

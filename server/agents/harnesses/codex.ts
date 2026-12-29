@@ -358,7 +358,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       inputUnpicked: (pageDir, listening) =>
         listening
           ? `Poll ${POLL_UNIFIED_EXEC}.`
-          : `Start \`leaf page claim ${pageDir}\` so later updates reach this task in new turns.`,
+          : `Run \`leaf page claim ${pageDir}\`, which hands them to this task in a new turn or says how else to get them.`,
       nothingListening: (pageDir, listening) =>
         listening
           ? `the Codex page is still live. Keep this turn active and poll ${POLL_UNIFIED_EXEC}.`

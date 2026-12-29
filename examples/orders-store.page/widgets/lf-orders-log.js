@@ -498,13 +498,13 @@ function codeBlock(h, sql, params) {
   return h.div.class("code").children(
     h.pre.children(highlight(h, sql)),
     // Copy stands at the statement's corner and copies it as written.
-    h.div.attrs(offerAttributes("div", "code-tools lf-mark-bar")).children(
-      actionPress(h, "mark", undefined, "Copy code", { action: "copy" }, (press) =>
-        press.onMount(
-          PresentCopy({ value: sql, noun: "code" }),
+    h.div
+      .attrs(offerAttributes("div", "code-tools lf-mark-bar"))
+      .children(
+        actionPress(h, "mark", undefined, "Copy code", { action: "copy" }, (press) =>
+          press.onMount(PresentCopy({ value: sql, noun: "code" })),
         ),
       ),
-    ),
     params?.length
       ? h.dl
           .class("params")

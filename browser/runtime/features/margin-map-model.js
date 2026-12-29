@@ -84,8 +84,7 @@ export function marginMapGroups                 (
       const entryTitle = inlineText(entry.title);
       const controls = entryControls(entry);
       const items = [...annotationItems(entry)].sort(
-        (left, right) =>
-          Number(awaitingUser([right])) - Number(awaitingUser([left])),
+        (left, right) => Number(awaitingUser([right])) - Number(awaitingUser([left])),
       );
       const actions                                       = [
         ...items.map((item)                => {

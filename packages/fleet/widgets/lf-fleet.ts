@@ -1039,10 +1039,12 @@ function menuHead(
             .class("lf-fleet-pop-standing")
             .children(
               standingMark(h, standing.mark),
-              h.span.attr("data-lf-voice", standing.voice).children(
-                standing.text,
-                standing.dated ? [" ", liveAge(h, standing.ts)] : null,
-              ),
+              h.span
+                .attr("data-lf-voice", standing.voice)
+                .children(
+                  standing.text,
+                  standing.dated ? [" ", liveAge(h, standing.ts)] : null,
+                ),
             )
         : null,
     );

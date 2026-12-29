@@ -24,10 +24,7 @@ export const copyMark = <Msg>(
     undefined,
     `Copy ${noun}`,
     { key: "copy", action: "copy" },
-    (press) =>
-      press.ref(Copy).onMount(
-        PresentCopy({ value, noun }),
-      ),
+    (press) => press.ref(Copy).onMount(PresentCopy({ value, noun })),
   );
 
 /** The title of a code block's keys, as `?` and the hints group them, and the id of its

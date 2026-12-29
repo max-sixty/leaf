@@ -660,17 +660,19 @@ const Filter = Html.component({
         }),
         ...menuControls,
         selectionControls,
-        h.div.class("lf-filter-results").children([
-          h.span.attr("role", "status").children(statusText),
-          actionPress(
-            h,
-            "symbol",
-            undefined,
-            undefined,
-            { key: "reset", action: "reset" },
-            (press) => press.on("click", Message.Changed({ criteria: empty })),
-          ),
-        ]),
+        h.div
+          .class("lf-filter-results")
+          .children([
+            h.span.attr("role", "status").children(statusText),
+            actionPress(
+              h,
+              "symbol",
+              undefined,
+              undefined,
+              { key: "reset", action: "reset" },
+              (press) => press.on("click", Message.Changed({ criteria: empty })),
+            ),
+          ]),
         numberFields.length
           ? h.div
               .key("numbers")

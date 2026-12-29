@@ -552,7 +552,9 @@ const Bar = (
                   .attr("aria-hidden", "true")
                   .children(standingSvg(h, row.standing)),
               panel &&
-                h.span.class("lf-tabbar-count").children(`${at + 1} of ${panels.length}`),
+                h.span
+                  .class("lf-tabbar-count")
+                  .children(`${at + 1} of ${panels.length}`),
               symbolSvg(h, "down", "lf-tabbar-chevron"),
             ),
       ),

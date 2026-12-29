@@ -98,7 +98,7 @@ th.lf-table-answer {
   padding: 20px var(--lf-sp-1) 8px;
   border-block-end-color: var(--lf-border);
   color: var(--lf-muted);
-  font-size: var(--lf-t-working-label);
+  font: var(--lf-font-compact);
   font-weight: 600;
   white-space: nowrap;
 }

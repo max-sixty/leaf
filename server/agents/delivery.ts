@@ -1152,9 +1152,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           );
           const asking = !owesReply
             ? []
-            : questions
-                .filter((q) => q.next_actor !== null)
-                .map(namedQuestion);
+            : questions.filter((q) => q.next_actor !== null).map(namedQuestion);
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();

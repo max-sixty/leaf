@@ -2081,7 +2081,9 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
             assert.isTrue(
               clausesFor(optBatch, optEv).some(
                 (t) =>
-                  t.includes("`--gates <id>`") && t.includes(HOLDS) && t.includes(STANDS),
+                  t.includes("`--gates <id>`") &&
+                  t.includes(HOLDS) &&
+                  t.includes(STANDS),
               ),
             );
             // A comment about something else is told of them too: its work can still

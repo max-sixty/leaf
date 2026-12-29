@@ -25,13 +25,17 @@ import { runBenchInput } from "./_bench/passes.ts";
 import {
   attribute,
   dominantPaths,
+  formatGeckoProfile,
   formatMarks,
   formatProfile,
   functionName,
+  GECKO_MEASURE_PREFIX,
+  type GeckoProfile,
   owners,
   parseProfile,
   profileFunctions,
   type RawCpuProfile,
+  readGeckoProfile,
 } from "./_bench/profile.ts";
 import {
   COUNT_FLOORS,
@@ -385,6 +389,120 @@ describe("bench profile & clock", () => {
     // Current process main thread has spent non-negative CPU time (> 0 on darwin/linux).
     expect(mainThreadMs(process.pid)).toBeGreaterThan(0);
   });
+
+  it("splits Gecko shutdown profile input windows by owner and CPU delta unit", () => {
+    const makeProfile = (
+      unit: string,
+      scale: number,
+      markers: ReadonlyArray<readonly [number, number, object]>,
+    ): GeckoProfile => ({
+      meta: { sampleUnits: { threadCPUDelta: unit } },
+      processes: [
+        {
+          meta: {
+            categories: [
+              { name: "Idle" },
+              { name: "Layout" },
+              { name: "GC / CC" },
+              { name: "Graphics" },
+            ],
+          },
+          threads: [
+            {
+              name: "GeckoMain",
+              processType: "tab",
+              stringTable: [
+                "RefreshDriver tick",
+                "collect (http://127.0.0.1:1/abc/revisions/def/runtime/readings/passages.js:10:2)[9]",
+                "Element.matches",
+                "Element.getBoundingClientRect",
+                "gc",
+              ],
+              markers: {
+                schema: { startTime: 0, endTime: 1, data: 2 },
+                data: markers,
+              },
+              frameTable: {
+                schema: { location: 0, category: 1 },
+                data: [
+                  [0, 0],
+                  [1, 1],
+                  [2, 1],
+                  [3, 1],
+                  [4, 2],
+                ],
+              },
+              stackTable: {
+                schema: { prefix: 0, frame: 1 },
+                data: [
+                  [null, 1],
+                  [0, 2],
+                  [null, 3],
+                  [null, 4],
+                ],
+              },
+              samples: {
+                schema: { stack: 0, time: 1, threadCPUDelta: 2 },
+                data: [
+                  // Element.matches inside passages.js (Layout category) credits passages.js.
+                  [1, 1020, 5 * scale],
+                  // Geometry read credits Geometry reads even inside script.
+                  [2, 1060, 3 * scale],
+                  // GC / CC credits GC / CC rather than JS.
+                  [3, 1120, 2 * scale],
+                  // Second window of the same input merges cleanly.
+                  [1, 2020, 5 * scale],
+                  // Outside any measure window: ignored.
+                  [1, 5000, 99 * scale],
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const label = (samples: number) =>
+      `${GECKO_MEASURE_PREFIX}${JSON.stringify({
+        page: "document",
+        arm: "head",
+        size: 16,
+        input: "walk",
+        samples,
+      })}`;
+    const markers = [
+      [1000, 1200, { type: "UserTiming", entryType: "measure", name: label(2) }],
+      [2000, 2100, { type: "UserTiming", entryType: "measure", name: label(3) }],
+    ] as const;
+
+    for (const [unit, scale] of [
+      ["µs", 1000],
+      ["ns", 1_000_000],
+    ] as const) {
+      const windows = readGeckoProfile(makeProfile(unit, scale, markers));
+      expect(windows).toHaveLength(1);
+      expect(windows[0]).toEqual({
+        page: "document",
+        arm: "head",
+        size: 16,
+        input: "walk",
+        steps: 5,
+        owners: [
+          ["passages.js", 2],
+          ["Geometry reads, style and layout", 0.6],
+          ["GC / CC", 0.4],
+        ],
+        top: [["collect (runtime/readings/passages.js:10:2)", 2]],
+      });
+      expect(formatGeckoProfile(windows).join("\n")).toContain(
+        "document (head, size 16) walk (5 steps):",
+      );
+    }
+
+    expect(() => readGeckoProfile(makeProfile("cycles", 1, markers))).toThrow(
+      'unexpected Firefox threadCPUDelta unit: "cycles"',
+    );
+  });
 });
 
 describe("bench server formatting & CLI resolution", () => {
@@ -503,7 +621,20 @@ describe("bench server formatting & CLI resolution", () => {
       ),
     ).toBe(true);
 
-    // Refuses invalid browser / server / profile combinations.
+    // Firefox allows --profile for Gecko shutdown attribution, and rejects Chromium-only reads.
+    expect(
+      Effect.runSync(
+        resolveBenchPlan({
+          reads: [],
+          chosenInputs: [],
+          engine: "firefox",
+          base: undefined,
+          profile: true,
+          namedPages: [],
+          rounds: 1,
+        }),
+      ).reads,
+    ).toEqual(new Set(["cpu"]));
     expect(
       Exit.isFailure(
         Effect.runSyncExit(

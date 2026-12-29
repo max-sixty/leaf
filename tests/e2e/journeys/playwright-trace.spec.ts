@@ -474,7 +474,7 @@ for (const width of [1440, 390]) {
     await timeline.press("End");
     await resized(page, width === 390 ? 500 : 1000, 900);
     holds(await read());
-    await press(widget, "Fit image");
+    await switchRadio(widget, "Fit");
     await rendered(page);
     await expectFitted(widget);
   });

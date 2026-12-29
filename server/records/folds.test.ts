@@ -46,10 +46,8 @@ import {
   versionRevisions,
 } from "../source/revisions";
 import {
-  BACKGROUND_DETAIL,
   type PresenceReading,
   TERMINAL,
-  WORKING,
   answerCommand,
   canonicalActivity,
   claimantTurn,
@@ -827,7 +825,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     };
     const termTurn = claimantTurn(terminalPresent, [], now);
     expect(termTurn.running).toBe(true);
-    expect(termTurn.step).toBe(TERMINAL);
+    expect(termTurn.step?.kind).toBe("terminal");
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
@@ -839,7 +837,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     };
     const bgTurn = claimantTurn(bgPresent, [], now);
     expect(bgTurn.running).toBe(false);
-    expect(bgTurn.step).toBe(WORKING);
+    expect(bgTurn.step?.kind).toBe("background");
     expect(nudgeDue(bgPresent, bgTurn)).toBe(true);
     expect(
       sourceHandedOver(
@@ -901,11 +899,11 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
     const work = pageWork(events, reading, 1);
     const bgAct = canonicalActivity("/tmp/p", bgPresent, work, now, bgTurn, new Map());
-    expect(bgAct.state).toBe("running");
-    expect(bgAct.observed).toBe(BACKGROUND_DETAIL);
+    expect(bgAct.state).toBe("waiting");
+    expect(bgAct.step?.kind).toBe("background");
 
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
-    expect(termWs.activity.intervention).toBe("terminal");
+    expect(termWs.activity.step?.kind).toBe("terminal");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");
     expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p", true)).toContain(
       "leaf thread reply",
@@ -1353,7 +1351,7 @@ describe("questions a thread holds", () => {
   // Each row of a table has an answer of its own, and the options of a choice share one.
   const registry = {
     "lf-options": { verbs: { choose: { unit: "widget" } } },
-    "lf-table": { verbs: { answer: { unit: "row" }, done: { unit: "widget" } } },
+    "lf-table": { verbs: { mark: { unit: "row" }, done: { unit: "widget" } } },
   } as unknown as Parameters<typeof heldBy>[2];
 
   test.each([

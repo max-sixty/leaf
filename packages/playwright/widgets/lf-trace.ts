@@ -953,15 +953,6 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
   const rows = displayed && !quoted ? PAN_ROWS : [];
   const percent = `${Math.round(scaleOf(model, displayed) * 100)}%`;
   const tool = { quoted: quoted || !displayed };
-  const scales = [
-    ["Fit", "Fit image", image === null, Message.FittedImage()],
-    [
-      "100%",
-      "Image at 100%",
-      image && percent === "100%",
-      Message.ZoomedImage({ factor: null }),
-    ],
-  ] as const;
   return [
     h.div
       .key("images")
@@ -1004,18 +995,19 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
             ...tool,
             key: "image-zoom-in",
           }),
-          scales.map(([text, label, pressed, message]) =>
-            actionPress(h, "word", "", undefined, { key: `scale:${text}` }, (button) =>
-              button
-                .attrs({
-                  "aria-label": label,
-                  "aria-pressed": pressed ? "true" : "false",
-                  disabled: tool.quoted ? "" : undefined,
-                })
-                .on("click", message)
-                .children(text),
-            ),
-          ),
+          radioGroup(h, {
+            key: "scale",
+            label: "Image scale",
+            items: ["Fit", "100%"],
+            value: (scale) => scale,
+            checked: (scale) => scale === (image ? percent : "Fit"),
+            disabled: tool.quoted,
+            onPick: (scale) =>
+              scale === "Fit"
+                ? Message.FittedImage()
+                : Message.ZoomedImage({ factor: null }),
+            render: (button, scale) => button.children(scale),
+          }),
           h.span
             .attrs(offerAttributes("span", "lf-trace-scale"))
             .children(displayed ? percent : ""),

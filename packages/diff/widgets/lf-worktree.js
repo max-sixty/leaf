@@ -23,7 +23,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { walkSourceElements } from "/runtime/lib/source-nodes.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/words.js";
 import { DiffSummaryReport, DiffSummaryShare,                  } from "./lf-diff.js";
 
 const COUNT_ATTRS = ["files", "additions", "deletions", "binary-files"]         ;
@@ -121,8 +121,8 @@ export const drawCounts =      (h             , counts                    ) =>
     .children(
       counts && [
         h.span.children(counted(counts.files, "file")),
-        h.span.class("lf-diff-additions").children(`+${counts.additions}`),
-        h.span.class("lf-diff-deletions").children(`−${counts.deletions}`),
+        h.span.class("lf-diff-additions").children(signedCount("+", counts.additions)),
+        h.span.class("lf-diff-deletions").children(signedCount("−", counts.deletions)),
         counts.binaryFiles ? h.span.children(`${counts.binaryFiles} binary`) : null,
       ],
     );

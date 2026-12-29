@@ -17,9 +17,9 @@
    for each. */
 import { AsyncResult, Atom, Effect, Equal, Schema } from "/vendor/effect-ui.js";
 import { immutable } from "../base/snapshot.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { valueDigest } from "../lib/digest.js";
-import { runtime } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { registry, type InputBinding } from "../state/registry.js";
 import { applicationState } from "../state/semantic-state.js";
 import { type OutputScope } from "../state/page-source.js";
@@ -28,7 +28,7 @@ import type { DataOrigin, SourceReading } from "../../types/domain.js";
 
 // Single writer-owned atom for the last delivered data; every reading derives from it
 // through `get`.
-const deliveredData = createStateAtom<typeof runtime.data>(runtime.data);
+const deliveredData = createStateAtom(readAtom(runtimeAtoms.data));
 
 export function acceptData(
   candidate: { version: string | null; sources: Record<string, SourceReading> },
@@ -38,7 +38,7 @@ export function acceptData(
 }
 
 /** Delivers the accepted data to its readings, so a version draws its widgets from it. */
-export const deliverData = () => deliveredData.set(runtime.data);
+export const deliverData = () => deliveredData.set(readAtom(runtimeAtoms.data));
 
 /** Why a reading has no value: its source fails or holds another contract, a widget's
  *  output can't be copied, or a widget binds an input two ways. */

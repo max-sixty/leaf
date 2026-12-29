@@ -229,6 +229,7 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
         name: "v1",
       }).pipe(
         Effect.provideService(ServerClient, getService(ServerClient)),
+        Effect.provide(documentRuntime.layer),
         Effect.ignore,
       ),
     );

@@ -158,9 +158,7 @@ export const inkStands = (
 ) =>
   Boolean(root.drawing) &&
   !drawn_on &&
-  (!resolved ||
-    (!get(runtimeAtoms.live) &&
-      get(runtimeAtoms.revision) !== get(runtimeAtoms.active)?.revision));
+  (!resolved || (!get(runtimeAtoms.live) && !get(runtimeAtoms.showsActive)));
 
 /** The marks the page shows, in paint order: the sent drawings, the drafts, and the
  *  stroke being drawn over them. */

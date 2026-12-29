@@ -333,25 +333,6 @@ test("Markdown readings share one dialect, safe destinations and native structur
   }
 });
 
-test("a draft's answer reads its words as its body draws them", async () => {
-  const { readAtom } = await import("/runtime/base/state-atom.js");
-  const { inlineText } = await import("/runtime/lib/inline.js");
-  const { widgetMetaAtom } = await import("/runtime/state/widget-output.js");
-  await import("../../packages/default/widgets/lf-draft.js");
-  const source = "Many thanks,\nK. Haddad\n\n- *One*\n- Two";
-  const drawn = await drawnBody(source);
-  try {
-    const collapsed = (text) => text.replace(/\s+/g, " ").trim();
-    assert.equal(drawn.body.querySelector("p").innerHTML, "Many thanks,<br>K. Haddad");
-    assert.equal(
-      collapsed(inlineText(readAtom(widgetMetaAtom("lf-draft")).answerWords(source))),
-      "Many thanks, K. Haddad One Two",
-    );
-  } finally {
-    drawn.close();
-  }
-});
-
 test("a Markdown body draws the words, blocks and links Python reads, and its line gaps", async () => {
   const markdownCases = JSON.parse(
     readFileSync(new URL("../markdown_body_cases.json", import.meta.url)),

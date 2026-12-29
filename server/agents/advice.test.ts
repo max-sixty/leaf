@@ -108,7 +108,6 @@ describe("agents/advice", () => {
             widget: "note",
             verb: "edit",
             detail: { value: "It moves on Tuesday." },
-            answered: true,
           });
 
           yield* write(document(main("copper hinge", "Friday")));
@@ -236,7 +235,7 @@ describe("agents/advice", () => {
                   },
                   required: ["id"],
                 },
-                question: { answer: "confirm" },
+                question: "confirm",
                 verbs: { confirm: { detail: {} } },
                 example: '<lf-confirm id="sure" label="Confirm">Terms</lf-confirm>',
               },
@@ -299,7 +298,6 @@ describe("agents/advice", () => {
               widget: `c${i}`,
               verb: "confirm",
               detail: {},
-              answered: true,
             });
           }
           yield* write(main("steel bracket", "Seed", threads, " restated"));
@@ -647,7 +645,6 @@ describe("agents/advice", () => {
                 widget: "d1",
                 verb: "edit",
                 detail: { value: text },
-                answered: true,
               });
             });
           const writeDraft = (words: string, attrs = "") =>

@@ -6,6 +6,7 @@ import {
   type AuthoringNode,
   canonicalJsonBytes,
   elementAttrs,
+  elementMarkup,
   type HtmlElement,
   type HtmlNode,
   isHtmlElement,
@@ -301,6 +302,46 @@ describe("source/html (parse5)", () => {
     );
     assert.deepStrictEqual(duplicateBody.authoring.bodyLines, [1, 1]);
   });
+
+  it("elementMarkup stays stable across re-indented text, attributes, and comments while preserving <style> and <pre> comments", () => {
+    const empty = new Map<string, { readonly digest: string }>();
+    const digestOf = (html: string) =>
+      elementMarkup(parseSourceDocument(html), empty, "target");
+
+    // Reformatting inter-tag and ordinary text whitespace yields the same digest.
+    assert.strictEqual(
+      digestOf('<div id="target"><p>hello world</p></div>'),
+      digestOf('<div id="target">\n  <p>\n    hello   world\n  </p>\n</div>'),
+    );
+
+    // Re-indenting multi-line attribute values (SVG paths, wrapped styles) and comments stays stable.
+    assert.strictEqual(
+      digestOf('<svg id="target"><path d="M 0 0\n  L 10 10\n  Z"/></svg>'),
+      digestOf('<svg id="target"><path d="M 0 0\n    L 10 10\n    Z"/></svg>'),
+    );
+    assert.strictEqual(
+      digestOf(
+        '<div id="target" style="\n  color: red;\n  padding: 4px;\n"><!--\n  note line 1\n  note line 2\n--><p>ok</p></div>',
+      ),
+      digestOf(
+        '  <div id="target" style="\n    color: red;\n    padding: 4px;\n  "><!--\n      note line 1\n      note line 2\n    --><p>ok</p></div>',
+      ),
+    );
+
+    // Raw <style> string literals keep their exact whitespace.
+    assert.notStrictEqual(
+      digestOf(
+        '<div id="target"><style>.a::before { content: "1   2"; }</style></div>',
+      ),
+      digestOf('<div id="target"><style>.a::before { content: "1 2"; }</style></div>'),
+    );
+
+    // A `</pre>` inside an HTML comment must not end <pre> whitespace preservation early.
+    assert.notStrictEqual(
+      digestOf('<div id="target"><pre><!-- </pre> -->   keep   me</pre></div>'),
+      digestOf('<div id="target"><pre><!-- </pre> --> keep me</pre></div>'),
+    );
+  });
 });
 
 describe("source/passages (words)", () => {
@@ -515,8 +556,6 @@ describe("source/passages (words)", () => {
 
     const sugReg = {
       ...EMPTY_COMPOSED_REGISTRY,
-      "lf-old": { "retired-when": "accepted" },
-      "lf-new": { "retired-when": "rejected" },
     };
     const sugDoc = parseSourceDocument(
       '<main><lf-suggestion id="edit"><lf-old><p>Old words.</p></lf-old>' +
@@ -527,16 +566,16 @@ describe("source/passages (words)", () => {
     const sugReading = createSourceReading(sugDoc, sugReg);
     const stripSaid = ({ said: _said, ...fields }: ReturnType<typeof pagePassages>) =>
       fields;
-    const elsewhere = new Map([["not-here", "accepted"]]);
+    const elsewhere = new Map([["not-here", "accept"]]);
     assert.strictEqual(sugReading.decidedPassages(elsewhere), sugReading.passages);
     assert.deepStrictEqual(
       stripSaid(sugReading.passages),
       stripSaid(pagePassages(sugDoc, sugReg, { decided: elsewhere })),
     );
     const decided = new Map([
-      ["edit", "accepted"],
-      ["cut", "accepted"],
-      ["not-here", "rejected"],
+      ["edit", "accept"],
+      ["cut", "accept"],
+      ["not-here", "reject"],
     ]);
     const retired = sugReading.decidedPassages(decided);
     assert.deepStrictEqual(
@@ -544,6 +583,6 @@ describe("source/passages (words)", () => {
       stripSaid(pagePassages(sugDoc, sugReg, { decided })),
     );
     assert.strictEqual(retired.text, "New words. After.");
-    assert.deepStrictEqual(Object.fromEntries(retired.gone), { cut: "accepted" });
+    assert.deepStrictEqual(Object.fromEntries(retired.gone), { cut: "accept" });
   });
 });

@@ -29,7 +29,7 @@ test.use({ watchShifts: false });
 const VERDICT_PAGE = leafPage(
   "Inline rollback",
   '<h1>Review</h1><lf-group id="proposal-q" label="Ship it?">' +
-    '<lf-verdict id="proposal" asks>Ship it?</lf-verdict></lf-group>',
+    '<lf-verdict id="proposal">Ship it?</lf-verdict></lf-group>',
 );
 
 interface WireState {

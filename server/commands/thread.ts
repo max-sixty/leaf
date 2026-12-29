@@ -257,10 +257,10 @@ const threadReplyCommand = resultCommand(
       ),
     ),
     gates: Flag.String("gates").pipe(
-      Flag.withMetavar("widget:ID"),
+      Flag.withMetavar("ID"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "with --task: keep widget ID's question out of Questions until the task ends; repeat for more",
+        "with --task: keep question ID out of Questions until the task ends; repeat for more",
       ),
     ),
     ephemeral: Flag.Boolean("ephemeral").pipe(
@@ -435,7 +435,7 @@ const threadReplyCommand = resultCommand(
       "leaf thread reply PAGE MESSAGE ...  adds to MESSAGE's thread, and answers nothing\n\n" +
       "An answer needs exactly one of --done, --no-reply, --task and --question, which say who acts next. PAGE MESSAGE needs none of them, takes --done only where the thread owes no answer, and refuses --no-reply.\n\n" +
       "The text is Markdown. HTML in it draws, and is checked before the reply posts. Any reply but --ephemeral activates the saved source, and is refused while that is invalid.\n\n" +
-      "A message reopens a thread you resolved, unless --resolve closes it again. One the user resolved stays resolved unless the reply asks something or you run `leaf thread reopen`. Only the reply's own record is printed.",
+      "A reply reopens a resolved thread unless --resolve closes it again; --no-reply and --ephemeral leave it closed. Only the reply's own record is printed.",
   ),
   Command.withShortDescription("Answer an update, or add a message to a thread."),
 );
@@ -588,7 +588,7 @@ const threadReopenCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Reopen the thread MESSAGE is in, which puts one the user resolved back in their list. It brings back the questions your resolving ended, but not those the user's resolving ended. The Leaf skill's references/threads.md, \"Keeping a thread current\", says when to.",
+    "Reopen the thread MESSAGE is in without posting a message. It brings back the questions your resolving ended, but not those the user's resolving ended.",
   ),
   Command.withShortDescription("Reopen a resolved thread as the agent."),
 );

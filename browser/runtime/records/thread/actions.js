@@ -6,9 +6,9 @@
    admission path, so a stale or unavailable command returns null. A new comment
    defaults to the active revision; a resumed draft supplies the revision captured
    with its anchor, even after the active document has changed. */
-import { Context, Effect } from "/vendor/effect-ui.js";
+import { AtomRegistry, Context, Effect } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
-import { runtime } from "../../state/context.js";
+import { runtimeAtoms } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
@@ -22,7 +22,6 @@ import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 
 
 
-import { readAtom } from "../../base/state-atom.js";
 import { AnchorTravel, Sending, Undo } from "../app-services.js";
 
 
@@ -35,13 +34,14 @@ export const reactionAvailable = (get          ) =>
   get(threadCollectionAtom).phase === "ready";
 
 export const makeThreadActs = Effect.gen(function* () {
+  const registry = yield* AtomRegistry.AtomRegistry;
   const { post } = yield* Sending;
   const { withdraw } = yield* Undo;
   const { openPageThread } = yield* AnchorTravel;
   const create = (command               ) => {
     if (!command.text && !command.drawing) return null;
     const {
-      revision = runtime.currentRevision,
+      revision = registry.get(runtimeAtoms.revision),
       attempt = randomId(),
       ...content
     } = command;
@@ -56,9 +56,9 @@ export const makeThreadActs = Effect.gen(function* () {
   };
   const reply = (key        , text        , { attempt }                       = {}) => {
     if (!text) return null;
-    const thread = threadNamed(key, readAtom(threadStateAtom));
+    const thread = threadNamed(key, registry.get(threadStateAtom));
     if (!thread) return null;
-    const revision = runtime.currentRevision;
+    const revision = registry.get(runtimeAtoms.revision);
     if (revision === null) return null;
     return post({
       kind: "reply",
@@ -78,7 +78,7 @@ export const makeThreadActs = Effect.gen(function* () {
     text        ,
     { attempt, base }                                      = {},
   ) => {
-    const thread = threadNamed(key, readAtom(threadStateAtom));
+    const thread = threadNamed(key, registry.get(threadStateAtom));
     if (!thread) return null;
     const message = thread.msgs.find(
       (item) => item.id === messageId || item.key === messageId,
@@ -102,7 +102,7 @@ export const makeThreadActs = Effect.gen(function* () {
   ) => {
     if (typeof resolved !== "boolean")
       throw new TypeError("A resolution needs its desired state");
-    const thread = threadNamed(key, readAtom(threadStateAtom));
+    const thread = threadNamed(key, registry.get(threadStateAtom));
     if (!thread || Boolean(thread.resolved) === resolved) return null;
     return post({
       kind: resolved ? "resolve" : "reopen",
@@ -131,13 +131,13 @@ export const makeThreadActs = Effect.gen(function* () {
   ) => {
     if (typeof active !== "boolean")
       throw new TypeError("A reaction needs its desired state");
-    const thread = threadNamed(key, readAtom(threadStateAtom));
+    const thread = threadNamed(key, registry.get(threadStateAtom));
     const message = thread?.msgs.find((item) => item.key === messageKey);
     const choice =
       message && message.reactions?.choices.find((item) => item.emoji === emoji);
     if (!choice || active === Boolean(choice.inForce)) return null;
     if (choice.inForce) return withdraw(choice.inForce);
-    const revision = runtime.currentRevision;
+    const revision = registry.get(runtimeAtoms.revision);
     if (revision === null) return null;
     return react(
       {
@@ -158,7 +158,7 @@ export const makeThreadActs = Effect.gen(function* () {
         ...options
       }                                                          = {},
     ) {
-      const thread = threadNamed(key, readAtom(threadStateAtom));
+      const thread = threadNamed(key, registry.get(threadStateAtom));
       if (!thread) return null;
       const target =
         message === null ? thread : thread.msgs.find((item) => item.key === message);
@@ -206,6 +206,14 @@ export const makeThreadActs = Effect.gen(function* () {
  *  commands above (`threadActions`), what widgets read and start threads by, and the
  *  acts a thread's card takes (`commands`). */
 export class ThreadActions extends Context.Service
+
+
+
+
+
+
+
+
 
 
 

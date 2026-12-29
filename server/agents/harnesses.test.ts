@@ -29,7 +29,7 @@ import {
   uncountedName,
 } from "./harnesses/index";
 import {
-  ANTIGRAVITY_APP,
+  ANTIGRAVITY_ENDPOINT,
   LIFECYCLE_SUFFIX,
   SESSION_LIFECYCLE,
   SESSION_STATE,
@@ -150,7 +150,13 @@ describe("agents/harnesses", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-h-env-" });
         yield* Effect.gen(function* () {
           const harnesses = yield* Harnesses;
-          const names = ["claude-code", "codex", "pi", "antigravity"] as const;
+          const names = [
+            "claude-code",
+            "codex",
+            "pi",
+            "antigravity",
+            "t3-code",
+          ] as const;
           const identity = [
             ...names.flatMap((n) => harnesses.spec(n)!.identityVariables),
             "LEAF_AGENT",
@@ -167,7 +173,7 @@ describe("agents/harnesses", () => {
   );
 
   it.live(
-    "ownerLives checks all 7 SessionOwner variants including Antigravity GetConversation (with 1.5s body timeout)",
+    "ownerLives checks all 8 SessionOwner variants including Antigravity GetConversation (with 1.5s body timeout) and T3 Code statev2.sqlite",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -222,7 +228,6 @@ describe("agents/harnesses", () => {
         });
 
         yield* Effect.gen(function* () {
-          const sessions = yield* Sessions;
           const harnesses = yield* Harnesses;
 
           assert.isFalse(
@@ -299,6 +304,13 @@ describe("agents/harnesses", () => {
             ),
           );
 
+          const home = yield* StateHome;
+          const sessions = yield* Sessions;
+          yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
+            address: "127.0.0.1:58802",
+            token: "secret-tok",
+            pid: process.pid,
+          });
           for (const sid of [
             "agy-live",
             "agy-archived",
@@ -306,19 +318,7 @@ describe("agents/harnesses", () => {
             "agy-cli",
             "agy-stalled-body",
           ]) {
-            yield* sessions.updateState(sid, (cur) =>
-              Effect.succeed([
-                {
-                  ...cur,
-                  antigravityEndpoint: {
-                    address: "127.0.0.1:58802",
-                    token: "secret-tok",
-                    pid: process.pid,
-                  },
-                },
-                undefined,
-              ] as const),
-            );
+            yield* sessions.ensure(sid, { kind: "antigravity", pid: process.pid });
           }
 
           assert.isTrue(
@@ -361,6 +361,54 @@ describe("agents/harnesses", () => {
               { kind: "antigravity", pid: process.pid },
               makeSession(),
               "agy-stalled-body",
+            ),
+          );
+          const t3StateDir = pathService.join(dir, "t3", "userdata");
+          yield* fs.makeDirectory(t3StateDir, { recursive: true });
+          const t3Db = new Database(pathService.join(t3StateDir, "statev2.sqlite"));
+          t3Db.run(
+            "CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT PRIMARY KEY, title TEXT NOT NULL, archived_at TEXT, deleted_at TEXT)",
+          );
+          t3Db.run(
+            "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, ?)",
+            ["t3-live", "Live Thread", null, null],
+          );
+          t3Db.run(
+            "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, ?)",
+            ["t3-archived", "Archived Thread", "2026-12-24T00:00:00Z", null],
+          );
+          t3Db.run(
+            "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, ?)",
+            ["t3-deleted", "Deleted Thread", null, "2026-12-24T00:00:00Z"],
+          );
+          t3Db.close();
+
+          assert.isTrue(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-live",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-archived",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-deleted",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-missing",
             ),
           );
         }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir }, agyHttp)));
@@ -459,21 +507,15 @@ describe("agents/harnesses", () => {
           const sessions = yield* Sessions;
           const harnesses = yield* Harnesses;
 
+          const home = yield* StateHome;
+          yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
+            address: "127.0.0.1:58802",
+            token: "tok",
+            pid: process.pid,
+            appData,
+          });
           for (const sid of ["agy-rpc", "agy-db"]) {
-            yield* sessions.updateState(sid, (cur) =>
-              Effect.succeed([
-                {
-                  ...cur,
-                  antigravityEndpoint: {
-                    address: "127.0.0.1:58802",
-                    token: "tok",
-                    pid: process.pid,
-                    appData,
-                  },
-                },
-                undefined,
-              ] as const),
-            );
+            yield* sessions.ensure(sid, { kind: "antigravity", pid: process.pid });
           }
 
           const ccHarness = {
@@ -622,7 +664,7 @@ describe("agents/harnesses", () => {
   );
 
   it.live(
-    "resolves sessionName, liveTurn, fromEnv, sidecarUrl (@67 compat), and Claude Code Unix socket nudge",
+    "resolves sessionName, liveTurn, fromEnv, sidecarUrl (per-PID endpoint), and Claude Code Unix socket nudge",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -728,9 +770,13 @@ describe("agents/harnesses", () => {
           const sessions = yield* Sessions;
           const harnesses = yield* Harnesses;
 
-          // Compatible antigravity-app@67.json written as sidecars/leaf/state.mjs writes it!
-          yield* ANTIGRAVITY_APP.write(home.antigravityAppPath, {
+          // Per-PID antigravity/<pid>@1.json written as sidecars/leaf/state.mjs writes it.
+          yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
             pid: process.pid,
+            sidecar: true,
+            address: "127.0.0.1:58802",
+            token: "",
+            appData,
           });
           assert.strictEqual(
             yield* harnesses.sidecarUrl({
@@ -767,20 +813,7 @@ describe("agents/harnesses", () => {
           assert.strictEqual(frames[1]!["session_id"], "cc-1");
 
           // Antigravity SQLite fallback reports busy because active child exists.
-          yield* sessions.updateState("agy-cli", (cur) =>
-            Effect.succeed([
-              {
-                ...cur,
-                antigravityEndpoint: {
-                  address: "127.0.0.1:58802",
-                  token: "",
-                  pid: process.pid,
-                  appData,
-                },
-              },
-              undefined,
-            ] as const),
-          );
+          yield* sessions.ensure("agy-cli", { kind: "antigravity", pid: process.pid });
           const agyLive = yield* harnesses.liveTurn({
             name: "antigravity",
             session: "agy-cli",
@@ -926,21 +959,21 @@ console.log(resp);
         let failureCalled = false;
         yield* Effect.scoped(
           Effect.gen(function* () {
+            const home = yield* StateHome;
             const sessions = yield* Sessions;
             const harnesses = yield* Harnesses;
-            yield* sessions.updateState("agy-direct", (cur) =>
-              Effect.succeed([
-                {
-                  ...cur,
-                  antigravityEndpoint: {
-                    address: `127.0.0.1:${targetServer.port}`,
-                    token: "secret-csrf-xyz",
-                    pid: process.pid,
-                    exe: fakeAgentApi,
-                  },
-                },
-                undefined,
-              ] as const),
+            yield* sessions.ensure("agy-direct", {
+              kind: "antigravity",
+              pid: process.pid,
+            });
+            yield* ANTIGRAVITY_ENDPOINT.write(
+              home.antigravityEndpointPath(process.pid),
+              {
+                address: `127.0.0.1:${targetServer.port}`,
+                token: "secret-csrf-xyz",
+                pid: process.pid,
+                exe: fakeAgentApi,
+              },
             );
             const live = yield* harnesses.ownerLives(
               { kind: "antigravity", pid: process.pid },
@@ -1087,22 +1120,19 @@ console.log(resp);
         );
 
         yield* Effect.gen(function* () {
+          const home = yield* StateHome;
           const sessions = yield* Sessions;
           const harnesses = yield* Harnesses;
           const bindSession = (sessionId: string, appData: string) =>
-            sessions.updateState(sessionId, (cur) =>
-              Effect.succeed([
-                {
-                  ...cur,
-                  antigravityEndpoint: {
-                    address: "127.0.0.1:58802",
-                    token: "",
-                    pid: process.pid,
-                    appData,
-                  },
-                },
-                undefined,
-              ] as const),
+            sessions.ensure(sessionId, { kind: "antigravity", pid: process.pid }).pipe(
+              Effect.andThen(
+                ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
+                  address: "127.0.0.1:58802",
+                  token: "",
+                  pid: process.pid,
+                  appData,
+                }),
+              ),
             );
 
           yield* bindSession("agy-immutable", immutable.folder);
@@ -1201,6 +1231,53 @@ console.log(resp);
             yield* fs.writeFileString(file, "{corrupt json");
             assert.strictEqual((yield* Effect.flip(read()))._tag, "RecordCorruptError");
           }
+
+          // Codex enteredContext unwraps <hook_prompt> via parse5 (handling `>` in
+          // attributes and numeric XML entities) while leaving raw non-hook text intact.
+          const rollout = pathService.join(dir, "codex-rollout.jsonl");
+          const marker = "LEAF_DELIVERY_MARKER";
+          yield* fs.writeFileString(
+            rollout,
+            [
+              JSON.stringify({
+                payload: {
+                  type: "message",
+                  content: [
+                    {
+                      text:
+                        `<hook_prompt hook_run_id="stop:0" note="a>b">` +
+                        `${marker} &#x3c;lf-options&#x3e;&#10;a &amp; &apos;b&apos;</hook_prompt>`,
+                    },
+                  ],
+                },
+              }),
+              JSON.stringify({
+                payload: {
+                  type: "message",
+                  content: [
+                    {
+                      text: `${marker} raw <lf-options> &amp; untouched`,
+                    },
+                    {
+                      text: `<hook_prompt>${marker} unescaped <lf-options id="q1">ok</lf-options></hook_prompt>`,
+                    },
+                  ],
+                },
+              }),
+            ].join("\n") + "\n",
+          );
+          assert.deepStrictEqual(
+            yield* harnesses.enteredContext(
+              codex("cx-xml"),
+              { transcript_path: rollout },
+              marker,
+            ),
+            [
+              `${marker} <lf-options>\na & 'b'`,
+              `${marker} raw <lf-options> &amp; untouched`,
+              `${marker} unescaped <lf-options id="q1">ok</lf-options>`,
+            ],
+          );
         }).pipe(
           Effect.provide(
             makeTestLayer(

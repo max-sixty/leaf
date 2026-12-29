@@ -110,7 +110,7 @@
         }
       },
       "hold": {
-        "attention": true,
+        "task": true,
         "unit": "day",
         "detail": {
           "properties": {
@@ -184,7 +184,6 @@
         }
       },
       "letter": {
-        "unsent": true,
         "unit": "day",
         "detail": {
           "properties": {
@@ -199,7 +198,7 @@
         }
       },
       "send": {
-        "attention": true,
+        "task": true,
         "unit": "day",
         "detail": {
           "properties": {

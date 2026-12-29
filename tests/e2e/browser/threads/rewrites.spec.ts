@@ -55,6 +55,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { answerAsAnotherRuntime } from "../startup/helpers.ts";
 import {
   consumeBrowserErrors,
   httpErrorConsole,
@@ -79,13 +80,6 @@ import {
 test.use({ watchShifts: false });
 
 const { defaultBrowserType: _webkitType, ...IPHONE_15 } = devices["iPhone 15"];
-
-const FIREFOX_PREFS = {
-  "ui.prefersReducedMotion": 0,
-  "privacy.bounceTrackingProtection.mode": 0,
-  "dom.events.testing.asyncClipboard": true,
-  "mousewheel.transaction.timeout": 0,
-} as const;
 
 const PICTURE = "![Attached image](/media/051bee487bfb5d13.png)";
 const PICTURED =
@@ -833,7 +827,7 @@ for (const scale of ["1.5", "2"] as const) {
   test(
     `a rewrite keeps its words where a scaled screen drew them (${scale})`,
     { tag: "@firefox" },
-    async ({ browserName, cpuThrottle, serve }) => {
+    async ({ browserName, cpuThrottle, launchOptions, serve }) => {
       test.skip(
         browserName !== "firefox",
         "exercises Firefox device-pixel layout snapping via layout.css.devPixelsPerPx",
@@ -853,8 +847,9 @@ for (const scale of ["1.5", "2"] as const) {
       await withLaunchedWatchedBrowser(
         () =>
           firefox.launch({
+            ...launchOptions,
             firefoxUserPrefs: {
-              ...FIREFOX_PREFS,
+              ...launchOptions.firefoxUserPrefs,
               "layout.css.devPixelsPerPx": scale,
             },
           }),
@@ -2776,4 +2771,44 @@ test("a rewrite of words another tab has since changed is refused, and goes over
     ["Saved in A.", mine],
     ["Saved in B.", saved[0]!["id"]],
   ]);
+});
+
+test("ArrowUp edits a just-sent reply while a Leaf update waits to reload", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(THREAD_DIFF_PAGE);
+  const mine = await appendComment(served, "Check the north bracket.", {
+    anchor: { element: "cd-q" },
+  });
+  await openPage(page, served.url);
+  await resized(page, 1200, 900);
+  const thread = await openPanelThread(page, mine);
+  const opened = await page.evaluate(() => performance.timeOrigin);
+  const reply = page.locator(PANEL_REPLY);
+  await reply.click();
+  const restore = await answerAsAnotherRuntime(page);
+  try {
+    const probed = page.waitForResponse(/\/registry\.json$/);
+    await writeField(reply, "First draft.");
+    await probed;
+
+    const posted = page.waitForResponse(/\/api\/event$/);
+    await page.keyboard.press("Enter");
+    const { event } = (await (await posted).json()) as { event: { id: string } };
+    await page.keyboard.press("c");
+    const sent = byEvent(thread, event.id);
+    await expect(sent).toBeVisible();
+    await page.keyboard.press("ArrowUp");
+    const editor = sent.locator(".lf-msg-editor leaf-text");
+    await expect(editor).toHaveJSProperty("value", "First draft.");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Revised draft.");
+    await sending(page, "the rewrite", () => page.keyboard.press("Enter"));
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(sent.locator(".lf-msg-text")).toHaveText("First draft.");
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
+  } finally {
+    await restore();
+  }
 });

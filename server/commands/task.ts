@@ -13,15 +13,17 @@ import {
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { writablePageDir } from "../pages/renewal";
-import { resultCommand } from "../platform/command-result";
+import { noteFindings, resultCommand } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
+import { namedQuestion } from "../records/questions";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
 
@@ -86,19 +88,15 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
 
   return yield* withActivatedPage(pageDir, ({ tx, activeReading }) =>
     Effect.gen(function* () {
-      let named: Readonly<{ readonly kind: string; readonly id?: string }> | undefined;
-      if (subject === PAGE_SUBJECT) {
-        named = { kind: "page" };
-      } else {
-        const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
-          preloaded: activeReading,
-        });
-        named = pageSubject(work, subject);
-        if (named === undefined) {
-          return yield* refusedFromFindings([
-            agentFindings.unknownSubject(subject, PAGE_SUBJECT),
-          ]);
-        }
+      const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
+        preloaded: activeReading,
+      });
+      const named =
+        subject === PAGE_SUBJECT ? { kind: "page" } : pageSubject(work, subject);
+      if (named === undefined) {
+        return yield* refusedFromFindings([
+          agentFindings.unknownSubject(subject, PAGE_SUBJECT),
+        ]);
       }
 
       const { record } = yield* tx.appendAdmitted({
@@ -115,6 +113,23 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
         ),
         ...(options?.parent !== undefined ? { parent_task: options.parent } : {}),
       });
+
+      const standing = work.durable.questions.all.filter(
+        (question) =>
+          question.next_actor === "user" && !options?.gates?.includes(question.id),
+      );
+      if (standing.length > 0) {
+        const line =
+          options?.text === undefined ? "" : ` --text ${shellQuote(options.text)}`;
+        // `task status` replaces a task's gates, so the command repeats those it has.
+        const held = (options?.gates ?? []).map((id) => ` --gates ${id}`).join("");
+        yield* noteFindings(
+          agentFindings.openQuestions(
+            `leaf task status ${tx.pageDir} ${record.id} ${status}${line}${held}`,
+            standing.map(namedQuestion),
+          ),
+        );
+      }
       return record;
     }),
   );
@@ -197,10 +212,10 @@ const taskCreateCommand = resultCommand(
       ),
     ),
     gates: Flag.String("gates").pipe(
-      Flag.withMetavar("widget:ID"),
+      Flag.withMetavar("ID"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "keep widget ID's question out of Questions until this task ends; repeat for more",
+        "keep question ID out of Questions until this task ends; repeat for more",
       ),
     ),
     parent: Flag.optional(
@@ -251,10 +266,10 @@ const taskStatusCommand = resultCommand(
       ),
     ),
     gates: Flag.String("gates").pipe(
-      Flag.withMetavar("widget:ID"),
+      Flag.withMetavar("ID"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "with running, waiting, later, or on_hold: keep widget ID's question out of Questions until the task ends, in place of any named before; repeat for more",
+        "with running, waiting, later, or on_hold: keep question ID out of Questions until the task ends, in place of any named before; repeat for more",
       ),
     ),
   },

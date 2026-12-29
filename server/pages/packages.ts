@@ -214,19 +214,23 @@ const refusedFindings = (error: RefusedError): ReadonlyArray<SourceFinding> =>
       ];
 
 /**
- * Starter declaration written by `package init --widget`: a `choose` verb
- * recorded as the `choice` attribute on an empty element.
+ * Starter declaration written by `package init --widget`: a question whose
+ * `choose` verb is recorded as the `choice` attribute on an empty element.
  */
-export const starterElementDeclaration = (tag: string): RegistryObject => ({
-  description: "A yes-or-no choice the user makes with a press.",
-  attributes: {
-    properties: { choice: { enum: ["yes", "no"] } },
-    required: ["id"],
-  },
-  content: "empty",
-  verbs: { choose: { record: { attr: "choice" } } },
-  example: `<${tag} id="${tag.replace(/^lf-/, "")}"></${tag}>`,
-});
+export const starterElementDeclaration = (tag: string): RegistryObject => {
+  const id = tag.replace(/^lf-/, "");
+  return {
+    description: "A yes-or-no question. Put it in an `lf-group` whose heading asks it.",
+    attributes: {
+      properties: { choice: { enum: ["yes", "no"] } },
+      required: ["id"],
+    },
+    content: "empty",
+    question: "choose",
+    verbs: { choose: { record: { attr: "choice" } } },
+    example: `<lf-group id="${id}-question"><h2>Go ahead?</h2><${tag} id="${id}"></${tag}></lf-group>`,
+  };
+};
 
 /** Starter Effect UI widget module written by `package init --widget`. */
 export const starterWidgetModule = (tag: string): string =>
@@ -238,9 +242,12 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 
 // A widget's module: references/extending-leaf.md in the Leaf skill.
-const Message = UiSchema.TaggedEnum({ Pressed: { value: Schema.String } });
+const Message = UiSchema.TaggedEnum({
+  Pressed: { value: Schema.String, says: Schema.String },
+});
 
 const Choice = Html.component({
   name: "Choice",
@@ -250,20 +257,30 @@ const Choice = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    Pressed: ($, { value }) =>
+    Pressed: ($, { value, says }) =>
       $.run(
-        RecordAction.make({ verb: "choose", detail: { value } }).pipe(Command.asNoop),
+        RecordAction.make({ verb: "choose", detail: { value }, says }).pipe(
+          Command.asNoop,
+        ),
       ),
   },
   view: (h) => {
     const choose = h.props.state?.choose;
-    const button = (value, label) =>
-      h.button
+    const button = (value, label) => {
+      const pressed = choose?.value === value;
+      return h.button
         .attrs(pressAttributes("answer"))
-        .attr("aria-pressed", String(choose?.value === value))
+        .attr("aria-pressed", String(pressed))
         .attr("aria-disabled", String(!choose?.available))
-        .on("click", Message.Pressed({ value }))
-        .children(label);
+        .attr("title", pressed && choose?.delivered ? "Delivered" : undefined)
+        .on("click", Message.Pressed({ value, says: label }))
+        .children(
+          pressed
+            ? symbolSvg(h, choose?.delivered ? "pickup" : "check", "lf-picked")
+            : null,
+          label,
+        );
+    };
     return drawRoot(h, (root) =>
       root.children(button("yes", "Yes"), button("no", "No")),
     );

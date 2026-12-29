@@ -26,7 +26,7 @@ import { sendDraft } from "../records/draft-delivery.js";
 import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
 import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
-import { offlineInteractive, serverReachable } from "../state/context.js";
+import { DocumentConfig, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 
@@ -126,6 +126,7 @@ const ThreadActionPayload = Schema.Union([
     text: Schema.String,
     anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
     datum: Schema.optional(Schema.String),
+    attempt: Schema.optional(Schema.String),
   }),
   Schema.Struct({
     kind: Schema.Literal("reply"),
@@ -155,6 +156,10 @@ const ThreadActionPayload = Schema.Union([
   }),
 ]);
 
+/** Act on the page's threads. The `attempt` of a `start` names the generation of one of
+ *  the widget's drafts whose words the comment carries, which Leaf sends as
+ *  `RecordAction` does: the box empties, a refusal or an undo gives the words back, and
+ *  a draft that no longer holds that generation sends nothing. */
 export class ThreadAction extends Command.Service              ()("leaf/ThreadAction", {
   args: { action: ThreadActionPayload },
   success: Delivery,
@@ -389,6 +394,11 @@ export const leafServicesLayer = (
 
 
 
+
+
+
+
+
 ) =>
   Layer.mergeAll(
     sharedServicesLayer,
@@ -412,10 +422,11 @@ export const leafServicesLayer = (
     ),
     ThreadAction.toLayer(
       Effect.gen(function* () {
+        const config = yield* DocumentConfig;
         const threads = yield* ThreadActions;
         return ({ action }) =>
           delivered(() => {
-            if (offlineInteractive) return null;
+            if (config.offlineInteractive) return null;
             switch (action.kind) {
               case "start": {
                 let anchor = action.anchor                      ;
@@ -424,10 +435,11 @@ export const leafServicesLayer = (
                   if (!resolved) return null;
                   anchor = resolved;
                 }
-                return threads.startThread({
+                return threads.startThread(identity, {
                   text: action.text,
                   ...(anchor && { anchor }),
-                })?.delivery;
+                  ...(action.attempt && { attempt: action.attempt }),
+                });
               }
               case "reply":
                 return threads.threadActions.reply(
@@ -557,6 +569,7 @@ export const leafServices =
           Layer.provide(
             Layer.succeedContext(
               documentContextFor
+
 
 
 

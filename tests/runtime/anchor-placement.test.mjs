@@ -532,12 +532,6 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   const { resolveThreadPlace } = await import("/runtime/records/thread/placement.js");
   Object.assign(registry, {
     "lf-suggestion": { inline: true },
-    $decisions: {
-      "lf-suggestion": {
-        verb: "decide",
-        retires: { accept: ["lf-old"], reject: ["lf-new"] },
-      },
-    },
     $modules: { "lf-suggestion": "s.js" },
     $layer: { identity: "placement-follows-settlements" },
   });
@@ -611,7 +605,6 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
       saved: [],
     });
     delete registry["lf-suggestion"];
-    delete registry.$decisions;
     applicationState.captureDocument({
       ...applicationState.peek().document,
       authored: new Map(),
@@ -635,10 +628,10 @@ test("parts of the page that say in one task that their layout changed are place
 });
 
 // Placement reads one widget's data at most once however many threads stand on its rows
-// (readings/passages.js, `widgetData`), and a datum's words once a pass however many
-// quotes stand in it, besides each quote's own line (readings/anchor-resolution.js,
-// `readingPass`), so placing a thread on each of a widget's rows costs what the widget
-// holds rather than its rows times its threads.
+// (readings/passages.js, `widgetData`), and keeps a datum's words across passes until
+// the page changes (readings/passages.js, `PageWalk`), besides each quote's own line
+// (readings/anchor-resolution.js, `wholePassage`), so placing a thread on each of a
+// widget's rows costs what the widget holds rather than its rows times its threads.
 test("placing many threads on one widget reads its data and a datum's words once a pass", async () => {
   const { DATUM } = await import("/runtime/readings/passages.js");
   Object.assign(registry, {
@@ -698,7 +691,7 @@ test("placing many threads on one widget reads its data and a datum's words once
       Object.getOwnPropertyDescriptor(owner, "data")
     );
     let searches = 0;
-    let words = 0;
+    const reads = new Map();
     Element.prototype.querySelectorAll = function (/** @type {string} */ selector) {
       if (selector === DATUM) searches += 1;
       return querySelectorAll.call(this, selector);
@@ -706,7 +699,7 @@ test("placing many threads on one widget reads its data and a datum's words once
     Object.defineProperty(owner, "data", {
       ...data,
       get() {
-        if (doc.contains(this)) words += 1;
+        if (doc.contains(this)) reads.set(this, (reads.get(this) ?? 0) + 1);
         return data.get?.call(this);
       },
     });
@@ -719,15 +712,19 @@ test("placing many threads on one widget reads its data and a datum's words once
     for (const { id } of threads)
       assert.equal(placement.placedAt(readAtom, id)?.status, "exact", id);
     close();
-    return { searches, words };
+    const unquoted = [...doc.children]
+      .slice(n)
+      .reduce((sum, el) => sum + (reads.get(el.firstChild) ?? 0), 0);
+    return { searches, max: Math.max(0, ...reads.values()), unquoted };
   };
   try {
     const [few, many] = [placing(8), placing(rows)];
     assert.ok(few.searches <= 1, `the widget's data searched ${few.searches} times`);
     assert.equal(many.searches, few.searches, "as often for 32 threads as for 8");
+    assert.equal(few.unquoted, 0, "unquoted lines are not re-read on a repeat pass");
     assert.ok(
-      many.words < 2 * few.words,
-      `${few.words} reads of the document's lines for 8 quotes, ${many.words} for 32`,
+      many.max <= few.max,
+      `a line was read up to ${few.max} times for 8 quotes, ${many.max} for 32`,
     );
   } finally {
     delete registry["lf-w"];

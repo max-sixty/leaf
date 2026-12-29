@@ -38,8 +38,9 @@
    the page found, until it hears a change to it, and what readings make of that as first
    asked: the page's prose (`pageText()`), all its words (`wholePage()`), the runs of its
    blocks (`pageRuns`) and its outline (`documentOutline`). Each segment carries the
-   datum it stands apart from the prose in (`part`). A reading of one element
-   (`pageText(element)`, `saysWith`) walks that element as it is asked. The
+   datum it stands apart from the prose in (`part`). A reading of one element in the page
+   (`pageText(element)`) is kept with the walk until the page changes; `saysWith` walks
+   it as it is asked. The
    document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
    crosses into, and the registry's layer identity and the settlements, which the walk asks
@@ -175,6 +176,7 @@ import {
   queryAllUnder,
 } from "../dom/shadow.js";
 import { emptied, registry, settlementIn, upgrades } from "../state/registry.js";
+import { SUGGESTION } from "../lib/suggestion.js";
 import { PAGE_PAINT_ATTRIBUTE, pageUpgraded } from "../base/page-paint.js";
 import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
@@ -286,11 +288,8 @@ import {
 // away kept reading as attached in the panel and jumped nowhere, and a quote from
 // elsewhere could match inside the invisible half of a replacement.
 //
-// Which slots retire is the registry's to say, so this and the server's reading
-// (server/source/passages.ts) of the same page follow one declaration: `retired-when`
-// names the decision that removes the element, `owners` the wrapper the decision is
-// recorded on. Composition stamps that relation, owner by owner, into `$decisions`
-// (`stampDerivedStates` in server/source/registry.ts). Which outcome stands is the
+// Which slot an outcome retires is one rule this and the server's reading
+// (server/source/passages.ts) share (lib/suggestion.js). Which outcome stands is the
 // application's reading of the log and this tab's own gestures, so the readings take it
 // from the publisher, as each widget's `Seat` does (host/widget-seat.js,
 // `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
@@ -303,11 +302,11 @@ import {
 // widget's state; the page reading is forgotten exactly when it moves
 // (`drainReading`).
 function settlementsOf(root                                    ) {
-  const holders                                                           = new Map();
+  const holders                                                = new Map();
   for (const [id, { state }] of root.effective.widgets) {
     const tag = root.document.authored.get(id)?.tag;
     const retires = tag === undefined ? null : settlementIn(tag, state)?.retires;
-    if (tag !== undefined && retires?.length) holders.set(id, { tag, retires });
+    if (tag !== undefined && retires) holders.set(id, { tag, retires });
   }
   return holders;
 }
@@ -342,9 +341,7 @@ function retiredSlot(el         , holders              ) {
   // Read once by default, as the walk's drain reads it: the page's reading is forgotten
   // when a settlement moves.
   const settlement = (holders ?? settlementsWith(readAtom)).get(id);
-  return (
-    settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
-  );
+  return settlement?.tag === holder.localName && settlement.retires === el.localName;
 }
 
 // An element the user's decision took off the page, asked of an element rather
@@ -1393,8 +1390,7 @@ function sourceElement(
       if (!holder) return false;
       const own = holder.attrs.id ? settled?.get(holder.attrs.id) : undefined;
       return (
-        SKIP_TAGS.has(node.tag) ||
-        (own?.tag === holder.tag && own.retires.includes(node.tag))
+        SKIP_TAGS.has(node.tag) || (own?.tag === holder.tag && own.retires === node.tag)
       );
     },
   });
@@ -1584,9 +1580,7 @@ const shapesOnly = ({ type, target, addedNodes, removedNodes }                ) 
 // A settlement is found by its holder's id (`retiredSlot`), so an id coming or going on an
 // element whose slots a decision can retire can move what they say.
 const namesDecided = ({ attributeName, target }                ) =>
-  attributeName === "id" &&
-  isElement(target) &&
-  Boolean(registry.$decisions?.[target.localName]);
+  attributeName === "id" && isElement(target) && target.localName === SUGGESTION;
 // Whether an attribute record moves what the walk reads: a class only where it puts
 // `.lf-ui` on or takes it off, a `name` only on a slot, any other marker the walk reads
 // always, and an id, the attributes a part is named by (`renames`) or the marks naming a datum (`DATA_MARKS`)
@@ -1713,6 +1707,7 @@ function drawnData(source         )            {
 
 
 
+
 // What the walk tells the readings that follow the page through `get`, by key in the
 // document's keyed invalidation (base/state-atom.js, `followKeys`): each element over
 // a change, up the tree the walk reads, so a slot's words reach the elements around
@@ -1751,6 +1746,7 @@ function tellReaders(
 // Forgets the page's reading, what readings made of it and the data widgets drew.
 function forgetPage(walker      ) {
   walker.page = null;
+  walker.within.clear();
   walker.data.clear();
 }
 // What the walk heard in a batch of the page's records: the page's reading forgotten
@@ -2085,8 +2081,14 @@ function textOf(walker      , within                )              {
     const page = pageState(walker);
     return (page.prose ??= indexed(page.segments, "prose"));
   }
-  if (within !== pageDocument())
-    return indexed(inPage(within) ? collect(within).segments : [], "cells");
+  if (within !== pageDocument()) {
+    if (!inPage(within)) return indexed([], "cells");
+    drain(walker);
+    let reading = walker.within.get(within);
+    if (!reading)
+      walker.within.set(within, (reading = indexed(collect(within).segments, "cells")));
+    return reading;
+  }
   const page = pageState(walker);
   return (page.whole ??= indexed(page.segments, "cells"));
 }
@@ -2146,6 +2148,7 @@ export class PageWalk extends Context.Service                           ()(
         observer: new MutationObserver((records) => void hear(walker, records)),
         changes,
         page: null,
+        within: new Map(),
         data: new Map(),
         vocabulary: undefined,
         holders: null,

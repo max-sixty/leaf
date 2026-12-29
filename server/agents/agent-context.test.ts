@@ -285,7 +285,7 @@ const planOf = (
   }) as Partial<PagePlan> as PagePlan;
 
 const sectionText = (markdown: string, heading: string): string => {
-  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = RegExp.escape(heading);
   const match = new RegExp(
     `^## ${escaped}\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`,
     "m",
@@ -593,7 +593,6 @@ describe("agents/agent-context", () => {
               widget: "plan-choice",
               verb: "choose",
               detail: { value: ["flag-first"] },
-              answered: true,
             }),
           );
           const actionBudget = yield* measureEnvelope([action], "1111111100000003");

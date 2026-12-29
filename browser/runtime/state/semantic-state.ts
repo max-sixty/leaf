@@ -12,7 +12,6 @@ import { type AtomRead } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
 import { isUnheld } from "./unheld.js";
-export { widgetReadingIn } from "./semantic-application.js";
 
 export const applicationState = createSemanticApplication({
   registry: documentRuntime.registry,
@@ -50,7 +49,7 @@ export const pageClaimedAtom = pageClaimedPart.atom;
 const reachPart = selectPart((root) => root.reach);
 export const reachAtom = reachPart.atom;
 // The attempts of the gestures still waiting for their POST's answer, in ledger order.
-const sendingPart = selectPart((root) => root.effective.sending);
+export const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;
 // The page's history as widgets read it (`readHistory`, widget-api.js).
 const history = selectPart((root) => ({

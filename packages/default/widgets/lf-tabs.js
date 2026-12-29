@@ -31,7 +31,6 @@ import {
 
 import {
   agentName,
-  answerWords,
   backgroundFlash,
   comparisonChanges,
   focusDestination,
@@ -68,6 +67,11 @@ import { symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
+import {
+  elementChildren,
+  isViewElement,
+  viewChildren,
+} from "/runtime/lib/source-nodes.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/tally.js";
@@ -132,9 +136,6 @@ const Msg = TabsMessage;
 
 
 const tabId = (id        ) => `lf-tab-${id}`;
-const isPanel = (node            )                        =>
-  typeof node !== "string" && Boolean(node.view);
-const panelsIn = (children                        = []) => children.filter(isPanel);
 
 export const TabFacts = UiAtom.family(
   Atom.family(
@@ -147,18 +148,15 @@ export const TabFacts = UiAtom.family(
      ) =>
       Atom.make((get)                    => {
         const tagged = (nodes                       , tag        ) =>
-          nodes.find(
-            (node)                        =>
-              typeof node !== "string" && node.tag === tag,
-          );
+          elementChildren(nodes).find((node) => node.tag === tag);
         const main = tagged(readPageSource(get), "main");
         const root = main && tagged(main.children, "lf-tabs")?.attrs.id === key.id;
         const set = sourceById(get, key.id, key.scope)                             ;
         return {
-          panels: panelsIn(key.children).map((node) => {
+          panels: viewChildren(key.children).map((node) => {
             const held = readWork(get, node);
             const items = key.side ? held.all : undefined;
-            const first = node.children.find((child) => typeof child !== "string");
+            const first = elementChildren(node.children)[0];
             return {
               id: node.attrs.id ?? "",
               label: node.attrs.label ?? "",
@@ -168,7 +166,7 @@ export const TabFacts = UiAtom.family(
               changes: comparisonChanges(get, node).length,
               asked: items && {
                 ...tally(items),
-                words: items.length === 1 ? answerWords(get, items[0] ) : "",
+                words: items.length === 1 ? (items[0] .answer?.says ?? "") : "",
               },
               questions: held.user.length > 0,
             };
@@ -553,9 +551,7 @@ const Bar = (
                   .attr("aria-hidden", "true")
                   .children(standingSvg(h, row.standing)),
               panel &&
-                h.span
-                  .class("lf-tabbar-count")
-                  .children(`${at + 1} / ${panels.length}`),
+                h.span.class("lf-tabbar-count").children(`${at + 1}/${panels.length}`),
               symbolSvg(h, "down", "lf-tabbar-chevron"),
             ),
       ),
@@ -731,7 +727,7 @@ export const TabViews = Html.component({
       side && Bar(h, h.props, open, stripId),
       strip,
       ...(children?.map((child) => {
-        if (!isPanel(child)) return drawSource(h, child);
+        if (!isViewElement(child)) return drawSource(h, child);
         const { id = "", label = "", ...attrs } = child.attrs;
         const panel = tabPanelAttrs(id, label);
         return drawSource(h, child, {
@@ -821,7 +817,7 @@ export const Tabs = Html.component({
     search: {
       provider: TabSearch,
       select: (_, { children }) =>
-        panelsIn(children).map((panel) => panel.attrs.id ?? ""),
+        viewChildren(children).map((panel) => panel.attrs.id ?? ""),
     },
   },
 }).make({

@@ -7,11 +7,10 @@
 
 
 
+
 /** Whether a thread announces the words that reach it: only while it stands open. A
  * resolved thread's unread words are no news, so the news the panel counts never
- * outnumbers the open threads; the user's reply reopens its thread, and the user chose
- * to leave what reaches a closed one unannounced, as the agent's message in a thread
- * they resolved is. */
+ * outnumbers the open threads. */
 export const announces = (thread                              ) => !thread.resolved;
 
 /** Whether a thread is news: one that announces its words (`announces`) and holds some
@@ -32,3 +31,25 @@ export const turnMessage = (turn
 
 
  )         => (turn.kind === "edit" && turn.message ? turn.message : turn.id);
+
+/** The widget whose outlet holds a thread or pending comment: an element anchor naming
+ *  that widget and carrying nothing else, unless the comment is `about` something else. */
+export const outletOf = ({
+  anchor,
+  about,
+}
+
+
+ )                =>
+  about || !anchor || Object.keys(anchor).length !== 1
+    ? null
+    : (anchor.element ?? null);
+
+/** Whether a turn is the user's reaction on a message (a reply with an emoji), which
+ *  stands as a chip on its target rather than as a conversation turn of its own. A
+ *  reaction that opens a thread is its `comment`. */
+export const isReactionChip = (turn
+
+
+
+ )          => turn.kind === "reply" && turn.author === "user" && Boolean(turn.emoji);

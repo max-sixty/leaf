@@ -21,7 +21,7 @@ import { servedActivity, servedReading } from "../served.mjs";
 // with the work it had in hand gone quiet, or stopped with its turn; away between turns,
 // or away with an update only the user's nudge moves; and no session holding the page.
 const WORKING = { state: "running" };
-const TERMINAL = { state: "running", intervention: "terminal" };
+const TERMINAL = { step: { kind: "terminal", since: null } };
 const READY = { presence: "here", state: "waiting" };
 const QUIET = {
   presence: "here",
@@ -137,8 +137,7 @@ test("a step the transport watched names the work and stands beside the agent's 
   assert.deepEqual(
     said({
       ...work,
-      observed_kind: "working",
-      observed: "in the background",
+      step: { kind: "background", since: minutesAgo(3) },
       counts: { undelivered: 1 },
     }),
     [
@@ -152,10 +151,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
   const status = pageStatus(
     readAtom,
     state({
-      ...TERMINAL,
-      detail: "",
-      ts: minutesAgo(0),
-      observed_kind: "terminal",
+      step: { kind: "terminal", since: minutesAgo(0) },
     }),
   );
   assert.equal(status.explanation, "Waiting for you in Claude (just now)");
@@ -165,15 +161,15 @@ test("work waiting in the agent's own session says where it is answered, and is 
     pageStatus(
       readAtom,
       state({
+        ...WORKING,
         ...TERMINAL,
         detail: "Writing the page",
-        observed_kind: "terminal",
       }),
     ).summary,
     "Waiting for you in Claude — Writing the page",
   );
   assert.equal(
-    pageStatus(readAtom, state({ ...WORKING, observed_kind: "working" }))
+    pageStatus(readAtom, state({ step: { kind: "working", since: null } }))
       .actionableWork,
     null,
   );
@@ -338,9 +334,9 @@ test("only words the agent wrote are in its voice", () => {
   // A wait in the agent's window leads the agent's line in Leaf's words: only the line's
   // part carries its source, which the seats draw in the agent's voice.
   const waiting = status({
+    ...WORKING,
     ...TERMINAL,
     ...line,
-    observed_kind: "terminal",
   });
   assert.deepEqual(
     waiting.summaryParts.map((part) => [part.text, part.voice, Boolean(part.source)]),
@@ -419,7 +415,7 @@ test("a status asks the user to act only where its words do", () => {
     statusModel(pageStatus(readAtom, state(activity)), NO_WORK_LISTS, "Claude").asks;
   // A nudge and work waiting in its own session ask.
   assert.equal(asks({ ...STRANDED, counts: { stalled: 1 } }), true);
-  assert.equal(asks({ ...TERMINAL, observed_kind: "terminal" }), true);
+  assert.equal(asks(TERMINAL), true);
   // Work, waiting the agent's turn, and the stock words that say where a comment
   // starts only report.
   assert.equal(asks({ ...WORKING, detail: "revising the plan" }), false);
@@ -533,7 +529,7 @@ test("what the disclosure adds to the row says only what the row does not", () =
   // each side stands on the tabs beside the menu, so the menu's status leaves it out.
   assert.equal(adds(work), "");
   assert.equal(
-    adds({ ...work, observed_kind: "working", observed: "in the background" }, lists),
+    adds({ ...work, step: { kind: "background", since: minutesAgo(3) } }, lists),
     "in the background",
   );
   assert.equal(adds({ ...READY, detail: "" }), "");

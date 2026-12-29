@@ -54,14 +54,15 @@ questions and tasks, and the lists that show them are the work lists.
 | Name | What it is | In each layer |
 |---|---|---|
 | **Question** | What a widget or an agent's message asks the user, under a stable id; never a thread | `questions` |
-| **Widget question** | A widget's question, declared by `question`, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word |
+| **Widget question** | A widget's question, declared by `question`, the verb that answers it, on the page or in a message. The user's answer ends it, or a revision without the widget, or, in a message, the thread's resolution | `widget:<id>`, `source.kind: "widget"`; the page uses the widget's own word |
 | **Message question** | A question an agent's message asks in words. The user's next message or reaction in its thread ends it, or the thread's resolution | `question` on a `comment` or `reply`, `message:<id>`, `--question` |
-| **Answer** | A question's current value, or the response that settles an update's task; no record of its own | `answer`; “Answered” |
+| **Answer** | What a question was answered with while the user's act stands, or the response that settles an update's task; no record of its own | `answer`; “Answered” |
 | **Task** | Work the agent owes, under the id of the event that opened it | `tasks`, `leaf task` |
-| **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question. The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” in Tasks |
-| **Press on a page widget** | An update that answers a page widget's question. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” in Tasks |
+| **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question or gives the agent work (`task: true`). The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” in Tasks |
+| **Press on a page widget** | An update that answers a page widget's question or gives the agent work, a task of its own. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” in Tasks |
 | **Own task** | A task the agent opened itself, for work that outlasts its reply to an update. Only the agent ends it | `task`, `source.kind: "task"`, `task create`, `--task` |
 | **Answers owed** | The answers the agent owes on its open update tasks | `activity.answers` |
+| **Quiet act** | A user's act through a widget that neither answers its question nor gives the agent work. It goes along with the next delivery | `isQuiet`, `sent: false` |
 | **Work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists.questions`, `work_lists.tasks`; “Questions”, “Tasks” |
 | **Done items** | Ended questions and tasks, at the foot of the tabbed view | `work_lists.done`; “Done” |
 | **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "handed_back"`; “Not answered”, “Send it again” |
@@ -84,7 +85,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; Tasks' “Running”, “Stalled”, “Up next”, “On hold” |
 | **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
-| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`terminal`, `nudge`, `reclaim`); “Not answering — comment again or ask in Claude” |
+| **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Not answering — comment again or ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
 | **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` |
@@ -123,6 +124,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Hold** | A session holds a page while its live claim names the page | `page list` |
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
+| **Step** | What the harness shows the session doing now, on whichever of its pages: at work, at work in the background, or at a dialog in its own window | `activity.step` (`working`, `background`, `terminal`); “Working”, “Waiting for you in Claude” |
 | **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | |
 
@@ -240,7 +242,7 @@ page's own boxes.
 | **Layout** | A shipped class that arranges the box it is on | `layout-column`, `layout-workspace` |
 | **Layout box** | A box carrying a page Layout; a box with no Layout of its own that holds one is its **Layout shell** | `layoutBox()`, `data-lf-layout-box`, `data-lf-layout-shell` |
 | **Frame** | A box sized from outside it, such as `main` or a pane, which sets its children's width | `--lf-block-frame` |
-| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available` |
+| **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available`; `--lf-natural-width`, the width past which a block has nothing more to draw |
 | **Flow** | A box whose blocks stand in the column's flow and share its room | `data-lf-flow` |
 | **Bounded block** | A block that keeps its own height and scrolls inside it | `bound`, `data-bound` |
 | **Workspace** | A page on `main.layout-workspace` | |

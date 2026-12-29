@@ -317,8 +317,6 @@ export const CommentFieldProps = Schema.Struct({
   sends: Schema.String,
   action: Schema.optional(Schema.String),
   sendClass: Schema.optional(Schema.String),
-  // Whose colour the frame's Send wears: the user's unless its owner says otherwise.
-  sendTone: Schema.optional(Schema.Literals(["user", "accent"])),
   seated: Schema.optional(Schema.Boolean),
   // The words of a second send beside the field, as an outlet's hold offers.
   alternate: Schema.optional(Schema.NullOr(Schema.String)),
@@ -1109,6 +1107,7 @@ const mediaItem = (
       press
         .attr("data-lf-frame", sent ? undefined : "")
         .attr("data-lf-media-url", url)
+        .on("mousedown", () => undefined, keepsFocus)
         .attr(
           "aria-label",
           numbered ? `View image, ${index + 1} of ${total}` : "View image",
@@ -1361,7 +1360,6 @@ const CommentFieldNoDeps = Html.component({
       label: capitalized(props.sends),
       action: props.action ?? "send",
       className: props.sendClass ?? "",
-      tone: props.sendTone ?? "user",
       disabled: !canSend,
       sending: session.send === false,
       hidden: micShown || closed || (!corner && !(holds && model.own)),
@@ -1544,7 +1542,7 @@ const SeatedSendNoDeps = Html.component({
           .attr("aria-label", label)
           .attr("aria-disabled", takesSend(props, h.reads) ? "false" : "true")
           .attr("aria-busy", h.reads.session.send === null ? undefined : "true")
-          .attr("data-lf-tone", "accent")
+          .attr("data-lf-tone", "user")
           .attr("aria-keyshortcuts", ariaKeys(bindings) ?? "")
           .attr(SESSION, props.draft)
           .on("click", SeatedMessage.Pressed()),
@@ -1619,7 +1617,6 @@ export const WidgetField =    (
       ...props,
       draft,
       content: "text",
-      sendTone: "accent",
       ring: framed ? "box" : "surface",
       shelf: "under",
     },

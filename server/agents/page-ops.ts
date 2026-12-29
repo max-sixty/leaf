@@ -37,17 +37,8 @@ import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
 import { loggedWords, pageReading } from "../records/projection";
 import { checkedText, loggedId, messageMarkupFindings } from "../records/source-checks";
-import { answered, isOpen } from "../records/standing";
 import type { OwnTaskRecord } from "../records/tasks";
-import {
-  type FoldedThread,
-  InForce,
-  exchange,
-  idSubject,
-  settle,
-  threadNames,
-  unsent,
-} from "../records/threads";
+import { InForce, idSubject, threadNames, unsent } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
 import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
@@ -57,7 +48,6 @@ import { type SourceReading, asks } from "../source/reading";
 import {
   type ComposedRegistry,
   EMPTY_COMPOSED_REGISTRY,
-  asksAgent,
   elementDeclaration,
   visualParts,
 } from "../source/registry";
@@ -146,6 +136,12 @@ const KEEPS_HELD = "a thread sent from a widget stays shown in that widget";
 const KEEPS_OWED = "what an answer leaves owed stays on the user's or agent's list";
 const KEEPS_PLACED =
   "a thread the agent answers in words after a revision moved it to its element stands where the agent placed it";
+
+/** The questions a task holds out of Questions, and those it leaves there. */
+export const HOLDS =
+  "the task redraws, settles or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it";
+export const STANDS =
+  "a question the task touches only in part or only gathers more evidence on, or one whose pick you would act on now";
 
 const makeStructuredFinding = (
   code: string,
@@ -296,6 +292,18 @@ export const agentFindings = {
       `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
       { page, task, title },
     ),
+  // Which to hold is the rule that a delivery's `questions` carry
+  // (`$events.answering.reply`), for a task that no delivery started.
+  openQuestions: (
+    status: string,
+    questions: ReadonlyArray<{ readonly id: string; readonly text: string }>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "open-questions",
+      "advice",
+      `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --gates <id>\`, with a \`--gates\` for each one you hold, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
+      { questions },
+    ),
   owedResponse: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(
       "owed-response",
@@ -350,13 +358,6 @@ export const agentFindings = {
       `a revision dropped what thread ${formatQuoted(thread)} pointed at and left it on element ${formatQuoted(element)}; say where it stands now on this reply: ${PLACEMENTS}`,
       { thread, element },
       { refuses: true, keeps: KEEPS_PLACED },
-    ),
-  staysClosed: (thread: string, command: string): StructuredFinding =>
-    makeStructuredFinding(
-      "stays-closed",
-      "advice",
-      `the user resolved thread ${formatQuoted(thread)}, so this message went into it without bringing it back to their list, which suits the answer or result they asked for; \`${command}\` brings it back where the message holds news they would want to stop and read`,
-      { thread, command },
     ),
   editAnsweredWidget: (at: string, message: string, kept: boolean): StructuredFinding =>
     makeStructuredFinding(
@@ -1040,56 +1041,6 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
   };
 });
 
-/**
- * Compute the newest standing input seq in `thread` matching `workflows.ts:handedOver`
- * (covering both user turns in `exchange(thread)` and answered user widget actions
- * inside `thread`).
- */
-export const newestInputPlace = (
-  work: WorkState,
-  thread: FoldedThread,
-): {
-  readonly places: ReadonlyMap<string, number>;
-  readonly newest: number | undefined;
-} => {
-  const walked = settle(thread);
-  const inputs = new Set<string>();
-  for (const turn of exchange(thread)) {
-    if (turn.author !== "agent") inputs.add(turn.id);
-  }
-  const widgetQuestions = new Map(
-    work.durable.questions.all
-      .filter((item) => item.source.kind === "widget")
-      .map((item) => [item.source.id, item] as const),
-  );
-  const latestByUnit = new Map<string, EventMap["action"]>();
-  for (const [coordKey, { event: source }] of work.durable.thread.projection.actions) {
-    if (source.kind !== "action" || source.author !== "user" || unsent(source)) {
-      continue;
-    }
-    const [w, u] = coordKey.split("\0");
-    const key = `${w}\0${u}`;
-    const prev = latestByUnit.get(key);
-    if (prev === undefined || source.seq > prev.seq) {
-      latestByUnit.set(key, source);
-    }
-  }
-  for (const source of latestByUnit.values()) {
-    if (work.durable.thread.threadByWidget.get(source.widget) !== thread.id) continue;
-    const item = widgetQuestions.get(source.widget);
-    if (item !== undefined && !isOpen(item) && answered(item)) {
-      inputs.add(source.id);
-    }
-  }
-  if (inputs.size === 0) return { places: walked.places, newest: undefined };
-  let maxPlace = 0;
-  for (const id of inputs) {
-    const place = walked.places.get(id) ?? 0;
-    if (place > maxPlace) maxPlace = place;
-  }
-  return { places: walked.places, newest: maxPlace };
-};
-
 /** Render `passages` with one block per line using UTF-16 `passages.breaks`. */
 export const passagesLines = (passages: Passages): string => {
   if (passages.breaks.size === 0) return passages.text;
@@ -1161,57 +1112,24 @@ export const threadMessage = (
 // Standing actions & user changes
 // ============================================================================
 
-/**
- * The action in force at each coordinate key, plus the ids of those the user hasn't
- * sent: at the verb that answers a widget's question (`question.answer`), while the
- * widget last said its question was open. A verb that declares `attention` is sent as
- * input of its own, so its acts aren't among them.
- */
+/** The action in force at each coordinate key. */
 export const actionsInForce = (
   events: ReadonlyArray<EventRecord>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
-  registry: ComposedRegistry,
-): {
-  readonly actions: ReadonlyMap<string, EventMap["action"]>;
-  readonly unsent: ReadonlySet<string>;
-} => {
-  const byId = new Map<string, EventRecord>();
-  for (const e of events) byId.set(e.id, e);
+): ReadonlyMap<string, EventMap["action"]> => {
   const walk = new InForce(within);
-  const answered = new Map<string, boolean>();
-  for (const event of events) {
-    walk.step(event);
-    if (event.answered !== undefined) {
-      const targetId = event.kind === "undo" ? event.undoes : event.id;
-      const acted = byId.get(targetId);
-      if (acted !== undefined && (acted.kind === "action" || acted.kind === "report")) {
-        answered.set(acted.widget, event.answered);
-      }
-    }
-  }
-  const unsent = new Set<string>();
+  for (const event of events) walk.step(event);
   const actions = new Map<string, EventMap["action"]>();
-  for (const [key, { event }] of walk.winners()) {
-    actions.set(key, event);
-    const origin = event.meaning.state?.origin;
-    const asks =
-      origin !== undefined ? elementDeclaration(registry, origin)?.question : undefined;
-    if (
-      !asksAgent(registry, event) &&
-      answered.get(event.widget) === false &&
-      asks?.answer === event.verb
-    ) {
-      unsent.add(event.id);
-    }
-  }
-  return { actions, unsent };
+  for (const [key, { event }] of walk.winners()) actions.set(key, event);
+  return actions;
 };
 
 /**
  * What the user changed through widgets on the page or in threads since `toldSeq`: each
- * standing non-unsent non-exhibit action that differs from `toldSeq`, plus the `undo` of
- * each action standing at `toldSeq` that was undone. An action with `attention` is none
- * once `toldSeq` passes it, since it went as input of its own.
+ * standing non-exhibit action that differs from `toldSeq`, plus the `undo` of each action
+ * standing at `toldSeq` that was undone. A quiet act is one of them at its last state,
+ * unless an answer its widget gave since has sent what it held. A `task` is none once
+ * `toldSeq` passes it, since it went as input of its own.
  */
 export const changesSince = (
   events: ReadonlyArray<EventRecord>,
@@ -1225,15 +1143,11 @@ export const changesSince = (
     if (event.kind === "undo") undos.set(event.undoes, event);
   }
 
-  const standingThrough = (through: number): Map<string, EventMap["action"]> => {
-    const slice = events.filter((e) => e.seq <= through);
-    const { actions, unsent } = actionsInForce(slice, durable.within, durable.registry);
-    const out = new Map<string, EventMap["action"]>();
-    for (const [coord, action] of actions) {
-      if (!unsent.has(action.id)) out.set(coord, action);
-    }
-    return out;
-  };
+  const standingThrough = (through: number) =>
+    actionsInForce(
+      events.filter((e) => e.seq <= through),
+      durable.within,
+    );
 
   const tells = new Set<string>();
   const sources: Array<
@@ -1245,7 +1159,6 @@ export const changesSince = (
   for (const [projection, elements] of sources) {
     for (const [identity, entry] of projection.classified) {
       if (entry.event.kind !== "action") continue;
-      if (entry.spec.unsent === true) continue;
       const element = elements.get(entry.event.widget);
       if (element !== undefined && shownIn(element, durable.registry)) continue;
       tells.add(identity);
@@ -1254,8 +1167,13 @@ export const changesSince = (
 
   const then = standingThrough(toldSeq);
   const now = standingThrough(events[events.length - 1]!.seq);
+  const answeredAt = new Map<string, number>();
+  for (const { widget, meaning, seq } of now.values()) {
+    if (meaning.answer !== undefined) answeredAt.set(widget, seq);
+  }
   const out: Array<EventRecord> = [];
   for (const [coord, action] of now) {
+    if (unsent(action) && action.seq < (answeredAt.get(action.widget) ?? 0)) continue;
     if (
       action.id !== then.get(coord)?.id &&
       tells.has(action.id) &&

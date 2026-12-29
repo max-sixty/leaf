@@ -9,7 +9,7 @@
    the same contract can replace this code. */
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import { inSample } from "./runtime/base/sample-port.js";
-import { offlineInteractive, annotationMode } from "./runtime/state/context.js";
+import { DocumentConfig } from "./runtime/state/context.js";
 import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import {
   acquireEnvironment,
@@ -109,7 +109,6 @@ const answerThreadCommand = Effect.gen(function* () {
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
   if (document.documentElement.hasAttribute("data-lf-outdated")) return;
-  initializeServedDocument();
   const entryScope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
   const coreContext = buildDocumentBaseLayer(
@@ -118,6 +117,8 @@ async function boot() {
     entryScope,
     memoMap,
   );
+  const config = Context.get(coreContext, DocumentConfig);
+  initializeServedDocument(config);
   const serverClient = Context.get(coreContext, ServerClient);
   try {
     const initialDocument = captureInitialDocument();
@@ -158,7 +159,7 @@ async function boot() {
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
     // module graph through the ordinary document replacement and draft carry owners.
-    const overlaySelected = annotationMode === "overlay";
+    const overlaySelected = config.annotationMode === "overlay";
     let annotationRenderer
 
              = null;
@@ -217,7 +218,7 @@ async function boot() {
 
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
-      ...(offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),
+      ...(config.offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),
       marksSheet,
     ];
 
@@ -234,7 +235,7 @@ async function boot() {
       authored: deliveredRoot,
       connection: await window.lfSampleConnection,
     };
-    if (!offlineInteractive) defineIcon();
+    if (!config.offlineInteractive) defineIcon();
     else document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     // One root on `<body>` draws the page and, after it, the chrome (document-root.js),
     // within the scope that holds what the application's owners hear, once the state

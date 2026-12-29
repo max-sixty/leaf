@@ -114,8 +114,12 @@ describe("storage/state-home and storage/records", () => {
             pathService.join(expectedRoot, "access.lock"),
           );
           assert.strictEqual(
-            home.antigravityAppPath,
-            pathService.join(expectedRoot, "antigravity-app.json"),
+            home.antigravityDir,
+            pathService.join(expectedRoot, "antigravity"),
+          );
+          assert.strictEqual(
+            home.antigravityEndpointPath(4242),
+            pathService.join(expectedRoot, "antigravity", "4242.json"),
           );
           assert.strictEqual(home.bridgeDir, pathService.join(expectedRoot, "bridge"));
 

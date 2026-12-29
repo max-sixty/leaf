@@ -38,6 +38,7 @@ import { answerRef } from "../records/tasks";
 import {
   activeSummaries,
   isAnswer,
+  settle,
   threadNames,
   threadStructure,
 } from "../records/threads";
@@ -68,7 +69,6 @@ import {
   checkMessageMarkup,
   loadActiveRevision,
   loggedHere,
-  newestInputPlace,
   pageSubject,
   parseAnswerRef,
   refusedFromFindings,
@@ -388,20 +388,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         if (
           thread !== undefined &&
           !event["ephemeral"] &&
-          event["failure"] === undefined
+          event["failure"] === undefined &&
+          thread.title === null
         ) {
-          if (
-            thread.closed_by_user &&
-            !hasAskingWidget &&
-            event["question"] === undefined &&
-            !event["no_reply"]
-          ) {
-            event["unannounced"] = true;
-          }
-          if (thread.title === null) {
-            const fallback = fallbackTitle(thread);
-            if (fallback !== null) event["title"] = fallback;
-          }
+          const fallback = fallbackTitle(thread);
+          if (fallback !== null) event["title"] = fallback;
         }
 
         if (options?.checked !== undefined && options?.checked !== null) {
@@ -615,10 +606,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (respondsTarget !== undefined) {
                 const source = txn.events.find((e) => e.id === respondsTarget);
                 if (source !== undefined) named = turnMessage(source);
-                const { places, newest } =
+                const places =
                   thread !== undefined
-                    ? newestInputPlace(work, thread)
-                    : { places: new Map<string, number>(), newest: undefined };
+                    ? settle(thread).places
+                    : new Map<string, number>();
+                const newest = work.durable.newestInputs.get(threadId);
                 const place = places.get(respondsTarget);
                 if (
                   thread === undefined ||
@@ -821,14 +813,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
           if (!outcome.repeated) {
             const notes: Array<StructuredFinding> = [...outcome.findings];
-            if (outcome.record["unannounced"] && !options?.resolve) {
-              notes.push(
-                agentFindings.staysClosed(
-                  outcome.threadId,
-                  `leaf thread reopen ${outcome.canonicalDir} ${outcome.record.id}`,
-                ),
-              );
-            }
             if (outcome.checked !== null) {
               let last = 0;
               for (const ev of outcome.beforeEvents) {

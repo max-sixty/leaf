@@ -33,7 +33,7 @@ import {
   RateLimitedError,
 } from "./inference/index";
 import { Presence } from "./presence";
-import { ANTIGRAVITY_APP } from "./schemas";
+import { ANTIGRAVITY_ENDPOINT, LIFECYCLE_SUFFIX, SESSION_LIFECYCLE } from "./schemas";
 import { isTurnClosed, Sessions } from "./sessions";
 import {
   claimPage,
@@ -125,13 +125,32 @@ const ownTask = (page: string, session: string, title: string) =>
   });
 const setEp = (
   sid: string,
-  ep: { address: string; token: string; pid: number; exe?: string; appData?: string },
+  ep: {
+    address: string;
+    token: string;
+    pid: number;
+    exe?: string;
+    appData?: string;
+    sidecar?: boolean;
+  },
 ) =>
-  Sessions.use((s) =>
-    s.updateState(sid, (c) =>
-      Effect.succeed([{ ...c, antigravityEndpoint: ep }, undefined] as const),
-    ),
-  );
+  Effect.gen(function* () {
+    const [sessions, home] = [yield* Sessions, yield* StateHome];
+    const existing = yield* sessions.readLifecycle(sid);
+    if (existing === null) {
+      yield* SESSION_LIFECYCLE.write(home.sessionFile(sid, LIFECYCLE_SUFFIX), {
+        id: sid,
+        generation: `gen-${sid}`,
+        revision: 1,
+        beganAt: yield* DateTime.now,
+        endedAt: null,
+        providerNamedTurns: false,
+        owner: { kind: "antigravity", pid: ep.pid },
+        turn: { kind: "unstarted" },
+      });
+    }
+    yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(ep.pid), ep);
+  });
 
 const setupPage = Effect.fnUntraced(function* (dir: string, sid: string) {
   const [fs, p] = [yield* FileSystem.FileSystem, yield* Path.Path];
@@ -348,13 +367,14 @@ describe("agents/antigravity contracts", () => {
   );
 
   it.live(
-    "asks once after each restart for a command that records the new process",
+    "asks once per process when endpoint is missing (including same PID), and stays silent when sidecar already published it",
     () =>
-      withDir("leaf-agy-restarted-", (dir, _fs, p) =>
+      withDir("leaf-agy-restarted-", (dir, fs, p) =>
         Effect.gen(function* () {
           const sid = "agy-restarted";
+          const stateHome = p.join(dir, "state");
           const env = {
-            XDG_STATE_HOME: p.join(dir, "state"),
+            XDG_STATE_HOME: stateHome,
             ANTIGRAVITY_CONVERSATION_ID: sid,
           };
           const prompt = runHook({
@@ -362,24 +382,273 @@ describe("agents/antigravity contracts", () => {
             conversationId: sid,
             invocationNum: 0,
           });
+          const stop = runHook({
+            hookEventName: "Stop",
+            conversationId: sid,
+            executionNum: 0,
+            terminationReason: "NO_TOOL_CALL",
+          });
           const page = yield* setupPage(p.join(dir, "page"), sid).pipe(
             Effect.provide(makeLayer({ env })),
           );
+
+          // Same PID as lifecycle.owner.pid (e.g. after SESSION_STATE bump / deleted endpoint):
+          // still asks once, then stays silent on subsequent prompts for that PID.
+          yield* Effect.gen(function* () {
+            assert.include(stepMsg(yield* prompt), `leaf server start ${page}`);
+            assert.deepStrictEqual(yield* stop, {});
+            assert.deepStrictEqual(yield* prompt, {});
+          }).pipe(Effect.provide(makeLayer({ env, proc: fixedProc(process.pid) })));
+
+          // Each restart to a new LS PID without a recorded endpoint asks once per PID.
           for (const pid of [900_001, 900_002]) {
             yield* Effect.gen(function* () {
               assert.include(stepMsg(yield* prompt), `leaf server start ${page}`);
-              assert.deepStrictEqual(
-                yield* runHook({
-                  hookEventName: "Stop",
-                  conversationId: sid,
-                  executionNum: 0,
-                  terminationReason: "NO_TOOL_CALL",
-                }),
-                {},
-              );
+              assert.deepStrictEqual(yield* stop, {});
               assert.deepStrictEqual(yield* prompt, {});
             }).pipe(Effect.provide(makeLayer({ env, proc: fixedProc(pid) })));
           }
+
+          // When Desktop sidecar has already published the per-PID endpoint on startup,
+          // restart self-heals silently without asking the agent.
+          const sidecarPid = 900_003;
+          const agyDir = p.join(stateHome, "leaf", "antigravity");
+          yield* fs.makeDirectory(agyDir, { recursive: true });
+          yield* fs.writeFileString(
+            p.join(agyDir, `${sidecarPid}@1.json`),
+            JSON.stringify({
+              format: "leaf-antigravity-endpoint/1",
+              pid: sidecarPid,
+              sidecar: true,
+              address: "127.0.0.1:58803",
+              token: "sidecar-tok",
+            }) + "\n",
+            { mode: 0o600 },
+          );
+          yield* Effect.gen(function* () {
+            assert.deepStrictEqual(yield* prompt, {});
+            assert.strictEqual(
+              yield* (yield* Harnesses).sidecarUrl(AGY(sid)),
+              "sidecar://leaf/leaf/",
+            );
+          }).pipe(Effect.provide(makeLayer({ env, proc: fixedProc(sidecarPid) })));
+
+          // Sidecar-only record (without address) still reports sidecarUrl, still asks
+          // once for the missing endpoint, and preserves sidecar: true once CLI fills address.
+          const sidecarOnlyPid = 900_004;
+          yield* fs.writeFileString(
+            p.join(agyDir, `${sidecarOnlyPid}@1.json`),
+            JSON.stringify({
+              format: "leaf-antigravity-endpoint/1",
+              pid: sidecarOnlyPid,
+              sidecar: true,
+            }) + "\n",
+            { mode: 0o600 },
+          );
+          yield* Effect.gen(function* () {
+            const harnesses = yield* Harnesses;
+            assert.strictEqual(
+              yield* harnesses.sidecarUrl(AGY(sid)),
+              "sidecar://leaf/leaf/",
+            );
+            assert.include(stepMsg(yield* prompt), `leaf server start ${page}`);
+            assert.isFalse(yield* harnesses.inputWakes(AGY(sid)));
+          }).pipe(Effect.provide(makeLayer({ env, proc: fixedProc(sidecarOnlyPid) })));
+          yield* Effect.gen(function* () {
+            const [harnesses, home] = [yield* Harnesses, yield* StateHome];
+            yield* harnesses.fromEnv;
+            assert.deepStrictEqual(
+              yield* ANTIGRAVITY_ENDPOINT.read(
+                home.antigravityEndpointPath(sidecarOnlyPid),
+              ),
+              {
+                pid: sidecarOnlyPid,
+                sidecar: true,
+                address: "127.0.0.1:58804",
+                token: "cli-tok",
+              },
+            );
+            assert.strictEqual(
+              yield* harnesses.sidecarUrl(AGY(sid)),
+              "sidecar://leaf/leaf/",
+            );
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: {
+                  ...env,
+                  ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:58804",
+                  ANTIGRAVITY_CSRF_TOKEN: "cli-tok",
+                },
+                proc: fixedProc(sidecarOnlyPid),
+              }),
+            ),
+          );
+        }),
+      ),
+  );
+
+  it.live(
+    "passively refreshes per-PID endpoint in fromEnv (skipping identical writes, preserving sidecar), prunes dead PIDs in retireDead, and logs deduplicated wake_failed no-ops",
+    () =>
+      withDir("leaf-agy-per-pid-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const stateHome = p.join(dir, "state");
+          const exe = p.join(dir, "agentapi-bin");
+          yield* fs.writeFileString(exe, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+          const epFile = (pid: number) =>
+            p.join(stateHome, "leaf", "antigravity", `${pid}@1.json`);
+
+          // 1. Passive CLI capture via Harnesses.fromEnv writes 0o600 per-PID record.
+          const baseEnv = {
+            XDG_STATE_HOME: stateHome,
+            ANTIGRAVITY_CONVERSATION_ID: "agy-passive",
+            ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:58820",
+            ANTIGRAVITY_CSRF_TOKEN: "tok-1",
+            ANTIGRAVITY_AGENTAPI_EXE: exe,
+            ANTIGRAVITY_APP_DATA_DIR: p.join(dir, "appdata"),
+          };
+          yield* Effect.gen(function* () {
+            const harnesses = yield* Harnesses;
+            const home = yield* StateHome;
+            const h = yield* harnesses.fromEnv;
+            assert.strictEqual(h?.name, "antigravity");
+            const rec = yield* ANTIGRAVITY_ENDPOINT.read(
+              home.antigravityEndpointPath(process.pid),
+            );
+            assert.deepStrictEqual(rec, {
+              pid: process.pid,
+              address: "127.0.0.1:58820",
+              token: "tok-1",
+              exe,
+              appData: p.join(dir, "appdata"),
+            });
+            assert.strictEqual(
+              (yield* fs.stat(epFile(process.pid))).mode & 0o7777,
+              0o600,
+            );
+
+            // Second fromEnv with identical env skips redundant disk write.
+            const oldStamp = DateTime.toDate(
+              DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
+            );
+            yield* fs.utimes(epFile(process.pid), oldStamp, oldStamp);
+            yield* harnesses.fromEnv;
+            const afterStat = yield* fs.stat(epFile(process.pid));
+            assert.strictEqual(
+              afterStat.mtime._tag === "Some" ? afterStat.mtime.value.getTime() : 0,
+              oldStamp.getTime(),
+            );
+          }).pipe(Effect.provide(makeLayer({ env: baseEnv })));
+
+          // 2. Passive CLI refresh updates changed token while preserving sidecar: true.
+          yield* Effect.gen(function* () {
+            const home = yield* StateHome;
+            yield* ANTIGRAVITY_ENDPOINT.write(
+              home.antigravityEndpointPath(process.pid),
+              {
+                pid: process.pid,
+                sidecar: true,
+                address: "127.0.0.1:58820",
+                token: "sidecar-tok",
+                exe,
+                appData: p.join(dir, "appdata"),
+              },
+            );
+            yield* (yield* Harnesses).fromEnv;
+            assert.deepStrictEqual(
+              yield* ANTIGRAVITY_ENDPOINT.read(
+                home.antigravityEndpointPath(process.pid),
+              ),
+              {
+                pid: process.pid,
+                sidecar: true,
+                address: "127.0.0.1:58820",
+                token: "tok-2",
+                exe,
+                appData: p.join(dir, "appdata"),
+              },
+            );
+            assert.strictEqual(
+              yield* (yield* Harnesses).sidecarUrl(AGY("agy-passive")),
+              "sidecar://leaf/leaf/",
+            );
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: {
+                  XDG_STATE_HOME: stateHome,
+                  ANTIGRAVITY_CONVERSATION_ID: "agy-passive",
+                  ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:58820",
+                  ANTIGRAVITY_CSRF_TOKEN: "tok-2",
+                  ANTIGRAVITY_AGENTAPI_EXE: exe,
+                  ANTIGRAVITY_APP_DATA_DIR: p.join(dir, "appdata"),
+                },
+              }),
+            ),
+          );
+
+          // 3. retireDead removes dead-PID records while keeping live-PID records.
+          yield* Effect.gen(function* () {
+            const [home, harnesses] = [yield* StateHome, yield* Harnesses];
+            yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(999_991), {
+              pid: 999_991,
+              address: "127.0.0.1:1",
+              token: "stale",
+            });
+            yield* harnesses.retireDead;
+            assert.isFalse(yield* fs.exists(epFile(999_991)));
+            assert.isTrue(yield* fs.exists(epFile(process.pid)));
+          }).pipe(Effect.provide(makeLayer({ env: { XDG_STATE_HOME: stateHome } })));
+
+          // 4. Silent wake no-ops record deduplicated wake_failed observations for missing_endpoint & missing_agentapi.
+          const sid = "agy-silent-noop";
+          yield* Effect.gen(function* () {
+            const [sessions, wake, home] = [
+              yield* Sessions,
+              yield* Wake,
+              yield* StateHome,
+            ];
+            const page = yield* setupPage(p.join(dir, "noop-page"), sid);
+            yield* ANTIGRAVITY_ENDPOINT.remove(
+              home.antigravityEndpointPath(process.pid),
+            );
+            yield* sessions.promptTurn(sid, "t-noop");
+            yield* appendComment(page, "Anyone there?");
+            yield* sessions.closeTurn(sid, { turnId: "t-noop" });
+
+            // Missing endpoint: returns false, logs ONE wake_failed(missing_endpoint), deduped on repeat.
+            assert.isFalse(yield* wake.wakePendingPage(page));
+            assert.isFalse(yield* wake.wakePendingPage(page));
+            const missingEpObs = yield* readObservations(page, {
+              types: ["wake_failed"],
+            });
+            assert.strictEqual(missingEpObs.length, 1);
+            assert.strictEqual(missingEpObs[0]!["harness"], "antigravity");
+            assert.strictEqual(missingEpObs[0]!["error"], "missing_endpoint");
+
+            // Present endpoint but missing agentapi (non-executable exe & empty PATH):
+            // logs ONE wake_failed(missing_agentapi), deduped on repeat.
+            yield* ANTIGRAVITY_ENDPOINT.write(
+              home.antigravityEndpointPath(process.pid),
+              {
+                pid: process.pid,
+                address: "127.0.0.1:58821",
+                token: "tok",
+                exe: p.join(dir, "nonexistent-agentapi"),
+              },
+            );
+            assert.isFalse(yield* wake.wakePendingPage(page));
+            assert.isFalse(yield* wake.wakePendingPage(page));
+            const missingApiObs = yield* readObservations(page, {
+              types: ["wake_failed"],
+            });
+            assert.strictEqual(missingApiObs.length, 2);
+            assert.strictEqual(missingApiObs[1]!["harness"], "antigravity");
+            assert.strictEqual(missingApiObs[1]!["error"], "missing_agentapi");
+          }).pipe(
+            Effect.provide(makeLayer({ env: { XDG_STATE_HOME: stateHome, PATH: "" } })),
+          );
         }),
       ),
   );
@@ -409,7 +678,8 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
 }) + "\\n");`,
           );
 
-          // owner() records empty CSRF when LS is reachable (sandbox refusal covered in sandbox.test.ts).
+          // fromEnv records empty CSRF and owner() succeeds when LS is reachable
+          // (sandbox refusal covered in sandbox.test.ts).
           const srv = Bun.listen({
             hostname: "127.0.0.1",
             port: 0,
@@ -417,19 +687,25 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
           });
           const addr = `127.0.0.1:${srv.port}`;
           yield* Effect.gen(function* () {
-            assert.deepStrictEqual(yield* (yield* Harnesses).owner(AGY("agy-empty")), {
+            const [harnesses, home] = [yield* Harnesses, yield* StateHome];
+            const detected = (yield* harnesses.fromEnv)!;
+            assert.deepStrictEqual(yield* harnesses.owner(detected), {
               kind: "antigravity",
               pid: process.pid,
             });
             assert.deepStrictEqual(
-              (yield* (yield* Sessions).readState("agy-empty"))?.antigravityEndpoint,
+              yield* ANTIGRAVITY_ENDPOINT.read(
+                home.antigravityEndpointPath(process.pid),
+              ),
               { address: addr, token: "", pid: process.pid, exe },
             );
+            assert.isNull(yield* (yield* Sessions).readState("agy-empty"));
           }).pipe(
             Effect.provide(
               makeLayer({
                 env: {
                   XDG_STATE_HOME: stateHome,
+                  ANTIGRAVITY_CONVERSATION_ID: "agy-empty",
                   ANTIGRAVITY_AGENT: "1",
                   ANTIGRAVITY_LS_ADDRESS: addr,
                   ANTIGRAVITY_CSRF_TOKEN: "",
@@ -795,6 +1071,8 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
 
             for (const [v, ve] of [
               ["1.3.3", 0],
+              ["1.3.4-beta.1", 0],
+              ["1.3", 0],
               ["bad", 0],
               ["1.5.25", 1],
             ] as const) {
@@ -884,8 +1162,16 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
           for (const [host, dest, site, want] of [
             ["127.0.0.1:41234", "iframe", "same-site", framed],
             ["localhost:41234", "frame", "cross-site", framed],
+            ["LOCALHOST:41234", "iframe", "same-site", framed],
+            ["[::1]:41234", "iframe", "same-site", framed],
+            ["[::1]", "iframe", "same-site", framed],
+            ["[::ffff:127.0.0.1]:80", "iframe", "same-site", framed],
             ["127.0.0.1:41234", "document", "none", plain],
             ["example.tail.ts.net:41234", "iframe", "same-site", plain],
+            ["evil@localhost", "iframe", "same-site", plain],
+            ["localhost/foo", "iframe", "same-site", plain],
+            ["localhost:99999", "iframe", "same-site", plain],
+            ["", "iframe", "same-site", plain],
             ["preview.example", "iframe", "cross-site", framed],
             ["preview.example", "document", "cross-site", plain],
           ] as const) {
@@ -933,7 +1219,7 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
             url: Schema.String,
             sidecar_url: Schema.optionalKey(Schema.String),
           });
-          const runStart = (pid: number, harness: Harness | null) => {
+          const runStart = (pid: number, harness: Harness | null, sidecar = true) => {
             const out: Array<string> = [];
             const layer = makeLayer({
               env: { XDG_STATE_HOME: stateHome },
@@ -942,9 +1228,15 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
             const cmd = resultCommand("start-probe", {}, StartOut, () =>
               Effect.gen(function* () {
                 const svc = yield* PageServices;
-                yield* ANTIGRAVITY_APP.write((yield* StateHome).antigravityAppPath, {
-                  pid: process.pid,
-                });
+                yield* ANTIGRAVITY_ENDPOINT.write(
+                  (yield* StateHome).antigravityEndpointPath(process.pid),
+                  {
+                    pid: process.pid,
+                    address: "127.0.0.1:58802",
+                    token: "",
+                    ...(sidecar ? { sidecar: true } : {}),
+                  },
+                );
                 const res = yield* startPage(canonPage, {
                   harness,
                   serve: (d, o) =>
@@ -983,21 +1275,23 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
             );
           };
 
-          const desktop = yield* runStart(process.pid, AGY("agy-desktop"));
+          const desktop = yield* runStart(process.pid, AGY("agy-desktop"), true);
           assert.strictEqual(desktop.sidecar_url, "sidecar://leaf/leaf/");
           assert.deepStrictEqual(
             (desktop.findings ?? []).map((f) => f.code),
             ["sidecar-handoff"],
           );
-          for (const [pid, h] of [
-            [process.pid + 1, AGY("agy-desktop")],
+          for (const [pid, h, sidecar] of [
+            [process.pid, AGY("agy-cli"), false],
+            [process.pid + 1, AGY("agy-desktop"), true],
             [
               process.pid,
               { name: "claude-code" as const, session: "cc", agent: "Claude" },
+              true,
             ],
-            [process.pid, null],
+            [process.pid, null, true],
           ] as const) {
-            const out = yield* runStart(pid, h);
+            const out = yield* runStart(pid, h, sidecar);
             assert.isUndefined(out.sidecar_url);
             assert.deepStrictEqual(out.findings ?? [], []);
           }

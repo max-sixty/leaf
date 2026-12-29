@@ -10,9 +10,11 @@
  * Composition follows one strict order: merge raw declarations -> resolve
  * `$modules` -> complete defaults -> validate declaration structure -> stamp
  * derived attribute constraints -> validate cross-declaration relations ->
- * derive states, decisions, retractions, and goals.
+ * derive states, retractions, and goals.
  */
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
+import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
+import { givesAnswer, isQuiet } from "../../browser/runtime/lib/question";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { KERNEL_PROTOCOL } from "../platform/leases";
@@ -63,16 +65,10 @@ export interface DataContractSpec {
   readonly [key: string]: unknown;
 }
 
-interface DecisionEntry {
-  readonly verb: string;
-  readonly retires: Readonly<Record<string, ReadonlyArray<string>>>;
-}
-
 export interface StateDefinition {
   readonly origin: string;
   readonly unit: string;
   readonly record: RecordSpec | null;
-  readonly decides: boolean;
   readonly detail: JsonSchema;
 }
 
@@ -111,7 +107,6 @@ export interface ComposedRegistry {
     readonly [key: string]: unknown;
   };
   readonly $modules: Readonly<Record<string, string>>;
-  readonly $decisions: Readonly<Record<string, DecisionEntry>>;
   readonly $states: Readonly<
     Record<string, Readonly<Record<string, StampedStateEntry>>>
   >;
@@ -200,7 +195,6 @@ export const EMPTY_COMPOSED_REGISTRY: ComposedRegistry = {
   $tones: { names: [] },
   $reactions: { emoji: [] },
   $modules: {},
-  $decisions: {},
   $states: {},
   $layer: { packages: [] },
   $passages: defaultKernelRegistry.$passages,
@@ -304,10 +298,7 @@ export const VerbSpecSchema = Schema.Struct({
   detail: Schema.optionalKey(VerbDetailSpecSchema),
   record: Schema.optionalKey(RecordSpecSchema),
   writer: Schema.optionalKey(Schema.Literal("agent")),
-  attention: OptTrue,
-  unsent: OptTrue,
-  decides: OptTrue,
-  withdraws: OptHtml,
+  task: OptTrue,
   contract: Schema.optionalKey(
     Schema.Struct({ field: Schema.NonEmptyString, attribute: HtmlName }),
   ),
@@ -320,16 +311,10 @@ export const VerbSpecSchema = Schema.Struct({
   }),
   Schema.check(
     Schema.makeFilter((v) => {
-      if (v.attention && v.unsent) {
-        return "verb cannot declare both `attention` and `unsent`";
-      }
-      if (v.withdraws !== undefined && !v.decides) {
-        return "`withdraws` requires `decides: true`";
-      }
       if (v.words && v.record === undefined) return "`words` requires `record`";
       if (v.record !== undefined) {
-        if (v.detail !== undefined || v.contract !== undefined || v.decides) {
-          return "recorded verb cannot declare `detail`, `contract`, or `decides`";
+        if (v.detail !== undefined || v.contract !== undefined) {
+          return "recorded verb cannot declare `detail` or `contract`";
         }
       } else if (v.detail === undefined) {
         return "verb must declare `detail` or `record`";
@@ -341,7 +326,7 @@ export const VerbSpecSchema = Schema.Struct({
         ) {
           return "agent verb requires an `attribute` or `value` record";
         }
-        if (v.words) return "agent verb cannot declare `words`";
+        if (v.words || v.task) return "agent verb cannot declare `words` or `task`";
       } else if (v.text) {
         return "user verb cannot declare `text`";
       }
@@ -392,16 +377,7 @@ export const ElementDeclarationSchema = Schema.Struct({
     Schema.Literals(["markup", "members", "data", "markdown", "empty"]),
   ),
   verbs: Schema.optionalKey(nonEmptyRecord(HtmlName, VerbSpecSchema)),
-  question: Schema.optionalKey(
-    Schema.Struct({
-      when: Schema.optionalKey(AwaitingConditionSchema),
-      submits: OptTrue,
-      answer: HtmlName,
-      all: OptHtml,
-      receipt: OptTrue,
-    }),
-  ),
-  "retired-when": OptHtml,
+  question: Schema.optionalKey(HtmlName),
   exhibit: Schema.optionalKey(ConditionalTrue),
   owners: Schema.optionalKey(nonEmptyArray(WidgetName)),
   refers: Schema.optionalKey(nonEmptyRecord(HtmlName, EmptyObject)),
@@ -429,15 +405,7 @@ export const ElementDeclarationSchema = Schema.Struct({
   ),
   example: OptNonBlank,
   instructions: OptNonBlank,
-}).pipe(
-  Schema.check(
-    Schema.makeFilter((d) =>
-      d["retired-when"] === undefined || d.owners !== undefined
-        ? undefined
-        : "`retired-when` requires `owners`",
-    ),
-  ),
-);
+});
 export type ElementDeclaration = typeof ElementDeclarationSchema.Type;
 
 const ClausesSchema = nonEmptyArray(
@@ -753,11 +721,8 @@ const FINDING_TEMPLATES = {
       `\`inputs\` binds by ${JSON.stringify(v.attrs)}, which the author writes, and a verb's \`record\` writes the same attribute; record the value in another`,
   ),
   "question-answer": declared(
-    () => "`question.answer` must name a user-written verb (`verbs`)",
-  ),
-  "question-blanket": declared(
-    (v: { readonly outcome: string }) =>
-      `\`question.all\` is \`${v.outcome}\`, but no verb here declares \`decides: true\` with \`${v.outcome}\` among its \`outcome\` values`,
+    () =>
+      "`question` must name a verb (`verbs`) that the user writes and that keeps one state for the widget",
   ),
   "verb-detail-schema": declared(
     (v: SchemaReading & { readonly verb: string }) =>
@@ -811,16 +776,6 @@ const FINDING_TEMPLATES = {
       `verb \`${v.verb}\` (\`verbs\`) record attribute \`${v.attr}\` must be` +
       " declared a string or string enum; HTML attributes cannot restore another JSON type",
   ),
-  "deciding-verbs": declared(
-    (v: { readonly verbs: ReadonlyArray<string> }) =>
-      `\`verbs\` ${JSON.stringify(v.verbs)} all declare \`decides: true\`; only one verb may decide which members retire`,
-  ),
-  "deciding-verb": declared(
-    (v: { readonly verb: string }) =>
-      `verb \`${v.verb}\` (\`verbs\`) declares \`decides: true\`:` +
-      " leave out its `unit` and `writer`, and declare `outcome` in its `detail`" +
-      " as a string enum listed in `required`",
-  ),
   "verb-contract": declared(
     (v: {
       readonly verb: string;
@@ -829,16 +784,6 @@ const FINDING_TEMPLATES = {
     }) =>
       `verb \`${v.verb}\` (\`verbs\`) binds detail field \`${v.field}\` to` +
       ` attribute \`${v.attribute}\`: the field must be declared and the attribute declared a string`,
-  ),
-  "withdraws-outcome": declared(
-    (v: { readonly verb: string; readonly outcome: string }) =>
-      `verb \`${v.verb}\` (\`verbs\`) declares \`withdraws: ${v.outcome}\`,` +
-      " which is not a value of its `outcome` field",
-  ),
-  "retired-when": declared(
-    (v: { readonly outcome: string; readonly owner: string }) =>
-      `\`retired-when\` \`${v.outcome}\` is invalid: <${v.owner}>` +
-      " declares no deciding verb (`verbs`) with that outcome",
   ),
 };
 
@@ -1120,10 +1065,6 @@ export const completeDeclarations = (registry: RegistryObject): RegistryObject =
 
 // --- State definitions & decisions ---
 
-export const bodyIsData = (
-  entry: Pick<ElementDeclaration, "content"> | undefined,
-): boolean => entry?.content === "data" || entry?.content === "markdown";
-
 export const verbWriter = (spec: Pick<VerbSpec, "writer">): "user" | "agent" =>
   spec.writer === "agent" ? "agent" : "user";
 
@@ -1137,43 +1078,11 @@ export const stateSpecs = (
         ([, spec]) => writer === undefined || verbWriter(spec) === writer,
       );
 
-export const decides = (spec: Pick<VerbSpec, "decides">): boolean =>
-  spec.decides === true;
-
-const decidingVerbs = (
-  entry: Pick<ElementDeclaration, "verbs"> | undefined,
-): Array<string> =>
-  stateSpecs(entry)
-    .filter(([, spec]) => spec.decides === true)
-    .map(([verb]) => verb);
-
-export const decidingVerb = (
-  entry: Pick<ElementDeclaration, "verbs"> | undefined,
-): string | null => decidingVerbs(entry)[0] ?? null;
-
 const detailProperties = (detail: VerbDetailSpec | undefined): RegistryObject =>
   Predicate.isObject(detail?.properties) ? detail.properties : {};
 
 const detailRequired = (detail: VerbDetailSpec | undefined): ReadonlyArray<string> =>
   Array.isArray(detail?.required) ? detail.required.filter(Predicate.isString) : [];
-
-const decidingOutcomes = (
-  entry: Pick<ElementDeclaration, "verbs"> | undefined,
-): Array<string> => {
-  const verb = decidingVerbs(entry)[0];
-  if (verb === undefined) return [];
-  const outcomeSchema = detailProperties(entry?.verbs?.[verb]?.detail)["outcome"];
-  return Predicate.isObject(outcomeSchema) && Array.isArray(outcomeSchema["enum"])
-    ? outcomeSchema["enum"].filter(Predicate.isString)
-    : [];
-};
-
-export const withdrawingOutcome = (
-  entry: Pick<ElementDeclaration, "verbs"> | undefined,
-): string | null => {
-  const verb = decidingVerb(entry);
-  return verb !== null ? (entry?.verbs?.[verb]?.withdraws ?? null) : null;
-};
 
 export const eventSpec = (
   entry: Pick<ElementDeclaration, "verbs"> | undefined,
@@ -1206,7 +1115,7 @@ export const asksAgent = (
   const state = Predicate.isObject(meaning) ? meaning["state"] : undefined;
   const origin = Predicate.isObject(state) ? state["origin"] : undefined;
   if (registry === null || !Predicate.isString(origin)) return false;
-  return eventSpec(elementDeclaration(registry, origin), event)?.attention === true;
+  return eventSpec(elementDeclaration(registry, origin), event)?.task === true;
 };
 
 /** Same fold destination and construction, independent of `detail` payload domain. */
@@ -1226,6 +1135,7 @@ export const sameStateOperation = (
 };
 
 interface DetailEntry {
+  readonly verbs?: Readonly<Record<string, DetailSpec>> | undefined;
   readonly attributes?: AttributesSchema | undefined;
 }
 
@@ -1233,13 +1143,20 @@ interface DetailSpec {
   readonly unit?: string | undefined;
   readonly detail?: JsonSchemaObject | undefined;
   readonly record?: RecordSpec | undefined;
-  readonly decides?: boolean | undefined;
   readonly contract?:
     | { readonly field: string; readonly attribute: string }
     | undefined;
   readonly text?: boolean | undefined;
   readonly words?: boolean | undefined;
 }
+
+/** Whether an act clears its widget's answer with `{ value: null }`. What that means is
+ *  Leaf's to say (`givesAnswer`), so the verb's own schema has no part in it. */
+export const clearsAnswer = (
+  entry: { readonly question?: string | undefined } | undefined,
+  { verb, detail }: { verb: string; detail: Readonly<Record<string, unknown>> },
+): boolean =>
+  verb === entry?.question && !givesAnswer(detail) && Object.keys(detail).length === 1;
 
 /** Derive the event payload schema for a widget verb (recorded effect or custom detail). */
 export const detailSchema = (
@@ -1374,7 +1291,6 @@ export const stateDefinition = (
     origin,
     unit: spec.unit ?? "widget",
     record: spec.record ?? null,
-    decides: spec.decides === true,
     detail: semanticSchema(detailSchema(entry, spec, options)) as JsonSchema,
   });
 
@@ -1409,26 +1325,6 @@ export const admittedParts = (prefixes: ReadonlyArray<string>): string =>
   prefixes.length > 0
     ? `ids starting with ${prefixes.map(formatQuoted).join(" or ")}`
     : "no visual parts";
-
-const collectRetirementSlots = (
-  entries: Iterable<readonly [string, ElementDeclaration]>,
-): Record<string, Record<string, Array<string>>> => {
-  const slots: Record<string, Record<string, Array<string>>> = {};
-  for (const [tag, entry] of entries) {
-    const outcome = entry["retired-when"];
-    if (outcome === undefined || entry.owners === undefined) continue;
-    for (const owner of entry.owners) {
-      ((slots[owner] ??= {})[outcome] ??= []).push(tag);
-    }
-  }
-  return slots;
-};
-
-/** Owner tag -> outcome -> member tags retired by that outcome. */
-export const retirementSlots = (
-  registry: ComposedRegistry,
-): Record<string, Record<string, Array<string>>> =>
-  collectRetirementSlots(composedElements(registry));
 
 // --- Composition stamps (run strictly AFTER validation) ---
 
@@ -1486,14 +1382,8 @@ const stampDerivedStates = (
   registry: RegistryObject,
   declarations: Record<string, ElementDeclaration>,
 ): void => {
-  const slots = collectRetirementSlots(Object.entries(declarations));
-
-  const decisions: RegistryObject = {};
   const states: RegistryObject = {};
   for (const [tag, decl] of Object.entries(declarations)) {
-    const verb = decidingVerbs(decl)[0];
-    if (verb !== undefined) decisions[tag] = { verb, retires: slots[tag] ?? {} };
-
     const rawEntry = registry[tag];
     const rawAttrs = Predicate.isObject(rawEntry) ? rawEntry["attributes"] : undefined;
     const rawProps =
@@ -1521,9 +1411,9 @@ const stampDerivedStates = (
     }
     if (decl.question !== undefined && rawProps !== undefined) {
       rawProps[GOAL_ATTRIBUTE] = { type: "string" };
+      rawProps["settled"] = { type: "boolean" };
     }
   }
-  registry["$decisions"] = decisions;
   registry["$states"] = states;
 };
 
@@ -1688,7 +1578,6 @@ const validateWidgetRelationsEntry = (
   tag: string,
   decl: ElementDeclaration,
   registry: RegistryObject,
-  declarations: Record<string, ElementDeclaration>,
   source: string,
 ): RegistryFinding | null => {
   const fail = declaredRefusal(source, tag);
@@ -1712,8 +1601,6 @@ const validateWidgetRelationsEntry = (
 
   // Predicates (dereferenced against the full `attributes` resource graph so attribute $refs resolve)
   const conditions: Array<readonly [string, AwaitingCondition]> = [];
-  if (decl.question?.when !== undefined)
-    conditions.push(["question", decl.question.when]);
   for (const markKey of ["exhibit", "flow"] as const) {
     const value = decl[markKey];
     if (Predicate.isObject(value)) conditions.push([markKey, value.when]);
@@ -1772,14 +1659,11 @@ const validateWidgetRelationsEntry = (
 
   // Interactions & module presence
   const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
-  if (decl.question !== undefined && !userVerbs.has(decl.question.answer)) {
-    return fail("question-answer", {});
-  }
   if (
-    decl.question?.all !== undefined &&
-    !decidingOutcomes(decl).includes(decl.question.all)
+    decl.question !== undefined &&
+    (!userVerbs.has(decl.question) || decl.verbs![decl.question]!.unit !== "widget")
   ) {
-    return fail("question-blanket", { outcome: decl.question.all });
+    return fail("question-answer", {});
   }
   const needsModule: Array<string> = [];
   if (decl.verbs !== undefined) needsModule.push("verbs");
@@ -1800,7 +1684,7 @@ const validateWidgetRelationsEntry = (
   }
 
   // State slot uniqueness
-  const physicalSlots = new Map<string, string>();
+  const slots = new Map<string, Array<string>>();
   for (const [verb, spec] of stateSpecs(decl)) {
     if (spec.record === undefined) continue;
     const attr =
@@ -1808,16 +1692,23 @@ const validateWidgetRelationsEntry = (
         ? spec.record.attr
         : null;
     const slotKey = `${spec.unit}\0${spec.record.kind}\0${attr ?? ""}`;
-    const prev = physicalSlots.get(slotKey);
-    if (prev !== undefined) {
+    const held = slots.get(slotKey) ?? [];
+    // A widget can keep the user's marks where their answer will stand, and answers with
+    // them once the user sends it.
+    const clash = held.find(
+      (other) =>
+        !(verb === decl.question && isQuiet(decl, other)) &&
+        !(other === decl.question && isQuiet(decl, verb)),
+    );
+    if (clash !== undefined) {
       return fail("shared-slot", {
-        verbs: [verb, prev],
+        verbs: [verb, clash],
         unit: spec.unit,
         kind: spec.record.kind,
         attr,
       });
     }
-    physicalSlots.set(slotKey, verb);
+    slots.set(slotKey, [...held, verb]);
   }
 
   // Record & custom detail contracts
@@ -1878,50 +1769,6 @@ const validateWidgetRelationsEntry = (
     }
   }
 
-  // Deciding verb
-  const deciding = decidingVerbs(decl);
-  if (deciding.length > 1) return fail("deciding-verbs", { verbs: deciding });
-  if (deciding.length === 1) {
-    const verb = deciding[0]!;
-    const spec = decl.verbs![verb]!;
-    const outcomeSchema = detailProperties(spec.detail)["outcome"];
-    const words =
-      Predicate.isObject(outcomeSchema) && Array.isArray(outcomeSchema["enum"])
-        ? outcomeSchema["enum"]
-        : undefined;
-    if (
-      spec.unit !== "widget" ||
-      verbWriter(spec) !== "user" ||
-      words === undefined ||
-      words.length === 0 ||
-      !words.every(Predicate.isString) ||
-      !detailRequired(spec.detail).includes("outcome")
-    ) {
-      return fail("deciding-verb", { verb });
-    }
-  }
-
-  // Retirement & withdrawal
-  const decidingVerbName = deciding[0];
-  const withdrawn =
-    decidingVerbName !== undefined
-      ? decl.verbs?.[decidingVerbName]?.withdraws
-      : undefined;
-  if (withdrawn !== undefined && !decidingOutcomes(decl).includes(withdrawn)) {
-    return fail("withdraws-outcome", { verb: decidingVerbName!, outcome: withdrawn });
-  }
-  if (decl["retired-when"] !== undefined && decl.owners !== undefined) {
-    for (const owner of decl.owners) {
-      const ownerDecl = declarations[owner];
-      if (
-        ownerDecl === undefined ||
-        !decidingOutcomes(ownerDecl).includes(decl["retired-when"])
-      ) {
-        return fail("retired-when", { outcome: decl["retired-when"], owner });
-      }
-    }
-  }
-
   return null;
 };
 
@@ -1959,7 +1806,7 @@ export const validateRegistry = (
     facts.success.$tones.names,
   );
   for (const [tag, decl] of Object.entries(stamped)) {
-    const problem = validateWidgetRelationsEntry(tag, decl, registry, stamped, source);
+    const problem = validateWidgetRelationsEntry(tag, decl, registry, source);
     if (problem !== null) findings.push(problem);
   }
 
@@ -1970,7 +1817,7 @@ export const validateRegistry = (
  * Canonical single-pass vocabulary composition:
  * merge raw layer + page declarations -> resolve `$modules` -> complete defaults
  * -> validate structure -> stamp derived attribute constraints -> validate
- * relations -> derive states, decisions, retractions, and goals -> attach `$layer`.
+ * relations -> derive states, retractions, and goals -> attach `$layer`.
  */
 export const composeRegistry = (options: {
   readonly layerDeclarations: ReadonlyArray<RegistryObject>;
@@ -2001,7 +1848,6 @@ export const composeRegistry = (options: {
   const ordered: RegistryObject = {};
   for (const key of layerKeys) ordered[key] = merged[key];
   ordered[MODULES] = merged[MODULES];
-  ordered["$decisions"] = merged["$decisions"];
   ordered["$states"] = merged["$states"];
   ordered["$layer"] = { packages: [...options.packageNames] };
   for (const [key, value] of Object.entries(merged)) {

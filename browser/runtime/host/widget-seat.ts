@@ -86,6 +86,7 @@ import { actionPress } from "../lib/controls.js";
 import { contents, objectRef } from "../lib/effect-helpers.js";
 import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
+import { isViewElement } from "../lib/source-nodes.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
@@ -127,12 +128,12 @@ import { activeDraft, draftsOfWidget } from "../records/drafts.js";
 import { activeViewId, sourceViewMemberId } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
 import {
-  decisionFor,
   inputBinding,
   registry,
   upgrades,
   type InputDeclaration,
 } from "../state/registry.js";
+import { SUGGESTION } from "../lib/suggestion.js";
 import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
@@ -268,12 +269,12 @@ type DerivedExternal = Readonly<{
 // one Effect UI pass, with no page-wide DOM sweep.
 const applyRetiredChildren = (
   children: readonly SourceNode[],
-  retires: readonly string[] | undefined,
+  retires: string | undefined,
 ): readonly SourceNode[] => {
-  if (!retires?.length) return children;
+  if (!retires) return children;
   let changed = false;
   const next = children.map((child) => {
-    if (typeof child === "string" || !retires.includes(child.tag)) return child;
+    if (typeof child === "string" || retires !== child.tag) return child;
     changed = true;
     return sealed({
       ...child,
@@ -823,7 +824,7 @@ const TellTried = Mount.make(
 // (`data-lf-view`): a widget that failed shows them all, and draws nothing that would name
 // one or put one in another's place.
 const unviewed = (node: SourceNode): SourceNode =>
-  typeof node === "string" || !node.view ? node : sealed({ ...node, view: undefined });
+  !isViewElement(node) ? node : sealed({ ...node, view: undefined });
 
 // The view that stands in a widget's place while its module failed to load or its code
 // threw: its own `<tag>`, holding Leaf's `.lf-error` box beside the widget's authored
@@ -925,7 +926,7 @@ const drawLoadingAuthored = <Msg>(
 ) => {
   let first = true;
   const children = standInSource(authoredChildren, unloaded).map((child) => {
-    if (typeof child === "string" || !child.view) return drawSource(h, child);
+    if (!isViewElement(child)) return drawSource(h, child);
     const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
     first = false;
     return drawSource(h, child, {
@@ -1224,7 +1225,7 @@ const SeatRoot = Html.component({
       [PAGE_PAINT_ATTRIBUTE.userOverride]:
         ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
       [PAGE_PAINT_ATTRIBUTE.reported]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.reported],
-      ...(decisionFor(node.tag)
+      ...(node.tag === SUGGESTION
         ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
         : {}),
     };

@@ -38,7 +38,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { rowFor } from "../margin/helpers.ts";
+import { claimPage, rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
 import { openMarginCard } from "../threads/support.ts";
 import { expectAcceptAll } from "./helpers.ts";
@@ -641,22 +641,65 @@ test("a press on a change that answered a comment lands", async ({ page, serve }
 });
 
 test("a settled deletion keeps Undo on the containing passage", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PROPOSED_PAGE);
   await openPage(page, served.url);
-  await marginBtn(page, "sug-delete", "accept").click();
+  await resized(page, 1440, 900);
+  await sending(page, "accept the deletion", () =>
+    marginBtn(page, "sug-delete", "accept").click(),
+  );
   await expect(page.locator("#sug-delete")).toBeHidden();
-  const undoBtn = page.getByRole("button", {
+  const passage = rowFor(page, "delete");
+  const undoBtn = passage.getByRole("button", {
     name: "Undo accepting the suggested deletion: Check the thermostat every Sunday.",
     exact: true,
   });
   await expect(undoBtn).toBeVisible();
-  await expect(
-    undoBtn.locator("xpath=ancestor::*[contains(@class, 'lf-margin-cluster')]"),
-  ).not.toHaveClass(/\blf-withheld\b/);
+  await expect(passage).not.toHaveClass(/\blf-withheld\b/);
   await expect(page.locator(".lf-margin-receipt")).toHaveCount(0);
+  await expect(passage.getByRole("status", { name: /^No agent/ })).toBeVisible();
+
+  await claimPage(served, isolatedSession.env);
+  const moveId = String(
+    (await served.readEvents()).findLast((e) => e["widget"] === "sug-delete")!["id"],
+  );
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    moveId,
+    "running",
+    "--text",
+    "removing the reminder",
+  ]);
+  await told(page);
+  await expect(undoBtn).toHaveAttribute("data-lf-agent-workflow", "working");
+  await expect(undoBtn).toHaveAttribute("aria-description", /removing the reminder/);
+
+  // Once the decision's receipt ends, an own task opened on the suggestion also lands on
+  // the passage rather than the hidden empty suggestion.
+  await served.run(["task", "status", served.pageDir, moveId, "done"]);
+  await told(page);
+  await expect(undoBtn).not.toHaveAttribute("data-lf-agent-workflow", /.*/);
+  await served.run([
+    "task",
+    "create",
+    served.pageDir,
+    "sug-delete",
+    "--title",
+    "Check porch circuit",
+    "--status",
+    "running",
+    "--text",
+    "checking the porch circuit",
+  ]);
+  await told(page);
+  const ownTask = passage.getByRole("button", { name: /^On it\b/ });
+  await expect(ownTask).toBeVisible();
+  await expect(ownTask).toHaveAttribute("title", "On it · Check porch circuit");
 });
 
 test("a deletion decided with pins hidden reveals the pin Undo moved to", async ({
@@ -994,7 +1037,6 @@ test(
       await served.postEvent({
         kind: "undo",
         undoes: decision["id"],
-        answered: false,
       });
       await served.postEvent({
         kind: "action",
@@ -1002,7 +1044,6 @@ test(
         widget: "sug",
         verb: "decide",
         detail: { outcome: "reject" },
-        answered: true,
       });
     });
     await told(page);
@@ -1063,7 +1104,7 @@ test("Accept all decides every pending suggestion", async ({ page, serve }) => {
   await (
     await panelMenu(page)
   )
-    .locator('.lf-fp-item[data-lf-row="blanket:accept"]')
+    .locator('.lf-fp-item[data-lf-row="accept-all"]')
     .click();
 
   for (const widget of ["sug-refill", "sug-thistle", "sug-in-card"]) {

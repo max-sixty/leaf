@@ -1,14 +1,16 @@
-/* A registry fact as it holds for one occurrence of its element, read from the
-   occurrence's attributes. The declaration schema (server/source/registry.ts) says which
-   facts may take a condition. A reader asking whether the tag declares the fact at all
-   reads the declaration instead. */
+/* Registry-declared facts and cross-runtime rules shared by the server and the browser:
+   whether a conditional fact holds for an element's attributes (`holdsFor`), whether an
+   element's body is a `<pre>` holding data or Markdown (`DATA_CONTENT`, `bodyIsData`),
+   and why an authored allocation override is inert (`authoredInert`). The declaration
+   schema (server/source/registry.ts) says which facts may take a condition. A reader
+   asking whether the tag declares the fact at all reads the declaration instead. */
 
 type Attributes = Readonly<Record<string, string>>;
 type Condition = Readonly<Record<string, readonly (string | boolean)[]>>;
 
 /** Whether every attribute `when` names holds one of its admitted values. A boolean asks
  * whether a flag is present; other values compare with the attribute's text. */
-export const matchesWhen = (attrs: Attributes, when: Condition | null | undefined) =>
+const matchesWhen = (attrs: Attributes, when: Condition | null | undefined) =>
   Object.entries(when ?? {}).every(([attr, values]) =>
     values.some((value) =>
       typeof value === "boolean"
@@ -27,3 +29,24 @@ const isConditional = (rule: unknown): rule is { readonly when: Condition } =>
  * declaration is returned as declared. */
 export const holdsFor = (attrs: Attributes, rule: unknown): unknown =>
   isConditional(rule) ? matchesWhen(attrs, rule.when) : rule;
+
+/** The `content` values whose body is one `<pre>` holding text: in the notation the
+ *  element's module reads (`data`), or in Markdown, which Leaf reads (`markdown`). */
+export const DATA_CONTENT = ["data", "markdown"] as const;
+
+export const bodyIsData = (
+  entry: Readonly<{ content?: string | undefined }> | undefined,
+): boolean => DATA_CONTENT.some((kind) => kind === entry?.content);
+
+/** Why an authored allocation override means nothing on its element, or null where it
+ *  holds: `"flow"` when a `space` override stands on a flow element, `"content"` when
+ *  an override stands outside page content (`<html>`, `<body>`, `<main>`). */
+export const authoredInert = (
+  key: string,
+  declaration: Readonly<{ flow?: unknown }> | undefined,
+  attrs: Attributes,
+  content: boolean,
+): "flow" | "content" | null => {
+  if (key === "space" && holdsFor(attrs, declaration?.flow)) return "flow";
+  return content ? null : "content";
+};

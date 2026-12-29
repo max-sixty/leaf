@@ -262,7 +262,7 @@ describe("commands/page-list", () => {
           const otherSessionFile = SESSION_LIFECYCLE.file(
             home.sessionFile("s-other-leaf", LIFECYCLE_SUFFIX),
             pathService,
-          ).replace("@70.lifecycle", "@999.lifecycle");
+          ).replace("@71.lifecycle", "@999.lifecycle");
           yield* fs.makeDirectory(pathService.dirname(otherSessionFile), {
             recursive: true,
           });
@@ -371,7 +371,7 @@ describe("commands/page-list", () => {
   );
 
   it.live(
-    "reports no session listening on the live page and in pageList when claim@68.json has no @70.lifecycle and a comment is posted",
+    "reports no session listening on the live page and in pageList when claim@68.json has no @71.lifecycle and a comment is posted",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -398,7 +398,7 @@ describe("commands/page-list", () => {
           const fileLock = yield* FileLock;
           const presence = yield* Presence;
 
-          // Activate r1 and post a user comment after reload while no @70.lifecycle exists.
+          // Activate r1 and post a user comment after reload while no @71.lifecycle exists.
           yield* withActivatedPage(pageDir, () => Effect.void);
           const events = yield* withPageTransaction(pageDir, {}, (tx) =>
             Effect.gen(function* () {

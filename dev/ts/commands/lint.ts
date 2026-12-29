@@ -15,6 +15,10 @@ import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
 import { analyzeCss } from "../../../server/source/css.ts";
 import type { SourceFinding } from "../../../server/platform/refusals.ts";
 import { lintCss } from "../../../server/source/css-lint.ts";
+import {
+  parseSourceDocument,
+  type SourceDocument,
+} from "../../../server/source/html.ts";
 import { lintJs } from "../../../server/source/js-lint.ts";
 import { readPackageBytes } from "../../../server/source/layer-sheets.ts";
 import {
@@ -30,7 +34,12 @@ import { toPosix } from "../lib/paths.ts";
 import { runChecked } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
-const STYLE_TAG_RE = /<style[^>]*>([\s\S]*?)<\/style>/gi;
+const allStyleBlocks = (
+  doc: SourceDocument,
+): ReadonlyArray<{ readonly css: string; readonly line: number }> => [
+  ...doc.styleBlocks,
+  ...doc.samples.flatMap((sample) => allStyleBlocks(sample.document)),
+];
 
 // Runtime-internal owners allowed to call the low-level platform primitives directly.
 const ALLOW_FOCUS = new Set([
@@ -199,15 +208,9 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
       (rel.startsWith("docs/") || rel.startsWith("examples/"))
     ) {
       const html = readFileSync(full, "utf8");
-      STYLE_TAG_RE.lastIndex = 0;
-      for (const match of html.matchAll(STYLE_TAG_RE)) {
-        const body = match[1] ?? "";
-        const bodyOffset = (match.index ?? 0) + match[0].indexOf(body);
-        let prefixLines = 0;
-        for (let i = 0; i < bodyOffset; i++) {
-          if (html.charCodeAt(i) === 0x0a) prefixLines++;
-        }
-        const blockFindings = lintCss(body, rel, {
+      for (const block of allStyleBlocks(parseSourceDocument(html))) {
+        const prefixLines = block.line - 1;
+        const blockFindings = lintCss(block.css, rel, {
           isPackage: false,
           onlyRules: new Set(["css-responsive-query", "css-no-defined-pseudo"]),
           layoutClasses: defaults.layoutClasses,
@@ -216,7 +219,7 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
           const line =
             typeof f.values["line"] === "number"
               ? f.values["line"] + prefixLines
-              : prefixLines + 1;
+              : block.line;
           findings.push({
             ...f,
             values: { ...f.values, line },

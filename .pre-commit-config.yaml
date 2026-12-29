@@ -23,12 +23,6 @@ repos:
         exclude: *verbatim
       - id: check-added-large-files
         exclude: ^((browser/vendor|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.3
-    hooks:
-      - id: ruff-check
-        args: [--fix]
-      - id: ruff-format
   # The JavaScript each TypeScript module compiles to (build/typescript.mjs), written
   # before dependency-cruiser reads the runtime graph.
   - repo: local

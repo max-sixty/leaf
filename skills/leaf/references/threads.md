@@ -88,7 +88,7 @@ of listing options in prose. A press answers faster than typing, and the choice 
 Questions by itself. Put the question, shared facts, and your reasoning in the message
 text, and each option's unique effects and costs inside its card (no `<lf-group>` or
 heading needed). Title options by what choosing them does, mark your advice with
-`recommended` (`authoring-questions.md`, "What a question holds"), and write in your own
+`lf-recommended` (`authoring-questions.md`, "What a question holds"), and write in your own
 voice (“I” = you, “you” = user: “Hold it until you've read it”):
 
 ```bash
@@ -98,13 +98,13 @@ Which store should own sessions?
 I'd keep the account store, which already expires them.
 
 <lf-options id="session-store">
-<lf-option id="session-store-account" label="Keep the account store" recommended><strong>Keep the account store</strong></lf-option>
+<lf-option id="session-store-account" label="Keep the account store"><strong class="lf-recommended">Keep the account store</strong></lf-option>
 <lf-option id="session-store-own" label="Give sessions their own store"><strong>Give sessions their own store</strong> One more service to run.</lf-option>
 </lf-options>
 EOF
 ```
 
-Other asking widgets, such as `<lf-draft required>`, work the same way. Ask on the page
+Other asking widgets work the same way. Ask on the page
 instead, and link the question from the message, when the page should record the
 decision or its evidence needs the column's width (`authoring-questions.md`).
 
@@ -155,10 +155,10 @@ leaf thread reply <answer.ref> --done --resolve --text "Applied."
 leaf thread resolve <page> <message>
 ```
 
-A reply to a thread the user resolved goes in without reopening it, unless it asks them
-something. Reopen it (`leaf thread reopen <page> <message>`) for news they need to stop
-and read, such as a blocker or a change to something they rely on. Their own resolve
-ended the questions in it, so ask again any that still stands.
+A reply to a resolved thread reopens it. Where the user resolved the thread and your
+answer needs no follow-up, add `--resolve` on a `--done` reply to leave it closed, or
+settle quietly with `--no-reply`. Resolving ended any questions in the thread and a reply
+does not bring them back, so ask again any that still stands.
 
 ## What the user has read
 

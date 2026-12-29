@@ -41,6 +41,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
+import { noteServerFault } from "../serving/lifetime";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
@@ -54,7 +55,13 @@ import {
   formatUnanswered,
 } from "./page-ops";
 import { Presence, turnEnding } from "./presence";
-import type { LiveTurn, NudgeBackoff, ResolvedClaim, SessionState } from "./schemas";
+import {
+  DELIVERY,
+  type LiveTurn,
+  type NudgeBackoff,
+  type ResolvedClaim,
+  type SessionState,
+} from "./schemas";
 import {
   Sessions,
   inputWakes,
@@ -198,6 +205,20 @@ export const leftLine = (
   return `${pageDir}: ${said.join(" ")}`;
 };
 
+/** Format a wake line pointing a hookless harness at `leaf delivery read <id>`. */
+const deliveryWakeLine = (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  inputs: ReadonlyArray<EventRecord>,
+  deliveryId: string,
+): string => {
+  const head =
+    `${pageDir} has new input — run \`leaf delivery read ${deliveryId}\` ` +
+    "to read and acknowledge it.";
+  const quoted = quotedInput(events, inputs);
+  return quoted.length > 0 ? `${head} ${quoted}` : head;
+};
+
 // ============================================================================
 // Wake Service (`Context.Service`)
 // ============================================================================
@@ -306,6 +327,8 @@ export class Wake extends Context.Service<Wake, WakeService>()(
   > = Layer.effect(
     Wake,
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -319,6 +342,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >(),
       );
+      const lastUnavailable = new Map<string, string | null>();
 
       const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
         function* (resolved) {
@@ -386,7 +410,12 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             holder !== null ? yield* sessions.readState(holder.claim.id) : null;
 
           let arrives = "which arrives with this message";
-          if (!reaches) {
+          if (
+            harness !== null &&
+            harnesses.specFor(harness.name).deliveryAck === "none"
+          ) {
+            arrives = `which \`leaf page state ${pageDir}\` shows`;
+          } else if (!reaches) {
             arrives = `which \`leaf wait ${pageDir}\` hands you`;
           } else if (
             holder !== null &&
@@ -508,14 +537,35 @@ export class Wake extends Context.Service<Wake, WakeService>()(
 
           // Precompute what the nudge needs outside the session lock.
           const inputs = yield* unwatchedInput(txn);
+          const hookless = harnesses.specFor(harness.name).deliveryAck === "none";
+          if (
+            hookless &&
+            (left === null || left === undefined) &&
+            inputs.length === 0
+          ) {
+            return false;
+          }
           const live = yield* harnesses.liveTurn(harness);
-          const messageText =
-            left !== null && left !== undefined
-              ? NUDGE_OPENING + leftLine(txn.pageDir, txn.events, left)
-              : NUDGE_OPENING + (yield* inputLine(txn.pageDir, txn.events, inputs));
+          const recordsDelivery =
+            hookless &&
+            (left === null || left === undefined) &&
+            inputs.length > 0 &&
+            (yield* harnesses.inputWakes(harness));
+          const deliveryBatch = recordsDelivery
+            ? yield* delivery.batchData(txn.pageDir, txn, inputs)
+            : undefined;
+          const fallbackMessage =
+            deliveryBatch !== undefined
+              ? undefined
+              : left !== null && left !== undefined
+                ? NUDGE_OPENING + leftLine(txn.pageDir, txn.events, left)
+                : NUDGE_OPENING + (yield* inputLine(txn.pageDir, txn.events, inputs));
           const newestInputId =
             inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
 
+          let unavailable:
+            | { readonly reason: string; readonly detail: string }
+            | undefined;
           const nudged = yield* sessions.updateState(sessionId, (state) =>
             Effect.gen(function* () {
               const current = yield* claims.holder(txn.pageDir);
@@ -548,6 +598,18 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                 return [undefined, false] as const;
               }
 
+              let messageText: string;
+              let recordedDeliveryId: string | undefined;
+              if (deliveryBatch !== undefined) {
+                const recorded = yield* delivery.recordDelivery([deliveryBatch]);
+                recordedDeliveryId = recorded.id;
+                messageText =
+                  NUDGE_OPENING +
+                  deliveryWakeLine(txn.pageDir, txn.events, inputs, recorded.id);
+              } else {
+                messageText = fallbackMessage!;
+              }
+
               const sent = yield* harnesses.nudge(harness, () => messageText, {
                 title: left ? "Leaf: reminder" : "Leaf: new input",
                 onFailure: (code, detail) =>
@@ -560,9 +622,20 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                     code,
                     detail,
                   ),
+                onUnavailable: (reason, detail) => {
+                  unavailable = { reason, detail };
+                },
               });
 
               if (!sent) {
+                if (recordedDeliveryId !== undefined) {
+                  yield* fs
+                    .remove(
+                      DELIVERY.file(home.deliveryPath(recordedDeliveryId), pathService),
+                      { force: true },
+                    )
+                    .pipe(Effect.ignore);
+                }
                 if (backoffFor(currentBackoff, mark) !== undefined) {
                   const failed = markFailed(currentBackoff, mark, {
                     nowSeconds: tSeconds,
@@ -585,6 +658,23 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               return [next, true] as const;
             }),
           );
+
+          if (nudged) {
+            lastUnavailable.delete(txn.pageDir);
+          } else if (unavailable !== undefined) {
+            lastUnavailable.set(
+              txn.pageDir,
+              yield* withFsPathLock(
+                noteServerFault(
+                  txn.pageDir,
+                  "wake_failed",
+                  unavailable.detail,
+                  lastUnavailable.get(txn.pageDir) ?? null,
+                  { harness: harness.name, error: unavailable.reason },
+                ),
+              ),
+            );
+          }
 
           return nudged;
         },

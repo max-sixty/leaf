@@ -15,12 +15,11 @@
      a hovering pointer, and the chip while what it opens shows (`aria-expanded`). One
      that carries badges (`.lf-badges`), as the icon does, draws no ground in
      any state, since its badges stand over its top edge. One that commits what it stands
-     in wears the user's green (`data-lf-tone="user"`) where it sends a comment or a
-     reply, and the accent (`data-lf-tone="accent"`) as a rewrite's Save or a widget's
-     Send. A disc (`data-lf-disc`) is drawn in its action's own ink (`data-lf-tone`:
-     `user`, `accent`, `ink`, `positive` or `negative`) and shows its state on a disc
-     behind the glyph rather than a chip, as a text box's Send and Dictate and a
-     thread's Resolve and Reopen do. One seated inside a
+     in, as Send and a rewrite's Save do, wears the user's green (`data-lf-tone="user"`).
+     A disc (`data-lf-disc`) is drawn in its action's own ink (`data-lf-tone`: `user`,
+     `ink`, `positive` or `negative`) and shows its state on a disc behind the glyph
+     rather than a chip, as a text box's Send and Dictate and a thread's Resolve and
+     Reopen do. One seated inside a
      page-owned box (`data-lf-seated`), as the icon is inside
      `<lf-icon>`, inherits its seat's corner radius so its focus ring follows
      the seat's shape.
@@ -30,7 +29,8 @@
      opens a gap it folded, steps its border back.
    - `commit`: the one press on a surface that commits the user's work, framed in the
      accent; pressed (`aria-pressed`), as a question's Done once answered, in the ok
-     tone.
+     tone. The maintainer chose the accent here, though Send and Save wear the user's
+     green.
    - `mark`: a small symbol seated on the thing it acts on, at a corner or in a
      block's toolbar, where a larger face would cover the thing. One riding a
      corner stands on a patch of its ground (`data-lf-corner`), and one standing alone
@@ -46,13 +46,14 @@
      count at its head, set as a message's time is (records/thread/transcript.js), and a
      quote's label where it opens the whole quote (records/thread/thread-card.js). Trial:
      an external field-end action with no adjacent control (`data-lf-control`, with
-     `data-lf-tone="user"` for Questions or `"thread"` for Threads) wears a compact framed
-     button face that stays strictly within one line height so swapping occupants never
-     resizes the row. One whose look is drawn by what it stands in or holds
-     (`data-lf-bare`), as a clickable walk pip (records/walk-pips.js) and the notice at
-     the folded icon (panel/panel-view.js) are, is a transparent target. One that opens the
-     item its words name elsewhere (`data-lf-link`), as an own task's word opens its row
-     in Tasks (records/thread/messages.js), is underlined at rest as a link is.
+     `data-lf-tone="user"` for Questions or `"thread"` for Threads) frames its word in a
+     compact button face that stays strictly within one line height so swapping occupants
+     never resizes the row, and its key stands beside the frame. One whose look is drawn
+     by what it stands in or holds (`data-lf-bare`), as a clickable walk pip
+     (records/walk-pips.js) and the notice at the folded icon (panel/panel-view.js) are,
+     is a transparent target. One that opens the item its words name elsewhere
+     (`data-lf-link`), as an own task's word opens its row in Tasks
+     (records/thread/messages.js), is underlined at rest as a link is.
    - `row`: one row of a list or menu, whose words are what the reader scans, so they
      stand in the ink; the row under the pointer or the keys is washed, and the row
      the list stands on (`aria-current`) wears the accent's stripe and tint, or the

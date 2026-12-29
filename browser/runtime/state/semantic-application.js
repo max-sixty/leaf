@@ -7,26 +7,24 @@
  * Promises, rendering instances, and proof of presentation stay outside this owner.
  */
 import {
-  ended,
   hasSource,
-  isTask,
   liveWidgetQuestions,
   questionContexts,
   questionPlaceNames,
-  on,
   updateTask,
 
 
 } from "./work/source.js";
+import { foldedRecordValue } from "../lib/question.js";
 import { turnMessage } from "../lib/thread-readings.js";
+import { collection, ended, on, rowList } from "../lib/work-standing.js";
 import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
   foldProjection,
-  foldedValue,
   foldWidgetStates,
-  questionValue,
+  answers,
   stateCoordinate,
 } from "./projection/model.js";
 import { stampedState, sameStateDefinition } from "./registry-contract.js";
@@ -48,7 +46,6 @@ import {
   namesPending,
 } from "./pending/model.js";
 import { PENDING } from "./thread/identity.js";
-
 
 
 
@@ -131,9 +128,6 @@ const DRAWN_LOCALLY                    = new Set(["sending", "accepted"]);
 
 
 
-
-
-
 // The log's id for a gesture this tab sent: its ledger entry's while it stands, its
 // receipt's, the logged event carrying its attempt, once it has left.
 function admittedId(
@@ -158,7 +152,16 @@ function advance(
   const state = LIFECYCLE[entry.state][signal];
   if (state === undefined) return entry;
   if (state === null) return null;
-  return { ...entry, state, admitted: entry.admitted ?? admitted };
+  const event = entry.admitted ?? admitted;
+  // The message or rewrite goes by the log's id from here, so the user can edit, link to
+  // and undo it before a reading holds it.
+  const thread =
+    entry.thread && event
+      ? entry.thread.kind === "edit"
+        ? { ...entry.thread, id: event.id, pending: false }
+        : { ...entry.thread, id: event.id, content_version: event.id, pending: false }
+      : entry.thread;
+  return { ...entry, state, admitted: event, thread };
 }
 
 
@@ -175,13 +178,6 @@ function advance(
 
 
 /** A server view with its basis, the transport identity, left off. */
-
-
-/** The selections `readWork` publishes from a view's questions and tasks
- * (`standing.collection`). */
-
-
-
 
 
 
@@ -271,108 +267,53 @@ function normalizedProjection(
   return { entries, desiredIds };
 }
 
-const NO_WITHDRAWALS                    = [];
-
-/** What a widget says of its question (`question`) as `next()`, the root a gesture of it
- * leaves, holds its state: true or false, or undefined from a widget that asks nothing.
- * `tag` is the widget's kind, where anything names it. The transition that takes the
- * gesture asks (`enqueue`), and folds that root only if the asker calls `next`. */
-
-
-
-
-
-
-// What this tab's gestures the log has yet to read say of each widget's question: the
-// word the newest of them carries, by widget.
-const gestureAnswers = (
-  local                        ,
-)                               => {
-  const said                       = new Map();
-  for (const { widget, event } of local)
-    if (widget !== null && typeof event.answered === "boolean")
-      said.set(widget, event.answered);
-  return said;
-};
-
-/* The admitted inventory owns membership. Whether a widget's question is answered is
- * the widget's own word, which its gesture carries (`answered`), so a gesture this tab
- * has sent answers or reopens the question as it is drawn, before its POST settles
- * it: the deck moves on, and Questions lets the item go, in the press's task. The served
- * record takes over once the log holds the gesture, and a refusal leaves the served
- * record as it was. Widget values come from the same local-inclusive fold used by their
- * controls, so a partial answer is visible before its POST settles the question. */
-// A widget's question as this tab reads it, from the served record, its
-// widget's state, the verb that answers it, that widget's withdrawals and its gestures' word.
-const widgetQuestion = (
-  served                                                   ,
-  widget              ,
-  verb        ,
-  withdrawals                            ,
-  said                     ,
-)           => {
-  // An undo of the answer carries the widget's word for the state after it, so the
-  // word, not the served record, says whether the answer still stands.
-  const item = said === undefined ? served : saidAnswered(served, said);
-  const { value, present } = questionValue(widget, verb, item.answered);
-  const pendingValue =
-    (widget.entries                  ).some(
-      ({ e }) => e.verb === verb && !Number.isInteger(e.seq),
-    ) ||
-    withdrawals.some(({ e }) => e.verb === verb || e.id === item.answer?.event?.id);
-  const answer = present
-    ? { value, event: pendingValue ? null : (item.answer?.event ?? null) }
-    : null;
-  return { ...item, answer };
-};
-
-// A served widget record as the widget's gesture leaves it: answered, or open on the
-// user again where the server had it answered. One the server withdrew stays withdrawn,
-// and an open one keeps its next actor, which only the log decides.
-const saidAnswered =                     (item   , said         )    =>
-  item.state === "ended" && item.outcome !== "done"
-    ? item
-    : said
-      ? { ...item, ...ended("done"), answered: true }
-      : item.answered
-        ? { ...item, ...on("user"), answered: false }
-        : item;
-
 /** The served questions as this tab reads them. A widget's question keeps where the
- * server says it stands and its next actor, which only the log decides, apart from what
- * its widget's own gestures say of its answer.
- * @param said what this tab's gestures say of each widget's question
- *   (`gestureAnswers`) */
+ * server says it stands and its next actor, which only the log decides, except that an
+ * act of this tab's on the verb that answers it, or an undo of one, answers or reopens it
+ * as it is drawn, before its POST settles it: the deck moves on, and Questions lets the
+ * item go, in the press's task. The served record takes over once the log holds the
+ * gesture, and a refusal leaves it as it was. */
 function normalizedQuestions(
   questions                                   ,
-  widgets                                   ,
   descriptors                                 ,
-  pendingWithdrawals                                                         ,
-  said                              ,
+  { desired, pendingWithdrawals }                                   ,
 )             {
-  const withdrawing = Map.groupBy(
-    pendingWithdrawals.values(),
-    (withdrawal) => withdrawal.e.widget,
+  const withdrawn = new Set(
+    [...pendingWithdrawals.values()].map(({ coordinate }) => coordinate),
   );
   return (questions ?? []).map((item)           => {
     if (!hasSource(item, "widget")) return item;
-    const sourceId = item.source.id;
-    const widget = widgets.get(sourceId);
-    const declaration = descriptors.get(item.source.id)?.declaration.question;
-    const verb = declaration?.answer;
-    const word = said.get(sourceId);
-    if (!verb || !widget) return word === undefined ? item : saidAnswered(item, word);
-    const withdrawals = withdrawing.get(sourceId) ?? NO_WITHDRAWALS;
-    return widgetQuestion(item, widget, verb, withdrawals, word);
+    const { id } = item.source;
+    const verb = descriptors.get(id)?.declaration.question;
+    if (!verb) return item;
+    const coordinate = stateCoordinate(id, id, verb);
+    const held = desired.get(coordinate);
+    const pending = held !== undefined && !Number.isInteger(held.e.seq);
+    // A question the server withdrew stays withdrawn.
+    if (
+      (!pending && !withdrawn.has(coordinate)) ||
+      (item.state === "ended" && item.outcome !== "done")
+    )
+      return item;
+    if (held && answers(held))
+      return {
+        ...item,
+        ...ended("done"),
+        answered: true,
+        answer: {
+          value: held.spec.record ? held.value : held.e.detail,
+          event: null,
+          ...("says" in held.e && { says: held.e.says }),
+        },
+      };
+    return {
+      ...item,
+      ...(item.answered && on("user")),
+      answered: false,
+      answer: null,
+    };
   });
 }
-
-// The selections a list of records publishes (`standing.collection`).
-const collection = (all                              )            => ({
-  all,
-  user: all.filter((item) => item.next_actor === "user"),
-  unanswered: all.filter((item) => item.state !== "ended"),
-});
 
 const NO_WORK_LISTS                = { questions: [], tasks: [], done: [] };
 
@@ -399,8 +340,7 @@ const threadIndex = (
 const servingIndex = (workflows                     ) => {
   const serving                        = new Map();
   for (const workflow of workflows)
-    if (workflow.task !== null && !serving.has(workflow.task))
-      serving.set(workflow.task, workflow);
+    if (!serving.has(workflow.task)) serving.set(workflow.task, workflow);
   return serving;
 };
 
@@ -417,15 +357,6 @@ const shownView = (served                        )                  =>
  * answers them all. Which other questions a send answers waits for the server's reading
  * of it. A row keeps the place the server gave it, and one that ended in this tab lists
  * first in Done, newest first as the server serves it. */
-// The list a record's row stands on (server/records/activity.ts, `rowList`).
-const rowList = (record                 )                             =>
-  record.state === "ended"
-    ? "done"
-    : record.next_actor === "user"
-      ? "questions"
-      : record.next_actor === "agent" && isTask(record)
-        ? "tasks"
-        : null;
 // A task this tab published, as the row the server would list it under.
 const localRow = (item      )               => ({
   kind: "task",
@@ -567,6 +498,21 @@ function widgetIndex(root              )                                     {
 
 const NO_ENTRIES                = { actions: [], undo: [] };
 
+// The widgets whose answer in force a turn of the agent's took in and didn't give back. An
+// answer it has finished with has no workflow left.
+const deliveredAnswers = ({ effective }              )                      => {
+  const byInput = new Map(effective.workflows.map((each) => [each.input, each]));
+  const delivered = new Set        ();
+  for (const item of effective.work.all) {
+    const event = item.answered && hasSource(item, "widget") && item.answer?.event;
+    if (!event) continue;
+    const workflow = byInput.get(event.id);
+    const taken = workflow?.taken_in && workflow.reason !== "handed_back";
+    if (!workflow || taken) delivered.add(item.source.id);
+  }
+  return delivered;
+};
+
 // The parts of the root any widget's reading draws from.
 const widgetParts = (root              ) => ({
   descriptors: root.document.descriptors,
@@ -575,6 +521,7 @@ const widgetParts = (root              ) => ({
   hostAvailable: root.effective.hostAvailable,
   ready: root.effective.phase === "ready",
   index: widgetIndex(root),
+  delivered: deliveredAnswers(root),
 });
 
 function widgetReading(
@@ -610,6 +557,8 @@ function widgetReading(
           inForce: standing
             .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
+          delivered:
+            verb === descriptor.declaration.question && parts.delivered.has(id),
           undo: parts.hostAvailable
             ? [...localUndo, ...durableUndo].filter((event) => event.verb === verb)
             : [],
@@ -621,11 +570,6 @@ function widgetReading(
     actions,
   };
 }
-
-// A widget's reading of `root`, read once, as its selection (`selectWidget`) reads the
-// published root: for a root a transition is still computing (`WidgetWord`).
-export const widgetReadingIn = (root              , descriptor                  ) =>
-  widgetReading(widgetParts(root), descriptor);
 
 export function createSemanticApplication({
   registry = AtomRegistry.make(),
@@ -767,13 +711,7 @@ export function createSemanticApplication({
     );
     const widgets = foldWidgetStates(document.authored, projection);
     const servedQuestions = ready
-      ? normalizedQuestions(
-          view?.questions,
-          widgets,
-          document.descriptors,
-          projection.pendingWithdrawals,
-          gestureAnswers(local),
-        )
+      ? normalizedQuestions(view?.questions, document.descriptors, projection)
       : [];
     const servedTasks = ready ? (view?.tasks ?? []).filter(({ id }) => stands(id)) : [];
     const servedItems = recordIndex([...servedQuestions, ...servedTasks]);
@@ -831,21 +769,22 @@ export function createSemanticApplication({
       return thread ? [thread] : [];
     };
     const unheld = isUnheld(state);
-    // A send this tab has not delivered, in the served workflow's shape, naming the
-    // record it serves once `localUpdates` publishes it.
+    // A send this tab has not delivered, in the served workflow's shape. It serves a task
+    // of its own until `localUpdates` names the thread's newest.
     const localWorkflow = (entry             )                  => {
       const turn = isTurnEvent(entry.event) ? entry.thread : null;
       const thread = threadOfEntry(entry);
       if (!turn || thread === null || !stands(turn.id)) return null;
+      const id = `pending:${entry.event.attempt}`;
       return {
-        id: `pending:${entry.event.attempt}`,
+        id,
         seq: entry.order,
         input: turn.id,
         message: turnMessage(turn),
         thread,
         local: true,
         coordinate: ["thread", thread],
-        task: null,
+        task: id,
         state: "waiting",
         reason: null,
         taken_in: false,
@@ -1192,20 +1131,14 @@ export function createSemanticApplication({
       });
       return true;
     },
-    // Take the user's gesture into the ledger, in one publication that draws it. An
-    // action, or an undo of one, carries what its widget says of its question as the
-    // gesture leaves the widget's state (`answered`), asked of the root this publication
-    // installs before anyone reads it, so the same publication draws the question
-    // answered or open and the POST carries the word to the log (`answered`).
+    // Take the user's gesture into the ledger, in one publication that draws it.
     enqueue(
       event         ,
       timestamp        ,
       {
         plainText = event.text ?? event.emoji ?? "",
         launching = false,
-        answered,
       }
-
 
 
         = {},
@@ -1220,7 +1153,10 @@ export function createSemanticApplication({
           : null;
       const undoTarget =
         event.kind === "undo"
-          ? before.unresolved.find((item) => item.localId === event.undoes)
+          ? before.unresolved.find(
+              (item) =>
+                item.localId === event.undoes || item.admitted?.id === event.undoes,
+            )
           : null;
       const undone =
         undoTarget?.event ??
@@ -1267,19 +1203,11 @@ export function createSemanticApplication({
                       ?.definition,
                 },
               },
-              value: spec.record ? foldedValue(event, spec.record) : event.verb,
+              value: spec.record
+                ? foldedRecordValue(event.detail, spec.record)
+                : event.verb,
             }
           : null;
-      // The action whose widget's question the gesture speaks for: the action itself,
-      // or the one an undo takes back, drawn, still sending or in the log, whose
-      // `origin` names the widget's kind where no captured descriptor does.
-      const acted = event.kind === "undo" ? (target?.e ?? undone) : event;
-      const concerned = acted?.kind === "action" ? acted.widget : null;
-      const kind = concerned
-        ? (before.document.descriptors.get(concerned)?.tag ??
-          (acted && "meaning" in acted ? acted.meaning.state?.origin : null) ??
-          null)
-        : null;
       const added              = {
         event: structuredClone(event),
         localId,
@@ -1301,7 +1229,6 @@ export function createSemanticApplication({
         state: "sending",
         admitted: null,
         launching,
-        widget: concerned,
       };
       if (added.event.kind === "action" && before.authoritative) {
         // What the widget showed: an unanswered action it draws from hides what the log
@@ -1314,20 +1241,7 @@ export function createSemanticApplication({
           (over?.event                                  )?.through_seq ?? Infinity,
         );
       }
-      const unresolved = [...before.unresolved, added];
-      const word = concerned
-        ? answered?.(concerned, kind, () => {
-            const next = { ...before, unresolved }                  ;
-            return { ...next, effective: derive(next) };
-          })
-        : undefined;
-      // The entry is still this transition's own until it publishes.
-      if (
-        typeof word === "boolean" &&
-        (added.event.kind === "action" || added.event.kind === "undo")
-      )
-        added.event.answered = word;
-      publishFold({ unresolved });
+      publishFold({ unresolved: [...before.unresolved, added] });
       return added;
     },
     // The POST accepted `attempt` as the log's `accepted`.

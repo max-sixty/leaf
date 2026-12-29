@@ -111,8 +111,8 @@ export { adoptRegistry } from "./state/registry.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
 // A key binding as the keys Leaf shows spell it on this platform.
 export { spell } from "./dom/keyboard/bindings.js";
-// What each drawing of a question offers as its answers.
-export { offered } from "./records/questions/offered.js";
+// The commands filed under a scope's name, wherever the user is.
+export { scopesNamed } from "./dom/keyboard/key-scopes.js";
 // A press of the command at an address, as a finger asks for it from the page's controls.
 export { askKey } from "./dom/keyboard/key-scopes.js";
 // What a test gives an element of its own its keys with.
@@ -240,7 +240,7 @@ import { getService } from "./base/document-context.js";
 import type { WidgetCommand } from "./records/pending/dispatch.js";
 import { widgetDescriptorFor } from "./records/widget-descriptors.js";
 import { applicationState } from "./state/semantic-state.js";
-import { immutable, type WidgetReading } from "./state/widget-reading.js";
+import type { WidgetReading } from "./state/widget-reading.js";
 
 /** Read a widget owner's current semantic reading by its authored `{ id, tag }`. */
 export function readWidget(owner: Element, get: AtomRead = readAtom): WidgetReading {
@@ -259,5 +259,5 @@ export const dispatchWidget = (owner: Element, command: WidgetCommand) => {
       `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
     );
   const delivery = getService(CommandDispatch).dispatchWidget(descriptor, command);
-  return delivery ? immutable({ reading: readWidget(owner), delivery }) : null;
+  return delivery ? { reading: readWidget(owner), delivery } : null;
 };

@@ -6,7 +6,7 @@ the page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its C
 the page's own stylesheet. This guide holds what neither the starting widget nor a check
 tells you. The rest is in the code under `leaf --root`:
 
-- **What a declaration may hold**: `$keys`, `$verbs` and `$question` in
+- **What a declaration may hold**: `$keys`, `$attributes` and `$verbs` in
   `browser/registry.json`.
 - **Widgets** (`/runtime/effect-widget.js`): `browser/runtime/effect-widget.ts`, and
   `WidgetMeta` in `browser/runtime/state/widget-output.ts` for `defineWidget`'s options.
@@ -67,10 +67,9 @@ part is optional:
 when to use the package. Whatever their selectors, `theme.css` ranks below every
 package's `defaults.css`, then come the Layouts, `overrides.css` and the page's own CSS.
 
-A page keeps its own copy of a package given by path, so after you edit the package run
-`leaf page init` again with the same `--package` options. A later package's declaration
-of a tag replaces an earlier one whole. A `$` map, such as `$data`, merges by its
-members, and a member set to `null` is deleted.
+Path packages copy into the page, so rerun `leaf page init` with the same `--package`
+flags after edits. Later tag declarations replace earlier ones whole; `$` maps (such as
+`$data`) merge by key, and `null` deletes a key.
 
 ### Declaring a widget
 
@@ -143,7 +142,6 @@ rest in the tab.
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it    |
-| A question that waits on the user        | `question`, without which the widget is never on their Questions list               |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
@@ -152,7 +150,7 @@ rest in the tab.
 | How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
-closes first, the page's next opening sends it where its verb is `unsent`, and otherwise
+closes first, the page's next opening sends it where its verb is quiet, and otherwise
 tells the user it wasn't sent. What a failed `SaveFile` would have written isn't kept.
 
 `Kept` needs four parts, and where one is missing the state is lost on reload, with no
@@ -171,14 +169,20 @@ and `record: { kind: "attribute", attr }` a list of the members that carry it. W
 a member's place have kinds of their own (`$verbs`). A `detail` schema holds the rest.
 `h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
 verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
-`units[id]`.
+`units[id]`. The tag's `question` verb also gives `delivered`, true once the agent has
+the answer; because the margin omits _Queued_ and _Delivered_ for answers, draw `pickup`
+or `check` on the picked answer with `symbolSvg` from `/runtime/lib/symbols.js` and
+`.lf-picked`.
 
-**What an answer says.** Give a widget that asks `answerWords` in `defineWidget`'s
-options, or the lists say only "Answered".
+**Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
+of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a
+task on you. Leaf saves any other press and gives you the last with your next delivery.
+An answer must carry all it rests on, such as a slider's value: you never hear of earlier
+presses. To clear one, record `{ value: null }`, also before a pick after Done.
 
-**What Undo says.** Give `RecordAction` a `says`, such as `"asked the school about
-Friday"`, and Undo names the press by it in every tab. Without one, Undo says only
-`recorded “ask”`, with the verb's name.
+**What a press says.** Give `RecordAction` a `says`, such as `"asked the school about
+lunch"`, by which Undo names it. For an answer, give its words, as the picked
+names, which Questions shows after "Answered:".
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's draft, so half-typed words survive a reload and its keys, errors, Send, border
@@ -323,13 +327,12 @@ before the widget's `reads` are bound.
   `sourceText(node)` and `sourceInline(node)` from `effect-widget.js`, which take no
   `get`.
 - **Work on the page**: `readWork(get)` gives `{ phase, work }`. Until `phase` is
-  `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds what
-  waits on the user, a row for each answer, and `answered` the questions that ended, the
-  dropped ones too. `tasks` holds open tasks and `finished` those that ended. `plan`
-  holds the agent's goals, the tasks that other questions and tasks were opened under.
-  `listsAtom` in `browser/runtime/records/work/place.ts` shows what each row holds, and
-  `PlanStep` in `browser/runtime/state/work-list-api.ts` a goal.
-  `Navigate.make({ to: { work: id } })` goes to one.
+  `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds
+  open questions (one row per answer), `answered` ended or dropped ones, `tasks` open
+  tasks, `finished` ended ones, and `plan` top-level goals (row shapes: `listsAtom` in
+  `browser/runtime/records/work/place.ts` and `PlanStep` in
+  `browser/runtime/state/work-list-api.ts`). `Navigate.make({ to: { work: id } })` goes
+  to one.
 - **Threads**: `readThreads(get)` from `threads.js`.
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
   `readWork` then returns other fields, which `place.ts` lists too.
@@ -364,11 +367,9 @@ Those keys work while the user's last focus or click was in that part. Where the
 is the page's one tool, use `at: "host"` and write `<lf-name autofocus tabindex="-1">`,
 so that they work as the page opens and after a press on the widget's own words.
 
-In a widget that asks, mark each answer's row `answer: true`, with `recommended`,
-`chosen` and `commits` from the Model. Leaf numbers them 1 to 9 and offers them in
-Questions and the question's thread. Draw each digit with `keys.badge`. Give a recommended
-answer's name the class `lf-recommended`, which adds the “recommended” chip that Questions
-shows.
+In a widget that asks, mark each answer's row `answer: true`. Its digit, 1 to 9,
+works anywhere in the question. Draw it with `keys.badge`. Class a recommended
+answer's name `lf-recommended`.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from
@@ -462,12 +463,12 @@ id of a drawing that declares its parts in `visual` (`picture-parts.md`). From
 To draw whole conversations in a layout of your own, mount
 `PrimaryReader({ ready, release })` on an element of the widget's view, and draw a
 `ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its key,
-or `"reply"`. Leaf draws each part there, in the page's tree with the rest of the view,
-where the page's CSS styles it. It emits `Threads` with the threads to lay out, and
-`Open` with one to show. Once you have drawn what one asks for, pass its `token` in
-`ready`. Until then the page, or the link that led there, waits. Raise `release` to
-show news it held back. The widget needs an `id`. `examples/developer/lunch-chat.page` under
-`leaf --root` is a whole one to copy from.
+or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
+`Threads` with the threads to lay out, and `Open` with one to show. Once you have drawn
+what one asks for, pass its `token` in `ready`. Until then the page, or the link that led
+there, waits. Raise `release` to show news it held back. For a chat, pass `keeps: true`:
+a send then leaves the user in the box. The widget needs an `id`.
+`examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
 
 ## Themes, styling, and Leaf's chrome
 
@@ -479,10 +480,9 @@ with `--lf-accent` for links and what is current, and `--lf-ok` for what is the 
 what they picked, what waits on them, and the focus ring. Write each colour as
 `light-dark(…)` where the theme has a dark version. `body` needs
 `background: var(--lf-ground)`, `color: var(--lf-ink)` and a font. `--lf-sans`,
-`--lf-serif`, `--lf-mono` and `--lf-r` set faces and corners. Where a page lists no
-other theme, yours must also style code, tables and quotations. Where it lists `reading`
-or `ui` first, yours states only what differs. `packages/reading/theme.css` is one to
-copy from.
+`--lf-serif`, `--lf-mono` and `--lf-r` set faces and corners. Style code, tables and
+quotations unless the page lists `reading` or `ui` first (copy from
+`packages/reading/theme.css`).
 
 Four things keep Leaf's own colours until a theme sets them, so look at each in both of
 the schemes that `leaf page check --render` draws:

@@ -8,6 +8,7 @@
  */
 import { Predicate, Result } from "effect";
 import { Base64 } from "effect/encoding";
+import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
 import { layoutNames } from "../../browser/runtime/lib/layout-names";
 import { extractCssUrlSpans } from "../source/css";
 import {
@@ -25,11 +26,7 @@ import {
   type SourceDocument,
 } from "../source/html";
 import { DOCUMENT_LAYER_ORDER } from "../source/layer-sheets";
-import {
-  type RegistryObject,
-  bodyIsData,
-  elementDeclaration,
-} from "../source/registry";
+import { type RegistryObject, elementDeclaration } from "../source/registry";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,
@@ -46,7 +43,6 @@ import {
 } from "./document-markers";
 import {
   BROWSER_DIRS,
-  escapeRegex,
   type ExecutingArtifact,
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
@@ -58,7 +54,7 @@ export type Address = (pathWithSuffix: string) => string | undefined;
 const textEncoder = new TextEncoder();
 
 const PAGE_PATH_RE = new RegExp(
-  `^/(?:(?:page|${MEDIA_DIR}|${BROWSER_DIRS.join("|")})/.+|${LAYER_TOP_FILES.map(escapeRegex).join("|")})$`,
+  `^/(?:(?:page|${MEDIA_DIR}|${BROWSER_DIRS.join("|")})/.+|${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
 );
 
 type TextEdit = readonly [start: number, end: number, replacement: string];
@@ -677,6 +673,7 @@ export const pageDelivery = (
     readonly shareUrl?: string | undefined;
     readonly probe?: string | undefined;
     readonly runtimeIdentity?: string | undefined;
+    readonly interactionLog?: boolean | undefined;
     readonly marks?: Readonly<Record<string, string>> | undefined;
   },
 ): Delivery => {
@@ -700,6 +697,7 @@ export const pageDelivery = (
       "data-lf-release": options.releaseId,
       "data-lf-share-url": options.shareUrl,
       "data-lf-runtime-identity": options.runtimeIdentity,
+      "data-lf-interaction-log": options.interactionLog === false ? "off" : undefined,
     },
   });
   return {

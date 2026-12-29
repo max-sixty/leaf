@@ -55,15 +55,15 @@ Done by the agent:
   thread, a widget, another element or the page. A reply carrying `task` opens one on
   its thread, under the reply's id. Either may open directly in `running` (starting work
   with an optional `detail` line and `turn`), `waiting`, `later`, or `on_hold`. `gates`
-  lists the widget questions to keep out of Questions, the list of what waits on the
-  user, until the task ends. `parent_task`, here or on a message of the agent's, names
+  lists the questions to keep out of Questions, the list of what waits on the user,
+  until the task ends. `parent_task`, here or on a message of the agent's, names
   the task that the record it opens is a step of.
 - <a id="kind-task_status"></a>**`task_status`** changes the state of an open task the
   agent opened itself (`running`, `waiting`, `later`, `on_hold`), or ends it (`done`,
   `failed`, `dropped`), with an optional `detail` line. `state: "running"` puts an own
   task or an update the agent owes in hand (with `turn`), as a progress message carrying
   `start` also does ("Messages"); any other status ends the start on the task. With
-  `state: "done"` it can instead settle the user's answer on a page widget, which no
+  `state: "done"` it can instead settle the user's press on a page widget, which no
   reply can. `../agents/session-lifetime.md`, "Workflows and tasks", says when a start
   ends.
 - <a id="kind-handover"></a>**`handover`** says that the agent has finished with the
@@ -238,17 +238,18 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 
 - Every message and reaction of the user's has it, and so does every report, every page
   error, and a render reading that holds a failure.
-- The user's other input has it when its verb declares `attention: true`, when it is a
+- The user's other input has it when its verb declares `task: true`, when it is a
   save that left out a change (`unmerged`; `settledAttention` in `admission.ts`), or
-  when it changes a question, an owed answer, work the agent has in hand or that work's
-  inputs (`attentionReading` in `workflows.ts`).
+  when it changes a question or an owed answer (`attentionReading` in `workflows.ts`). A quiet act (`isQuiet` in
+  `../../browser/runtime/lib/question.ts`) changes none of these.
 - An `undo` has it whenever the event it withdraws did, or was an edit a revision `kept`,
   since the agent may have been told of that event. The withdrawn event itself is no
   longer input (`unacknowledged`).
-  It also has it when it withdraws an action the user sent whose widget the agent may
+  It also has it when it withdraws an action whose widget the agent may
   have written it into since (`writtenSince`): its data was written after the action, or
   its markup changed and holds what the action records. For a position, only a change in
-  the units' order counts, and where the verb declares no `record`, any change does.
+  the units' order counts, and where a verb that isn't quiet declares no `record`, any
+  change does.
   Then only the agent can take it back.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
   failure never have it.
@@ -258,11 +259,11 @@ causes, or with the user's next message in chat (`deliverable` in
 `../agents/delivery.ts`): what a render reading advises, and
 what the user has changed through a widget, such as a saved draft or a moved card. The
 delivery carries each change as it then stands, so it leaves out one the user replaced
-or took back before the agent heard of it. It also leaves out what they haven't sent: an
-act whose verb declares `unsent`, or one at the verb `question.answer` names while that
-question is open, unless that verb declares `attention` (`actionsInForce` in
-`../agents/page-ops.ts`). Its pickup names them with the input they go with, so the page
-marks an edit it carried as delivered. A `resolve` or `reopen` without `attention` goes
+or took back before the agent heard of it, and a quiet act made before an answer its
+widget has given since, which sent what it held (`changesSince` in
+`../agents/page-ops.ts`). Beside words of the user's it also carries each quiet act that
+stood as they wrote them, which the words may be about (`goesAlong` in
+`../agents/delivery.ts`). A quiet act in it says `sent: false`. A `resolve` or `reopen` without `attention` goes
 in no delivery, since it changes nothing the agent has to do, and the next delivery from
 its thread says whether the thread is closed.
 
@@ -288,8 +289,7 @@ the widget whole, when the other came after the last `seq` its widget showed the
 (`through_seq`) and hasn't been taken back. That is the last its tab had read, but a
 widget shows the user's own unanswered act over anything the tab reads later, so another
 act of the same verb there meanwhile carries that one's. An `attempt` starts with its browser's id.
-Where one act is unsent work, as a form's settings are, and the other isn't, as its
-answer isn't, neither refuses the other at the same `unit`. What a later reader couldn't
+Where one act is quiet, as a form's settings are, and the other isn't, as its answer, neither refuses the other at the same `unit`. What a later reader couldn't
 recover without that vocabulary, admission records in the `meaning` of each `action` and
 `report`:
 
@@ -305,10 +305,11 @@ recover without that vocabulary, admission records in the `meaning` of each `act
 - **`state`** is what the verb set and the values it accepted, as the event's revision
   declared them. When a later layer has the verb set something else, or no longer
   accepts the event's value, the event stays in the log but sets nothing
-  (`../source/layer-registry.md`). A new description or `attention` leaves the event in
+  (`../source/layer-registry.md`). A new description or `task` leaves the event in
   force.
-- **`answer`** is present on the action that answers its widget's question, even one the
-  page only ever showed settled (`question` in `../../browser/registry.json`). It holds the
+- **`answer`** is present on an action that answers its widget's question, even one the
+  page only ever showed settled (`question` in `../../browser/registry.json`), and absent
+  from one that clears the answer (`givesAnswer`). It holds the
   thread the widget's `resolves` names, which the action closes, or null. It is null too
   when the action declines what the widget proposed, or the widget had stopped asking.
 
@@ -321,13 +322,10 @@ and `facts.ts` says what the words of an action are. Nothing a tab is sent carri
 `facts`; only the raw log (`GET /api/events`) does.
 
 - An `action` or `report` records the words, cut short where they are long, and the
-  names of the elements it names (`says`, `names`). A Done on a multiple choice records
-  the options picked at that moment (`picked`), in the words of the pick it confirms,
-  and what the user had written in their own words beside them (`words`). An action
-  whose verb declares `unsent` records that it isn't `sent`.
+  names of the elements it names (`says`, `names`). A quiet action records that it isn't
+  `sent`.
 - A message records the element its anchor names (`element`), or the names of the
-  elements in its `viewing` (`names`). The user's message or rewrite also records their
-  unsent work on the widgets it is about (`unsent`).
+  elements in its `viewing` (`names`).
 
 ### Position moves
 
@@ -349,12 +347,12 @@ has given new ranks to moves into that container.
 Three rules decide whether a widget's question is answered and what a revision does to
 the user's decisions:
 
-1. **Each action carries `answered`.** The widget works out whether its question is
-   answered once the action takes effect, and sends that on every action on it and every
-   undo of one. The latest value in force decides. Undoing the widget's newest action
-   brings back the value before it, unless an older action was undone in between, when
-   the undo's own value counts (`actionAnswers`). Admission requires the field where the
-   widget asks, refuses it elsewhere, and never recomputes it.
+1. **The latest act on the answering verb decides.** The question is answered while that
+   act stands and gives an answer, as every one does but one whose `detail.value` is
+   `null`, which clears the answer. The clear replaces the answers before it, and undoing
+   it brings the last of them back. The server reads this from the log (`meaning.answer`
+   on the act in force, `reduceQuestions`), and the browser from the same rule on its own
+   fold, so a press answers its question before the log has it.
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
    element removes it from the decisions resting on it that were made on earlier
    revisions (`restatedReading`). A pick, which records a set, loses that member and
@@ -362,7 +360,7 @@ the user's decisions:
    loses every member and holds no such words stops applying, so what the revision marks
    `selected` shows. One the user emptied themselves still stands. Restating the whole
    widget leaves the pick whole, along with whatever they have changed on it since they
-   last sent it (`unsent`), which the revision's author was never told of. Any other
+   last sent it, which the revision's author was never told of. Any other
    decision resting on it stops applying. No decision the user had already replaced
    comes back. A pick also leaves out each member the page's markup no longer holds in
    the widget, `restated` or not. That asks nothing again, a pick left with no members
@@ -372,8 +370,8 @@ the user's decisions:
    refused (`staleDecisionError`), so the tab gives the user back what they did, and so
    is an edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or
-   that holds a restated element, is open until an action made on that revision or a
-   later one says it is answered. An action made on an earlier revision that arrives
+   that holds a restated element, is open until an answer made on that revision or a
+   later one. A thread that the answer had closed opens with it. An action made on an earlier revision that arrives
    late doesn't answer it, and nor does an undo that leaves no action made since, even
    where an older decision stands again. Editing the markup without `restated` asks
    nothing again.
@@ -426,12 +424,8 @@ A thread closes and opens again by these rules:
   names the thread, answers for the thread: until it reopens, the agent owes only the
   user's later answers on its widgets, and then owes again what was unanswered.
 - A `reopen` opens it again. So does a reply in words, the agent's emoji, or the user's
-  edit of a message, except as the next rule says. The user's reactions, progress
-  messages, failure answers and `no_reply` don't.
-- When an agent posts into a thread the user resolved, Leaf marks the message
-  `unannounced: true` and the thread stays closed, unless the message asks the user
-  something. Whether to bring the thread back is the agent's call, which it makes with
-  `leaf thread reopen`.
+  edit of a message. The user's reactions, progress messages, failure answers and
+  `no_reply` don't.
 
 When a harness gives up on an input it writes a `failure` code, on a reply in the thread
 or, for an answer on a page widget, on a `failed` pickup (`failAnswer`). The input then
@@ -450,9 +444,10 @@ An agent's message waits on the user only where it asks a question:
 While the agent owes the user's words in a thread an answer, the widget questions that
 thread is about are the agent's to move, so they leave Questions: the question of a page
 widget the thread is anchored on, and those of widgets in its earlier messages. They
-return once the agent replies, unless an open task names them in `gates`. The delivery lists them as
-`discussed`, so the agent can choose which to gate. A thread on one item of the
-asking widget takes no question off the list, since the widget's other items still wait
+return once the agent replies, unless an open task names them in `gates`. A delivery that
+owes a reply lists the page's open `questions`, whether or not its message is about one,
+so that the agent can choose which to gate, and `leaf task create` names those that
+still stand in Questions. A thread on one item of the asking widget takes no question off the list, since the widget's other items still wait
 on the user (`questions.heldBy`): one `datum` or `part` it draws, or an element inside it
 where one of its verbs declares a `unit`, as a table's rows each have an answer.
 

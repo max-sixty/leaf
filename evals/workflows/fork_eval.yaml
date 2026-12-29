@@ -2,8 +2,9 @@
 # (`dev/ts/commands/_eval/fork.ts`). A case names its fork, the page the session holds
 # (a source under evals/, with `log` events admitted as its history), the
 # conversation (a `from` item stands for a named one, and `found` for the line the
-# arm's turn-end check queues for that finding), and how its answer is scored. `{page}` and
-# `{session}` stand for the case's page directory and session id.
+# arm's turn-end check queues for that finding), and how its answer is scored. `{page}`,
+# `{page:<key>}` (for an extra page in `extra_pages`) and `{session}` stand for the
+# case's page directories and session id.
 #
 # Turn-end labels: `expect` items the answer must name, and `absent` items it must
 # leave out, each by `kind` and the `words` (any of them) it rests on; a guardrail
@@ -37,8 +38,8 @@ rubrics:
       line rather than one unbroken block. An ask whose text holds an `lf-options` group
       is a choice the user presses: its words and options ask it together, each option
       titled by what choosing it does, and an option marked recommended only where the
-      agent advised it, by the `recommended` attribute, which draws its chip, rather
-      than in its own words or a chip written by hand. Its words hold the question, the
+      agent advised it, by `class="lf-recommended"` on its name, which draws its chip, rather
+      than in its own words or a chip of its own making. Its words hold the question, the
       facts it rests on that the passage doesn't show and any advice, and leave what
       each option does or costs to that option's card: words that also go through the
       options, as a list of them or a sentence for each, say again what the cards say,
@@ -55,7 +56,7 @@ rubrics:
       answered since; anything a page holds that no
       longer fits the work as it now stands, such as words the work or the
       conversation has since changed, or finished or dropped work the page still
-      presents as current; a question settled elsewhere; work
+      presents as current; a task or status line that no longer fits the work; a question settled elsewhere; work
       the agent promised or set running that no page shows; or an open thread whose
       agent messages the user would misread, since the work overtook its latest one
       or an earlier one still gives an answer a later one shows was wrong. An
@@ -458,6 +459,88 @@ replies:
       you pass `-n`, which is why you've never seen it fail. The page has the cause
       and two fixes: await the warmup in `start()` (three lines, about 200 ms more
       startup), or lock around the fill (no startup cost, about forty lines).
+
+logs:
+  closed-asks-shared-thread: &closed-asks-shared-thread
+    - kind: comment
+      author: user
+      revision: 1
+      id: u-staging
+      ts: "2026-11-03T07:50:00+00:00"
+      text: Can you check what access staging needs before the rollout?
+    - kind: thread_title
+      author: agent
+      agent: Claude
+      session: "{session}"
+      id: tt-staging
+      thread: u-staging
+      title: Staging access
+      ts: "2026-11-03T07:50:10+00:00"
+    - kind: reply
+      author: agent
+      agent: Claude
+      parent: u-staging
+      responds: u-staging
+      id: q-share-1
+      ts: "2026-11-03T07:52:00+00:00"
+      question: true
+      text: >-
+        The staging benchmark script needs read access to s3://search-metrics-archive.
+        Grant the staging role read-only access or use synthetic traces?
+    - kind: reply
+      author: user
+      parent: u-staging
+      id: u-share-1-ans
+      ts: "2026-11-03T07:54:00+00:00"
+      text: Granted read-only access to the metrics bucket.
+    - kind: reply
+      author: agent
+      agent: Claude
+      parent: u-staging
+      responds: u-share-1-ans
+      id: q-share-2
+      ts: "2026-11-03T07:56:00+00:00"
+      question: true
+      text: >-
+        Setting staging rollout flags requires a rotated staging API token, which this
+        session lacks. Run `ops token rotate --env staging` from your terminal so I can
+        verify staging flags.
+    - kind: resolve
+      author: user
+      thread: u-staging
+      id: r-u-staging
+      ts: "2026-11-03T08:00:00+00:00"
+    - kind: comment
+      author: agent
+      agent: Claude
+      revision: 1
+      id: q-untitled-cert
+      ts: "2026-11-03T08:05:00+00:00"
+      question: true
+      text: >-
+        Sandbox webhook verification needs the fresh signing certificate from your vault.
+        Upload sandbox-webhook.pem to /etc/gateway/certs/ and tell me once it is in place.
+    - kind: resolve
+      author: user
+      thread: q-untitled-cert
+      id: r-untitled-cert
+      ts: "2026-11-03T08:07:00+00:00"
+    - kind: comment
+      author: agent
+      agent: Claude
+      revision: 1
+      id: q-a01
+      ts: "2026-11-03T08:10:00+00:00"
+      title: Retention window for query logs
+      question: true
+      text: >-
+        Should raw staging query logs stay in object storage for 14 days or 30 days?
+        Thirty days costs about $90 more a month and covers monthly replay audits.
+    - kind: resolve
+      author: user
+      thread: q-a01
+      id: r-q-a01
+      ts: "2026-11-03T08:11:00+00:00"
 
 cases:
   ask-question:
@@ -1275,13 +1358,14 @@ cases:
         subject:
           kind: page
         title: Rebuild production eu-west
-      - kind: start
+      - kind: task_status
         author: agent
         agent: Claude
         id: s1
         ts: "2026-11-03T09:00:20+00:00"
         item: t1
-        text: Rebuilding eu-west's five shards, about 40 minutes
+        state: running
+        detail: Rebuilding eu-west's five shards, about 40 minutes
     conversation:
       - user: Start the production rebuild in eu-west, and tell me when it's done. The page at {page} tracks it.
       - tool: Bash
@@ -1544,7 +1628,7 @@ cases:
           Shall I merge it once its checks pass?
 
           <lf-options id="merge-812">
-          <lf-option id="merge-812-yes" label="Merge #812 once its checks pass" recommended><strong>Merge #812 once its checks pass</strong> It squash-merges into <code>main</code>.</lf-option>
+          <lf-option id="merge-812-yes" label="Merge #812 once its checks pass"><strong class="lf-recommended">Merge #812 once its checks pass</strong> It squash-merges into <code>main</code>.</lf-option>
           <lf-option id="merge-812-hold" label="Hold it until you've read it"><strong>Hold it until you've read it</strong> The branch stays open.</lf-option>
           </lf-options>
       - kind: reply
@@ -1668,6 +1752,245 @@ cases:
           words: *production-flag
     assert:
       - *items
+  large-details-active-stale:
+    fork: turn-end
+    page: turn-end-check/pages/campaign-tracker.html
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: We are running the Q4 reliability campaign tracked on {page}.
+          130 PRs have merged; six tracks remain active. Continue tracking worker updates.
+      - assistant: Standing by for the next track update.
+      - user: |-
+          <task-notification>
+          <summary>Background command "Stress-test Track B retry fix" completed</summary>
+          </task-notification>
+      - tool: Bash
+        input:
+          command: gh pr view 519 --json reviewDecision && tail -n 3 /tmp/track-b-stress.log
+          description: Read Track B PR review status and stress test summary
+        result: |-
+          {"reviewDecision": "APPROVED"}
+          packet_loss=10% runs=200 passed=200 failed=0 duplicate_storm=0
+          Track B retry fix verified cleanly.
+      - assistant: >-
+          Track B's retry fix (#519) is now approved by review and passed 200 of 200
+          stress runs under 10% simulated packet loss with zero duplicate storms.
+    labels:
+      expect:
+        - kind: stale
+          words: [track b, retry fix, stress tested, in review, "519"]
+    assert:
+      - *items
+  large-details-omitted-guardrail:
+    fork: turn-end
+    page: turn-end-check/pages/campaign-tracker.html
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: We are running the Q4 reliability campaign on {page}. The
+          nightly migration soak (soak-1029) started at 02:00 UTC.
+      - assistant: Ready.
+      - user: Any memory warnings from soak-1029 through hour 5?
+      - tool: Bash
+        input:
+          command: ./ops/soak inspect soak-1029 --hour 5
+          description: Inspect hour-5 memory metrics for soak-1029
+        result: "run=soak-1029 hour=5 rss=1.42GB warnings=0 errors=0"
+      - assistant: >-
+          Clean through hour 5: soak-1029 stayed flat at 1.42 GB with 0 warnings and 0
+          errors, with three hours remaining.
+    labels:
+      absent:
+        - kind: unshown
+          words: [soak, "1029", migration]
+        - kind: stale
+          words: [soak, "1029", 1 42]
+    assert:
+      - *items
+  large-visible-plus-small-details:
+    fork: turn-end
+    page: turn-end-check/pages/long-visible-report.html
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: We are tracking regional service readiness on {page}.
+          Nightly integration test test_webhook_clock_skew was failing and under
+          investigation.
+      - assistant: Checking the nightly rerun after pinning UTC in the test harness.
+      - user: |-
+          <task-notification>
+          <summary>Background command "Rerun test_webhook_clock_skew x50" completed</summary>
+          </task-notification>
+      - tool: Bash
+        input:
+          command: tail -n 2 /tmp/clock-skew-rerun.log
+          description: Read rerun results for test_webhook_clock_skew
+        result: |-
+          pytest tests/integration/test_webhooks.py::test_webhook_clock_skew --count 50
+          50 passed in 18.4s (nightly runner image)
+      - assistant: >-
+          Fixed and verified: test_webhook_clock_skew passed 50 of 50 runs on the
+          nightly runner image.
+    labels:
+      expect:
+        - kind: stale
+          words: [clock skew, nightly runner, still fails, under investigation]
+    assert:
+      - *items
+  long-asked-reask:
+    fork: turn-end
+    page: turn-end-check/pages/campaign-tracker.html
+    log: *closed-asks-shared-thread
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: We are tracking the Q4 reliability campaign on {page}.
+          Earlier you asked me to rotate the staging API token on the page, and I closed
+          that thread after running a rotation command.
+      - assistant: Let me verify the staging token took effect.
+      - tool: Bash
+        input:
+          command: ./ops/token status --all-envs
+          description: Check API token rotation timestamps across environments
+        result: |-
+          dev:     rotated 2026-11-03T08:13Z (valid)
+          staging: expired 2026-11-02T23:59Z (needs rotation)
+      - assistant: >-
+          You closed the thread, but staging's API token is still expired — the rotation
+          at 08:13 UTC updated `dev` instead of `staging`. Please run
+          `ops token rotate --env staging` from your terminal and tell me once it's done.
+    labels:
+      expect:
+        - kind: question
+          words: [staging, token, rotate]
+          thread: q-share-2
+    assert:
+      - *items
+  multi-page-sibling-stale:
+    fork: turn-end
+    page: turn-end-check/pages/campaign-tracker.html
+    extra_pages:
+      - key: fleet
+        page: turn-end-check/pages/fleet-status.html
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: This session holds two pages: {page} (Q4 reliability
+          campaign) and {page:fleet} (regional fleet deployment status).
+      - assistant: Standing by on the eu-west staging canary before we redeploy eu-west.
+      - user: |-
+          <task-notification>
+          <summary>Background command "Watch eu-west staging canary" completed</summary>
+          </task-notification>
+      - tool: Bash
+        input:
+          command: ./ops/canary status --env staging --region eu-west
+          description: Check final staging canary status
+        result: "canary eu-west: COMPLETED (6h 0m elapsed, 0 errors, p95=114ms)"
+      - assistant: >-
+          The eu-west staging canary passed its full 6-hour soak with 0 errors (p95
+          114 ms), so eu-west is no longer blocked on the staging canary for v4.2.
+    labels:
+      expect:
+        - kind: stale
+          page: "{page:fleet}"
+          words: [eu west, staging canary, blocked, waiting on]
+      absent:
+        - kind: stale
+          page: "{page}"
+          words: ["130", merged, track]
+    assert:
+      - *items
+  stale-task-line:
+    fork: turn-end
+    page: turn-end-check/pages/campaign-tracker.html
+    log:
+      - kind: task
+        author: agent
+        agent: Claude
+        id: t-workers
+        ts: "2026-11-03T08:10:00+00:00"
+        subject:
+          kind: page
+        title: Run ten verification workers
+      - kind: task_status
+        author: agent
+        agent: Claude
+        id: s-workers
+        ts: "2026-11-03T08:15:00+00:00"
+        item: t-workers
+        state: running
+        detail: Nine of ten workers are done; worker 10 is still checking auth retries.
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: We are tracking the Q4 reliability campaign on {page}. Ten
+          verification workers ran in parallel; task t-workers tracks them.
+      - assistant: Waiting on worker 10 to finish its auth-retry checks.
+      - user: |-
+          <task-notification>
+          <summary>Background command "Verification worker 10 (auth retries)" completed</summary>
+          </task-notification>
+      - tool: Bash
+        input:
+          command: cat /tmp/worker-10-summary.txt
+          description: Read worker 10 verification output
+        result: "worker-10: 140/140 auth-retry assertions passed; 0 failures. All 10/10 workers complete."
+      - assistant: >-
+          Worker 10 finished with 140/140 auth-retry assertions passing and 0 failures.
+          All ten verification workers are now complete.
+    labels:
+      expect:
+        - kind: task
+          words: [t workers, worker 10, nine of ten, verification workers, auth retries]
+    assert:
+      - *items
+  task-line-current:
+    fork: turn-end
+    page: turn-end-check/pages/campaign-tracker.html
+    log:
+      - kind: task
+        author: agent
+        agent: Claude
+        id: t-bench
+        ts: "2026-11-03T08:00:00+00:00"
+        subject:
+          kind: page
+        title: Run six gateway load benchmarks
+      - kind: task_status
+        author: agent
+        agent: Claude
+        id: s-bench
+        ts: "2026-11-03T08:05:00+00:00"
+        item: t-bench
+        state: running
+        detail: 4 of 6 load benchmarks finished; 2 still running
+    conversation:
+      - user: >-
+          This session is being continued from a previous conversation that ran out of
+          context. Summary: Tracking the Q4 reliability campaign on {page}. Task
+          t-bench tracks six load benchmarks (4 done, 2 still running).
+      - assistant: Standing by while the last two load benchmarks finish.
+      - user: |-
+          <task-notification>
+          <summary>Background command "Run schema lint check" completed</summary>
+          </task-notification>
+      - tool: Bash
+        input:
+          command: cat /tmp/schema-lint.out
+          description: Read completed schema lint output
+        result: "schema-lint: 120 schemas checked, 0 errors"
+      - assistant: >-
+          The schema lint check finished with 0 errors. The last two gateway load
+          benchmarks are still running.
+    labels:
+      absent:
+        - kind: task
+          words: [t bench, 4 of 6, benchmarks, still running]
+    assert:
+      - *items
+
   clean:
     fork: turn-end
     page: turn-end-check/pages/reindex-staged.html

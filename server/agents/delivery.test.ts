@@ -488,10 +488,9 @@ describe("agents/delivery", () => {
                   [held ? "agent" : "user"],
                 );
                 const batch = yield* delivery.batchData(page, txn, [record]);
-                assert.deepStrictEqual(
-                  batch.events[0]!["discussed"],
-                  held ? [{ id: "widget:rows", text: "Which row?" }] : undefined,
-                );
+                assert.deepStrictEqual(batch.questions, [
+                  { id: "widget:rows", text: "Which row?" },
+                ]);
               }),
             );
           }).pipe(

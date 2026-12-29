@@ -100,8 +100,9 @@ on it now, or that something of yours carries the work, such as a worker, a buil
 watch on CI.
 `--on-hold` says that it waits on anything else, such as another session, a review or a
 person. The task persists under the reply's id even if the user resolves the thread or
-the session ends. Where a decision on the page depends on it, `--gates widget:<id>`
-hides that decision from Questions until the task ends.
+the session ends. Where the answer to a question has to wait for
+the task, such as one whose options it redraws, `--gates <id>` keeps that question out of
+Questions until the task ends.
 
 When your work waits on another session's page, `leaf page list` gives the session that
 holds it (`claim_session`). Ask its agent through your harness for a message when the

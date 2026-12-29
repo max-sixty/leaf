@@ -53,7 +53,7 @@ Done by the agent:
   `version` lists it in `settles`, and then that version's markup stands in its place.
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
-  its thread, under the reply's id. `gates` lists the widget questions to keep out of
+  its thread, under the reply's id. `gates` lists the questions to keep out of
   Questions, the list of what waits on the user, until the task ends. `parent_task`,
   here or on a message of the agent's, names the task that the record it opens is a step
   of.
@@ -449,8 +449,9 @@ An agent's message waits on the user only where it asks a question:
 While the agent owes the user's words in a thread an answer, the widget questions that
 thread is about are the agent's to move, so they leave Questions: the question of a page
 widget the thread is anchored on, and those of widgets in its earlier messages. They
-return once the agent replies, unless an open task names them in `gates`. The delivery lists them as
-`discussed`, so the agent can choose which to gate. A thread on one item of the
+return once the agent replies, unless an open task names them in `gates`. A delivery that
+owes a reply lists the page's open `questions`, whether or not its message is about one,
+so that the agent can choose which to gate. A thread on one item of the
 asking widget takes no question off the list, since the widget's other items still wait
 on the user (`questions.heldBy`): one `datum` or `part` it draws, or an element inside it
 where one of its verbs declares a `unit`, as a table's rows each have an answer.

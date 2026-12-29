@@ -355,9 +355,9 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
 
     const cases: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
       comment: { kind: "comment", ...untitled, ...owes("reply") },
-      "comment on a decision": {
+      "comment on a page that asks something": {
         kind: "comment",
-        discussed: [{ id: "widget:w1", text: "Which store should own it?" }],
+        questions: [{ id: "widget:w1", text: "Which store should own it?" }],
         ...untitled,
         ...owes("reply"),
       },

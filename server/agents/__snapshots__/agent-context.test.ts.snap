@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 36,
-    "delivery_clauses_distinct_total_chars": 15567,
+    "delivery_clauses_distinct_total_chars": 15984,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -59,15 +59,15 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       },
       "comment_single": {
         "events_bytes": 517,
-        "handling_bytes": 3399,
+        "handling_bytes": 3477,
         "threads_bytes": 454,
-        "total_bytes": 4791,
+        "total_bytes": 4869,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 3536,
+        "handling_bytes": 3614,
         "threads_bytes": 1033,
-        "total_bytes": 5557,
+        "total_bytes": 5635,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3503,
+      "action_in_thread": 3583,
       "action_page_question": 1769,
-      "comment_untitled": 3344,
-      "edit_rewrite": 3749,
-      "reaction_on_reply": 4073,
-      "reply_titled": 3470,
+      "comment_untitled": 3424,
+      "edit_rewrite": 3829,
+      "reaction_on_reply": 4153,
+      "reply_titled": 3550,
       "resolve": 476,
     },
     "wakes_chars": {
@@ -677,7 +677,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 2790,
+      "chars": 2870,
       "opening": "If the event asks for work, first post one line in its",
       "when": [
         "always",
@@ -687,12 +687,12 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 472,
-      "opening": "The user's decisions in \`discussed\` are what their",
+      "chars": 809,
+      "opening": "The batch's \`questions\` are what the page still asks the",
       "when": [
         {
           "required": [
-            "discussed",
+            "questions",
           ],
         },
       ],

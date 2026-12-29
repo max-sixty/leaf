@@ -35,7 +35,7 @@ import { type ComposedRegistry } from "../source/registry";
 import { loadRevision, type RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { Claims } from "./claims";
-import { Delivery, quotedInput, wakeInputs } from "./delivery";
+import { Delivery, type DeliveryBatch, quotedInput, wakeInputs } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { makeAgentTestLayer } from "./test-helpers";
 import { eventClauses } from "./page-ops";
@@ -165,11 +165,7 @@ interface PageFixture {
   readonly freeze: (events: ReadonlyArray<EventRecord>) => Effect.Effect<
     {
       readonly id: string;
-      readonly batch: {
-        readonly handling: Rec;
-        readonly threads: ReadonlyArray<Rec>;
-        readonly events: ReadonlyArray<Rec>;
-      };
+      readonly batch: DeliveryBatch;
     },
     unknown
   >;
@@ -2032,12 +2028,12 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
 });
 
 // ============================================================================
-// 5. Decisions (`waiting`/`discussed`), playground `unsent`, `meaning.state`, `about`
+// 5. Decisions (`waiting`/`questions`), playground `unsent`, `meaning.state`, `about`
 // ============================================================================
 
 describe("delivery contracts — decisions, playground unsent, meaning.state & section about", () => {
   it.live(
-    "carries `waiting` on picks, `discussed` on decision comments/replies/edits/picks, and strips `meaning.state`",
+    "carries `waiting` on picks, the page's open `questions` with an update owed a reply, and strips `meaning.state`",
     () =>
       withPage(
         {
@@ -2096,19 +2092,22 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
                   ),
                 );
             const [optBatch, optEv] = yield* commentOn("publish");
-            assert.deepStrictEqual(optEv["discussed"], [
+            const open = [
               { id: "widget:permit", text: "Ship on Friday?" },
-            ]);
+              { id: "widget:rename", text: "Ship on Friday?" },
+            ];
+            const widgets = (batch: DeliveryBatch) =>
+              (batch.questions ?? []).filter(({ id }) =>
+                String(id).startsWith("widget:"),
+              );
+            assert.deepStrictEqual(widgets(optBatch), open);
             assert.isTrue(
-              clausesFor(optBatch, optEv).some((t) => t.includes("`discussed`")),
+              clausesFor(optBatch, optEv).some((t) => t.includes("`--gates <id>`")),
             );
-            assert.deepStrictEqual(
-              idsOf(
-                (yield* commentOn("ship-ask-h"))[1]["discussed"] as ReadonlyArray<Rec>,
-              ),
-              ["widget:permit", "widget:rename"],
-            );
-            assert.isUndefined((yield* commentOn("aside"))[1]["discussed"]);
+            // A comment about something else is told of them too: its work can still
+            // change what they ask.
+            assert.deepStrictEqual(widgets((yield* commentOn("aside"))[0]), open);
+            assert.isUndefined(pickBatch.questions);
 
             const tc = yield* p.comment("To whom?", { anchor: { element: "permit" } });
             const ref = String(
@@ -2122,30 +2121,13 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
                 '<lf-group id="queue-ask" label="Which queue?"><lf-options id="queue">' +
                 '<lf-option id="fast">Fast</lf-option><lf-option id="slow">Slow</lf-option></lf-options></lf-group>',
             });
-            const discussedIds = (ev: EventRecord) =>
-              p
-                .freeze([ev])
-                .pipe(
-                  Effect.map(({ batch }) =>
-                    idsOf(batch.events[0]!["discussed"] as ReadonlyArray<Rec>),
-                  ),
-                );
             const uReply = yield* p.userReply(tc.id, "Its own.");
-            assert.deepStrictEqual(yield* discussedIds(uReply), [
+            assert.deepStrictEqual(idsOf(widgets((yield* p.freeze([uReply])).batch)), [
               "widget:permit",
+              "widget:rename",
               "widget:store",
               "widget:queue",
             ]);
-            assert.deepStrictEqual(
-              yield* discussedIds(yield* p.edit(uReply.id, "Its own, I think.")),
-              ["widget:permit", "widget:store", "widget:queue"],
-            );
-            assert.deepStrictEqual(
-              yield* discussedIds(
-                yield* p.act("store", "choose", { value: ["own"] }, { answered: true }),
-              ),
-              ["widget:permit", "widget:queue"],
-            );
           }),
       ),
   );

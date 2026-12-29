@@ -2,7 +2,7 @@
  * Cached render-reading (`render-reading@58`) and on-demand drawn visuals
  * (`drawn-visuals@75`) in `$XDG_STATE_HOME/leaf/`.
  */
-import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
+import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
 import { canonicalPath } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
@@ -60,26 +60,14 @@ const DRAWN_VISUALS_RECORD = defineRecord<DrawnVisualsRecord>({
   schema: DrawnVisualsRecordSchema,
 });
 
-const readingPath = Effect.fnUntraced(function* (pageDir: string) {
+const cachePath = Effect.fnUntraced(function* (
+  dir: "render-readings" | "drawn-visuals",
+  pageDir: string,
+) {
   const pathService = yield* Path.Path;
   const home = yield* stateHomeRoot();
   const canonical = yield* canonicalPath(pageDir);
-  return pathService.join(
-    home,
-    "render-readings",
-    `${pageKeyOfCanonical(canonical)}.json`,
-  );
-});
-
-const visualsPath = Effect.fnUntraced(function* (pageDir: string) {
-  const pathService = yield* Path.Path;
-  const home = yield* stateHomeRoot();
-  const canonical = yield* canonicalPath(pageDir);
-  return pathService.join(
-    home,
-    "drawn-visuals",
-    `${pageKeyOfCanonical(canonical)}.json`,
-  );
+  return pathService.join(home, dir, `${pageKeyOfCanonical(canonical)}.json`);
 });
 
 export const readRenderReading = Effect.fn("renderReading.readRenderReading")(
@@ -90,7 +78,7 @@ export const readRenderReading = Effect.fn("renderReading.readRenderReading")(
     PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const target = yield* readingPath(pageDir);
+    const target = yield* cachePath("render-readings", pageDir);
     const record = yield* RENDER_READING_RECORD.read(target).pipe(
       Effect.catchTag("RecordCorruptError", () => Effect.undefined),
     );
@@ -106,7 +94,7 @@ const readDrawnVisualsCache = Effect.fn("renderReading.readDrawnVisualsCache")(
     PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const target = yield* visualsPath(pageDir);
+    const target = yield* cachePath("drawn-visuals", pageDir);
     const record = yield* DRAWN_VISUALS_RECORD.read(target).pipe(
       Effect.catchTag("RecordCorruptError", () => Effect.undefined),
     );
@@ -129,11 +117,7 @@ export const writeRenderReading = Effect.fn("renderReading.writeRenderReading")(
     PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const target = yield* readingPath(pageDir);
-    yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
-    yield* RENDER_READING_RECORD.write(target, {
+    yield* RENDER_READING_RECORD.write(yield* cachePath("render-readings", pageDir), {
       page: pageDir,
       digest,
       data,
@@ -152,8 +136,10 @@ export const clearRenderReading = Effect.fn("renderReading.clearRenderReading")(
     PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    yield* RENDER_READING_RECORD.removeAll(yield* readingPath(pageDir));
-    yield* DRAWN_VISUALS_RECORD.removeAll(yield* visualsPath(pageDir));
+    yield* RENDER_READING_RECORD.removeAll(
+      yield* cachePath("render-readings", pageDir),
+    );
+    yield* DRAWN_VISUALS_RECORD.removeAll(yield* cachePath("drawn-visuals", pageDir));
   },
 );
 
@@ -171,11 +157,7 @@ export const writeVisuals = Effect.fn("renderReading.writeVisuals")(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const target = yield* visualsPath(pageDir);
-  yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
-  yield* DRAWN_VISUALS_RECORD.write(target, {
+  yield* DRAWN_VISUALS_RECORD.write(yield* cachePath("drawn-visuals", pageDir), {
     page: pageDir,
     digest,
     data,

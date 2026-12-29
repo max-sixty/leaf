@@ -18,7 +18,7 @@ import { cmdDataClear, cmdDataSet } from "../records/page-data";
 import { cmdStamp } from "../records/stamping";
 import { startPageServer } from "../serving/page-server";
 import * as cssModule from "../source/css";
-import { payloadError, readData, readSource } from "../source/data";
+import { payloadError, readData, sourceReading } from "../source/data";
 import { annotationMode, parseSourceDocument } from "../source/html";
 import { loadRevision } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
@@ -742,7 +742,7 @@ describe("Event, registry, replay-contract, CSS, media, and sample journeys", ()
         yield* cmdDataSet(c.pageDir, "shared", "parent value");
         expect((yield* c.check()).status).toBe(0);
         const reg = yield* J.candidateReg(c.pageDir);
-        const src = yield* readSource(c.pageDir, "shared", reg);
+        const src = yield* sourceReading(c.pageDir, "shared", reg);
         expect(src && payloadError("shared", "child", src.value, reg) !== null).toBe(
           true,
         );

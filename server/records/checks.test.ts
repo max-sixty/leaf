@@ -1,7 +1,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
-import { parseSourceDocument } from "../source/html";
+import { parseSourceDocument, sha256Digest } from "../source/html";
+import { inspectPage } from "../source/inspect";
 import { readPageCandidate } from "../source/layer";
 import { pagePassages } from "../source/passages";
 import { createSourceReading, questionSources } from "../source/reading";
@@ -1139,6 +1140,36 @@ describe("records/markup-checks & records/source-checks", () => {
             ["attribute-schema", "additionalProperties", []],
           ]);
         }
+      }),
+    );
+  });
+
+  it("strips a leading UTF-8 BOM in index.html so checkSource and inspectPage agree", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const body =
+          '<!doctype html><html><head><title>BOM</title></head><body><section id="s1"><p>Hello</p></section></body></html>';
+        const pageDir = yield* makeTempPage("");
+        yield* fs.writeFile(
+          pathService.join(pageDir, "index.html"),
+          new TextEncoder().encode(`\ufeff${body}`),
+        );
+
+        const checked = yield* checkSource(pageDir, []);
+        const inspected = yield* inspectPage(pageDir).pipe(
+          Effect.provide(FileLock.layer),
+        );
+
+        expect(checked.errors).toEqual([]);
+        expect(checked.reading.document.html).toBe(body);
+        expect(checked.reading.document.title).toBe("BOM");
+        expect(checked.reading.document.digest).toBe(
+          sha256Digest(new TextEncoder().encode(body)),
+        );
+        expect(checked.reading.document.digest).toBe(inspected.basis.source_digest);
+        expect(checked.artifact?.digest).toBe(inspected.basis.artifact_digest);
       }),
     );
   });

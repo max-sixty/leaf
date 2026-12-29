@@ -9,7 +9,7 @@ import {
   type CanonicalActivity,
   workLists,
 } from "../records/activity";
-import { UNNAMED_AGENT, readEvents } from "../records/events";
+import { UNNAMED_AGENT, newEventId, readEvents } from "../records/events";
 import { STRANDED } from "../records/standing";
 import { waitsOnStep } from "../records/goals";
 import { answerRef } from "../records/tasks";
@@ -35,7 +35,7 @@ import {
 import { Delivery, inlineDelivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HARNESS_CACHE_TTL } from "./harnesses/types";
-import { newEventId, startEvent } from "./page-ops";
+import { startEvent } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";

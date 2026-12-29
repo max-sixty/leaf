@@ -5,15 +5,15 @@
  * `server/source/revisions.ts`, computing static CSS, JavaScript, page-widget,
  * and word-count inventories without loading the serving browser runtime.
  */
-import { Effect, FileSystem, Path, Result } from "effect";
+import { Effect, Result } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
-import { isAbsentError } from "../storage/files";
 import { type CssCounts, type CssFinding, analyzeCss } from "./css";
 import {
   type SourceDocument,
   linksWithRel,
   parseSourceDocument,
+  readIndexHtml,
   scriptKind,
 } from "./html";
 import { orLayerUnavailable, readLayerPackages, readPageCandidate } from "./layer";
@@ -274,7 +274,7 @@ const inspectArtifact = (
         "JavaScript is not searched for strings that may become CSS.",
       ],
     },
-    words: countPageWords(document.html, registry as PageRegistryMap),
+    words: countPageWords(document, registry as PageRegistryMap),
   };
 };
 
@@ -286,24 +286,18 @@ export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
   pageDir: string,
   revision?: number,
 ) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
   const lock = yield* FileLock;
 
   const readSaved = Effect.gen(function* () {
-    const indexPath = pathService.join(pageDir, "index.html");
-    const htmlBytes = yield* fs
-      .readFile(indexPath)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-    if (htmlBytes === undefined) {
+    const read = yield* readIndexHtml(pageDir);
+    if (read._tag === "missing") {
       return yield* new RefusedError({
-        reason: `no ${indexPath}; write index.html first`,
+        reason: `no ${read.path}; write index.html first`,
       });
     }
-    const decodedHtml = decodeUtf8Strict(htmlBytes);
-    if (Result.isFailure(decodedHtml)) {
+    if (read._tag === "not-utf8") {
       return yield* new RefusedError({
-        reason: `${indexPath} is not UTF-8: ${decodedHtml.failure}`,
+        reason: `${read.path} is not UTF-8: ${read.error}`,
       });
     }
     const candidate = yield* readPageCandidate(pageDir);
@@ -312,7 +306,7 @@ export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
         reason: `${pageDir} has no layer.json; run \`leaf page init ${pageDir}\` first`,
       });
     }
-    const document = parseSourceDocument(decodedHtml.success);
+    const document = parseSourceDocument(read.html);
     const artifact = yield* captureCandidateArtifact(pageDir, document, candidate);
     return { artifact, document, ...candidate };
   });

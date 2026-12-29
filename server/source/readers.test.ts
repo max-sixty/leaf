@@ -321,7 +321,7 @@ describe("source/passages (words)", () => {
       `<p id="g">${words(12, "g")} <span popover>${words(12, "e")}</span></p>` +
       "</body></html>";
 
-    const result = countPageWords(html, {});
+    const result = countPageWords(parseSourceDocument(html), {});
     assert.deepStrictEqual(
       {
         shown: result.shown,
@@ -338,7 +338,9 @@ describe("source/passages (words)", () => {
 
   it("counts popover words apart from their surrounding sentence", () => {
     const longPopover = countPageWords(
-      `<!doctype html><html><body><p>A short term<span popover>${words(12, "e")}</span></p></body></html>`,
+      parseSourceDocument(
+        `<!doctype html><html><body><p>A short term<span popover>${words(12, "e")}</span></p></body></html>`,
+      ),
       {},
     );
     assert.deepStrictEqual(
@@ -347,7 +349,9 @@ describe("source/passages (words)", () => {
     );
 
     const shortPopover = countPageWords(
-      `<!doctype html><html><body><p>${words(10, "l")}<span popover>x0 x1 x2</span></p></body></html>`,
+      parseSourceDocument(
+        `<!doctype html><html><body><p>${words(10, "l")}<span popover>x0 x1 x2</span></p></body></html>`,
+      ),
       {},
     );
     assert.deepStrictEqual(
@@ -361,7 +365,7 @@ describe("source/passages (words)", () => {
       "<!doctype html><html><body>" +
       `<lf-md id="m"><pre>\n${words(14, "md")}\n\n- [x] done\n</pre></lf-md>` +
       "</body></html>";
-    const result = countPageWords(html, {
+    const result = countPageWords(parseSourceDocument(html), {
       "lf-md": { content: "markdown", verbatim: true },
     });
     assert.strictEqual(result.shown, 14);
@@ -373,7 +377,7 @@ describe("source/passages (words)", () => {
       "<!doctype html><html><body>" +
       `<lf-draft id="d"><pre>${words(13, "w")} [x](javascript:y "a b c d e")</pre></lf-draft>` +
       "</body></html>";
-    const unsafeResult = countPageWords(unsafeLinkHtml, {
+    const unsafeResult = countPageWords(parseSourceDocument(unsafeLinkHtml), {
       "lf-draft": { content: "markdown", verbatim: true },
     });
     assert.strictEqual(unsafeResult.shown, 14);
@@ -382,7 +386,7 @@ describe("source/passages (words)", () => {
       "<!doctype html><html><body>" +
       `<lf-draft id="d"><pre>${words(14, "w")} a \\\nb</pre></lf-draft>` +
       "</body></html>";
-    const backslashResult = countPageWords(trailingBackslashHtml, {
+    const backslashResult = countPageWords(parseSourceDocument(trailingBackslashHtml), {
       "lf-draft": { content: "markdown", verbatim: true },
     });
     assert.strictEqual(backslashResult.shown, 17);

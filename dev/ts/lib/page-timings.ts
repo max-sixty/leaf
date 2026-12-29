@@ -78,7 +78,8 @@
  */
 import { Effect, type FileSystem, type Path, Predicate } from "effect";
 import { claudeCodeTranscriptPath } from "../../../server/agents/harnesses/claude-code.ts";
-import { type EventRecord, getOrInsert } from "../../../server/records/events.ts";
+import { getOrInsert } from "../../../server/platform/util.ts";
+import type { EventRecord } from "../../../server/records/events.ts";
 import {
   type ObservationInstant,
   type ObservationRecord,

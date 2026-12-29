@@ -6,7 +6,6 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import {
   PAGE_SUBJECT,
   agentFindings,
-  newEventId,
   pageSubject,
   refusedFromFindings,
   startEvent,
@@ -23,7 +22,7 @@ import {
 } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
-import { EventRecord } from "../records/events";
+import { EventRecord, newEventId } from "../records/events";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
 import type { RecordCorruptError } from "../storage/records";

@@ -10,12 +10,8 @@ import {
   type StructuredFinding,
   toStructuredFinding,
 } from "../platform/refusals";
-import {
-  type EventMap,
-  type EventRecord,
-  type ServedAnchor,
-  getOrInsert,
-} from "../records/events";
+import { getOrInsert } from "../platform/util";
+import { type EventMap, type EventRecord, type ServedAnchor } from "../records/events";
 import { makeCheckFinding } from "../records/findings";
 import { unpointableBlocks } from "../records/markup-checks";
 import { type PageReading, pageReading } from "../records/projection";

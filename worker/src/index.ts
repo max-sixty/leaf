@@ -56,6 +56,7 @@ import type {
 import {
   CACHE_CONTROL,
   PUBLIC_IMMUTABLE_ASSET_HEADERS,
+  parseByteRange,
   sampleCorsHeaders,
 } from "../../server/serving/http-policy";
 import { PORT, SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "../server/constants";
@@ -1058,13 +1059,24 @@ async function staticState(
  * server always sends the whole file, and Safari plays a video only from a server that
  * sends parts. The site build writes the size of the film. */
 function askedPart(request: Request, response: Response): Response {
-  const [, first, last] =
-    /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range") ?? "") ?? [];
-  const size = Number(response.headers.get("Leaf-File-Size"));
-  const start = Number(first);
-  if (first === undefined || response.status !== 200 || !response.body || start >= size)
+  const sizeHeader = response.headers.get("Leaf-File-Size");
+  if (sizeHeader === null || !/^\d+$/.test(sizeHeader) || response.status !== 200)
     return response;
-  const end = Math.min(last ? Number(last) + 1 : Infinity, size);
+  const size = Number(sizeHeader);
+  const range =
+    request.headers.get("If-Range") !== null
+      ? undefined
+      : parseByteRange(request.headers.get("Range"), size);
+  if (range === undefined) return response;
+  if (range === "unsatisfiable") {
+    void response.body?.cancel();
+    return new Response(null, {
+      status: 416,
+      headers: { "Content-Range": `bytes */${size}` },
+    });
+  }
+  if (!response.body) return response;
+  const { start, end } = range;
   let passed = 0;
   const part = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {

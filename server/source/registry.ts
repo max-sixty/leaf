@@ -649,6 +649,11 @@ const FINDING_TEMPLATES = {
       "Leaf writes $layer when it selects the page's packages; leave it out of this registry",
     GUARANTEES.selected,
   ),
+  "no-layer": plain(
+    (v: { readonly page: string }) =>
+      `${v.page} has no layer.json; run \`leaf page init ${v.page}\` first`,
+    GUARANTEES.selected,
+  ),
   "layer-unavailable": plain(
     (v: { readonly error: string }) =>
       `this Leaf cannot compose the page's layer: ${v.error}; repair the` +

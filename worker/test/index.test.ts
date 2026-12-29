@@ -1351,7 +1351,15 @@ describe("product-site delivery", () => {
     ["bytes=2-6", 206, "23456", "bytes 2-6/10"],
     ["bytes=4-", 206, "456789", "bytes 4-9/10"],
     ["bytes=8-99", 206, "89", "bytes 8-9/10"],
-    ["bytes=10-", 200, "0123456789", null],
+    ["bytes=-4", 206, "6789", "bytes 6-9/10"],
+    ["bytes=-99", 206, "0123456789", "bytes 0-9/10"],
+    ["bytes=10-", 416, "", "bytes */10"],
+    ["bytes=10-12", 416, "", "bytes */10"],
+    ["bytes=6-2", 416, "", "bytes */10"],
+    ["bytes=-0", 416, "", "bytes */10"],
+    ["bytes=-", 200, "0123456789", null],
+    ["items=0-3", 200, "0123456789", null],
+    ["bytes=0-1, 4-5", 200, "0123456789", null],
   ])(
     "sends the part of the film that %s asks for",
     async (range, status, body, part) => {
@@ -1376,9 +1384,35 @@ describe("product-site delivery", () => {
       expect(response.status).toBe(status);
       expect(await response.text()).toBe(body);
       expect(response.headers.get("Content-Range")).toBe(part);
-      expect(response.headers.get("Content-Type")).toBe("video/mp4");
+      expect(response.headers.get("Content-Type")).toBe(
+        status === 416 ? null : "video/mp4",
+      );
     },
   );
+
+  it("passes through full 200 on If-Range or assets without Leaf-File-Size", async () => {
+    for (const [assetHeaders, reqHeaders] of [
+      [
+        { "Content-Type": "video/mp4", "Leaf-File-Size": "10" },
+        { Range: "bytes=0-1", "If-Range": '"other"' },
+      ],
+      [{ "Content-Type": "application/octet-stream" }, { Range: "bytes=0-1" }],
+    ] as const) {
+      const env = environment({
+        ASSETS: {
+          fetch: async () => new Response("0123456789", { headers: assetHeaders }),
+        } as unknown as Fetcher,
+      });
+      const response = await worker.fetch(
+        new Request("https://leaf.page/uncut.mp4", { headers: reqHeaders }),
+        env,
+        executionContext(),
+      );
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("0123456789");
+      expect(response.headers.get("Content-Range")).toBeNull();
+    }
+  });
 
   it("answers a released file with the build's compressed copy where the browser reads one", async () => {
     const held: Record<string, string> = {

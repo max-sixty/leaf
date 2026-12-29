@@ -11,35 +11,29 @@ import {
 import { OpenThread } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { drawInline, inlineText } from "/runtime/lib/inline.js";
-
-
-
+import { taskSummary,              } from "./plan.js";
 
 const Work = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
     const { phase, work } = readWork(get);
-    const describe = (row     ) => {
+    const describe = (row         ) => {
       const { record: item, question, status } = row;
       const { id, thread, source } = item;
       const subject = "subject" in source ? source.subject : source;
       const { state, outcome, reason } = item;
       const title = nameOf(get, item);
       const running = state === "running" && reason === null;
-      const detail =
-        state === "on_hold"
-          ? "detail" in item && item.detail
-            ? status?.text
-            : null
-          : row.detail;
+      const summary = taskSummary(row);
       return {
         id,
         title,
         // Only the current answer has words. Earlier updates to the same widget
         // and a pending answer without an event have no attributable value.
         answer: question?.source.kind === "widget" ? (question.answer?.says ?? "") : "",
-        detail: inlineText(detail) === inlineText(title) ? null : detail,
-        status: state === "on_hold" ? "On hold" : status?.text,
+        detail:
+          inlineText(summary.detail) === inlineText(title) ? null : summary.detail,
+        status: summary.status,
         voice: status?.voice,
         tone: running
           ? "active"

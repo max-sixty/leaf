@@ -1430,6 +1430,45 @@ test("a slider's number reads as the words around it do", async ({ page, serve }
   expect(await look("#rows output output")).toEqual(await look("output[name=summary]"));
 });
 
+test("a slider stays where it is as its number changes", async ({ page, serve }) => {
+  const scene = (id: string, controls = "") =>
+    `<lf-playground id="${id}" label="Which?" ${controls}><form><label><input type="radio"
+name="place" value="edge" checked> Edge</label><button>Use it</button></form>
+<form class="scene"><label>It needs <output for="pair">992</output> px of your window
+<input type="range" name="pair" min="480" max="1672" step="8" value="992"></label></form>
+<p>The preview</p></lf-playground>`;
+  await openDoc(
+    serve,
+    page,
+    "Pairs",
+    `<h1>Pairs</h1>${scene("own")}${scene("top", 'controls="top"')}
+${scene("rail", 'controls="rail"')}`,
+  );
+  for (const id of ["own", "top", "rail"])
+    await test.step(id, async () => {
+      const form = page.locator(`#${id} > .scene`);
+      const slider = form.getByRole("slider");
+      const stood = await boxOf(slider);
+      await slider.focus();
+      for (const [key, shows] of [
+        ["ArrowRight", "1000"],
+        ["End", "1672"],
+        ["Home", "480"],
+      ] as const) {
+        await page.keyboard.press(key);
+        await expect(form.locator("output")).toHaveText(shows);
+        expect(await boxOf(slider)).toEqual(stood);
+      }
+      // Leaf's layout stands it under its words, which run on one line.
+      if (id !== "own") {
+        const { height } = await boxOf(form.locator("output"));
+        const under = stood.y - (await boxOf(form.locator("label"))).y;
+        expect(under).toBeGreaterThanOrEqual(height);
+        expect(under).toBeLessThan(2 * height);
+      }
+    });
+});
+
 test("a number beside a slider follows it after a save changes it", async ({
   page,
   serve,
@@ -3657,6 +3696,8 @@ test(
       await page.keyboard.press("ArrowRight");
       await expect(send(id)).toHaveAttribute("aria-pressed", "false");
     }
+    // A key ends the hold on the setting just changed, which would undo a script's scroll.
+    await page.keyboard.press("Shift");
     expect(await boxes(), "once changed").toEqual(before);
   },
 );
@@ -4713,8 +4754,17 @@ test("a setting tried is never marked as on its way to the agent", async ({
   await expect(radius).toHaveValue("13");
 
   // The settings are marked once the user sends them.
-  await sending(page, "the settings", () => btn(pg, "Use these settings").click());
+  const send = btn(pg, "Use these settings");
+  await sending(page, "the settings", () => send.click());
   await expect(marks.filter({ visible: true })).not.toHaveCount(0);
+  await expect(send).toHaveAttribute("title", /^Sent to /);
+
+  // The button says it too once the agent has them, since a phone has no margin.
+  await served.pickUp([(await lastAction(served)).id]);
+  await told(page);
+  await expect(send).toHaveAttribute("title", /^Delivered to /);
+  await sending(page, "a setting changed since", () => radius.press("ArrowRight"));
+  await expect(send).toHaveAttribute("title", /^Changed since /);
 });
 
 /** Two explorers of the same fields, and a script that logs each key as it runs. */

@@ -450,8 +450,8 @@ thread is about are the agent's to move, so they leave Questions: the question o
 widget the thread is anchored on, and those of widgets in its earlier messages. They
 return once the agent replies, unless an open task names them in `gates`. A delivery that
 owes a reply lists the page's open `questions`, whether or not its message is about one,
-so that the agent can choose which to gate. A thread on one item of the
-asking widget takes no question off the list, since the widget's other items still wait
+so that the agent can choose which to gate, and `leaf task create` names those that
+still stand in Questions. A thread on one item of the asking widget takes no question off the list, since the widget's other items still wait
 on the user (`questions.heldBy`): one `datum` or `part` it draws, or an element inside it
 where one of its verbs declares a `unit`, as a table's rows each have an answer.
 

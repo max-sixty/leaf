@@ -13,6 +13,7 @@
  * derive states, retractions, and goals.
  */
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
+import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
 import { givesAnswer, isQuiet } from "../../browser/runtime/lib/question";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
@@ -1063,10 +1064,6 @@ export const completeDeclarations = (registry: RegistryObject): RegistryObject =
 };
 
 // --- State definitions & decisions ---
-
-export const bodyIsData = (
-  entry: Pick<ElementDeclaration, "content"> | undefined,
-): boolean => entry?.content === "data" || entry?.content === "markdown";
 
 export const verbWriter = (spec: Pick<VerbSpec, "writer">): "user" | "agent" =>
   spec.writer === "agent" ? "agent" : "user";

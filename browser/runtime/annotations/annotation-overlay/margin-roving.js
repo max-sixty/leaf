@@ -50,6 +50,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
+import { walkStepRows } from "../../lib/keys.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import {
@@ -60,7 +61,6 @@ import {
   watchRoom,
 } from "../../dom/geometry.js";
 import { alreadyShown, scrollIntoView } from "../../readings/landing-scroll.js";
-import { capitalized } from "../../lib/words.js";
 
 
 
@@ -394,12 +394,6 @@ export function createMarginRoving({
     landed: (row) => holdTabStop(row, marginLayoutNow()),
     scroll: false,
   });
-  const WALK = [
-    ["ArrowUp", "previous"],
-    ["ArrowDown", "next"],
-    ["Home", "first"],
-    ["End", "last"],
-  ]         ;
   const scopes = Atom.make((get)                      => {
     // The margin's keys have the map's existence as their capability; each row already
     // asks the narrower question of whether its press works from the current focus.
@@ -429,11 +423,9 @@ export function createMarginRoving({
         scope: MARKER_SCOPE,
         stands: "around",
         title: "In the margin",
-        rows: WALK.map(([key, step]) => ({
-          command: `margin.${step}`,
-          keys: [key],
-          title: `${capitalized(step)} marker`,
-          ...(key.startsWith("Arrow") && { repeat: true }),
+        rows: walkStepRows("margin", "marker").map(({ id: command, ...row }) => ({
+          command,
+          ...row,
           does: "runs",
         })),
       },

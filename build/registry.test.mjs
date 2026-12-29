@@ -25,8 +25,32 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  isFunctionNode,
+  isSimpleBlockNode,
+  isTokenNode,
+  walk,
+} from "@csstools/css-parser-algorithms";
+import {
+  TokenType,
+  isTokenDelim,
+  isTokenIdent,
+  isTokenString,
+} from "@csstools/css-tokenizer";
+import { parseSync, Visitor } from "oxc-parser";
+import {
+  cssNodes,
+  isDelim,
+  isIdent,
+  isTokenType,
+  meaningfulValues,
+  parseCssBlockContents,
+  parseStylesheet,
+  serializeComponentValues,
+  tokenizeCss,
+} from "../server/source/css.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 // The `data-lf-` names the server writes only for itself: the inlined annotation
@@ -108,20 +132,90 @@ test("the browser spells each `data-lf-` attribute the server spells", async () 
     assert.ok(!browserNames.has(name), `the browser reads ${name}; drop it here`);
 });
 
+function splitOnComma(cvs) {
+  const groups = [[]];
+  for (const cv of cvs) {
+    if (isTokenType(cv, TokenType.Comma)) groups.push([]);
+    else groups.at(-1).push(cv);
+  }
+  return groups;
+}
+
+const normalizeCvs = (cvs) => serializeComponentValues(cvs).replace(/\s+/g, " ").trim();
+
+const qualifiedRules = (css) =>
+  [...cssNodes(parseStylesheet(css))]
+    .filter((node) => node.type === "qualified-rule")
+    .map((rule) => ({
+      prelude: rule.prelude,
+      declarations: parseCssBlockContents(rule.content)
+        .filter((item) => item.type === "declaration")
+        .map((decl) => ({ name: decl.name, value: normalizeCvs(decl.value) })),
+    }));
+
+function readConstInit(filePath, source, varName) {
+  const { program, errors } = parseSync(filePath, source, { sourceType: "module" });
+  if (errors.length > 0) throw new Error(`${filePath}: ${errors[0].message}`);
+  let found = null;
+  new Visitor({
+    VariableDeclarator(node) {
+      if (node.id.type === "Identifier" && node.id.name === varName && node.init) {
+        found = node.init;
+      }
+    },
+  }).visit(program);
+  while (
+    found?.type === "TSAsExpression" ||
+    found?.type === "TSSatisfiesExpression" ||
+    found?.type === "ParenthesizedExpression"
+  ) {
+    found = found.expression;
+  }
+  return found;
+}
+
+function readStringArrayConst(filePath, source, varName) {
+  const init = readConstInit(filePath, source, varName);
+  assert.ok(init?.type === "ArrayExpression", `${filePath} no longer lists ${varName}`);
+  return init.elements.map((el) => {
+    assert.ok(
+      el?.type === "Literal" && typeof el.value === "string",
+      `${filePath} ${varName} holds a non-string element`,
+    );
+    return el.value;
+  });
+}
+
 test("a suggestion slot's phrasing content is the kernel's", async () => {
   const sheet = await readFile(`${root}browser/elements.css`, "utf8");
-  const [, spelled] =
-    sheet.match(
-      /> :is\(lf-old, lf-new\)\s*> :not\(([^)]*?):where\(\[data-lf-inline\]\)/,
-    ) ?? [];
-  assert.ok(spelled, "elements.css no longer asks whether a slot holds block content");
-  assert.deepEqual(
-    spelled
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter(Boolean),
-    registry.$passages.phrasing,
+  const notLists = [];
+  for (const rule of qualifiedRules(sheet)) {
+    walk([...rule.prelude], ({ node: cv }) => {
+      if (!isFunctionNode(cv) || cv.getName().toLowerCase() !== "not") return;
+      const items = splitOnComma(cv.value).map(meaningfulValues);
+      const hasInlineMarker = items.some(
+        (item) =>
+          item.length === 2 &&
+          isTokenType(item[0], TokenType.Colon) &&
+          isFunctionNode(item[1]) &&
+          item[1].getName().toLowerCase() === "where" &&
+          normalizeCvs(item[1].value) === "[data-lf-inline]",
+      );
+      if (!hasInlineMarker) return;
+      notLists.push(
+        items.flatMap((item) =>
+          item.length === 1 && isIdent(item[0]) ? [item[0].value[4].value] : [],
+        ),
+      );
+    });
+  }
+  assert.ok(
+    notLists.length > 0,
+    "elements.css no longer asks whether a slot holds block content",
   );
+  for (const spelled of notLists) {
+    assert.deepEqual(spelled, registry.$passages.phrasing);
+  }
 });
 
 // A selector as both runtimes compare it: one quote style, no spaces.
@@ -133,12 +227,26 @@ test("the boxes whose marks stand at a control's gap are the runtime's presses",
     `${root}browser/styles/components/element-marks.css`,
     "utf8",
   );
-  const [, list] =
-    sheet.match(
-      /((?::where\(.*\),?\s*)+)\{\s*--lf-band-gap: var\(--lf-flush-at, var\(--lf-ring-at, var\(--lf-focus-ring-gap\)\)\);/,
-    ) ?? [];
-  assert.ok(list, "element-marks.css no longer lists the boxes at a control's gap");
-  const spelled = [...list.matchAll(/:where\((.*)\)/g)].map(([, member]) => member);
+  const gapRule = qualifiedRules(sheet).find((rule) =>
+    rule.declarations.some(
+      (decl) =>
+        decl.name === "--lf-band-gap" &&
+        decl.value ===
+          "var(--lf-flush-at, var(--lf-ring-at, var(--lf-focus-ring-gap)))",
+    ),
+  );
+  assert.ok(gapRule, "element-marks.css no longer lists the boxes at a control's gap");
+  const spelled = splitOnComma(gapRule.prelude).map((sel) => {
+    const parts = meaningfulValues(sel);
+    assert.ok(
+      parts.length === 2 &&
+        isTokenType(parts[0], TokenType.Colon) &&
+        isFunctionNode(parts[1]) &&
+        parts[1].getName().toLowerCase() === "where",
+      `unexpected selector in control-gap rule: ${normalizeCvs(sel)}`,
+    );
+    return normalizeCvs(parts[1].value);
+  });
   assert.deepEqual(
     spelled.map(selectorKey).sort(),
     PRESSES.split(",").map(selectorKey).sort(),
@@ -148,21 +256,36 @@ test("the boxes whose marks stand at a control's gap are the runtime's presses",
 test("the pane bodies that keep their own size are the runtime's drawings", async () => {
   // Read from the source, since the module measures boxes as it loads.
   const module = await readFile(`${root}browser/runtime/lib/shown-box.ts`, "utf8");
-  const [, tags] = module.match(/export const DRAWING_TAGS = \[([^\]]*)\]/) ?? [];
-  assert.ok(tags, "lib/shown-box.ts no longer lists DRAWING_TAGS");
+  const drawingTags = readStringArrayConst(
+    "browser/runtime/lib/shown-box.ts",
+    module,
+    "DRAWING_TAGS",
+  );
   const sheet = await readFile(`${root}browser/elements.css`, "utf8");
-  const [, spelled] =
-    sheet.match(
-      /\[data-lf-reading-role="pane"\]\)\s*> :is\(([^)]*)\) \{\s*container-type: revert-layer;/,
-    ) ?? [];
+  const paneRule = qualifiedRules(sheet).find((rule) =>
+    rule.declarations.some(
+      (decl) => decl.name === "container-type" && decl.value === "revert-layer",
+    ),
+  );
+  assert.ok(
+    paneRule,
+    "elements.css no longer lists the pane bodies that keep their size",
+  );
+  let spelled = null;
+  walk([...paneRule.prelude], ({ node: cv }) => {
+    if (isFunctionNode(cv) && cv.getName().toLowerCase() === "is") {
+      spelled = splitOnComma(cv.value)
+        .map(meaningfulValues)
+        .flatMap((item) =>
+          item.length === 1 && isIdent(item[0]) ? [item[0].value[4].value] : [],
+        );
+    }
+  });
   assert.ok(
     spelled,
     "elements.css no longer lists the pane bodies that keep their size",
   );
-  assert.deepEqual(
-    spelled.split(",").map((tag) => tag.trim()),
-    [...tags.matchAll(/"([^"]+)"/g)].map(([, tag]) => tag),
-  );
+  assert.deepEqual(spelled, drawingTags);
 });
 
 test("focusBox mirrors build/styles.mjs PAGE_CONTROL for native choice labels", async () => {
@@ -171,15 +294,20 @@ test("focusBox mirrors build/styles.mjs PAGE_CONTROL for native choice labels", 
     `${root}browser/runtime/dom/focus-box.ts`,
     "utf8",
   );
-  const [, stylesControl] = styles.match(/const PAGE_CONTROL = "([^"]+)";/) ?? [];
-  const [, excluded] =
-    focusBoxSource.match(/const PAGE_CONTROL_EXCLUDED = \[([\s\S]*?)\] as const;/) ??
-    [];
-  assert.ok(stylesControl, "build/styles.mjs no longer declares PAGE_CONTROL");
-  assert.ok(excluded, "dom/focus-box.ts no longer declares PAGE_CONTROL_EXCLUDED");
-  const parts = [...excluded.matchAll(/"([^"]+)"/g)].map(([, part]) => part);
-  assert.equal(`:not(${parts.join(", ")})`, stylesControl);
+  const controlInit = readConstInit("build/styles.mjs", styles, "PAGE_CONTROL");
+  assert.ok(
+    controlInit?.type === "Literal" && typeof controlInit.value === "string",
+    "build/styles.mjs no longer declares PAGE_CONTROL",
+  );
+  const parts = readStringArrayConst(
+    "browser/runtime/dom/focus-box.ts",
+    focusBoxSource,
+    "PAGE_CONTROL_EXCLUDED",
+  );
+  assert.equal(`:not(${parts.join(", ")})`, controlInit.value);
 });
+
+const ATTR_MATCHER_PREFIXES = new Set(["~", "|", "^", "$", "*"]);
 
 test("stylesheets select only the allocation values `$authored` declares", async () => {
   const { allocations } = registry.$authored;
@@ -187,16 +315,38 @@ test("stylesheets select only the allocation values `$authored` declares", async
   const selected = [];
   for (const file of sheets) {
     const text = await readFile(`${root}${file}`, "utf8");
-    for (const [attr, values] of Object.entries(allocations))
-      for (const [, value] of text.matchAll(
-        new RegExp(`\\[${attr}\\s*[~|^$*]?=\\s*"?([^"\\]]*)"?\\s*\\]`, "g"),
-      )) {
-        selected.push(attr);
-        assert.ok(
-          values.includes(value),
-          `${file} selects ${attr}="${value}", which $authored doesn't declare`,
-        );
+    walk(tokenizeCss(text).cvs, ({ node: cv }) => {
+      if (!isSimpleBlockNode(cv) || cv.startToken[0] !== TokenType.OpenSquare) return;
+      const parts = meaningfulValues(cv.value);
+      if (parts.length < 3 || !isIdent(parts[0])) return;
+      const attr = parts[0].value[4].value;
+      if (!Object.hasOwn(allocations, attr)) return;
+      let valIdx = -1;
+      if (isDelim(parts[1], "=")) valIdx = 2;
+      else if (
+        parts.length >= 4 &&
+        isTokenNode(parts[1]) &&
+        isTokenDelim(parts[1].value) &&
+        ATTR_MATCHER_PREFIXES.has(parts[1].value[4].value) &&
+        isDelim(parts[2], "=")
+      ) {
+        valIdx = 3;
       }
+      if (valIdx === -1) return;
+      const valTok = parts[valIdx];
+      if (
+        !isTokenNode(valTok) ||
+        (!isTokenString(valTok.value) && !isTokenIdent(valTok.value))
+      ) {
+        return;
+      }
+      const value = valTok.value[4].value;
+      selected.push(attr);
+      assert.ok(
+        allocations[attr].includes(value),
+        `${file} selects ${attr}="${value}", which $authored doesn't declare`,
+      );
+    });
   }
   assert.ok(selected.length, "no stylesheet selects a page-wide allocation");
 });

@@ -7,6 +7,7 @@
  * image of its own shows its page's latest, or the first where none came before it.
  * Playwright records no time for the input itself: the Action checkpoint is taken just
  * before it is sent. */
+import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { seconds } from "/runtime/lib/time-axis.js";
 import { capitalized } from "/runtime/lib/words.js";
 
@@ -420,8 +421,7 @@ export const nodeDatum = (point       , path        ) =>
 
 
 const bookmarksOf = (children                       ) =>
-  children
-    .filter((child) => typeof child !== "string")
+  elementChildren(children)
     .filter(({ tag }) => tag === "lf-trace-bookmark")
     .map(({ attrs }, at)           => {
       const { target = null, group = null, phase = null, label = "" } = attrs;

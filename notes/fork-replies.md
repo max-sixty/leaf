@@ -97,3 +97,55 @@ reply `conversation-loop.md` asks for first, so the wait is the thinking before 
 0.5–6k output tokens at xhigh, about 95 a second. On a busy session a message first
 waits for the next tool boundary, a median 16 s and 99 s at p90; the longest were
 foreground commands (a `sleep 280`, benchmark scripts).
+
+## Turn-end check context pruning
+
+Across 4,174 unique `turn_end_check` runs from 25 to 29 December (5,765 page-runs across
+927 surveyed pages; 88.65M uncached input, 1,047.63M `cache_read`, 1.53M `cache_create`,
+1.97M output tokens), 72.1% of page HTML text sat inside closed `<details>` disclosures,
+while visible text made up 27.9% of characters and produced 69.3% of real stale edits (6×
+higher density). Over the earlier 25–29 December sample (141 `page_repair` spawns), 73
+of 74 unchanged `page_repair` forks (51.8% of spawns; 46.5M `cache_read`, 23 min wall
+time) were stale task lines in `events.jsonl` reported as HTML-only `stale` with
+`edit: null`; agents updated the task after 73 of 73 catches once the unchanged repair
+queued the finding.
+
+Replaying `budgetedPageText` over `loadRevision` and `pageReading(...).passages()` with
+`dev/leaf-dev logs turn-end-budget --since 2026-12-25T00:00:00Z` across 4,511 matched
+historical page-runs (173.91M HTML characters, 178 located exact stale edits) traces the
+trade-off across closed-`<details>` budgets:
+
+| Closed `<details>` budget | HTML chars | Saved | Exact stale edits kept |
+| ------------------------- | ---------: | ----: | ---------------------: |
+| Full (`300k`)             |    173.91M |  0.0% |     178 / 178 (100.0%) |
+| `40k`                     |    103.24M | 40.6% |      156 / 178 (87.6%) |
+| `25k`                     |     89.15M | 48.7% |      154 / 178 (86.5%) |
+| `20k`                     |     82.75M | 52.4% |      149 / 178 (83.7%) |
+| `15k` (shipped)           |     73.45M | 57.8% |      149 / 178 (83.7%) |
+| `10k`                     |     67.20M | 61.4% |      141 / 178 (79.2%) |
+| `0` (summaries only)      |     48.85M | 71.9% |      115 / 178 (64.6%) |
+
+Budgeting closed `<details>` on their own at `DETAILS_BUDGET_CHARS = 15_000` sits at the
+knee of that curve (same 149/178 recall as `20k` at 9.3M fewer characters) and avoids
+the cliff of a total-page 25,000-character cap, which dropped every `<= 1k` closed
+`<details>` on pages with over 25,000 visible characters (419 of the 4,511 page-runs)
+and kept fewer stale edits at the same character budget. Three other candidate cuts were
+measured and ruled out:
+
+- **Compressing `server/agents/turn-end-check.md`** (5.9k → 3.2k chars, ~4% production
+  token reduction) regressed 4 of 33 existing eval cases (`overtaken-correction`,
+  `stale-lead`, `ask-beside-passage`, `ask-question`); restoring the wording recovered
+  8 of 8 repeats.
+- **Skipping `<task-notification>` turns or rapid bursts**: across 5 active campaign
+  transcripts, `<task-notification>` turns carried 28%–49% finding hit rates because
+  subagent completions arrive in those turns.
+- **Title-only `asked` rows**: across 865 local pages, 196 of 951 agent questions share
+  a thread with another question, making title-only rows indistinguishable for `again`.
+  Keeping each row's words capped at 120 characters (down from 300) keeps them distinct.
+
+To rerun the evidence after future page or prompt changes:
+
+```sh
+dev/leaf-dev logs turn-end-budget --since 2026-12-25T00:00:00Z
+dev/leaf-dev eval run 'turn-end-check*' --harness claude-code --base -j 4
+```

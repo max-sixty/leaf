@@ -26,7 +26,7 @@ import type { AtomRead } from "./base/state-atom.js";
 import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { DocumentConfig, runtimeAtoms } from "./state/context.js";
-import { applicationState } from "./state/semantic-state.js";
+import { applicationState, sendingPart } from "./state/semantic-state.js";
 import { questionScope } from "./state/work/source.js";
 import { readWork } from "./records/work/place.js";
 import { acceptAll, stampQuestionHere } from "./features/question-view.js";
@@ -288,9 +288,7 @@ const writingEndsModes = Layer.effectDiscard(
 const trafficWatchLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const traffic = yield* Traffic;
-    const stop = traffic.watchPending(
-      applicationState.select((root) => root.effective.sending),
-    );
+    const stop = traffic.watchPending(sendingPart);
     yield* Effect.addFinalizer(() => Effect.sync(stop));
   }),
 );

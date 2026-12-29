@@ -31,7 +31,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { capitalized, counted } from "../lib/words.js";
+import { counted } from "../lib/words.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
 
@@ -50,6 +50,7 @@ import {
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { motionPlays } from "../dom/motion.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { walkStepRows } from "../lib/keys.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { CLICKABLE_PIPS_AT_MOST,                              } from "./walk-pips.js";
@@ -472,12 +473,6 @@ export const WalkStop = Mount.make(
   },
 );
 
-const STEPS = [
-  ["ArrowUp", "previous"],
-  ["ArrowDown", "next"],
-  ["Home", "first"],
-  ["End", "last"],
-]         ;
 // The row a key of `walkKeys` lands on from `current`, staying put at the ends
 // (`ListNavigation.target`). Every list with these keys starts at its first row, so from
 // none of the rows ArrowUp enters there rather than at ListNavigation's last.
@@ -533,12 +528,10 @@ export function landOn(
  *  a press with `rowWalk`, and a view that draws them sends itself the step and lands
  *  with `walkTarget` and `landOn`. */
 export const walkKeys = ({ id, noun }                              )           =>
-  STEPS.map(([binding, step]) => ({
-    command: `${id}.${step}`,
-    title: `${capitalized(step)} ${noun.toLowerCase()}`,
-    keys: [binding],
+  walkStepRows(id, noun).map(({ id: command, ...row }) => ({
+    command,
+    ...row,
     does: "runs"         ,
-    ...(binding.startsWith("Arrow") && { repeat: true }),
     travels: true,
   }));
 

@@ -11,10 +11,21 @@
 
 
 
+
+
 /** The direct element children in `nodes` (or `[]` when omitted). */
 export const elementChildren =                   (
   nodes                                     ,
 )      => (nodes ?? []).filter((node)            => typeof node !== "string");
+
+/** Whether `node` is an element marked as a view member (`node.view`). */
+export const isViewElement =                     (node            )            =>
+  typeof node !== "string" && Boolean(node.view);
+
+/** Direct element children in `nodes` that are view members (`node.view`), or `[]` when omitted. */
+export const viewChildren =                     (
+  nodes                                     ,
+)      => elementChildren(nodes).filter((node) => Boolean(node.view));
 
 /** Direct element children of `node`, skipping `<template>` and `opaque` interiors. */
 export const childElements =                          (node   )      =>

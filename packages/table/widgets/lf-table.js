@@ -58,6 +58,8 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { rowWalkKeys } from "/runtime/lib/keys.js";
+import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { labelWords } from "/runtime/lib/words.js";
 
@@ -71,11 +73,7 @@ const TableProps = Schema.Struct(widgetProps);
 const elements = (
   node                                                                       ,
   ...tags
-) =>
-  (node?.children ?? []).filter(
-    (child)                         =>
-      typeof child !== "string" && tags.includes(child.tag),
-  );
+) => elementChildren(node?.children).filter((child) => tags.includes(child.tag));
 const cellsOf = (row               ) => elements(row, "td", "th");
 /** What `node` says, short of what a disclosure in it holds. */
 const words = (node               ) =>
@@ -287,21 +285,7 @@ const rowKeys = (answers                   )                          => ({
       title: answer,
       message: TableMessage.Answered({ row: null, answer }),
     })),
-    ...(
-      [
-        ["table.previous", "ArrowUp", "Previous row"],
-        ["table.next", "ArrowDown", "Next row"],
-        ["table.first", "Home", "First row"],
-        ["table.last", "End", "Last row"],
-      ]
-    ).map(([id, binding, title]) => ({
-      id,
-      keys: [binding],
-      title,
-      repeat: binding.startsWith("Arrow"),
-      travels: true,
-      message: TableMessage.Walked({ binding }),
-    })),
+    ...rowWalkKeys("table", "row", (binding) => TableMessage.Walked({ binding })),
   ],
 });
 

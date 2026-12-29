@@ -202,34 +202,37 @@ const installBrowsersFromImage = Effect.gen(function* () {
   }
 });
 
-/** Install the browsers Playwright drives, and return those it couldn't. */
+/** Install the browsers Playwright drives, falling back to its container image on Linux. */
 const installBrowsers = Effect.gen(function* () {
-  // Playwright stops at the first browser it can't install, so each takes a run of its
-  // own.
-  //
   // Unless told `--no-remove`, Playwright first reads every checkout's Playwright on the
   // machine to remove the browsers none of them uses, and every setup behind this one
   // would wait for that too. A plain `playwright install` reclaims that space.
   //
   // Where CI is set, Playwright reinstalls Chrome on every run, on Linux through apt.
-  // Otherwise it installs Chrome only where the host has none.
-  const install = [...PLAYWRIGHT, "install", "--no-remove"];
-  const missing = Effect.filter([...BROWSERS, "chrome"], (browser) =>
-    status("pnpm", [...install, browser], { env: { CI: "" } }).pipe(
-      Effect.map((code) => code !== 0),
-    ),
+  // Otherwise it installs Chrome only where the host has none, and exits early if Chrome
+  // is already present — so `"chrome"` must stay last after `BROWSERS`.
+  const install = status(
+    "pnpm",
+    [...PLAYWRIGHT, "install", "--no-remove", ...BROWSERS, "chrome"],
+    { env: { CI: "" } },
   );
 
-  const refused = yield* missing;
-  if (process.platform !== "linux" || !BROWSERS.some((b) => refused.includes(b)))
-    return refused;
-  return yield* installBrowsersFromImage.pipe(
-    Effect.andThen(missing),
-    Effect.catch((error) =>
-      Console.log(
-        `Playwright's container image didn't serve: ${errorMessage(error)}`,
-      ).pipe(Effect.as(refused)),
-    ),
+  const code = yield* install;
+  if (code === 0) return;
+  if (process.platform === "linux") {
+    const recovered = yield* installBrowsersFromImage.pipe(
+      Effect.andThen(install),
+      Effect.catch((error) =>
+        Console.log(
+          `Playwright's container image didn't serve: ${errorMessage(error)}`,
+        ).pipe(Effect.as(code)),
+      ),
+    );
+    if (recovered === 0) return;
+  }
+  return yield* userError(
+    "Playwright could not install every browser. Its output above names the host " +
+      "a download failed from. The rest of setup finished.",
   );
 });
 
@@ -242,17 +245,12 @@ const setup = Effect.gen(function* () {
     run("pnpm", "install", "--frozen-lockfile"),
   );
   yield* Console.log(`✓ ${yield* pinnedAssets()}`);
-  const missing = yield* locked(
+  yield* locked(
     path.join(stateHome, "browsers.lock"),
     process.platform === "linux"
       ? Effect.andThen(installSystemPackages, installBrowsers)
       : installBrowsers,
   );
-  if (missing.length > 0)
-    return yield* userError(
-      `Playwright could not install ${missing.join(", ")}. Its output above names the ` +
-        "host each download failed from. The rest of setup finished.",
-    );
 }).pipe(
   Effect.provide(Layer.merge(FileLock.layer, StateHome.layer)),
   Effect.mapError(asUserError),

@@ -178,6 +178,9 @@ function declaration(statement: Node, node: Node): string {
   return statement.type === "ExportDefaultDeclaration" ? "default" : "<module>";
 }
 
+// Each module's latest parse, which `--check` reuses for the modules its two trees share.
+const parsed = new Map<string, Parsed>();
+
 /** Counts sites under `root` by `class, file, declaration`, joined by tabs and sorted. */
 export const census = (root: string): ReadonlyMap<string, number> => {
   const modules = globSync(["browser/**/*.ts", "packages/*/widgets/**/*.ts"], {
@@ -187,11 +190,10 @@ export const census = (root: string): ReadonlyMap<string, number> => {
     .filter((file) => !file.endsWith(".d.ts"))
     .sort();
 
-  const parsed = new Map<string, Parsed>();
   const parse = (file: string): Parsed => {
-    const known = parsed.get(file);
-    if (known) return known;
     const source = readFileSync(path.join(root, file), "utf8");
+    const known = parsed.get(file);
+    if (known?.source === source) return known;
     const { ast, scopeManager } = parser.parseForESLint(source, {
       ...options,
       filePath: file,

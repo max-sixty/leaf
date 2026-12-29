@@ -1617,7 +1617,7 @@ test(
         await wheelAway(box);
         await page.keyboard.press("Space");
         await expect.poll(() => scrolledIn(box)).toBeGreaterThan(300);
-        await scrollSettled(page);
+        await scrollSettled(page, `#${inside}`);
         await expect(box.locator(":checked, [data-hit]")).toHaveCount(0);
         expect(await page.evaluate(() => scrollY)).toBe(0);
         await page.keyboard.press(nextControl(browserName));

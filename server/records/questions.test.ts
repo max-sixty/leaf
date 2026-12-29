@@ -1106,8 +1106,8 @@ describe("records/questions", () => {
     // Its members are those a press may name, however deep the markup holds them.
     const deep = cards
       .replace(
-        "<lf-option",
-        '<lf-tabs id="when"><lf-tab id="day" label="Day"><lf-option',
+        '<lf-option id="a"',
+        '<lf-tabs id="when"><lf-tab id="day" label="Day"><lf-option id="a"',
       )
       .replace(/<\/lf-options>$/, "</lf-tab></lf-tabs></lf-options>");
     assert.deepStrictEqual(offered(group(deep)), offered(group(cards)));

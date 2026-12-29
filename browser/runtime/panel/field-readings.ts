@@ -130,7 +130,7 @@ export type FieldFacts = {
   writing: boolean;
   /** the newest error the field can say, with the press that recovers from it */
   error: { message: string; press: BoxPress | null } | null;
-  /** the words selected on the page, as quoted */
+  /** the words selected on the page, in quotes, or the name of what a finger held */
   selected: string | null;
   /** a notice while it shows, its press where that can run now, whether it has a press
    * at all (`owned`), runnable or not, and whether it is news, which answers no gesture
@@ -212,7 +212,8 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // addresses selected words whenever they stand. Its end says Comment… and c, as at
   // rest, which the user chose over c alone after the quote. Where the page shows no
   // keys, as to a finger, that end is blank, so the words say Comment themselves. Under
-  // a draft the mode chip names them.
+  // a draft the mode chip names them. What a finger held that has no words under it
+  // (annotations/composing/held.ts) is offered the same way.
   {
     says: "selection",
     claims: (f) =>
@@ -223,7 +224,7 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
               [
                 f.goTo && `${f.goTo} · `,
                 !f.keys && "Comment on ",
-                [{ tag: "bdi", children: [`“${f.selected}”`] }],
+                [{ tag: "bdi", children: [f.selected] }],
               ],
               "",
             ),

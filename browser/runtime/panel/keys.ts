@@ -69,7 +69,7 @@ import {
 
 type Key = readonly [row: KeyRow, run?: () => unknown];
 const runs = (live: boolean) => (live ? "runs" : "unavailable") as KeyRow["does"];
-const FOLDED = "Folded to the icon";
+const FOLDED = "Folded";
 const announce = (words: string) => getService(Notifications).announce(words);
 
 export function createPanelKeys(
@@ -233,7 +233,7 @@ export function createPanelKeys(
             touch: {
               // The menu puts itself away before the command runs, so its row names what
               // that does to the panel under it.
-              words: restsFolded ? "Unfold the panel" : "Fold to the icon",
+              words: restsFolded ? "Unfold the panel" : "Fold the panel",
               group: "page",
             },
           }),

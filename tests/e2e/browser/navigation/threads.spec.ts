@@ -565,7 +565,7 @@ for (const surface of ["panel", "margin"] as const) {
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "error");
     await expect(panelField(page)).toHaveAttribute(
       "placeholder",
-      "§ removed-section isn't in the version shown",
+      "§ removed-section isn’t in the version shown",
     );
     expect(page.url().endsWith("#removed-section")).toBe(false);
   });
@@ -2273,7 +2273,7 @@ test("a thread URL says when the threads could not be loaded", async ({
   );
   try {
     await page.goto(url, { waitUntil: "load" });
-    await expect(page.locator(".lf-live")).toContainText("Threads couldn't be loaded");
+    await expect(page.locator(".lf-live")).toContainText("Threads couldn’t be loaded");
     await consumeBrowserErrors(page, httpErrorConsole(500));
   } finally {
     await failingState.dispose();

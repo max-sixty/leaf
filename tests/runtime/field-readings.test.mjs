@@ -40,7 +40,7 @@ const said = (moment) => wordsText(readField(moment).words);
 const everything = {
   error: { message: "v3 not loaded" },
   writing: true,
-  selected: "the queue fills",
+  selected: "“the queue fills”",
   notice: { message: "Updated to v4", press: null, owned: false },
   standing: () => [leafSays("v1 of 2")],
 };
@@ -83,7 +83,7 @@ test("the field's standing words end where nothing follows them", () => {
   assert.equal(said(facts(ready)), "v4 is ready");
   assert.equal(wordsText(readField(facts(ready)).lead), "v4 is ready");
   assert.equal(
-    said(facts({ ...ready, selected: "the queue fills" })),
+    said(facts({ ...ready, selected: "“the queue fills”" })),
     "v4 is ready · “the queue fills”",
   );
 });
@@ -105,13 +105,13 @@ test("something of the user's takes the status's place while it stands, in order
 });
 
 test("selected words name what a press on the field does, as at rest", () => {
-  const selection = readField(facts({ selected: "the queue fills", goTo: "Thread" }));
+  const selection = readField(facts({ selected: "“the queue fills”", goTo: "Thread" }));
   assert.deepEqual(
     [wordsText(selection.words), selection.end, selection.offers],
     ["Thread · “the queue fills”", "Comment…", true],
   );
   // A finger is shown nothing at the end, so the words say it.
-  const touched = facts({ selected: "the queue fills", keys: false });
+  const touched = facts({ selected: "“the queue fills”", keys: false });
   assert.deepEqual(
     [said(touched), readField(touched).end],
     ["Comment on “the queue fills”", ""],
@@ -213,7 +213,7 @@ test("while a mode stands the field's end offers its Close, on the page and in a
   );
   // Words selected on the page are commented on in a box of their own.
   assert.equal(
-    readField(facts({ ...still, selected: "the queue fills" })).end,
+    readField(facts({ ...still, selected: "“the queue fills”" })).end,
     "Comment…",
   );
   const resolved = {
@@ -256,7 +256,7 @@ test("words selected on the page are offered over an error, which comes back aft
   const over = facts({
     keys: false,
     error: { message: "v3 not loaded" },
-    selected: "the queue fills",
+    selected: "“the queue fills”",
   });
   assert.equal(said(over), "Comment on “the queue fills”");
   assert.equal(said({ ...over, writing: true }), "v3 not loaded");
@@ -315,7 +315,7 @@ test("a live walk's press stands at the page field's end beside the status", () 
   assert.equal(readField(facts({ ...walking, notice: resolved })).end, NEXT_THREAD);
   assert.equal(readField(facts({ ...walking, writing: true })).end, "");
   assert.equal(
-    readField(facts({ ...walking, selected: "the queue fills" })).end,
+    readField(facts({ ...walking, selected: "“the queue fills”" })).end,
     "Comment…",
   );
   assert.equal(

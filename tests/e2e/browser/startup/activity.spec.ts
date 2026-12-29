@@ -14,6 +14,7 @@ import { LONG_PAGE, runLeaf, startWork } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import { openPage, refuse, resized, sending, told } from "../../harness/waits.ts";
 import { headOf } from "../floating-panel/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -188,7 +189,8 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
   ).toBeGreaterThan(0);
 });
 
-test("an unheld page asks once updates wait and clears when claimed", async ({
+test("an unheld page asks once updates wait, warns at once while away, and clears when taking input", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
@@ -215,14 +217,33 @@ test("an unheld page asks once updates wait and clears when claimed", async ({
   await openThreads(page);
   await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText("No agent");
 
+  // Claimed without hooks or a watcher (`presence: "away"`): immediately tells the user
+  // it won't wake Claude rather than waiting 2 minutes or promising queued delivery.
   await served.run(["page", "claim", served.pageDir]);
   await told(page);
-  await expect(panel).not.toHaveAttribute("data-lf-asks", "");
+  await expect(panel).toHaveAttribute("data-lf-asks", "");
+  await expect(panel).toHaveAttribute("data-lf-tone", "away");
+  await expect(composer).toHaveAttribute(
+    "placeholder",
+    /^Won't wake Claude — ask in Claude\b/,
+  );
   await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText(
-    "Queued for Claude",
+    "Saved — ask in Claude",
   );
   await page.locator(".lf-fp-thread").first().click();
   await expect(page.locator(`${PANEL_THREAD} .lf-msg-sending`)).toHaveText(
+    "Saved — ask in Claude",
+  );
+
+  // Once a hooked session takes input (`presence: "here"`), the warning clears.
+  await claimPage(served, isolatedSession.env);
+  await told(page);
+  await expect(panel).not.toHaveAttribute("data-lf-asks", "");
+  await expect(page.locator(`${PANEL_THREAD} .lf-msg-sending`)).toHaveText(
+    "Queued for Claude",
+  );
+  await openThreads(page);
+  await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText(
     "Queued for Claude",
   );
 });
@@ -234,6 +255,7 @@ const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
 
 test("a message's status line follows its own work in place until the answer", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
@@ -258,7 +280,7 @@ test("a message's status line follows its own work in place until the answer", a
       detail,
       ...fields,
     });
-  await served.run(["page", "claim", served.pageDir]);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   const view = await openPanelThread(page, held);
   const line = lineOf(view, held);

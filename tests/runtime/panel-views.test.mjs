@@ -119,8 +119,7 @@ test("MenuView renders seated controls, copy row, and groups", () =>
       s.expectMount(
         WatchCopy({
           value: "/tmp/page",
-          success: "Page path copied",
-          error: "Page path not copied · select it to copy",
+          noun: "page path",
         }),
       );
       const copyBtn = s.get(Locator.attr("data-lf-row", "copy:path"));

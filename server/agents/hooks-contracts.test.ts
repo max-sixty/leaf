@@ -1374,7 +1374,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
           const wfBefore = beforeWork.workflows.find((w) => w.input === comment.id)!;
           assert.deepStrictEqual(
             [wfBefore.state, wfBefore.taken_in],
-            ["waiting", false],
+            ["stalled", false],
           );
 
           // Live wait lease changes nothing for prompt handover.

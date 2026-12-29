@@ -15,7 +15,6 @@ import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionSvg, symbolSvg } from "../lib/symbols.js";
 import { drawInline, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
-import { capitalized } from "../lib/words.js";
 import { WatchCopy } from "../transport/copy-control.js";
 import type { createMenu } from "./menu.js";
 import { menuRow } from "./menu-row.js";
@@ -53,6 +52,7 @@ export type MenuItem = Readonly<{
   command?: string | null;
   /** What its tooltip adds, and what it copies, under the name its notice says. */
   detail?: string | null;
+  // A page control copies a link, whose symbol the row draws.
   copies?: Readonly<{ words: string; name: string }>;
   press?: PanelEvents;
 }>;
@@ -158,7 +158,7 @@ const itemView = <Msg>(
       value ? h.span.class("lf-fp-value").children(value) : null,
       keys?.length ? KeySequence(h, keySequenceModel(neutralSteps(keys))) : null,
       item.opens ? symbolSvg(h, "next", "lf-fp-chevron") : null,
-      copies ? actionSvg(h, "copy", "lf-fp-copy-symbol") : null,
+      copies ? actionSvg(h, "copy-link", "lf-fp-copy-symbol") : null,
     ],
   )
     .ref(PanelRowRef.at(key))
@@ -178,8 +178,7 @@ const itemView = <Msg>(
       ? row.onMount(
           WatchCopy({
             value: copies.words,
-            success: `${capitalized(copies.name)} copied`,
-            error: `${capitalized(copies.name)} not copied · select it to copy`,
+            noun: copies.name,
           }).pipe(
             Mount.map((outcome) =>
               outcome === "copied" ? PanelEvents.Copied() : PanelEvents.CopyRefused(),

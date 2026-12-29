@@ -12,6 +12,7 @@ import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { holdsFor } from "../../browser/runtime/lib/declared-fact";
+import { scriptKind } from "../../browser/runtime/lib/script-kind";
 import { sortJsonValue } from "../platform/util";
 import { isAbsentError } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
@@ -131,26 +132,6 @@ export const AUTHORED_CLASSES: ReadonlySet<string> = (() => {
   }
   return classes;
 })();
-
-const JAVASCRIPT_TYPES: ReadonlySet<string> = new Set([
-  "",
-  "application/ecmascript",
-  "application/javascript",
-  "application/x-ecmascript",
-  "application/x-javascript",
-  "text/ecmascript",
-  "text/javascript",
-  "text/javascript1.0",
-  "text/javascript1.1",
-  "text/javascript1.2",
-  "text/javascript1.3",
-  "text/javascript1.4",
-  "text/javascript1.5",
-  "text/jscript",
-  "text/livescript",
-  "text/x-ecmascript",
-  "text/x-javascript",
-]);
 
 const PAGE_ALLOCATIONS: ReadonlySet<string> = new Set(
   Object.keys(kernelRegistry.$authored.allocations),
@@ -324,16 +305,6 @@ export const elementText = (element: HtmlElement): string => {
   };
   walk(element);
   return parts.join("");
-};
-
-export const scriptKind = (
-  attrs: Readonly<Record<string, string>>,
-): "module" | "classic" | "importmap" | "speculationrules" | "data" => {
-  const kind = (attrs.type ?? "").trim().toLowerCase();
-  if (kind === "module" || kind === "importmap" || kind === "speculationrules") {
-    return kind;
-  }
-  return JAVASCRIPT_TYPES.has(kind) ? "classic" : "data";
 };
 
 export const isPlainTextScriptAttrs = (

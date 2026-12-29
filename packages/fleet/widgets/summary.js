@@ -418,9 +418,14 @@ export const Summary = Html.component({
             .attrs(pressAttributes("inline", "lf-fleet-asks-open"))
             .attr("aria-description", gone ? "Off your list" : undefined)
             .attr("data-lf-hint", "")
-            .attr("data-lf-answered", picked === null ? undefined : "")
             .on("click", open)
-            .children(gone ? h.s.children(one.label) : one.label),
+            .children(
+              gone
+                ? h.s.children(one.label)
+                : picked === null
+                  ? one.label
+                  : h.span.class("lf-fleet-asks-answered").children(one.label),
+            ),
           one.session === all[at - 1]?.session ? null : h.small.children(one.session),
           h.div
             .class("lf-fleet-choices")
@@ -578,11 +583,11 @@ export const Summary = Html.component({
     return withKeys(
       h,
       {
-        title: "In Fleet's summary",
+        title: "In Fleet’s summary",
         rows: [
           {
             id: "fleet.summary.ask",
-            title: "Write to Fleet's agent",
+            title: "Write to Fleet’s agent",
             keys: ["a"],
             message: Message.WantedBox(),
           },

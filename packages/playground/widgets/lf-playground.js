@@ -1891,13 +1891,7 @@ export const Playground = Html.component({
                   "Copy",
                   { action: "copy" },
                   (press) =>
-                    press.onMount(
-                      PresentCopy({
-                        value: saidBeside,
-                        success: "Copied",
-                        error: "Unable to copy",
-                      }),
-                    ),
+                    press.onMount(PresentCopy({ value: saidBeside, noun: "text" })),
                 ),
                 actionPress(
                   h,

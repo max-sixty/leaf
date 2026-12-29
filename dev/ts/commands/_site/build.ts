@@ -510,7 +510,7 @@ export const publishPages = Effect.fn("site.build.publishPages")(function* (
 const bundlePublishedRuntime = Effect.fn("site.build.bundlePublishedRuntime")(
   function* (out: string) {
     const assets = assetSite(out);
-    yield* runChecked("node", [BUNDLE_RUNTIME, assets], {
+    yield* runChecked("bun", [BUNDLE_RUNTIME, assets], {
       label: "website runtime bundle",
     });
     deduplicateTree(assets);

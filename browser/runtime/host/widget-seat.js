@@ -238,7 +238,7 @@ const originPresentation = (
       marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
     }
     if (origins.has("reported")) {
-      words.push("agent's change");
+      words.push("agent’s change");
       marks[PAGE_PAINT_ATTRIBUTE.reported] = "1";
     }
   }
@@ -795,8 +795,7 @@ const SeatDrafts = Html.component({
                   press.onMount(
                     PresentCopy({
                       value: words,
-                      success: "Draft copied",
-                      error: "Draft not copied",
+                      noun: "draft",
                     }),
                   ),
               ),

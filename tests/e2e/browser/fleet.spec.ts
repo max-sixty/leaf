@@ -634,7 +634,7 @@ test("a launch request stands in the list until its answer is resolved", async (
   };
 
   await launch(PROMPT);
-  await page.getByRole("searchbox", { name: "Filter pages" }).fill("no such page");
+  await page.getByRole("searchbox", { name: "Find a page" }).fill("no such page");
   await launch("Reword the docs");
 
   await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveText([
@@ -679,7 +679,7 @@ test("a launch request stands in the list until its answer is resolved", async (
       .click(),
   );
   await expect(row).toHaveCount(0);
-  await expect(empty).toHaveText("No other live pages");
+  await expect(empty).toHaveText("No other live pages.");
 });
 
 test("new session takes back a send waiting for its pasted picture", async ({
@@ -955,6 +955,7 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   );
   await openPage(page, served.url);
   const shown = shownRow(page).last();
+  await expect(shown).toContainText("Cut the film");
   await page.keyboard.press("j");
   await expect(shown).toContainText("Fit the baffles");
   await expect(shown).toBeFocused();
@@ -974,7 +975,7 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   await expect(shown).toContainText("Fit the baffles");
 
   // Going back to a filter selects its words, so new ones replace them.
-  const filter = page.getByRole("searchbox", { name: "Filter pages" });
+  const filter = page.getByRole("searchbox", { name: "Find a page" });
   await page.keyboard.press("/");
   await page.keyboard.type("baffles");
   await page.keyboard.press("Enter");
@@ -1376,7 +1377,7 @@ test("the address names the shown page and a Sweep steps through what waits", as
   await page.keyboard.press("s");
   const sweep = page.locator("lf-fleet .lf-fleet-sweep");
   await expect(sweep.locator(".lf-fleet-sweep-count")).toHaveText("1 of 3");
-  await expect(sweep).toContainText("Fit the baffles · Question waiting in Claude");
+  await expect(sweep).toContainText("Fit the baffles · Waiting for you in Claude");
   await expect(shown).toContainText("Fit the baffles");
   await expect(frame).toBeFocused();
 
@@ -1774,7 +1775,7 @@ test("sessions without a page ask Fleet's agent to get one", async ({
   await expect(census).toContainText("Codex · aviary · census");
 
   // The filter matches a session by what its entry says.
-  const filter = page.getByRole("searchbox", { name: "Filter pages" });
+  const filter = page.getByRole("searchbox", { name: "Find a page" });
   await filter.fill("Claude Code");
   await expect(sessions).toHaveCount(1);
   await expect(sessions).toContainText("restart-nudge-sessions");
@@ -1812,7 +1813,7 @@ test("a request about a row leaves the list where the user pressed", async ({
   ]);
   await openPage(page, served.url);
 
-  const filter = page.getByRole("searchbox", { name: "Filter pages" });
+  const filter = page.getByRole("searchbox", { name: "Find a page" });
   await filter.fill("e");
   const rows = page.locator("lf-fleet .lf-fleet-row-shell");
 

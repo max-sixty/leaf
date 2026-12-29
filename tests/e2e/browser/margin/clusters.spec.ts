@@ -481,11 +481,12 @@ test("keyboard arrival at a cluster shows all its entries for the keys to walk",
 });
 
 test("settling a secondary action keeps its Undo in the cluster", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(SUGGESTION_PAGE);
-  await served.run(["page", "claim", served.pageDir]);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 

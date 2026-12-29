@@ -780,11 +780,19 @@ test("a local send's workflow takes the served workflow's shape", () => {
   // whether it waits for a server the tab can't reach.
   assert.deepEqual(
     Object.keys(send).sort(),
-    [...Object.keys(servedWorkflow()), "local", "launching", "unheld", "unsent"].sort(),
+    [
+      ...Object.keys(servedWorkflow()),
+      "local",
+      "launching",
+      "unheld",
+      "away",
+      "unsent",
+    ].sort(),
   );
   assert.equal(send.unheld, true);
+  assert.equal(send.away, false);
   // Claiming the page (or serving a hosted publication) clears `unheld` on served and
-  // local workflows alike.
+  // local workflows alike; `away` tracks local `presence === "away"` the same way.
   const served = servedWorkflow({ id: "w-served", input: "c1" });
   const unheldState = state(2, [], {
     workflows: [served],
@@ -792,41 +800,84 @@ test("a local send's workflow takes the served workflow's shape", () => {
   });
   app.adopt(unheldState);
   assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unheld),
+        Boolean(item.away),
+      ]),
     [
-      ["w-served", true],
-      ["pending:send", true],
+      ["w-served", true, false],
+      ["pending:send", true, false],
     ],
   );
   app.adopt(
     state(3, [], {
       workflows: [served],
+      activity: { presence: "away" },
+    }),
+  );
+  assert.deepEqual(
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unheld),
+        Boolean(item.away),
+      ]),
+    [
+      ["w-served", false, true],
+      ["pending:send", false, true],
+    ],
+  );
+  app.adopt(
+    state(4, [], {
+      workflows: [served],
       activity: { presence: "here" },
     }),
   );
   assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unheld),
+        Boolean(item.away),
+      ]),
     [
-      ["w-served", false],
-      ["pending:send", false],
+      ["w-served", false, false],
+      ["pending:send", false, false],
     ],
   );
-  app.adopt({
-    ...state(4, [], {
-      workflows: [served],
-      activity: { presence: "gone" },
-    }),
-    publication: { agent: "Agent" },
-  });
-  assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
-    [
-      ["w-served", false],
-      ["pending:send", false],
-    ],
-  );
+  for (const [taken, presence] of [
+    [5, "gone"],
+    [6, "away"],
+  ]) {
+    app.adopt({
+      ...state(taken, [], {
+        workflows: [served],
+        activity: { presence },
+      }),
+      publication: { agent: "Agent" },
+    });
+    assert.deepEqual(
+      app
+        .peek()
+        .effective.workflows.map((item) => [
+          item.id,
+          Boolean(item.unheld),
+          Boolean(item.away),
+        ]),
+      [
+        ["w-served", false, false],
+        ["pending:send", false, false],
+      ],
+      presence,
+    );
+  }
   // A send is unsent once the server stops answering, though the user made it before.
-  app.adopt(state(5));
+  app.adopt(state(7));
   assert.equal(app.peek().effective.workflows[0].unsent, false);
   for (const reach of ["unreachable", "refused", "faulted", "broken"]) {
     app.setReach({ reach });
@@ -1260,7 +1311,7 @@ test("an accepted thread message stands under its logged id before any reading a
   app.enqueue(reply, "2026-09-22T10:01:00Z");
   const last = () => app.peek().effective.thread.collection.threads[0].msgs.at(-1);
   assert.equal(last().id, "pending:r1");
-  assert.equal(editable(last()), false);
+  assert.equal(editable(last()), true);
 
   const acceptedReply = {
     ...reply,
@@ -1336,6 +1387,90 @@ test("an accepted thread message stands under its logged id before any reading a
     app.peek().effective.thread.collection.threads[0].resolved?.seq,
     undefined,
   );
+});
+
+test("rewrites queued behind a sending reply stay folded and resolve ids across admission", () => {
+  const app = setup();
+  const root = {
+    id: "root",
+    kind: "comment",
+    author: "user",
+    ts: "2026-09-22T10:00:00Z",
+    text: "Opening",
+  };
+  const reading = state(2);
+  reading.browser.views[1].thread.threads = [servedThread([root])];
+  app.adopt(reading);
+
+  const reply = {
+    kind: "reply",
+    parent: "root",
+    attempt: "r1",
+    text: "Original",
+    revision: 1,
+  };
+  const { localId: replyPending } = app.enqueue(reply, "2026-09-22T10:01:00Z");
+  // The message's stable attempt key indexes its thread as well as its pending id.
+  assert.equal(app.peek().effective.thread.named.get("r1"), 0);
+
+  const firstEdit = {
+    kind: "edit",
+    message: replyPending,
+    base: replyPending,
+    text: "First revision",
+    attempt: "e1",
+  };
+  const { localId: firstPending } = app.enqueue(firstEdit, "2026-09-22T10:01:05Z");
+  const secondEdit = {
+    kind: "edit",
+    message: replyPending,
+    base: firstPending,
+    text: "Second revision",
+    attempt: "e2",
+  };
+  const { localId: secondPending } = app.enqueue(secondEdit, "2026-09-22T10:01:10Z");
+  const last = () => app.peek().effective.thread.collection.threads[0].msgs.at(-1);
+  assert.equal(last().text, "Second revision");
+  assert.equal(last().content_version, secondPending);
+  assert.equal(last().workflows.at(-1)?.message, replyPending);
+
+  // Accepting the reply promotes it to its logged id while both queued edits stay folded
+  // and keep their workflows attached to that logged id.
+  const acceptedReply = {
+    ...reply,
+    id: "m1",
+    seq: 2,
+    author: "user",
+    ts: "2026-09-22T10:01:01Z",
+  };
+  app.accept("r1", acceptedReply);
+  assert.equal(last().id, "m1");
+  assert.equal(last().text, "Second revision");
+  assert.equal(last().workflows.at(-1)?.message, "m1");
+  assert.equal(app.nameEvents(app.entry("e1").event).message, "m1");
+  assert.equal(app.nameEvents(app.entry("e1").event).base, "m1");
+
+  // Adopting a reading that logs the reply before either edit lands keeps both edits folded.
+  const afterReply = state(3);
+  afterReply.events = [acceptedReply];
+  afterReply.browser.views[1].thread.threads = [servedThread([root, acceptedReply])];
+  app.adopt(afterReply);
+  assert.equal(last().text, "Second revision");
+  assert.equal(last().workflows.at(-1)?.message, "m1");
+
+  const acceptedFirst = {
+    ...firstEdit,
+    message: "m1",
+    base: "m1",
+    id: "em1",
+    seq: 3,
+    author: "user",
+    ts: "2026-09-22T10:01:06Z",
+  };
+  app.accept("e1", acceptedFirst);
+  const namedSecond = app.nameEvents(app.entry("e2").event);
+  assert.equal(namedSecond.message, "m1");
+  assert.equal(namedSecond.base, "em1");
 });
 
 test("a comment the log holds leaves the ledger once its POST accepts it", () => {

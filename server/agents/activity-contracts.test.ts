@@ -495,7 +495,8 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   assert.isTrue(Equal.equals(DateTime.makeUnsafe(sAct.ts!), openedAt));
   yield* leaseC1.release;
 
-  // 4. Away asks for a nudge only once input is overdue or its turn stopped over it.
+  // 4. Away asks for a nudge immediately for unpicked input or a stopped turn,
+  // while a listening session waits out PICKUP_GRACE.
   const pN = yield* initPage(path.join(dir, "nudge"));
   yield* claimSession(pN, { id: "s-nudge" });
   const endTurn = Effect.forEach([false, true], (rep) =>
@@ -509,15 +510,78 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   const cN = yield* appendComment(pN, "Still there?");
   const fresh = yield* actOf(pN);
   const late = yield* actOf(pN, 3);
-  expectFields(fresh, { presence: "away", intervention: null });
-  assert.strictEqual(overdueCount(fresh), 0);
-  expectFields(late, { presence: "away", state: "stalled", intervention: "nudge" });
+  expectFields(fresh, {
+    presence: "away",
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
+  });
+  assert.strictEqual(overdueCount(fresh), 1);
+  expectFields(late, {
+    presence: "away",
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
+  });
   assert.strictEqual(overdueCount(late), 1);
   const closedN = yield* sessions.readLifecycle("s-nudge");
   assert.isTrue(
     closedN?.turn.kind === "closed" &&
-      Equal.equals(DateTime.makeUnsafe(late.ts!), closedN.turn.closedAt),
+      Equal.equals(DateTime.makeUnsafe(fresh.ts!), closedN.turn.closedAt),
   );
+
+  // While a watcher is listening (`presence: "here"`), a fresh unpicked update waits
+  // out PICKUP_GRACE rather than stalling at t = 0.
+  const leaseN = yield* holdLease(home.sessionLeasePath("s-nudge", "wait"));
+  expectFields(yield* actOf(pN), {
+    presence: "here",
+    state: "waiting",
+    reason: null,
+    intervention: null,
+  });
+  assert.strictEqual(overdueCount(yield* actOf(pN)), 0);
+  assert.strictEqual(overdueCount(yield* actOf(pN, 3)), 1);
+  yield* leaseN.release;
+
+  // While a watch's wake is still opening the next turn (`wakeOpening`), presence stays
+  // `here` so commenting doesn't flash `Saved — ask in Claude` before the turn opens,
+  // then falls back to `away`/`nudge` once the opening window expires.
+  yield* wake.noteWoken("s-nudge");
+  expectFields(yield* actOf(pN), {
+    presence: "here",
+    state: "waiting",
+    reason: null,
+    intervention: null,
+  });
+  yield* TestClock.adjust(Duration.seconds(10));
+  expectFields(yield* actOf(pN), {
+    presence: "away",
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
+  });
+
+  // A hooked turn busy past WORKING_GRACE still delivers at its next step (`presence: "here"`).
+  const pBusy = yield* initPage(path.join(dir, "long-busy"));
+  const sidB = "s-long-busy";
+  yield* claimSession(pBusy, { id: sidB });
+  yield* sessions.recordHookSeen(sidB);
+  yield* hook("claude-code", "UserPromptSubmit", sidB);
+  yield* TestClock.adjust(Duration.minutes(16));
+  yield* expireRegistry;
+  yield* writeJsonFile(path.join(sessionsDir, `${process.pid}.json`), {
+    sessionId: sidB,
+    pid: process.pid,
+    status: "busy",
+    statusUpdatedAt: yield* Clock.currentTimeMillis,
+  });
+  yield* appendComment(pBusy, "Still working?");
+  expectFields(yield* actOf(pBusy), {
+    presence: "here",
+    state: "waiting",
+    reason: null,
+    intervention: null,
+  });
 
   yield* hook("claude-code", "UserPromptSubmit", "s-nudge");
   yield* withPageTransaction(pN, {}, (t) => delivery.recordAck(t, cN.seq));
@@ -548,7 +612,7 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
     (yield* activityAt(pU)).workflows.map((w) => [w.input, w.state]),
     [
       [cU.id, "running"],
-      [fU.id, "waiting"],
+      [fU.id, "stalled"],
     ],
   );
   yield* claims.remove(pU);
@@ -590,7 +654,12 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   yield* wake.noteWoken(sidM);
   assert.strictEqual((yield* actOf(pM)).presence, "here");
   yield* setIdle;
-  assert.strictEqual((yield* actOf(pM)).presence, "away");
+  expectFields(yield* actOf(pM), {
+    presence: "away",
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
+  });
   yield* appendEvent(pM, { kind: "error", author: "page", text: "a widget threw" });
   assert.strictEqual((yield* actOf(pM)).presence, "away");
   assert.strictEqual((yield* actOf(pM, 3)).intervention, "nudge");
@@ -725,8 +794,9 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
 
   expectFields((yield* declare("open")).activity, {
     presence: "away",
-    state: "waiting",
-    intervention: null,
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
   });
   expectFields(
     (yield* declare("working", "running the migration", {
@@ -756,7 +826,7 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
     reason: "undelivered",
     intervention: "nudge",
   });
-  assert.deepStrictEqual([r.mins, overdueCount(r.activity)], [5, 1]);
+  assert.deepStrictEqual([r.mins, overdueCount(r.activity)], [5, 2]);
 
   const pUn = yield* initPage(path.join(dir, "unclaimed"));
   yield* declareWork(pUn, "running the migration", { session: "s-other", agent: null });

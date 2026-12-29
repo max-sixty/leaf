@@ -65,7 +65,7 @@ async function importTrace(tracePath: string, pageDir: string, env: NodeJS.Proce
     "package",
     "run",
     "playwright",
-    "import_trace.py",
+    "import_trace.ts",
     tracePath,
     "--page",
     pageDir,

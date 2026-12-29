@@ -3611,6 +3611,13 @@ flowchart TD
                     <th scope="row"><em>Still queued for Claude</em></th>
                     <td>Still queued two minutes after the user sent it.</td>
                   </tr>
+                  <tr id="stages-away">
+                    <th scope="row"><em>Saved — ask in Claude</em></th>
+                    <td>
+                      Saved on a local page whose session is away and cannot be woken by
+                      new input.
+                    </td>
+                  </tr>
                   <tr id="stages-unheld">
                     <th scope="row"><em>No agent</em></th>
                     <td>
@@ -3698,11 +3705,11 @@ flowchart TD
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent, active work is working, a silent turn went quiet, available input is awaits, stalled input is not answering, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent, active work is working, a silent turn went quiet, available input is awaits, stalled input won't wake the agent, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: No agent"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
   Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
-  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Not answering"]
+  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Won't wake"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
 </pre>
                 </lf-diagram>
@@ -3744,8 +3751,9 @@ flowchart TD
                 <p id="updates-believed">
                   Work reads active while a start stands, the harness reports a busy
                   turn, or the turn has received input requiring an answer. Input is
-                  stalled if queued for two minutes, or left unanswered and unstarted
-                  when its turn ends. The Tasks list shows a line’s age.
+                  stalled at once while the agent is away, if queued for two minutes
+                  otherwise, or left unanswered and unstarted when its turn ends. The
+                  Tasks list shows a line’s age.
                 </p>
               </details>
               <table id="updates-readings" class="site-compact gist">
@@ -3810,10 +3818,10 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-nudge">
-                    <th scope="row">Not answering — comment again or ask in Claude</th>
+                    <th scope="row">Won't wake Claude — ask in Claude</th>
                     <td>
-                      An update has stalled, and nothing takes input now. The next one
-                      may wake the agent.
+                      An update has stalled, and nothing can wake the agent now. Prompt
+                      the agent in its own window to pick it up.
                     </td>
                   </tr>
                   <tr id="updates-reading-unheld">
@@ -7699,7 +7707,12 @@ export default defineWidget("lf-verdict", Verdict);
                   href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
                   >Extending Leaf</a
                 >
-                describes each form,
+                and
+                <a
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-styling.md"
+                  >Styling widgets, themes, and Leaf's chrome</a
+                >
+                describe each form,
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/kernel-registry.json"
                   ><code>kernel-registry.json</code></a

@@ -632,8 +632,7 @@ const StageMount = makeStageMount<FleetMessage>({
 
 const SEARCH_MARKS = searchFieldMarks("lf-fleet-search", {
   name: "fleet-filter",
-  label: "Filter pages",
-  placeholder: "Filter…",
+  label: "Find a page",
 });
 
 const GROUP_ITEMS: readonly { readonly id: RailGroup; readonly label: string }[] = [
@@ -1040,10 +1039,12 @@ function menuHead(
             .class("lf-fleet-pop-standing")
             .children(
               standingMark(h, standing.mark),
-              h.span.children(
-                standing.text,
-                standing.dated ? [" ", liveAge(h, standing.ts)] : null,
-              ),
+              h.span
+                .attr("data-lf-voice", standing.voice)
+                .children(
+                  standing.text,
+                  standing.dated ? [" ", liveAge(h, standing.ts)] : null,
+                ),
             )
         : null,
     );
@@ -1574,7 +1575,10 @@ function pageMenuItems(
       .on("click", FleetMessage.SelectPage({ pageKey: page.page_key, ...place }))
       .children(
         h.span.class("lf-fleet-pop-glyph").attr("aria-hidden", "true").children(glyph),
-        h.span.class("lf-fleet-pop-text").children(text),
+        h.span
+          .class("lf-fleet-pop-text")
+          .attr("data-lf-voice", key === "terminal" ? "leaf" : undefined)
+          .children(text),
         kind && h.span.class("lf-fleet-pop-kind").children(kind),
       );
   if (waits === null && page.questions.length === 0 && unread.length === 0) return null;
@@ -1601,7 +1605,7 @@ function pageMenuItems(
                 ? "Reply"
                 : kind === "update"
                   ? "Send it again"
-                  : "Question",
+                  : "Answer",
               { target, thread },
             ),
           ),
@@ -1927,7 +1931,7 @@ const Fleet = Html.component({
         keepValue($.props, "railHidden", railHidden),
       );
     },
-    // The empty list's Clear filter goes away as the rows come back, so the user lands
+    // The empty list's Clear search goes away as the rows come back, so the user lands
     // in the filter they cleared.
     ClearFilter: ($) =>
       $.evolve({ search: "", popover: null }).run(
@@ -2186,7 +2190,7 @@ const Fleet = Html.component({
         },
         {
           id: "fleet.filter",
-          title: "Filter pages",
+          title: "Find a page",
           keys: ["/"],
           when: true,
           message: FleetMessage.FocusSearch(),
@@ -2211,12 +2215,12 @@ const Fleet = Html.component({
         {
           id: "fleet.dismiss",
           title: model.search
-            ? "Clear filter"
+            ? "Clear search"
             : model.railOverlayOpen
               ? "Close sidebar overlay"
               : model.sweep
                 ? "End Sweep"
-                : "Clear filter or close sidebar overlay",
+                : "Clear search or close sidebar overlay",
           keys: ["Escape"],
           when:
             !popoverOpen &&
@@ -2229,7 +2233,7 @@ const Fleet = Html.component({
     // On a row, ArrowDown and ArrowUp move focus along the rail as `j` and `k` do, but
     // open no page, and ArrowRight on the shown page's row steps into the page.
     const listKeys: DrawnKeys<FleetMessage> = {
-      title: "In Fleet's list",
+      title: "In Fleet’s list",
       rows: [
         {
           id: "fleet.row.next",
@@ -2252,7 +2256,7 @@ const Fleet = Html.component({
     // The shown page's row carries a scope of its own, drawn around the whole list so
     // the row keeps its node as the shown page changes.
     const shownRowKeys: DrawnKeys<FleetMessage> = {
-      title: "On the shown page's row",
+      title: "On the shown page’s row",
       rows: [
         {
           id: "fleet.row.enter-page",
@@ -2268,7 +2272,7 @@ const Fleet = Html.component({
     // The filter's keys stand on its field, where Enter and the arrows come before the
     // keys its text claims, and on its box, so Escape there leaves the filter too.
     const filterKeys: DrawnKeys<FleetMessage> = {
-      title: "In Fleet filter",
+      title: "In Fleet’s search",
       rows: [
         {
           id: "fleet.filter.open",
@@ -2297,10 +2301,10 @@ const Fleet = Html.component({
         {
           id: "fleet.filter.escape",
           title: model.search
-            ? "Clear filter"
+            ? "Clear search"
             : model.railOverlayOpen
               ? "Close sidebar overlay"
-              : "Leave filter",
+              : "Leave search",
           keys: ["Escape"],
           when: true,
           message: model.search
@@ -2321,8 +2325,8 @@ const Fleet = Html.component({
     const listEmpty = loading
       ? "Loading pages…"
       : searching
-        ? "No matching pages"
-        : "No other live pages";
+        ? "Nothing matches."
+        : "No other live pages.";
 
     const drawSummaryRow = (shownRow: WidgetKeys) => {
       const row = h.button
@@ -2532,7 +2536,7 @@ const Fleet = Html.component({
                                 )
                                 .attr("disabled", exhibit ? "" : undefined)
                                 .on("click", FleetMessage.ClearFilter())
-                                .children("Clear filter")
+                                .children("Clear search")
                             : null,
                         )
                     : null,

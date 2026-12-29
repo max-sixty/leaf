@@ -827,7 +827,7 @@ lf-fleet {
   }
 
   .lf-fleet-asks s,
-  .lf-fleet-asks-open[data-lf-answered] {
+  .lf-fleet-asks-answered {
     color: var(--lf-muted);
   }
 

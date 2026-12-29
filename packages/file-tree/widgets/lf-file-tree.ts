@@ -148,18 +148,12 @@ const selectOnly = (tree: Trees, path: string) => {
 };
 // What happened to a file, its status said where its counts leave that open.
 const changeOf = ({ status, additions, deletions }: File) => {
+  const counted = additions || deletions;
+  const word = status === "modified" ? (counted ? "" : "changed") : (status ?? "");
   const parts = [
-    {
-      text:
-        status === "modified"
-          ? additions || deletions
-            ? ""
-            : "changed"
-          : (status ?? ""),
-      color: "var(--lf-muted)",
-    },
     { text: signedCount("+", additions), color: "var(--lf-ok-ink)" },
     { text: signedCount("−", deletions), color: "var(--lf-danger-ink)" },
+    { text: word && counted ? `· ${word}` : word, color: "var(--lf-muted)" },
   ].filter(({ text }) => text);
   return { text: parts.map(({ text }) => text).join(" "), parts };
 };

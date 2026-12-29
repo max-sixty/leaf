@@ -568,7 +568,7 @@ test("an image away from the playhead says when it was taken", () =>
     assert.equal(s.says("selection"), "");
     s.send("PressedEnd", { end: "last" });
     s.send("DecodedPicture", { id: "i5", viewed: false });
-    assert.equal(s.says("missing-image"), "Image couldn’t load");
+    assert.equal(s.says("missing-image"), "Image couldn’t be loaded");
   }));
 
 test("moments number in time order across pages, and a page lists its own", () => {

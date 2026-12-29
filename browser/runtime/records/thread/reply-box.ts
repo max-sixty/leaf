@@ -105,7 +105,7 @@ class SendReply extends Command.Service<SendReply>()("ReplyBox.send", {
 }) {}
 const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
-    const { commands } = yield* ThreadActions;
+    const { commands, keepsWriter } = yield* ThreadActions;
     const sessions = yield* EditorSessions;
     return ({ thread, raw, lands }) =>
       Effect.gen(function* () {
@@ -134,7 +134,7 @@ const sendLayer = SendReply.toLayer(
           return null;
         }
         if (!lands) return null;
-        landSent(input);
+        if (!keepsWriter(input)) landSent(input);
         return { foot };
       });
   }),

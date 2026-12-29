@@ -1231,6 +1231,53 @@ console.log(resp);
             yield* fs.writeFileString(file, "{corrupt json");
             assert.strictEqual((yield* Effect.flip(read()))._tag, "RecordCorruptError");
           }
+
+          // Codex enteredContext unwraps <hook_prompt> via parse5 (handling `>` in
+          // attributes and numeric XML entities) while leaving raw non-hook text intact.
+          const rollout = pathService.join(dir, "codex-rollout.jsonl");
+          const marker = "LEAF_DELIVERY_MARKER";
+          yield* fs.writeFileString(
+            rollout,
+            [
+              JSON.stringify({
+                payload: {
+                  type: "message",
+                  content: [
+                    {
+                      text:
+                        `<hook_prompt hook_run_id="stop:0" note="a>b">` +
+                        `${marker} &#x3c;lf-options&#x3e;&#10;a &amp; &apos;b&apos;</hook_prompt>`,
+                    },
+                  ],
+                },
+              }),
+              JSON.stringify({
+                payload: {
+                  type: "message",
+                  content: [
+                    {
+                      text: `${marker} raw <lf-options> &amp; untouched`,
+                    },
+                    {
+                      text: `<hook_prompt>${marker} unescaped <lf-options id="q1">ok</lf-options></hook_prompt>`,
+                    },
+                  ],
+                },
+              }),
+            ].join("\n") + "\n",
+          );
+          assert.deepStrictEqual(
+            yield* harnesses.enteredContext(
+              codex("cx-xml"),
+              { transcript_path: rollout },
+              marker,
+            ),
+            [
+              `${marker} <lf-options>\na & 'b'`,
+              `${marker} raw <lf-options> &amp; untouched`,
+              `${marker} unescaped <lf-options id="q1">ok</lf-options>`,
+            ],
+          );
         }).pipe(
           Effect.provide(
             makeTestLayer(

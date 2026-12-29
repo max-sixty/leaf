@@ -179,9 +179,9 @@ describe("worker/server/storage", () => {
                 ...store.state.blobs.get(d)!,
               ]),
             );
-            expect(new TextDecoder().decode(idleDocBytes)).toContain(
-              `data-lf-entry="${releaseRoot}/leaf.js"`,
-            );
+            const idleDoc = new TextDecoder().decode(idleDocBytes);
+            expect(idleDoc).toContain(`data-lf-entry="${releaseRoot}/leaf.js"`);
+            expect(idleDoc).not.toContain("data-lf-interaction-log");
             // No duplicate runtime/layer assets captured for published revision 1.
             expect(
               Object.keys(idlePub.responses).filter((p) => p.includes("revisions/")),

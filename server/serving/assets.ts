@@ -225,6 +225,9 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
           ? `${ctx.pageRoot.replace(/\/+$/, "")}/registry.json`
           : undefined,
       runtimeIdentity: ctx.release === null ? ctx.runtime.identity : undefined,
+      // Read-only local snapshots discard `/api/interaction` (`routes.ts`); hosted
+      // captures still post to leaf.page's edge (`worker/src/index.ts`).
+      interactionLog: ctx.ownerSource.writable || ctx.release !== null,
       marks: artifact.marks,
     });
 

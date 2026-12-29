@@ -21,6 +21,7 @@ import {
   splitTop,
   stripArguments,
 } from "../../.config/eslint-css-rules.mjs";
+import { parseSourceDocument } from "../../server/source/html.ts";
 import { cssRuleReports } from "./lint-rule.mjs";
 
 const file = (rel) => fileURLToPath(new URL(`../../${rel}`, import.meta.url));
@@ -328,13 +329,23 @@ test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge", (
       (name) => name.endsWith(".html") && fs.existsSync(path.join(repoRoot, name)),
     )
     .map((name) => path.join(repoRoot, name));
+  const collectStyles = (doc) => [
+    ...doc.styleBlocks.map((b) => b.css),
+    ...doc.samples.flatMap((s) => collectStyles(s.document)),
+  ];
+  assert.deepEqual(
+    collectStyles(
+      parseSourceDocument(
+        "<!doctype html><!-- <style>.bad { border-left: 3px solid red; border-radius: 4px; }</style> --><p>ok</p>",
+      ),
+    ),
+    [],
+  );
   const findings = [];
   let checked = 0;
   for (const htmlFile of htmlFiles.sort()) {
     const html = fs.readFileSync(htmlFile, "utf8");
-    const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(
-      (m) => m[1],
-    );
+    const styles = collectStyles(parseSourceDocument(html));
     if (styles.length === 0) continue;
     checked++;
     const rel = path.relative(repoRoot, htmlFile).split(path.sep).join("/");

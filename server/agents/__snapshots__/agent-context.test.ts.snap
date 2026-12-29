@@ -13,7 +13,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "pointer_xml": 76,
       "wait_ack_bare": 163,
       "wait_ack_claude": 156,
-      "wait_ack_codex": 173,
+      "wait_ack_codex": 329,
     },
     "fork_prompts_static_chars": {
       "line_fork_idle": 998,
@@ -47,7 +47,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "unpicked_antigravity": 108,
       "unpicked_claude": 96,
       "unpicked_codex_listening": 148,
-      "unpicked_codex_unwatched": 117,
+      "unpicked_codex_unwatched": 143,
       "unpicked_embedded": 104,
     },
     "typical_delivery_envelope_bytes": {
@@ -777,7 +777,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 \`\`\`",
     "wait_ack_bare": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, start \`leaf wait <page>\` as the next background task.",
     "wait_ack_claude": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, start \`leaf wait\` as the next background task.",
-    "wait_ack_codex": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, run \`leaf wait\` in unified exec and poll it with \`write_stdin\`.",
+    "wait_ack_codex": "Before any other work, run \`leaf delivery ack 1111111122222222\` to acknowledge it. Once the batch is handled, run \`leaf wait\` in unified exec as you did before and poll it with \`write_stdin\`; if you end the turn instead, tell the user that you have stopped watching the page and that a message in this chat brings you back to it.",
   },
   "fork_prompts": {
     "line_fork_idle": "<leaf-line-fork>
@@ -931,7 +931,7 @@ If it is still theirs to decide, ask it yourself (\`references/threads.md\`).",
     "unpicked_antigravity": "<page>: 1 update you haven't picked up. Leaf's Antigravity hooks put them in your context at your next turn.",
     "unpicked_claude": "<page>: 1 update you haven't picked up. Leaf's hook puts them in your context at your next turn.",
     "unpicked_codex_listening": "<page>: 1 update you haven't picked up. Poll the existing shell session running \`leaf wait\`, alone or after \`leaf delivery ack\`, with \`write_stdin\`.",
-    "unpicked_codex_unwatched": "<page>: 1 update you haven't picked up. Start \`leaf page claim <page>\` so later updates reach this task in new turns.",
+    "unpicked_codex_unwatched": "<page>: 1 update you haven't picked up. Run \`leaf page claim <page>\`, which hands them to this task in a new turn or says how else to get them.",
     "unpicked_embedded": "<page>: 1 update you haven't picked up. The harness holding this page starts its own turn for new input.",
   },
   "wakes": {

@@ -58,6 +58,7 @@ import {
   writeOldProtocol,
   writeRollout,
 } from "./claims-wait-test-helpers";
+import { withCollectedFindings } from "./delivery-codex-test-helpers";
 import {
   claimSession,
   createPage,
@@ -852,6 +853,51 @@ describe("agents/claims contracts", () => {
           { proc: desktopProc },
         );
       }
+    },
+  );
+
+  liveTest(
+    "holds a page for a Codex Cloud task across its sandboxed commands, and hands its input to leaf wait",
+    "leaf-claim-cloud-",
+    function* ({ dir, st, p }) {
+      const page = yield* makePage(dir, "cloud-page");
+      yield* inEnv(
+        { XDG_STATE_HOME: st, CODEX_HOME: p.join(dir, "codex"), CODEX_THREAD_ID: "c1" },
+        function* () {
+          const [, notes] = yield* withCollectedFindings(cmdClaim(page));
+          assert.deepStrictEqual(
+            notes.map((note) => note.code),
+            ["turn-not-opened"],
+          );
+          assert.deepStrictEqual((yield* readClaim(page))?.session?.owner, {
+            kind: "pid",
+            pid: 551,
+          });
+
+          const asked = yield* appendComment(page, "Too generic?");
+          const { delivery } = yield* cmdWait();
+          assert.deepStrictEqual(
+            delivery?.batches.flatMap(({ events }) =>
+              (events as ReadonlyArray<{ id: string }>).map(({ id }) => id),
+            ),
+            [asked.id],
+          );
+        },
+        {
+          proc: fakeProcLayer({
+            ancestry: [
+              { pid: 765, name: "codex" },
+              { pid: 763, name: "bwrap" },
+              { pid: 551, name: "codex" },
+            ],
+            argvByPid: {
+              765: ["codex-linux-sandbox", "--sandbox-policy-cwd", "/workspace"],
+              551: ["/opt/codex/bin/codex", "exec-server"],
+            },
+            alivePids: new Set([551]),
+          }),
+        },
+      );
     },
   );
 

@@ -840,6 +840,15 @@ lf-fleet {
     margin-block: calc(var(--lf-choice-mark) / 2) var(--lf-sp-2);
   }
 
+  /* Before the choice's words the mark would widen it and move the choices after it, so
+     it stands on the corner, as a picked option's does on its page. */
+  .lf-fleet-choices .lf-picked {
+    position: absolute;
+    inset-block-start: calc(var(--lf-choice-mark) / -2);
+    inset-inline-start: calc(var(--lf-choice-mark) / -2);
+    margin: 0;
+  }
+
   @container lf-fleet-goals (width >= 40rem) {
     .lf-fleet-goal {
       grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);

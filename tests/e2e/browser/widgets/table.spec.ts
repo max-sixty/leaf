@@ -198,7 +198,9 @@ test(
   async ({ page, serve }) => {
     const source = branches(...FOUR);
     const served = await serve(source, { packages: ["table"] });
-    const root = appendComment(served, "Is it merged?", { anchor: { element: "nav" } });
+    const root = await appendComment(served, "Is it merged?", {
+      anchor: { element: "nav" },
+    });
     await openPage(page, served.baseUrl);
     await page.keyboard.press("t");
     await expect(marginCard(page, root)).toBeFocused();
@@ -210,7 +212,7 @@ test(
       source.replace("</lf-group>", `</lf-group><p id="archive">${words}</p>`),
     );
     await expect(page.locator("#archive")).toBeAttached();
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Claude",

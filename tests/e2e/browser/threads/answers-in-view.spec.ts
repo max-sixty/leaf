@@ -85,7 +85,7 @@ for (const [sent, tag] of [
       const thread = page.locator(`.lf-page-thread[data-lf-thread="${id}"]`);
       await expect(thread).toBeFocused();
 
-      appendAgentReply(served, id, lines(8), { responds: id });
+      await appendAgentReply(served, id, lines(8), { responds: id });
       await told(page);
       await expect(thread.getByText("Point 8 of the answer.")).toBeVisible();
       await rendered(page);
@@ -108,7 +108,7 @@ test("an answer longer than the window starts in view", async ({ page, serve }) 
   await writeField(thread.locator(".lf-thread-reply leaf-text"), "Why this value?");
   await footOverToolbar(page, thread, 10);
   await sending(page, "the reply", () => page.keyboard.press("ControlOrMeta+Enter"));
-  appendAgentReply(served, root, lines(80), { responds: root });
+  await appendAgentReply(served, root, lines(80), { responds: root });
   await told(page);
   await expect(thread.getByText("Point 80 of the answer.")).toBeVisible();
   await rendered(page);
@@ -132,7 +132,7 @@ test("an answer moves nothing once the user has scrolled since they sent", async
   await scrollSettled(page);
   await rendered(page);
   const before = await scrollTop(page);
-  appendAgentReply(served, root, lines(8), { responds: root });
+  await appendAgentReply(served, root, lines(8), { responds: root });
   await told(page);
   await expect(thread.getByText("Point 8 of the answer.")).toBeAttached();
   await rendered(page);
@@ -151,7 +151,7 @@ test("an answer with room for it moves only what follows it", async ({
   await sending(page, "the reply", () => page.keyboard.press("ControlOrMeta+Enter"));
   await rendered(page);
   const before = await scrollTop(page);
-  appendAgentReply(served, root, lines(8), { responds: root });
+  await appendAgentReply(served, root, lines(8), { responds: root });
   await told(page);
   await expect(thread.getByText("Point 8 of the answer.")).toBeInViewport();
   await rendered(page);
@@ -194,7 +194,9 @@ async function commentInPanel(page: Page, served: ServedPage, phone: boolean) {
 /** Answer `id` in `count` lines. Returns how far the answer's head stands below the top of
  *  the panel's view, and its foot above the view's. */
 async function answered(page: Page, served: ServedPage, id: string, count: number) {
-  const { id: answer } = appendAgentReply(served, id, lines(count), { responds: id });
+  const { id: answer } = await appendAgentReply(served, id, lines(count), {
+    responds: id,
+  });
   await told(page);
   await panelSettled(page, true, "thread");
   return byEvent(page.locator(VIEW), answer).evaluate((node, selector) => {

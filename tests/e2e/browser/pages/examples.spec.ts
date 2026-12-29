@@ -289,7 +289,7 @@ test("the sort source stays under a thread the reader goes to", async ({
   serve,
 }) => {
   const served = await serve.authored("rust-sort");
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: served.version,

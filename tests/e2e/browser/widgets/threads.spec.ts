@@ -69,10 +69,17 @@ const userComment = (
   id: string,
   text: string,
   extra?: Readonly<Record<string, unknown>>,
-) => ({ kind: "comment", id, author: "user" as const, revision: 1, text, ...extra });
+) => ({
+  kind: "comment" as const,
+  id,
+  author: "user" as const,
+  revision: 1,
+  text,
+  ...extra,
+});
 
 const agentReply = (parent: string, text: string) => ({
-  kind: "reply",
+  kind: "reply" as const,
   author: "agent" as const,
   parent,
   revision: 1,
@@ -325,7 +332,7 @@ test("an agent message edit updates the panel and its inline thread", async ({
   const panelWas = await panel.elementHandle();
   try {
     const editId = "edited-agent-revision";
-    served.appendEvent({
+    await served.appendEvent({
       kind: "edit",
       id: editId,
       author: "agent",

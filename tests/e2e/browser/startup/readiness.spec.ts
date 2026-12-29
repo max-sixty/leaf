@@ -456,7 +456,7 @@ async function reloadHeldByLeaf(
       await route.fallback();
     }
   });
-  wakePage(served);
+  await wakePage(served);
   await docHeld.promise;
   return async () => {
     if (!page.isClosed()) {
@@ -553,7 +553,7 @@ test("startup succeeds with blocked storage and zero-height reopened draft", asy
     await expect(box).toHaveCount(1);
     await expect(box).not.toHaveAttribute("data-lf-placement", /.+/);
 
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       author: "agent",
       agent: "Claude",
@@ -735,7 +735,7 @@ test("visual comment controls wait for all charts and report invalid visual part
       page.goto(askedAgain(served.url), { waitUntil: "load" }),
     ]);
     await expect(panelField(page)).toHaveAttribute("placeholder", /reload/);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       author: "agent",
       agent: "Claude",
@@ -2826,7 +2826,7 @@ test(
     });
     const [comment] = await eventsOf(served, "comment");
     expect(comment).toBeDefined();
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Codex",

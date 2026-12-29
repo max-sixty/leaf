@@ -146,16 +146,16 @@ describe("records/activation", () => {
 
         // 3. Add a comment on the intro phrase, one from the question's heading into its
         // options, and a user pick on #pick.
-        yield* withPageTransaction(pageDir, {}, (tx) =>
+        const [onIntro, onQuestion] = yield* withPageTransaction(pageDir, {}, (tx) =>
           Effect.gen(function* () {
-            yield* tx.appendAdmitted({
+            const { record: onIntro } = yield* tx.appendAdmitted({
               kind: "comment",
               author: "user",
               revision: 1,
               text: "Reword this",
               anchor: { element: "intro", quote: "Original intro words" },
             });
-            yield* tx.appendAdmitted({
+            const { record: onQuestion } = yield* tx.appendAdmitted({
               kind: "comment",
               author: "user",
               revision: 1,
@@ -171,6 +171,7 @@ describe("records/activation", () => {
               answered: true,
               detail: { value: ["a"] },
             });
+            return [onIntro, onQuestion] as const;
           }),
         );
 
@@ -211,10 +212,10 @@ describe("records/activation", () => {
         expect(r2.lastEvent.revision).toBe(2);
         expect(r2.lastEvent.restated).toEqual(["a"]);
         expect(r2.lastEvent.replaced?.ids).toEqual(["b"]);
-        expect(Object.values(r2.lastEvent.moved ?? {})).toEqual([
-          { element: "intro" },
-          { element: "qsec" },
-        ]);
+        expect(r2.lastEvent.moved).toEqual({
+          [onIntro.id]: { element: "intro" },
+          [onQuestion.id]: { element: "qsec" },
+        });
 
         // 5. Invalid edit keeps r2 live and populates activation.error.
         yield* fs.writeFileString(

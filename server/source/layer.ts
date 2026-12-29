@@ -204,6 +204,16 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
   return { packages: [...decoded.success.packages] };
 });
 
+const noLayerError = (pageDir: string): RefusedError =>
+  findingsToRefusedError([registryFinding("no-layer", { page: pageDir })]);
+
+/** The page's layer record, or a refusal that says what a check of the page says. */
+export const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
+  const layer = yield* readLayerRecord(pageDir);
+  if (layer === null) return yield* noLayerError(pageDir);
+  return layer;
+});
+
 /**
  * Read `<pageDir>/layer.json`'s `packages` field even when the page is at an
  * older protocol, or `null` when absent.
@@ -1191,6 +1201,13 @@ export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* 
   return composed;
 });
 
+/** The page's live candidate vocabulary, or the same `no-layer` refusal when absent. */
+export const requirePageCandidate = Effect.fnUntraced(function* (pageDir: string) {
+  const candidate = yield* readPageCandidate(pageDir);
+  if (candidate === null) return yield* noLayerError(pageDir);
+  return candidate;
+});
+
 /** The result printed by `leaf page reference`. */
 export const PageReferenceResult = Schema.StructWithRest(
   Schema.Struct({
@@ -1233,12 +1250,7 @@ export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const candidate = yield* readPageCandidate(pageDir);
-  if (candidate === null) {
-    return yield* new RefusedError({
-      reason: `no ${LAYER_FILE} in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
-    });
-  }
+  const candidate = yield* requirePageCandidate(pageDir);
   // composeRegistry stamps $layer, $modules, and $data onto candidate.registry.
   return {
     ...candidate.registry,

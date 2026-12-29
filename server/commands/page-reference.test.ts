@@ -131,11 +131,12 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         yield* fs.remove(pathService.join(pageDir, LAYER_FILE));
         const noLayer = yield* runMainCli(["page", "reference", pageDir]);
         assert.strictEqual(noLayer.exitCode, 1);
-        const noLayerJson = JSON.parse(noLayer.stdout.trim()) as Record<
-          string,
-          unknown
-        >;
-        assert.include(String(noLayerJson["error"]), `no ${LAYER_FILE}`);
+        const noLayerJson = JSON.parse(noLayer.stdout.trim()) as {
+          readonly error: string;
+          readonly findings: ReadonlyArray<{ readonly code: string }>;
+        };
+        assert.include(noLayerJson.error, `has no ${LAYER_FILE}`);
+        assert.strictEqual(noLayerJson.findings[0]?.code, "no-layer");
 
         // Newer protocol -> exit 1 on stdout with newer-layer finding
         yield* fs.writeFileString(

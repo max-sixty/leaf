@@ -35,9 +35,7 @@ import {
   takesInput,
 } from "../records/activity";
 import {
-  ActivityCounts,
-  ServedStallReason,
-  ServedStep,
+  ServedCompactActivity,
   ThreadsCountSchema,
   UnreadThreadSchema,
 } from "../records/served-readings";
@@ -61,7 +59,13 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { type PageWorkReading, readPageWork } from "./page-ops";
 import type { LiveTurn, ResolvedClaim, SessionLifecycle } from "./schemas";
-import { Sessions, isSessionLive, turnIdOf, unansweredWake } from "./sessions";
+import {
+  Sessions,
+  isSessionLive,
+  turnIdOf,
+  unansweredWake,
+  wakeOpening,
+} from "./sessions";
 
 export const PRESENCE_CACHE_TTL: Duration.Duration = Duration.seconds(2);
 
@@ -79,57 +83,13 @@ const fallback = <S extends Schema.Top>(schema: S, value: S["Type"]) => {
   );
 };
 
-const EMPTY_ACTIVITY_COUNTS = { running: 0, waiting: 0, stalled: 0, undelivered: 0 };
-
-const CompactActivityBaseFields = {
-  detail: defaultKey(Schema.String, ""),
-  counts: defaultKey(ActivityCounts, EMPTY_ACTIVITY_COUNTS),
-  ts: defaultKey(Schema.NullOr(Schema.String), null),
-  next_transition_at: defaultKey(Schema.NullOr(Schema.String), null),
-  step: defaultKey(Schema.NullOr(ServedStep), null),
-};
-
-const CompactActivitySchema = Schema.Union([
-  Schema.Struct({
-    ...CompactActivityBaseFields,
-    presence: defaultKey(Schema.Literals(["here", "away"]), "away"),
-    state: Schema.Literal("running"),
-    reason: defaultKey(Schema.Null, null),
-    intervention: defaultKey(Schema.Null, null),
-  }),
-  Schema.Struct({
-    ...CompactActivityBaseFields,
-    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
-    state: Schema.Literal("stalled"),
-    reason: ServedStallReason,
-    intervention: defaultKey(
-      Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
-      null,
-    ),
-  }),
-  Schema.Struct({
-    ...CompactActivityBaseFields,
-    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
-    state: Schema.Literal("waiting"),
-    reason: defaultKey(Schema.Null, null),
-    intervention: defaultKey(Schema.NullOr(Schema.Literal("reclaim")), null),
-  }),
-  Schema.Struct({
-    ...CompactActivityBaseFields,
-    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
-    state: defaultKey(Schema.Literal("idle"), "idle"),
-    reason: defaultKey(Schema.Null, null),
-    intervention: defaultKey(Schema.Null, null),
-  }),
-]);
-
-const DEFAULT_COMPACT_ACTIVITY: typeof CompactActivitySchema.Type = {
+const DEFAULT_COMPACT_ACTIVITY: ServedCompactActivity = {
   presence: "away",
   state: "idle",
   reason: null,
   intervention: null,
   detail: "",
-  counts: EMPTY_ACTIVITY_COUNTS,
+  counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
   ts: null,
   next_transition_at: null,
   step: null,
@@ -154,7 +114,7 @@ const StoredPageListingSchema = Schema.fromJsonString(
       session_name: fallback(Schema.NullOr(Schema.String), null),
       session_cwd: fallback(Schema.NullOr(Schema.String), null),
       agent: fallback(Schema.String, "Agent"),
-      activity: fallback(CompactActivitySchema, DEFAULT_COMPACT_ACTIVITY),
+      activity: fallback(ServedCompactActivity, DEFAULT_COMPACT_ACTIVITY),
       questions: fallback(Schema.Array(QuestionRowSchema), []),
       threads: fallback(ThreadsCountSchema, { open: 0, unread: 0 }),
       unread_threads: fallback(Schema.Array(UnreadThreadSchema), []),
@@ -518,6 +478,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           active !== null && active.session !== null
             ? (unansweredWake(active.session, sessionState, liveTurn) ?? null)
             : null;
+        const opening =
+          active !== null &&
+          wakeOpening(active.session, sessionState, yield* DateTime.now);
 
         return {
           listening,
@@ -525,7 +488,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           session_alive: resolved !== null ? active !== null : null,
           live_turn: liveTurn,
           session_name: sessionName,
-          input_wakes: inputWakes,
+          input_wakes: inputWakes || opening,
         };
       });
 

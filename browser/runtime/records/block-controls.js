@@ -326,15 +326,13 @@ const WORDS = {
     role: "mark",
     label: "Copy code",
     action: "copy",
-    success: "Code copied",
-    error: "Unable to copy code",
+    noun: "code",
   },
   heading: {
     role: "symbol",
     label: "Copy link to section",
     action: "copy-link",
-    success: "Link copied",
-    error: "Unable to copy link",
+    noun: "link",
   },
 }         ;
 const keyScope = (kind           , of        )           => ({
@@ -461,8 +459,7 @@ const BlockControl = Html.component({
           })
           .onMount(
             PresentCopy({
-              success: words.success,
-              error: words.error,
+              noun: words.noun,
               action: words.action,
               beforeCopy: copied,
             }),
@@ -699,8 +696,7 @@ export const MessageCopies = Html.component({
               .style({ positionAnchor: id })
               .onMount(
                 PresentCopy({
-                  success: WORDS.code.success,
-                  error: WORDS.code.error,
+                  noun: WORDS.code.noun,
                   action: WORDS.code.action,
                   beforeCopy: copied,
                 }),

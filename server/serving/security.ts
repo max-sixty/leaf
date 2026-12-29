@@ -300,7 +300,7 @@ button.addEventListener("click", () => {
   if (document.execCommand("copy")) {
     getSelection().removeAllRanges();
     say("check", "Code copied");
-  } else say("cross", "Unable to copy code");
+  } else say("cross", "Code not copied");
   clearTimeout(reset);
   reset = setTimeout(say, 1000, "copy", "Copy code");
 });

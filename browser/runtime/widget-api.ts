@@ -115,21 +115,19 @@ export { backgroundFlash, motion } from "./dom/motion.js";
 // `afterPresentation`'s callback may return work the widget has already started, which
 // it counts from its call.
 export { afterPresentation, whenNear } from "./readings/presentation.js";
-// Attach clipboard feedback to the button a widget drew for its current value. A function
-// reads the value from the pressed button, for words a page's script writes.
+// Attach clipboard feedback to the button a widget drew for its current value, named by
+// `noun` in what Leaf says once pressed ("Code copied"). A function reads the value from
+// the pressed button, for words a page's script writes.
 export function PresentCopy({
   value,
-  success,
-  error,
+  noun,
 }: {
   value: string | ((button: HTMLButtonElement) => string);
-  success: string;
-  error: string;
+  noun: string;
 }) {
   return presentCopy({
     ...(typeof value === "string" ? { value } : { beforeCopy: value }),
-    success,
-    error,
+    noun,
   });
 }
 export { dressCode } from "./readings/code-dressing.js";

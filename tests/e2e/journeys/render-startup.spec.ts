@@ -356,7 +356,7 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       ),
     ).toBe(true);
     await expect(
-      page.getByRole("status").filter({ hasText: "Leaf couldn't start" }),
+      page.getByRole("status").filter({ hasText: "Leaf couldn’t start" }),
     ).toHaveCount(0);
     await consumeBrowserErrors(page, "staged bare text");
     await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");

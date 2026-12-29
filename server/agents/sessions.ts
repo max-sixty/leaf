@@ -23,6 +23,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { parseRfc3339Utc } from "../platform/rfc3339";
 import { randomHex } from "../platform/util";
 import {
   canonicalPath,
@@ -42,7 +43,6 @@ import {
   type LiveTurn,
   PAGE_CLAIM,
   type PageClaim,
-  parseAwareInstant,
   sameSessionStamp,
   SESSION_LIFECYCLE,
   SESSION_STATE,
@@ -127,7 +127,7 @@ export const unansweredWake = (
 ): string | undefined => {
   const at = wakeWithoutTurn(session, state);
   if (at === undefined || live === null || live.state !== "idle") return undefined;
-  const liveSince = parseAwareInstant(live.since);
+  const liveSince = parseRfc3339Utc(live.since);
   return Option.isSome(liveSince) && DateTime.isGreaterThan(liveSince.value, at)
     ? DateTime.formatIso(at)
     : undefined;

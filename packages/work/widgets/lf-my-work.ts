@@ -94,7 +94,7 @@ const MyWork = Html.component({
       const empty = (text: string) => h.p.class("lf-rows-empty").children(text);
       const body = root.attr("role", "region").attr("aria-label", "Questions");
       if (phase !== "ready")
-        return body.children(empty("Questions couldn't be loaded"));
+        return body.children(empty("Questions couldn’t be loaded."));
       return body.children(
         h.div
           .class("lf-work-heading")
@@ -134,7 +134,7 @@ const MyWork = Html.component({
                   ),
               ),
             )
-          : empty("No questions"),
+          : empty("No questions."),
         waiting.length
           ? h.details
               .key("waiting")

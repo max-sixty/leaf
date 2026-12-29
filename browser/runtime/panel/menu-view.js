@@ -15,7 +15,6 @@ import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionSvg, symbolSvg } from "../lib/symbols.js";
 import { drawInline,             } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
-import { capitalized } from "../lib/words.js";
 import { WatchCopy } from "../transport/copy-control.js";
 
 import { menuRow } from "./menu-row.js";
@@ -35,6 +34,7 @@ const MenuLines = Schema.Struct({
   explain: Schema.Number,
 });
 /** A row of the menu, or the rule between two parts of it, which has no label. */
+
 
 
 
@@ -158,7 +158,7 @@ const itemView =      (
       value ? h.span.class("lf-fp-value").children(value) : null,
       keys?.length ? KeySequence(h, keySequenceModel(neutralSteps(keys))) : null,
       item.opens ? symbolSvg(h, "next", "lf-fp-chevron") : null,
-      copies ? actionSvg(h, "copy", "lf-fp-copy-symbol") : null,
+      copies ? actionSvg(h, "copy-link", "lf-fp-copy-symbol") : null,
     ],
   )
     .ref(PanelRowRef.at(key))
@@ -178,8 +178,7 @@ const itemView =      (
       ? row.onMount(
           WatchCopy({
             value: copies.words,
-            success: `${capitalized(copies.name)} copied`,
-            error: `${capitalized(copies.name)} not copied · select it to copy`,
+            noun: copies.name,
           }).pipe(
             Mount.map((outcome) =>
               outcome === "copied" ? PanelEvents.Copied() : PanelEvents.CopyRefused(),

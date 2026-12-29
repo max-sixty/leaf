@@ -23,6 +23,7 @@ import type { ChildProcessSpawner } from "effect/process";
 import { isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { sandboxRemedy } from "../../platform/sandbox";
 import { readEnv } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
@@ -31,7 +32,6 @@ import {
   ANTIGRAVITY_ENDPOINT,
   type AntigravityEndpoint,
   type LiveTurn,
-  parseAwareInstant,
   type SessionOwner,
 } from "../schemas";
 import { readClaims, type SessionsService } from "../sessions";
@@ -117,7 +117,7 @@ const normalizeSummaryInstant = (value: unknown): string | null => {
   if (typeof value !== "string" || value.length === 0) return null;
   const normalized =
     value.includes(" ") && !value.includes("T") ? value.replace(" ", "T") : value;
-  const parsed = parseAwareInstant(normalized);
+  const parsed = parseRfc3339Utc(normalized);
   if (Option.isNone(parsed)) return null;
   // Drop Go's zero time.Time (`0001-01-01`).
   if (DateTime.getPartUtc(parsed.value, "year") <= 1) return null;
@@ -461,7 +461,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
             ? DateTime.formatIso(opened)
             : fallbackUpdated !== null &&
                 fallbackUpdated !== undefined &&
-                Option.isSome(parseAwareInstant(fallbackUpdated))
+                isRfc3339(fallbackUpdated)
               ? fallbackUpdated
               : null;
         if (since === null) return null;
@@ -469,11 +469,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       });
 
     const idleTurn = (updated: string | null | undefined): LiveTurn | null => {
-      if (
-        updated === null ||
-        updated === undefined ||
-        Option.isNone(parseAwareInstant(updated))
-      ) {
+      if (updated === null || updated === undefined || !isRfc3339(updated)) {
         return null;
       }
       return { state: "idle", since: updated };

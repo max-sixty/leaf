@@ -112,8 +112,8 @@ test(
     await openPage(page, served.baseUrl);
     await page.locator("section[id] > h2").hover();
     await page.locator(LINK).click();
-    await expectPanelSays(page, "Unable to copy link");
-    await expectPanelSays(page, "Unable to copy link", false);
+    await expectPanelSays(page, "Link not copied");
+    await expectPanelSays(page, "Link not copied", false);
     await expect((await panelMenu(page)).locator('[data-lf-row="errors"]')).toHaveCount(
       0,
     );

@@ -1172,8 +1172,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
   }
   /* What a change replaced, over the change (features/margin-bars.js): a card lifted over the
-     page, its words in a widget's font, the old struck as an edit's deletion and the
-     new tinted as its insertion. A long redline scrolls inside the card, which stays
+     page, its words in a widget's font. A long redline scrolls inside the card, which stays
      short enough to read whole above the floating panel's room. */
   .lf-change-card {
     position: absolute;
@@ -1195,12 +1194,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     & del {
       margin-inline-end: 0.28em;
-      background: var(--lf-danger-tint);
-      color: var(--lf-danger-ink);
-    }
-    & ins {
-      background: var(--lf-ok-tint);
-      text-decoration: none;
     }
   }
   .lf-change-card-head {

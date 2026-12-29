@@ -21,6 +21,7 @@ import {
   tabOnto,
 } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { suggestionControl } from "../projection/helpers.ts";
 import { pageWidgets, SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
@@ -286,6 +287,28 @@ for (const touch of [false, true]) {
     expect(Math.abs(gridChoice.width - 220)).toBeLessThanOrEqual(0.5);
   });
 }
+
+test("a forced palette still marks a suggestion's new words until it is decided", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Edits",
+      "<h1>Edits</h1>" +
+        '<p>Doors open at <lf-suggestion id="phrase"><lf-old>nine</lf-old><lf-new>ten</lf-new></lf-suggestion>.</p>' +
+        '<lf-suggestion id="block"><lf-old><p>Before</p></lf-old><lf-new><p>After</p></lf-new></lf-suggestion>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ forcedColors: "active" });
+  const phrase = page.locator("#phrase lf-new");
+  await expect(phrase).toHaveCSS("border-bottom-style", "solid");
+  await expect(page.locator("#block lf-new")).toHaveCSS("outline-style", "solid");
+
+  await suggestionControl(page, "phrase", "accept").click();
+  await expect(phrase).toHaveCSS("border-bottom-style", "none");
+});
 
 test("stylesheet motion inputs drive CSS and Web Animations and collapse cleanly under reduced motion", async ({
   browser,

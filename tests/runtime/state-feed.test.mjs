@@ -28,7 +28,7 @@ const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readLivePages } = await import("/runtime/widget-api.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
-const { DocumentConfig, runtime } = await import("/runtime/state/context.js");
+const { DocumentConfig, runtimeAtoms } = await import("/runtime/state/context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Versions } = await import("/runtime/features/version.js");
 // No newer revision to admit; `rereads` asks for a read as a waiting one's hold ends.
@@ -288,7 +288,7 @@ test("a return stays interrupted until its refreshed reading is actually present
       startFeed(
         t,
         {
-          stateInHand: () => runtime.state,
+          stateInHand: () => readAtom(runtimeAtoms.state),
           receiveState,
         },
         { state: state("initial"), fault: null },
@@ -359,7 +359,7 @@ test("a return the news found current while a read was out closes on the clock",
   startFeed(
     t,
     {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
@@ -374,7 +374,7 @@ test("a return the news found current while a read was out closes on the clock",
   await settle();
   answer.resolve(Response.json(state("moved")));
   await settle();
-  assert.equal(runtime.reading, "moved");
+  assert.equal(readAtom(runtimeAtoms.reading), "moved");
   assert.equal(readingIsContinuous(), false);
   run(2000);
   await settle();
@@ -416,7 +416,7 @@ test("a hidden page asks for state every half minute, and a shown one leaves tha
   startFeed(
     t,
     {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
@@ -434,7 +434,7 @@ test("a hidden page asks for state every half minute, and a shown one leaves tha
   news = "asked";
   await halfMinute();
   assert.equal(reads, 1);
-  assert.equal(runtime.reading, "asked");
+  assert.equal(readAtom(runtimeAtoms.reading), "asked");
   visibility("visible");
   await settle();
   assert.equal(readingIsContinuous(), true);
@@ -472,7 +472,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
     globalThis.fetch.mock.calls.filter(
       (call) => new URL(call.arguments[0]).pathname === "/api/state",
     ).length;
-  // An answer is prepared before the page adopts it, which is when `runtime.reading`
+  // An answer is prepared before the page adopts it, which is when `runtimeAtoms.reading`
   // names it; until then the answer is in hand, as `host/state-application.js` keeps it.
   const preparing = new Map();
   let inHand = null;
@@ -490,7 +490,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
   startFeed(
     t,
     {
-      stateInHand: () => inHand ?? runtime.state,
+      stateInHand: () => inHand ?? readAtom(runtimeAtoms.state),
       receiveState,
     },
     { state: state("initial"), fault: null },
@@ -606,7 +606,7 @@ test("a read and a send wait while the news stream stands and end when the strea
   startFeed(
     t,
     {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
@@ -657,7 +657,7 @@ test("a matching response completes from its held data after a newer admission",
   const { state: answer } = await reading;
   assert.deepEqual(answer.data, held);
   assert.equal(acceptData(answer.data, answer.taken), false);
-  assert.deepEqual(runtime.data, newer);
+  assert.deepEqual(readAtom(runtimeAtoms.data), newer);
 });
 
 test("a read keeps the data it named when the answer leaves its sources out", async (t) => {
@@ -725,7 +725,7 @@ test("a burst of news while a read is out makes one more read, for the last read
   startFeed(
     t,
     {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
@@ -742,7 +742,7 @@ test("a burst of news while a read is out makes one more read, for the last read
   answers[1].resolve(Response.json(state("three")));
   await settle();
   assert.equal(answers.length, 2);
-  assert.equal(runtime.reading, "three");
+  assert.equal(readAtom(runtimeAtoms.reading), "three");
 });
 
 test("a read asked for whatever its reading still runs after news names the reading in hand", async (t) => {
@@ -770,7 +770,7 @@ test("a read asked for whatever its reading still runs after news names the read
   startFeed(
     t,
     {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
@@ -792,7 +792,7 @@ test("a read asked for whatever its reading still runs after news names the read
   assert.equal(answers.length, 1);
   answers[0].resolve(Response.json(state("moved")));
   await settle();
-  assert.equal(runtime.reading, "moved");
+  assert.equal(readAtom(runtimeAtoms.reading), "moved");
   assert.equal(answers.length, 2);
   answers[1].resolve(Response.json(state("moved")));
   await settle();
@@ -812,7 +812,7 @@ test("news heard while a send waits for its answer is read only where the answer
   startFeed(
     t,
     {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
@@ -846,7 +846,7 @@ test("news heard while a send waits for its answer is read only where the answer
   });
   await settle();
   assert.equal(reads, 1);
-  assert.equal(runtime.reading, "another tab's");
+  assert.equal(readAtom(runtimeAtoms.reading), "another tab's");
 });
 
 test("a stalled state body aborts on cancellation and frees the read slot, and a silent stream connects again", async (t) => {
@@ -884,7 +884,7 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   startFeed(
     t,
     {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
@@ -911,7 +911,7 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   server.say("recovered");
   await settle();
   assert.equal(stateSignals.length, 2);
-  assert.equal(runtime.reading, "recovered");
+  assert.equal(readAtom(runtimeAtoms.reading), "recovered");
 
   // A stream that says nothing for its silence bound ends its request, and the page
   // connects again a tick later.
@@ -950,7 +950,7 @@ test("a hold's end reads the page at once, in place of a read still out", async 
   startFeed(
     t,
     {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
@@ -966,7 +966,7 @@ test("a hold's end reads the page at once, in place of a read still out", async 
   await settle();
   assert.equal(reads[0].aborted, true);
   assert.equal(reads.length, 2);
-  assert.equal(runtime.reading, "latest");
+  assert.equal(readAtom(runtimeAtoms.reading), "latest");
 
   // The read it replaced gives back no slot of the newer one's: news reads again.
   server.say("later");
@@ -1020,7 +1020,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
   startFeed(
     t,
     {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     },
     { state: state("initial"), fault: null },
@@ -1143,7 +1143,7 @@ test("a reread during an in-flight state application does not cancel the applica
   server.say("first");
   await settle();
   assert.deepEqual(steps, ["install"]);
-  assert.equal(runtime.reading, "first");
+  assert.equal(readAtom(runtimeAtoms.reading), "first");
 
   server.say("second");
   await settle();
@@ -1161,7 +1161,7 @@ test("a reread during an in-flight state application does not cancel the applica
   drawGate.resolve();
   await settle();
   assert.deepEqual(steps, ["install", "draw", "land"]);
-  assert.equal(runtime.reading, "latest");
+  assert.equal(readAtom(runtimeAtoms.reading), "latest");
   assert.equal(applicationState.peek().reach.reach, "reached");
 });
 
@@ -1193,7 +1193,7 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
 
   startFeed(t, null, { state: localState("initial"), fault: null });
   await settle();
-  assert.equal(runtime.reading, "initial");
+  assert.equal(readAtom(runtimeAtoms.reading), "initial");
 
   server.say("exploding");
   await settle();
@@ -1204,6 +1204,6 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
   // The admission permit was released on the defect, so a later reading adopts cleanly.
   server.say("recovered");
   await settle();
-  assert.equal(runtime.reading, "recovered");
+  assert.equal(readAtom(runtimeAtoms.reading), "recovered");
   assert.equal(applicationState.peek().reach.reach, "reached");
 });

@@ -76,9 +76,11 @@ for (const [form, one, two] of [
     await page.keyboard.press("4");
     await roundTrip(page);
     await expect(done).toHaveAttribute("aria-pressed", "true");
+    await undo(page);
+    await expect(done).toHaveAttribute("aria-pressed", "false");
     await done.locator(".lf-key-badge").click();
     await roundTrip(page);
-    await expect(done).toHaveAttribute("aria-pressed", "false");
+    await expect(done).toHaveAttribute("aria-pressed", "true");
     const seats = await down();
     expect(seats.map((hint) => hint.face)).toEqual(["1", "2", "3", "4"]);
     const xs = seats.map((hint) => hint.x);
@@ -220,7 +222,7 @@ test("an authored pick among several still waits for Done", async ({ page, serve
   await expectQuestionsAnswered(page, "1/3");
 });
 
-test("Done after a changed pick sends it, and one more press takes it back", async ({
+test("Done after a changed pick sends it, and pressed again it stands", async ({
   page,
   serve,
 }) => {
@@ -247,10 +249,10 @@ test("Done after a changed pick sends it, and one more press takes it back", asy
       .map((action) => action.detail.value?.toSorted() ?? null),
   ).toEqual([["job-mounts"], null, ["job-camera", "job-mounts"]]);
 
-  await sending(page, "the answer taken back", () => done.click());
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expect(camera).toHaveAttribute("selected", "");
-  await expectQuestionsAnswered(page, "0/3");
+  await done.click();
+  await roundTrip(page);
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  expect(await served.readEvents()).toHaveLength(events.length);
 });
 
 test("an undo of a pick changed after Done leaves the picks and the answer agreeing", async ({
@@ -316,27 +318,21 @@ test("a group that comes to take one answer shows the one the user gives it", as
   await expect(page.locator("#jobs lf-option[selected]")).toHaveId("job-camera");
 });
 
-test("Done can be taken back after an empty answer", async ({ page, serve }) => {
+test("Undo takes back an empty answer", async ({ page, serve }) => {
   const served = await serve(QUESTION_PAGE);
   await openPage(page, served.url);
   const done = jobsDone(page);
   await done.focus();
-  for (const [key, pressed, answered] of [
-    ["Space", "true", "1/3"],
-    ["Enter", "false", "0/3"],
-  ] as const) {
-    await page.keyboard.press(key);
-    await roundTrip(page);
-    await expect(done).toHaveAttribute("aria-pressed", pressed);
-    await expect(done).toHaveAccessibleName("Done");
-    await expectQuestionsAnswered(page, answered);
-  }
+  await sending(page, "Done", () => page.keyboard.press("Space"));
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expect(done).toHaveAccessibleName("Done");
+  await expectQuestionsAnswered(page, "1/3");
+  await undo(page);
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
   const events = await served.readEvents();
   const answers = events.filter((event) => event["verb"] === "choose");
-  expect(answers.map((event) => event["detail"])).toEqual([
-    { value: [] },
-    { value: null },
-  ]);
+  expect(answers.map((event) => event["detail"])).toEqual([{ value: [] }]);
 
   await page.locator("#job-mounts").click();
   await roundTrip(page);

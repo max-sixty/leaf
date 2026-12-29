@@ -4602,6 +4602,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     TakeBack,
     ThreadAction,
   } = await import("/runtime/host/leaf-services.js");
+  const { DocumentConfig } = await import("/runtime/state/context.js");
   const { Notifications } = await import("/runtime/transport/notifications.js");
   const { ServerClient } = await import("/runtime/transport/server-client.js");
   /** @type {Array<[string, ...unknown[]]>} */
@@ -4657,6 +4658,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
       }),
     ),
     Layer.succeed(ServerClient, /** @type {any} */ ({})),
+    DocumentConfig.layer,
   );
   const serviceLayer = leafServicesLayer(identity).pipe(Layer.provide(deps));
   await Effect.runPromise(

@@ -47,7 +47,7 @@ import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.j
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { pageImage } from "../../host/page-image.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
-import { offlineInteractive } from "../../state/context.js";
+import { runtimeAtoms } from "../../state/context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { PointerClaim } from "./pointer-claim.js";
 import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
@@ -66,7 +66,7 @@ const Stands = UiAtom.share(
   { name: "CaptureArea.stands" },
 );
 const Openable = UiAtom.share(
-  Atom.make((get) => anchoringIsReady(get) && !offlineInteractive),
+  Atom.make((get) => anchoringIsReady(get) && get(runtimeAtoms.hostAvailable)),
   { name: "CaptureArea.openable" },
 );
 const resized = eventInvalidation(window, "resize");

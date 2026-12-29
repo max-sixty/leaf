@@ -115,7 +115,7 @@ test("fit says its share of what full frame shows", async ({ page, serve }) => {
 
   const shot = page.locator("#pair");
   await shot.getByRole("button", { name: "Image options" }).click();
-  const fit = shot.getByRole("button", { name: "Fit", exact: true });
+  const fit = shot.getByRole("radio", { name: "Fit", exact: true });
   const drawn = shot.locator(".lf-shotframe img").first();
   const shares = new Set<number>();
   for (const full of [false, true, false]) {
@@ -192,7 +192,7 @@ test("a shot narrower than its box keeps its labels on its frames", async ({
     node.style.setProperty("--lf-full-height", "1");
   });
   await shot.getByRole("button", { name: "Image options" }).click();
-  await shot.getByRole("button", { name: "100%", exact: true }).click();
+  await shot.getByRole("radio", { name: "100%", exact: true }).click();
   expect(
     await shot
       .locator(".lf-shotstage")

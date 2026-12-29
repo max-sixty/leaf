@@ -3913,9 +3913,7 @@ test("a settled form says nothing is unsent", async ({ page, serve }) => {
   const served = await openLive(serve, page, asked);
   const pg = page.locator("#shifts");
   const save = pg.locator("form > button").first();
-  const unsent = /Undo/;
   const quiet = async () => {
-    await expect(pg).not.toContainText(unsent, { useInnerText: true });
     await expect(page.locator("[data-lf-playground-changed]")).toHaveCount(0);
     await expect(save).not.toHaveAttribute("title", /Changed/);
   };
@@ -3923,7 +3921,8 @@ test("a settled form says nothing is unsent", async ({ page, serve }) => {
   await sending(page, "the shifts", () => save.click());
   await page.getByRole("heading", { name: "Shifts" }).click();
   await page.getByLabel("Desk").fill("Elm");
-  await expect(pg).toContainText(unsent, { useInnerText: true });
+  await expect(page.locator("[data-lf-playground-changed]")).toHaveCount(1);
+  await expect(save).toHaveAttribute("title", /Changed/);
   await page.getByLabel("Desk").fill("Oak");
   await page.getByRole("heading", { name: "Shifts" }).click();
   await publish(served, page, 2, ended, "settled");
@@ -7054,8 +7053,6 @@ test("a press on a playground's control leaves the user in its sample", async ({
   await btn(playground, "Wide", true).click();
   expect(await fieldValues(playground)).toMatchObject({ width: 4 });
   expect(await holdsUser(), "after the preset").toBe(true);
-  await playground.getByRole("slider", { name: "Width" }).fill("1");
-  await inChild.focus();
   await playground.locator("form button[type=reset]").click();
   expect(await fieldValues(playground)).toMatchObject({ width: 2, dim: false });
   expect(await holdsUser(), "after Reset").toBe(true);

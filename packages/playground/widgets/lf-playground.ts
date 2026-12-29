@@ -147,9 +147,6 @@ const only = (
     Object.entries(settings).filter(([name, setting]) => keep(name, setting)),
   );
 
-const pick = (settings: Settings, names: readonly string[]) =>
-  only(settings, (name) => names.includes(name));
-
 const settingsWith = (values: Values, scripted: readonly string[] = []): Settings =>
   Object.fromEntries(
     Object.entries(values).map(([name, value]) => [
@@ -667,7 +664,7 @@ const reading = (
             if (!(range instanceof HTMLInputElement) || range.type !== "range") return;
             if (!ours(start)) return;
             const { name, value } = range;
-            const had = pick(args.mine, [name]);
+            const had = only(args.mine, (each) => each === name);
             return ({ type }) => {
               if (type !== "pointercancel" || range.value === value) return;
               range.value = value;
@@ -1448,11 +1445,15 @@ const record = (props: Props, settings: Settings) => {
 };
 
 /** The same for a single press, recorded at once where the page can, so that Leaf's own
- *  undo takes back that press alone. */
+ *  undo takes back that press alone. One that changes nothing, as the second click of a
+ *  double-clicked Reset, gives undo nothing to take back. */
 const press = (props: Props, model: Model, mine: Settings) => {
   const [next, waits] = set(props, model, mine);
   if (!props.state?.tune?.available) return [next, waits] as const;
-  const given = model.unsent ? [model.mine, mine] : [mine];
+  const given = [
+    ...(model.unsent ? [model.mine] : []),
+    ...(same(mine, model.mine) ? [] : [mine]),
+  ];
   return [
     { ...next, unsent: false, sent: [...model.sent, ...given] },
     [...hold(props, next), ...given.flatMap((settings) => record(props, settings))],
@@ -1818,9 +1819,7 @@ export const Playground = Html.component({
             class: actionClass("symbol", node.attrs.class),
             "aria-label": name,
           },
-          ...(node.tag === "button" && {
-            children: symbolSvg(h, actionSymbol("reset"), "lf-action-symbol"),
-          }),
+          children: symbolSvg(h, actionSymbol("reset"), "lf-action-symbol"),
         }),
       );
       return tooltip(h, button, { key: node.key, name });
@@ -1997,7 +1996,8 @@ export const Playground = Html.component({
       };
       if (!drawn.has(node)) return drawSource(h, node, { attrs });
       if (submits.includes(node) && interactive) return drawSubmit(node);
-      if (laidOut && attrOf(node, "type") === "reset") return drawReset(node);
+      if (laidOut && node.tag === "button" && attrOf(node, "type") === "reset")
+        return drawReset(node);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
       if (said.includes(node))

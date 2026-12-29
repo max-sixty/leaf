@@ -343,6 +343,15 @@ test("a preset or a reset after a choice was sent is one change", () => {
   });
 });
 
+test("a second click of a reset leaves Undo nothing more to take back", () =>
+  story(verbs({ tune: { tone: "loud" } }), (s) => {
+    s.send(Message.WasReset({ form: 0 }));
+    assert.deepEqual(record(s).detail, { values: {} });
+    s.send(read());
+    s.send(Message.WasReset({ form: 0 }));
+    assert.deepEqual(pending(s, "leaf/RecordAction"), []);
+  }));
+
 test("the answer that stands, pressed or entered again, stays", () =>
   story(verbs({ choose: { title: "Field note", tone: "quiet", act: "hold" } }), (s) => {
     s.send(press(1, { entered: true }));

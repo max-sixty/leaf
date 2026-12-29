@@ -20,9 +20,14 @@ import {
   regionsSideBySide,
   SUGGESTION_PAGE,
 } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import {
+  leafPage,
+  runLeaf,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { openPage, rendered, scrollSettled } from "../../harness/waits.ts";
+import { openPage, rendered, scrollSettled, told } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 
 export const contributions = inPage<
@@ -346,6 +351,34 @@ export async function recordPickup(
   } finally {
     await response.dispose();
   }
+}
+
+/** A turn of the agent's takes in what the user has sent of `kind` that none has, or its
+ *  harness gives up on it all with `failure`. */
+export async function takeIn(
+  page: Page,
+  served: ServedPage,
+  kind = "action",
+  failure?: string,
+): Promise<void> {
+  const events = await served.readEvents();
+  const taken = new Set(
+    failure
+      ? []
+      : events
+          .filter((event) => event.kind === "pickup")
+          .flatMap((event) => event["events"] as string[]),
+  );
+  const sent = events
+    .filter((event) => event.kind === kind && event["author"] === "user")
+    .map((event) => event["id"] as string);
+  await recordPickup(
+    page,
+    served,
+    sent.filter((id) => !taken.has(id)),
+    failure,
+  );
+  await told(page);
 }
 
 /** Open a watched page in a fresh context kept alive until test teardown drains watches. */

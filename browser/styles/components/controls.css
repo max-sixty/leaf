@@ -272,6 +272,32 @@ svg[data-lf-symbol] {
   inline-size: 16px;
   block-size: 16px;
 }
+/* An answer the user picked, as a mark a widget draws where the answer's ring stood: one
+   tick (`check`) until the agent has the answer and a messenger's two (`pickup`) from
+   then on, larger and thinner than the one, so the two stay apart at 18px. The widget
+   says which, since a pick changed after it was sent is one the agent has yet to see. The
+   ticks are the ground's colour, as if cut out of the green. A forced palette drops the
+   green, so there the mark takes the palette's own colours. */
+svg.lf-picked {
+  display: block;
+  box-sizing: border-box;
+  inline-size: var(--lf-choice-mark);
+  block-size: var(--lf-choice-mark);
+  padding: 0.16em;
+  border-radius: 50%;
+  background: var(--lf-ok);
+  color: var(--lf-ground);
+  stroke-width: 2.25;
+  &[data-lf-symbol="pickup"] {
+    padding: 0.075em;
+    stroke-width: 1.75;
+  }
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: Canvas;
+  }
+}
 /* A message offers its controls while the pointer is over it, the keyboard's cue is
    on it or inside it, a rewrite's field included, or one of its pickers is open, and
    not for a press's focus alone: a pressed Copy keeps focus, and its message's controls

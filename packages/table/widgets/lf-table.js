@@ -65,6 +65,13 @@ import { labelWords } from "/runtime/lib/words.js";
 
 
 
+
+
+
+
+
+
+
 const TableProps = Schema.Struct(widgetProps);
 
 
@@ -95,6 +102,10 @@ function read(widget                                                  ) {
   const offered = (answer         ) => answers.find((each) => each === answer) ?? "";
   const given = widget.state?.answer;
   const units = given && "units" in given ? given.units : {};
+  const done = widget.state?.done;
+  const sent                                          =
+    done && "action" in done && done.action ? done.detail.answered : null;
+  const delivered = done && "delivered" in done && done.delivered;
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
   else if (!elements(table, "thead").length)
@@ -114,16 +125,16 @@ function read(widget                                                  ) {
     const recommended = offered(advised);
     if (advised && !recommended)
       problems.push(`#${id}'s data-recommended, “${advised}”, is none of \`answers\``);
+    const ruling = offered(units[id]?.detail?.answer);
     rows.set(node, {
       id,
       name,
       recommended,
-      ruling: offered(units[id]?.detail?.answer),
+      ruling,
+      delivered: Boolean(ruling && delivered && sent?.[id] === ruling),
     });
   }
   const list = [...rows.values()];
-  const done = widget.state?.done;
-  const sent = done && "action" in done && done.action ? done.detail.answered : null;
   return {
     answers,
     table,
@@ -141,12 +152,7 @@ function read(widget                                                  ) {
       .map((counted) => counted.join(" "))
       .join(", "),
     /** Whether what the user sent still says each answer they have given. */
-    done:
-      sent !== null &&
-      list.every(
-        ({ id, ruling }) =>
-          ((sent                                    )[id] ?? "") === ruling,
-      ),
+    done: sent !== null && list.every(({ id, ruling }) => (sent[id] ?? "") === ruling),
     problems,
   };
 }
@@ -371,6 +377,7 @@ const Table = Html.component({
     // One answer on one row: a mark whose press covers its whole cell.
     const mark = (row     , answer        ) => {
       const recommended = row.recommended === answer;
+      const picked = row.ruling === answer;
       return h.td
         .key(`lf-table:${answer}`)
         .class("lf-table-answer")
@@ -380,15 +387,18 @@ const Table = Html.component({
           h.span
             .attrs(offerAttributes("span", "lf-table-mark"))
             .attr("role", "radio")
-            .attr("aria-checked", row.ruling === answer ? "true" : "false")
+            .attr("aria-checked", picked ? "true" : "false")
             .attr(
               "aria-label",
               `${answer}: ${row.name}${recommended ? ", recommended" : ""}`,
             )
+            .attr("title", picked && row.delivered ? "Delivered" : undefined)
             .attr("aria-disabled", takes ? undefined : "true")
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
-              row.ruling === answer ? symbolSvg(h, "check", "lf-table-check") : null,
+              picked
+                ? symbolSvg(h, row.delivered ? "pickup" : "check", "lf-picked")
+                : null,
               h.span
                 .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
                 .children(answer),
@@ -434,7 +444,7 @@ const Table = Html.component({
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
                 "aria-description": row.ruling
-                  ? `answered ${row.ruling}`
+                  ? `answered ${row.ruling}${row.delivered ? ", delivered" : ""}`
                   : row.recommended && `recommended ${row.recommended}`,
               }),
             }

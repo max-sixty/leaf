@@ -4,6 +4,7 @@
    along a row of controls in its text direction, and the arrow-walk rows for a vertical
    list. */
 import { type Html, ListNavigation } from "/vendor/effect-ui.js";
+import { capitalized } from "./words.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -51,14 +52,12 @@ export const plainClick = ({ button, alt, ctrl, meta, shift }: Html.PointerPaylo
 export const rowArrows = (node: Element) =>
   ListNavigation.arrowKeys("horizontal", node.matches(":dir(rtl)"));
 
-const ROW_WALK_STEPS = [
-  ["previous", "ArrowUp", "Previous"],
-  ["next", "ArrowDown", "Next"],
-  ["first", "Home", "First"],
-  ["last", "End", "Last"],
+export const WALK_STEPS = [
+  ["ArrowUp", "previous"],
+  ["ArrowDown", "next"],
+  ["Home", "first"],
+  ["End", "last"],
 ] as const;
-
-type RowWalkKey = (typeof ROW_WALK_STEPS)[number][1];
 
 // The keyboard-walk rows (`ArrowUp`, `ArrowDown`, `Home`, `End`) for a vertical list of
 // items (`rowWalk`): `prefix` names the dotted command ids (`${prefix}.next`), `noun`
@@ -67,12 +66,12 @@ type RowWalkKey = (typeof ROW_WALK_STEPS)[number][1];
 export const rowWalkKeys = <Msg>(
   prefix: string,
   noun: string,
-  message: (binding: RowWalkKey) => Msg,
+  message: (binding: string) => Msg,
 ) =>
-  ROW_WALK_STEPS.map(([step, binding, label]) => ({
+  WALK_STEPS.map(([binding, step]) => ({
     id: `${prefix}.${step}`,
     keys: [binding],
-    title: `${label} ${noun}`,
+    title: `${capitalized(step)} ${noun}`,
     repeat: binding.startsWith("Arrow"),
     travels: true as const,
     message: message(binding),

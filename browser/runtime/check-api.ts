@@ -259,5 +259,5 @@ export const dispatchWidget = (owner: Element, command: WidgetCommand) => {
       `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
     );
   const delivery = getService(CommandDispatch).dispatchWidget(descriptor, command);
-  return delivery ? Object.freeze({ reading: readWidget(owner), delivery }) : null;
+  return delivery ? { reading: readWidget(owner), delivery } : null;
 };

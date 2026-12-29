@@ -4,6 +4,7 @@
    along a row of controls in its text direction, and the arrow-walk rows for a vertical
    list. */
 import {            ListNavigation } from "/vendor/effect-ui.js";
+import { capitalized } from "./words.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -51,14 +52,12 @@ export const plainClick = ({ button, alt, ctrl, meta, shift }                   
 export const rowArrows = (node         ) =>
   ListNavigation.arrowKeys("horizontal", node.matches(":dir(rtl)"));
 
-const ROW_WALK_STEPS = [
-  ["previous", "ArrowUp", "Previous"],
-  ["next", "ArrowDown", "Next"],
-  ["first", "Home", "First"],
-  ["last", "End", "Last"],
+export const WALK_STEPS = [
+  ["ArrowUp", "previous"],
+  ["ArrowDown", "next"],
+  ["Home", "first"],
+  ["End", "last"],
 ]         ;
-
-
 
 // The keyboard-walk rows (`ArrowUp`, `ArrowDown`, `Home`, `End`) for a vertical list of
 // items (`rowWalk`): `prefix` names the dotted command ids (`${prefix}.next`), `noun`
@@ -67,12 +66,12 @@ const ROW_WALK_STEPS = [
 export const rowWalkKeys =      (
   prefix        ,
   noun        ,
-  message                              ,
+  message                          ,
 ) =>
-  ROW_WALK_STEPS.map(([step, binding, label]) => ({
+  WALK_STEPS.map(([binding, step]) => ({
     id: `${prefix}.${step}`,
     keys: [binding],
-    title: `${label} ${noun}`,
+    title: `${capitalized(step)} ${noun}`,
     repeat: binding.startsWith("Arrow"),
     travels: true         ,
     message: message(binding),

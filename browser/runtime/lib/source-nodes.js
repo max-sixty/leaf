@@ -25,7 +25,7 @@ export const isViewElement =                     (node            )            =
 /** Direct element children in `nodes` that are view members (`node.view`), or `[]` when omitted. */
 export const viewChildren =                     (
   nodes                                     ,
-)      => (nodes ?? []).filter((node)            => isViewElement(node));
+)      => elementChildren(nodes).filter((node) => Boolean(node.view));
 
 /** Direct element children of `node`, skipping `<template>` and `opaque` interiors. */
 export const childElements =                          (node   )      =>

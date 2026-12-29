@@ -60,6 +60,7 @@ where a package answers with the browser's own call instead.
 | The link that opens a message's thread on that message                                                     | `records/thread/address.js` `messageLink`                                              |
 | Which member a widget shows of several, its name in the address, and the user's place in each              | `records/views.js` `activeViewId`, `viewsLayer`                                        |
 | Which of a view holder's drawn children are its members (in `Source`, each child's `view`)                 | `records/views.js` `viewMembers`                                                       |
+| Which `Source` children are elements or view members (`node.view`)                                         | `lib/source-nodes.js` `elementChildren`, `isViewElement`, `viewChildren`               |
 | Where the user's caret stands, and its element, through open shadow trees                                  | `dom/native-selection.js` `userCaret`                                                  |
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back           | `dom/native-selection.js` `drawnEnds`                                                  |
 | Where a page walk starts, whether the user is on a stop or at it, and how each walk steps                  | `records/walks.js` `walkOrigin`, `stepFrom`, `Walks`                                   |
@@ -93,6 +94,7 @@ where a package answers with the browser's own call instead.
 | Whether a press is a plain primary-button press with no modifier                                           | `lib/keys.js` `plainPress`, `plainClick`                                               |
 | Which arrow means back along a row, given its text direction                                               | Effect UI's `ListNavigation.arrowKeys`                                                 |
 | Which arrow means back along a row, in the text direction of the node it lays out in                       | `lib/keys.js` `rowArrows`                                                              |
+| Vertical list walk keys (`ArrowUp`, `ArrowDown`, `Home`, `End`) and widget walk rows                       | `lib/keys.js` `WALK_STEPS`, `rowWalkKeys`                                              |
 | Whether any of a node is in front of the user                                                              | `dom/geometry.js` `seenRect`; past the chrome's covers, `shownRect`                    |
 | Whether a box, one with no height included, stands wholly above or below the window                        | `dom/geometry.js` `outOfWindow`                                                        |
 | Whether a size change there would move what is seen                                                        | `dom/geometry.js` `growthIsSeen`, `growthAfterIsSeen`                                  |
@@ -172,7 +174,7 @@ where a package answers with the browser's own call instead.
 | Whether a thread is news, how many threads are open or news, and the message a turn shows on               | `lib/thread-readings.js` `announces`, `isNews`, `threadCounts`, `turnMessage`          |
 | Which widget outlet holds a thread or comment, and whether a turn is a user reaction chip                  | `lib/thread-readings.js` `outletOf`, `isReactionChip`                                  |
 | Work standing: task vs question, open/ended state, collections, goals, and work lists                      | `lib/work-standing.js` `isTask`, `on`, `ended`, `collection`, `waitsOnStep`, `rowList` |
-| Whether a declared fact holds for an element with given attributes                                         | `lib/declared-fact.js` `holdsFor`                                                      |
+| Whether a declared fact holds for an element, and why an authored allocation override is inert             | `lib/declared-fact.js` `holdsFor`, `authoredInert`                                     |
 | The caption that titles an element, over any form of markup                                                | `lib/element-title.js` `openingTitle`, `titleWords`                                    |
 | Whether the page can copy here, with or without the Clipboard API                                          | `transport/copy-control.js` `canCopy`                                                  |
 | How the runtime asks the page's server for anything                                                        | `transport/http.js` `pageFetch`, which `executeHttp` and `streamHttp` go through       |

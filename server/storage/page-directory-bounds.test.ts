@@ -5,6 +5,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, type PlatformError } from "effect";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState } from "../commands/page-state";
 import { cmdInit, renewPage } from "../pages/vendoring";
@@ -33,12 +34,8 @@ import {
 const inPage = makePageRunner({ layer: makeTestAgentsLayer });
 
 const cliEnv = (stateHome: string): Record<string, string | undefined> => ({
+  ...SCRUBBED_IDENTITY_OVERLAY,
   XDG_STATE_HOME: stateHome,
-  CLAUDE_CODE_SESSION_ID: undefined,
-  CODEX_THREAD_ID: undefined,
-  PI_SESSION_ID: undefined,
-  ANTIGRAVITY_CONVERSATION_ID: undefined,
-  LEAF_SESSION_ID: undefined,
 });
 
 const snapshotDir = Effect.fnUntraced(function* (directory: string) {

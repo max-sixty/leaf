@@ -281,7 +281,7 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
   try {
     assert.equal(
       mounted.element().querySelector(".lf-call-summary")?.textContent,
-      "1 call tree · 1 added · 1 removed",
+      "1 call tree +1 −1",
     );
     assert.deepEqual(
       [...mounted.element().querySelectorAll("[data-lf-datum-label]")].map((row) =>

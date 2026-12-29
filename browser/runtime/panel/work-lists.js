@@ -40,7 +40,7 @@ import {
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { ownTaskWord, workflowStep } from "../records/thread/workflow.js";
-import { offlineInteractive, runtimeAtoms } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
 import { clockTime } from "../lib/clock-time.js";
 import { packageReads } from "../records/thread/destination.js";
@@ -401,7 +401,7 @@ export const createWorkLists = Effect.gen(function* () {
     // A question a widget on the page asks, rather than one in a thread's message.
     const onPage = record?.source.kind === "widget" && record.thread === null;
     const commentPlace =
-      !offlineInteractive && card && list === "user" && canShow && onPage
+      get(runtimeAtoms.hostAvailable) && card && list === "user" && canShow && onPage
         ? questionPlace(record, pageWork ?? get(workAtom), null, get)
         : null;
     const commentTarget = (commentPlace?.node ?? commentPlace?.source)?.id || null;

@@ -343,7 +343,7 @@ test(
       await openPage(page, served.url);
       if (before === "Tab") {
         await page.locator("#words").click({ position: { x: 5, y: 8 } });
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(nextControl(browserName));
         await expect(page.locator("#link")).toBeFocused();
       } else if (before !== "nothing")
         await page.locator(before).click({ position: { x: 5, y: 8 } });

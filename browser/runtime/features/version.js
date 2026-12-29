@@ -131,7 +131,6 @@ import {
   PAGE_ROOT,
   layerRoot,
   pageUrl,
-  runtime,
   runtimeAtoms,
 } from "../state/context.js";
 import { Clock } from "../state/clock.js";
@@ -417,7 +416,9 @@ export const sawLast = (base                     ) => {
 // A row of Versions older than the one shown, by its revision: the one last seen as the
 // user's arrival found it.
 const listed = (revision        ) =>
-  [lastSeen.peek(), ...runtime.versions].find((entry) => entry?.revision === revision);
+  [lastSeen.peek(), ...readAtom(runtimeAtoms.versions)].find(
+    (entry) => entry?.revision === revision,
+  );
 
 /** The one token that names a revision shown: its version, or Draft where none is
  *  stamped (version-picker.js says why the picker's closed control holds to it). */
@@ -642,9 +643,9 @@ export function showComparison(base                ) {
 export function changesSince(base                ) {
   return Effect.gen(function* () {
     while (true) {
-      const revision = runtime.currentRevision;
+      const revision = yield* Atom.get(runtimeAtoms.revision);
       const loaded = yield* loadBase(base, authoredDocumentEffect);
-      if (runtime.currentRevision === revision)
+      if ((yield* Atom.get(runtimeAtoms.revision)) === revision)
         return diffWith(
           loaded.doc,
           loaded.baseAuthored,
@@ -719,10 +720,13 @@ const latestAsked = createStateAtom(false);
 /** Show the live latest revision: on the live page, install it over what the user is
  *  doing; from a pinned one, go to the live page. */
 export function showLatest() {
-  if (!runtime.active) return;
+  if (!readAtom(runtimeAtoms.active)) return;
   if (!LIVE_ROOT) location.href = PAGE_ROOT ?? "/";
   // A reload onto a new Leaf that waits for the user brings the latest page with it.
-  else if (!getService(ServerClient).takeReload() && !runtime.showsActive)
+  else if (
+    !getService(ServerClient).takeReload() &&
+    !readAtom(runtimeAtoms.showsActive)
+  )
     latestAsked.set(true);
 }
 
@@ -1125,12 +1129,8 @@ export class Versions extends Context.Service                           ()(
         const undrawn = Atom.make((get) => get(pageSourceDrawn.atom) === null);
         const prepareActivation = Effect.fn(function* (state                ) {
           const target = state.active;
-          if (
-            !LIVE_ROOT ||
-            !target ||
-            runtime.currentRevision === null ||
-            target.revision <= runtime.currentRevision
-          ) {
+          const current = registry.get(runtimeAtoms.revision);
+          if (!LIVE_ROOT || !target || current === null || target.revision <= current) {
             registry.set(heldBy, null);
             return null;
           }
@@ -1147,9 +1147,10 @@ export class Versions extends Context.Service                           ()(
               install                        ,
             ) =>
             () => {
+              const shown = registry.get(runtimeAtoms.revision);
               if (
-                runtime.currentRevision === null ||
-                target.revision <= runtime.currentRevision ||
+                shown === null ||
+                target.revision <= shown ||
                 applicationState.overtaken(state)
               )
                 return null;

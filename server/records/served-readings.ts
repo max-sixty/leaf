@@ -218,12 +218,15 @@ export const ServedOutcome = named(
 );
 export type ServedOutcome = typeof ServedOutcome.Type;
 
-export const ServedWorkKind = named(
-  "WorkKind",
-  Schema.Literals(["working", "terminal"]),
-  "The step a harness observed the agent taking: `working`, or `terminal`, waiting on the user in its own terminal in a dialog it does not name. The browser words each one (`runtime/state/activity-words.js`).",
+export const ServedStep = named(
+  "Step",
+  Schema.Struct({
+    kind: Schema.Literals(["working", "background", "terminal"]),
+    since: NullableString,
+  }),
+  "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or stopped at a dialog in its own window (`terminal`). It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/activity-words.js`).",
 );
-export type ServedWorkKind = typeof ServedWorkKind.Type;
+export type ServedStep = typeof ServedStep.Type;
 
 // --- Activity & workflows ---
 
@@ -246,6 +249,7 @@ const CompactActivityBase = {
   ),
   ts: NullableString,
   next_transition_at: NullableString,
+  step: Schema.NullOr(ServedStep),
 };
 
 const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
@@ -257,15 +261,13 @@ const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
       ),
       state: doc(
         Schema.Literal("running"),
-        "Where the page's agent work stands (`activity.ts`): `running` while the agent is observed at work on it, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred own task) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` own tasks).",
+        "Where the page's agent work stands (`activity.ts`): `running` while the agent has an item of the page in hand, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred own task) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` own tasks).",
       ),
       reason: Schema.Null,
       intervention: doc(
-        Schema.NullOr(Schema.Literal("terminal")),
-        "Operational intervention the page asks of the user (`activity.ts`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
+        Schema.Null,
+        "Operational intervention the page asks of the user (`activity.ts`): `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
       ),
-      observed: Schema.String,
-      observed_kind: Schema.NullOr(ServedWorkKind),
       ...CompactActivityBase,
       ...extra,
     }),
@@ -274,8 +276,6 @@ const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
       state: Schema.Literal("stalled"),
       reason: ServedStallReason,
       intervention: Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
-      observed: Schema.Literal(""),
-      observed_kind: Schema.Null,
       ...CompactActivityBase,
       ...extra,
     }),
@@ -284,8 +284,6 @@ const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
       state: Schema.Literal("waiting"),
       reason: Schema.Null,
       intervention: Schema.NullOr(Schema.Literal("reclaim")),
-      observed: Schema.Literal(""),
-      observed_kind: Schema.Null,
       ...CompactActivityBase,
       ...extra,
     }),
@@ -294,8 +292,6 @@ const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
       state: Schema.Literal("idle"),
       reason: Schema.Null,
       intervention: Schema.Null,
-      observed: Schema.Literal(""),
-      observed_kind: Schema.Null,
       ...CompactActivityBase,
       ...extra,
     }),
@@ -783,7 +779,7 @@ export const ServedTask = named(
       ),
       gates: doc(
         Strings,
-        "On an own task: the widget question ids it explicitly gates out of Questions while open (`tasks`).",
+        "On an own task: the ids of the questions it keeps out of Questions while open (`tasks`).",
       ),
       steps: doc(
         Strings,

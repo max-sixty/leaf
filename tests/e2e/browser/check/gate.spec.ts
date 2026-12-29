@@ -908,7 +908,6 @@ const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
       request: "ab-launch",
       asked: "2026-06-01T09:00:00Z",
       prompt: "Fit the baffles",
-      repo: "~/aviary",
     },
   ],
   [

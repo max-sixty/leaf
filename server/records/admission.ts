@@ -1145,12 +1145,9 @@ const gatesError = (
   work: WorkReading,
 ): AdmissionFinding | null => {
   if (gates === undefined || gates.length === 0) return null;
-  const widgets = new Set<string>();
-  for (const item of work.questions.all) {
-    if (item.source.kind === "widget") widgets.add(item.id);
-  }
+  const asked = new Set(work.questions.all.map((item) => item.id));
   for (const target of gates) {
-    if (!widgets.has(target)) return makeFinding("unknown-gate-target", { target });
+    if (!asked.has(target)) return makeFinding("unknown-gate-target", { target });
   }
   return null;
 };

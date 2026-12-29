@@ -2058,7 +2058,7 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
                 ),
               );
             const aboutQ = yield* askAbout("ship-ask");
-            yield* askAbout("aside");
+            const asideQ = yield* askAbout("aside");
             const pick = yield* p.act(
               "permit",
               "choose",
@@ -2095,19 +2095,41 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
             const open = [
               { id: "widget:permit", text: "Ship on Friday?" },
               { id: "widget:rename", text: "Ship on Friday?" },
+              { id: `message:${aboutQ.id}`, text: "Try it before choosing." },
+              { id: `message:${asideQ.id}`, text: "Try it before choosing." },
             ];
-            const widgets = (batch: DeliveryBatch) =>
-              (batch.questions ?? []).filter(({ id }) =>
-                String(id).startsWith("widget:"),
-              );
-            assert.deepStrictEqual(widgets(optBatch), open);
+            assert.deepStrictEqual(optBatch.questions, open);
             assert.isTrue(
               clausesFor(optBatch, optEv).some((t) => t.includes("`--gates <id>`")),
             );
             // A comment about something else is told of them too: its work can still
             // change what they ask.
-            assert.deepStrictEqual(widgets((yield* commentOn("aside"))[0]), open);
+            assert.deepStrictEqual((yield* commentOn("aside"))[0].questions, open);
             assert.isUndefined(pickBatch.questions);
+
+            // A pick names the question asked in words about its widget even while a
+            // task holds that question, so the agent can close it.
+            yield* p.post({
+              kind: "task",
+              author: "agent",
+              agent: "Claude",
+              subject: { kind: "page" },
+              title: "Build it to try",
+              gates: [`message:${aboutQ.id}`],
+            });
+            const early = yield* p.act(
+              "permit",
+              "choose",
+              { value: ["hold"] },
+              { answered: true },
+            );
+            assert.deepStrictEqual(
+              idsOf(
+                (yield* p.freeze([early])).batch.events[0]!["waiting"] as ReadonlyArray<Rec>,
+              ),
+              [`message:${aboutQ.id}`],
+            );
+            yield* p.undo(early.id, false);
 
             const tc = yield* p.comment("To whom?", { anchor: { element: "permit" } });
             const ref = String(
@@ -2122,12 +2144,17 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
                 '<lf-option id="fast">Fast</lf-option><lf-option id="slow">Slow</lf-option></lf-options></lf-group>',
             });
             const uReply = yield* p.userReply(tc.id, "Its own.");
-            assert.deepStrictEqual(idsOf(widgets((yield* p.freeze([uReply])).batch)), [
-              "widget:permit",
-              "widget:rename",
-              "widget:store",
-              "widget:queue",
-            ]);
+            assert.deepStrictEqual(
+              idsOf((yield* p.freeze([uReply])).batch.questions ?? []),
+              [
+                "widget:permit",
+                "widget:rename",
+                "widget:store",
+                "widget:queue",
+                `message:${aboutQ.id}`,
+                `message:${asideQ.id}`,
+              ],
+            );
           }),
       ),
   );

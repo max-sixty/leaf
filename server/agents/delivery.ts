@@ -660,7 +660,7 @@ const waitingAboutWidget = (
     (r) => r.thread === null && r.source.kind === "widget",
   );
   const asked = records.filter(
-    (r) => r.thread !== null && r.next_actor === "user" && answeredInWords(r),
+    (r) => r.thread !== null && r.next_actor !== null && answeredInWords(r),
   );
   const threadSubset = new Map<string, FoldedThread>();
   for (const r of asked) {
@@ -871,13 +871,7 @@ const buildBatchThreads = (
 };
 
 export const applyHandlingClauses = (
-  batch: {
-    readonly page: string;
-    readonly questions?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
-    readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
-    readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
-    readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  },
+  batch: Omit<DeliveryBatch, "handling">,
   registry: PageWorkReading["registry"],
   commandIds: ReadonlySet<string>,
 ): {
@@ -1155,13 +1149,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const asking = !owesReply
             ? []
             : questions
-                .filter((q) => isOpen(q) && q.next_actor !== null)
-                .map((q) => ({
-                  id: q.id,
-                  text:
-                    (answeredInWords(q) && durable.threads.get(q.thread!)?.title) ||
-                    q.prompt.text,
-                }));
+                .filter((q) => q.next_actor !== null)
+                .map((q) => ({ id: q.id, text: q.prompt.text }));
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();
@@ -1242,25 +1231,19 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               besideLine,
             },
           );
-          const handledResult = applyHandlingClauses(
-            {
-              page: canonical,
-              ...(asking.length > 0 ? { questions: asking } : {}),
-              ...(onHold.length > 0 ? { on_hold: onHold } : {}),
-              threads: digests,
-              events: captured,
-            },
-            registry,
-            commandIds,
-          );
-
-          return {
+          const context = {
             page: canonical,
             ...(asking.length > 0 ? { questions: asking } : {}),
             ...(onHold.length > 0 ? { on_hold: onHold } : {}),
             threads: digests,
-            handling: handledResult.handling,
-            events: handledResult.events,
+          };
+          return {
+            ...context,
+            ...applyHandlingClauses(
+              { ...context, events: captured },
+              registry,
+              commandIds,
+            ),
           };
         },
       );
@@ -1960,15 +1943,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           return presented(
             {
               id: data.id,
-              batches: data.batches.map((b) => ({
-                page: b.page,
-                ...(b.replaced !== undefined ? { replaced: b.replaced } : {}),
-                ...(b.questions !== undefined ? { questions: b.questions } : {}),
-                ...(b.on_hold !== undefined ? { on_hold: b.on_hold } : {}),
-                threads: b.threads,
-                handling: b.handling,
-                events: b.events,
-              })),
+              batches: data.batches.map(batchToRecord),
             },
             `Acknowledge this delivery with \`leaf delivery ack ${deliveryId}\` before handling its input.`,
             { printed: true },

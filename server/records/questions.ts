@@ -6,6 +6,7 @@
  */
 import { Predicate, type Types } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/words";
+import { ended, on } from "../../browser/runtime/lib/work-standing";
 import { getOrInsert } from "../platform/util";
 import type { SourceDocument } from "../source/html";
 import { collapse, pagePassages } from "../source/passages";
@@ -25,10 +26,8 @@ import type { ServedQuestion } from "./served-readings";
 import {
   type DistributiveOmit,
   type WorkRecord,
-  ended,
   eventReference,
   isOpen,
-  on,
 } from "./standing";
 import {
   type FoldedThread,

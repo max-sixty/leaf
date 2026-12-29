@@ -510,8 +510,6 @@ name the widget's tag and its own parts, or it restyles what the author wrote th
 - `--lf-block-frame: 1` on a box with a border or a ground drops the outer margins of
   the first and last blocks in it. The author's first block keeps its top margin where a
   part of yours stands above it, so drop that one yourself.
-- A box that shows an edit in `del` and `ins` wears `lf-redline`, which marks them as a
-  suggestion's words are marked.
 - Give a box its `anchor-name` in a rule that always matches. To place a comment by a
   box, Leaf sets the box's names in its `style`, so one that comes later, as under
   `:hover`, is lost. Let `anchor-scope` come and go instead.

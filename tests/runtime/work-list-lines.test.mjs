@@ -16,8 +16,15 @@ const at = (/** @type {number} */ hour) =>
 /** A task of the agent's in `state`, or a goal over `steps` led by the record `leading`. */
 const task = (
   /** @type {string} */ id,
-  { state = "waiting", outcome = null, detail = null, steps, leading, text, ...facts } =
-    /** @type {any} */ ({}),
+  /** @type {any} */ {
+    state = "waiting",
+    outcome = null,
+    detail = null,
+    steps,
+    leading,
+    text,
+    ...facts
+  } = ({}),
 ) => ({
   id,
   source: { kind: "task", id, subject: { kind: "page" } },
@@ -130,7 +137,7 @@ test("a goal in Tasks holds its own steps and leads to the question it waits on"
   // What failed in it stands on a line of its own until the goal opens.
   assert.deepEqual(keys(read().lines), ["broke", "goal"]);
   const [, shut] = read().lines;
-  assert.equal(shut.standing, "running");
+  assert.equal(shut.standing, "user");
   assert.equal(shut.waits?.key, "widget:ask");
   assert.equal(shut.count, "0 of 3");
   workLists.toggleItem("goal");
@@ -139,7 +146,10 @@ test("a goal in Tasks holds its own steps and leads to the question it waits on"
   assert.deepEqual(keys(open.steps), ["step", "broke"]);
 
   // Answered, the question is a row of Done and no step of the goal's.
-  serve({ tasks: [{ ...goal, leading: "step" }, ...tasks.slice(1)], questions: [question("ask", true)] });
+  serve({
+    tasks: [{ ...goal, leading: "step" }, ...tasks.slice(1)],
+    questions: [question("ask", true)],
+  });
   assert.deepEqual(keys(read().lines[0].steps), ["step", "broke"]);
   assert.equal(read().lines[0].waits, null);
   assert.equal(read().done?.count, 1);

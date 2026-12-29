@@ -965,7 +965,8 @@ test("Questions names a question's goal, and the goal in Tasks opens to its step
   await floating(page, served.url);
   const view = await openQuestions(page);
   const title = page.locator(".lf-fp-title");
-  const asks = view.locator(".lf-fp-work-item", { hasText: "Downtime" });
+  // The decision's line carries the question the goal asks about it.
+  const asks = view.locator('.lf-fp-work-item[data-lf-key="widget:schema"]');
   await expect(asks.locator(".lf-fp-work-under")).toHaveText("Ship the migration");
   await expect(page.locator(".lf-fp-filters button")).toHaveText([
     "Menu",
@@ -994,7 +995,9 @@ test("Questions names a question's goal, and the goal in Tasks opens to its step
   const detail = steps.nth(0).locator(".lf-fp-work-said");
   await expect(detail).toHaveText(noted);
   expect(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await line.getByRole("button", { name: "Question: Downtime" }).click();
+  await line
+    .getByRole("button", { name: "Question: How long may writes stop?" })
+    .click();
   await expect(title).toHaveText("Questions");
   await expect(asks).toHaveAttribute("data-lf-open", "");
   await expect(asks.locator(":scope > .lf-row")).toBeFocused();
@@ -1061,7 +1064,7 @@ test("Tasks lists what stopped, what runs, what is ahead, and done", async ({
   ]);
   for (const [at, says] of [
     /^Stopped/,
-    /^Working/,
+    /^On it$/,
     /./,
     /^Waiting on/,
     /./,

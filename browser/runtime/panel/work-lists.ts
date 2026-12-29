@@ -2,8 +2,8 @@
    with, which keep their places while it stands, what `work-list-view.ts` draws of them,
    the fit of a line that opens or folds, and the acts of both lists.
 
-   Questions holds what waits on the user, a line each, and the first stands open, so a
-   digit answers it at once. Tasks holds the agent's work: what stopped or failed, with
+   Questions holds what waits on the user, a line each in page order, and the first with
+   choices stands open, so a digit answers it at once. Tasks holds the agent's work: what stopped or failed, with
    its reason, then what runs, what is ahead, and Done, for both lists. A goal there
    opens to its steps, and one that waits on a question leads to it in Questions. */
 import { shownView } from "./panel-nodes.js";
@@ -84,6 +84,8 @@ type Held = Readonly<{
   route: PanelRoute;
   tab: WorkListOwner;
   lines: ReadonlyMap<string, { also: readonly string[]; whole: boolean }>;
+  /** The line Questions opens with standing open. */
+  first: readonly string[];
 }>;
 
 // Tasks' order: what may need the user, then what the agent has in hand, then the rest.
@@ -205,8 +207,8 @@ const workOn = (item: CurrentWorkListItem, agent: string) => ({
       }),
 });
 
-// What an open line offers for an answer: once answered, the answer, whom it went to, Undo while it can be taken back, and the thread
-// that waits on the user since; for an open question, its choices; else a reply to the
+// What an open line offers for an answer: once answered, the answer, whom it went to, Undo
+// while it can be taken back, and the thread that waits on the user since; for an open question, its choices; else a reply to the
 // thread that asks it in words; or nothing.
 type Answers =
   | { readonly kind: "none" }
@@ -342,7 +344,7 @@ export const createWorkLists = Effect.gen(function* () {
         : (items?.findLast((key) => !before.items?.includes(key)) ?? null);
       fitted = { opening, items, item, seen: true };
       const view = panelShows("work-list") ? shownView() : null;
-      if (!view || (opening !== before.opening && !item)) return;
+      if (!view || (opening !== before.opening && (same || !item))) return;
       const card =
         item === null
           ? null
@@ -525,7 +527,9 @@ export const createWorkLists = Effect.gen(function* () {
       waits: asked
         ? {
             // A decision's line carries the question asked about it.
-            key: heldQuestions(get).find(({ also }) => also.includes(asked.id))?.id ?? asked.id,
+            key:
+              heldQuestions(get).find(({ also }) => also.includes(asked.id))?.id ??
+              asked.id,
             title: workListTitleWith(get, asked),
           }
         : null,
@@ -608,14 +612,22 @@ export const createWorkLists = Effect.gen(function* () {
       );
     if (before?.lines.size && !isNew) return before;
     const lines = asks ? questionLines(get, before) : taskLines(get);
-    return { route, tab: tab(get), lines };
+    // The first question its choices answer, so a digit does, else the first there is.
+    const first =
+      heldQuestions(get).find(
+        ({ id, record }) =>
+          lines.has(id) && !isTask(record) && record.source.kind === "widget",
+      )?.id ?? lines.keys().next().value;
+    return {
+      route,
+      tab: tab(get),
+      lines,
+      first: before?.first ?? (asks && first ? [first] : []),
+    };
   });
-  // What stands open: what the user or the walk opened, and until then Questions' first.
+  // What stands open: what the user or the walk opened, and until then Questions' `first`.
   const opens = (get: AtomRead): readonly string[] => {
-    const { openItems } = get(panelAtom);
-    if (openItems) return openItems;
-    const held = get(heldAtom);
-    return held?.tab === "user" ? [...held.lines.keys()].slice(0, 1) : [];
+    return get(panelAtom).openItems ?? get(heldAtom)?.first ?? [];
   };
 
   const listAtom = Atom.make((get) => {
@@ -645,17 +657,14 @@ export const createWorkLists = Effect.gen(function* () {
     const under = ({ steps }: WorkLine): string[] =>
       steps.flatMap((step) => [step.key, ...under(step)]);
     const inStory = new Set(lines.flatMap(under));
-    // An answered question the agent has yet to act on is the answer it owes, and what is
-    // in a goal still open is told there.
+    // What is in a goal still open is told there.
     const told = new Set(
       get(planAtom)
         .filter((goal) => goal.open)
         .flatMap(withSteps)
         .flatMap(({ record }) => (isTask(record) ? [record.id] : [])),
     );
-    const finished = done.filter(
-      ({ id }) => !held.has(id) && !told.has(id) && !deliveryFor(get, id),
-    );
+    const finished = done.filter(({ id }) => !held.has(id) && !told.has(id));
     const isOpen = get(panelAtom).unfolded.has(DONE);
     const digits = lines.find(
       ({ opened, answers }) => opened && answers.kind === "choices",

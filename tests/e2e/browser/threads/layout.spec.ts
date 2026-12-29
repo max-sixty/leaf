@@ -28,7 +28,20 @@ import {
   type ServedPage,
 } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { allowClipboard, expectNear, holdMatching, oneFrame, openPage, rendered, resized, roundTrip, scrollSettled, sending, told, panelSettled } from "../../harness/waits.ts";
+import {
+  allowClipboard,
+  expectNear,
+  holdMatching,
+  oneFrame,
+  openPage,
+  rendered,
+  resized,
+  roundTrip,
+  scrollSettled,
+  sending,
+  told,
+  panelSettled,
+} from "../../harness/waits.ts";
 import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {

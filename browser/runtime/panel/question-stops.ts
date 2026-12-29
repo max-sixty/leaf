@@ -4,9 +4,11 @@
 
    Experimental: change these freely. */
 import { Atom } from "/vendor/effect-ui.js";
+import { byRenderedOrder } from "../lib/shadow-tree.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
 import { answeredInWords } from "../records/questions/model.js";
+import { followFiling } from "../readings/passages.js";
 import { resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { questionPlace, subjectPlace, workAtom } from "../records/work/place.js";
@@ -104,14 +106,14 @@ export function seatOf(get: AtomRead, item: WorkListItem): Seat {
   return { stop, place: get(seatPlaceAtom(placeKey(stop))) };
 }
 
-// Every question on the page, whoever it waits on, and the user's tasks, in the order the
-// page's state lists them, but for a question another's row carries.
+// Every question on the page, whoever it waits on, and the user's tasks, in page order,
+// those with no place there last, but for a question another's row carries.
 export function heldQuestions(get: AtomRead): WorkListItem[] {
   const { questions, done } = get(workListsAtom);
   const listed = [...questions, ...done.filter(({ owner }) => owner === "user")];
   const rows = new Map(listed.map((item) => [item.id, item]));
   const joined = new Set(questions.flatMap(({ also }) => also));
-  return get(workAtom).all.flatMap((record): WorkListItem[] => {
+  const items = get(workAtom).all.flatMap((record): WorkListItem[] => {
     const row = rows.get(record.id);
     if (row || isTask(record) || joined.has(record.id)) return row ? [row] : [];
     const { id, thread } = record;
@@ -128,6 +130,9 @@ export function heldQuestions(get: AtomRead): WorkListItem[] {
       },
     ];
   });
+  // Moves as an element bearing an id comes or goes (passages.js, `followFiling`).
+  followFiling(get);
+  return byRenderedOrder(items, (item) => seatOf(get, item).place);
 }
 /** Whether arriving at an item takes the user somewhere its card doesn't already offer:
  *  its place on the page, a widget in a thread the page draws no passage for, or the

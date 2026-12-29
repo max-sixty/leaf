@@ -4,7 +4,14 @@ import { devices, type Locator, type Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
-import { openQuestions, saveSource, showDone, userComment, writeField, openLine } from "../../harness/actions.ts";
+import {
+  openQuestions,
+  saveSource,
+  showDone,
+  userComment,
+  writeField,
+  openLine,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { tokenColour } from "../../harness/rings.ts";
@@ -466,11 +473,11 @@ test("Resolve goes on in the question walk from a card's Show, and by its tick o
   const strip = page.locator(".lf-fp-field .lf-stops");
   await expectQuestions(page, 6);
   await openQuestions(page);
-  await page
-    .locator(`${panelView("work-list")} .lf-fp-work-item`, { hasText: "Fix this cue?" })
-    .first()
-    .locator(".lf-fp-show")
-    .click();
+  const cue = page
+    .locator(`${panelView("work-list")} .lf-fp-work-item`, { hasText: "Look here." })
+    .first();
+  await openLine(cue);
+  await cue.locator(".lf-fp-show").click();
   await expect(strip).toHaveAttribute("aria-label", /^Question \d of 6$/);
   await sending(page, "the resolve", () => page.keyboard.press("r"));
   await expect(strip).toHaveAttribute("aria-label", /^Question \d of 5$/);
@@ -1588,6 +1595,7 @@ test(
     await page.keyboard.press("Shift+Q");
     await panelSettled(page, true, "work-list");
     await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
     await sending(page, "the answer", () => page.keyboard.press("1"));
     await sending(page, "its undo", () => page.keyboard.press("ControlOrMeta+z"));
     await expect(page.locator("#cook")).toBeFocused();

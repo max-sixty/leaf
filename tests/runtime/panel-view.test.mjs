@@ -853,7 +853,10 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
     body: {
       kind: "work-list",
       props: workListOf(
-        [workLine("goal", { opened: true, steps: [workLine("step")] }), workLine("task")],
+        [
+          workLine("goal", { opened: true, steps: [workLine("step")] }),
+          workLine("task"),
+        ],
         { done: 1, items: doneOpen ? [workLine("done-1")] : [] },
       ),
     },
@@ -1340,7 +1343,11 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
         props: workListOf(
           [
             questionLine("q-1", { opened: true }),
-            workLine("q-2", { opened: true, count: "0 of 1", steps: [workLine("q-3")] }),
+            workLine("q-2", {
+              opened: true,
+              count: "0 of 1",
+              steps: [workLine("q-3")],
+            }),
           ],
           { done: 1, items: [workLine("q-4")] },
         ),

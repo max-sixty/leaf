@@ -3761,9 +3761,9 @@ flowchart TD
                     <td>
                       Open tasks: updates still owed a reply or
                       <code>leaf task status … done</code>, and the tasks the agent
-                      opened itself. What stopped or failed comes first with its
-                      reason, then what runs, then what is ahead. A goal is one line,
-                      which opens to its steps.
+                      opened itself. What stopped or failed comes first with its reason,
+                      then what runs, then what is ahead. A goal is one line, which
+                      opens to its steps.
                     </td>
                   </tr>
                   <tr>
@@ -3780,8 +3780,8 @@ flowchart TD
               <p id="progress-lists-answer">
                 The user answers a question in the widget or thread that asks it, or in
                 Questions, where each question is one line that opens to its choices and
-                the first stands open; Leaf adds no control of its own for ending one. A
-                widget’s question is answered when the widget says so
+                the first with choices stands open; Leaf adds no control of its own for
+                ending one. A widget’s question is answered when the widget says so
                 (<code>question</code>): after a pick, or after Done on a multi-select
                 choice. A question in a thread is answered by the user’s reply there, in
                 words or a reaction such as 👍. The agent ends its own tasks with
@@ -3992,8 +3992,8 @@ flowchart TD
                 including those waiting on the user. In Tasks, each open goal is a line
                 that opens to its steps. A question under a goal stands only in
                 Questions, where its line names the goal, and the goal's mark in Tasks
-                leads to it. The plan is read from the tasks and questions themselves, so it never runs ahead of
-                the work.
+                leads to it. The plan is read from the tasks and questions themselves,
+                so it never runs ahead of the work.
               </p>
               <details id="progress-plan-contract">
                 <summary>Goal commands and lifetime</summary>
@@ -6175,12 +6175,11 @@ sequenceDiagram
                 <kbd>q</kbd> / <kbd>Shift</kbd> + <kbd>q</kbd> walk work waiting on the
                 user: open questions and updates to send again, in the order Questions
                 lists them. While Questions is open, the walk opens each one’s line as
-                it arrives. The walk reveals closed tabs or disclosures. A
-                single-choice question ends when answered; a multi-select choice waits
-                for Done. Later presses walk the remaining work. The answer that leaves
-                none confirms with a brief green check on the icon (and announces “No
-                questions” to screen readers); each press after it makes the panel say
-                “No questions”.
+                it arrives. The walk reveals closed tabs or disclosures. A single-choice
+                question ends when answered; a multi-select choice waits for Done. Later
+                presses walk the remaining work. The answer that leaves none confirms
+                with a brief green check on the icon (and announces “No questions” to
+                screen readers); each press after it makes the panel say “No questions”.
               </p>
               <p id="navigation-tab-rule">
                 Page walks through open threads and unsent comments (<kbd>t</kbd>),

@@ -1233,12 +1233,12 @@ const HearOutside = Subscription.make("FloatingPanel.outside", [], () =>
 );
 
 // The stop standing for the row `key` names in the list the stage shows: the stop
-// itself, or the work-list card or line of the item it names.
+// itself, or the work-list line of the item it names.
 const rowStop = (stage: PanelStageProps, stops: readonly string[], key: string) =>
   stops.includes(key)
     ? key
     : stage.body.kind === "work-list"
-      ? (stops.find((stop) => stop === `card:${key}` || stop === `line:${key}`) ?? null)
+      ? (stops.find((stop) => stop === `line:${key}`) ?? null)
       : null;
 
 // The way back returns the user to the list as they left it (`PanelEntry.back`): on the

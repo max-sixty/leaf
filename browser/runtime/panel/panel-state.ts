@@ -7,13 +7,13 @@
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `workListTab`, `threadExpanded`, `fieldExpanded`,
-   `unfolded`, and the opening-scoped field `openItems` (reset whenever `openingId`
-   advances); and `unreadSeatAt`, the opening that offers Next unread.
+   `unfolded` and `openItems`; and `unreadSeatAt`, the opening that offers Next unread.
 
    - Each act (`actsOn`) is one pure change of the state, published whole. It keeps the
      parent `PanelRoute`'s identity, for the place kept in each list a view opens over
      (panel-nav.js) and Questions' seating, advances `openingId` where the top route's
-     key changes, and resets the opening-scoped fields with it.
+     key changes, and keeps what the user searched or opened in a list only while that
+     list stands or a view stands over it.
    - `composed(acted, reading)` is the state the panel shows: what its acts left, with
      the thread the reading of where the open thread is drawn puts in its view over
      its lists, and the view's `opening`.
@@ -178,6 +178,10 @@ function withTrail(
     // Threads' search lasts while Threads stands in the trail (including a thread opened
     // over it).
     searching: state.searching && trail.some((level) => level.view === "threads"),
+    // As do the lines opened in a work list.
+    openItems: trail.some((level) => level.view === "work-list")
+      ? state.openItems
+      : null,
     threadExpanded: state.threadExpanded && Boolean(after),
     restHere: written(state),
     ...turned,
@@ -185,7 +189,6 @@ function withTrail(
     openingId,
     // A change of view is entered as the act says, or not at all.
     ...(keyChanged && {
-      openItems: null,
       entry: entered ? { ...entered, at: `${openingId}:${state.workListTab}` } : null,
     }),
   };

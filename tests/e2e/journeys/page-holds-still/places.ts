@@ -3,7 +3,15 @@
 import type { Locator, Page } from "playwright/test";
 import { swipe } from "../../browser/controls/touch.ts";
 import { seatedReply } from "../../browser/drafts/helpers.ts";
-import { boxOf, openDevtools, openPanelThread, openQuestions, selectWords, textField, openLine } from "../../harness/actions.ts";
+import {
+  boxOf,
+  openDevtools,
+  openPanelThread,
+  openQuestions,
+  selectWords,
+  textField,
+  openLine,
+} from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { PANEL, panelSettled, resized, scrollSettled } from "../../harness/waits.ts";
 import { type PlaceWindow, SCROLL, settle } from "./measure.ts";

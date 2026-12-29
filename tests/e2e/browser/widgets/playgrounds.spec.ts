@@ -6,7 +6,21 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
-import { boxOf, commentOn, dispatchTouch, openDevtools, openPanelThread, openQuestions, panelField, saveSource, textField, undo, writeField, openLine, showDone } from "../../harness/actions.ts";
+import {
+  boxOf,
+  commentOn,
+  dispatchTouch,
+  openDevtools,
+  openPanelThread,
+  openQuestions,
+  panelField,
+  saveSource,
+  textField,
+  undo,
+  writeField,
+  openLine,
+  showDone,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";

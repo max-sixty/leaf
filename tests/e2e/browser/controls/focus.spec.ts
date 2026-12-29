@@ -3,7 +3,14 @@
 import type { Locator, Page } from "playwright/test";
 import type * as ControlsFocus from "../../../in_page/controls_focus.ts";
 import type * as Focus from "../../../in_page/focus.ts";
-import { openDevtools, openPanelThread, openQuestions, panelField, writeField, openLine } from "../../harness/actions.ts";
+import {
+  openDevtools,
+  openPanelThread,
+  openQuestions,
+  panelField,
+  writeField,
+  openLine,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";

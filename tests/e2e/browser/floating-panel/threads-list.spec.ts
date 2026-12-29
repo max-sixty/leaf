@@ -2,7 +2,16 @@
  *  passage lighting, Threads search, keyboard navigation, Back scroll/triple-click,
  *  and cross-browser key & wheel regressions (`@firefox`, `@webkit`). */
 import type { Page } from "playwright/test";
-import { appendAgentReply, appendComment, boxOf, openThreads, pressKeys, selectionText, writeField, openLine } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  boxOf,
+  openThreads,
+  pressKeys,
+  selectionText,
+  writeField,
+  openLine,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
@@ -662,7 +671,7 @@ test("Back restores list scroll and never passes a triple-click to the page", as
 }) => {
   await test.step("Back returns Threads and Questions scrolled to the row that opened the thread", async () => {
     const served = await serve(LONG_PAGE, { comments: 14 });
-    for (let n = 0; n < 8; n += 1) {
+    for (let n = 0; n < 16; n += 1) {
       await appendComment(served, `Which build ships on day ${n}?`, {
         author: "agent",
         question: true,

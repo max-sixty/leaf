@@ -14,9 +14,9 @@
  * each of the other things two setups can both write:
  *
  * - **The machine's Bun runtime.** Two setups installing Bun at once would race on the
- *   same binary, so `ensureBun` serializes updates behind `bun.lock`, as `dev/leaf-dev`
- *   does the first install, and returns at once without locking when `bin/leaf` accepts
- *   the host's Bun.
+ *   same binary, so `dev/leaf-dev` serializes installs and updates behind `bun.lock`
+ *   before launching TypeScript, and runs at once without locking when `bin/leaf _bun`
+ *   accepts the host's Bun.
  * - **The machine's browsers and system packages.** Playwright and apt each keep a second
  *   run out, but Playwright's fails after waiting several minutes, which a download can
  *   outlast, and apt's fails at once. Behind this lock a setup waits until the one before
@@ -77,28 +77,6 @@ const locked = <A, E, R>(lock: string, use: Effect.Effect<A, E, R>) =>
       yield* Console.log(`Waiting for the setup that holds ${lock}`);
     return yield* fileLock.withLock(lock, () => use);
   });
-
-/** Install or update Bun when `bin/leaf` refuses the host's Bun. */
-const ensureBun = Effect.fn("setup.ensureBun")(function* (stateHome: string) {
-  const leaf = path.join(REPO_ROOT, "bin", "leaf");
-  // `bin/leaf _bun` exits 127 when it finds no Bun new enough.
-  const accepted = Effect.gen(function* () {
-    const { exitCode, stderr } = yield* runProcess(leaf, ["_bun"]);
-    if (exitCode === 0) return { ok: true } as const;
-    const why = stderr.trim() || `bin/leaf _bun exited with status ${exitCode}`;
-    return exitCode === 127 ? ({ ok: false, why } as const) : yield* userError(why);
-  });
-  if ((yield* accepted).ok) return;
-  yield* locked(
-    path.join(stateHome, "bun.lock"),
-    Effect.gen(function* () {
-      if ((yield* accepted).ok) return;
-      yield* run("sh", "-c", "curl -fsSL https://bun.sh/install | bash");
-      const now = yield* accepted;
-      if (!now.ok) return yield* userError(now.why);
-    }),
-  );
-});
 
 const installSystemPackages = Effect.gen(function* () {
   // Installing Playwright's packages refreshes every apt package list first, which needs
@@ -243,7 +221,6 @@ const setup = Effect.gen(function* () {
     path.join(checkoutState, "node_modules.lock"),
     run("pnpm", "install", "--frozen-lockfile"),
   );
-  yield* ensureBun(stateHome);
   yield* Console.log(`✓ ${yield* pinnedAssets()}`);
   const missing = yield* locked(
     path.join(stateHome, "browsers.lock"),

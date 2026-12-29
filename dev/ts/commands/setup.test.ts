@@ -287,7 +287,39 @@ describe("Bun", () => {
     writeBun(homeBun(), "1.4.5");
     expect(await setup("old").refuses()).toMatch(/1\.5\.0.*1\.4\.5/);
     fs.rmSync(homeBun());
-    expect(await setup("none").refuses()).toContain("leaf-dev runs on Bun");
+    expect(await setup("none").refuses()).toMatch(/Leaf needs Bun 1\.5\.0 or later/);
+  });
+
+  it("upgrades an older Bun without executing it on TypeScript, and refuses setup --help", async () => {
+    // Simulates Bun 1.2, which cannot load TypeScript/vendor modules at all.
+    fs.mkdirSync(path.dirname(homeBun()), { recursive: true });
+    fs.writeFileSync(
+      homeBun(),
+      '#!/bin/sh\n[ "$*" = --version ] && echo 1.2.0 && exit 0\necho "Cannot find module @effect/platform-bun" >&2\nexit 1\n',
+      { mode: 0o755 },
+    );
+    const root = makeCheckout("checkout", "media");
+    const help = spawn(path.join(root, "dev", "leaf-dev"), ["setup", "--help"], {
+      env: {
+        PATH: `${at("tools")}:/usr/bin:/bin`,
+        HOME: at("home"),
+        XDG_STATE_HOME: at("state"),
+        LOG: at("log"),
+        NAME: "help",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let helpStderr = "";
+    help.stderr.on("data", (chunk) => (helpStderr += chunk));
+    expect(
+      await new Promise<number | null>((resolve) => help.on("close", resolve)),
+    ).toBe(127);
+    expect(helpStderr).toMatch(/1\.5\.0.*1\.2\.0/);
+    expect(downloads()).toEqual([]);
+
+    await setup("upgrade-1.2").completes();
+    expect(downloads()).toEqual(["upgrade-1.2 curl started"]);
+    expectAllInstalled("upgrade-1.2");
   });
 
   it("prefers a newer Bun on PATH over an older ~/.bun/bin/bun", async () => {

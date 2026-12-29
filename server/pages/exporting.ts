@@ -15,6 +15,7 @@ import {
   Result,
 } from "effect";
 import { Base64 } from "effect/encoding";
+import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
@@ -62,7 +63,6 @@ import {
   isHtmlElement,
   isHtmlTemplate,
   parseSourceDocument,
-  scriptKind,
 } from "../source/html";
 import { type ComposedRegistry, verbWriters } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
@@ -366,8 +366,7 @@ const moduleUrls = (
     if (resolved !== null) enqueue(resolved);
   }
   for (const script of document.inlineScripts) {
-    const kind = scriptKind(script.attrs);
-    if (kind !== "module" && kind !== "classic") continue;
+    if (!isExecutableScript(script.attrs)) continue;
     for (const [start, end] of extractJsImportSpans(script.body)) {
       const resolved = resolveModuleSpecifier(
         script.body.slice(start + 1, end - 1),

@@ -1241,7 +1241,7 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
 
         const rtOut = compose(
           '<!doctype html><html><head><script>window.early = 1</script><script type="module">import "/page/a.js"</script>' +
-            '<script data-lf-runtime type="module" src="/runtime/leaf.js"></script><script nomodule src="/page/old.js"></script>' +
+            '<script nomodule src="/page/old.js"></script>' +
             '<script type="application/json" id="cfg">{"a":1}</script><title>Demo</title></head>' +
             '<body class="custom"><main class="layout-column"><p>Hello</p><lf-board id="b"></lf-board><template><script>inside()</script></template></main></body></html>',
           rtDelivery,

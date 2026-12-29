@@ -84,6 +84,7 @@
    scroll away the frame it is loading; that is why `data-lf-presented`, which such a
    host waits on before showing the frame, never waits on this reading. */
 
+import { Effect, Exit } from "/vendor/effect-ui.js";
 import {
   callbacksPending,
   nextFrame,
@@ -141,6 +142,18 @@ export function holdRendering() {
     for (const observer of observers) observer(phase, identity);
   };
 }
+
+/** Run `effect` under a finite rendering hold (`holdRendering`), settling on success
+ *  and cancelling on failure or interruption. */
+export const withRenderingHold =          (
+  effect                        ,
+)                         =>
+  Effect.acquireUseRelease(
+    Effect.sync(holdRendering),
+    () => effect,
+    (release, exit) =>
+      Effect.sync(() => release(Exit.isSuccess(exit) ? "settle" : "cancel")),
+  );
 
 // The pass's callbacks and counted size deliveries, heard as each is asked for.
 observeRenderingWork((work) => {

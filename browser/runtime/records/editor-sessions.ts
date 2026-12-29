@@ -61,7 +61,7 @@ import {
   Scope,
 } from "/vendor/effect-ui.js";
 import { unhandledKeyedRunner, unhandledRunner } from "../base/effect-runtime.js";
-import { holdRendering } from "../base/rendering.js";
+import { withRenderingHold } from "../base/rendering.js";
 import {
   invalidate,
   invalidation,
@@ -527,15 +527,6 @@ export class EditorSessions extends Context.Service<
       };
 
       // ---------- uploads ----------
-      // An upload holds the page's rendering until its pictures are on the draft
-      // (base/rendering.js). A picture shows from the pasted file, and then from the
-      // page's media, only once it has decoded, since one decoding after its tile draws
-      // grows the tile and moves the shelf without input. The paste's own preparation
-      // ends as the pictures show, so that draw is the paste's.
-      const rendering = Effect.acquireRelease(
-        Effect.sync(() => holdRendering()),
-        (release) => Effect.sync(() => release()),
-      );
       // The browser keeps a decoded picture for the tile only while something holds it,
       // so each is held until the render pass after its scope ends, which follows the
       // tile's draw. A garbage collection in between would leave the tile empty until
@@ -556,6 +547,11 @@ export class EditorSessions extends Context.Service<
           ),
           (pictures) => Effect.sync(() => void nextRender(() => pictures)),
         );
+      // An upload holds the page's rendering until its pictures are on the draft
+      // (base/rendering.js). A picture shows from the pasted file, and then from the
+      // page's media, only once it has decoded, since one decoding after its tile draws
+      // grows the tile and moves the shelf without input. The paste's own preparation
+      // ends as the pictures show, so that draw is the paste's.
       const upload = (
         key: SessionKey,
         making: Effect.Effect<readonly Blob[], string>,
@@ -563,7 +559,6 @@ export class EditorSessions extends Context.Service<
         runUpload(
           holding(key, (session) =>
             Effect.gen(function* () {
-              yield* rendering;
               const pending: NonNullable<Session["upload"]> = {
                 pictures: [],
                 send: null,
@@ -612,12 +607,11 @@ export class EditorSessions extends Context.Service<
               );
               const show = Effect.scoped(
                 Effect.gen(function* () {
-                  yield* rendering;
                   yield* decoded(files);
                   pending.pictures = files;
                   publish(session);
                 }),
-              );
+              ).pipe(withRenderingHold);
               const uploaded = Effect.forEach(
                 images,
                 (image) => Effect.exit(uploadMedia(image)),
@@ -674,7 +668,7 @@ export class EditorSessions extends Context.Service<
                 }),
               ),
             ),
-          ),
+          ).pipe(withRenderingHold),
         );
       const keepSend = (key: SessionKey, send: boolean | null) => {
         const session = live.get(key);

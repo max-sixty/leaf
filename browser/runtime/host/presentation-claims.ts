@@ -14,8 +14,8 @@
    stops issuing it because its work landed, or the seat itself goes. Effect UI closes a
    component's Subscriptions before the Layer above it, in one task, so such a claim ends
    a microtask later, by when the owner's scope has closed if the seat is going. */
-import { Effect, Exit, Layer } from "/vendor/effect-ui.js";
-import { holdRendering } from "../base/rendering.js";
+import { Effect, Layer } from "/vendor/effect-ui.js";
+import { holdRendering, withRenderingHold } from "../base/rendering.js";
 import { FinishDrawing } from "../readings/code-dressing.js";
 import { attachApplicationPresentation } from "../state/semantic-state.js";
 
@@ -36,10 +36,11 @@ export const presentationClaims = (name: string) =>
         standing = false;
       }),
     );
+    const holdRegion = () => attachApplicationPresentation(name);
     // Holds `claim` until the returned end.
     const hold = (claim: Claim): EndClaim => {
       const rendered = claim.rendering ? holdRendering() : null;
-      const release = claim.region ? attachApplicationPresentation(name) : null;
+      const release = claim.region ? holdRegion() : null;
       return (phase) => {
         rendered?.(phase);
         release?.();
@@ -48,13 +49,12 @@ export const presentationClaims = (name: string) =>
     return {
       /** Holds `claim` until the returned end is called. */
       hold,
-      /** Runs `work` under `claim`. */
-      during: <A, E, R>(claim: Claim, work: Effect.Effect<A, E, R>) =>
+      /** Runs `work` while holding the region and the page's rendering. */
+      during: <A, E, R>(work: Effect.Effect<A, E, R>) =>
         Effect.acquireUseRelease(
-          Effect.sync(() => hold(claim)),
-          () => work,
-          (end, exit) =>
-            Effect.sync(() => end(Exit.hasInterrupts(exit) ? "cancel" : "settle")),
+          Effect.sync(holdRegion),
+          () => withRenderingHold(work),
+          (release) => Effect.sync(release),
         ),
       /** Holds `claim` until interrupted, as a Subscription is once its component stops
        *  issuing it. */
@@ -76,10 +76,5 @@ export type PresentationClaims = Effect.Success<ReturnType<typeof presentationCl
  *  paragraph's formula or a message's code block (`FinishDrawing`). */
 export const pageDressingLayer: Layer.Layer<FinishDrawing> = Layer.effect(
   FinishDrawing,
-  Effect.map(
-    presentationClaims("page:dressing"),
-    ({ during }) =>
-      (work) =>
-        during({ region: true, rendering: true }, work),
-  ),
+  Effect.map(presentationClaims("page:dressing"), ({ during }) => during),
 );

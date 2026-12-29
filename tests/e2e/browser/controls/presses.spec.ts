@@ -343,7 +343,7 @@ test(
       await openPage(page, served.url);
       if (before === "Tab") {
         await page.locator("#words").click({ position: { x: 5, y: 8 } });
-        await page.keyboard.press("Tab");
+        await page.keyboard.press(nextControl(browserName));
         await expect(page.locator("#link")).toBeFocused();
       } else if (before !== "nothing")
         await page.locator(before).click({ position: { x: 5, y: 8 } });
@@ -670,7 +670,7 @@ test("a double click on a widget's toggle is one press", async ({ page, serve })
     event.kind === "action" ? [[event.widget, event.verb]] : [],
   );
   expect(acts).toEqual([
-    ["branches", "answer"],
+    ["branches", "mark"],
     ["roof", "mark"],
     ["branches", "done"],
     ["roof", "choose"],
@@ -727,7 +727,7 @@ for (const clicks of [[2], [1, 2], [2, 1]])
           event.kind === "action" ? [event.verb] : [],
         ),
       )
-      .toEqual(["answer", "done", "choose"]);
+      .toEqual(["mark", "done", "choose"]);
   });
 
 test(

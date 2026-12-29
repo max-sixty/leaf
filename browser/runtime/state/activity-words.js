@@ -13,10 +13,6 @@ import { inSample } from "../base/sample-port.js";
 import { agentSays, leafSays, waitsInAgent, wordsText } from "../base/voice.js";
 
 
-
-
-
-
 import { isUnheld } from "./unheld.js";
 
 
@@ -46,31 +42,29 @@ import { isUnheld } from "./unheld.js";
 
 
 
+// Whether the agent is at work, as the status tells it: with an item of this page in
+// hand, or, as the harness shows of its session, on anything at all. The maintainer chose
+// "Working" for both, though it's not that clear on a page whose session works on
+// another. A category of its own for "working, but not on this page" is worth
+// considering. It can't be read off `activity` as it stands: a step with nothing in hand
+// here may also be work on this page that the agent hasn't declared.
+const atWork = ({ state, step }                                  ) =>
+  state === "running" || step !== null;
+
 // The icon's tone for where the agent's side stands (server/records/activity.ts):
 // at work (including while held by a dialog in its own window); there with nothing
 // stalled; stalled, between turns, or unheld with an update unanswered; and no tone
 // where no session holds the page otherwise.
-const toneOf = ({
-  presence,
-  state,
-  intervention,
-}                                                       ) =>
-  state === "running"
+const toneOf = (activity          ) =>
+  atWork(activity)
     ? "working"
-    : presence === "here"
-      ? state === "stalled"
+    : activity.presence === "here"
+      ? activity.state === "stalled"
         ? "away"
         : "ready"
-      : presence === "away" || intervention === "reclaim"
+      : activity.presence === "away" || activity.intervention === "reclaim"
         ? "away"
         : "";
-// Every step the server may report (`ServedWorkKind`) has its words here, in Leaf's
-// voice, since the harness observed the step and the agent said none of them
-// (glossary.md, "Reader-facing words").
-const WORK_WORDS                                                  = {
-  working: () => leafSays("Working"),
-  terminal: waitsInAgent,
-};
 // What the status reads off one page's server-owned `activity` before wording it:
 //
 // - `working` says the agent's turn is at work, including while held by a dialog in its
@@ -78,8 +72,9 @@ const WORK_WORDS                                                  = {
 // - `left` says the turn's ending retired the belief (reason `stopped`), and
 //   `silentSince` dates the silence by the reading's own `ts`, which the server
 //   already sets to that ending.
-// - `work` names the step, which for a dialog in the agent's own window says the user
-//   answers it there, since nothing on the page does.
+// - `work` names the step, in Leaf's voice since the harness observed it
+//   (glossary.md, "Reader-facing words"), which for a dialog in the agent's own window
+//   says the user answers it there, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (server/records/activity.ts), or
 //   `""` when none.
 //   It gives no number, since the server counts the answers owed, and one answer can
@@ -89,12 +84,12 @@ function activityFacts(
   { activity, agent }                                       ,
 ) {
   const { counts } = activity;
-  const waits = activity.intervention === "terminal";
+  const waits = activity.step?.kind === "terminal";
   return Object.freeze({
     tone: toneOf(activity),
-    working: activity.state === "running",
+    working: atWork(activity),
     waits,
-    work: WORK_WORDS[activity.observed_kind ?? "working"](agent),
+    work: waits ? waitsInAgent(agent) : leafSays("Working"),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered ? `Answers and comments are queued for ${agent}` : "",
@@ -358,7 +353,8 @@ export function pageStatus(
     ? `${capitalized(agent)} went quiet ${facts.silentSince}`
     : `Not heard from ${agent} yet`;
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
-  const age = facts.working && activity.ts ? ago(get, activity.ts) : "";
+  const since = activity.detail || !activity.step ? activity.ts : activity.step.since;
+  const age = facts.working && since ? ago(get, since) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
     agent,
     dated: facts.left ? ended : quiet,
@@ -388,10 +384,9 @@ export function pageStatus(
   // What a transport can watch for itself, when the sentence beside it was written by
   // the agent: two facts about one turn, so the row keeps the one meant for the user
   // and the disclosure holds the step proving the session is still moving.
-  if (activity.observed && activity.observed !== detail)
-    append(activity.observed, true);
+  if (activity.step?.kind === "background") append("in the background", true);
   if (facts.waiting && ["working", "ready"].includes(kind)) append(`${facts.waiting}.`);
-  const actionableWork = facts.waits ? activity.observed_kind : null;
+  const actionableWork = facts.waits ? "terminal" : null;
   // An approval or a question the agent's own window holds is answered there, which
   // the work's words say (`activityFacts`), and the page is the one place the user may
   // be looking instead, so the status asks.

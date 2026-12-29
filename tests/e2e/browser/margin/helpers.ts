@@ -16,7 +16,7 @@ import {
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { scrollSettled } from "../../harness/waits.ts";
+import { scrollSettled, told } from "../../harness/waits.ts";
 import { type ScrollWrite, takeBrowserErrors } from "../../harness/watches.ts";
 
 export const contributions = inPage<
@@ -228,6 +228,32 @@ export async function claimPage(
     }),
   });
   await served.run(["page", "claim", "--alongside", served.pageDir], { env });
+}
+
+/** A turn of the agent's takes in what the user has sent of `kind` that none has, or its
+ *  harness gives up on it all with `failure`. */
+export async function takeIn(
+  page: Page,
+  served: ServedPage,
+  kind = "action",
+  failure?: string,
+): Promise<void> {
+  const events = await served.readEvents();
+  const taken = new Set(
+    failure
+      ? []
+      : events
+          .filter((event) => event.kind === "pickup")
+          .flatMap((event) => event["events"] as string[]),
+  );
+  const sent = events
+    .filter((event) => event.kind === kind && event["author"] === "user")
+    .map((event) => event["id"] as string);
+  await served.pickUp(
+    sent.filter((id) => !taken.has(id)),
+    failure,
+  );
+  await told(page);
 }
 
 export function dispatchResizes(page: Page, passes = 1): Promise<void> {

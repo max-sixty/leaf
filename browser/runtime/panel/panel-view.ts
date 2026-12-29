@@ -91,6 +91,7 @@ import {
   Press,
   registered,
 } from "../lib/effect-helpers.js";
+import { plainKey } from "../lib/keys.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -142,10 +143,12 @@ import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
 import type { PartCommands } from "../records/thread/message-part.js";
 import {
+  chosenMatch,
   ListboxRef,
   PanelRowAnyRef,
   statusNodes,
   StatusWord,
+  steppedMatch,
   wireCombobox,
 } from "./panel-helpers.js";
 import { workListView, questionWalkStops } from "./work-list-view.js";
@@ -360,10 +363,10 @@ const activeSearchKey = (
   model: FloatingPanelModel,
   stops: readonly string[],
 ): string | null => {
-  if (!isListSearch(props.searchMode) || !stops.length) return null;
   const picked = model.searchSelection;
-  if (picked?.of === searchOf(props) && stops.includes(picked.key)) return picked.key;
-  return props.query.trim() !== "" ? (stops[0] ?? null) : null;
+  const held = picked?.of === searchOf(props) ? picked.key : null;
+  const match = stops.find((key) => key === held);
+  return chosenMatch(stops[0], match, props.query);
 };
 
 // The open thread's commands, from what the panel draws of it: Enter goes to its reply,
@@ -1763,20 +1766,13 @@ export const FloatingPanelView = (
           : doPress($, PanelEvents.EnteredTab({ tab: to }));
       },
       SteppedSearch: ($, { direction }) => {
-        if (!isListSearch($.reads.panel.searchMode)) return $.model;
-        const stops = searchOptionKeys($.reads.panel.stage, $.reads.panel.searchMode);
-        if (!stops.length) return $.model;
-        const current = activeSearchKey($.reads.panel, $.model, stops);
-        const at = current === null ? -1 : stops.indexOf(current);
-        const next = stops[ListNavigation.step(at, stops.length - 1, direction)];
-        if (next === undefined) return $.model;
-        return $.evolve({
-          searchSelection: { key: next, of: searchOf($.reads.panel) },
-        }).run(
-          HtmlCommand.scrollIntoView(PanelRowAnyRef.at(next), noop, {
-            block: "nearest",
-          }),
-        );
+        const { panel } = $.reads;
+        const stops = searchOptionKeys(panel.stage, panel.searchMode);
+        const chosen = activeSearchKey(panel, $.model, stops);
+        const key = steppedMatch(stops, chosen, direction);
+        return key === undefined
+          ? $.model
+          : $.evolve({ searchSelection: { key, of: searchOf(panel) } });
       },
       Focused: ($, { at }) =>
         Equal.equals(at, $.model.focus)
@@ -1889,11 +1885,7 @@ export const FloatingPanelView = (
             listSearching &&
             activeKey !== null &&
             key.key === "Enter" &&
-            !key.shift &&
-            !key.ctrl &&
-            !key.alt &&
-            !key.meta &&
-            !key.composing &&
+            plainKey(key) &&
             !key.repeat
               ? FloatingPanelMessage.OpenedMatch({ binding: "Enter" })
               : undefined,

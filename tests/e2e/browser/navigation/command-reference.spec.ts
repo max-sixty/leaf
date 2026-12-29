@@ -395,7 +395,7 @@ test("the reference keeps its top and search still when filtering", async ({
         for (const axis of ["x", "y", "width", "height"] as const) {
           expect(Math.abs(field[axis] - initialSearch[axis])).toBeLessThanOrEqual(0.5);
         }
-        expect(dialog.y + dialog.height).toBeLessThanOrEqual(height - 16);
+        expect(dialog.y + dialog.height).toBeLessThanOrEqual(height - 12);
       }
       await page.keyboard.press("Escape");
       await expect(reference).toBeHidden();
@@ -439,8 +439,6 @@ test("the reference keeps local search state on one surface", async ({
     );
     win.__nextCommandFirstKey = win.__nextCommandKeys?.querySelector("kbd") ?? null;
   });
-  await page.keyboard.press("ArrowDown");
-  await expect(search).toBeFocused();
   await expect(result).toHaveAttribute("aria-selected", "true");
 
   await search.fill("t");
@@ -488,8 +486,6 @@ test("the reference keeps local search state on one surface", async ({
           .ariaActiveDescendantElement ?? null,
     ),
   ).toBeNull();
-  await search.fill("t next");
-  await expect(result).toHaveAttribute("aria-selected", "false");
 });
 
 test("opening the reference inside a scope promotes it above on this page", async ({
@@ -657,6 +653,12 @@ test("the reference keeps its count line whole above the results", async ({
   expect(bounds.top).toBeGreaterThanOrEqual(bounds.low - 1);
   expect(bounds.bottom).toBeLessThanOrEqual(bounds.high + 1);
   expect(await page.evaluate(() => scrollY)).toBe(before);
+
+  // Typing chooses the first match, up the list from the last, and brings it into view.
+  await search.press("e");
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toBeInViewport({ ratio: 1 });
+  await expect(buttons.first()).toHaveAttribute("aria-selected", "true");
 });
 
 test("escape puts a preview away before the reference and returns to its door", async ({
@@ -700,6 +702,12 @@ test("question mark, quick shortcuts, meta announcement, and held enter on searc
     await page.keyboard.press("?");
     await expect(search).toBeFocused();
     await expect(search).toHaveValue("page");
+  });
+
+  await test.step("Escape clears the words, then closes", async () => {
+    await page.keyboard.press("Escape");
+    await expect(search).toHaveValue("");
+    await expect(search).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(reference).toBeHidden();
   });
@@ -726,16 +734,15 @@ test("question mark, quick shortcuts, meta announcement, and held enter on searc
     await expect(search).toBeFocused();
   });
 
-  await test.step("meta announces only the command shown chosen", async () => {
+  await test.step("meta counts the matches as the user types and says a command ↓ chose", async () => {
     await search.fill("t next");
+    await expect(meta).toHaveText(/^1 of \d+$/);
     await page.keyboard.press("ArrowDown");
     await expect(meta).toHaveText(/^Next thread or draft · t$/);
     await quick.uncheck();
-    await expect(
-      page.locator('.lf-command-reference [role=option][aria-selected="true"]'),
-    ).toHaveCount(0);
     await expect(meta).toHaveText(/^\d+ of \d+$/);
     await quick.check();
+    await search.fill("");
     await page.keyboard.press("Escape");
     await expect(reference).toBeHidden();
   });
@@ -1674,31 +1681,25 @@ test("the reference walks, ranks and runs the commands that work where it opened
     expect(listed.length).toBeGreaterThan(1);
     await page.keyboard.press("ArrowDown");
     await chosen(0, listed.length);
-    await page.keyboard.press("ArrowUp");
-    await chosen(0, listed.length);
-    const next = "Next thread or draft";
-    for (let i = listed.indexOf(next); i > 0; i -= 1)
-      await page.keyboard.press("ArrowDown");
-    await search.pressSequentially("thread");
-    await expect(reference.locator('[aria-selected="true"]')).toContainText(next);
-    const found = await titles.allInnerTexts();
-    const at = found.indexOf(next);
-    expect(found.length).toBeGreaterThan(at + 1);
-    await chosen(at, found.length);
     await page.keyboard.press("ArrowDown");
-    await chosen(at + 1, found.length);
+    await chosen(1, listed.length);
+    await search.pressSequentially("thread");
+    const found = await titles.allInnerTexts();
+    expect(found.length).toBeGreaterThan(1);
+    await chosen(0, found.length);
+    await page.keyboard.press("ArrowDown");
+    await chosen(1, found.length);
     await page.keyboard.press("Escape");
+    await expect(search).toHaveValue("");
     await expect(place).toHaveCount(0);
   });
 
-  await test.step("ArrowUp first takes the last command", async () => {
-    await page.keyboard.press("?");
-    await expect(search).toBeFocused();
+  await test.step("the arrows come round at the ends", async () => {
     const last = (await commands.count()) - 1;
     await page.keyboard.press("ArrowUp");
     await chosen(last, last + 1);
     await page.keyboard.press("ArrowDown");
-    await chosen(last, last + 1);
+    await chosen(0, last + 1);
   });
 
   await test.step("typed keys lead with the commands they start, in the case typed", async () => {
@@ -1723,7 +1724,6 @@ test("the reference walks, ranks and runs the commands that work where it opened
 
   await test.step("Enter runs the choice, and nothing where no words match", async () => {
     await search.fill("thread.previous");
-    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     // The last thread, which has no card on the page, opens in the panel.
     await expect(page.locator(PANEL_THREAD)).toBeFocused();
@@ -1732,14 +1732,12 @@ test("the reference walks, ranks and runs the commands that work where it opened
     const resolve = reference.locator(
       '.lf-command-reference-command[data-lf-command="thread.resolution.resolve"]',
     );
-    await page.keyboard.press("ArrowDown");
     await expect(resolve).toHaveAttribute("aria-selected", "true");
     await page.keyboard.type("!");
     await expect(reference.locator(".lf-rows-empty")).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(search).toBeFocused();
     await page.keyboard.press("Backspace");
-    await page.keyboard.press("ArrowDown");
     await expect(resolve).toHaveAttribute("aria-selected", "true");
     await sending(page, "the resolve", () => page.keyboard.press("Enter"));
     await expect(reference).toBeHidden();

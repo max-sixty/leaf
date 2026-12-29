@@ -1650,10 +1650,6 @@
   .lf-fp-item[data-lf-urgent] .lf-fp-value {
     color: var(--lf-accent);
   }
-  /* A row keeps its dot's room whether or not it has news. */
-  .lf-fp-thread:not([data-lf-unread]) .lf-fp-news-mark {
-    visibility: hidden;
-  }
   .lf-fp-thread[data-lf-resolved] .lf-fp-label {
     color: var(--lf-muted);
   }

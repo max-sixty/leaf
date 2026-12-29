@@ -43,7 +43,7 @@ import { valueDigest } from "/runtime/lib/digest.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { codePieces } from "/runtime/lib/syntax-tokens.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/words.js";
 import type {
   DataCalldiff,
   DataCalldiffNode,
@@ -159,9 +159,9 @@ function groupStat<Msg>(h: Html.H<Msg>, records: CallRecord[]) {
     .children(
       added || removed
         ? [
-            added ? h.span.class("lf-diff-additions").children(`+${added}`) : null,
-            added && removed ? " " : null,
-            removed ? h.span.class("lf-diff-deletions").children(`−${removed}`) : null,
+            h.span.class("lf-diff-additions").children(signedCount("+", added)),
+            " ",
+            h.span.class("lf-diff-deletions").children(signedCount("−", removed)),
           ]
         : `${unchanged} unchanged`,
     );
@@ -449,7 +449,8 @@ export const CallDiff = Html.component({
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
               .children(
-                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed`,
+                `${counted(roots, "call tree")} `,
+                roots > 0 ? groupStat(h, rows) : null,
               ),
             roots > 0
               ? actionPress(

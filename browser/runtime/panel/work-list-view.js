@@ -243,24 +243,22 @@ const lineView =      (
   const named = () => threadHeadingNodes(h, line.name);
   const isCard = opened && count === null;
   const end = age ? PanelAge(h, age) : count;
-  const main = h.span
-    .class("lf-row-main lf-fp-work-main")
-    .children(
-      h.span.class("lf-fp-work-name").children(named()),
-      !opened && said.length
-        ? h.span
-            .class("lf-fp-work-said")
-            .children(
-              word === null && line.answers.kind === "answered"
-                ? answeredWords(h, line)
-                : voicedNodes(h, said),
-            )
-        : null,
-      // An answer takes the place of the goal, so the line stays as tall.
-      under &&
-        (opened || line.answers.kind !== "answered") &&
-        h.span.class("lf-fp-work-under").children(drawInline(h, under)),
-    );
+  const main = h.span.class("lf-row-main lf-fp-work-main").children(
+    h.span.class("lf-fp-work-name").children(named()),
+    !opened && said.length
+      ? h.span
+          .class("lf-fp-work-said")
+          .children(
+            word === null && line.answers.kind === "answered"
+              ? answeredWords(h, line)
+              : voicedNodes(h, said),
+          )
+      : null,
+    // An answer takes the place of the goal, so the line stays as tall.
+    under &&
+      (opened || line.answers.kind !== "answered") &&
+      h.span.class("lf-fp-work-under").children(drawInline(h, under)),
+  );
   return h.div
     .key(key)
     .class("lf-fp-work-item")

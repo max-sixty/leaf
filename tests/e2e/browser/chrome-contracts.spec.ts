@@ -26,6 +26,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
+import { NOTED_PAGE } from "../harness/pages.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   evaluateProbe,
@@ -1849,6 +1850,41 @@ test("a dialog a script closes stays closed", async ({ page, serve }) => {
   );
   await page.locator("#image").click();
   await closes(page.getByRole("dialog", { name: "Image viewer" }), "#lf-media-viewer");
+});
+
+test("every dialog Leaf opens over the page stands and fades alike", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(NOTED_PAGE, { comments: 1 });
+  await openPage(page, served.url);
+  await resized(page, 1280, 800);
+  const frameOf = async (name: string, open: () => Promise<void>) => {
+    await open();
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    await expect(dialog).toBeVisible();
+    const frame = await dialog.evaluate((el) => {
+      const { x, y, width } = el.getBoundingClientRect();
+      const { backgroundColor, padding, border, boxShadow, transitionProperty } =
+        getComputedStyle(el);
+      const title = el.querySelector(".lf-dialog-title")!.getBoundingClientRect();
+      return {
+        ...{ x, y, width, title: [title.x, title.y] },
+        ...{ backgroundColor, padding, border, boxShadow, transitionProperty },
+      };
+    });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    return frame;
+  };
+  const map = await frameOf("Page Map", () => pressKeys(page, "g", "Shift+p"));
+  expect(map.transitionProperty).toContain("opacity");
+  expect(await frameOf("Keyboard shortcuts", () => pressKeys(page, "?"))).toEqual(map);
+  expect(
+    await frameOf("About this page", async () =>
+      (await panelControl(page, "about")).click(),
+    ),
+  ).toEqual(map);
 });
 
 test("the page paints beneath Leaf and rises only through the top layer", async ({

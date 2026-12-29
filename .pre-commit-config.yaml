@@ -69,6 +69,7 @@ repos:
         args:
           [
             --config=.config/eslint.config.mjs,
+            --cache,
             --concurrency=auto,
             --max-warnings=0,
             --no-warn-ignored,

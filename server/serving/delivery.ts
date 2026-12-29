@@ -673,6 +673,7 @@ export const pageDelivery = (
     readonly shareUrl?: string | undefined;
     readonly probe?: string | undefined;
     readonly runtimeIdentity?: string | undefined;
+    readonly interactionLog?: boolean | undefined;
     readonly marks?: Readonly<Record<string, string>> | undefined;
   },
 ): Delivery => {
@@ -696,6 +697,7 @@ export const pageDelivery = (
       "data-lf-release": options.releaseId,
       "data-lf-share-url": options.shareUrl,
       "data-lf-runtime-identity": options.runtimeIdentity,
+      "data-lf-interaction-log": options.interactionLog === false ? "off" : undefined,
     },
   });
   return {

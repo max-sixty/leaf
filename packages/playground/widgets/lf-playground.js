@@ -83,7 +83,7 @@ import {
   StandingTooltips,
   tooltip,
 } from "/runtime/lib/tooltip.js";
-import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { layoutChanged, tellSet } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
   SampleHostShare,
@@ -557,9 +557,7 @@ const reading = (
         const before = values();
         telling = true;
         const heard = moved.filter((control) => !unpicked(control));
-        for (const control of heard.length ? heard : moved)
-          for (const type of ["input", "change"])
-            control.dispatchEvent(new Event(type, { bubbles: true }));
+        for (const control of heard.length ? heard : moved) tellSet(control);
         telling = false;
         answered(before);
       };
@@ -1071,7 +1069,8 @@ const sticking = (host             , changes                         ) =>
 
 // In Leaf's layout, aiming at an option shows a picture of what each option of its setting
 // would give, with the words of their `<small>`s, which stand out of an option's face
-// (defaults.css). Where no picture shows a difference, its own words show as a tooltip.
+// (defaults.css). In a scene form (`form ~ form`) or where no picture shows a difference,
+// its own words show as a tooltip.
 const tipping = (host             ) =>
   aims(host, {
     things:
@@ -1111,6 +1110,8 @@ const Form = Mount.makeStream(
 );
 
 // ---------- the author's nodes ----------
+
+
 
 
 
@@ -1213,6 +1214,14 @@ function partsOf({ children = [], attrs = {}, exhibit }       )        {
         said.includes(node) ||
         picks.has(node)
           ? [...around, node]
+          : [],
+      ),
+    ),
+    scene: new Set(
+      all.flatMap(({ node, around }) =>
+        node.tag === "fieldset" &&
+        around.some((each) => each.tag === "form" && each !== forms[0])
+          ? [node]
           : [],
       ),
     ),
@@ -1780,7 +1789,7 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.exhibit;
-    const { submits, sent: sending, said, picks, drawn } = partsOf(props);
+    const { submits, sent: sending, said, picks, drawn, scene } = partsOf(props);
     const children = props.children ?? [];
     const named = Object.hasOwn(props.attrs ?? {}, "controls")
       ? headed(children, sending)
@@ -2071,7 +2080,9 @@ export const Playground = Html.component({
 
     const { mine, acted, seen, sampleFocused } = model;
     const outcomes =
-      pictured !== false && options.length ? options.map(({ query }) => query) : null;
+      pictured !== false && options.length && !scene.has(setting )
+        ? options.map(({ query }) => query)
+        : null;
     const args = { interactive, children, mine, acted, seen, sampleFocused, outcomes };
     return drawRoot(h, (root) => {
       const box = root

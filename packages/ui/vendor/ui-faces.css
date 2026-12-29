@@ -467,11 +467,10 @@ a[data-lf-external]:after {
  * Markdown, and `lf-text-document` previews). Each consumer wraps these rules in
  * `@layer lf-reading-face` and its own `@scope` boundary. */
 
-/* A table keeps room under its content for an overlay scrollbar's track, and over it for
- * the mark on a first row. */
+/* A table keeps room under its content for an overlay scrollbar's track. */
 @media screen {
   table {
-    padding-block: var(--lf-focus-ring-w) var(--lf-text-scroll-clearance);
+    padding-block-end: var(--lf-text-scroll-clearance);
   }
 }
 

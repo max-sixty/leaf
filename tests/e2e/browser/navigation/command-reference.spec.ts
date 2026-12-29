@@ -1126,10 +1126,15 @@ test(
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(
-      leafPage("two parts", '<h1 id="title">Release plan</h1>'),
+      leafPage(
+        "two parts",
+        '<h1 id="title">Release plan</h1><lf-group id="ship" label="Ship it?"><h2>Ship it?</h2>' +
+          '<lf-options id="ship-q"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option><lf-option id="later">Later</lf-option></lf-options></lf-group>',
+      ),
     );
     await openPage(page, served.url);
     await resized(page, 1000, 420);
+    await page.locator("#ship .lf-pick").first().focus();
     await page.keyboard.press("?");
     const view = page.locator(".lf-command-reference-results");
     const bands = view.locator(":scope > .lf-rows-head");

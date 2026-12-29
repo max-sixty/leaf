@@ -7,7 +7,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { type Cause, Effect, Queue, Schedule, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { runProcess } from "../commands/cli-test-helpers";
+import { WatchOwner } from "../../hooks/watch.ts";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
 import { runScrubbed, SCRUBBED_ENV } from "../platform/launcher-test-helpers";
@@ -93,15 +93,107 @@ const until = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
     Effect.timeout("30 seconds"),
   );
 
+const processWatch = () => {
+  const exit = Promise.withResolvers<string>();
+  const stopping = Promise.withResolvers<void>();
+  return {
+    done: exit.promise,
+    stop: () => stopping.resolve(),
+    exit,
+    stopping,
+  };
+};
+
 describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
-  it.live("the WatchOwner serializes host endings", () =>
-    Effect.gen(function* () {
-      const root = yield* pluginRoot();
-      const args = ["--test", `${root}/tests/watch_owner.test.mjs`];
-      const ran = yield* runProcess("node", args, { cwd: root });
-      assert.strictEqual(ran.exitCode, 0, ran.stderr || ran.stdout);
-    }).pipe(Effect.provide(BunServices.layer)),
-  );
+  // Host process termination is external: hold it explicitly so replacement and
+  // shutdown races are checked independently of process speed or event timing.
+  it("WatchOwner replacement retains termination and only the latest ending starts", async () => {
+    const owner = new WatchOwner();
+    const old = processWatch();
+    const next = processWatch();
+    const starts: Array<string> = [];
+    const wakes: Array<string> = [];
+    await owner.ensure(
+      () => old,
+      (out) => {
+        wakes.push(out);
+      },
+    );
+    const first = owner.ensure(
+      () => assert.fail("superseded start"),
+      () => {},
+    );
+    await old.stopping.promise;
+    const last = owner.ensure(
+      () => {
+        starts.push("latest");
+        return next;
+      },
+      (out) => {
+        wakes.push(out);
+      },
+    );
+    // A macrotask gives an incorrectly unlocked slot time to spawn early.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual(starts, []);
+    old.exit.resolve("stale wake");
+    await Promise.all([first, last]);
+    assert.deepStrictEqual(starts, ["latest"]);
+    assert.deepStrictEqual(wakes, []);
+    const stopping = owner.close();
+    await next.stopping.promise;
+    next.exit.resolve("stale shutdown wake");
+    await stopping;
+    assert.deepStrictEqual(wakes, []);
+  });
+
+  it("WatchOwner shutdown waits for termination and invalidates queued replacements", async () => {
+    const owner = new WatchOwner();
+    const old = processWatch();
+    await owner.ensure(
+      () => old,
+      () => assert.fail("shutdown wakes"),
+    );
+    const replacing = owner.ensure(
+      () => assert.fail("shutdown starts"),
+      () => {},
+    );
+    await old.stopping.promise;
+    let closed = false;
+    const closing = owner.close().then(() => {
+      closed = true;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.strictEqual(closed, false);
+    old.exit.resolve("stale");
+    await Promise.all([replacing, closing]);
+    await owner.ensure(
+      () => assert.fail("closed owner starts"),
+      () => {},
+    );
+    assert.strictEqual(closed, true);
+  });
+
+  it("WatchOwner completion releases the slot for the next ending", async () => {
+    const owner = new WatchOwner();
+    const old = processWatch();
+    const next = processWatch();
+    const woke = Promise.withResolvers<void>();
+    await owner.ensure(
+      () => old,
+      () => woke.resolve(),
+    );
+    old.exit.resolve("input");
+    await woke.promise;
+    await owner.ensure(
+      () => next,
+      () => {},
+    );
+    const stopping = owner.close();
+    await next.stopping.promise;
+    next.exit.resolve("");
+    await stopping;
+  });
 
   it.live(
     "the Pi extension keeps a run going for input that arrives in it",

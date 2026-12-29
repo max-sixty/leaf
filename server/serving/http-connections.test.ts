@@ -70,15 +70,14 @@ const loopbackUpstream = Effect.gen(function* () {
 
   const origin = `https://127.0.0.1:${peer.port}`;
   const realFetch = globalThis.fetch;
-  const spy = vi
-    .spyOn(globalThis, "fetch")
-    .mockImplementation(((input, init) =>
-      realFetch(
-        typeof input === "string" && input.startsWith(origin)
-          ? input.replace("https:", "http:")
-          : input,
-        init,
-      )) as typeof fetch);
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(((input, init) => {
+    const href =
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    return realFetch(
+      href.startsWith(origin) ? href.replace("https:", "http:") : input,
+      init,
+    );
+  }) as typeof fetch);
   yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
   return { origin, requests };
 });

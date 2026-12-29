@@ -261,8 +261,8 @@ import {
 } from "../../readings/resolved-target.js";
 import { floatingPlacement, floatingUi } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
+import { gripView } from "../composing/grip-view.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
-import { DRAG_TITLE } from "../../base/voice.js";
 import {
   renderedOrder,
   renderedUnder,
@@ -1551,7 +1551,7 @@ export function createMarginCard({
                 },
               })
             : null,
-          h.div.key("grip").class("lf-ui lf-surface-grip").attr("title", DRAG_TITLE),
+          gripView(h),
           h.div
             .key("face")
             .class("lf-margin-preview-card")

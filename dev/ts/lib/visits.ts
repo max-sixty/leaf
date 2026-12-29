@@ -33,12 +33,13 @@ import {
 } from "../../../server/render/findings.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
+import { isWithinDir } from "../../../server/storage/files.ts";
 import { armMissingMedia, armRecords } from "./arm-records.ts";
 import {
   armEntries,
+  armLeafRunner,
   type ArmName,
   type Arms,
-  armSource,
   runArmLeaf,
   spawnTempServer,
 } from "./arms.ts";
@@ -55,9 +56,12 @@ import {
 } from "./browser.ts";
 import { asUserError, tryAsync, tryUser, userError } from "./cli.ts";
 import { type IosSafariSession, type IosTab, launchIosSafari } from "./ios-safari.ts";
-import { makePageClient, type PageStateSnapshot } from "./page-client.ts";
 import {
-  type LeafRunner,
+  makePageClient,
+  type PageClient,
+  type PageStateSnapshot,
+} from "./page-client.ts";
+import {
   preparePage,
   readEventLines,
   readFixture,
@@ -159,6 +163,7 @@ export interface ServedPage {
   readonly arm: string;
   readonly state: string;
   readonly client: AsyncPageClient;
+  readonly pageClient: PageClient;
   readonly leaf: (
     args: ReadonlyArray<string>,
     options?: { readonly session?: string },
@@ -168,6 +173,28 @@ export interface ServedPage {
     ChildProcessSpawner.ChildProcessSpawner
   >;
 }
+
+/** The authored source file `arm` builds: `source` itself unless `authored` reads `base`'s copy. */
+export const armSource = Effect.fn("visits.armSource")(function* (
+  arms: Arms,
+  arm: ArmName,
+  source: string,
+  authored: boolean,
+) {
+  if (!(authored && arm === "base") || !arms.base) return source;
+  const resolvedRoot = resolvePath(REPO_ROOT);
+  const resolvedSource = resolvePath(source);
+  if (!isWithinDir(resolvedSource, resolvedRoot)) {
+    return yield* userError("--authored needs a source inside this checkout");
+  }
+  const rel = path.relative(resolvedRoot, resolvedSource);
+  const own = path.join(arms.base.directory, rel);
+  yield* refreshComposition(own);
+  if (!fs.existsSync(own)) {
+    return yield* userError(`${rel} is not present in the base arm`);
+  }
+  return own;
+});
 
 /** Admit unacknowledged JSONL events using `armDir`'s own `server/` admission rules. */
 export const admitLogEvents = (
@@ -190,13 +217,7 @@ export const prepareArmSource = Effect.fn("visits.prepareArmSource")(function* (
   pageDir: string,
   extraPackages: ReadonlyArray<string> = [],
 ) {
-  const runLeaf: LeafRunner = (args, inputText) =>
-    runArmLeaf(
-      armDir,
-      stateDir,
-      args,
-      inputText !== undefined ? { stdin: inputText } : {},
-    );
+  const runLeaf = armLeafRunner(armDir, stateDir);
   yield* refreshComposition(source);
   const fixture = yield* readFixture(source, {
     runtime: armDir,
@@ -273,6 +294,7 @@ export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
       state: () => run(rawClient.state),
       post: (event) => run(rawClient.post(event)),
     },
+    pageClient: rawClient,
     leaf: (args, options) =>
       runArmLeaf(
         armDir,

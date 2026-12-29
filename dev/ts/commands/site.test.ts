@@ -30,12 +30,15 @@ import {
 } from "../../../worker/server/agent.ts";
 import { startWebsiteServer } from "../../../worker/server/http.ts";
 import { SITE_MANIFEST } from "../../../worker/server/constants.ts";
-import { userError } from "../lib/cli.ts";
+import { armLeafRunner } from "../lib/arms.ts";
+import { launchHeadlessShell, openTab } from "../lib/browser.ts";
+import { tryAsync, userError } from "../lib/cli.ts";
+import { openImageEditor } from "../lib/images.ts";
 import { pinnedAssets } from "../lib/leaf-assets.ts";
 import { answered } from "../lib/page-client.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { useTempDirs } from "../test-helpers.ts";
-import { AgentProfile, type BrowserSession, cleanEnv } from "./_journey/shared.ts";
+import { AgentProfile, type BrowserSession } from "./_journey/shared.ts";
 import {
   codexHome,
   installCodexPlugin,
@@ -52,9 +55,8 @@ import {
   type WorkflowArtifact,
   type WorkflowRun,
 } from "./_site/carry.ts";
-import { assetSite, builtRelease, makeLeafRunner } from "./_site/common.ts";
+import { assetSite, builtRelease } from "./_site/common.ts";
 import { makeDemoWaiter, type WaitProcessHandle } from "./_site/demo.ts";
-import { decodeImage, resizeToJpeg } from "./_site/images.ts";
 import { bootstrapAssets, serveExamples } from "./_site/previews.ts";
 import {
   savedStateFixture,
@@ -286,21 +288,27 @@ describe("site demo", () => {
 
 describe("site previews and build", () => {
   it("resizes a screenshot to a JPEG of the size the catalog reserves", async () => {
-    const browser = await chromium.launch();
-    try {
-      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-      await page.setContent('<body style="background: rgb(200, 40, 40)">');
-      const jpeg = await resizeToJpeg(page, await page.screenshot(), [896, 560]);
-      expect([...jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
-      const { width, height, rgba } = await decodeImage(page, jpeg);
-      expect([width, height]).toEqual([896, 560]);
-      const middle = (280 * width + 448) * 4;
-      for (const [channel, value] of [200, 40, 40].entries()) {
-        expect(Math.abs(rgba[middle + channel]! - value)).toBeLessThan(4);
-      }
-    } finally {
-      await browser.close();
-    }
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const browser = yield* launchHeadlessShell();
+          const page = yield* openTab(browser, { size: [1440, 900] });
+          yield* tryAsync(() =>
+            page.setContent('<body style="background: rgb(200, 40, 40)">'),
+          );
+          const png = yield* tryAsync(() => page.screenshot());
+          const { edit, decode } = yield* openImageEditor(browser);
+          const jpeg = yield* edit(png, { resize: [896, 560], format: "jpeg" });
+          expect([...jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+          const { width, height, rgba } = yield* decode(jpeg);
+          expect([width, height]).toEqual([896, 560]);
+          const middle = (280 * width + 448) * 4;
+          for (const [channel, value] of [200, 40, 40].entries()) {
+            expect(Math.abs(rgba[middle + channel]! - value)).toBeLessThan(4);
+          }
+        }),
+      ),
+    );
   });
 
   it("bootstraps a new catalog entry and serves it through the live website route", async () => {
@@ -332,7 +340,7 @@ describe("site previews and build", () => {
         ).toEqual(fs.readFileSync(existing));
 
         const site = path.join(dir, "site");
-        yield* publishPages(site, makeLeafRunner(REPO_ROOT), assets, {
+        yield* publishPages(site, armLeafRunner(REPO_ROOT), assets, {
           includeProducts: false,
           sources: [source],
         });
@@ -365,7 +373,7 @@ describe("site previews and build", () => {
           path.join(REPO_ROOT, "examples", "triage-board.html"),
           path.join(REPO_ROOT, "examples", "developer", "motion.html"),
         ];
-        yield* publishPages(out, makeLeafRunner(REPO_ROOT), pinned, {
+        yield* publishPages(out, armLeafRunner(REPO_ROOT), pinned, {
           includeProducts: false,
           sources,
         });
@@ -500,7 +508,7 @@ describe("site previews and build", () => {
         const pinned = yield* pinnedAssets();
         yield* publishPages(
           path.join(dir, "invalid-site"),
-          makeLeafRunner(REPO_ROOT),
+          armLeafRunner(REPO_ROOT),
           pinned,
           { includeProducts: false, sources: [invalidSource] },
         );
@@ -972,7 +980,7 @@ console.log(JSON.stringify(response));
     const stateRoot = path.join(dir, "state");
     const site = path.join(dir, "site");
     const pageDir = path.join(site, "page");
-    const runLeaf = makeLeafRunner(REPO_ROOT, cleanEnv({ XDG_STATE_HOME: stateRoot }));
+    const runLeaf = armLeafRunner(REPO_ROOT, stateRoot);
 
     await Effect.runPromise(
       Effect.gen(function* () {

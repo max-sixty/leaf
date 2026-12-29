@@ -28,6 +28,7 @@ import { Effect } from "effect";
 import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
+import { runArmLeaf } from "../../lib/arms.ts";
 import { checkFlag, requireValue, userError } from "../../lib/errors.ts";
 import {
   type AcpSession,
@@ -283,7 +284,7 @@ export const answeringAntigravity = Effect.fn("journey.antigravity.answering")(
           { XDG_STATE_HOME: paths.state, XDG_CONFIG_HOME: configDir },
           { payload: pluginDir },
         );
-        yield* runChecked(path.join(pluginDir, "bin", "leaf"), ["--root"], { env });
+        yield* runArmLeaf(pluginDir, null, ["--root"], { exactEnv: env });
         return env;
       }),
     );

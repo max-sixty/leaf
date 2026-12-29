@@ -34,7 +34,9 @@ import {
 } from "../../lib/cli.ts";
 import type * as CardPlacementMod from "../../../in_page/card_placement.ts";
 import { galleryPage, media, shot } from "../../lib/gallery.ts";
+import { openImageEditor } from "../../lib/images.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { serveArmSource, type ServedPage } from "../../lib/visits.ts";
 import {
   armEntries,
   type Arms,
@@ -43,9 +45,6 @@ import {
   capitalize,
   captureOutcome,
   chooseArms,
-  openPngEditor,
-  serveArmPage,
-  type ServedArmPage,
 } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 
@@ -731,12 +730,12 @@ interface BoxCapture {
 }
 
 const answerReader = Effect.fn(function* (
-  served: ServedArmPage,
+  served: ServedPage,
   text: string,
   leaves: "--done" | "--question",
 ) {
   const delivery = yield* decodeDeliveryJson(
-    yield* served.leaf(["wait", served.pageDir]),
+    yield* served.leaf(["wait", served.directory]),
   );
   const ref = delivery.batches.flatMap((b) => b.events).find((e) => e.answer?.ref)
     ?.answer?.ref;
@@ -745,8 +744,8 @@ const answerReader = Effect.fn(function* (
   yield* served.leaf(["thread", "reply", ref, leaves, "--text", text]);
 });
 
-const caughtUp = (page: Playwright.Page, served: ServedArmPage) =>
-  served.getState.pipe(
+const caughtUp = (page: Playwright.Page, served: ServedPage) =>
+  served.pageClient.state.pipe(
     Effect.flatMap((s) => waitUntilReady(page, s, { through: "state" })),
     Effect.andThen(tryAsync(() => settle(page))),
   );
@@ -842,7 +841,7 @@ async function openByRoute(
 
 const runJourney = Effect.fn(function* (
   page: Playwright.Page,
-  served: ServedArmPage,
+  served: ServedPage,
   rootId: string | null,
   item: CardCase,
   win: ViewportWindow,
@@ -850,7 +849,7 @@ const runJourney = Effect.fn(function* (
   yield* tryAsync(() => settle(page));
   if (item.thread.length > 1 && rootId !== null) {
     for (let rest = item.thread.slice(1), n = 0; n < rest.length; n += 2) {
-      yield* served.postEvent({
+      yield* served.pageClient.post({
         kind: "reply",
         parent: rootId,
         attempt: `placements-turn-${String(n).padStart(3, "0")}`,
@@ -928,16 +927,20 @@ export const cardsCommand = Command.make(
     const mediaDir = path.join(outDir, "media");
     fs.mkdirSync(mediaDir, { recursive: true });
     const fixtures = new Map<CardLayout, string>();
+    const fixturesDir = path.join(scratch, "fixtures");
+    fs.mkdirSync(fixturesDir, { recursive: true });
     for (const [item] of runs) {
       if (!fixtures.has(item.layout)) {
         const html = cardFixture(item.layout);
-        fixtures.set(item.layout, html);
+        const fixturePath = path.join(fixturesDir, `${item.layout}.html`);
+        fs.writeFileSync(fixturePath, html);
+        fixtures.set(item.layout, fixturePath);
         fs.writeFileSync(path.join(outDir, `fixture-${item.layout}.html`), html);
       }
     }
     const arms = yield* chooseArms(Option.getOrUndefined(base), scratch);
     const browser = yield* launchEngine(engine);
-    const editPng = yield* openPngEditor(browser);
+    const { edit: editPng } = yield* openImageEditor(browser);
     const tiles = new Map<ViewportWindow, Array<string>>();
     const readingsPath = path.join(outDir, "readings.jsonl");
     let failed = false;
@@ -951,15 +954,17 @@ export const cardsCommand = Command.make(
       box?: CardFindings | null,
     ) =>
       editPng(shotBytes, {
-        color: ORANGE,
-        outlined: [reading.block],
-        filled: reading.quote,
+        marks: [{ color: ORANGE, outlined: [reading.block], filled: reading.quote }],
       }).pipe(
         Effect.map((marked) => {
           const found = cardFindings(reading);
           const [sentence, tags] = cardResult(item, found, scrolled, what, box);
           return [
-            { image: media(mediaDir, marked), sentence, tags } satisfies TileArmOutcome,
+            {
+              image: media(mediaDir, marked),
+              sentence,
+              tags,
+            } satisfies TileArmOutcome,
             found,
           ] as const;
         }),
@@ -983,8 +988,8 @@ export const cardsCommand = Command.make(
         const outcome = yield* captureOutcome(
           Effect.scoped(
             Effect.gen(function* () {
-              const served = yield* serveArmPage(
-                arm,
+              const served = yield* serveArmSource(
+                arm.directory,
                 fixtures.get(item.layout)!,
                 path.join(scratch, key, armName),
               );
@@ -995,7 +1000,7 @@ export const cardsCommand = Command.make(
                       yield* served.leaf([
                         "thread",
                         "create",
-                        served.pageDir,
+                        served.directory,
                         "--title",
                         "Card placement",
                         "--question",
@@ -1013,7 +1018,7 @@ export const cardsCommand = Command.make(
                 motion: "no-preference",
               });
               doing = "load";
-              yield* tryAsync(() => loadPage(page, served.url));
+              yield* tryAsync(() => loadPage(page, served.address));
               doing = "journey";
               const ran = yield* runJourney(page, served, rootId, item, win);
               doing = "settle";

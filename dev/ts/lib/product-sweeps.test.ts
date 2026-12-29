@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
 import { createIsolatedSession } from "../../../tests/e2e/harness/session.ts";
+import { armLeafRunner } from "./arms.ts";
 import {
   type LeafRunner,
   SOURCE_DIRS,
@@ -18,10 +19,8 @@ import {
   readFixture,
   walkFiles,
 } from "./page-fixtures.ts";
-import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
-const LEAF = path.join(REPO_ROOT, "bin", "leaf");
 const appLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
   Layer.provideMerge(BunServices.layer),
 );
@@ -57,13 +56,10 @@ async function withIsolatedSession<T>(
     if (value !== undefined) env[key] = value;
   }
 
-  const runLeaf: LeafRunner = (args, stdin) =>
-    runChecked(LEAF, args, {
-      cwd: session.dir,
-      env,
-      label: `leaf ${args.join(" ")}`,
-      ...(stdin !== undefined ? { stdin } : {}),
-    });
+  const runLeaf = armLeafRunner(REPO_ROOT, null, {
+    cwd: session.dir,
+    exactEnv: env,
+  });
 
   const runLeafPromise = (args: ReadonlyArray<string>, stdin?: string) =>
     Effect.runPromise(runLeaf(args, stdin).pipe(Effect.provide(BunServices.layer)));

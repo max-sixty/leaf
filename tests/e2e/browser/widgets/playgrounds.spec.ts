@@ -4752,8 +4752,17 @@ test("a setting tried is never marked as on its way to the agent", async ({
   await expect(radius).toHaveValue("13");
 
   // The settings are marked once the user sends them.
-  await sending(page, "the settings", () => btn(pg, "Use these settings").click());
+  const send = btn(pg, "Use these settings");
+  await sending(page, "the settings", () => send.click());
   await expect(marks.filter({ visible: true })).not.toHaveCount(0);
+  await expect(send).toHaveAttribute("title", /^Sent to /);
+
+  // The button says it too once the agent has them, since a phone has no margin.
+  await served.pickUp([(await lastAction(served)).id]);
+  await told(page);
+  await expect(send).toHaveAttribute("title", /^Delivered to /);
+  await sending(page, "a setting changed since", () => radius.press("ArrowRight"));
+  await expect(send).toHaveAttribute("title", /^Changed since /);
 });
 
 /** Two explorers of the same fields, and a script that logs each key as it runs. */

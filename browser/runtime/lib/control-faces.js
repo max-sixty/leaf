@@ -29,7 +29,8 @@
      opens a gap it folded, steps its border back.
    - `commit`: the one press on a surface that commits the user's work, framed in the
      accent; pressed (`aria-pressed`), as a question's Done once answered, in the ok
-     tone.
+     tone. The maintainer chose the accent here, though Send and Save wear the user's
+     green.
    - `mark`: a small symbol seated on the thing it acts on, at a corner or in a
      block's toolbar, where a larger face would cover the thing. One riding a
      corner stands on a patch of its ground (`data-lf-corner`), and one standing alone

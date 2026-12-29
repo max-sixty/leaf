@@ -5,6 +5,7 @@
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
 import { turnMessage } from "../../browser/runtime/lib/thread-readings";
+import { collection } from "../../browser/runtime/lib/work-standing";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
@@ -34,7 +35,6 @@ import {
   type DistributiveOmit,
   type RecordCollection,
   answered,
-  collection,
 } from "./standing";
 import { type UpdateTaskRecord, TaskReading, updateTask } from "./tasks";
 import {

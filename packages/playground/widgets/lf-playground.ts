@@ -1822,10 +1822,12 @@ export const Playground = Html.component({
         attrs: {
           [STANDING]: state,
           "aria-pressed": String(state === "chosen"),
+          "data-lf-playground-delivered":
+            state === "chosen" && choose?.delivered ? "" : undefined,
           "aria-disabled": ready ? undefined : "true",
           title:
             state === "chosen"
-              ? `Sent to ${h.reads.agent}`
+              ? `${choose?.delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`
               : state && !settled(props)
                 ? `Changed since you sent it to ${h.reads.agent}`
                 : undefined,

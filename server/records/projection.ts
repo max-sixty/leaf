@@ -6,7 +6,7 @@
  * Pure TypeScript functions with zero I/O, zero Effect, and zero global caches.
  */
 import { Equal, Predicate } from "effect";
-import { givesAnswer } from "../../browser/runtime/lib/question";
+import { foldedRecordValue, givesAnswer } from "../../browser/runtime/lib/question";
 import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
 import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { getOrInsert } from "../platform/util";
@@ -680,15 +680,8 @@ export const foldedPositions = (
   return placed;
 };
 
-export const foldedValue = (event: WidgetEvent, spec: VerbSpec): unknown => {
-  const record = spec.record;
-  if (record === undefined) return NO_RECORD;
-  const value = event.detail["value"];
-  if (record.kind === "attribute" && Array.isArray(value)) {
-    return [...(value as ReadonlyArray<string>)].sort();
-  }
-  return value;
-};
+export const foldedValue = (event: WidgetEvent, spec: VerbSpec): unknown =>
+  spec.record === undefined ? NO_RECORD : foldedRecordValue(event.detail, spec.record);
 
 export const rewrittenBodies = (
   actions: ReadonlyMap<string, ProjectedEntry>,

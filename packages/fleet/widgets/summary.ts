@@ -39,6 +39,7 @@ import {
   ThreadPart,
 } from "/runtime/threads.js";
 import { pressAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { nextDraw } from "/runtime/lib/effect-helpers.js";
 import { quotedInline } from "/runtime/lib/inline.js";
 import { counted } from "/runtime/lib/words.js";
 import { draft, focusDestination, WidgetField } from "/runtime/widget-api.js";
@@ -98,7 +99,6 @@ const Message = UiSchema.TaggedEnum({
   WantedBox: {},
   WantedReply: {},
   RepliedTo: { key: Schema.String },
-  LeftReply: {},
   Arrived: {},
   Showed: { token: Schema.Number, chat: Schema.Array(Said) },
   Reached: { token: Schema.Number, key: Schema.String, reply: Schema.Boolean },
@@ -145,7 +145,8 @@ const KeepWords = Command.make(
     }),
 );
 const FocusBox = Command.make("FleetSummary.focusBox", {}, () =>
-  Effect.sync(() => {
+  Effect.gen(function* () {
+    yield* nextDraw;
     const field = document.querySelector(".lf-fleet-foot leaf-text");
     if (field) focusDestination(field, "press");
     return Component.noop;
@@ -233,7 +234,6 @@ export const Summary = Html.component({
     WantedReply: ($) => $.run(ReplyHere.make({})),
     RepliedTo: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "reply" }).pipe(Command.asNoop)),
-    LeftReply: ($) => $.evolve({ replying: null }).run(FocusBox.make({})),
     // A message joins at the foot, which moves nothing above it, so none is held back.
     Arrived: ($) => $.evolve({ release: $.model.release + 1 }),
     Showed: ($, { token, chat }) =>
@@ -488,7 +488,7 @@ export const Summary = Html.component({
                                 h.p.class("lf-fleet-answers").children(
                                   quotedInline(replying.words, 60),
                                 ),
-                                word("lf-fleet-word", Message.LeftReply()).children(
+                                word("lf-fleet-word", Message.WantedBox()).children(
                                   "New message",
                                 ),
                               ),

@@ -884,14 +884,15 @@ lf-fleet {
   }
 
   .lf-fleet-said {
-    max-inline-size: 90%;
+    margin-inline-end: 10%;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
   }
 
+  /* As wide whatever it says, so its marks changing as it sends moves none of it. */
   .lf-fleet-said[data-lf-by="user"] {
-    align-self: flex-end;
+    margin-inline: 10% 0;
     padding: 0.25rem 0.5rem;
     border-radius: var(--lf-r);
     background: var(--lf-ok-wash);

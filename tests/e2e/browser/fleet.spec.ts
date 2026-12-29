@@ -246,26 +246,28 @@ test("the sidebar's head keeps its grouping on one line and drops a count with n
   page,
   serve,
 }) => {
-  // With Leaf's icon in its corner, as `start.ts` makes Fleet, and goals to group by,
-  // the head has least room.
+  // With Leaf's icon in its corner, as `start.ts` makes Fleet.
   const icon = '<lf-icon id="icon"></lf-icon>';
   const served = await serve(
     leafPage("Fleet", `<lf-fleet id="fleet" source="fleet-order">${icon}</lf-fleet>`, {
       layout: "workspace",
     }),
-    { packages: ["ui", "fleet"], reading: false },
+    { packages: ["fleet"], reading: false },
   );
-  const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];
-  const order = JSON.stringify({ goals, order: [] });
-  await served.run(["data", "set", served.pageDir, "fleet-order", "--text", order]);
   const twelve = Array.from({ length: 12 }, (_, n) => [`Nest box ${n + 1}`, {}]);
   await listPages(page, sessionPages(Object.fromEntries(twelve)));
   const head = page.locator("lf-fleet .lf-fleet-rail-head");
   const count = head.locator(".lf-fleet-total");
-
-  await page.setViewportSize({ width: 1000, height: 800 });
   await openPage(page, served.url);
   await expect(count).toHaveText("12");
+  await expect(count).toBeInViewport({ ratio: 1 });
+
+  // Goals to group by leave it the least room.
+  const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];
+  const order = JSON.stringify({ goals, order: [] });
+  await served.run(["data", "set", served.pageDir, "fleet-order", "--text", order]);
+  await page.reload();
+  await expect(head.getByRole("radio")).toHaveCount(3);
   const [bar] = await boxes(head);
   const [attention, , repo] = await boxes(head.getByRole("radio"));
   expect(attention!.top).toBeGreaterThanOrEqual(bar!.top);

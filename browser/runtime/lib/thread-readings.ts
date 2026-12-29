@@ -10,9 +10,7 @@ type NewsThread = {
 
 /** Whether a thread announces the words that reach it: only while it stands open. A
  * resolved thread's unread words are no news, so the news the panel counts never
- * outnumbers the open threads; the user's reply reopens its thread, and the user chose
- * to leave what reaches a closed one unannounced, as the agent's message in a thread
- * they resolved is. */
+ * outnumbers the open threads. */
 export const announces = (thread: Pick<NewsThread, "resolved">) => !thread.resolved;
 
 /** Whether a thread is news: one that announces its words (`announces`) and holds some

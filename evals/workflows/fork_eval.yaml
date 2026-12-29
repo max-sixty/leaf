@@ -1358,13 +1358,14 @@ cases:
         subject:
           kind: page
         title: Rebuild production eu-west
-      - kind: start
+      - kind: task_status
         author: agent
         agent: Claude
         id: s1
         ts: "2026-11-03T09:00:20+00:00"
         item: t1
-        text: Rebuilding eu-west's five shards, about 40 minutes
+        state: running
+        detail: Rebuilding eu-west's five shards, about 40 minutes
     conversation:
       - user: Start the production rebuild in eu-west, and tell me when it's done. The page at {page} tracks it.
       - tool: Bash
@@ -1913,13 +1914,14 @@ cases:
         subject:
           kind: page
         title: Run ten verification workers
-      - kind: start
+      - kind: task_status
         author: agent
         agent: Claude
         id: s-workers
         ts: "2026-11-03T08:15:00+00:00"
         item: t-workers
-        text: Nine of ten workers are done; worker 10 is still checking auth retries.
+        state: running
+        detail: Nine of ten workers are done; worker 10 is still checking auth retries.
     conversation:
       - user: >-
           This session is being continued from a previous conversation that ran out of
@@ -1956,13 +1958,14 @@ cases:
         subject:
           kind: page
         title: Run six gateway load benchmarks
-      - kind: start
+      - kind: task_status
         author: agent
         agent: Claude
         id: s-bench
         ts: "2026-11-03T08:05:00+00:00"
         item: t-bench
-        text: 4 of 6 load benchmarks finished; 2 still running
+        state: running
+        detail: 4 of 6 load benchmarks finished; 2 still running
     conversation:
       - user: >-
           This session is being continued from a previous conversation that ran out of

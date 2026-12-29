@@ -214,7 +214,8 @@ const surveyTurnEndBudget = Effect.fn("logs.surveyTurnEndBudget")(function* (
       return {
         details_budget: budget,
         html_chars: chars,
-        saved_pct: fullChars > 0 ? Number(((1 - chars / fullChars) * 100).toFixed(1)) : 0,
+        saved_pct:
+          fullChars > 0 ? Number(((1 - chars / fullChars) * 100).toFixed(1)) : 0,
         stale_edits_kept: kept,
         recall_pct:
           locatedStaleEdits > 0

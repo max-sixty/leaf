@@ -100,34 +100,35 @@ foreground commands (a `sleep 280`, benchmark scripts).
 
 ## Turn-end check context pruning
 
-Across 3,552 unique `turn_end_check` runs from 25 to 29 December (4,960 raw page-runs;
-75.5M uncached input, 876.9M `cache_read`, 1.3M `cache_create`, 1.6M output tokens),
-72.1% of the HTML text sent to the fork sat inside closed `<details>` disclosures, while
-visible text made up 27.9% of characters and produced 69.3% of real stale edits (6×
-higher density). Over the same window, 73 of 74 unchanged `page_repair` forks (51.8% of
-all 141 spawns; 46.5M `cache_read`, 23 min wall time) were stale task lines in
-`events.jsonl` reported as HTML-only `stale` with `edit: null`; agents updated the task
-after 73 of 73 catches once the unchanged repair queued the finding.
+Across 4,167 unique `turn_end_check` runs from 25 to 29 December (5,758 page-runs across
+926 surveyed pages; 88.63M uncached input, 1,045.47M `cache_read`, 1.53M `cache_create`,
+1.96M output tokens), 72.1% of page HTML text sat inside closed `<details>` disclosures,
+while visible text made up 27.9% of characters and produced 69.3% of real stale edits (6×
+higher density). Over the earlier 25–29 December sample (141 `page_repair` spawns), 73
+of 74 unchanged `page_repair` forks (51.8% of spawns; 46.5M `cache_read`, 23 min wall
+time) were stale task lines in `events.jsonl` reported as HTML-only `stale` with
+`edit: null`; agents updated the task after 73 of 73 catches once the unchanged repair
+queued the finding.
 
-Replaying `budgetedPageText` (`dev/leaf-dev logs turn-end-budget --since
-2026-12-25T00:00:00Z`) over 4,160 matched historical page-runs (149.55M HTML characters,
-147 located exact stale edits) compares capping closed `<details>` bodies on their own
-against capping total page length:
+Replaying `budgetedPageText` with `dev/leaf-dev logs turn-end-budget --since
+2026-12-25T00:00:00Z` over 4,558 matched historical page-runs (174.09M HTML characters,
+178 located exact stale edits) traces the trade-off across closed-`<details>` budgets:
 
-| Strategy | HTML chars | Saved | Exact stale edits kept | >25k visible cliff? |
-| --- | ---: | ---: | ---: | --- |
-| Full (`300k`) | 149.55M | 0.0% | 147 / 147 (100.0%) | No |
-| Total page `<= 40k` | 77.76M | 48.0% | 125 / 147 (85.0%) | Yes |
-| Total page `<= 25k` | 64.29M | 57.0% | 119 / 147 (81.0%) | Yes (316 runs) |
-| Closed `<details> <= 25k` | 81.13M | 45.8% | 127 / 147 (86.4%) | No |
-| Closed `<details> <= 20k` | 74.98M | 49.9% | 122 / 147 (83.0%) | No |
-| Closed `<details> <= 15k` (shipped) | 65.69M | 56.1% | 122 / 147 (83.0%) | No |
-| Closed `<details> <= 10k` | 59.55M | 60.2% | 114 / 147 (77.6%) | No |
-| Closed `<details> <= 0` (summaries only) | 43.18M | 71.1% | 91 / 147 (61.9%) | No |
+| Closed `<details>` budget | HTML chars | Saved | Exact stale edits kept |
+| ------------------------- | ---------: | ----: | ---------------------: |
+| Full (`300k`)             |    174.09M |  0.0% |     178 / 178 (100.0%) |
+| `40k`                     |    103.42M | 40.6% |      156 / 178 (87.6%) |
+| `25k`                     |     89.34M | 48.7% |      154 / 178 (86.5%) |
+| `20k`                     |     82.93M | 52.4% |      149 / 178 (83.7%) |
+| `15k` (shipped)           |     73.63M | 57.7% |      149 / 178 (83.7%) |
+| `10k`                     |     67.38M | 61.3% |      141 / 178 (79.2%) |
+| `0` (summaries only)      |     49.04M | 71.8% |      115 / 178 (64.6%) |
 
 Budgeting closed `<details>` on their own at `DETAILS_BUDGET_CHARS = 15_000` sits at the
-knee of that curve and eliminates the cliff where pages with over 25,000 visible
-characters dropped every small disclosure (316 runs). Three other candidate cuts were
+knee of that curve (same 149/178 recall as `20k` at 9.3M fewer characters) and avoids
+the cliff of a total-page 25,000-character cap, which dropped every `<= 1k` closed
+`<details>` on pages with over 25,000 visible characters (419 of the 4,558 page-runs)
+and kept fewer stale edits at the same character budget. Three other candidate cuts were
 measured and ruled out:
 
 - **Compressing `server/agents/turn-end-check.md`** (5.9k → 3.2k chars, ~4% production

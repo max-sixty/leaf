@@ -4,8 +4,8 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { MotionClock, MotionClockMessage } from "/widgets/lf-motion.js";
@@ -49,7 +49,14 @@ const BreakingSketch = Html.component({
     },
   },
   view: (h) =>
-    drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
+    drawRoot(h, (root) =>
+      root.children(
+        h.span
+          .attr("data-lf-authored", "")
+          .style({ display: "contents" })
+          .children(drawSource(h, h.props.children ?? [])),
+      ),
+    ),
 });
 
 export default defineWidget("lf-breaking-sketch", BreakingSketch);

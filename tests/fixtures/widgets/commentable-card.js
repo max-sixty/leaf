@@ -3,8 +3,8 @@
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, readThreads, ThreadCards } from "/runtime/threads.js";
@@ -41,7 +41,10 @@ const TestCard = Html.component({
     drawRoot(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
-          drawAuthored(h, h.props.children ?? []),
+          h.span
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(drawSource(h, h.props.children ?? [])),
           h.div
             .key("threads")
             .attrs(offerAttributes("div", "lf-test-threads"))

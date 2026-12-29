@@ -3,8 +3,8 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -35,7 +35,12 @@ const Gripped = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(AttachGrip({}))
-          .children(drawAuthored(h, h.props.children ?? [])),
+          .children(
+            h.span
+              .attr("data-lf-authored", "")
+              .style({ display: "contents" })
+              .children(drawSource(h, h.props.children ?? [])),
+          ),
       ),
     ),
 });

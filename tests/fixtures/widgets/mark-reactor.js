@@ -9,8 +9,8 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -59,9 +59,12 @@ const Reactor = Html.component({
   update: {},
   view: (h) =>
     drawRoot(h, (root) =>
-      root
-        .onMount(WatchPointed({ reaction: h.props.attrs?.reaction ?? "" }))
-        .children(drawAuthored(h, h.props.children ?? [])),
+      root.onMount(WatchPointed({ reaction: h.props.attrs?.reaction ?? "" })).children(
+        h.span
+          .attr("data-lf-authored", "")
+          .style({ display: "contents" })
+          .children(drawSource(h, h.props.children ?? [])),
+      ),
     ),
 });
 

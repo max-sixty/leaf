@@ -3,8 +3,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -23,7 +23,11 @@ const TestWorker = Html.component({
     const note = typeof verb?.detail?.text === "string" ? verb.detail.text : "";
     return drawRoot(h, (root) =>
       root.attr("data-state", stateWord || undefined).children(
-        drawAuthored(h, h.props.children ?? [], { key: "authored" }),
+        h.span
+          .key("authored")
+          .attr("data-lf-authored", "")
+          .style({ display: "contents" })
+          .children(drawSource(h, h.props.children ?? [])),
         h.div
           .key("line")
           .attr("data-lf-gen", "1")

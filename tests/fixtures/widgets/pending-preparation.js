@@ -4,8 +4,8 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
@@ -39,7 +39,12 @@ const Preparation = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(Prepare({}))
-          .children(drawAuthored(h, h.props.children ?? [])),
+          .children(
+            h.span
+              .attr("data-lf-authored", "")
+              .style({ display: "contents" })
+              .children(drawSource(h, h.props.children ?? [])),
+          ),
       ),
     ),
 });

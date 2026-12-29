@@ -62,7 +62,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { labelWords } from "./lib/words.js";
 import { FloatingPanel } from "./panel/panel-view.js";
-import { KeepChromeKeys } from "./base/field-keys.js";
+import { KeepChromeKeys, searchFieldsLayer } from "./base/field-keys.js";
 import type { SampleConnection } from "./base/sample-protocol.js";
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
@@ -646,6 +646,7 @@ const pageInputsLayer = Layer.mergeAll(
   userInputsLayer,
   scrollAimLayer,
   fieldCaretsLayer,
+  searchFieldsLayer,
 );
 
 /** The Commands of the chrome's views that reach past the views, which the root

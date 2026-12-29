@@ -1882,6 +1882,7 @@ export const FloatingPanelView = (
       const field = h.input
         .ref(SearchRef)
         .attr("type", "search")
+        .attr("enterkeyhint", "search")
         .attr("role", listSearching ? "combobox" : undefined)
         .attr("aria-autocomplete", listSearching ? "list" : undefined)
         .attr("aria-expanded", listSearching ? "true" : undefined)

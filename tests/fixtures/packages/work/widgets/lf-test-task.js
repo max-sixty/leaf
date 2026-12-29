@@ -2,8 +2,8 @@
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
 
   sourceText,
   widgetProps,
@@ -75,7 +75,11 @@ const TestTask = Html.component({
             .attr("data-lf-gen", "1")
             .attr("data-lf-said", "")
             .children(status ?? ""),
-          drawAuthored(h, h.props.children ?? [], { key: "authored" }),
+          h.span
+            .key("authored")
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(drawSource(h, h.props.children ?? [])),
           talk
             ? ThreadCards(h, {
                 key: "threads",

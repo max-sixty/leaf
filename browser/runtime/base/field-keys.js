@@ -5,7 +5,8 @@
  * is:
  *
  * - a key pressed in Leaf's chrome, at the chrome's root (`KeepChromeKeys`);
- * - a key typed into a field Leaf builds, at the field (`keepFieldKeys`);
+ * - a key typed into a field Leaf builds, at the field (`keepFieldKeys`, wired on
+ *   `leaf-text` itself and lazily on every `.lf-search-input` by `searchFieldsLayer`);
  * - in capture, a key that lets go of a control out of sight, and a key aimed at the
  *   page while a surface standing over it claims every key, as Go-to does
  *   (panel/page-keys/controller.js).
@@ -33,11 +34,14 @@
 import {
   Component,
   Effect,
+  Layer,
   Mount,
 
 
 } from "/vendor/effect-ui.js";
+import { coarsePointer } from "./pointer.js";
 import { composingKey } from "../lib/keys.js";
+import { isHTML } from "../lib/shadow-tree.js";
 
 
 
@@ -107,16 +111,67 @@ export const KeepChromeKeys = Mount.make("KeepChromeKeys", {}, (node            
 /** With `prevented: "stays"`, a key whose default the field's own handler has already
  *  prevented stays with that handler, as the keyboard leaves one it hears on the
  *  document. A native search field takes this, since its view may answer its own arrows
- *  and Enter. A `leaf-text` hands over every key: its editor prevents keys, such as ↑ on
+ *  and Enter, and withholds Chromium's clear-on-Escape while an input method is
+ *  composing. A `leaf-text` hands over every key: its editor prevents keys, such as ↑ on
  *  an empty reply, that Leaf still answers. */
 export function keepFieldKeys(
   host             ,
-  { prevented = "read" }                                   = {},
+  {
+    prevented = "read",
+    signal,
+  }                                                         = {},
 ) {
+  const options = signal ? { signal } : undefined;
+  const search = isHTML(host, "input") && host.type === "search";
   for (const type of ["keydown", "keypress", "keyup"]         )
-    host.addEventListener(type, (event) => {
-      if (type === "keydown" && (prevented === "read" || !event.defaultPrevented))
-        handKey(event);
-      event.stopPropagation();
-    });
+    host.addEventListener(
+      type,
+      (event) => {
+        if (type === "keydown") {
+          if (search && event.key === "Escape" && composingKey(event))
+            event.preventDefault();
+          else if (prevented === "read" || !event.defaultPrevented) handKey(event);
+        }
+        event.stopPropagation();
+      },
+      options,
+    );
 }
+
+const isLeafSearchInput = (
+  node                                ,
+)                           =>
+  isHTML(node, "input") &&
+  node.type === "search" &&
+  node.classList.contains("lf-search-input");
+
+/** Keeps keys typed into Leaf's native search fields (`input[type="search"].lf-search-input`)
+ *  with Leaf, leaving any key the field's own view prevented with that view, and on a
+ *  phone puts the keyboard away on Return (`change`) when neither answered it. Each
+ *  field is wired lazily on its first focus, key or change in capture before the target
+ *  phase runs, so its own view and element handlers hear the key first while page bubble
+ *  listeners never do, and an author's own `<input type="search">` stays untouched. */
+export const searchFieldsLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    const wired = new WeakSet                  ();
+    const wire = (field                  ) => {
+      if (wired.has(field)) return;
+      wired.add(field);
+      keepFieldKeys(field, { prevented: "stays", signal });
+      field.addEventListener(
+        "change",
+        () => {
+          if (coarsePointer.matches) field.blur();
+        },
+        { signal },
+      );
+    };
+    const hear = (event       ) => {
+      const target = event.composedPath()[0];
+      if (isLeafSearchInput(target)) wire(target);
+    };
+    for (const type of ["focusin", "keydown", "keypress", "keyup", "change"]         )
+      document.addEventListener(type, hear, { capture: true, signal });
+  }),
+);

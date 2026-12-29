@@ -1,8 +1,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -19,7 +19,12 @@ const TestTasks = Html.component({
       root
         .attr("role", "group")
         .attr("aria-label", h.props.attrs?.label ?? "Tasks")
-        .children(drawAuthored(h, h.props.children ?? [])),
+        .children(
+          h.span
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(drawSource(h, h.props.children ?? [])),
+        ),
     ),
 });
 

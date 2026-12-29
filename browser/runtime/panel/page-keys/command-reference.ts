@@ -30,7 +30,7 @@
    ↑ and ↓ choose a command, from the search or from a command, and Enter in the search
    presses the chosen one. In the search each is the field's own `keydown`, gated on the
    commands the words show, and the search keeps a key its view prevented
-   (dom/control-labels.js, `asSearchField`). On a command, ↑ and ↓ are rows of the
+   (base/field-keys.js, `searchFieldsLayer`). On a command, ↑ and ↓ are rows of the
    results' own scope (`RESULTS_SCOPE`), which say that each step travels, since it
    scrolls the list to the command it lands on. Each step has the panel say where the
    chosen command stands among the commands the search shows, and the panel goes on
@@ -659,7 +659,7 @@ const referencePlace = createStateAtom<{
   readonly chosen: string | null;
 } | null>(null);
 
-// The search: Leaf's search field (`asSearchField`), whose combobox relations to the
+// The search: Leaf's search field (`searchFieldView`), whose combobox relations to the
 // results and the chosen command's row are element references read once each draw
 // commits (`Renderer.Refs`). It publishes where the chosen command stands among the
 // commands it shows as its draws change them (`referencePlace`), and takes the place

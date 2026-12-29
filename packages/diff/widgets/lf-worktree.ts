@@ -4,7 +4,7 @@
  * counts to the collection around it (`WorktreeCounts`). The disclosure owns its open
  * state: the view writes `open` from the markup and never again while the markup says
  * the same, so the user's toggle stands. The author's evidence stands in the
- * disclosure's body, drawn via `drawAuthored`. */
+ * disclosure's body, inside `[data-lf-authored]`. */
 import {
   Component,
   Effect,
@@ -16,8 +16,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -211,7 +211,10 @@ export const Worktree = Html.component({
                     " ",
                     h.code.class("lf-worktree-dir").children(path),
                   ),
-                drawAuthored(h, h.props.children ?? []),
+                h.div
+                  .attr("data-lf-authored", "")
+                  .style({ display: "contents" })
+                  .children(drawSource(h, h.props.children ?? [])),
               ),
         }),
       ),

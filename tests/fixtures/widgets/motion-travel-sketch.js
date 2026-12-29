@@ -4,8 +4,8 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -51,7 +51,12 @@ const TravelSketch = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(SyncCircles({ time: h.reads.motion?.time ?? 0 }))
-          .children(drawAuthored(h, h.props.children ?? [])),
+          .children(
+            h.span
+              .attr("data-lf-authored", "")
+              .style({ display: "contents" })
+              .children(drawSource(h, h.props.children ?? [])),
+          ),
       ),
     ),
 });

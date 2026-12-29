@@ -50,9 +50,8 @@ since each describes the behavior under test and would prime every arm toward it
 
 ## Tests
 
-Developer-tool tests call no model: `dev/ts/**/*.test.ts` run with `pnpm run test:dev`,
-and the Node smoke tests in `dev/tests/node/` with `pnpm run test:dev-node`. Only CI's daily scheduled run
-executes them, so a branch that changes a tool runs the relevant ones itself. Live-model
-evals run separately through `leaf-dev eval run` or `pnpm run eval:<name>`. A benchmark
-needs only a couple of smoke tests showing that a task reaches the agent and its result
-reaches the grader.
+Developer-tool tests call no model: `dev/ts/**/*.test.ts` run with `pnpm run test:dev`.
+Only CI's daily scheduled run executes them, so a branch that changes a tool runs the
+relevant ones itself. Live-model evals run separately through `leaf-dev eval run` or
+`pnpm run eval:<name>`. A benchmark needs only a couple of smoke tests showing that a
+task reaches the agent and its result reaches the grader.

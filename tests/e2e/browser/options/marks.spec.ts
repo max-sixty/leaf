@@ -78,15 +78,11 @@ async function paintedRgb(page: Page, colour: string): Promise<Rgb> {
   }, colour);
 }
 
-/** The selected mark's square is ink around a check cut out of its centre. The square is
- *  `::before`, which no script can measure, and a card's mark also holds its digit's
- *  seat, so the square is where the ink stands in the mark's box. */
+/** The selected mark is ink around a check in the option's own ground. A card's mark also
+ *  holds its digit's seat, so the ink is found where it stands in the mark's box. */
 async function expectSelectedMark(mark: Locator): Promise<void> {
   const page = mark.page();
-  const ink = await paintedRgb(
-    page,
-    await mark.evaluate((el) => getComputedStyle(el, "::before").backgroundColor),
-  );
+  const ink = await paintedRgb(page, await ground(mark.locator(".lf-picked")));
   const shot = await mark.screenshot({ animations: "disabled" });
   const { width, height } = await samplePng(page, shot, []);
   const { pixels } = await samplePng(
@@ -922,8 +918,7 @@ test.describe("check pop", () => {
           const { duration, easing } = effect.getTiming();
           return {
             option: option.id,
-            isMark: effect.target!.classList.contains("lf-pick"),
-            pseudoElement: effect.pseudoElement,
+            isPick: effect.target!.classList.contains("lf-picked"),
             duration,
             easing,
             frames: effect
@@ -947,17 +942,13 @@ test.describe("check pop", () => {
         }
       });
     const markStyle = async (id: string) => {
-      const mark = page.locator(`#${id} .lf-pick`);
-      return {
-        opacity: await pseudoStyle(mark, "::before", "opacity"),
-        transform: await pseudoStyle(mark, "::before", "transform"),
-      };
+      const pick = page.locator(`#${id} .lf-picked`);
+      return pick.evaluate((el) => {
+        const { opacity, transform } = getComputedStyle(el);
+        return { opacity, transform };
+      });
     };
-    const popOf = (option: string) => ({
-      option,
-      isMark: true,
-      pseudoElement: "::before",
-    });
+    const popOf = (option: string) => ({ option, isPick: true });
 
     await test.step("authored, replayed, revealed and quoted picks stay at rest", async () => {
       await expect(page.locator("#rep-a")).toHaveAttribute("selected", "");

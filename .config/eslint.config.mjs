@@ -2,10 +2,11 @@ import babelParser from "@babel/eslint-parser";
 import css from "@eslint/css";
 import js from "@eslint/js";
 import globals from "globals";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cssLanguageOptions, cssPlugin } from "./eslint-css-rules.mjs";
+import { cssLanguageOptions, cssRules } from "./eslint-css-rules.mjs";
 import { extraArchitectureRules } from "./eslint-js-rules.mjs";
 import { publicRuntimeEntries } from "../server/platform/runtime-entries.ts";
 import { compiledModules } from "../build/typescript.mjs";
@@ -985,7 +986,23 @@ export const layerReturnsRule = {
   },
 };
 
+// `eslint --cache` keeps a file's result until the file, its configuration or a plugin's
+// version changes, so the version is a hash of the modules holding the rules. A result
+// that rests on another file, such as a token `tokens.css` declares, can go stale until
+// CI lints without a cache.
+const rulesVersion = createHash("sha256")
+  .update(
+    ["eslint.config.mjs", "eslint-css-rules.mjs", "eslint-js-rules.mjs"]
+      .map((name) => fs.readFileSync(path.join(import.meta.dirname, name), "utf8"))
+      .join(""),
+  )
+  .digest("hex");
+const cssPlugin = {
+  meta: { name: "leaf-css", version: rulesVersion },
+  rules: cssRules,
+};
 const architecturePlugin = {
+  meta: { name: "leaf-architecture", version: rulesVersion },
   rules: {
     ...extraArchitectureRules,
     "native-layers": nativeLayersRule,

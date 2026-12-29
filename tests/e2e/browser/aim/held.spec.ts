@@ -65,7 +65,7 @@ test("a finger held on a picture or a bar offers it, and moving on or a tap lets
   finger.lift([picture[0], picture[1] - 60]);
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 
-  const bar = page.locator('#losses [aria-label="bar"] rect').last();
+  const bar = page.locator("#losses svg rect").last();
   const at = await middleOf(bar);
   finger.press(at);
   await expect(offer).toHaveAttribute("placeholder", /^Comment on .*floor/);

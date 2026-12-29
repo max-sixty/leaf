@@ -506,8 +506,8 @@ export type SearchMode = "" | "menu" | "threads" | "page";
  *  needed it (`restHere`), else as they keep it. */
 export const keptRest = (get: AtomRead = readAtom): ChromeRest =>
   get(panelAnchoredAtom) ? "mark" : get(chromeRest);
-// The words that stand the row over a fold: the page's unsent ones, else those a finger
-// has selected.
+// What stands the row over a fold: the page's unsent words, else what a finger holds or
+// the words it has selected.
 const wordsHeld = Atom.make((get) =>
   holdsDraft(get, PAGE_DRAFT)
     ? PAGE_DRAFT
@@ -604,15 +604,14 @@ export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
 const HANDLE_REACH = 32;
 const SEATED_REACH = HANDLE_REACH + 62;
 // Whether a folded panel has room to unfold and offer the words a finger selects: not
-// where the row would cover them. A press on the icon offers those, in the field under
+// where the row would cover them, though it may cover part of what a finger holds. A press on the icon offers those, in the field under
 // Threads. Read as words are offered rather than as they scroll, so the row doesn't
 // come and go under a scroll.
 const roomToOffer = Atom.make((get) => {
-  const target = get(heldTarget);
   get(offeredWords);
   const icon = drawnPanelIcon()?.getBoundingClientRect();
-  const words = target ? target.element.getBoundingClientRect() : selectedBox();
-  if (!icon || !words) return true;
+  const words = selectedBox();
+  if (!icon || !words || get(heldTarget)) return true;
   const reach = get(panelAnchoredAtom) ? SEATED_REACH : HANDLE_REACH;
   return words.bottom <= icon.top - reach || words.top >= icon.bottom + reach;
 });

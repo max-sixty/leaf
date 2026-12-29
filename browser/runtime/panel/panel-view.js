@@ -499,7 +499,9 @@ const peekContent = (h   , peek                            ) => {
               .on("mousedown", () => undefined, keepsFocus)
               .on("click", pressed)
               .onMount(StandsWhereTheUserIs({}))
-              .children(actionName(action)),
+              .children(
+                h.span.class("lf-compose-press-word").children(actionName(action)),
+              ),
         )
       : null,
   ];
@@ -885,7 +887,9 @@ const headView = (
     thread || closes
       ? h.div
           .key("aux")
-          .class(thread ? "lf-fp-aux lf-fp-thread-controls" : "lf-fp-aux")
+          .class(
+            `lf-fp-aux${thread ? " lf-thread-meta-actions lf-fp-thread-controls" : ""}`,
+          )
           .children(
             thread
               ? nextUnreadView(

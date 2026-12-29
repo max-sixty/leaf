@@ -24,7 +24,6 @@ import {
   rendered,
   roundTrip,
   sending,
-  told,
   waitUntilReady,
   holdMatching,
 } from "../harness/waits.ts";
@@ -241,33 +240,34 @@ test("the sidebar's head keeps its grouping on one line and drops a count with n
   page,
   serve,
 }) => {
-  // With Leaf's icon in its corner, as `start.ts` makes Fleet, the head has least room.
+  // With Leaf's icon in its corner, as `start.ts` makes Fleet.
   const icon = '<lf-icon id="icon"></lf-icon>';
   const served = await serve(
-    leafPage("Fleet", `<lf-fleet id="fleet">${icon}</lf-fleet>`, {
+    leafPage("Fleet", `<lf-fleet id="fleet" source="fleet-order">${icon}</lf-fleet>`, {
       layout: "workspace",
     }),
-    { packages: ["ui", "fleet"], reading: false },
+    { packages: ["fleet"], reading: false },
   );
   const twelve = Array.from({ length: 12 }, (_, n) => [`Nest box ${n + 1}`, {}]);
   await listPages(page, sessionPages(Object.fromEntries(twelve)));
   const head = page.locator("lf-fleet .lf-fleet-rail-head");
   const count = head.locator(".lf-fleet-total");
-
-  // The narrowest the docked sidebar gets.
-  await page.setViewportSize({ width: 1000, height: 800 });
   await openPage(page, served.url);
   await expect(count).toHaveText("12");
+  await expect(count).toBeInViewport({ ratio: 1 });
+
+  // Goals to group by leave it the least room.
+  const goals = [{ id: "nests", title: "Fill the boxes", says: "Twelve are up." }];
+  const order = JSON.stringify({ goals, order: [] });
+  await served.run(["data", "set", served.pageDir, "fleet-order", "--text", order]);
+  await page.reload();
+  await expect(head.getByRole("radio")).toHaveCount(3);
   const [bar] = await boxes(head);
-  const [attention, repo] = await boxes(head.getByRole("radio"));
+  const [attention, , repo] = await boxes(head.getByRole("radio"));
   expect(attention!.top).toBeGreaterThanOrEqual(bar!.top);
   expect(repo!.top).toBe(attention!.top);
   expect(repo!.right).toBeLessThanOrEqual(bar!.right);
   await expect(count).not.toBeInViewport();
-
-  // The widest has room for the count.
-  await page.setViewportSize({ width: 1440, height: 800 });
-  await expect(count).toBeInViewport({ ratio: 1 });
 });
 
 test("a page's row holds its marks still as its menu button shows", async ({
@@ -1913,44 +1913,41 @@ test.describe("the summary", () => {
   const CENSUS = "b".repeat(32);
   const PAGES = [
     listed(POLES, "Fit the baffles", { questions: ["Which bracket?"] }),
-    listed(CENSUS, "Winter visitors", {
-      state: "running",
-      detail: "counting the last 1,300 photos",
-    }),
+    listed(CENSUS, "Winter visitors", { questions: ["Which feeder?"] }),
   ];
   const ORDERED = leafPage(
     "Fleet",
     '<lf-fleet id="fleet" source="fleet-order" answers="fleet-answers" sessions="fleet-sessions"></lf-fleet>',
     { layout: "workspace" },
   );
-  const SAYS =
-    "Eleven of 14 poles are fitted. The rest need a longer bracket, for £18.";
-
-  const summaryOf = (page: Page) => {
-    const view = page.getByRole("region", { name: "Summary" });
-    return {
-      view,
-      ask: textField(view, { name: "Question", exact: true }),
-      entry: (title: string) => view.getByRole("article").filter({ hasText: title }),
-      question: (words: string) =>
-        view.getByRole("listitem").filter({ hasText: words }),
-    };
+  const SQUIRRELS = {
+    id: "squirrels",
+    title: "Keep squirrels off",
+    says: "Eleven of 14 poles are fitted.",
+  };
+  const SURVEY = {
+    id: "survey",
+    title: "Publish the survey",
+    says: "The photos are counted.",
   };
 
-  test("a question asked beside what each session is on is answered there", async ({
-    page,
-    serve,
-  }) => {
+  /** Fleet with the agent's goals, each session under its own. */
+  const serveGoals = async (
+    serve: (html: string, on: typeof ON_FLEET) => Promise<ServedPage>,
+  ) => {
     const served = await serve(ORDERED, ON_FLEET);
+    const placed = (key: string, title: string, goal: string, question: string) => ({
+      session: `session-${key}`,
+      title,
+      why: "One pick",
+      goal,
+      waiting: { questions: [`${key}:widget:${question}`], unread: [] },
+    });
     const order = {
+      goals: [SQUIRRELS, SURVEY],
       order: [
-        {
-          session: `session-${POLES}`,
-          title: "Fit the baffles",
-          why: "One pick",
-          summary: SAYS,
-          waiting: { questions: [`${POLES}:widget:Which bracket?`], unread: [] },
-        },
+        placed(CENSUS, "Winter visitors", SURVEY.id, "Which feeder?"),
+        placed(POLES, "Fit the baffles", SQUIRRELS.id, "Which bracket?"),
       ],
     };
     await served.run([
@@ -1961,40 +1958,25 @@ test.describe("the summary", () => {
       "--text",
       JSON.stringify(order),
     ]);
-    await listPages(page, PAGES);
-    await openPage(page, served.url);
-    await page.getByRole("button", { name: "Summary" }).click();
+    return served;
+  };
 
-    const { view, ask, entry, question } = summaryOf(page);
-    await expect(view).toBeFocused();
-    await expect(entry("Fit the baffles").getByLabel("1 question")).toBeVisible();
-    await expect(entry("Fit the baffles")).toContainText(SAYS);
-    await expect(entry("Winter visitors")).toContainText("counting the last 1,300");
+  const summaryOf = (page: Page) => {
+    const view = page.getByRole("region", { name: "Summary" });
+    return {
+      view,
+      box: textField(view, { name: "Message", exact: true }),
+      goal: (title: string) =>
+        view.locator(".lf-fleet-goal").filter({
+          has: page.getByRole("heading", { name: title }),
+        }),
+      said: (words: string) =>
+        view.locator("[data-lf-said]").filter({ hasText: words }),
+      show: (side: string) => view.getByRole("radio", { name: side, exact: true }),
+    };
+  };
 
-    await page.keyboard.press("a");
-    await expect(ask).toBeFocused();
-    await writeField(ask, "what does the bracket hold?");
-    await sending(page, "the question", () => page.keyboard.press("Enter"));
-    const row = question("what does the bracket hold?");
-    const foot = row.getByRole("button", { name: "Resolve" });
-    const stood = (await foot.boundingBox())!.y;
-    const asked = (await served.readEvents()).find(
-      (event) => event["text"] === "what does the bracket hold?",
-    ) as unknown as { readonly id: string };
-    await appendAgentReply(served, asked.id, "The baffle, 40 cm under the tray.");
-    await expect(row).toContainText("40 cm under the tray");
-    expect((await foot.boundingBox())!.y).toBe(stood);
-
-    await entry("Fit the baffles").click();
-    await page.keyboard.press("c");
-    await page.keyboard.insertText("who sells it?");
-    await sending(page, "the comment", () => page.keyboard.press("Enter"));
-    await expect(question("who sells it?").getByRole("link")).toHaveText(
-      "Fit the baffles",
-    );
-  });
-
-  /** Questions the user asked on Fleet's page, oldest first. */
+  /** Messages the user sent on Fleet's page, oldest first. */
   const askEarlier = async (served: ServedPage, questions: readonly string[]) => {
     for (const [n, text] of questions.entries())
       await served.appendEvent({
@@ -2006,58 +1988,133 @@ test.describe("the summary", () => {
       });
   };
 
-  test.describe("in the open question", () => {
-    // The question the user is in grows by what joins it, and moves those below it.
-    test.use({ watchShifts: false });
+  test("each goal holds its questions, in the sidebar too, and one opens its page", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    await listPages(page, PAGES);
+    await openPage(page, served.url);
+    const heads = page.locator(".lf-fleet-band-label");
+    await expect(heads).toHaveText([SQUIRRELS.title, SURVEY.title]);
 
-    test(
-      "a reply moves nothing but its own box",
-      { tag: "@firefox" },
-      async ({ page, serve }) => {
-        await page.setViewportSize({ width: 1440, height: 900 });
-        const served = await serve(FLEET, ON_FLEET);
-        await askEarlier(served, ["did it merge?", "when does the census run?"]);
-        await appendAgentReply(served, "asked-1", "Twice a night.");
-        await listPages(page, PAGES);
-        await openPage(page, withPage(served.url, "summary"));
-        const row = summaryOf(page).question("when does the census run?");
-        await row.getByRole("button", { name: "Reply" }).click();
-        const reply = textField(row, { name: "Reply", exact: true });
-        await expect(reply).toBeFocused();
-        await writeField(reply, "at weekends too?");
-
-        const middle = async (part: Locator) => {
-          const box = (await part.boundingBox())!;
-          return box.y + box.height / 2;
-        };
-        const send = row.getByRole("button", { name: "Send" });
-        expect(Math.abs((await middle(send)) - (await middle(reply)))).toBeLessThan(1);
-
-        const words = row.getByText("when does the census run?");
-        const stood = await middle(words);
-        await sending(page, "the reply", () => page.keyboard.press("Enter"));
-        await told(page);
-        expect(await middle(words)).toBe(stood);
-        await appendAgentReply(served, "asked-1", "Yes. ".repeat(80));
-        await expect(row).toContainText("Yes. Yes.");
-        await told(page);
-        expect(await middle(words)).toBe(stood);
-
-        await page.keyboard.press("c");
-        await expect(reply).toBeFocused();
-        await writeField(reply, "good");
-        await sending(page, "the next reply", () => page.keyboard.press("Enter"));
-        const said = (await served.readEvents()).find(({ text }) => text === "good");
-        expect(said?.["parent"]).toBe("asked-1");
-      },
+    await page.getByRole("button", { name: "Summary" }).click();
+    const { view, goal } = summaryOf(page);
+    await expect(view).toBeFocused();
+    await expect(view).toContainText("2 things to decide");
+    await expect(goal(SQUIRRELS.title)).toContainText(SQUIRRELS.says);
+    await expect(goal(SQUIRRELS.title).getByLabel("1 question")).toBeVisible();
+    await expect(goal(SQUIRRELS.title).getByRole("listitem")).toHaveText(
+      "Which bracket?Fit the baffles",
     );
+    // In a short window, the page's row shows in the sidebar, and Back returns the user
+    // to the question.
+    await page.setViewportSize({ width: 1280, height: 260 });
+    const feeder = goal(SURVEY.title).getByRole("button", { name: "Which feeder?" });
+    await feeder.scrollIntoViewIfNeeded();
+    const stood = await feeder.boundingBox();
+    await feeder.click();
+    await expect(view).toHaveCount(0);
+    await expect(page).toHaveURL(/page=bbbb/);
+    await expect(shownRow(page)).toBeInViewport({ ratio: 1 });
+    await page.goBack();
+    await expect.poll(() => feeder.boundingBox()).toEqual(stood);
+
+    await page.getByRole("radio", { name: "Attention" }).click();
+    await expect(heads).toHaveText(["Needs attention"]);
+  });
+
+  test("the chat holds what each side says, and a reply answers its thread", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    await askEarlier(served, ["did it merge?", "which bracket fits?"]);
+    await appendAgentReply(served, "asked-0", "Yes, at noon.");
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, box, said } = summaryOf(page);
+
+    // Another message came between, so the answer names what it answers.
+    const answer = view.locator("[data-lf-said]").last();
+    await expect(answer).toContainText("Yes, at noon.");
+    await expect(answer).toContainText("“did it merge?”");
+
+    await view.focus();
+    await page.keyboard.press("a");
+    await expect(box).toBeFocused();
+    await writeField(box, "what does the bracket hold?");
+    await sending(page, "the message", () => page.keyboard.press("Enter"));
+    await expect(said("what does the bracket hold?")).toBeInViewport({ ratio: 1 });
+
+    await said("Yes, at noon.").getByRole("button", { name: "Reply" }).click();
+    const reply = textField(view, { name: "Reply", exact: true });
+    await expect(reply).toBeFocused();
+    await writeField(reply, "good");
+    await sending(page, "the reply", () => page.keyboard.press("Enter"));
+    const sent = (await served.readEvents()).find(({ text }) => text === "good");
+    expect(sent?.["parent"]).toBe("asked-0");
+    await view.getByRole("button", { name: "New message" }).click();
+    await expect(box).toBeFocused();
+  });
+
+  test("a comment on a goal names it in the chat", async ({ page, serve }) => {
+    const served = await serveGoals(serve);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { goal, said } = summaryOf(page);
+    await goal(SQUIRRELS.title).getByText(SQUIRRELS.says).click();
+    await page.keyboard.press("c");
+    await page.keyboard.insertText("which three are left?");
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+    await expect(said("which three are left?").getByRole("link")).toHaveText(
+      SQUIRRELS.title,
+    );
+  });
+
+  test("the switch gives one side the width, and a step to a thread shows the chat", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    const between = Array.from({ length: 20 }, (_, n) => `between ${n}`);
+    await askEarlier(served, ["one?", ...between, "two?"]);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, box, goal, said, show } = summaryOf(page);
+    await expect(show("Both")).toBeChecked();
+    await show("Goals").click();
+    await expect(said("one?")).toBeHidden();
+    await page.reload();
+    await expect(show("Goals")).toBeChecked();
+
+    // Writing to the agent shows the chat.
+    await view.focus();
+    await page.keyboard.press("a");
+    await expect(box).toBeFocused();
+    await show("Goals").click();
+    await view.focus();
+    await page.keyboard.press("t");
+    await expect(show("Chat")).toBeChecked();
+    await expect(goal(SURVEY.title)).toBeHidden();
+    await expect(view.locator("[data-lf-said]:focus-within")).toBeInViewport({
+      ratio: 1,
+    });
+
+    // A window with room for one side offers no Both.
+    await show("Both").click();
+    await page.setViewportSize({ width: 390, height: 780 });
+    await expect(show("Both")).toHaveCount(0);
+    await expect(show("Goals")).toBeChecked();
+    await show("Chat").click();
+    await expect(said("two?")).toBeVisible();
   });
 
   test.describe("as sessions ask and go quiet", () => {
     // The listing and the agent's own threads change with no input the shift watch hears.
     test.use({ watchShifts: false });
 
-    test("a request that asks the user something opens there", async ({
+    test("a request that asks the user something shows in the chat", async ({
       isolatedSession,
       page,
       serve,
@@ -2076,122 +2133,56 @@ test.describe("the summary", () => {
         text: "Is ~/work trusted?",
       });
       await page.getByRole("button", { name: new RegExp(PROMPT) }).click();
-      const asks = summaryOf(page).question("Is ~/work trusted?");
-      await expect(asks).toHaveAttribute("data-lf-open", "");
-      await expect(asks.getByRole("heading")).toHaveText("Bench flake");
+      await expect(summaryOf(page).said("Is ~/work trusted?")).toBeInViewport();
     });
 
-    test("the entries hold still under the reader, and a question keeps its session's name", async ({
+    test("questions hold still under the reader as one leaves and one joins", async ({
       page,
       serve,
     }) => {
-      const served = await serve(FLEET, ON_FLEET);
-      const [poles, census] = PAGES as [
-        Record<string, unknown>,
-        Record<string, unknown>,
-      ];
-      const pages = [poles, census];
+      const served = await serveGoals(serve);
+      const pages = [...PAGES];
       await listPages(page, pages);
       await openPage(page, withPage(served.url, "summary"));
-      const { entry, question } = summaryOf(page);
-      const title = entry("Winter visitors").getByRole("button");
-      await entry("Fit the baffles").click();
-      await page.keyboard.press("c");
-      await page.keyboard.insertText("who fits it?");
-      await sending(page, "the comment", () => page.keyboard.press("Enter"));
+      const { view, goal } = summaryOf(page);
+      const feeder = goal(SURVEY.title).getByRole("button", { name: "Which feeder?" });
+      await feeder.hover();
+      const stood = await feeder.boundingBox();
 
-      await title.hover();
-      const stood = (await title.boundingBox())!.y;
-      const idle = { ...(poles["activity"] as object), state: "idle" };
-      pages[0] = { ...poles, questions: [], activity: idle };
-      pages[1] = listed(CENSUS, "Winter visitors", { questions: ["Which feeder?"] });
-      await expect(entry("Winter visitors").getByLabel("1 question")).toBeVisible();
-      await expect(entry("Fit the baffles")).toBeVisible();
-      expect((await title.boundingBox())!.y).toBe(stood);
+      // The goal above the pointer loses its question and gains another.
+      pages[0] = listed(POLES, "Fit the baffles", { questions: ["Which ladder?"] });
+      await expect(goal("Just asked")).toContainText("Which ladder?");
+      await expect(
+        goal(SQUIRRELS.title).getByRole("button", { description: "Off your list" }),
+      ).toHaveText("Which bracket?");
+      await expect(view).toContainText("2 things to decide");
+      expect(await feeder.boundingBox()).toEqual(stood);
 
-      // Once the reader looks away, the session that asks nothing now has no entry.
+      // Once the reader looks away, each question stands under its goal.
       await page.evaluate(() => {
         document.hasFocus = () => false;
         window.dispatchEvent(new Event("blur"));
       });
-      await expect(entry("Fit the baffles")).toHaveCount(0);
-      await expect(question("who fits it?")).toContainText("Fit the baffles");
+      await expect(goal("Just asked")).toHaveCount(0);
+      await expect(goal(SQUIRRELS.title).getByRole("listitem")).toContainText(
+        "Which ladder?",
+      );
     });
-
-    test("a quiet session that asks under the reader joins below the rest", async ({
-      page,
-      serve,
-    }) => {
-      const served = await serve(FLEET, ON_FLEET);
-      const survey = "c".repeat(32);
-      const pages = [...PAGES, listed(survey, "Survey notes", { state: "idle" })];
-      await listPages(page, pages);
-      await openPage(page, withPage(served.url, "summary"));
-      const { entry } = summaryOf(page);
-      const title = entry("Winter visitors").getByRole("button");
-      await title.hover();
-      await expect(entry("Survey notes")).toHaveCount(0);
-      const stood = (await title.boundingBox())!.y;
-
-      pages[2] = listed(survey, "Survey notes", { questions: ["Which feeder?"] });
-      await expect(entry("Survey notes").getByLabel("1 question")).toBeVisible();
-      const joined = (await entry("Survey notes").boundingBox())!.y;
-      expect(joined).toBeGreaterThan(stood);
-      expect((await title.boundingBox())!.y).toBe(stood);
-    });
-  });
-
-  test("a cut answer is a preview that a press opens", async ({ page, serve }) => {
-    const served = await serve(FLEET, ON_FLEET);
-    await askEarlier(served, ["when does the census run?"]);
-    await appendAgentReply(
-      served,
-      "asked-0",
-      `${"Twice a night. ".repeat(60)}[The schedule](https://example.com/schedule)`,
-    );
-    await listPages(page, PAGES);
-    await openPage(page, withPage(served.url, "summary"));
-    const row = summaryOf(page).question("when does the census run?");
-    await expect(row.getByRole("button", { name: "More" })).toBeVisible();
-    const preview = row.locator("[inert]");
-    await expect(preview).toHaveCount(1);
-
-    await row.locator(".lf-fleet-words").click();
-    await expect(preview).toHaveCount(0);
-    await expect(row.getByRole("link", { name: "The schedule" })).toBeVisible();
-  });
-
-  test("a step to a question shows it", async ({ page, serve }) => {
-    await page.setViewportSize({ width: 1440, height: 480 });
-    const served = await serve(FLEET, ON_FLEET);
-    const asked = ["one?", "two?", "three?", "four?", "five?"];
-    await askEarlier(served, asked);
-    await listPages(page, PAGES);
-    await openPage(page, withPage(served.url, "summary"));
-    const { view, question } = summaryOf(page);
-    await view.focus();
-    for (const _ of asked) {
-      await page.keyboard.press("t");
-      const here = view.locator("[data-lf-question]:focus-within .lf-fleet-asked");
-      await expect(here).toBeInViewport({ ratio: 1 });
-    }
-    await expect(question("one?")).toBeVisible();
   });
 
   test("a page shown in its place gives the threads back to Leaf's panel", async ({
     page,
     serve,
   }) => {
-    const served = await serve(FLEET, ON_FLEET);
+    const served = await serveGoals(serve);
     await askEarlier(served, ["is the sweep on?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, question, entry } = summaryOf(page);
-    await expect(question("is the sweep on?")).toBeVisible();
+    const { view, said, goal } = summaryOf(page);
+    await expect(said("is the sweep on?")).toBeVisible();
 
-    await entry("Winter visitors").getByRole("button").click();
+    await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
     await expect(view).toHaveCount(0);
-    await expect(page).toHaveURL(/page=bbbb/);
     await page.locator(".lf-fleet-row", { hasText: "Winter visitors" }).focus();
     await page.keyboard.press("t");
     await expect(
@@ -2201,6 +2192,6 @@ test.describe("the summary", () => {
     // Back closes the thread, then returns to the summary.
     await page.goBack();
     await page.goBack();
-    await expect(question("is the sweep on?")).toBeVisible();
+    await expect(said("is the sweep on?")).toBeVisible();
   });
 });

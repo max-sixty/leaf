@@ -283,6 +283,13 @@ const write = (controls: readonly Control[], value: Json) =>
     return true;
   });
 
+/** The longest numbers a slider can take, one to a line: its ends, with the decimals of a
+ *  step. */
+const longestIn = ({ min, max, step }: HTMLInputElement) => {
+  const decimals = Math.max(...[min, step].map((n) => n.split(".")[1]?.length ?? 0));
+  return [min || 0, max || 100].map((end) => Number(end).toFixed(decimals)).join("\n");
+};
+
 /** A control and the options in it: all that `disabled` can take out of what is sent. */
 const withOptions = (control: Control) => [
   control,
@@ -450,9 +457,13 @@ const reading = (
           if (name !== hand && !same(value, before[name])) answers.add(name);
       };
 
-      // `<output for>` shows its field, by name or id, until a page script writes there.
+      // `<output for>` shows its field, by name or id, until a page script writes there. A
+      // slider's number holds the room of its longest, or the words round it would grow and
+      // shrink as the user drags, and could move the slider from under the pointer. In an
+      // `<output name>` it is part of a sentence, which would show the room as a gap.
       const said = new WeakMap<Element, { text: string; over: string } | null>();
       const say = () => {
+        const fields = fieldsIn(host);
         for (const slot of ownIn<HTMLOutputElement>(host, "output[for]")) {
           const key = (slot.getAttribute("for") ?? "").trim();
           const name = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
@@ -463,6 +474,16 @@ const reading = (
           // Words a new version writes over Leaf's are no script's.
           const theirs =
             own === null || (own?.over === over && slot.textContent !== own.text);
+          const control = fields.get(name ?? key)?.[0];
+          const slides =
+            !theirs &&
+            control?.type === "range" &&
+            !slot.parentElement!.closest("output");
+          keeps(
+            slot,
+            "data-lf-room",
+            slides ? longestIn(control as HTMLInputElement) : null,
+          );
           if (theirs) said.set(slot, null);
           if (value === undefined || theirs) continue;
           const text =
@@ -1801,10 +1822,12 @@ export const Playground = Html.component({
         attrs: {
           [STANDING]: state,
           "aria-pressed": String(state === "chosen"),
+          "data-lf-playground-delivered":
+            state === "chosen" && choose?.delivered ? "" : undefined,
           "aria-disabled": ready ? undefined : "true",
           title:
             state === "chosen"
-              ? `Sent to ${h.reads.agent}`
+              ? `${choose?.delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`
               : state && !settled(props)
                 ? `Changed since you sent it to ${h.reads.agent}`
                 : undefined,

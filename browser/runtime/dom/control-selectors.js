@@ -130,23 +130,34 @@ export const LINKS = [...unroled(["a[href]"]), "[role='link']", MEDIA_ZOOM_IMAGE
   ",",
 );
 export const RADIOS = [...unroled(["input[type='radio']"]), "[role='radio']"].join(",");
+const SWITCHES = [
+  ...unroled(["summary", "input[type='checkbox']", "input[type='color']"]),
+  "[role='checkbox']",
+  "[role='switch']",
+];
 export const PLAIN_PRESSES = [
   LINKS,
+  ...SWITCHES,
   ...unroled([
     "button",
-    "summary",
     "label",
     "input[type='button']",
-    "input[type='checkbox']",
-    "input[type='color']",
     "input[type='file']",
     "input[type='image']",
     "input[type='reset']",
     "input[type='submit']",
   ]),
   "[role='button']",
-  "[role='checkbox']",
-  "[role='switch']",
+].join(",");
+// The controls whose press sets something they go on showing: a choice, a switch, a
+// dial, a disclosure. A link or a tab takes the user somewhere, and a plain button may do
+// anything, so neither is one.
+export const SETTINGS = [
+  RADIOS,
+  ...SWITCHES,
+  ...unroled(["input[type='range']", "select"]),
+  "[aria-pressed]",
+  "[role='slider']",
 ].join(",");
 export const WORKS = [...PRESS_SELECTORS, ...REGION_SELECTORS].join(",");
 // The controls, native or ARIA, that work a gesture of their own: what `WORKS` names,

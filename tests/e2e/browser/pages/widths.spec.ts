@@ -1,6 +1,7 @@
 /** Who takes the room beside the text column, on a screen and on paper: blocks that
  *  declare a width, the boxes that keep what they hold, and the chrome that takes none. */
 import { expect, test } from "../../harness/fixtures.ts";
+import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   expectNear,
@@ -530,6 +531,109 @@ def bracket():
   });
 });
 
+test(
+  "a small exhibit stays in the column, and its question's ring and bar stay by it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    // A pair of screenshots takes as much of the room as it draws in: none past the
+    // column where both fit there, then the room after the prose, then the room before
+    // it. The question holding it, the fold in the question and the question's ring and
+    // bar reach as far and no further. A pair drawn one above the other takes the room of
+    // one, and one of two widths, which never stacks, the room of both.
+    const files: Record<string, string> = {};
+    const shot = (id: string, width: number, height: number, other = width) => {
+      const [before, after] = [
+        [width, "#d2dceb"] as const,
+        [other, "#ebd7cd"] as const,
+      ].map(([across, color]) => {
+        const svg = solidSvg(across, height, color);
+        files[mediaPath(svg)] = svg;
+        return mediaPath(svg);
+      });
+      return `<lf-shot id="${id}" alt="The list" before="${before}" after="${after}"></lf-shot>`;
+    };
+    const question = (id: string, held: string) =>
+      `<lf-group id="${id}"><h2>Which ${id}?</h2><details open id="${id}-fold">
+<summary>Pictures</summary>${held}</details>
+<lf-options id="${id}-pick"><lf-option id="${id}-a" label="One">One</lf-option></lf-options></lf-group>`;
+    const served = await serve(
+      leafPage(
+        "Exhibit widths",
+        `<h1 id="title">Exhibit widths</h1>
+${question("small", shot("small-pair", 236, 262))}
+${question("medium", shot("medium-pair", 430, 300))}
+${question("strip", shot("strip-pair", 900, 90))}
+${question("large", shot("large-pair", 1440, 900))}
+${question("uneven", shot("uneven-pair", 800, 90, 500))}
+${question("graph", '<lf-diagram id="drawing"><pre>graph LR\n A[Start] --> B[End]</pre></lf-diagram>')}`,
+      ),
+      { files },
+    );
+    await resized(page, 1720, 974);
+    await openPage(page, served.url);
+    const bar = (id: string) => page.locator(`.lf-question-bar[data-lf-for="${id}"]`);
+    const kinds = ["small", "medium", "strip", "large", "uneven", "graph"] as const;
+    const exhibit = (kind: string) => (kind === "graph" ? "drawing" : `${kind}-pair`);
+    const read = async () => {
+      const at = await boxes(page, [
+        "title",
+        ...kinds,
+        ...kinds.map((kind) => `${kind}-fold`),
+        ...kinds.map(exhibit),
+      ]);
+      return at as Record<string, Box>;
+    };
+    const encloses = async () => {
+      const at = await read();
+      for (const kind of kinds) {
+        const pair = at[exhibit(kind)]!;
+        for (const flow of [at[kind]!, at[`${kind}-fold`]!]) {
+          expectNear(flow.left, Math.min(at.title!.left, pair.left), 1);
+          expectNear(flow.right, Math.max(at.title!.right, pair.right), 1);
+        }
+      }
+      return at;
+    };
+    const width = async (id: string) => (await page.locator(id).boundingBox())!.width;
+    await expect.poll(() => width("#large")).toBe(1672);
+
+    const at = await encloses();
+    const { left, right } = at.title!;
+    for (const kind of ["small", "graph"]) {
+      expectNear(at[exhibit(kind)]!.left, left, 1);
+      expectNear(at[exhibit(kind)]!.right, right, 1);
+    }
+    for (const kind of ["medium", "strip"]) {
+      expectNear(at[exhibit(kind)]!.left, left, 1);
+      expect(at[exhibit(kind)]!.right).toBeGreaterThan(right + 100);
+      expect(at[exhibit(kind)]!.right).toBeLessThan(1500);
+    }
+    expectNear(at["large-pair"]!.left, 24, 1);
+    expectNear(at["large-pair"]!.right, 1720 - 24, 1);
+    expect(await rootOverflow(page)).toBe(0);
+    await expect
+      .poll(async () => (await bar("small").boundingBox())!.x)
+      .toBeGreaterThan(left - 24);
+
+    // The window's own change of width moves the room and no small pair's size.
+    await resized(page, 1260, 974);
+    await expect.poll(() => width("#large")).toBe(1212);
+    const narrower = await encloses();
+    expectNear(narrower["medium-pair"]!.width, at["medium-pair"]!.width, 1);
+    await expect
+      .poll(async () => (await bar("small").boundingBox())!.x)
+      .toBeGreaterThan(narrower.title!.left - 24);
+
+    // The wider of the uneven pair takes half the room.
+    const half = await page.locator("#uneven-pair .lf-shotframe").first().boundingBox();
+    expect(half!.width).toBeGreaterThan(580);
+
+    // Folded away, the pair reaches nowhere.
+    await page.locator("#large-fold > summary").click();
+    await expect.poll(() => width("#large")).toBe(narrower.title!.width);
+  },
+);
+
 test("a tag no package of Leaf's ships takes the room its declaration asks for", async ({
   page,
   serve,
@@ -702,6 +806,32 @@ test("a question or callout widens only as its own place and frame allow", async
     expect(box.left).toBeLessThan(at.prose.left);
     expectWithin(box, at.available);
   }
+});
+
+test("a callout keeps to the measure again once a revision takes its table", async ({
+  page,
+  serve,
+}) => {
+  const table = `<table data-width="available"><tr>${"<td>p95 latency</td>".repeat(12)}</tr></table>`;
+  const source = leafPage(
+    "Callouts in a wide region",
+    '<p>Prose.</p><section id="region" data-width="wide">' +
+      `<section class="lf-callout" id="held"><p>Holds a table.</p>${table}</section>` +
+      '<section class="lf-callout" id="plain"><p>Holds prose.</p></section></section>',
+  );
+  const served = await serve(source);
+  await openPage(page, served.baseUrl);
+  await resized(page, 1726, 900);
+  const widths = async () => {
+    const at = await boxes(page, ["held", "plain"]);
+    return { held: at.held.width, plain: at.plain.width };
+  };
+  const before = await widths();
+  expect(before.held).toBeGreaterThan(before.plain + 1);
+
+  await served.publish(2, source.replace(table, ""), "drop the table");
+  await waitForRevision(page, 2);
+  await expect.poll(async () => (await widths()).held).toBe(before.plain);
 });
 
 test("a board of many columns keeps to its workspace cell", async ({ page, serve }) => {

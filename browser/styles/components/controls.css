@@ -557,16 +557,23 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-badge-key-reach: calc((var(--lf-key-badge-size) - var(--lf-badge-dot)) / 2);
   margin: calc(-1 * var(--lf-badge-key-reach)) 0 0 calc(-1 * var(--lf-badge-key-reach));
 }
-/* An unread reply wears the unread dot after its time and the head's other words, and
-   says New only to a screen reader, which reads it with the head. It stands last, so no
-   word moves when the reply reads and the dot leaves; a margin card, whose gutter has
-   room, hangs it before the name (annotation-chrome.css). The user chose New in the head
+/* An unread reply wears the unread dot, and says New only to a screen reader, which reads
+   it with the head. In a thread the dot hangs before the name, centred across the gutter
+   between the thread's edge and the words, so it touches neither. A message drawn as a
+   part of its own has no gutter, so there it stands after the head's words. Either way no
+   word moves when the reply reads and the dot leaves. The user chose New in the head
    over a rail down the reply's edge, which broke where the words fade under a sticky
    head, a divider above the first unread reply, and a tinted ground; and the dot over a
    filled New pill, a face no other label wore, a tag chip and the word. */
 .lf-msg-new {
-  flex: none;
   align-self: center;
+  .lf-thread-transcript & {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(-1 * var(--lf-transcript-start));
+    inset-inline-end: 100%;
+    margin: auto;
+  }
 }
 /* Scroll surfaces contain out-of-flow descendants and opt into keyboard reach and
  * continuation cues. `.lf-scroll` defaults to horizontal scrolling in `idioms.css`
@@ -589,8 +596,8 @@ input[data-lf-voice="leaf"]::placeholder {
  * The visible content fades at each edge that has more beyond it. The fade follows the
  * scroll position: inline end at the start, both edges in the middle, and inline start
  * at the end; the block end until the end is reached, and the block start once anything
- * is scrolled past it, where the box asks for it (--lf-more-fade-above, 0px), as a
- * margin card's transcript does under its head line. Masking the box makes the content
+ * is scrolled past it, where the box states that gradient's stops (--lf-more-up), as a
+ * thread's scroller does under its head line (surfaces.css). Masking the box makes the content
  * itself recede instead of casting an unexplained shadow behind it. That is right for
  * text, where a word fading at the edge reads as cut, and it is the only paint that
  * shows over any content: an inset shadow paints under its descendants, so a
@@ -634,13 +641,6 @@ input[data-lf-voice="leaf"]::placeholder {
   syntax: "*";
   inherits: false;
 }
-/* Its own, so a scroller inside one that asks for it fades nothing there unless it
-   asks too. */
-@property --lf-more-fade-above {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 @media screen {
   [data-lf-more-after]:where(
     [data-lf-scroll-direction="ltr"]:not([data-lf-more-before])
@@ -683,9 +683,6 @@ input[data-lf-voice="leaf"]::placeholder {
   [data-lf-more-below] {
     --lf-more-down:
       #000 calc(100% - var(--lf-more-fade, 24px)), var(--lf-more-fade-to, transparent);
-  }
-  [data-lf-more-above] {
-    --lf-more-up: var(--lf-more-fade-to, transparent), #000 var(--lf-more-fade-above);
   }
   [data-lf-more-before],
   [data-lf-more-after],
@@ -1138,15 +1135,11 @@ input[data-lf-voice="leaf"]::placeholder {
   place-items: center;
   justify-content: normal;
 }
-/* A symbol that commits what it stands in wears its tone (`data-lf-tone`), under the
-   pointer too: the user's green for a comment's or a reply's Send, since a thread draws
-   the agent's name in the accent, and the accent for a rewrite's Save and a widget's
-   Send. Disabled, it takes the quiet ink. */
+/* A symbol that commits what it stands in, such as a text box's Send and a rewrite's
+   Save, wears the user's green (`data-lf-tone`), under the pointer too, since what it
+   sends is theirs. Disabled, it takes the quiet ink. */
 .lf-symbol-action[data-lf-tone="user"]:not(:disabled, [aria-disabled="true"]) {
   color: var(--lf-ok-ink);
-}
-.lf-symbol-action[data-lf-tone="accent"]:not(:disabled, [aria-disabled="true"]) {
-  color: var(--lf-accent);
 }
 /* A symbol whose menu, picker or popover is open (`aria-expanded`), such as a
    message's reaction picker, keeps the chip while it shows. */
@@ -2324,13 +2317,11 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(button).lf-inline-action[data-lf-tone="warn"] {
   color: var(--lf-warn-ink);
 }
-/* One standing among quieter words (`data-lf-hint`) wears their face: a passing
-   notice's Undo among a box's empty words at the floating panel field's end, as the
-   word and key that enter the box do, saying by its pointer alone that it takes a
-   press, since the user chose that the right side of a box holds its shortcut in one
-   format; a summary's count at its head; and a quote's label where it opens the
-   whole quote (surfaces.css), which a hovering pointer underlines as it does any
-   inline press. */
+/* One standing among quieter words (`data-lf-hint`) wears their face: a mode's Close at
+   the floating panel field's end, as the word and key that enter the box do, saying by
+   its pointer alone that it takes a press; a summary's count at its head; and a quote's
+   label where it opens the whole quote (surfaces.css), which a hovering pointer
+   underlines as it does any inline press. */
 .lf-inline-action[data-lf-hint] {
   color: inherit;
   font: inherit;
@@ -2347,37 +2338,32 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Trial (pointer-control field end): an external action at the floating panel field's end
    that has no adjacent control in the row (`data-lf-control`) wears a compact framed
    button face within one line height so swapping with placeholder text never shifts row
-   height. Tones distinguish Questions (`user`) and Threads (`thread`) from neutral
-   actions, each setting its role's ink on its role's tint (tokens.css). */
+   height. The frame is its word's. Its key takes the press too, and wears the box every
+   key badge wears, since the user chose that the right side of a box holds its shortcut
+   in one format. It stands beside the frame, whose top and bottom edges that box would
+   crowd from inside. Tones distinguish Questions (`user`) and Threads (`thread`) from
+   neutral actions, each setting its role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
+  font: var(--lf-font-status);
+}
+.lf-inline-action[data-lf-control] > .lf-compose-press-word {
+  align-content: center;
   min-height: 24px;
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
   border-radius: var(--lf-r-s);
   background-color: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   color: var(--lf-ink);
-  font: var(--lf-font-status);
-  text-decoration: none;
-  cursor: pointer;
 }
-.lf-inline-action[data-lf-control][data-lf-tone="user"] {
+.lf-inline-action[data-lf-control][data-lf-tone="user"] > .lf-compose-press-word {
   color: var(--lf-ok-ink);
   background-color: var(--lf-ok-tint);
   border-color: color-mix(in srgb, var(--lf-ok) 35%, transparent);
 }
-.lf-inline-action[data-lf-control][data-lf-tone="thread"] {
+.lf-inline-action[data-lf-control][data-lf-tone="thread"] > .lf-compose-press-word {
   color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   border-color: color-mix(in srgb, var(--lf-accent) 30%, transparent);
-}
-/* Inside a framed field-end control, the key badge drops its own box so it never crowds
-   the control's top and bottom edges while keeping its monospace key ink (`--lf-ink-2`). */
-.lf-inline-action[data-lf-control] .lf-key-badge {
-  min-width: 0;
-  height: auto;
-  padding: 0 1px;
-  border: 0;
-  background: none;
 }
 /* A transparent target whose look is drawn by what it holds, as a walk pip's `.lf-stop`
    bar is, or by the box it fills, as the notice at the folded icon is
@@ -2406,18 +2392,20 @@ input[data-lf-voice="leaf"]::placeholder {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .lf-inline-action[data-lf-control]:hover {
+  .lf-inline-action[data-lf-control]:hover > .lf-compose-press-word {
     background-color: color-mix(in srgb, var(--lf-ink) 9%, transparent);
     border-color: color-mix(in srgb, var(--lf-ink) 26%, transparent);
   }
-  .lf-inline-action[data-lf-control][data-lf-tone="user"]:hover {
+  .lf-inline-action[data-lf-control][data-lf-tone="user"]:hover
+    > .lf-compose-press-word {
     background-color: color-mix(in srgb, var(--lf-ok) 18%, transparent);
     border-color: var(--lf-ok);
   }
   /* The Threads tone's words wear the page's accent, which a fill stronger than the
      tint can leave under 4.5:1. Under the pointer the press keeps the tint, and the
      hover shows in its border turning to the accent. */
-  .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover {
+  .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover
+    > .lf-compose-press-word {
     background-color: var(--lf-accent-tint);
     border-color: var(--lf-accent);
   }

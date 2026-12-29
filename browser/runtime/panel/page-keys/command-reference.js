@@ -38,7 +38,7 @@
    its draws commit (`WireSearch`, `referencePlace`), and a step begins its walk once the
    search has published the command it chose: Effect doesn't state whether a Mount hears
    a commit before a Command's lookups of it resolve. `?` and Escape are rows of the
-   dialog's own scope (`referenceKeys`), since `?` stands against the page's own `?`
+   dialog's own scope (`REFERENCE_SCOPE`), since `?` stands against the page's own `?`
    and Escape behind a tooltip over the reference: `?` puts the user back in the search,
    as the quick shortcuts preference allows and wherever it isn't typing, and Escape
    clears the search's words, then closes the reference, as a press on the backdrop does,
@@ -794,10 +794,11 @@ const resultsScope = (onCommand         )           => ({
 // search, in place of the page's `?`, and Escape clears the search's words, then closes
 // the reference, as Close does, which names it, behind a tooltip standing over it. The
 // keyboard keeps `?` to the quick shortcuts preference and leaves it to the search while
-// the user types there, and orders Escape's one step (dom/keyboard/key-reading.ts).
-const REFERENCE_KEYS = "command-reference";
-const referenceKeys = (query        )           => ({
-  scope: REFERENCE_KEYS,
+// the user types there, and orders Escape's one step (dom/keyboard/key-reading.ts). Both
+// of Escape's steps are one command, since a scope that changed with the first letter
+// typed would have the keys of every scope on the page read again.
+const REFERENCE_SCOPE           = {
+  scope: "command-reference",
   title: "In Keyboard shortcuts",
   stands: "around",
   // A modal: no key reaches the page behind it.
@@ -811,14 +812,14 @@ const referenceKeys = (query        )           => ({
       listed: "never",
     },
     {
-      command: query ? "command.reference.search.clear" : "command.reference.close",
-      title: query ? "clear search" : "close Keyboard shortcuts",
+      command: "command.reference.close",
+      title: "close Keyboard shortcuts",
       keys: ["Escape"],
       does: "runs",
       listed: "never",
     },
   ],
-});
+};
 const handedBack = UiCommand.map((picked                   ) =>
   picked ? CommandReferenceMessage.HandedBack({ picked }) : Component.noop,
 );
@@ -1055,6 +1056,7 @@ export const CommandReference = Html.component({
     const catalog = shownOf(model, h.reads.quick);
     const shown = projectCommandReference(catalog, model);
     const closesNow =
+      !model.query &&
       h.reads.keyboard.reading.closes?.command === "command.reference.close";
     const anyShown = shown.ids.length > 0;
     return (
@@ -1062,7 +1064,7 @@ export const CommandReference = Html.component({
         ref: DialogRef,
         className: "lf-command-reference",
         label: "Keyboard shortcuts",
-        scope: REFERENCE_KEYS,
+        scope: REFERENCE_SCOPE.scope,
         open: !model.closing,
         onCancel: CommandReferenceMessage.Dismissed(),
         onClose: CommandReferenceMessage.Closed(),
@@ -1074,14 +1076,14 @@ export const CommandReference = Html.component({
         .children(
           KeyScopeRows(h, {
             key: "keys",
-            props: { scope: referenceKeys(model.query) },
+            props: { scope: REFERENCE_SCOPE },
             onEmit: {
               Pressed: ({ command }) =>
-                command === "command.reference.search"
+                command !== "command.reference.close"
                   ? CommandReferenceMessage.FocusedSearch()
-                  : command === "command.reference.close"
-                    ? CommandReferenceMessage.Dismissed()
-                    : CommandReferenceMessage.ClearedSearch(),
+                  : model.query
+                    ? CommandReferenceMessage.ClearedSearch()
+                    : CommandReferenceMessage.Dismissed(),
             },
           }),
           KeyScopeRows(h, {

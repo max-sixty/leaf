@@ -16,7 +16,6 @@ import {
   Component,
   Effect,
   Html,
-  Mount,
   Option,
   Renderer,
   Schema,
@@ -42,7 +41,7 @@ import {
 import { readParked } from "/runtime/lib/parked.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { asSearchField, focusDestination, readLivePages } from "/runtime/widget-api.js";
+import { focusDestination, readLivePages } from "/runtime/widget-api.js";
 import {
   buildFocusUrl,
   buildOpenPageUrl,
@@ -109,16 +108,6 @@ function keepSetting(
 ) {
   return Kept.set({ id: props.id ?? "", name, scope: props.scope }, value);
 }
-
-const SearchFieldMount = Mount.make(
-  "Inbox.SearchField",
-  {},
-  (field: HTMLInputElement) =>
-    Effect.sync(() => {
-      asSearchField(field);
-      return Component.noop;
-    }),
-);
 
 const Shell = Renderer.ref<HTMLDivElement>("Inbox.shell");
 
@@ -510,8 +499,7 @@ const Inbox = Html.component({
                             .value(model.search)
                             .on("input", ({ value }) =>
                               InboxMessage.SetSearch({ value }),
-                            )
-                            .onMount(SearchFieldMount()),
+                            ),
                         onClear: InboxMessage.ClearSearch(),
                       }),
 

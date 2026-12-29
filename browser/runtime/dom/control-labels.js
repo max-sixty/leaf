@@ -1,24 +1,5 @@
-/* Compiled from control-labels.ts by build/typescript.mjs; edit that file. */ import { keepFieldKeys } from "../base/field-keys.js";
-import { coarsePointer } from "../base/pointer.js";
-import { composingKey } from "../lib/keys.js";
-import { labelledBy } from "../lib/shadow-tree.js";
+/* Compiled from control-labels.ts by build/typescript.mjs; edit that file. */ import { labelledBy } from "../lib/shadow-tree.js";
 import { labelWords } from "../lib/words.js";
-
-/** Keep keys typed into a native search field with Leaf (base/field-keys.js), leaving a
- *  key the field's own view prevented with that view. On a phone, a Return that neither
- *  answers puts the keyboard away, which can cover all the search found: the browser
- *  reports the words as changed at that Return, or as the field loses focus. */
-export function asSearchField                       (field   )    {
-  field.enterKeyHint = "search";
-  keepFieldKeys(field, { prevented: "stays" });
-  field.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && composingKey(event)) event.preventDefault();
-  });
-  field.addEventListener("change", () => {
-    if (coarsePointer.matches) field.blur();
-  });
-  return field;
-}
 
 // The elements labelling a form control: its `<label>`s, and what `aria-labelledby`
 // names, as a playground's words beside its range do.

@@ -22,11 +22,14 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
+import { isHTML } from "../../lib/shadow-tree.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
+import { onCurrentLocation } from "../focus.js";
 import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
-import { hearHandedKeys } from "../../base/field-keys.js";
+import { hearHandedKeys, keepFieldKeys } from "../../base/field-keys.js";
+import { coarsePointer } from "../../base/pointer.js";
 import { scopesAround } from "./key-location.js";
 import { KeyAddress, KeyBinding } from "./key-reading.js";
 import { AskKey, sayRan } from "./key-scopes.js";
@@ -354,3 +357,23 @@ export const Keys = Html.component({
     ]);
   },
 });
+
+/** Makes each `.lf-search-input` (lib/controls.js, `searchFieldMarks`) keep its keys with
+ *  Leaf once focus lands on it, after the listeners its own view gave it, across open
+ *  shadow trees too. On a phone, a Return neither answers puts the keyboard away, which
+ *  can cover all the search found: the browser reports the words as changed at that Return. */
+export const searchFieldsLayer = Layer.effectDiscard(
+  registered(() => {
+    const kept = new WeakSet             ();
+    const keep = (node                ) => {
+      if (!isHTML(node, "input") || !node.matches(".lf-search-input") || kept.has(node))
+        return;
+      kept.add(node);
+      keepFieldKeys(node);
+      node.addEventListener("change", () => {
+        if (coarsePointer.matches) node.blur();
+      });
+    };
+    return onCurrentLocation(keep);
+  }),
+);

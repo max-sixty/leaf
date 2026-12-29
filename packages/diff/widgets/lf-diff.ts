@@ -117,7 +117,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   afterPresentation,
-  asSearchField,
   focusDestination,
   langForPath,
   onCurrentLocation,
@@ -1978,17 +1977,15 @@ const Connect = Mount.makeStream(
     ),
 );
 
-// The search field: Leaf's search field (`asSearchField`), whose words reach the
-// Model as the user types, with the height the files keep while a query applies: the
-// height the body reached on screen, down to the window's foot, so what follows the
-// diff in view stays put, and near the page's end the scroll cannot clamp the field out
-// from under the caret. Mounted on the field's container, which holds its Expand all
-// control too.
+// The search field, whose words reach the Model as the user types, with the height the
+// files keep while a query applies: the height the body reached on screen, down to the
+// window's foot, so what follows the diff in view stays put, and near the page's end
+// the scroll cannot clamp the field out from under the caret. Mounted on the field's
+// container, which holds its Expand all control too.
 const Search = Mount.makeStream("SearchDiffFiles", {}, (box: HTMLElement) =>
   listenEvents<DiffMessage>((send, signal) => {
     const field = box.querySelector<HTMLInputElement>("input");
     if (!field) return;
-    asSearchField(field);
     const typed = () => {
       const query = field.value ?? "";
       const body = field.closest(".lf-diff-body");

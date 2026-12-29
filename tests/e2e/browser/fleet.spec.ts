@@ -285,6 +285,7 @@ test("a page's row holds its marks still as its menu button shows", async ({
     const row = page.locator('lf-fleet [data-lf-row="beneath"]', { hasText: title });
     const parts = row.locator(".lf-fleet-row-main > *");
     const more = row.getByRole("button", { name: `Details and actions for ${title}` });
+    await expect(row).toBeVisible();
     const stood = await boxes(parts);
 
     await row.hover();

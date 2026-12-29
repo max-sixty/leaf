@@ -84,7 +84,7 @@ The script prints its result as JSON. Answer as for a launch: with how it sent t
 
 ## The summary
 
-Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. Beside them is a chat with you: this page's own threads, each message in the order it was said, resolved threads the user wrote in included.
+Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. A question that takes one pick shows its choices, and a press on one answers it on its own page, whose agent takes it from there; the others open their pages. Beside them is a chat with you: this page's own threads, each message in the order it was said, resolved threads the user wrote in included.
 
 The user asks quick questions there, about one session or across all of them. One written on a goal or a question carries, as its anchor's `datum`, the goal's `id`, or the question's page key and id with a colon between. Each message the user writes at the chat's foot starts a thread, so read one that leaves its subject out as going on from what was said just before it. Open with the answer itself in one or two sentences. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked. Resolve the thread with your answer where it leaves nothing open: it stays in the chat, and a reply opens it again.
 

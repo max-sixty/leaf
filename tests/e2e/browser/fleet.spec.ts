@@ -2084,6 +2084,26 @@ test.describe("the summary", () => {
     await page.mouse.move(5, 5);
     await page.keyboard.press("Escape");
     await expect(choices).toHaveCount(0);
+
+    // Where the page takes no answer, the question is back with its reason.
+    await page.getByRole("button", { name: "Summary" }).click();
+    await asking.appendEvent({
+      id: "cleared",
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "sail",
+      verb: "choose",
+      detail: { value: null },
+    });
+    await expect(choices).toBeVisible();
+    await page.route("**/api/pages/*/answer", (route) =>
+      route.fulfill({ status: 400, json: { error: "The question has changed" } }),
+    );
+    await choice("The 2 pm").click();
+    await expect(page.getByText("Not answered: The question has changed")).toBeVisible();
+    await expect(choice("The 2 pm")).toHaveAttribute("aria-pressed", "false");
+    takeBrowserErrors(page);
     await live.stop();
   });
 

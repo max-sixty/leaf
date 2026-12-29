@@ -55,6 +55,7 @@ import { FileLockError } from "./file-lock";
 import { ServerChangingError } from "./leases";
 import {
   ExitStatusError,
+  RecordCorruptError,
   RefusedError,
   type RefusalJson,
   detectStderrApart,
@@ -62,7 +63,6 @@ import {
   errorMessage,
 } from "./refusals";
 import { type SignalExit, runMain } from "./run-main";
-import { RecordCorruptError } from "../storage/records";
 import { sandboxRefusal } from "./sandbox";
 
 export interface CliRunResult {

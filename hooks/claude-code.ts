@@ -205,7 +205,8 @@
  *
  * Claude Code generates declarations under .claude-plugin/types/ and a root
  * tsconfig.json when it loads the plugin. Those declarations are absent from
- * its npm package, so hooks/tsconfig.json type-checks only Pi and its watch owner.
+ * its npm package, so hooks/tsconfig.json checks this module against the minimal
+ * ambient declarations in hooks/claude-code-env.d.ts.
  * `pnpm run check:hooks` also runs `claude plugin validate` from the Claude Code
  * that `package.json` pins, which fails where Claude Code would refuse to load this
  * module, as it refuses a `$.env.get` whose name isn't a string literal. Claude Code

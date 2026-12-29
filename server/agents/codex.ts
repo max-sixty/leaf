@@ -15,7 +15,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { isAbsentError } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
+import type { RecordCorruptError } from "../platform/refusals";
 import { Claims } from "./claims";
 import {
   Delivery,

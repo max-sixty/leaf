@@ -244,6 +244,8 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
             return comment.toggleSuggest();
           case "PressedReaction":
             return reactHere(message.emoji, boxAnchor(get), { threads, comment });
+          default:
+            return undefined;
         }
       };
       return ({ message }) => Effect.sync(() => void act(message));

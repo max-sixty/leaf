@@ -150,6 +150,11 @@ for (const touch of [false, true]) {
 
     const reply = card.locator(".lf-thread-reply leaf-text");
     await (touch ? reply.tap() : reply.click());
+    // On an iPhone or iPad, a tap holds the field it focuses midway down the window
+    // until the next frame (dom/on-screen-keyboard.ts, `holdPage`). A person's keyboard
+    // rises before they can type, so let that frame draw: the card is sized for words
+    // typed under the hold as if the field were out of sight.
+    await rendered(page);
     await page.keyboard.insertText(
       "Name the runner in the step itself, since the manifest the supervisor reads " +
         "is written later and a reviewer reading this list cannot see it yet. Say " +

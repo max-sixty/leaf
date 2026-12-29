@@ -688,7 +688,10 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           else search.set(now);
         },
         repeat: (direction) => {
-          if (!accepted) return say.notice("No search to repeat");
+          if (!accepted) {
+            say.notice("No search to repeat");
+            return;
+          }
           const { query, index } = accepted;
           const now = search.peek();
           if (now.query !== query || now.reading !== wholePage())
@@ -696,7 +699,8 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
           const last = search.peek().found.length - 1;
           if (last < 0) {
             accepted = null;
-            return say.notice(`No matches left for “${query}”`);
+            say.notice(`No matches left for “${query}”`);
+            return;
           }
           const next = ListNavigation.step(Math.min(index, last), last, direction);
           accepted = { query, index: next };

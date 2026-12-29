@@ -13,7 +13,6 @@ import {
   userComment,
   writeField,
 } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
@@ -178,18 +177,6 @@ const MARK_SEAM_PAGE = leafPage(
 const MARKED_SENTENCE =
   "First pass: when the deploy fails again in the night, the run is retried until it lands.";
 
-function serveLiveProgress(
-  serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
-  events?: readonly {
-    readonly kind: string;
-    readonly author: "user" | "agent" | "page";
-    readonly [key: string]: unknown;
-  }[],
-) {
-  return serveExample(serve, "live-progress", { env, ...(events ? { events } : {}) });
-}
-
 async function readMarkSeam(page: Page) {
   return page.evaluate(() => {
     const lines = document.getElementById("seam-lines")!;
@@ -228,7 +215,7 @@ test("a comment box follows its passage and resume returns the writer", async ({
   page,
   serve,
 }) => {
-  const served = await serveExample(serve, "triage-board");
+  const served = await serve.authored("triage-board");
   await openPage(page, served.url);
   await resized(page, 780, 400);
   const box = (await page.locator("#triage-lede").boundingBox())!;
@@ -645,14 +632,18 @@ test("quotes cross preserving containers and remain attached", async ({
 });
 
 test("monitoring regions share one collaboration layer and keep focused comments offscreen", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const quote = "1,999 rows";
-  const served = await serveLiveProgress(serve, isolatedSession.env, [
-    userComment("About finance check.", { element: "lp-check-finance", quote }),
-  ]);
+  const served = await serve.authored("live-progress");
+  served.appendEvent(
+    userComment(
+      "About finance check.",
+      { element: "lp-check-finance", quote },
+      { revision: served.version },
+    ),
+  );
 
   await test.step("returning to a check comment moves cleanly with zero events sent", async () => {
     await openPage(page, served.baseUrl);

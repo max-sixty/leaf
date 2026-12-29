@@ -5,7 +5,6 @@ import test from "node:test";
 import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
 import {
   Busy,
-  drawAuthored,
   drawRoot,
   drawSource,
   Kept,
@@ -170,7 +169,7 @@ test("Seat renders authored children beside Leaf's error box when a component th
   }
 });
 
-test("drawAuthored marks authored content and distinguishes it from widget-drawn blocks", async () => {
+test("data-lf-authored marks authored content and distinguishes it from widget-drawn blocks", async () => {
   const { authorWrote } = await import("/runtime/base/ui-marks.js");
   const Listing = Html.component({
     name: "TreeListing",
@@ -185,7 +184,10 @@ test("drawAuthored marks authored content and distinguishes it from widget-drawn
         root.children(
           h.div.children(
             h.pre.class("drawn").children(h.code.children("drawn")),
-            drawAuthored(h, h.props.children ?? []),
+            h.span
+              .attr("data-lf-authored", "")
+              .style({ display: "contents" })
+              .children(drawSource(h, h.props.children ?? [])),
           ),
         ),
       ),

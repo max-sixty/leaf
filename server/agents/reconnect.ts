@@ -17,7 +17,12 @@ import {
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import { RefusedError, type SourceFinding, errorMessage } from "../platform/refusals";
+import {
+  RefusedError,
+  type SourceFinding,
+  errorMessage,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -31,7 +36,7 @@ import {
   isPermissionDenied,
   pluginRoot,
 } from "../storage/files";
-import type { LockedRecordError, RecordCorruptError } from "../storage/records";
+import type { LockedRecordError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims, claimantMatches } from "./claims";
 import { preparingAdapter } from "./codex-adapter";

@@ -32,6 +32,7 @@ import {
   type StructuredFinding,
   toStructuredFinding,
   errorMessage,
+  type RecordCorruptError,
 } from "../platform/refusals";
 import { activateCheckedSource } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -77,7 +78,6 @@ import {
   startLog,
   statIfExists,
 } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { hideFromGit, withRestartingServer } from "./hosting";
 import { canRenew } from "./renewal";
 

@@ -11,6 +11,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { BunServices } from "@effect/platform-bun";
 import { Clock, Console, Duration, Effect, Equal, Option, Predicate } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
@@ -18,13 +19,13 @@ import {
   scopedRenderContext,
   scopedRenderPage,
 } from "../../../../server/render/probes.ts";
-import { SITE_MANIFEST } from "../../../../worker/server/constants.ts";
+import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import { goToThreads, launchHeadlessShell } from "../../lib/browser.ts";
-import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
+import { asUserError, checkFlag, tryAsync, userError } from "../../lib/errors.ts";
 import { answered, type PageStateSnapshot, readState } from "../../lib/page-client.ts";
-import { checkFlag, type JourneyServices } from "../_journey/shared.ts";
 import {
   activationUrl,
+  builtRelease,
   loadPresented,
   localWorker,
   type LocalWorkerHandle,
@@ -33,8 +34,7 @@ import {
   startupProfile,
   startupReading,
   waitForHostNetwork,
-} from "../_journey/website.ts";
-import { builtRelease } from "./common.ts";
+} from "../../lib/website.ts";
 
 const PAGES: ReadonlyArray<readonly [routePath: string, activate: boolean]> = [
   ["/", true],
@@ -734,7 +734,7 @@ const runVerification = Effect.fn("site.verify.runVerification")(function* (
 const verifyTarget = Effect.fn("site.verify.target")(function* (
   target: string,
   release: string | null,
-): Effect.fn.Return<void, CliError.UserError, JourneyServices> {
+): Effect.fn.Return<void, CliError.UserError, BunServices.BunServices> {
   if (target === "website-worker") {
     yield* Effect.scoped(
       Effect.gen(function* () {
@@ -767,7 +767,7 @@ export const verifySite = Effect.fn("site.verify.site")(function* <R>(
 export const verifyCommand = Command.make(
   "verify",
   {
-    target: Argument.String("target").pipe(Argument.withDefault("https://leaf.page")),
+    target: Argument.String("target").pipe(Argument.withDefault(SITE_ORIGIN)),
     release: Flag.String("release").pipe(
       Flag.withDescription(
         "Require this release (default: the one `leaf-dev site build` built).",

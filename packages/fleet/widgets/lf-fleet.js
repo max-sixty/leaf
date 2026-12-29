@@ -48,7 +48,7 @@
  * A Sweep (`s`) steps through every open question on the user and every question waiting
  * in an agent's window across unparked pages (`sweepStops`, taken as it starts),
  * opening each page at its question, with a bar saying which stop of how many, and
- * whether the user has answered it since.
+ * whether that stop has left the queue since.
  *
  * A launch the user is writing in the New session dialog is Leaf's draft for the
  * `launch` verb, the prompt as its words and the other fields in its payload, so Escape,
@@ -148,7 +148,6 @@ import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
 import {
-  asSearchField,
   draft,
   focusDestination,
   readLivePages,
@@ -505,16 +504,10 @@ const FocusSearchCmd = Command.make(
     }),
 );
 
-// A Fleet drawn anew, as a revision draws it, already holds the list: once the field
-// stands, Fleet takes in the pages it mounted with.
-const SearchFieldMount = Mount.make(
-  "Fleet.SearchField",
-  {},
-  (field                  ) =>
-    Effect.sync(() => {
-      asSearchField(field);
-      return FleetMessage.PagesChanged();
-    }),
+// A Fleet drawn anew, as a revision draws it, already holds the list: once it stands,
+// Fleet takes in the pages it mounted with.
+const InitialPages = Subscription.make("Fleet.initialPages", null, () =>
+  Stream.make(FleetMessage.PagesChanged()),
 );
 
 /* The New session dialog's fields beside its prompt, each standing for one key of the
@@ -602,6 +595,10 @@ const SaveLaunchPrompt = Command.make(
     }),
 );
 
+const isoNow = Effect.clockWith((clock) => clock.currentTimeMillis).pipe(
+  Effect.map((ms) => new Date(ms).toISOString()),
+);
+
 /* Reads the launch the draft holds, to be sent as that generation of it. Empty fields are
  * left to the agent. A send from the fields with no prompt written takes the user to the
  * prompt. */
@@ -609,7 +606,7 @@ const ReadLaunch = Command.make(
   "Fleet.readLaunch",
   { args: { widget: Schema.String } },
   ({ widget }) =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       const generation = draft(widget, "launch").read();
       if (!generation?.text.trim()) return FleetMessage.PromptWanted();
       const values = launchFields(generation.payload);
@@ -617,9 +614,10 @@ const ReadLaunch = Command.make(
         const value = values[name]?.trim();
         return value ? [[name, value]         ] : [];
       });
+      const asked = yield* isoNow;
       return FleetMessage.LaunchReady({
         attempt: generation.attempt,
-        asked: new Date().toISOString(),
+        asked,
         prompt: generation.text,
         fields: Object.fromEntries(fields),
       });
@@ -631,8 +629,8 @@ const DateRequest = Command.make(
   "Fleet.dateRequest",
   { args: { subject: Schema.String, ...RequestFields } },
   ({ subject, verb, detail, says }) =>
-    Effect.sync(() => {
-      const asked = new Date().toISOString();
+    Effect.gen(function* () {
+      const asked = yield* isoNow;
       const request = `${subject}@${asked}`;
       return FleetMessage.RequestReady({ request, asked, verb, detail, says });
     }),
@@ -1697,7 +1695,7 @@ const symbolPress = (
   );
 
 // The Sweep's bar over the stage: which stop of how many, the page and its question,
-// whether the user has answered it since the Sweep began, and the steps out of it.
+// whether it has left the queue since the Sweep began, and the steps out of it.
 function renderSweep(
   h                      ,
   sweep                                                                  ,
@@ -2198,6 +2196,7 @@ const Fleet = Html.component({
   // Leaving the window or hiding the tab is the reader looking away from the rail even
   // with the pointer on it, so the rows held there move; a hidden tab draws no glide.
   subscriptions: () => [
+    InitialPages,
     LeftWindow,
     HtmlSubscription.onVisibility((visible) =>
       visible ? undefined : FleetMessage.Settle({ glide: false }),
@@ -2569,7 +2568,6 @@ const Fleet = Html.component({
                       keys
                         .control(filtering.scope(input), "fleet.filter")
                         .ref(SearchRef)
-                        .onMount(SearchFieldMount())
                         .value(model.search)
                         .attr("disabled", exhibit ? "" : undefined)
                         .on("input", ({ value }) =>
@@ -2605,7 +2603,7 @@ const Fleet = Html.component({
                         .class("lf-fleet-list-empty")
                         .attr("data-lf-voice", "leaf")
                         .children(
-                          h.p.children(listEmpty),
+                          h.p.class("lf-rows-empty").children(listEmpty),
                           searching
                             ? h.button
                                 .attrs(

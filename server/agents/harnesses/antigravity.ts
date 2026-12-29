@@ -27,11 +27,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { spawnDetachedQuiet } from "../../platform/detached";
 import { isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError } from "../../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
 import { sandboxRemedy } from "../../platform/sandbox";
 import { readEnv } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
-import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import {
   ANTIGRAVITY_APP,

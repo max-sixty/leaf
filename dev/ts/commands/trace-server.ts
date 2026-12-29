@@ -4,7 +4,6 @@ import { Console, Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
 // Playwright's own `show-trace` also opens a browser, so call only its server primitives.
-// @ts-ignore Playwright publishes no types for it.
 import coreBundle from "playwright-core/lib/coreBundle.js";
 
 export default Command.make(
@@ -19,8 +18,8 @@ export default Command.make(
   },
   Effect.fn(function* ({ trace, host, port }) {
     const resolved = path.resolve(trace);
-    const { startTraceViewerServer, traceViewerPath } = (coreBundle as any).server;
-    const server: any = yield* Effect.promise(() =>
+    const { startTraceViewerServer, traceViewerPath } = coreBundle.server;
+    const server = yield* Effect.promise(() =>
       startTraceViewerServer({
         host,
         port,

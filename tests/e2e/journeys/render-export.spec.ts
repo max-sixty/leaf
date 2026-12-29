@@ -5,7 +5,6 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Response } from "playwright/test";
 import { exportBundle } from "../harness/actions.ts";
-import { readExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
 import { exampleMediaDir } from "../harness/session.ts";
@@ -172,10 +171,7 @@ for (const stem of [
     isolatedSession: session,
     serve,
   }) => {
-    const { html, options } = readExample(
-      stem === "release-query" ? "../tests/fixtures/pages/release-query" : stem,
-    );
-    const served = await serve(html, options);
+    const served = await serve.authored(stem);
     const live = await openPage(await browser.newPage(), served.url);
     const playground = live.locator("lf-playground");
 

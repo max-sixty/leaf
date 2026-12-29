@@ -63,7 +63,13 @@ repos:
         stages: [manual]
         types: [file]
         types_or: [javascript, ts, css]
-        args: [--config=.config/eslint.config.mjs, --max-warnings=0, --no-warn-ignored]
+        args:
+          [
+            --config=.config/eslint.config.mjs,
+            --concurrency=auto,
+            --max-warnings=0,
+            --no-warn-ignored,
+          ]
   - repo: local
     hooks:
       - id: leaf-lint
@@ -98,11 +104,12 @@ repos:
         stages: [manual]
         name: dependency-cruiser
         language: node
-        additional_dependencies: [dependency-cruiser@18.3.1]
+        additional_dependencies: [dependency-cruiser@18.3.1, typescript@6.0.3]
         entry: >-
-          depcruise --config .config/dependency-cruiser.mjs --output-type err browser/runtime
+          sh -c 'depcruise --config .config/dependency-cruiser.mjs --output-type err browser/runtime &&
+          LEAF_DEPCRUISE_GRAPH=ts depcruise --config .config/dependency-cruiser.mjs --output-type err server dev/ts worker/src worker/server'
         pass_filenames: false
-        files: ^(browser/(leaf\.(js|ts)|runtime/.*\.(js|ts))|\.config/dependency-cruiser\.mjs)$
+        files: ^(browser/(leaf\.(js|ts)|runtime/.*\.(js|ts))|(server|dev/ts|worker/(src|server))/.*\.ts|\.config/dependency-cruiser\.mjs)$
       # The modules, exports and types nothing reads, and import cycles
       # (`.config/knip.js`). Whole-tree; files only wakes it.
       - id: knip

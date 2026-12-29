@@ -531,7 +531,12 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         );
         const noLayer = yield* runInspectCli(["page", "inspect", uninitDir]);
         assert.strictEqual(noLayer.result.exitCode, 1);
-        assert.include(noLayer.stdout[0]!, "has no layer.json; run `leaf page init ");
+        const noLayerJson = JSON.parse(noLayer.stdout[0]!) as {
+          readonly error: string;
+          readonly findings: ReadonlyArray<{ readonly code: string }>;
+        };
+        assert.include(noLayerJson.error, "has no layer.json; run `leaf page init ");
+        assert.strictEqual(noLayerJson.findings[0]?.code, "no-layer");
 
         // Newer protocol in layer.json is refused with structured newer-layer finding.
         yield* fs.writeFileString(

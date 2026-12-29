@@ -578,11 +578,19 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
         const found = resolveSubject(get, anchor);
         const target = targetAt(get, anchor);
         const point = pointIn(get, target);
-        if (point) return scrollToElement(point, "nearest");
-        if (anchor?.quote && targetRange(found))
-          return scrollToPassage(targetSegments(found));
+        if (point) {
+          scrollToElement(point, "nearest");
+          return;
+        }
+        if (anchor?.quote && targetRange(found)) {
+          scrollToPassage(targetSegments(found));
+          return;
+        }
         const selected = anchor?.quote && selectedRange(anchor);
-        if (selected) return scrollToRange(selected);
+        if (selected) {
+          scrollToRange(selected);
+          return;
+        }
         if (target) scrollToElement(target, "nearest");
       },
     }),

@@ -9,7 +9,7 @@ import {
   openPanelThread,
   writeField,
 } from "../harness/actions.ts";
-import { readExample, serveExample } from "../harness/examples.ts";
+import { recorded } from "./playwright-trace.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { mediaPath, QUESTION_PAGE } from "../harness/pages.ts";
 import { leafPage, patchManifest, runLeaf } from "../harness/serve.ts";
@@ -132,7 +132,7 @@ test("interactive export with a question reaches application presentation", asyn
   isolatedSession: session,
   serve,
 }) => {
-  const served = await serveExample(serve, "notification-playground");
+  const served = await serve.authored("notification-playground");
   const page = await browser.newPage();
   await openExport(page, session, served.pageDir, "ask.html", { missingBrowser: true });
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute(
@@ -1127,11 +1127,8 @@ test("an export keeps a trace's images offline", async ({
   isolatedSession: session,
   serve,
 }) => {
-  const journey = readExample("developer/playwright-trace-gallery").data[
-    "release-journey"
-  ] as { images: { url: string }[] };
-  const urls = [...new Set(journey.images.map((i) => i.url))].sort();
-  const served = await serveExample(serve, "developer/playwright-trace-gallery");
+  const urls = [...new Set(recorded().images.map((i) => i.url))].sort();
+  const served = await serve.authored("playwright-trace-gallery");
 
   const page = await browser.newPage({
     offline: true,

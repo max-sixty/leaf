@@ -5,7 +5,6 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginRail from "../../../in_page/margin_rail.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import { commentOn, writeField } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
@@ -265,7 +264,7 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     page,
     serve,
   }) => {
-    const served = await serveExample(serve, "triage-board");
+    const served = await serve.authored("triage-board");
     await openPage(page, served.baseUrl);
     await marginsLaidOut(page);
     const column = await readMainColumn(page);

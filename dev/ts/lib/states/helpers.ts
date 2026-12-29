@@ -19,7 +19,7 @@ import {
   ticked,
   waitUntilReady,
 } from "../browser.ts";
-import { decodeDeliveryJsonSync } from "../cli.ts";
+import { decodeDeliveryJsonSync } from "../delivery-json.ts";
 import type { AsyncPageClient, DriveContext } from "../visits.ts";
 
 export const stateDrivesInPage = inPage<typeof StateDrivesMod>(

@@ -1089,15 +1089,7 @@ test("a queue of fourteen shows every row in a laptop's window", async ({
   page,
   serve,
 }) => {
-  const examplesDir = path.join(REPO_ROOT, "examples");
-  const html = fs.readFileSync(path.join(examplesDir, "alert-review.html"), "utf8");
-  const packages = JSON.parse(
-    fs.readFileSync(path.join(examplesDir, "alert-review.layer.json"), "utf8"),
-  ) as string[];
-  const served = await serve(html, {
-    packages,
-    reading: packages.includes("reading"),
-  });
+  const served = await serve.authored("alert-review");
   await openPage(page, served.url);
   await resized(page, 1280, 900);
   const items = page.locator("#ar-queue").getByRole("tab");

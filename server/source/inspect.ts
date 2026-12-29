@@ -16,7 +16,7 @@ import {
   readIndexHtml,
   scriptKind,
 } from "./html";
-import { orLayerUnavailable, readLayerPackages, readPageCandidate } from "./layer";
+import { orLayerUnavailable, readLayerPackages, requirePageCandidate } from "./layer";
 import {
   type LayerFileResource,
   composeLayerFiles,
@@ -300,12 +300,7 @@ export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
         reason: `${read.path} is not UTF-8: ${read.error}`,
       });
     }
-    const candidate = yield* readPageCandidate(pageDir);
-    if (candidate === null) {
-      return yield* new RefusedError({
-        reason: `${pageDir} has no layer.json; run \`leaf page init ${pageDir}\` first`,
-      });
-    }
+    const candidate = yield* requirePageCandidate(pageDir);
     const document = parseSourceDocument(read.html);
     const artifact = yield* captureCandidateArtifact(pageDir, document, candidate);
     return { artifact, document, ...candidate };

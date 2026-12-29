@@ -5,11 +5,11 @@ built with Effect v4 (pinned in `package.json`) on Bun.
 
 - `platform/`: narrow OS and CLI adapters Effect/Bun do not expose — POSIX `flock(2)`
   and leases, process inspection, signal teardown, `EPIPE`-safe fd writing and
-  stdout/stderr separation, JSONL line formatting, refusals, and `effect/cli` refusal
-  presentation.
-- `storage/`: plugin root discovery, canonical page resolution, Leaf-owned symlink
-  checks, machine `StateHome`, `@<since>` record readers, and the shipped files a
-  server holds in memory (`loaded-copy.ts`).
+  stdout/stderr separation, JSONL line formatting, plugin root discovery
+  (`plugin-root.ts`), refusals, and `effect/cli` refusal presentation.
+- `storage/`: canonical page resolution, Leaf-owned symlink checks, machine
+  `StateHome`, `@<since>` record readers, and the shipped files a server holds in
+  memory (`loaded-copy.ts`).
 - `records/`: event-log and observation-log parsing, `FileSystem.File`-backed
   incremental tail reading, pure domain folds (standing, threads, state projection,
   questions, tasks, goals, workflows, canonical activity, recorded facts), pure event
@@ -32,9 +32,13 @@ built with Effect v4 (pinned in `package.json`) on Bun.
 - `commands/`: CLI subcommands wired in `server/main.ts`. Each parses its arguments,
   calls the module that owns the work and prints the result.
 
-`platform/`, `storage/`, `source/` and `records/` import nothing from the other folders.
-Each module owns one concern and states its contract in its header, so find an owner by
-its header and import it directly.
+`platform/` imports no other `server/` folder, and `storage/` only `platform/`.
+`source/` and `records/` import none of `serving/`, `pages/`, `agents/`, `render/` and
+`commands/`. `serving/` imports neither `render/` nor `pages/`, and `render/` doesn't
+import `pages/`. Only `server/main.ts` and `commands/` import `commands/`.
+`.config/dependency-cruiser.mjs` enforces these boundaries. Each module owns one
+concern and states its contract in its header, so find an owner by its header and
+import it directly.
 
 ## One way to do each of these
 

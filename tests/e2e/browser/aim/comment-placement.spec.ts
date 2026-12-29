@@ -8,7 +8,6 @@ import {
   selectionField,
   writeField,
 } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTIONS_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
@@ -60,7 +59,7 @@ async function openReleaseNotes(
   width: number,
   height: number,
 ): Promise<void> {
-  const served = await serveExample(serve, "release-notes");
+  const served = await serve.authored("release-notes");
   await openPage(page, served.url);
   await resized(page, width, height);
 }

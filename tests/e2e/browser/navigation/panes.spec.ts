@@ -14,7 +14,6 @@ import {
   painted,
   writeField,
 } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
@@ -1018,7 +1017,7 @@ test("a passage read in a flowing pane returns after the panes scroll alone", as
   page,
   serve,
 }) => {
-  const served = await serveExample(serve, "wt-merge");
+  const served = await serve.authored("wt-merge");
   await openPage(page, served.url);
   await resized(page, 390, 800);
   await rendered(page);

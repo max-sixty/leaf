@@ -161,6 +161,7 @@ test("effect-tsgo enforces Effect diagnostics under browser/types/tsconfig.json"
     path.join(scratch, "probe.ts"),
     `import { Effect } from "/vendor/effect-ui.js";
 export const broken = Effect.gen(function* () {
+  yield* Effect.void;
   yield* Effect.never;
 });
 `,
@@ -173,6 +174,7 @@ export const broken = Effect.gen(function* () {
     path.join(scratch, "probe.ts"),
     `import { Effect } from "/vendor/effect-ui.js";
 export const fixed = Effect.gen(function* () {
+  yield* Effect.void;
   return yield* Effect.never;
 });
 `,

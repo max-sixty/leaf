@@ -18,8 +18,8 @@ import { TEST_PAGE } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { buildServedReading, neededRevisions } from "../serving/served-page";
 import { dataVersion, readData } from "../source/data";
+import { excerptWords } from "../../browser/runtime/lib/words";
 import { readPageCandidate } from "../source/layer";
-import { fitted } from "../source/passages";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import {
   RevisionCache,
@@ -1539,7 +1539,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           });
 
         const before = yield* readAll();
-        const excerpt = fitted(longText, 400);
+        const excerpt = excerptWords(longText, 400);
         const words = { flag: "Ship dark.", long: excerpt };
         const deliveredDone = before.delivered.events.find(
           (e) => e["id"] === doneEv.id,

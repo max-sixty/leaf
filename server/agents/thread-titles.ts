@@ -15,6 +15,7 @@ import {
   Ref,
   type Scope,
 } from "effect";
+import { excerptWords } from "../../browser/runtime/lib/words";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { type EventRecord, readEvents, readPageLog } from "../records/events";
@@ -65,18 +66,6 @@ const TITLE_RETRY_FOR: Duration.Duration = Duration.seconds(120);
 const TITLE_EXCERPT_LIMIT = 2000;
 const FALLBACK_TITLE_CHARS = 80;
 
-/** Fit `raw` onto one line up to `limit` characters, trimming at a word boundary. */
-const fittedExcerpt = (raw: string, limit: number): string | null => {
-  const collapsed = collapse(raw);
-  if (collapsed.length === 0) return null;
-  const characters = Array.from(collapsed);
-  if (characters.length <= limit) return collapsed;
-  const cut = characters.slice(0, limit).join("");
-  const lastSpace = cut.lastIndexOf(" ");
-  const prefix = lastSpace > Math.floor(limit / 2) ? cut.slice(0, lastSpace) : cut;
-  return `${prefix.replace(/[.,;:!?-]+$/, "").trim()}…`;
-};
-
 /** Build a `thread_title` event record. */
 export const titleEvent = (
   thread: string,
@@ -105,8 +94,8 @@ export const fallbackTitle = (thread: FoldedThread): string | null => {
 
   for (const raw of [firstWords(thread), anchorQuote]) {
     if (raw !== null) {
-      const fitted = fittedExcerpt(raw, FALLBACK_TITLE_CHARS);
-      if (fitted !== null) return fitted;
+      const title = excerptWords(raw, FALLBACK_TITLE_CHARS);
+      if (title.length > 0) return title;
     }
   }
   return null;

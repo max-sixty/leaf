@@ -17,10 +17,9 @@ import { ChildProcessSpawner } from "effect/process";
 import { spawnDetachedQuiet } from "../../platform/detached";
 import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError } from "../../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
-import type { RecordCorruptError } from "../../storage/records";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import {
   isSessionLive,

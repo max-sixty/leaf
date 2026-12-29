@@ -20,7 +20,8 @@ import { sessionReference } from "./routing";
 export function sampleInteractionReference(page: unknown): string | null {
   if (typeof page !== "string" || page.length > 4096 || !SAMPLE_ADDRESS_RE.test(page))
     return null;
-  return sessionReference(page.split("/").at(-1)!.split("~")[0]);
+  const segment = page.split("/").at(-1)?.split("~")[0];
+  return segment ? sessionReference(segment) : null;
 }
 
 export type InteractionProjection = {
@@ -37,7 +38,12 @@ export function projectInteractionBatch(value: unknown): InteractionProjection |
     tab,
     entries: entries.map(
       ({ observed_at, monotonic_ms, sequence, visibility, type, ...open }) => {
-        const { sample, document, userAgent, ...held } = filterKept(open) as {
+        const {
+          sample,
+          document,
+          userAgent: _userAgent,
+          ...held
+        } = filterKept(open) as {
           sample?: string;
           document?: string;
           userAgent?: string;

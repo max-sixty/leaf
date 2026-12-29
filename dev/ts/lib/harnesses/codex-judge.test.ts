@@ -68,3 +68,29 @@ it("points Promptfoo's provider at a home that shares the host's login", async (
     judgeToml(codex, {}),
   );
 });
+
+it("Promptfoo can grade through the installed Codex SDK", async () => {
+  const { loadApiProvider } = await import("promptfoo");
+  const home = makeTempDir("leaf-codex-grader-");
+  // The SDK streams the prompt to the CLI and closes stdin when it is done.
+  const cli = path.join(home, "codex");
+  fs.writeFileSync(cli, "#!/bin/sh\ncat >/dev/null\n", { mode: 0o755 });
+  const provider = await loadApiProvider("openai:codex-sdk", {
+    options: {
+      config: {
+        working_dir: home,
+        skip_git_repo_check: true,
+        cli_env: { HOME: home, CODEX_HOME: home },
+        // Promptfoo checks the SDK on the first turn, before it starts the CLI.
+        codex_path_override: cli,
+        skip_codex_version_check: true,
+      },
+    },
+  });
+  try {
+    const result = await provider.callApi("Grade this sample.");
+    expect(result.error).toBeUndefined();
+  } finally {
+    await provider.cleanup?.();
+  }
+});

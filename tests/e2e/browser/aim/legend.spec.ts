@@ -293,10 +293,11 @@ test("each legend box stays on what it names without a pass", async ({
   expect(await offsets(["nav"])).toEqual([["nav", -1, -1]]);
 
   // A sheet moves two visible paragraphs with no mutation a pass could hear.
-  let [moved, transformed] = await offsets(
+  const [moved, initialTransformed] = await offsets(
     ["p8", "p9"],
     "#p8 { position: relative; left: 30px; } #p9 { transform: translateX(30px); }",
   );
+  let transformed = initialTransformed;
   expect(moved).toEqual(["p8", -1, -1]);
   // Firefox's anchor() omits transforms, so the page has to announce that rearrangement
   // (browser/browser-support.md, "An anchor's transforms in Firefox").

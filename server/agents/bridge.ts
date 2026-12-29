@@ -60,7 +60,11 @@ import {
   writeFdLine,
   writeRawFd,
 } from "../platform/fs-ops";
-import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
+import {
+  STDERR_APART_ENV,
+  errorMessage,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import {
   STDIN_PIPED_ENV,
@@ -70,7 +74,6 @@ import {
   timingSafeEqualString,
 } from "../platform/util";
 import { pluginRoot } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex, StateHome } from "../storage/state-home";
 import { Harnesses } from "./harnesses/index";
 import {

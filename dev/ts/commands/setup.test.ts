@@ -99,7 +99,9 @@ afterEach(async () => {
       fs.closeSync(
         fs.openSync(release, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK),
       );
-    } catch {}
+    } catch {
+      // Pipe had no waiting reader.
+    }
     await ended;
   }
   fs.rmSync(dir, { recursive: true, force: true });

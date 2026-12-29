@@ -22,21 +22,15 @@
    keeps the server's reading of both until the log answers. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import { prepareAuthoredMessage } from "/runtime/records/thread/messages.js";
 import { createSemanticApplication } from "/runtime/state/semantic-application.js";
+import { servedGestureCases } from "../served.mjs";
 
-const { registry, page, cases } = JSON.parse(
-  execFileSync("bun", ["tests/served-records.ts", "--gestures"], {
-    cwd: fileURLToPath(new URL("../..", import.meta.url)),
-    encoding: "utf8",
-  }),
-);
+const { registry, page, cases } = servedGestureCases();
 adoptRegistry(registry);
 
 /** The page's widgets as Leaf captures them before upgrade, and each message holding

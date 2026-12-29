@@ -2,8 +2,8 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { shadowStage } from "/runtime/widget-api.js";
@@ -25,7 +25,7 @@ const Staged = Html.component({
   update: {},
   view: (h) =>
     drawRoot(h, (root) =>
-      root.onMount(Stage({})).children(drawAuthored(h, h.props.children ?? [])),
+      root.onMount(Stage({})).children(drawSource(h, h.props.children ?? [])),
     ),
 });
 

@@ -59,7 +59,6 @@ import {
   keepPlace,
   placeHere,
 } from "../records/dialog-opening.js";
-import { asSearchField } from "../dom/control-labels.js";
 import {
   actionPress,
   pressAttributes,
@@ -486,14 +485,12 @@ const PresentRow = Mount.make(
 // The first row the search shows, by its key, and whether it presses.
 type First = { readonly key: string; readonly available: boolean };
 
-// The search: Leaf's search field (`asSearchField`), starting on the selection the
-// words it opens with had (`caret`).
+// The search's saved caret on reopen (keys are wired by dom/keyboard/keyboard.js).
 const SearchField = Mount.make(
   "PageMap.search",
   { args: { caret: Schema.NullOr(CaretSchema) } },
   (field: HTMLInputElement, { caret }: { caret: Caret | null }) =>
     Effect.sync(() => {
-      asSearchField(field);
       if (caret) field.setSelectionRange(...caret);
       return Component.noop;
     }),

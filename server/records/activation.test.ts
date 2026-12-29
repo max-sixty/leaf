@@ -543,7 +543,7 @@ describe("records/activation", () => {
         const revsDir = pathService.join(roPage, "revisions");
         yield* fs.makeDirectory(revsDir, { recursive: true });
         yield* fs.chmod(revsDir, 0o555);
-        let roHeld: HeldActivation | null = null;
+        let roHeld: HeldActivation | null;
         try {
           const roRes = yield* withActivatedPage(roPage, ({ activation, held }) =>
             Effect.succeed({ activation, held }),

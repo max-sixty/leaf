@@ -3,13 +3,13 @@
  * both from its own `state`: the agent writes the `state` verb with `leaf page report`,
  * and the report's `text` is its note. The author's element marked `slot="name"`
  * stands in the summary, or the worker's id where there is none, and the author's other
- * elements in the body (`drawAuthored`). The browser owns the fold; `HoldReading` lets
+ * elements in the body (in `[data-lf-authored]`). The browser owns the fold; `HoldReading` lets
  * the note stay still while it is read. */
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   HoldReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -116,7 +116,13 @@ export const AtlasWorker = Html.component({
       )
       .children(
         h.summary.class("atlas-worker-summary").children(
-          name.length ? drawAuthored(h, name, { key: "name" }) : id,
+          name.length
+            ? h.span
+                .key("name")
+                .attr("data-lf-authored", "")
+                .style({ display: "contents" })
+                .children(drawSource(h, name))
+            : id,
           h.span
             .class("atlas-worker-state")
             .attr("role", "status")
@@ -134,7 +140,11 @@ export const AtlasWorker = Html.component({
                   .attr("data-lf-said", "")
                   .children(note)
               : null,
-            drawAuthored(h, remit, { key: "remit" }),
+            h.span
+              .key("remit")
+              .attr("data-lf-authored", "")
+              .style({ display: "contents" })
+              .children(drawSource(h, remit)),
           ),
       );
     return drawRoot(h, (root) =>

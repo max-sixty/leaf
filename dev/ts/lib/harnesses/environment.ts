@@ -16,6 +16,7 @@ import {
   HARNESS_IDENTITY_ENV_VARS,
 } from "../../../../server/platform/env.ts";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
+import { isWithinDir } from "../../../../server/storage/files.ts";
 import { REPO_ROOT } from "../repo.ts";
 
 /** Provider keys that would bill a child's work to an API account instead of the
@@ -72,12 +73,6 @@ const headlessShellExecutable = (): string | undefined => {
   return cachedHeadlessShell ?? undefined;
 };
 
-const isUnderRoot = (entry: string): boolean => {
-  if (!entry) return false;
-  const rel = path.relative(REPO_ROOT, path.resolve(entry));
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-};
-
 const isLeafBinDir = (entry: string): boolean => {
   if (!entry) return false;
   try {
@@ -120,7 +115,12 @@ export const armEnvironment = (
   env["UV_CACHE_DIR"] ??= path.join(accountHomeDir(), ".cache", "uv");
   const cleanPath = (env["PATH"] ?? "")
     .split(path.delimiter)
-    .filter((entry) => entry.length > 0 && !isUnderRoot(entry) && !isLeafBinDir(entry));
+    .filter(
+      (entry) =>
+        entry.length > 0 &&
+        !isWithinDir(path.resolve(entry), REPO_ROOT) &&
+        !isLeafBinDir(entry),
+    );
   if (options?.payload !== undefined) {
     cleanPath.unshift(path.join(options.payload, "bin"));
   }

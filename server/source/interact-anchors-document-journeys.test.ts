@@ -82,6 +82,9 @@ const cmt = (c: J.JourneyPageCtx, text: string, opts: CmtOpts = {}) =>
     Effect.flatMap((t) => t.cmdComment(c.pageDir, text, { title: "T", ...opts })),
   );
 
+const commentAnchor = (event: EventRecord | undefined) =>
+  event?.kind === "comment" ? event.anchor : undefined;
+
 const okCheck = (c: J.JourneyPageCtx, h?: string) =>
   Effect.map(h !== undefined ? c.chk(h) : c.check(), (r) => expect(r.status).toBe(0));
 
@@ -206,9 +209,11 @@ describe("Anchor & thread-projection journeys", () => {
         );
         const cur = { element: "flow", part: "node:A" };
         expect([mv.revision, mv.anchor]).toEqual([2, cur]);
-        const orig = (yield* c.events()).find((e) => e.id === root.id) as any;
-        expect(orig.anchor?.element).toBe("old-wording");
-        expect(orig.anchor?.quote).toBe("The retry starts here.");
+        const origAnchor = commentAnchor(
+          (yield* c.events()).find((e) => e.id === root.id),
+        );
+        expect(origAnchor?.element).toBe("old-wording");
+        expect(origAnchor?.quote).toBe("The retry starts here.");
         expect((yield* stateOf(c.pageDir)).threads).toEqual([
           threadRow(root.id, cur, [root.id, mv.id]),
         ]);
@@ -245,8 +250,8 @@ describe("Anchor & thread-projection journeys", () => {
           expect((yield* stateOf(c.pageDir)).threads).toEqual([
             threadRow(root.id, null, [root.id, det.id]),
           ]);
-          expect((evs.find((e) => e.id === root.id) as any).anchor).toEqual(
-            (root as any).anchor,
+          expect(commentAnchor(evs.find((e) => e.id === root.id))).toEqual(
+            commentAnchor(root),
           );
           yield* okCheck(c);
           yield* c.replyOk(root.id, "Reattached.", "--element", "flow");
@@ -300,7 +305,7 @@ describe("Anchor & thread-projection journeys", () => {
           parent: roots["Gamma"]!.id,
           text: "Revise too.",
         });
-        const rAnchor = (roots["Alpha"] as any).anchor;
+        const rAnchor = commentAnchor(roots["Alpha"]);
         const react = yield* c.cmd({
           kind: "comment",
           author: "user",
@@ -329,9 +334,9 @@ describe("Anchor & thread-projection journeys", () => {
         expect(byId.get(roots["Alpha"]!.id)?.anchor).toEqual({ element: "labels" });
         expect(byId.get(roots["Gamma"]!.id)?.anchor).toEqual({ element: "labels" });
         expect(byId.get(roots["Unchanged"]!.id)?.anchor).toEqual(
-          (roots["Unchanged"] as any).anchor,
+          commentAnchor(roots["Unchanged"]),
         );
-        expect(byId.get(closed.id)?.anchor).toEqual((closed as any).anchor);
+        expect(byId.get(closed.id)?.anchor).toEqual(commentAnchor(closed));
         expect(st.activity.answers).toEqual(beforeAns);
 
         const evs = yield* c.events();
@@ -345,8 +350,8 @@ describe("Anchor & thread-projection journeys", () => {
           msgs,
         );
         for (const r of Object.values(roots)) {
-          expect((evs.find((e) => e.id === r.id) as any).anchor).toEqual(
-            (r as any).anchor,
+          expect(commentAnchor(evs.find((e) => e.id === r.id))).toEqual(
+            commentAnchor(r),
           );
         }
         yield* stateOf(p);

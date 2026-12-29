@@ -177,7 +177,7 @@ const owedOf = (
 const userQs = (st: WholePageState) =>
   st.questions.filter((q) => q["next_actor"] === "user");
 const stateOf = (p: string) =>
-  cmdPageState(p) as Effect.Effect<WholePageState, unknown, never>;
+  cmdPageState(p).pipe(Effect.map((st) => st as WholePageState));
 
 const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   dir,

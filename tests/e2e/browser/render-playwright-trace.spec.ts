@@ -496,7 +496,7 @@ test(
       els.map((el) => el.getBoundingClientRect().height);
     const held = await holdMatching(page, () => true, "**/widgets/lf-trace*.js");
     const taken: Route[] = [];
-    let before: number[] = [];
+    let before: number[];
     try {
       await page.goto(served.url, { waitUntil: "commit" });
       taken.push(await held.next(), await held.next());

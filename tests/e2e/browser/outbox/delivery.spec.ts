@@ -407,9 +407,15 @@ test.describe("presentation faults", () => {
     const fault = "injected accepted-state commit fault";
     const older = Promise.withResolvers<Route>();
     let reads: "hold" | "refuse" | "pass" = "hold";
-    await page.route("**/api/state*", (route) => {
-      if (reads === "pass") return route.continue();
-      if (reads === "refuse") return refuse(route);
+    await page.route("**/api/state*", async (route) => {
+      if (reads === "pass") {
+        await route.continue();
+        return;
+      }
+      if (reads === "refuse") {
+        await refuse(route);
+        return;
+      }
       reads = "refuse";
       older.resolve(route);
     });

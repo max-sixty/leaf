@@ -821,8 +821,7 @@ export class SampleRuntime extends Context.Service<
             frame.src = url;
             return Effect.sync(() => frame.removeEventListener("load", onLoad));
           });
-        const upgraded = (ready: Promise<SampleReady>) =>
-          Effect.tryPromise({ try: () => ready, catch: (error) => error });
+        const upgraded = (ready: Promise<SampleReady>) => Effect.promise(() => ready);
         // Loads `alloc` into the frame, up to its document's usable interface.
         const load = (alloc: Allocation) =>
           Effect.gen(function* () {

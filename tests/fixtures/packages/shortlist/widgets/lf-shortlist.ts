@@ -64,8 +64,7 @@ const ListenToggle = Mount.makeStream(
   (host: HTMLElement) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        const controller = new AbortController();
-        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+        const signal = yield* Effect.abortSignal;
         host.addEventListener(
           "command",
           (event) => {
@@ -75,7 +74,7 @@ const ListenToggle = Mount.makeStream(
             if (source instanceof HTMLButtonElement && source.value)
               Queue.offerUnsafe(queue, Message.Toggled({ key: source.value }));
           },
-          { signal: controller.signal },
+          { signal },
         );
       }),
     ),

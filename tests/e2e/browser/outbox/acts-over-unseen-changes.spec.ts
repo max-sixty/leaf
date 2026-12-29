@@ -167,9 +167,11 @@ test("quick presses refused for one change on another device are told once", asy
   await phone.context().setOffline(false);
   await expect(phone.getByText(/Not saved: Moved Ben/).first()).toBeVisible();
   for (const device of [phone, computer]) await farTable(device, "Ben");
-  expect(await phone.evaluate(() => [...(window as any).heard])).toEqual([
-    "Not saved: Moved Ben in the seats — Changed elsewhere",
-  ]);
+  expect(
+    await phone.evaluate(() => [
+      ...(window as Window & { heard?: Set<string> }).heard!,
+    ]),
+  ).toEqual(["Not saved: Moved Ben in the seats — Changed elsewhere"]);
   takeBrowserErrors(phone);
 });
 

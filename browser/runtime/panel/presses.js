@@ -134,7 +134,10 @@ const actsOf = (
       if (group) openPanel({ view: "group", group });
     },
     PressedControl: ({ key, binding }) => {
-      if (key === "versions") return openPanel({ view: "versions" });
+      if (key === "versions") {
+        openPanel({ view: "versions" });
+        return;
+      }
       const entry = pageControls().find((candidate) => candidate.key === key);
       if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
     },

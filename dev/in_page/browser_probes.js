@@ -1,5 +1,17 @@
-/* Compiled from browser_probes.ts by build/typescript.mjs; edit that file. */ /* Browser-side settlement, focus, and PNG canvas helpers shared by
-   `dev/ts/lib/browser.ts` and `dev/ts/commands/_placement/`. */
+/* Compiled from browser_probes.ts by build/typescript.mjs; edit that file. */ /* Browser-side settlement, focus, and canvas image helpers shared by
+   `dev/ts/lib/browser.ts` and `dev/ts/lib/images.ts`. */
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -54,12 +66,19 @@ export function blurActive()       {
   if (at instanceof HTMLElement || at instanceof SVGElement) at.blur();
 }
 
-/** Crop and annotate a base64 PNG in an offscreen 2D canvas, returning base64 PNG. */
-export async function editPngInCanvas(req                )                  {
-  const bin = atob(req.b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+/** Crop, wash, annotate, resize, and encode a base64 image in an OffscreenCanvas. */
+export async function editImageInCanvas(req                 )                  {
+  const blob = new Blob([Uint8Array.fromBase64(req.b64)]);
+  const bmp = await createImageBitmap(
+    blob,
+    req.resize
+      ? {
+          resizeWidth: req.resize[0],
+          resizeHeight: req.resize[1],
+          resizeQuality: "high",
+        }
+      : undefined,
+  );
   const scale = req.scale ?? 1;
   const [x0, y0, x1, y1] = req.crop
     ? [
@@ -69,21 +88,24 @@ export async function editPngInCanvas(req                )                  {
         Math.max(1, Math.min(bmp.height, Math.round(req.crop[3] * scale))),
       ]
     : [0, 0, bmp.width, bmp.height];
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, x1 - x0);
-  canvas.height = Math.max(1, y1 - y0);
+  const canvas = new OffscreenCanvas(Math.max(1, x1 - x0), Math.max(1, y1 - y0));
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     bmp.close();
     throw new Error("2D canvas context unavailable");
   }
-  ctx.save();
   ctx.translate(-x0, -y0);
   ctx.drawImage(bmp, 0, 0);
-  if (req.color) {
-    const [r, g2, b] = req.color;
-    ctx.fillStyle = `rgba(${r},${g2},${b},${70 / 255})`;
-    for (const box of req.filled ?? []) {
+  const { width, height } = bmp;
+  bmp.close();
+  if (req.wash) {
+    ctx.fillStyle = req.wash;
+    ctx.fillRect(0, 0, width, height);
+  }
+  for (const mark of req.marks ?? []) {
+    const [r, g, b] = mark.color;
+    ctx.fillStyle = `rgba(${r},${g},${b},${70 / 255})`;
+    for (const box of mark.filled ?? []) {
       ctx.fillRect(
         scale * (box.left - 1),
         scale * box.top,
@@ -91,10 +113,10 @@ export async function editPngInCanvas(req                )                  {
         scale * (box.bottom - box.top),
       );
     }
-    ctx.strokeStyle = `rgb(${r},${g2},${b})`;
+    ctx.strokeStyle = `rgb(${r},${g},${b})`;
     ctx.lineWidth = 3 * scale;
     const inset = 1.5 * scale;
-    for (const box of req.outlined ?? []) {
+    for (const box of mark.outlined ?? []) {
       const bw = scale * (box.right - box.left + 8) - 2 * inset;
       const bh = scale * (box.bottom - box.top + 6) - 2 * inset;
       if (bw <= 0 || bh <= 0) continue;
@@ -109,7 +131,29 @@ export async function editPngInCanvas(req                )                  {
       ctx.stroke();
     }
   }
-  ctx.restore();
+  const encoded = await canvas.convertToBlob(
+    req.format === "jpeg"
+      ? { type: "image/jpeg", quality: 0.82 }
+      : { type: "image/png" },
+  );
+  return new Uint8Array(await encoded.arrayBuffer()).toBase64();
+}
+
+/** Decode a base64 image to its RGBA pixels in an OffscreenCanvas. */
+export async function decodeImageInCanvas(b64        )
+
+
+
+   {
+  const bmp = await createImageBitmap(new Blob([Uint8Array.fromBase64(b64)]));
+  const { width, height } = bmp;
+  const ctx = new OffscreenCanvas(width, height).getContext("2d");
+  if (!ctx) {
+    bmp.close();
+    throw new Error("2D canvas context unavailable");
+  }
+  ctx.drawImage(bmp, 0, 0);
   bmp.close();
-  return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
+  const pixels = ctx.getImageData(0, 0, width, height).data;
+  return { width, height, rgba: new Uint8Array(pixels.buffer).toBase64() };
 }

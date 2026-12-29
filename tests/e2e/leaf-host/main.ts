@@ -1,6 +1,7 @@
 /**
  * One Bun process per Playwright test worker that serves its tests' pages,
- * runs the page, data and thread commands the harness needs, and drives the server-only
+ * runs the page, data, file and thread commands the harness needs, caches
+ * `page init` templates per package selection, and drives the server-only
  * thread, delivery, and Codex-claim calls that have no CLI flag, through the modules
  * `bin/leaf` runs. A `leaf` process compiles Leaf's source and reads all it ships again each time
  * it starts, which took longer than most tests' own steps.
@@ -27,6 +28,8 @@ import {
   Layer,
   Option,
   Scope,
+  Stdio,
+  Stream,
 } from "effect";
 import { Command } from "effect/cli";
 import type {
@@ -35,6 +38,7 @@ import type {
   HostRequest,
   HostSessionEnv,
 } from "./messages.ts";
+import { asUserError, tryAsync, userError } from "../../../dev/ts/lib/errors.ts";
 import { composeProductDoc, mediaUrl } from "../../../dev/ts/lib/docs.ts";
 import { pinnedAssets } from "../../../dev/ts/lib/leaf-assets.ts";
 import {
@@ -49,6 +53,7 @@ import { Delivery } from "../../../server/agents/delivery.ts";
 import { Sessions } from "../../../server/agents/sessions.ts";
 import { Thread } from "../../../server/agents/thread.ts";
 import { dataCommand } from "../../../server/commands/data.ts";
+import { fileCommand } from "../../../server/commands/file.ts";
 import { pageCommand } from "../../../server/commands/page-events.ts";
 import { threadCommand } from "../../../server/commands/thread.ts";
 import { LiveLayer } from "../../../server/live-layer.ts";
@@ -57,7 +62,7 @@ import { renewForCommand } from "../../../server/pages/renewal.ts";
 import { runLeafCommand } from "../../../server/platform/cli-presenter.ts";
 import { Leases, WAITER_LOCK } from "../../../server/platform/leases.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
-import { randomHex } from "../../../server/platform/util.ts";
+import { randomHex, readEnv } from "../../../server/platform/util.ts";
 import { initialTailState, readTail } from "../../../server/records/events.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
 import { outputFindings } from "../../../server/render/output-findings.ts";
@@ -68,7 +73,7 @@ import { LoadedCopyLayer } from "../../../server/storage/loaded-copy.ts";
 import { StateHome } from "../../../server/storage/state-home.ts";
 
 const leafCommand = Command.make("leaf").pipe(
-  Command.withSubcommands([pageCommand, dataCommand, threadCommand]),
+  Command.withSubcommands([pageCommand, dataCommand, fileCommand, threadCommand]),
 );
 
 const PageLayer = WakeNotifier.liveLayer.pipe(Layer.provideMerge(LiveLayer));
@@ -102,6 +107,74 @@ const withLive = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>) 
 const servers = new Map<string, Scope.Closeable>();
 const waitLeases = new Map<string, Scope.Closeable>();
 
+const runInProcess = (
+  env: HostSessionEnv,
+  args: ReadonlyArray<string>,
+  stdin?: string,
+) => {
+  const out: Array<string> = [];
+  const say = (line: string) => Effect.sync(() => void out.push(line));
+  return runLeafCommand(leafCommand, args, {
+    writeStdout: say,
+    writeStderr: say,
+  }).pipe(
+    Effect.provideService(
+      SignalExit,
+      SignalExit.of({
+        setExitCode: () => Effect.void,
+        receivedSignal: Effect.undefined,
+      }),
+    ),
+    Effect.updateService(Stdio.Stdio, (stdio) =>
+      stdin === undefined
+        ? stdio
+        : { ...stdio, stdin: Stream.make(new TextEncoder().encode(stdin)) },
+    ),
+    (command) => inSession(env, command),
+    Effect.flatMap(({ exitCode }) =>
+      exitCode === 0
+        ? Effect.succeed(out.join("\n"))
+        : Effect.fail(
+            userError(`leaf ${args.join(" ")} exited ${exitCode}\n${out.join("\n")}`),
+          ),
+    ),
+    Effect.mapError(asUserError),
+  );
+};
+
+// Worker-scoped cache of `leaf page init` templates, keyed by package selection,
+// stored alongside the worker's `XDG_STATE_HOME` so worker teardown removes it.
+const templatesDir = path.join(
+  path.dirname((await Effect.runPromise(readEnv("XDG_STATE_HOME")))!),
+  "templates",
+);
+const templates = new Map<string, Promise<string>>();
+
+const copyTemplate = (
+  env: HostSessionEnv,
+  selection: ReadonlyArray<string>,
+  destination: string,
+) =>
+  tryAsync(async () => {
+    const key = JSON.stringify(selection);
+    let pending = templates.get(key);
+    if (!pending) {
+      const templateDir = path.join(templatesDir, `tpl-${templates.size}`);
+      pending = Effect.runPromise(
+        runInProcess(env, ["page", "init", ...selection, templateDir]),
+      ).then(() => templateDir);
+      templates.set(key, pending);
+    }
+    fs.cpSync(await pending, destination, { recursive: true });
+    return "";
+  });
+
+/** `runInProcess`, with `page init` copied from the worker's template. */
+const run = (env: HostSessionEnv, args: ReadonlyArray<string>, stdin?: string) =>
+  args[0] === "page" && args[1] === "init"
+    ? copyTemplate(env, args.slice(2, -1), args.at(-1)!)
+    : runInProcess(env, args, stdin);
+
 const closing = (scopes: Map<string, Scope.Closeable>, key: string) => {
   const scope = scopes.get(key);
   scopes.delete(key);
@@ -112,28 +185,8 @@ const closing = (scopes: Map<string, Scope.Closeable>, key: string) => {
 
 const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
   switch (request.op) {
-    case "run": {
-      const out: Array<string> = [];
-      const say = (line: string) => Effect.sync(() => void out.push(line));
-      return runLeafCommand(leafCommand, request.args, {
-        writeStdout: say,
-        writeStderr: say,
-      }).pipe(
-        Effect.provideService(
-          SignalExit,
-          SignalExit.of({
-            setExitCode: () => Effect.void,
-            receivedSignal: Effect.undefined,
-          }),
-        ),
-        (command) => inSession(request.env, command),
-        Effect.flatMap(({ exitCode }) =>
-          exitCode === 0
-            ? Effect.succeed(out.join("\n"))
-            : Effect.fail(`exit code ${exitCode}\n${out.join("\n")}`),
-        ),
-      );
-    }
+    case "run":
+      return run(request.env, request.args);
     case "events":
       return inSession(
         request.env,
@@ -218,18 +271,21 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
       ).pipe(Effect.as(""));
     case "prepareAuthored": {
       const runLeaf: LeafRunner = (args, stdin) =>
-        runChecked(path.resolve("bin/leaf"), args, {
-          env: request.env,
-          label: `leaf ${args.join(" ")}`,
-          ...(stdin === undefined ? {} : { stdin }),
-        });
+        args[0] === "package"
+          ? runChecked(path.resolve("bin/leaf"), args, {
+              env: request.env,
+              ...(stdin === undefined ? {} : { stdin }),
+            })
+          : run(request.env, args, stdin);
       return withLive(
         request.env,
         Effect.gen(function* () {
           const source = fs.existsSync(request.source)
             ? request.source
             : yield* namedSource(request.source);
-          const fixture = yield* readFixture(source, { runLeaf });
+          const rawFixture = yield* readFixture(source, { runLeaf });
+          const fixture =
+            request.log === false ? { ...rawFixture, seed: null } : rawFixture;
           const { versions } = yield* preparePage(request.pageDir, fixture, runLeaf, {
             currentNote: "t",
           });

@@ -413,12 +413,14 @@ export const makeClaudeCode = (
     compact: Effect.gen(function* () {
       const before = (yield* transcript).length;
       yield* say("/compact");
-      return Effect.gen(function* () {
-        const records = (yield* transcript).slice(before);
-        const at = records.findIndex(({ subtype }) => subtype === "compact_boundary");
-        yield* checkFlag(at !== -1, "the session did not compact");
-        return records.slice(at).map(contextRecord);
-      });
+      return {
+        read: Effect.gen(function* () {
+          const records = (yield* transcript).slice(before);
+          const at = records.findIndex(({ subtype }) => subtype === "compact_boundary");
+          yield* checkFlag(at !== -1, "the session did not compact");
+          return records.slice(at).map(contextRecord);
+        }),
+      };
     }),
     records: transcript.pipe(
       Effect.map((records) => {

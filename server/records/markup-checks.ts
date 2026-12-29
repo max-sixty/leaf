@@ -6,7 +6,7 @@
  */
 import { Predicate } from "effect";
 import * as parse5 from "parse5";
-import { holdsFor } from "../../browser/runtime/lib/declared-fact";
+import { authoredInert, bodyIsData } from "../../browser/runtime/lib/declared-fact";
 import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
 import { SLOTS, SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { elementAt, formatQuoted } from "../platform/refusals";
@@ -34,7 +34,6 @@ import {
   type ElementDeclaration,
   GOAL_ATTRIBUTE,
   INPUT_BINDINGS,
-  bodyIsData,
   elementDeclaration,
   elementMembers,
   stateSpecs,
@@ -170,12 +169,11 @@ export const inertAllocationAdvice = (
   document.authoring.authoredAllocations.flatMap((item) => {
     const { tag, id, line, attr, value, attrs, inTemplate, content } = item;
     const { space, bound } = registry.$marks;
-    if (inTemplate || (attr !== space.authored && attr !== bound.authored)) return [];
-    const flows =
-      attr === space.authored &&
-      holdsFor(attrs, elementDeclaration(registry, tag)?.flow);
-    if (content && !flows) return [];
-    const holds = flows ? "flow" : "content";
+    const key =
+      attr === space.authored ? "space" : attr === bound.authored ? "bound" : null;
+    if (inTemplate || key === null) return [];
+    const holds = authoredInert(key, elementDeclaration(registry, tag), attrs, content);
+    if (holds === null) return [];
     return [
       makeCheckFinding("inert-allocation", elementAt(tag, id), {
         line,

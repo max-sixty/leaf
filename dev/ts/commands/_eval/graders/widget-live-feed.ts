@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Predicate } from "effect";
+import { cssNodes, parseStylesheet } from "../../../../../server/source/css.ts";
 import { rendered } from "../../../lib/browser.ts";
 import { filesUnder, type GraderContext, localPackages } from "./saved-page.ts";
 import { failed, gradeWidget, type LivePage, type Verdict } from "./widget-operate.ts";
@@ -20,7 +21,9 @@ const usesContainerQuery = (root: string): boolean =>
   filesUnder(root, ".css").some(
     (rel) =>
       !rel.split(path.sep).includes("vendor") &&
-      /@container\b/i.test(fs.readFileSync(path.join(root, rel), "utf8")),
+      cssNodes(parseStylesheet(fs.readFileSync(path.join(root, rel), "utf8"))).some(
+        (node) => node.type === "at-rule" && node.lowerName === "container",
+      ),
   );
 
 const operate = async ({ view, directory }: LivePage): Promise<Verdict> => {

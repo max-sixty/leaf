@@ -38,6 +38,7 @@ import { setScroll } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
 import { under } from "../lib/shadow-tree.js";
+import { viewChildren } from "../lib/source-nodes.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import {
@@ -168,11 +169,7 @@ export function activeViewId(
   holderId        ,
   children                       ,
 )                {
-  const members = children
-    .filter(
-      (child)                         => typeof child !== "string" && !!child.view,
-    )
-    .map((entry) => indexSource([entry]).byId);
+  const members = viewChildren(children).map((entry) => indexSource([entry]).byId);
   const last = holderId ? get(lastShownAtom(holderId)) : null;
   const saved = holderId ? get(openedIn(holderId)) : undefined;
   const member = openingOf(last, saved, members, (ids, id) => ids.has(id));

@@ -137,6 +137,12 @@ const KEEPS_OWED = "what an answer leaves owed stays on the user's or agent's li
 const KEEPS_PLACED =
   "a thread the agent answers in words after a revision moved it to its element stands where the agent placed it";
 
+/** The questions a task holds out of Questions, and those it leaves there. */
+export const HOLDS =
+  "the task redraws, settles or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it";
+export const STANDS =
+  "a question the task touches only in part or only gathers more evidence on, or one whose pick you would act on now";
+
 const makeStructuredFinding = (
   code: string,
   severity: "error" | "advice",
@@ -285,6 +291,18 @@ export const agentFindings = {
       "advice",
       `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
       { page, task, title },
+    ),
+  // Which to hold is the rule that a delivery's `questions` carry
+  // (`$events.answering.reply`), for a task that no delivery started.
+  openQuestions: (
+    status: string,
+    questions: ReadonlyArray<{ readonly id: string; readonly text: string }>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "open-questions",
+      "advice",
+      `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --gates <id>\`, with a \`--gates\` for each one you hold, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
+      { questions },
     ),
   owedResponse: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(

@@ -8,6 +8,7 @@
  */
 import { Predicate, Result } from "effect";
 import { Base64 } from "effect/encoding";
+import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
 import { layoutNames } from "../../browser/runtime/lib/layout-names";
 import { extractCssUrlSpans } from "../source/css";
 import {
@@ -25,11 +26,7 @@ import {
   type SourceDocument,
 } from "../source/html";
 import { DOCUMENT_LAYER_ORDER } from "../source/layer-sheets";
-import {
-  type RegistryObject,
-  bodyIsData,
-  elementDeclaration,
-} from "../source/registry";
+import { type RegistryObject, elementDeclaration } from "../source/registry";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,

@@ -1484,7 +1484,7 @@ export default [
     },
   },
   {
-    // The Playwright driver imports the probe route Python selects at runtime. It is
+    // The Playwright driver imports the probe route its caller selects at runtime. It is
     // the loader being tested; every probe behind that route keeps static imports.
     files: ["server/render/render-probes/driver.js"],
     languageOptions: { sourceType: "script" },

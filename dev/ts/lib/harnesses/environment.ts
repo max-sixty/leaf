@@ -72,10 +72,12 @@ const headlessShellExecutable = (): string | undefined => {
   return cachedHeadlessShell ?? undefined;
 };
 
+// `isWithinDir` (server/storage/files.ts) asks the same, but that module loads `bun:ffi`,
+// and Node loads this one for the eval judges (`../errors.ts`).
 const isUnderRoot = (entry: string): boolean => {
   if (!entry) return false;
-  const rel = path.relative(REPO_ROOT, path.resolve(entry));
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  const target = path.resolve(entry);
+  return target === REPO_ROOT || target.startsWith(`${REPO_ROOT}${path.sep}`);
 };
 
 const isLeafBinDir = (entry: string): boolean => {

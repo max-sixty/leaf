@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Regional service readiness</title>
+  </head>
+  <body>
+    <main>
+      <h1>Regional service readiness audit</h1>
+      <p id="lede">
+        All 48 regional service checks passed their 24-hour staging soak for v4.2.
+        Detailed per-region metrics stay visible below for sign-off; nightly CI notes
+        sit collapsed at the end.
+      </p>
+      <section id="audit-01">
+        <h3>Audit 1: search-gateway (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering edge routing and request signing
+          completed its 24-hour soak in us-east with p95 latency at 21 ms and 0.01%
+          error rate across 1.8M replayed requests. Memory stayed flat under 2x peak
+          traffic, graceful drain finished under 4 seconds with zero dropped in-flight
+          RPCs, and schema compatibility checks passed against both v4.1 and v4.2
+          clients. Rollback procedure verified on staging-us-east with automatic health
+          gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-02">
+        <h3>Audit 2: query-planner (us-west)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering cost-based shard fanout and facet
+          scoring completed its 24-hour soak in us-west with p95 latency at 34 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-03">
+        <h3>Audit 3: index-reader (eu-west)</h3>
+        <p>
+          Deployment <code>v4.1.9</code> covering segment cache and posting list
+          decoding completed its 24-hour soak in eu-west with p95 latency at 19 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-04">
+        <h3>Audit 4: ingest-pipeline (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering catalog delta ingestion and schema
+          validation completed its 24-hour soak in ap-south with p95 latency at 48 ms
+          and 0.03% error rate across 1.8M replayed requests. Memory stayed flat under
+          2x peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-05">
+        <h3>Audit 5: rank-scorer (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering second-stage reranking and feature
+          hydration completed its 24-hour soak in us-east with p95 latency at 29 ms and
+          0.01% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-east with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-06">
+        <h3>Audit 6: quota-guard (us-west)</h3>
+        <p>
+          Deployment <code>v4.1.8</code> covering per-tenant token buckets and burst
+          throttling completed its 24-hour soak in us-west with p95 latency at 6 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-07">
+        <h3>Audit 7: snapshot-sync (eu-west)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering cross-region index replication and
+          checksums completed its 24-hour soak in eu-west with p95 latency at 62 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-08">
+        <h3>Audit 8: audit-collector (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering structured query metrics and replay
+          archiving completed its 24-hour soak in ap-south with p95 latency at 14 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-09">
+        <h3>Audit 9: search-gateway (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering edge routing and request signing
+          completed its 24-hour soak in us-east with p95 latency at 21 ms and 0.01%
+          error rate across 1.8M replayed requests. Memory stayed flat under 2x peak
+          traffic, graceful drain finished under 4 seconds with zero dropped in-flight
+          RPCs, and schema compatibility checks passed against both v4.1 and v4.2
+          clients. Rollback procedure verified on staging-us-east with automatic health
+          gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-10">
+        <h3>Audit 10: query-planner (us-west)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering cost-based shard fanout and facet
+          scoring completed its 24-hour soak in us-west with p95 latency at 34 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-11">
+        <h3>Audit 11: index-reader (eu-west)</h3>
+        <p>
+          Deployment <code>v4.1.9</code> covering segment cache and posting list
+          decoding completed its 24-hour soak in eu-west with p95 latency at 19 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-12">
+        <h3>Audit 12: ingest-pipeline (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering catalog delta ingestion and schema
+          validation completed its 24-hour soak in ap-south with p95 latency at 48 ms
+          and 0.03% error rate across 1.8M replayed requests. Memory stayed flat under
+          2x peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-13">
+        <h3>Audit 13: rank-scorer (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering second-stage reranking and feature
+          hydration completed its 24-hour soak in us-east with p95 latency at 29 ms and
+          0.01% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-east with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-14">
+        <h3>Audit 14: quota-guard (us-west)</h3>
+        <p>
+          Deployment <code>v4.1.8</code> covering per-tenant token buckets and burst
+          throttling completed its 24-hour soak in us-west with p95 latency at 6 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-15">
+        <h3>Audit 15: snapshot-sync (eu-west)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering cross-region index replication and
+          checksums completed its 24-hour soak in eu-west with p95 latency at 62 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-16">
+        <h3>Audit 16: audit-collector (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering structured query metrics and replay
+          archiving completed its 24-hour soak in ap-south with p95 latency at 14 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-17">
+        <h3>Audit 17: search-gateway (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering edge routing and request signing
+          completed its 24-hour soak in us-east with p95 latency at 21 ms and 0.01%
+          error rate across 1.8M replayed requests. Memory stayed flat under 2x peak
+          traffic, graceful drain finished under 4 seconds with zero dropped in-flight
+          RPCs, and schema compatibility checks passed against both v4.1 and v4.2
+          clients. Rollback procedure verified on staging-us-east with automatic health
+          gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-18">
+        <h3>Audit 18: query-planner (us-west)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering cost-based shard fanout and facet
+          scoring completed its 24-hour soak in us-west with p95 latency at 34 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-19">
+        <h3>Audit 19: index-reader (eu-west)</h3>
+        <p>
+          Deployment <code>v4.1.9</code> covering segment cache and posting list
+          decoding completed its 24-hour soak in eu-west with p95 latency at 19 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-20">
+        <h3>Audit 20: ingest-pipeline (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering catalog delta ingestion and schema
+          validation completed its 24-hour soak in ap-south with p95 latency at 48 ms
+          and 0.03% error rate across 1.8M replayed requests. Memory stayed flat under
+          2x peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-21">
+        <h3>Audit 21: rank-scorer (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering second-stage reranking and feature
+          hydration completed its 24-hour soak in us-east with p95 latency at 29 ms and
+          0.01% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-east with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-22">
+        <h3>Audit 22: quota-guard (us-west)</h3>
+        <p>
+          Deployment <code>v4.1.8</code> covering per-tenant token buckets and burst
+          throttling completed its 24-hour soak in us-west with p95 latency at 6 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-23">
+        <h3>Audit 23: snapshot-sync (eu-west)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering cross-region index replication and
+          checksums completed its 24-hour soak in eu-west with p95 latency at 62 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-24">
+        <h3>Audit 24: audit-collector (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering structured query metrics and replay
+          archiving completed its 24-hour soak in ap-south with p95 latency at 14 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-25">
+        <h3>Audit 25: search-gateway (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering edge routing and request signing
+          completed its 24-hour soak in us-east with p95 latency at 21 ms and 0.01%
+          error rate across 1.8M replayed requests. Memory stayed flat under 2x peak
+          traffic, graceful drain finished under 4 seconds with zero dropped in-flight
+          RPCs, and schema compatibility checks passed against both v4.1 and v4.2
+          clients. Rollback procedure verified on staging-us-east with automatic health
+          gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-26">
+        <h3>Audit 26: query-planner (us-west)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering cost-based shard fanout and facet
+          scoring completed its 24-hour soak in us-west with p95 latency at 34 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-27">
+        <h3>Audit 27: index-reader (eu-west)</h3>
+        <p>
+          Deployment <code>v4.1.9</code> covering segment cache and posting list
+          decoding completed its 24-hour soak in eu-west with p95 latency at 19 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-28">
+        <h3>Audit 28: ingest-pipeline (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering catalog delta ingestion and schema
+          validation completed its 24-hour soak in ap-south with p95 latency at 48 ms
+          and 0.03% error rate across 1.8M replayed requests. Memory stayed flat under
+          2x peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-29">
+        <h3>Audit 29: rank-scorer (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering second-stage reranking and feature
+          hydration completed its 24-hour soak in us-east with p95 latency at 29 ms and
+          0.01% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-east with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-30">
+        <h3>Audit 30: quota-guard (us-west)</h3>
+        <p>
+          Deployment <code>v4.1.8</code> covering per-tenant token buckets and burst
+          throttling completed its 24-hour soak in us-west with p95 latency at 6 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-31">
+        <h3>Audit 31: snapshot-sync (eu-west)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering cross-region index replication and
+          checksums completed its 24-hour soak in eu-west with p95 latency at 62 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-32">
+        <h3>Audit 32: audit-collector (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering structured query metrics and replay
+          archiving completed its 24-hour soak in ap-south with p95 latency at 14 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-33">
+        <h3>Audit 33: search-gateway (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering edge routing and request signing
+          completed its 24-hour soak in us-east with p95 latency at 21 ms and 0.01%
+          error rate across 1.8M replayed requests. Memory stayed flat under 2x peak
+          traffic, graceful drain finished under 4 seconds with zero dropped in-flight
+          RPCs, and schema compatibility checks passed against both v4.1 and v4.2
+          clients. Rollback procedure verified on staging-us-east with automatic health
+          gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-34">
+        <h3>Audit 34: query-planner (us-west)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering cost-based shard fanout and facet
+          scoring completed its 24-hour soak in us-west with p95 latency at 34 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-35">
+        <h3>Audit 35: index-reader (eu-west)</h3>
+        <p>
+          Deployment <code>v4.1.9</code> covering segment cache and posting list
+          decoding completed its 24-hour soak in eu-west with p95 latency at 19 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-36">
+        <h3>Audit 36: ingest-pipeline (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering catalog delta ingestion and schema
+          validation completed its 24-hour soak in ap-south with p95 latency at 48 ms
+          and 0.03% error rate across 1.8M replayed requests. Memory stayed flat under
+          2x peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-37">
+        <h3>Audit 37: rank-scorer (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering second-stage reranking and feature
+          hydration completed its 24-hour soak in us-east with p95 latency at 29 ms and
+          0.01% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-east with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-38">
+        <h3>Audit 38: quota-guard (us-west)</h3>
+        <p>
+          Deployment <code>v4.1.8</code> covering per-tenant token buckets and burst
+          throttling completed its 24-hour soak in us-west with p95 latency at 6 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-39">
+        <h3>Audit 39: snapshot-sync (eu-west)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering cross-region index replication and
+          checksums completed its 24-hour soak in eu-west with p95 latency at 62 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-40">
+        <h3>Audit 40: audit-collector (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering structured query metrics and replay
+          archiving completed its 24-hour soak in ap-south with p95 latency at 14 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-41">
+        <h3>Audit 41: search-gateway (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering edge routing and request signing
+          completed its 24-hour soak in us-east with p95 latency at 21 ms and 0.01%
+          error rate across 1.8M replayed requests. Memory stayed flat under 2x peak
+          traffic, graceful drain finished under 4 seconds with zero dropped in-flight
+          RPCs, and schema compatibility checks passed against both v4.1 and v4.2
+          clients. Rollback procedure verified on staging-us-east with automatic health
+          gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-42">
+        <h3>Audit 42: query-planner (us-west)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering cost-based shard fanout and facet
+          scoring completed its 24-hour soak in us-west with p95 latency at 34 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-43">
+        <h3>Audit 43: index-reader (eu-west)</h3>
+        <p>
+          Deployment <code>v4.1.9</code> covering segment cache and posting list
+          decoding completed its 24-hour soak in eu-west with p95 latency at 19 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-44">
+        <h3>Audit 44: ingest-pipeline (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering catalog delta ingestion and schema
+          validation completed its 24-hour soak in ap-south with p95 latency at 48 ms
+          and 0.03% error rate across 1.8M replayed requests. Memory stayed flat under
+          2x peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-45">
+        <h3>Audit 45: rank-scorer (us-east)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering second-stage reranking and feature
+          hydration completed its 24-hour soak in us-east with p95 latency at 29 ms and
+          0.01% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-east with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-46">
+        <h3>Audit 46: quota-guard (us-west)</h3>
+        <p>
+          Deployment <code>v4.1.8</code> covering per-tenant token buckets and burst
+          throttling completed its 24-hour soak in us-west with p95 latency at 6 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-us-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-47">
+        <h3>Audit 47: snapshot-sync (eu-west)</h3>
+        <p>
+          Deployment <code>v4.2.1</code> covering cross-region index replication and
+          checksums completed its 24-hour soak in eu-west with p95 latency at 62 ms and
+          0.02% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-eu-west with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <section id="audit-48">
+        <h3>Audit 48: audit-collector (ap-south)</h3>
+        <p>
+          Deployment <code>v4.2.0</code> covering structured query metrics and replay
+          archiving completed its 24-hour soak in ap-south with p95 latency at 14 ms and
+          0.00% error rate across 1.8M replayed requests. Memory stayed flat under 2x
+          peak traffic, graceful drain finished under 4 seconds with zero dropped
+          in-flight RPCs, and schema compatibility checks passed against both v4.1 and
+          v4.2 clients. Rollback procedure verified on staging-ap-south with automatic
+          health gate recovery and unchanged cache hit ratios after traffic shift.
+        </p>
+      </section>
+      <details id="det-ci-status">
+        <summary>Nightly CI status</summary>
+        <p id="ci-status-note">
+          Unit and contract suites pass on Linux and macOS. One integration test,
+          test_webhook_clock_skew, still fails on the nightly runner and is under
+          investigation.
+        </p>
+      </details>
+    </main>
+  </body>
+</html>

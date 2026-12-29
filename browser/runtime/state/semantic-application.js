@@ -152,7 +152,16 @@ function advance(
   const state = LIFECYCLE[entry.state][signal];
   if (state === undefined) return entry;
   if (state === null) return null;
-  return { ...entry, state, admitted: entry.admitted ?? admitted };
+  const event = entry.admitted ?? admitted;
+  // The message or rewrite goes by the log's id from here, so the user can edit, link to
+  // and undo it before a reading holds it.
+  const thread =
+    entry.thread && event
+      ? entry.thread.kind === "edit"
+        ? { ...entry.thread, id: event.id, pending: false }
+        : { ...entry.thread, id: event.id, content_version: event.id, pending: false }
+      : entry.thread;
+  return { ...entry, state, admitted: event, thread };
 }
 
 
@@ -1144,7 +1153,10 @@ export function createSemanticApplication({
           : null;
       const undoTarget =
         event.kind === "undo"
-          ? before.unresolved.find((item) => item.localId === event.undoes)
+          ? before.unresolved.find(
+              (item) =>
+                item.localId === event.undoes || item.admitted?.id === event.undoes,
+            )
           : null;
       const undone =
         undoTarget?.event ??

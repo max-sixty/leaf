@@ -89,6 +89,7 @@ import type * as PresenceMod from "../../../../server/agents/presence.ts";
 import type * as TurnEndCheckMod from "../../../../server/agents/turn-end-check.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import type * as LeasesMod from "../../../../server/platform/leases.ts";
+import { readEnv } from "../../../../server/platform/util.ts";
 import type * as EventsMod from "../../../../server/records/events.ts";
 import type * as ObservationsMod from "../../../../server/records/observations.ts";
 import type * as TransactionMod from "../../../../server/records/transaction.ts";
@@ -107,12 +108,7 @@ import {
 import { preparePage, readFixture, recordRunContext } from "../../lib/fixtures.ts";
 import { armEnvironment } from "../../lib/harnesses/environment.ts";
 import { MODELS, priceUsage } from "../../lib/harnesses/models.ts";
-import {
-  childHome,
-  hostHome,
-  readVariable,
-  scratch,
-} from "../../lib/harnesses/sandbox.ts";
+import { childHome, hostHome, scratch } from "../../lib/harnesses/sandbox.ts";
 import { claudeChild } from "../../lib/harnesses/sessions.ts";
 import {
   blocks,
@@ -685,7 +681,7 @@ const chooseSnapshot = Effect.fnUntraced(function* (model: string) {
       ...(cliPrefix === undefined ? {} : { cliPrefix }),
     },
   });
-  const named = yield* readVariable("LEAF_FORK_SNAPSHOT");
+  const named = yield* readEnv("LEAF_FORK_SNAPSHOT");
   if (named) {
     const record = yield* tryUser(
       () => JSON.parse(fs.readFileSync(named, "utf8")) as TranscriptRecord,

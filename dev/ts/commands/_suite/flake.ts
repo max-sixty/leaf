@@ -179,9 +179,9 @@ const playwrightCopies = Effect.fn(function* (
   const runs = new Map<string, Array<Outcome>>();
   const named = new Set<string>();
 
-  walkPlaywrightSpecs(data.suites, (spec, file, title, suiteLines) => {
-    const specPath = relativeTo(root, path.join(rootDir, file));
-    const where = `${specPath}:${spec.line ?? 0}`;
+  walkPlaywrightSpecs(data, (spec, title, suiteLines) => {
+    const specPath = relativeTo(root, path.join(rootDir, spec.file));
+    const where = `${specPath}:${spec.line}`;
     named.add(specPath);
     named.add(where);
     for (const n of suiteLines) named.add(`${specPath}:${n}`);

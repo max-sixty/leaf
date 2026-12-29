@@ -62,8 +62,8 @@ import {
   readEventLines,
   readFixture,
   refreshComposition,
-  safeRealPath,
 } from "./page-fixtures.ts";
+import { resolvePath } from "./paths.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
@@ -249,8 +249,8 @@ export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     source: "developer",
     type: "run_context",
     purpose: "automated",
-    run: safeRealPath(stateDir),
-    authored_source: safeRealPath(source),
+    run: resolvePath(stateDir),
+    authored_source: resolvePath(source),
   };
   const logLines = logPath ? yield* tryUser(() => readEventLines(logPath)) : [];
   yield* armRecords({

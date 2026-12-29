@@ -27,33 +27,29 @@ export interface Outcome {
 export type PlaywrightReport = Partial<JSONReport>;
 export type PlaywrightTest = JSONReportTest;
 
-/** Visit every spec in a Playwright JSON report with its file, title, and nested describe lines. */
+/** Visit every spec in a Playwright JSON report with its title and nested describe lines. */
 export const walkPlaywrightSpecs = (
-  suites: ReadonlyArray<JSONReportSuite> | undefined,
+  report: PlaywrightReport,
   visit: (
     spec: JSONReportSpec,
-    file: string,
     title: string,
     suiteLines: ReadonlyArray<number>,
   ) => void,
-  titles: ReadonlyArray<string> = [],
-  suiteLines: ReadonlyArray<number> = [],
-  inheritedFile = "",
-  isNested = false,
 ): void => {
-  for (const suite of suites ?? []) {
-    const file = suite.file || inheritedFile;
-    const nextTitles = isNested && suite.title ? [...titles, suite.title] : titles;
-    const nextLines = isNested ? [...suiteLines, suite.line ?? 0] : suiteLines;
+  const within = (
+    suite: JSONReportSuite,
+    titles: ReadonlyArray<string>,
+    lines: ReadonlyArray<number>,
+  ): void => {
     for (const spec of suite.specs ?? [])
-      visit(
-        spec,
-        spec.file || file,
-        [...nextTitles, spec.title].join(" › "),
-        nextLines,
-      );
-    walkPlaywrightSpecs(suite.suites, visit, nextTitles, nextLines, file, true);
-  }
+      visit(spec, [...titles, spec.title].join(" › "), lines);
+    for (const child of suite.suites ?? [])
+      within(child, child.title ? [...titles, child.title] : titles, [
+        ...lines,
+        child.line ?? 0,
+      ]);
+  };
+  for (const suite of report.suites ?? []) within(suite, [], []);
 };
 
 // xdist's `loadgroup` appends `@<group>` to the node id of a test in an xdist_group.

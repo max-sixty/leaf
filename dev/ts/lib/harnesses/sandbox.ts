@@ -23,15 +23,9 @@ import { runProcess } from "../process.ts";
 import { clockS, holdsWithin } from "./child.ts";
 import { armEnvironment } from "./environment.ts";
 
-export { resolvePath };
-
 // ============================================================================
 // Programs & paths
 // ============================================================================
-
-/** `variable`'s value, or "" where it isn't set. */
-export const readVariable = (variable: string): Effect.Effect<string> =>
-  readEnv(variable).pipe(Effect.map((value) => value ?? ""));
 
 /** The program `name` names on `PATH`, links resolved. Node has no `Bun.which`. */
 export const which = (name: string): Effect.Effect<string | undefined> =>

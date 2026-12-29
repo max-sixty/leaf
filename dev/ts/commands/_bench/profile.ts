@@ -510,3 +510,207 @@ export const owners = (
     `    ${mean(sum(windows, (w) => w.render))}         style, layout and paint after scripts`,
   ];
 };
+
+// --- Gecko shutdown profile attribution (`--browser firefox --profile`) ---
+
+type GeckoRow = ReadonlyArray<unknown>;
+
+interface GeckoTable {
+  readonly schema: Readonly<Record<string, number>>;
+  readonly data: ReadonlyArray<GeckoRow>;
+}
+
+interface GeckoMeta {
+  readonly pid?: number | string;
+  readonly categories?: ReadonlyArray<{ readonly name: string }>;
+}
+
+interface GeckoThread {
+  readonly name?: string;
+  readonly processType?: string;
+  readonly pid?: number | string;
+  readonly stringTable: ReadonlyArray<string>;
+  readonly markers: GeckoTable;
+  readonly samples: GeckoTable;
+  readonly stackTable: GeckoTable;
+  readonly frameTable: GeckoTable;
+}
+
+/** The part of a Gecko shutdown profile read to attribute Firefox input windows. */
+export interface GeckoProfile {
+  readonly meta?: GeckoMeta;
+  readonly threads?: ReadonlyArray<GeckoThread>;
+  readonly processes?: ReadonlyArray<GeckoProfile>;
+}
+
+export interface GeckoWindow {
+  readonly event: "wheel" | "keydown";
+  readonly pid: string;
+  readonly start: number;
+  readonly steps: number;
+  readonly owners: ReadonlyArray<readonly [owner: string, msPerStep: number]>;
+  readonly top: ReadonlyArray<readonly [frame: string, msPerStep: number]>;
+}
+
+const GECKO_EVENTS = [
+  ["wheel", 50],
+  ["keydown", 60],
+] as const;
+
+const GECKO_RULES: ReadonlyArray<readonly [label: string, pattern: RegExp]> = [
+  ["Quote search", /quote-search\.js|lettersOf|spellingOf|copiesOf|findQuote/],
+  ["Passage reading", /passages\.js/],
+  ["Anchor resolution", /anchor-resolution\.js|anchorForPassage|resolveAnchor/],
+  ["Reading place capture", /reading-place\.js|recordPlaces|capturePlace/],
+  ["Version continuity", /version-continuity\.js/],
+  ["Chrome repaint frame", /repaint\.js/],
+  ["Key dispatch", /keyboard\/dispatch\.js/],
+  ["Text field editor", /codemirror|text-field\.js|field-editor\.js/],
+  ["Syntax colour", /lf-text-document|syntax\.esm|syntax-tokens|Highlight\.add/],
+];
+
+const GECKO_GEO =
+  /^(Element\.getBoundingClientRect|Element\.getClientRects|Range\.getClientRects|Range\.getBoundingClientRect|Window\.getComputedStyle|get (Element|HTMLElement)\.(client|offset|scroll)\w+|Document\.caretPositionFromPoint|Document\.elementsFromPoint|Document\.elementFromPoint|get CSSStyleProperties\.\w+|CSSStyleDeclaration\.getPropertyValue|Element\.checkVisibility)$/;
+
+const LEAF_FRAME = /[(/](runtime|vendor|packages)\//;
+
+const cell = (row: GeckoRow, index: number | undefined): unknown =>
+  index !== undefined && index < row.length ? row[index] : undefined;
+
+const geckoThreads = function* (
+  profile: GeckoProfile,
+): Generator<readonly [GeckoMeta, GeckoThread]> {
+  const meta = profile.meta ?? {};
+  for (const thread of profile.threads ?? []) yield [meta, thread];
+  for (const child of profile.processes ?? []) yield* geckoThreads(child);
+};
+
+const shortFrame = (loc: string): string =>
+  loc.replace(/https?:\/\/[^/]+\/\w+\/revisions\/\w+\//, "").replace(/\[\d+\]$/, "");
+
+/** Split each Firefox `GeckoMain` input window's CPU (`threadCPUDelta`, µs) by owner. */
+export const readGeckoProfile = (profile: GeckoProfile): Array<GeckoWindow> => {
+  const windows: Array<GeckoWindow> = [];
+  for (const [meta, thread] of geckoThreads(profile)) {
+    if (thread.name !== "GeckoMain" || thread.processType !== "tab") continue;
+    const strings = thread.stringTable;
+    const cats = (meta.categories ?? []).map((c) => c.name);
+    const ms = thread.markers.schema;
+    const ss = thread.samples.schema;
+    const st = thread.stackTable.schema;
+    const fsSchema = thread.frameTable.schema;
+    const pid = String(thread.pid ?? meta.pid ?? "?");
+
+    for (const [event, after] of GECKO_EVENTS) {
+      const times = thread.markers.data
+        .flatMap((row) => {
+          const data = cell(row, ms["data"]) as
+            | { readonly type?: string; readonly eventType?: string }
+            | undefined;
+          const startTime = cell(row, ms["startTime"]);
+          return data?.type === "DOMEvent" &&
+            data.eventType === event &&
+            typeof startTime === "number"
+            ? [startTime]
+            : [];
+        })
+        .sort((a, b) => a - b);
+
+      const groups: Array<Array<number>> = [];
+      for (const at of times) {
+        const last = groups.at(-1);
+        if (last && at - last.at(-1)! < 2000) last.push(at);
+        else groups.push([at]);
+      }
+
+      for (const group of groups) {
+        if (group.length < 5 || group[0]! < 100) continue;
+        const lo = group[0]!;
+        const hi = group.at(-1)! + after;
+        const byOwner = new Map<string, number>();
+        const inclusive = new Map<string, number>();
+
+        for (const row of thread.samples.data) {
+          const at = cell(row, ss["time"]);
+          if (typeof at !== "number" || at < lo || at > hi) continue;
+          const delta = (cell(row, ss["threadCPUDelta"]) as number | undefined) ?? 0;
+          let stack = cell(row, ss["stack"]) as number | null | undefined;
+          const names: Array<string> = [];
+          let cat: string | undefined;
+          while (stack !== null && stack !== undefined) {
+            const stackRow = thread.stackTable.data[stack]!;
+            const frame = cell(stackRow, st["frame"]) as number;
+            const frameRow = thread.frameTable.data[frame]!;
+            const locIndex = cell(frameRow, fsSchema["location"]) as number;
+            names.push(strings[locIndex] ?? "");
+            const catIndex = cell(frameRow, fsSchema["category"]);
+            if (cat === undefined && typeof catIndex === "number") {
+              cat = cats[catIndex];
+            }
+            stack = cell(stackRow, st["prefix"]) as number | null | undefined;
+          }
+
+          if (cat !== "Idle") {
+            for (const loc of new Set(names)) {
+              if (LEAF_FRAME.test(loc)) addCount(inclusive, shortFrame(loc), delta);
+            }
+          }
+
+          let owner: string | undefined;
+          if (cat === "GC / CC") owner = "GC / CC";
+          else if (names.some((name) => GECKO_GEO.test(name))) {
+            owner = "Geometry reads, style and layout";
+          } else {
+            for (const name of names) {
+              owner = GECKO_RULES.find(([, rx]) => rx.test(name))?.[0];
+              if (owner !== undefined) break;
+            }
+          }
+          if (owner === undefined) {
+            if (cat === "Idle" || names.length === 0) owner = "(idle)";
+            else if (names.some((name) => LEAF_FRAME.test(name))) {
+              owner = "Other Leaf script";
+            } else if (cat === "Layout") owner = "Style and layout";
+            else if (cat === "Graphics") owner = "Display list and paint";
+            else owner = "Other browser work";
+          }
+          addCount(byOwner, owner, delta);
+        }
+
+        const steps = group.length;
+        const perStep = (us: number) => us / 1000 / steps;
+        windows.push({
+          event,
+          pid,
+          start: lo,
+          steps,
+          owners: topEntries(byOwner).map(([k, v]) => [k, perStep(v)]),
+          top: topEntries(inclusive, 6).map(([k, v]) => [k, perStep(v)]),
+        });
+      }
+    }
+  }
+  return windows;
+};
+
+/** Format Firefox input windows split by owner and top inclusive Leaf frames. */
+export const formatGeckoProfile = (
+  windows: ReadonlyArray<GeckoWindow>,
+): Array<string> => {
+  if (windows.length === 0) return ["\nfirefox profile: no input windows found"];
+  return [
+    "\nfirefox profile (ms/step, main-thread CPU by owner):",
+    ...windows.flatMap((win) => [
+      `  ${win.event} pid${win.pid} t${win.start.toFixed(0)} (${win.steps} steps):`,
+      ...win.owners.map(([owner, ms]) => `    ${ms.toFixed(2).padStart(7)}  ${owner}`),
+      ...(win.top.length === 0
+        ? []
+        : [
+            "    top inclusive Leaf frames:",
+            ...win.top.map(
+              ([frame, ms]) => `      ${ms.toFixed(2).padStart(7)}  ${frame}`,
+            ),
+          ]),
+    ]),
+  ];
+};

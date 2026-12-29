@@ -47,11 +47,9 @@
  * from profiled runs and durations from unprofiled runs.
  *
  * `--browser firefox` measures Playwright's Firefox (CPU only via OS thread CPU time,
- * with no growth column). To profile Firefox, run with:
- *
- *     MOZ_PROFILER_STARTUP=1 MOZ_PROFILER_SHUTDOWN=$PWD/.tmp/gecko.json \
- *     MOZ_PROFILER_STARTUP_FEATURES=js MOZ_PROFILER_STARTUP_FILTERS=GeckoMain,StyleThread \
- *     MOZ_PROFILER_STARTUP_ENTRIES=134217728 dev/leaf-dev bench asks --browser firefox
+ * with no growth column). `--browser firefox --profile` records a Gecko shutdown profile
+ * (`gecko.json` in the run directory) and prints each input window's main-thread CPU
+ * split by owner and top inclusive Leaf frames.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -74,6 +72,11 @@ import { VisitsLayer } from "../lib/visits.ts";
 import { INPUTS } from "./_bench/inputs.ts";
 import { AXES, COLLECTIONS } from "./_bench/pages.ts";
 import { measurePage } from "./_bench/passes.ts";
+import {
+  formatGeckoProfile,
+  type GeckoProfile,
+  readGeckoProfile,
+} from "./_bench/profile.ts";
 import { type BenchRecord, formatReport, lowestBySizeArm } from "./_bench/report.ts";
 import {
   benchServer,
@@ -136,11 +139,6 @@ export const resolveBenchPlan = (options: {
       return yield* userError(
         "--browser firefox reads only cpu: the count and paint passes read " +
           "Chrome's DevTools protocol",
-      );
-    }
-    if (options.engine === "firefox" && options.profile) {
-      return yield* userError(
-        "--profile is V8's; this module's header says how to profile Firefox",
       );
     }
     if (
@@ -273,6 +271,10 @@ export default Command.make(
 
     if (readsBrowser) {
       const fileSystem = yield* FileSystem.FileSystem;
+      const geckoPath =
+        args.engine === "firefox" && args.profile
+          ? path.join(run, "gecko.json")
+          : undefined;
       yield* Effect.scoped(
         Effect.gen(function* () {
           const built = yield* fileSystem
@@ -281,7 +283,20 @@ export default Command.make(
           const browser =
             args.engine === "chromium"
               ? yield* launchHeadlessShell()
-              : yield* launchEngine("firefox");
+              : yield* launchEngine(
+                  "firefox",
+                  geckoPath !== undefined
+                    ? {
+                        env: {
+                          MOZ_PROFILER_STARTUP: "1",
+                          MOZ_PROFILER_SHUTDOWN: geckoPath,
+                          MOZ_PROFILER_STARTUP_FEATURES: "js",
+                          MOZ_PROFILER_STARTUP_FILTERS: "GeckoMain,StyleThread",
+                          MOZ_PROFILER_STARTUP_ENTRIES: "134217728",
+                        },
+                      }
+                    : {},
+                );
           const arms = yield* chooseArms(baseOpt, built);
           const armCommits = Object.fromEntries(
             armEntries(arms).map(([arm, { commit }]) => [arm, commit]),
@@ -307,6 +322,14 @@ export default Command.make(
           }
         }),
       ).pipe(Effect.provide(VisitsLayer));
+      if (geckoPath !== undefined && fs.existsSync(geckoPath)) {
+        const raw = yield* tryUser(
+          () => JSON.parse(fs.readFileSync(geckoPath, "utf8")) as GeckoProfile,
+        );
+        for (const line of formatGeckoProfile(readGeckoProfile(raw))) {
+          yield* Console.log(line);
+        }
+      }
     }
 
     if (readsServer) {

@@ -23,13 +23,16 @@ import { runBenchInput } from "./_bench/passes.ts";
 import {
   attribute,
   dominantPaths,
+  formatGeckoProfile,
   formatMarks,
   formatProfile,
   functionName,
+  type GeckoProfile,
   owners,
   parseProfile,
   profileFunctions,
   type RawCpuProfile,
+  readGeckoProfile,
 } from "./_bench/profile.ts";
 import {
   COUNT_FLOORS,
@@ -383,6 +386,97 @@ describe("bench profile & clock", () => {
     // Current process main thread has spent non-negative CPU time (> 0 on darwin/linux).
     expect(mainThreadMs(process.pid)).toBeGreaterThan(0);
   });
+
+  it("splits Gecko shutdown profile input windows by owner", () => {
+    const profile: GeckoProfile = {
+      processes: [
+        {
+          meta: {
+            categories: [
+              { name: "Idle" },
+              { name: "Layout" },
+              { name: "GC / CC" },
+              { name: "Graphics" },
+            ],
+          },
+          threads: [
+            {
+              name: "GeckoMain",
+              processType: "tab",
+              pid: 4242,
+              stringTable: [
+                "RefreshDriver tick",
+                "collect (http://127.0.0.1:1/abc/revisions/def/runtime/readings/passages.js:10:2)[9]",
+                "Element.matches",
+                "Element.getBoundingClientRect",
+                "gc",
+              ],
+              markers: {
+                schema: { startTime: 0, data: 1 },
+                data: [
+                  [1000, { type: "DOMEvent", eventType: "wheel" }],
+                  [1050, { type: "DOMEvent", eventType: "wheel" }],
+                  [1100, { type: "DOMEvent", eventType: "wheel" }],
+                  [1150, { type: "DOMEvent", eventType: "wheel" }],
+                  [1200, { type: "DOMEvent", eventType: "wheel" }],
+                ],
+              },
+              frameTable: {
+                schema: { location: 0, category: 1 },
+                data: [
+                  [0, 0],
+                  [1, 1],
+                  [2, 1],
+                  [3, 1],
+                  [4, 2],
+                ],
+              },
+              stackTable: {
+                schema: { prefix: 0, frame: 1 },
+                data: [
+                  [null, 1],
+                  [0, 2],
+                  [null, 3],
+                  [null, 4],
+                ],
+              },
+              samples: {
+                schema: { stack: 0, time: 1, threadCPUDelta: 2 },
+                data: [
+                  // Element.matches inside passages.js (Layout category) credits passages.js.
+                  [1, 1020, 5000],
+                  // Geometry read credits Geometry reads even inside script.
+                  [2, 1060, 3000],
+                  // GC / CC credits GC / CC rather than JS.
+                  [3, 1120, 2000],
+                  // Outside window: ignored.
+                  [1, 5000, 99000],
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const windows = readGeckoProfile(profile);
+    expect(windows).toHaveLength(1);
+    expect(windows[0]).toMatchObject({
+      event: "wheel",
+      pid: "4242",
+      start: 1000,
+      steps: 5,
+      owners: [
+        ["Passage reading", 1],
+        ["Geometry reads, style and layout", 0.6],
+        ["GC / CC", 0.4],
+      ],
+      top: [["collect (runtime/readings/passages.js:10:2)", 1]],
+    });
+    expect(formatGeckoProfile(windows).join("\n")).toContain(
+      "wheel pid4242 t1000 (5 steps)",
+    );
+  });
 });
 
 describe("bench server formatting & CLI resolution", () => {
@@ -501,7 +595,20 @@ describe("bench server formatting & CLI resolution", () => {
       ),
     ).toBe(true);
 
-    // Refuses invalid browser / server / profile combinations.
+    // Firefox allows --profile for Gecko shutdown attribution, and rejects Chromium-only reads.
+    expect(
+      Effect.runSync(
+        resolveBenchPlan({
+          reads: [],
+          chosenInputs: [],
+          engine: "firefox",
+          base: undefined,
+          profile: true,
+          namedPages: [],
+          rounds: 1,
+        }),
+      ).reads,
+    ).toEqual(new Set(["cpu"]));
     expect(
       Exit.isFailure(
         Effect.runSyncExit(

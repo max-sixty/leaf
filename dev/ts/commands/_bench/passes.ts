@@ -72,14 +72,17 @@ const withPosts = async <T>(page: Playwright.Page, act: () => Promise<T>) => {
   return [value, (await page.evaluate(eventPostsFn)).slice(before)] as const;
 };
 
-const idleRate = async (tab: Tab, clock: MainThreadClock): Promise<number> => {
+const waitQuiet = async (
+  page: Playwright.Page,
+  clock: MainThreadClock,
+): Promise<number> => {
   const spent: Array<number> = [];
   while (
     spent.length < 2 ||
     (Math.max(spent.at(-2)!, spent.at(-1)!) >= QUIET_MS && spent.length < QUIET_TRIES)
   ) {
     const start = await clock.read();
-    await tab.quiet(500);
+    await page.waitForTimeout(500);
     spent.push((await clock.read()) - start);
   }
   return (spent.at(-2)! + spent.at(-1)!) / 1000;
@@ -166,7 +169,10 @@ interface Pass {
 }
 
 /** Run `act` on a blank tab ready to load the pass's page. */
-const onTab = ({ browser, served }: Pass, act: (tab: Tab) => Promise<void>) =>
+const onTab = (
+  { browser, served }: Pass,
+  act: (tab: Tab, clock: MainThreadClock) => Promise<void>,
+) =>
   Effect.scoped(
     openTab(browser, WINDOWS.macbook).pipe(
       Effect.flatMap((page) =>
@@ -176,9 +182,10 @@ const onTab = ({ browser, served }: Pass, act: (tab: Tab) => Promise<void>) =>
             performance.setResourceTimingBufferSize(100_000),
           );
           await page.addInitScript({ path: PAINTED_SCRIPT });
-          const tab = createTab(page, served);
+          const clock = await openMainThreadClock(browser.browserType().name(), page);
+          const tab = createTab(page, served, () => waitQuiet(page, clock));
           await tab.leaf(["page", "claim", served.directory]);
-          await act(tab);
+          await act(tab, clock);
         }),
       ),
     ),
@@ -200,10 +207,9 @@ const eachInput = async (
 };
 
 const cpuPass = (pass: Pass) =>
-  onTab(pass, async (tab) => {
+  onTab(pass, async (tab, clock) => {
     const { page } = tab;
     const { readings } = pass.record;
-    const clock = await openMainThreadClock(pass.browser.browserType().name(), page);
     const timed = (name: string, act: () => Promise<void>) =>
       profiledSpan(page, pass.profiles, name, async () => {
         const start = await clock.read();
@@ -216,7 +222,7 @@ const cpuPass = (pass: Pass) =>
     let idle = 0;
     const load = await timed("load", async () => {
       await loadPage(page, pass.served.address);
-      idle = await idleRate(tab, clock);
+      idle = await tab.settled();
     });
     readings["load cpu"] = load.cpu;
     await clock.confirm?.();
@@ -239,12 +245,11 @@ const countPass = (pass: Pass) =>
   onTab(pass, async (tab) => {
     const { page } = tab;
     const { readings, functions } = pass.record;
-    const clock = await openMainThreadClock("chromium", page);
     const counted = await openCounter(page, new URL(pass.served.address).origin);
 
     const [loadCounts, loadFunctions] = await counted(async () => {
       await loadPage(page, pass.served.address);
-      await idleRate(tab, clock);
+      await tab.settled();
     });
     for (const [measure, value] of Object.entries(loadCounts)) {
       readings[`load ${measure}`] = value;

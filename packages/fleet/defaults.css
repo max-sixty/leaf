@@ -1,5 +1,5 @@
 /* `<lf-fleet>`: experimental live-pages sidebar and framed stage.
- * Adapts to its own inline width (`@container (width < 58.75rem)`, below which the
+ * Adapts to its own inline width (`@container (width < 61.25rem)`, below which the
  * sidebar overlays the framed page rather than narrowing it past what a page's wide
  * content needs) and fills a definite-height parent when `--lf-full-height: 1` is set. */
 /* Shared lavender/plum chrome tint for pages marked `fleet-page` (read by both
@@ -83,13 +83,11 @@ lf-fleet {
     background: var(--lf-shade);
   }
 
-  /* Docked, a fifth of the widget, between room for a row's title and its marks and
-   * the width past which a wider rail only takes room from the framed page. Over the
-   * page, where it takes no room, the rail keeps that widest width. */
+  /* Room for the head's three groupings, and for a row's title and its marks. */
   .lf-fleet-rail {
     position: relative;
     flex: none;
-    inline-size: clamp(14.75rem, 21cqi, 17.25rem);
+    inline-size: 17.25rem;
     max-inline-size: 100%;
     min-block-size: 0;
     display: flex;
@@ -146,8 +144,15 @@ lf-fleet {
     margin-inline-start: var(--lf-sp-2);
   }
 
+  /* Three groupings share the head with the seat, so they take the small type. */
   .lf-fleet-group {
     flex: none;
+    flex-wrap: nowrap;
+    --lf-font-choice: 500 var(--lf-font-small);
+  }
+
+  .lf-fleet-group > .lf-fleet-group-btn {
+    padding-inline: 6px;
   }
 
   .lf-fleet-rail-close {
@@ -155,7 +160,6 @@ lf-fleet {
   }
 
   .lf-fleet-group-btn {
-    font: var(--lf-font-small);
     padding: 2px var(--lf-sp-2);
     min-block-size: 1.625rem;
   }
@@ -723,175 +727,229 @@ lf-fleet {
     margin-block-start: var(--lf-sp-2);
   }
 
-  /* The summary fills the stage and scrolls there, as a framed page does. */
+  /* The summary fills the stage: a head over the goals and the chat, each scrolling in
+   * its own column. The switch in the head gives either the whole width. */
   .lf-fleet-summary {
     position: absolute;
     inset: 0;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 24rem;
     font: var(--lf-font-widget);
-    container: lf-fleet-summary / inline-size;
-    overflow-y: auto;
     background: var(--lf-ground);
     outline: none;
   }
 
-  /* The box to ask in stands over the head of the questions and stays in view past the
-   * last of them. In one column the questions come first, under it. */
-  .lf-fleet-board {
-    display: grid;
-    grid-template: "sessions questions" auto / minmax(0, 31rem) minmax(0, 48rem);
-    justify-content: center;
-    column-gap: 4rem;
-    padding: 1.5rem 2.5rem 6rem;
+  .lf-fleet-summary:not([data-lf-shows="both"]) {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .lf-fleet-entries {
-    grid-area: sessions;
+  .lf-fleet-summary[data-lf-shows="goals"] > .lf-fleet-chat,
+  .lf-fleet-summary[data-lf-shows="chat"] > .lf-fleet-goals {
+    display: none;
   }
 
-  .lf-fleet-entry {
-    padding-block: 0.875rem;
+  .lf-fleet-summary-head {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--lf-sp-3);
+    block-size: 2.75rem;
+    padding-inline: 2rem 1rem;
     border-block-end: 1px solid var(--lf-rule);
   }
 
-  .lf-fleet-entry-head {
-    display: flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
+  .lf-fleet-summary-head > p {
+    margin: 0;
   }
 
-  .lf-fleet-entry-head > h2 {
-    flex: 1 1 0;
-    min-inline-size: 0;
+  .lf-fleet-goals {
+    overflow-y: auto;
+    padding: 0 2rem 4rem;
+    container: lf-fleet-goals / inline-size;
+  }
+
+  .lf-fleet-goal {
+    display: grid;
+    gap: 0.5rem 1.75rem;
+    max-inline-size: 72rem;
+    padding-block: 1.125rem;
+  }
+
+  .lf-fleet-goal + .lf-fleet-goal {
+    border-block-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-goal-about > h2 {
     margin: 0;
     font: var(--lf-font-title);
+    text-wrap: balance;
   }
 
-  .lf-fleet-entry-open {
-    text-align: start;
+  .lf-fleet-goal-about .lf-badge-count {
+    display: inline-flex;
+    margin-inline-start: var(--lf-sp-2);
+    vertical-align: 1px;
+
+    /* It keeps its room, so the title doesn't rewrap under the reader. */
+    &[data-lf-none] {
+      visibility: hidden;
+    }
   }
 
-  .lf-fleet-entry > p {
+  .lf-fleet-goal-about > p,
+  .lf-fleet-goal-clear {
     margin: 0.25rem 0 0;
-    padding-inline-start: 11px;
-    overflow-wrap: anywhere;
-  }
-
-  .lf-fleet-entries-empty {
     color: var(--lf-muted);
+    font: var(--lf-font-small);
+    text-wrap: pretty;
   }
 
-  .lf-fleet-questions {
-    grid-area: questions;
-    container: lf-fleet-questions / inline-size;
-    padding-block-start: 3.5rem;
-  }
-
-  .lf-fleet-ask {
-    grid-area: 1 / questions / -1;
-    align-self: start;
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 1;
-    padding-block: 0.5rem;
-    background: var(--lf-ground);
-  }
-
-  .lf-fleet-asked-list {
-    --lf-top: 3.5rem;
-    /* What was asked, in a message's words, strong. */
-    --lf-fleet-asked-font: 600 var(--lf-font-message);
-    isolation: isolate;
+  .lf-fleet-goal > ul {
     list-style: none;
     margin: 0;
     padding: 0;
   }
 
-  .lf-fleet-question {
-    padding-block: 0.875rem 0.625rem;
-    border-block-end: 1px solid var(--lf-rule);
+  .lf-fleet-asks {
+    display: grid;
+    justify-items: start;
+    padding-block: 0.25rem;
   }
 
-  .lf-fleet-about {
+  .lf-fleet-asks-open {
+    text-align: start;
+  }
+
+  .lf-fleet-asks > small {
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+
+  .lf-fleet-asks s {
+    color: var(--lf-muted);
+  }
+
+  @container lf-fleet-goals (width >= 40rem) {
+    .lf-fleet-goal {
+      grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+    }
+
+    .lf-fleet-asks {
+      grid-template-columns: minmax(0, 1fr) fit-content(12rem);
+      align-items: baseline;
+      column-gap: var(--lf-sp-3);
+    }
+
+    .lf-fleet-asks > small {
+      text-align: end;
+    }
+  }
+
+  .lf-fleet-chat {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    border-inline-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-summary[data-lf-shows="chat"] > .lf-fleet-chat {
+    border-inline-start: 0;
+  }
+
+  .lf-fleet-log {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    max-block-size: none;
+    overflow-y: auto;
+    padding: 1rem 1rem 0.5rem;
+  }
+
+  .lf-fleet-log > div,
+  .lf-fleet-foot {
+    inline-size: 100%;
+    max-inline-size: 46rem;
+    margin-inline: auto;
+  }
+
+  /* A short chat stands at the foot, by the box. */
+  .lf-fleet-log > div {
+    margin-block-start: auto;
+  }
+
+  .lf-fleet-log ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+
+  /* A message is as wide whatever it says and whichever marks it wears, so it holds still
+   * as it sends. */
+  .lf-fleet-said {
+    margin-inline-end: 10%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .lf-fleet-said[data-lf-by="user"] {
+    margin-inline: 10% 0;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--lf-r);
+    /* The message's controls stand on a band of the ground they are over. */
+    --lf-ground: var(--lf-ok-wash);
+    background: var(--lf-ground);
+  }
+
+  .lf-fleet-about,
+  .lf-fleet-answers {
     display: block;
+    margin: 0;
     padding-inline-start: 3px;
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-asked,
-  .lf-fleet-asked-title {
-    --lf-font-message: var(--lf-fleet-asked-font);
+  .lf-fleet-said > .lf-fleet-word {
+    align-self: flex-start;
+    margin-inline-start: -0.25rem;
   }
 
-  .lf-fleet-asked-title {
-    margin: 0;
-    padding: 0.25rem 3px;
-    font: var(--lf-font-message);
-  }
-
-  /* A name, the first lines and the top of the next, with a line for More below them,
-   * from the moment the question is asked. */
-  .lf-fleet-question:not([data-lf-open]) > .lf-fleet-answer {
+  /* As tall for a new message as for a reply, whose box Leaf draws with 28px above it, so
+   * the messages hold still as one gives way to the other. The line naming what a reply
+   * answers stands in those 28px. */
+  .lf-fleet-foot {
+    box-sizing: content-box;
+    inline-size: calc(100% - 2rem);
+    min-block-size: 70px;
     display: grid;
-    grid-template-rows: var(--lf-fleet-words, 5rem) 1.75rem;
-    justify-items: start;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: end;
+    padding: 0 1rem 1rem;
+    position: relative;
   }
 
-  .lf-fleet-question:not([data-lf-open]) .lf-fleet-words {
-    inline-size: 100%;
-    overflow: clip;
-    mask-image: linear-gradient(#000 calc(100% - 0.75rem), transparent);
-  }
-
-  .lf-fleet-words:has(> [inert]) {
-    cursor: pointer;
-  }
-
-  .lf-fleet-answer > .lf-fleet-word,
-  .lf-fleet-question-foot {
-    margin-inline-start: -0.5rem;
-  }
-
-  .lf-fleet-question-foot {
+  .lf-fleet-replying {
+    position: absolute;
+    inset: 0 1rem auto;
+    z-index: 1;
     display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    white-space: nowrap;
   }
 
-  @container lf-fleet-questions (width >= 36rem) {
-    .lf-fleet-question {
-      display: grid;
-      grid-template: auto auto 1fr / minmax(0, 2fr) minmax(0, 3fr);
-      column-gap: 1.5rem;
-      --lf-fleet-words: 6.25rem;
-    }
-
-    .lf-fleet-question > * {
-      grid-column: 1;
-    }
-
-    .lf-fleet-about {
-      grid-row: 1;
-    }
-
-    .lf-fleet-asked,
-    .lf-fleet-asked-title {
-      grid-row: 2;
-    }
-
-    .lf-fleet-question-foot {
-      grid-row: 3;
-      align-self: start;
-    }
-
-    .lf-fleet-question > .lf-fleet-answer {
-      grid-area: 1 / 2 / -1;
-    }
+  .lf-fleet-replying > .lf-fleet-word {
+    padding-block: 0;
   }
 
-  @container lf-fleet-summary (width < 68rem) {
-    .lf-fleet-board {
-      grid-template: "questions" auto "sessions" auto / minmax(0, 40rem);
-      padding: 0.5rem 1.25rem 6rem;
-    }
+  .lf-fleet-replying > .lf-fleet-answers {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .lf-fleet-popover {
@@ -1139,7 +1197,7 @@ lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
   --lf-fleet-rail-away: 1;
 }
 
-@container (width < 58.75rem) {
+@container (width < 61.25rem) {
   lf-fleet .lf-fleet-shell {
     --lf-fleet-rail-away: 1;
   }
@@ -1164,7 +1222,6 @@ lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
 
   lf-fleet[data-lf-rail-overlay="1"] .lf-fleet-rail {
     position: absolute;
-    inline-size: 17.25rem;
     inset-block: 0;
     inset-inline-start: 0;
     z-index: 3;

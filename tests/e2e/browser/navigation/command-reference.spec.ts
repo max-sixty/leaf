@@ -37,7 +37,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { commandsRan } from "../floating-panel/helpers.ts";
-import { CONTROL_LABEL_PAGE } from "./helpers.ts";
+import { CONTROL_LABEL_PAGE, pageAtRest } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -1145,7 +1145,7 @@ test(
     const view = page.locator(".lf-command-reference-results");
     const bands = view.locator(":scope > .lf-rows-head");
     await expect(bands.nth(1)).toBeAttached();
-    await rendered(page);
+    await pageAtRest(page);
 
     const place = (distance: number) =>
       view.evaluate(async (v, dist) => {
@@ -1163,6 +1163,7 @@ test(
     const words = bands.first();
     for (const distance of [6, 12, 20, 26]) {
       const strip = await place(distance);
+      await pageAtRest(page);
       const shown = await page.screenshot({ clip: strip });
       await words.evaluate((el: HTMLElement) => {
         el.style.color = "transparent";

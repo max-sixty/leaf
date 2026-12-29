@@ -318,6 +318,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Draw mode** | Pointer input becomes a drawing | `w`; “Draw” |
 | **Changes** | The version comparison | `panel/page-walk-keys.ts`; “Changes” |
 | **Select mode** | Shows addressable elements until the user picks one | `s`; “Select” |
+| **Held target** | The picture, or the part of a chart or drawing, that a finger last held, which the panel's field offers to comment on | `heldTarget`; “Comment on …” |
 | **Page search** | Filters or steps through text matches | `/` |
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” |
 | **Go-to sequence** | The `g` keys, which paint hint codes on targets and go to the one whose code the user types | `g`; “Go to” |

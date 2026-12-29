@@ -683,7 +683,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         agent: base.present.agent,
         activity: compactActivity(served.activity),
         questions:
-          preview === undefined && view !== undefined ? questionRows(view) : [],
+          preview === undefined && view !== undefined
+            ? questionRows(view, base.work.durable)
+            : [],
         threads: threadCounts(threads),
         unread_threads: unreadThreadHeaders(threads),
       };

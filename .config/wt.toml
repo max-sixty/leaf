@@ -8,16 +8,18 @@
 # sweeps it in. A stale bundle fails the merge too: run `pnpm run build:browser` first.
 #
 # Separate blocks rather than one table, because a table runs its commands together:
-# the lint rewrites the tree the tests read, and the tests need the install the first
-# block makes.
+# setup finishes any lockfile install before lint reads `node_modules` (ESLint and
+# TypeScript type checks), lint rewrites the tree before the tests read it, and the
+# tests run against the final tree.
 #
 # Setup waits for any install already writing this checkout's `node_modules`, then
-# verifies the dependencies the tests read. `dev/ts/commands/setup.ts` says what
+# verifies the dependencies lint and tests read. `dev/ts/commands/setup.ts` says what
 # it waits for in other checkouts.
-# Installs write only ignored files, so they run beside the lint.
+[[pre-merge]]
+setup = "dev/leaf-dev setup"
+
 [[pre-merge]]
 checks = "wt lint"
-setup = "dev/leaf-dev setup"
 
 # The local gate stays quick, adding only the browser, journey and server integration
 # tests the branch edits, as a pull request's gate does. CI runs the rest

@@ -6,6 +6,7 @@ import { Cause, Effect, type Layer, Path, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Inference } from "../agents/inference/index";
 import { RefusedError } from "../platform/refusals";
+import { OutsideAnswer } from "../records/choices";
 import { admitInteractionBatch } from "../records/interaction-batch";
 import {
   appendObservations,
@@ -22,6 +23,7 @@ import {
   statIfExists,
 } from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
+import { acceptAnswer, handOn } from "./answers";
 import {
   besideFileResponse,
   firstAnswer,
@@ -35,6 +37,7 @@ import {
   PageRequest,
   type PageRequestContext,
   browserFault,
+  browserWords,
   browserWordsValue,
   catchRefused,
   decodeJsonObject,
@@ -508,6 +511,48 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           }),
         );
       }),
+      { uninterruptible: true },
+    );
+
+    yield* router.add(
+      "POST",
+      "/api/answer",
+      Effect.gen(function* () {
+        const ctx = yield* requireWritable;
+        const answer = yield* decodeJsonSchema(
+          OutsideAnswer,
+          "an answer names its question, choice and reading",
+        );
+        const [status, body] = yield* acceptAnswer(ctx.source.pageDir, answer, {
+          onAppended: ctx.source.notifyChanged,
+        });
+        return body.ok
+          ? jsonOk({ ok: true })
+          : jsonOk({ error: browserWords(body.error, ctx.source.pageDir) }, status);
+      }).pipe(catchRefused(400)),
+      { uninterruptible: true },
+    );
+
+    yield* router.add(
+      "POST",
+      "/api/pages/:key/answer",
+      Effect.gen(function* () {
+        const ctx = yield* requireLivePage(
+          "Another page's question can be answered only from a live page.",
+        );
+        const answer = yield* decodeJsonObject;
+        const { key } = yield* HttpRouter.params;
+        const page = (yield* ctx.source.otherPages).find(
+          ({ page_key }) => page_key === key,
+        );
+        if (page === undefined) return yield* jsonError("That page has closed", 404);
+        const said = yield* handOn(page, answer);
+        return jsonOk(said.body, said.status);
+      }).pipe(
+        Effect.catchTag("HttpClientError", () =>
+          jsonError("That page's server didn't answer", 502),
+        ),
+      ),
       { uninterruptible: true },
     );
 

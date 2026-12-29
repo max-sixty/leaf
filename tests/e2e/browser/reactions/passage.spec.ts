@@ -252,6 +252,8 @@ test("e with a picture alone selected reacts on the focused item", async ({
   const middle = box.y + box.height / 2;
   await select(page, [box.x + box.width + 40, middle], [box.x + 4, middle]);
   await page.keyboard.press("Tab");
+  await expect(page.locator("#picture img")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.locator("#after a")).toBeFocused();
   const selected = await page.evaluate(() => {
     const range = getSelection()!.getRangeAt(0);

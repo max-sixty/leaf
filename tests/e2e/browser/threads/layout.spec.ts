@@ -1167,7 +1167,7 @@ test(
       };
     });
     const doc = fs.readFileSync(
-      path.join(REPO_ROOT, "skills", "leaf", "references", "extending-leaf.md"),
+      path.join(REPO_ROOT, "skills", "leaf", "references", "extending-styling.md"),
       "utf8",
     );
     const section = doc.split("### Leaf's chrome")[1]!.split("\n## ")[0]!;

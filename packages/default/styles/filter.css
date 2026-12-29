@@ -1,5 +1,6 @@
 lf-filter {
   display: block;
+  margin: var(--lf-block-gap) 0;
 }
 .lf-filter-tools {
   position: relative;

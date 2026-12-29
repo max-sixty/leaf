@@ -2713,6 +2713,7 @@ const Fleet = Html.component({
                                   goals: loading ? null : summary(),
                                   shows: model.summaryShows,
                                   at: model.summaryAt,
+                                  glide: model.glide,
                                 },
                                 onEmit: {
                                   Opened: (question) =>
@@ -2720,6 +2721,7 @@ const Fleet = Html.component({
                                   Shows: ({ shows }) =>
                                     FleetMessage.SetSummaryShows({ shows }),
                                   Stood: ({ at }) => FleetMessage.SummaryStood({ at }),
+                                  Outdated: () => FleetMessage.Settle({ glide: true }),
                                 },
                               }),
                             )

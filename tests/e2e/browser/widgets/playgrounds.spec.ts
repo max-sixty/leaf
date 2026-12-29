@@ -2741,11 +2741,12 @@ test("a preset under the pointer or the keys washes what it would change", async
       const readWashed = () =>
         pg.evaluate((root) =>
           [...root.querySelectorAll("form label")]
-            .filter((l) =>
-              [l, l.querySelector("input")].some(
-                (n) => n && getComputedStyle(n).boxShadow !== "none",
-              ),
-            )
+            .filter((l) => {
+              const { borderTopStyle, boxShadow } = getComputedStyle(l);
+              return l.closest("fieldset")
+                ? borderTopStyle === "dashed"
+                : boxShadow !== "none";
+            })
             .map((l) => l.textContent?.trim() ?? ""),
         );
       await expect.poll(readWashed, { message: "on arrival" }).toEqual([]);
@@ -5560,7 +5561,8 @@ test("a rail keeps its settings even and its scene above them", async ({
     return [...byRow.values()].map((row) => Math.max(...row.map((b) => b.right)));
   });
   expect(edges.length).toBeGreaterThan(1);
-  for (const edge of edges) expectNear(edge, group.x + group.width, 1);
+  // Each row ends at the track's padding.
+  for (const edge of edges) expectNear(edge, group.x + group.width - 3, 1);
 
   const send = await boxOf(btn(page, "Pick this inbox design", true));
   const reset = await boxOf(btn(page, "Reset", true));

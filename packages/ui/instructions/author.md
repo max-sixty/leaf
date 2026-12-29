@@ -14,4 +14,4 @@ region without affecting surrounding panes or trees. Islands keep `ui`'s heading
 an island heading stays below the page's title.
 
 A theme that builds on this one is selected after it (`--package ui --package ./brand`)
-and states only what it changes (`references/extending-leaf.md`, "Cascade layers, sheets, and tokens").
+and states only what it changes (`references/extending-styling.md`, "Cascade layers, sheets, and tokens").

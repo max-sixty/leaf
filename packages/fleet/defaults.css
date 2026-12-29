@@ -826,8 +826,27 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-asks s {
+  .lf-fleet-asks s,
+  .lf-fleet-asks-answered {
     color: var(--lf-muted);
+  }
+
+  .lf-fleet-choices {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    /* Clear of the mark on a picked choice's corner. */
+    gap: var(--lf-sp-3);
+    margin-block: calc(var(--lf-choice-mark) / 2) var(--lf-sp-2);
+  }
+
+  /* Before the choice's words the mark would widen it and move the choices after it, so
+     it stands on the corner, as a picked option's does on its page. */
+  .lf-fleet-choices .lf-picked {
+    position: absolute;
+    inset-block-start: calc(var(--lf-choice-mark) / -2);
+    inset-inline-start: calc(var(--lf-choice-mark) / -2);
+    margin: 0;
   }
 
   @container lf-fleet-goals (width >= 40rem) {

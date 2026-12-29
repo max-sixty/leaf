@@ -35,6 +35,7 @@ import {
   takesInput,
 } from "../records/activity";
 import {
+  OfferSchema,
   ServedCompactActivity,
   ThreadsCountSchema,
   UnreadThreadSchema,
@@ -101,6 +102,7 @@ const QuestionRowSchema = Schema.Struct({
   title: defaultKey(Schema.NullOr(Schema.String), null),
   target: defaultKey(Schema.NullOr(Schema.String), null),
   thread: defaultKey(Schema.NullOr(Schema.String), null),
+  offer: fallback(Schema.NullOr(OfferSchema), null),
 });
 
 const StoredPageListingSchema = Schema.fromJsonString(

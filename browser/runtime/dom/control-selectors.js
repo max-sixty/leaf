@@ -13,7 +13,7 @@
 // package interface too.
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 export const TEXT_FIELD = "leaf-text";
-// A standalone `/media/…` image marked zoomable (records/media.js).
+// An image `isZoomableImage` accepts (records/media.js).
 export const MEDIA_ZOOM_IMAGE = `img[${RUNTIME_PAINT_ATTRIBUTE.mediaZoom}]`;
 
 // The same modifiers as the platform's own keydowns: what `ev.key` says when a modifier

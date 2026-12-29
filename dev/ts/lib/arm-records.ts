@@ -12,6 +12,7 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Data, Effect, Layer, Result } from "effect";
 import type * as FileLockMod from "../../../server/platform/file-lock.ts";
+import { errorMessage } from "../../../server/platform/refusals.ts";
 import type * as ObservationsMod from "../../../server/records/observations.ts";
 import type * as TransactionMod from "../../../server/records/transaction.ts";
 import type * as HtmlMod from "../../../server/source/html.ts";
@@ -93,17 +94,6 @@ export const loadArm = async <T>(armDir: string, rel: string): Promise<T> => {
   return (await import(path.join(armDir, "server", rel))) as T;
 };
 
-const conciseError = (error: unknown): string => {
-  if (error instanceof Error) {
-    const cause = (error as { cause?: unknown }).cause;
-    if (cause instanceof Error && cause.message && !error.message) {
-      return cause.message;
-    }
-    return error.message || error.name;
-  }
-  return String(error);
-};
-
 /** Collect missing `/media/` filenames reported by candidate capture across `documents`,
  *  refusing a page without a layer, whose references nothing can read. */
 export const collectMissingMedia = (
@@ -156,7 +146,7 @@ export const admitEventBatch = (
           Effect.mapError(
             (cause) =>
               new ArmRecordError({
-                message: `event ${JSON.stringify(event["id"] ?? null)} refused: ${conciseError(cause)}`,
+                message: `event ${JSON.stringify(event["id"] ?? null)} refused: ${errorMessage(cause)}`,
               }),
           ),
         );
@@ -233,7 +223,7 @@ export const armRecords = Effect.fn("armRecords.armRecords")(function* ({
       Effect.mapError((cause) =>
         logPath
           ? new ArmRecordError({
-              message: `admitting ${logPath}: ${conciseError(cause)}`,
+              message: `admitting ${logPath}: ${errorMessage(cause)}`,
             })
           : cause,
       ),

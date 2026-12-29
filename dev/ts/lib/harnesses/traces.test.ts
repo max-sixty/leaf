@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { expect, it } from "vitest";
+import { useTempDirs } from "../../test-helpers.ts";
 import {
   authorFailure,
   blocks,
@@ -24,18 +24,16 @@ const result = (fields: Partial<TraceRecord> = {}): TraceRecord => ({
   ...fields,
 });
 
+const makeTempDir = useTempDirs("leaf-traces-");
+
 it("reads a trace's lines, none where its phase never ran, and refuses a torn one", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-traces-"));
-  try {
-    const file = path.join(dir, "stream.jsonl");
-    expect(readTrace(file)).toEqual([]);
-    fs.writeFileSync(file, `{"type":"system"}\n${JSON.stringify(result())}\n`);
-    expect(readTrace(file).map(({ type }) => type)).toEqual(["system", "result"]);
-    fs.appendFileSync(file, '{"type":');
-    expect(() => readTrace(file)).toThrow();
-  } finally {
-    fs.rmSync(dir, { recursive: true });
-  }
+  const dir = makeTempDir();
+  const file = path.join(dir, "stream.jsonl");
+  expect(readTrace(file)).toEqual([]);
+  fs.writeFileSync(file, `{"type":"system"}\n${JSON.stringify(result())}\n`);
+  expect(readTrace(file).map(({ type }) => type)).toEqual(["system", "result"]);
+  fs.appendFileSync(file, '{"type":');
+  expect(() => readTrace(file)).toThrow();
 });
 
 it("splits a session at its driver's phase marks", () => {

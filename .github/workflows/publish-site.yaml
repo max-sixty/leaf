@@ -26,10 +26,8 @@ on:
       - ".claude/skills/developing-leaf/**"
       - ".claude/skills/ui-sweep/**"
       - "bin/leaf"
-      - "pyproject.toml"
-      - "uv.lock"
       - ".config/leaf-assets.json"
-      # The site build and the deploy gate that verifies it are leaf_dev code.
+      # The site build and the deploy gate that verifies it are leaf-dev code.
       - "dev/**"
       - "worker/**"
       # The site build compiles the runtime through build.mjs, which loads the
@@ -70,8 +68,6 @@ jobs:
     steps:
       - name: 📂 Checkout code
         uses: actions/checkout@v7
-
-      - uses: astral-sh/setup-uv@v7
 
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -142,7 +138,7 @@ jobs:
         # Capture APIRequestContext's sockets in Bun, including failures before a
         # Worker invocation exists. The preload emits only allowlisted metadata.
         env:
-          BUN_OPTIONS: --preload=${{ github.workspace }}/dev/leaf_dev/http_transport.cjs
+          BUN_OPTIONS: --preload=${{ github.workspace }}/dev/scripts/http_transport.cjs
         run: |
           release=$(jq --raw-output .release .tmp/site/_leaf/site.json)
           dev/leaf-dev site verify --release "$release" --wait 900

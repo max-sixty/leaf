@@ -89,6 +89,7 @@ import type * as PresenceMod from "../../../../server/agents/presence.ts";
 import type * as TurnEndCheckMod from "../../../../server/agents/turn-end-check.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import type * as LeasesMod from "../../../../server/platform/leases.ts";
+import { readEnv } from "../../../../server/platform/util.ts";
 import type * as EventsMod from "../../../../server/records/events.ts";
 import type * as ObservationsMod from "../../../../server/records/observations.ts";
 import type * as TransactionMod from "../../../../server/records/transaction.ts";
@@ -104,15 +105,9 @@ import {
   tryUser,
   userError,
 } from "../../lib/errors.ts";
-import { preparePage, readFixture, recordRunContext } from "../../lib/fixtures.ts";
 import { armEnvironment } from "../../lib/harnesses/environment.ts";
 import { MODELS, priceUsage } from "../../lib/harnesses/models.ts";
-import {
-  childHome,
-  hostHome,
-  readVariable,
-  scratch,
-} from "../../lib/harnesses/sandbox.ts";
+import { childHome, hostHome, scratch } from "../../lib/harnesses/sandbox.ts";
 import { claudeChild } from "../../lib/harnesses/sessions.ts";
 import {
   blocks,
@@ -122,9 +117,11 @@ import {
   traceResult,
 } from "../../lib/harnesses/traces.ts";
 import { runProcess } from "../../lib/process.ts";
+import { parseCompleteJsonl } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { definition } from "./eval-cases.ts";
 import { type ExecutorOptions, roundedCost, spent } from "./executor.ts";
+import { buildSource } from "./live-copies.ts";
 
 type Json = Readonly<Record<string, unknown>>;
 
@@ -431,15 +428,7 @@ const buildPage = Effect.fnUntraced(
     fs.mkdirSync(path.dirname(source));
     fs.copyFileSync(path.join(REPO_ROOT, "evals", scenario.page), source);
     fs.writeFileSync(path.join(path.dirname(source), "layer.json"), '["reading"]');
-    const runLeaf = (args: ReadonlyArray<string>, stdin?: string) =>
-      runArmLeaf(payload, state, args, stdin === undefined ? {} : { stdin });
-    const fixture = yield* readFixture(source, { runLeaf, runtime: payload });
-    yield* preparePage(page, fixture, runLeaf);
-    yield* recordRunContext(page, {
-      purpose: "automated",
-      run: state,
-      authoredSource: source,
-    });
+    yield* buildSource(payload, state, source, page);
     if (scenario.log !== undefined) {
       yield* armRecords({
         armDir: payload,
@@ -526,12 +515,7 @@ export interface Prefix {
 
 /** The complete records of the transcript at `file`, whose session may be writing. */
 const transcriptRecords = (file: string): Array<TranscriptRecord> =>
-  fs
-    .readFileSync(file, "utf8")
-    .split("\n")
-    .slice(0, -1)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as TranscriptRecord);
+  parseCompleteJsonl(fs.readFileSync(file)) as Array<TranscriptRecord>;
 
 /** The last prompt snapshot in the newest transcript under the Claude Code directory
  *  `config` whose last one was recorded, with its tools, under the identity `cliPrefix`.
@@ -685,7 +669,7 @@ const chooseSnapshot = Effect.fnUntraced(function* (model: string) {
       ...(cliPrefix === undefined ? {} : { cliPrefix }),
     },
   });
-  const named = yield* readVariable("LEAF_FORK_SNAPSHOT");
+  const named = yield* readEnv("LEAF_FORK_SNAPSHOT");
   if (named) {
     const record = yield* tryUser(
       () => JSON.parse(fs.readFileSync(named, "utf8")) as TranscriptRecord,

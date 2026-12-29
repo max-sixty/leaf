@@ -298,7 +298,7 @@ test("filter renders every field as a multiselect menu in authored order", async
   await expect(five.getByText("5 of 5")).toBeVisible();
 });
 
-test("filter wraps lf-options with selection toggles, held rows, keyboard, and done", async ({
+test("filter wraps lf-options with a selection choice, held rows, keyboard, and done", async ({
   page,
   serve,
 }) => {
@@ -324,12 +324,12 @@ test("filter wraps lf-options with selection toggles, held rows, keyboard, and d
   await expect(flt.getByText("4 of 4 · 2 selected")).toBeVisible();
   await expect(flt.locator("header.cols")).toBeVisible();
   await expect(flt.getByRole("button", { name: "Filter by Reason" })).toBeVisible();
-  const unselected = flt.getByRole("button", { name: "Unselected" });
+  const unselected = flt.getByRole("radio", { name: "Unselected" });
   await expect(unselected).toBeVisible();
 
   // Filtering to Unselected shows the two unticked rows; hidden options leave 0px height.
   await unselected.click();
-  await expect(unselected).toHaveAttribute("aria-pressed", "true");
+  await expect(unselected).toBeChecked();
   await expect(flt.getByText("2 of 4 · 2 selected")).toBeVisible();
   await expect(page.locator("#opt-1")).toBeHidden();
   await expect(page.locator("#opt-2")).toBeVisible();
@@ -355,8 +355,12 @@ test("filter wraps lf-options with selection toggles, held rows, keyboard, and d
   await page.keyboard.press("ArrowDown");
   await expect(page.locator("#opt-4 .lf-pick")).toBeFocused();
 
-  // Toggle Unselected back off, filter to unused, and reveal #opt-4 via anchor link.
-  await unselected.click();
+  // Arrow back to All, filter to unused, and reveal #opt-4 via anchor link.
+  await unselected.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(flt.getByText("3 of 4 · 3 selected")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(flt.getByRole("radio", { name: "All" })).toBeChecked();
   await flt.getByRole("button", { name: "Filter by Reason" }).click();
   await flt.getByRole("checkbox", { name: /unused/ }).click();
   await expect(flt.getByText("2 of 4 · 3 selected")).toBeVisible();
@@ -407,7 +411,7 @@ test("filter over rows ignores nested lf-options inside rows", async ({
   const fd = page.locator("#f-details");
   await expect(fd.getByRole("status")).toHaveText("2 of 2");
   await expect(fd.getByRole("button", { name: "Filter by Status" })).toBeVisible();
-  await expect(fd.getByRole("button", { name: "Selected" })).toHaveCount(0);
+  await expect(fd.getByRole("radio", { name: "Selected" })).toHaveCount(0);
   await fd.getByRole("searchbox", { name: "Find", exact: true }).fill("second");
   await expect(fd.getByRole("status")).toHaveText("1 of 2");
   await expect(fd.locator("details").nth(0)).toBeHidden();
@@ -416,7 +420,7 @@ test("filter over rows ignores nested lf-options inside rows", async ({
   const fg = page.locator("#f-groups");
   await expect(fg.getByRole("status")).toHaveText("2 of 2");
   await expect(fg.getByRole("button", { name: "Filter by Status" })).toBeVisible();
-  await expect(fg.getByRole("button", { name: "Selected" })).toHaveCount(0);
+  await expect(fg.getByRole("radio", { name: "Selected" })).toHaveCount(0);
   await fg.getByRole("button", { name: "Filter by Status" }).click();
   await fg.getByRole("checkbox", { name: /Done/ }).click();
   await expect(fg.getByRole("status")).toHaveText("1 of 2");
@@ -448,7 +452,7 @@ test("filter with two direct lf-options keeps selection filter across reload", a
   const flt = page.locator("#two-filter");
   await expect(flt.getByText("4 of 4 · 2 selected")).toBeVisible();
 
-  const unselected = flt.getByRole("button", { name: "Unselected" });
+  const unselected = flt.getByRole("radio", { name: "Unselected" });
   await unselected.click();
   await expect(flt.getByText("2 of 4 · 2 selected")).toBeVisible();
   await expect(page.locator("#a1")).toBeHidden();
@@ -459,10 +463,7 @@ test("filter with two direct lf-options keeps selection filter across reload", a
   // Reloading with Unselected kept must hide selected items in every direct group.
   await page.reload();
   await waitUntilReady(page);
-  await expect(flt.getByRole("button", { name: "Unselected" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(flt.getByRole("radio", { name: "Unselected" })).toBeChecked();
   await expect(flt.getByText("2 of 4 · 2 selected")).toBeVisible();
   await expect(page.locator("#a1")).toBeHidden();
   await expect(page.locator("#b1")).toBeHidden();

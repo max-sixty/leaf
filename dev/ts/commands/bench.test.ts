@@ -4,12 +4,12 @@
  * input error context, server report formatting, CLI plan resolution, and CI `jq`
  * schema compatibility read directly from `.github/workflows/ci.yaml`.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Effect, Exit } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { useTempDirs } from "../test-helpers.ts";
 import { mainThread } from "../lib/visits.ts";
 import { mainThreadMs } from "./_bench/clock.ts";
 import {
@@ -51,18 +51,7 @@ import {
 import { createTraffic, type Traffic, type TrafficWindow } from "./_bench/traffic.ts";
 import { parseSizes, resolveBenchPlan, serializePageResults } from "./bench.ts";
 
-const tempDirs: Array<string> = [];
-const makeTemp = (prefix = "leaf-bench-test-"): string => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-};
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
-});
+const makeTemp = useTempDirs("leaf-bench-test-");
 
 const sent = (
   traffic: Traffic,

@@ -31,6 +31,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError, formatQuoted, localNowIso } from "../platform/refusals";
+import { NonNegativeInt } from "../platform/util";
 import { PageServices, pageUrl } from "../serving/service-record";
 import {
   authoredDigest,
@@ -1282,7 +1283,6 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
 // CLI Command (`leaf page state`)
 // ============================================================================
 
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 const LimitInt = Schema.Int.pipe(
   Schema.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
 );

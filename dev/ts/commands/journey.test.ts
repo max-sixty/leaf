@@ -4,7 +4,6 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Clock, ConfigProvider, Effect } from "effect";
@@ -38,6 +37,7 @@ import {
   replyBreakdown,
 } from "../lib/reply-phases.ts";
 import { copyPageLogs } from "../lib/page-logs.ts";
+import { ISOLATED_BUN_FLAGS } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { prepareReviewPage } from "../lib/visits.ts";
 import { makeAntigravity, makeAntigravityFold } from "./_journey/antigravity.ts";
@@ -98,21 +98,13 @@ import {
   WRANGLER_SERVER,
 } from "./_journey/website.ts";
 import { scopedServer } from "./_site/common.ts";
+import { useTempDirs } from "../test-helpers.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev/leaf-dev");
-const tempDirs: Array<string> = [];
-
-const makeTempDir = (prefix = "leaf-journey-test-"): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-};
+const makeTempDir = useTempDirs("leaf-journey-test-");
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
 });
 
 const runEffect = <A, E>(
@@ -1906,7 +1898,7 @@ exec "${process.execPath}" -e '
 });
 
 describe("HTTP transport diagnostics", () => {
-  const transport = path.join(REPO_ROOT, "dev", "leaf_dev", "http_transport.cjs");
+  const transport = path.join(REPO_ROOT, "dev", "scripts", "http_transport.cjs");
 
   const transportRecords = (stderr: string) =>
     stderr
@@ -1932,9 +1924,7 @@ describe("HTTP transport diagnostics", () => {
       const probe = spawnSync(
         process.execPath,
         [
-          "--no-install",
-          "--no-env-file",
-          "--config=/dev/null",
+          ...ISOLATED_BUN_FLAGS,
           `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
           "-e",
           `

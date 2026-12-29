@@ -18,7 +18,7 @@ The pieces this runbook names:
 | `worker/Dockerfile`                                | The container image                                                              |
 | `.github/workflows/publish-site.yaml`              | The only production deploy                                                       |
 
-`uv run leaf-dev site build` builds the site into `.tmp/site`, with its edge assets in
+`dev/leaf-dev site build` builds the site into `.tmp/site`, with its edge assets in
 `.tmp/site-assets` and the prepared Leaf installation the image installs in
 `.tmp/site-install`.
 
@@ -81,9 +81,9 @@ To reproduce a deploy-gate failure, build the site and run the gate's checks thr
 the local Worker and container:
 
 ```sh
-uv run leaf-dev site build
-uv run leaf-dev site verify website-worker
-uv run leaf-dev journey run website-worker
+dev/leaf-dev site build
+dev/leaf-dev site verify website-worker
+dev/leaf-dev journey run website-worker
 ```
 
 `site verify website-worker` checks the release `leaf-dev site build` built, as
@@ -107,7 +107,7 @@ A pull request's CI doesn't build the website, and a change that breaks it is fi
 it lands: `publish-site` fails before deploying, and the live site stays as it was. Run
 `verify-website` first where a change seems likely to break the build or the Worker.
 
-For a quicker check of the agent alone, `uv run leaf-dev journey run website-adapter` runs
+For a quicker check of the agent alone, `dev/leaf-dev journey run website-adapter` runs
 one real agent turn against the adapter on this machine, without the Worker, container
 limits, credential proxy or Docker. It prints the container's
 records and keeps them, with the plugin install's output, under
@@ -204,8 +204,8 @@ curl -sI https://leaf.page/ | grep -i leaf-release
 To re-run the deploy's checks against what is live:
 
 ```sh
-uv run leaf-dev site verify https://leaf.page --release <release>
-uv run leaf-dev journey run https://leaf.page
+dev/leaf-dev site verify https://leaf.page --release <release>
+dev/leaf-dev journey run https://leaf.page
 ```
 
 `site verify` with no `--release` requires the release of the local `.tmp/site` build,
@@ -399,7 +399,7 @@ containing user text.
 ## Sandbox and rate limits
 
 The container pins the Codex version in `package.json` and runs `HOSTED_MODEL`
-(`worker/server/agent.ts`) at low reasoning effort. The per-user container is
+(`worker/server/constants.ts`) at low reasoning effort. The per-user container is
 the agent's sandbox, and Codex runs with `danger-full-access` because the container's
 kernel does not permit Codex's nested bubblewrap namespaces. Internet access is off,
 and the model can reach no durable filesystem and no other user's. The container holds

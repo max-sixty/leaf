@@ -64,7 +64,7 @@ const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 export const releaseFocus = (page: Page) => focusInPage.call("releaseFocus", page);
 
 const FRAMES_SCRIPT = fs.readFileSync(
-  path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js"),
+  path.join(REPO_ROOT, "dev", "scripts", "frames.js"),
   "utf8",
 );
 

@@ -39,7 +39,7 @@ import {
   EMPTY_COMPOSED_REGISTRY,
   kernelRegistry,
 } from "../../../server/source/registry.ts";
-import forkJourney from "../../leaf_dev/fork-journey.json";
+import forkJourney from "./fork-journey.json";
 import { userError } from "./cli.ts";
 import { REPO_ROOT } from "./repo.ts";
 

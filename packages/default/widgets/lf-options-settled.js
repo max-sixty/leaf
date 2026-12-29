@@ -31,7 +31,7 @@ export const SettledRow =      (
    ,
 ) =>
   h.span
-    .attrs(selectableAttributes("button", "lf-settled lf-disclosure-marker", "fold"))
+    .attrs(selectableAttributes("button", "lf-settled", "fold"))
     .attr("tabindex", "0")
     .attr("part", open ? "cell settled open" : "cell settled")
     .attr("aria-expanded", open ? "true" : "false")

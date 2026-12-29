@@ -58,7 +58,7 @@ import {
   PUBLIC_IMMUTABLE_ASSET_HEADERS,
   sampleCorsHeaders,
 } from "../../server/serving/http-policy";
-import { SITE_MANIFEST } from "../server/constants";
+import { PORT, SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "../server/constants";
 import {
   blobDigest,
   HEALTH_PATH,
@@ -143,9 +143,8 @@ const MODEL_HOST = "api.openai.com";
 // The container's Leaf server (`Dockerfile`), and the environment it starts with.
 // Codex holds a dummy key that only the model proxy accepts, and trusts the CA that
 // Cloudflare's HTTPS interception signs with.
-const CONTAINER_PORT = 8080;
 const CONTAINER_ENV = {
-  LEAF_AGENT: "Agent",
+  LEAF_AGENT: WEBSITE_AGENT,
   OPENAI_API_KEY: "leaf-outbound-proxy",
   CODEX_CA_CERTIFICATE: "/etc/cloudflare/certs/cloudflare-containers-ca.crt",
   LEAF_PAGE_STORE_URL: `https://${PAGE_STORE_HOST}`,
@@ -419,7 +418,7 @@ export class VisitorSession extends DurableObject<Env> {
     const container = this.ctx.container!;
     return Effect.gen(function* () {
       const health = yield* Effect.try({
-        try: () => container.getTcpPort(CONTAINER_PORT),
+        try: () => container.getTcpPort(PORT),
         catch: startError,
       });
       const deadline = (yield* Clock.currentTimeMillis) + CONTAINER_READY_MS;
@@ -487,7 +486,7 @@ export class VisitorSession extends DurableObject<Env> {
     let response: Response;
     try {
       response = await this.ctx
-        .container!.getTcpPort(CONTAINER_PORT)
+        .container!.getTcpPort(PORT)
         .fetch(request.url.replace(/^https:/, "http:"), request);
     } catch (error) {
       return lostAttempt("disconnected", "Lost the container's connection", error, 500);
@@ -611,9 +610,7 @@ export class VisitorSession extends DurableObject<Env> {
         }
         let path = route.inside;
         if (path === "api/state") {
-          const revision =
-            url.searchParams.get("revision") ||
-            request.headers.get("Leaf-View-Revision");
+          const revision = requestedViewRevision(url, request);
           if (revision) path += `?revision=${revision}`;
         }
         // A response saved under another release names that release's files, so the
@@ -927,10 +924,17 @@ const decodeSiteManifest = Schema.decodeUnknownSync(SiteManifestSchema);
 
 async function readManifest(env: Env, root: string): Promise<HeldRelease> {
   const response = await env.ASSETS.fetch(
-    new Request(`https://leaf.page${root}/${SITE_MANIFEST}`),
+    new Request(`${SITE_ORIGIN}${root}/${SITE_MANIFEST}`),
   );
   if (!response.ok) throw new Error(`site manifest returned ${response.status}`);
   return { ...decodeSiteManifest(await response.json()), root };
+}
+
+function requestedViewRevision(url: URL, request: Request): string | null {
+  return (
+    url.searchParams.getAll("revision").at(-1) ||
+    request.headers.get("Leaf-View-Revision")
+  );
 }
 
 /** Whether some edges may still run the version before this one. */
@@ -1033,9 +1037,7 @@ async function staticState(
   route: PageRoute,
   reference: string,
 ): Promise<Response> {
-  const viewRevision =
-    new URL(request.url).searchParams.get("revision") ||
-    request.headers.get("Leaf-View-Revision");
+  const viewRevision = requestedViewRevision(new URL(request.url), request);
   const statePath = route.states[viewRevision ?? ""] ?? route.state;
   const url = new URL(manifest.root + statePath, request.url);
   const response = await env.ASSETS.fetch(new Request(url));

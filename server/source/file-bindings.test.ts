@@ -29,11 +29,11 @@ import { cmdStamp } from "../records/stamping";
 import { unleasedPageReadingMeta } from "../serving/page-inputs";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
-import { WakeNotifier } from "../serving/services";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { FILE_BINDINGS_FILE, canonicalPath, fileStamp } from "../storage/files";
 import { shapedPath } from "../storage/records";
 import { sha256Hex, stateHomeRoot } from "../storage/state-home";
-import { readData, readSource, writeData } from "./data";
+import { readData, sourceReading, writeData } from "./data";
 import {
   FILE_BINDINGS_RECORD,
   FileBindingError,
@@ -63,14 +63,6 @@ const PAGE_HTML = `<!doctype html>
 <body><main><section id="plan"><h2>Plan</h2><p id="p1">Hello.</p></section></main></body>
 </html>
 `;
-
-const NoopWakeLayer = Layer.succeed(WakeNotifier, {
-  wakePage: () => Effect.void,
-  wakeInterrupted: () => Effect.void,
-  wakeRetryAt: () => Effect.succeed(null),
-  nameAdmittedThread: () => Effect.void,
-  titleUntitledThreads: () => Effect.succeed(false),
-});
 
 const baseLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
 const serverLayer = Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
@@ -1163,7 +1155,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           },
         });
         assert.strictEqual(
-          (yield* readSource(copiedDir, "readme", registry))?.revision,
+          (yield* sourceReading(copiedDir, "readme", registry))?.revision,
           read.revision,
         );
 

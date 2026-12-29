@@ -1,10 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { useTempDirs } from "../../test-helpers.ts";
 import { REPO_ROOT } from "../repo.ts";
 import { armEnvironment } from "./environment.ts";
 import {
@@ -20,15 +20,7 @@ import {
   sendSignal,
 } from "./sandbox.ts";
 
-const made: Array<string> = [];
-const tempDir = (): string => {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "leaf-sandbox-")));
-  made.push(dir);
-  return dir;
-};
-afterEach(() => {
-  for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
-});
+const tempDir = useTempDirs("leaf-sandbox-");
 
 const run = <A, E>(
   effect: Effect.Effect<A, E, BunServices.BunServices>,

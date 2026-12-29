@@ -15,9 +15,14 @@ import {
   findingToJson,
   formatFindingText,
   formatQuoted,
+  formatSamplePrefix,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
-import { GUARANTEES as REGISTRY_GUARANTEES } from "../source/registry";
+import {
+  GUARANTEES as REGISTRY_GUARANTEES,
+  admittedParts,
+  formatFindingsMessage,
+} from "../source/registry";
 
 export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
@@ -49,6 +54,7 @@ const GUARANTEES = {
     "each question on the user's Questions list changes what it shows when answered",
   sampled:
     "a live sample opens with its authored history, every event one the log admits",
+  plain: "a command does only what its arguments plainly say",
 } as const;
 
 const DECLARES: Readonly<Record<string, string>> = {
@@ -111,11 +117,6 @@ const bearing = (at: string, attr: string, line: number, value: string): string 
 
 const invalidRecordPrefix = (v: Readonly<Record<string, unknown>>): string =>
   `<${String(v["tag"])}> ${String(v["kind"])} ${formatQuoted(String(v["verb"]))} is invalid: `;
-
-const admittedParts = (prefixes: ReadonlyArray<string>): string =>
-  prefixes.length > 0
-    ? `ids starting with ${prefixes.map(formatQuoted).join(" or ")}`
-    : "no visual parts";
 
 const widgetHint = (v: WidgetHintValues): string => {
   const parts: Array<string> = [];
@@ -929,6 +930,11 @@ const CHECK_TEMPLATES = {
     ) =>
       `${v.count} of the user's \`${v.verb}\` actions in #${v.element} no longer count, because its widget no longer declares that verb as they were recorded; put the verb and its fields back, or tell the user what they'll have to do again`,
   ),
+  "detail-field": defineTemplate(
+    (_at, v: { readonly field: string }) =>
+      `detail fields are name=value, got ${formatQuoted(v.field)}`,
+    GUARANTEES.plain,
+  ),
   "another-leaf-serving": defineTemplate(
     (
       _at,
@@ -954,11 +960,6 @@ export type CheckFindingValues<K extends CheckFindingCode> = Parameters<
   (typeof CHECK_TEMPLATES)[K]["say"]
 >[1];
 
-const samplePrefix = (samples: ReadonlyArray<string | null> | undefined): string =>
-  samples === undefined || samples.length === 0
-    ? ""
-    : samples.map((s) => `sample ${formatQuoted(s || "<unnamed>")}: `).join("");
-
 export const makeCheckFinding = <K extends CheckFindingCode>(
   code: K,
   at: string,
@@ -980,7 +981,7 @@ export const makeCheckFinding = <K extends CheckFindingCode>(
     options?.samples !== undefined && options.samples.length > 0
       ? [...options.samples]
       : undefined;
-  const said = `${samplePrefix(samples)}${template.say(at, values, options?.nested)}`;
+  const said = `${formatSamplePrefix(samples)}${template.say(at, values, options?.nested)}`;
   const refuses = template.keeps !== undefined;
   const recordValues = values as Readonly<Record<string, unknown>>;
   return {
@@ -1007,7 +1008,7 @@ export const withCheckSamples = (
 ): StructuredFinding => {
   if (samples.length === 0) return finding;
   const nextSamples = [...samples, ...(finding.samples ?? [])];
-  const said = `${samplePrefix(samples)}${finding.said}`;
+  const said = `${formatSamplePrefix(samples)}${finding.said}`;
   return {
     ...finding,
     samples: nextSamples,
@@ -1023,6 +1024,6 @@ export class CheckRejectedError extends Schema.TaggedError<
   findings: Schema.Array(StructuredFindingSchema),
 }) {
   override get message(): string {
-    return this.findings.map((f) => f.text).join("\n");
+    return formatFindingsMessage(this.findings);
   }
 }

@@ -29,11 +29,12 @@ import {
   WebsiteCodexHarness,
 } from "../../../worker/server/agent.ts";
 import { startWebsiteServer } from "../../../worker/server/http.ts";
-import { SITE_MANIFEST } from "../../../worker/server/manifest.ts";
+import { SITE_MANIFEST } from "../../../worker/server/constants.ts";
 import { userError } from "../lib/cli.ts";
 import { pinnedAssets } from "../lib/leaf-assets.ts";
 import { answered } from "../lib/page-client.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { useTempDirs } from "../test-helpers.ts";
 import { AgentProfile, type BrowserSession, cleanEnv } from "./_journey/shared.ts";
 import {
   codexHome,
@@ -77,7 +78,7 @@ vi.mock("node:os", async (importOriginal) => {
   };
 });
 
-const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
+const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
 const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
 
 const TestLayer = Layer.mergeAll(
@@ -87,20 +88,11 @@ const TestLayer = Layer.mergeAll(
   LiveServingLayer.pipe(Layer.provideMerge(BunServices.layer)),
 );
 
-const tempDirs: Array<string> = [];
-
-const makeTempDir = (): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-site-test-"));
-  tempDirs.push(dir);
-  return dir;
-};
+const makeTempDir = useTempDirs("leaf-site-test-");
 
 afterEach(() => {
   mockNetworkInterfaces.fn = null;
   vi.restoreAllMocks();
-  while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
 });
 
 const EMPTY_MANIFEST = {

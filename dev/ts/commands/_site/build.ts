@@ -22,7 +22,11 @@ import {
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
 } from "../../../../server/serving/runtime.ts";
-import { elementAttrs, parseSourceDocument } from "../../../../server/source/html.ts";
+import {
+  elementAttrs,
+  htmlElements,
+  parseSourceDocument,
+} from "../../../../server/source/html.ts";
 import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
 import { revisionEvents } from "../../../../server/source/revisions.ts";
 import { extractJsImports } from "../../../../server/source/scripts.ts";
@@ -33,17 +37,19 @@ import {
   recordName,
 } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
+import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import { initialState, writeLiveShell } from "../../../../worker/server/live-shell.ts";
 import {
   pageRoutes,
   publishedPage,
   readSiteManifest,
-  releasedPath,
-  SITE_MANIFEST,
-  SITE_ORIGIN,
   siteMetadata,
 } from "../../../../worker/server/manifest.ts";
-import type { SiteManifest, SitePage } from "../../../../worker/server/protocol.ts";
+import {
+  releasedPath,
+  type SiteManifest,
+  type SitePage,
+} from "../../../../worker/server/protocol.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import {
   catalogPreview,
@@ -52,13 +58,11 @@ import {
   documentMetadata,
   mediaUrl,
   productRoute,
-  walkHtmlElements,
 } from "../../lib/docs.ts";
 import { pinnedAssets } from "../../lib/leaf-assets.ts";
 import {
   authoredSources,
   DEVELOPER_GALLERIES,
-  fileStem,
   isDir,
   isFile,
   type LeafRunner,
@@ -68,6 +72,7 @@ import {
   walkFiles,
   WORKED_EXAMPLES,
 } from "../../lib/page-fixtures.ts";
+import { fileStem, toPosix } from "../../lib/paths.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -92,8 +97,6 @@ const SESSION_ROUTE_DIRS = [
   RENDER_PROBES_DIR,
 ] as const;
 const MUTABLE_PAGE_NAMES = new Set(["index.html", DATA_DIR, ...PAGE_STATE_FILES]);
-
-const toPosix = (p: string): string => p.split(path.sep).join("/");
 
 const safeDecode = (value: string): string => {
   try {
@@ -238,7 +241,7 @@ const deduplicateTree = (
 const localTargets = (html: string): Array<string> => {
   const doc = parseSourceDocument(html);
   const found: Array<string> = [];
-  for (const el of walkHtmlElements(doc.tree)) {
+  for (const el of htmlElements(doc.tree)) {
     const attrs = elementAttrs(el);
     for (const name of ["href", "src", "srcset"] as const) {
       const value = attrs[name];
@@ -274,7 +277,7 @@ export const checkLinks = Effect.fn("site.build.checkLinks")(function* (out: str
 
   const resolves = (rawUrl: string): boolean => {
     let urlPath = safeDecode(rawUrl.split("#", 1)[0]!.split("?", 1)[0]!);
-    const mapped = releasedPath(manifest.pages, urlPath);
+    const mapped = releasedPath(manifest.pages, urlPath)?.pathname ?? null;
     if (mapped !== null) {
       const matched = publishedPage(routes, mapped);
       if (matched === null) return false;

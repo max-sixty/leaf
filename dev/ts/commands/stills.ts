@@ -9,14 +9,13 @@ import { diffArrays } from "diff";
 import { Cause, Console, Effect, Exit, Layer, Option, type Scope } from "effect";
 import { type CliError, Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
-import browserRegistryJson from "../../../browser/registry.json";
 import {
   scopedRenderContext,
   scopedRenderPage,
 } from "../../../server/render/probes.ts";
 import { readRings } from "../../../tests/e2e/harness/ring-reader.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
-import { isElementName } from "../../../server/source/registry.ts";
+import { AUTHORED_CLASSES } from "../../../server/source/html.ts";
 import {
   armCommit,
   authoredFlag,
@@ -158,17 +157,6 @@ export interface CompareResult {
   readonly changed: number;
   readonly regions: ReadonlyArray<RegionRect>;
 }
-
-const authoredClasses = (): Array<string> => {
-  const classes = new Set<string>();
-  for (const key of Object.keys(browserRegistryJson)) {
-    if (key.startsWith("$") || isElementName(key)) continue;
-    for (const match of key.matchAll(/\.(lf-[\w-]+)/g)) {
-      classes.add(match[1]!);
-    }
-  }
-  return [...classes].sort();
-};
 
 const readGeometry = (
   tab: VisitTab,
@@ -719,7 +707,7 @@ export default Command.make(
         };
         const browser = yield* launchVisitBrowser(engine, scheme);
         const diffs = yield* scopedDifferences(out);
-        const idioms = authoredClasses();
+        const idioms = [...AUTHORED_CLASSES].sort();
         const expect = engine === "ios" ? undefined : yield* loadPlaywrightExpect();
 
         return yield* runStills(

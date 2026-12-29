@@ -69,7 +69,7 @@ import { focused, onCurrentLocation, pressLed } from "../dom/focus.js";
 import { handBack } from "../readings/let-go.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
 import { stepFocus } from "../dom/keyboard/bindings.js";
-
+import { runsIf,               } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows, reportedKeys } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import { pageModeStands } from "../dom/page-modes.js";
@@ -84,6 +84,7 @@ import { spellingOf } from "../readings/quote-search.js";
 import { sameSegments, targetSegments } from "../readings/resolved-target.js";
 import { handOn } from "../records/dialog-opening.js";
 import { reactionAvailable, ThreadActions } from "../records/thread/actions.js";
+import { reactionKeys } from "../records/thread/reaction-strips.js";
 
 import { threadList, threadStateAtom } from "../records/thread/state.js";
 import { offlineInteractive, runtime } from "../state/context.js";
@@ -203,49 +204,11 @@ export const marginReactionsLayer = Layer.effectDiscard(
 // key no row binds, those two among them while none is chosen, put them away.
 const listKeys = Atom.make((get)                  => {
   if (!get(standingReactions)) return null;
-  const live = (available         ) =>
-    available ? ("runs"         ) : ("unavailable"         );
-  const choices = Math.min(reactionEmoji().length, 9);
-  const rows           = [
-    {
-      command: "reaction.choose",
-      listed: "keys",
-      keys: reactionEmoji()
-        .slice(0, 9)
-        .map((_, i) => String(i + 1)),
-      label: choices > 1 ? `1–${choices}` : "1",
-      description: reactionEmoji()
-        .slice(0, 9)
-        .map((emoji, i) => `${i + 1} ${emoji}`)
-        .join(", "),
-      title: "react",
-      does: live(reactionAvailable(get)),
-    },
-    {
-      command: "reaction.move",
-      listed: "keys",
-      keys: ["Tab", "Shift+Tab", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
-      title: "move",
-      repeat: true,
-      does: live(true),
-    },
-    // A key no row binds puts the list away too, and a printed one runs nothing else,
-    // as in Go-to and a reply's reactions.
-    {
-      command: "reaction.cancel",
-      keys: ["Escape"],
-      title: "cancel",
-      does: live(true),
-      misses: true,
-    },
-  ];
-  return {
-    scope: "reactions",
-    title: "With reactions open",
-    stands: "over",
-    claims: "all",
-    rows,
-  };
+  const emojis = reactionEmoji().slice(0, 9);
+  return reactionKeys(emojis.length, {
+    description: emojis.map((emoji, i) => `${i + 1} ${emoji}`).join(", "),
+    available: reactionAvailable(get),
+  });
 }).pipe(Atom.withEquality(Equal.equals));
 const ListKeys = UiAtom.share(listKeys, { name: "MarginReactions.keys" });
 
@@ -455,13 +418,12 @@ export function putAwayReactions(back         ) {
 const openKeys = Atom.make((get)                      => {
   const named =
     boxAnchor(get) !== null || holdsSelectedWords(get) || commentTarget(get) !== null;
-  const does =
+  const does = runsIf(
     reactionAvailable(get) &&
-    reactionEmoji().length > 0 &&
-    named &&
-    (anchoringIsReady(get) || !holdsSelectedWords(get))
-      ? ("runs"         )
-      : ("unavailable"         );
+      reactionEmoji().length > 0 &&
+      named &&
+      (anchoringIsReady(get) || !holdsSelectedWords(get)),
+  );
   return [
     {
       scope: "page",

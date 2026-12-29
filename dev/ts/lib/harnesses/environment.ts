@@ -118,17 +118,9 @@ export const armEnvironment = (
   }
   env["LEAF_RENDER_VIEWPORT"] ??= "fixed";
   env["UV_CACHE_DIR"] ??= path.join(accountHomeDir(), ".cache", "uv");
-  const venv = source["VIRTUAL_ENV"];
-  const venvBin = venv ? path.join(venv, "bin") : undefined;
   const cleanPath = (env["PATH"] ?? "")
     .split(path.delimiter)
-    .filter(
-      (entry) =>
-        entry.length > 0 &&
-        entry !== venvBin &&
-        !isUnderRoot(entry) &&
-        !isLeafBinDir(entry),
-    );
+    .filter((entry) => entry.length > 0 && !isUnderRoot(entry) && !isLeafBinDir(entry));
   if (options?.payload !== undefined) {
     cleanPath.unshift(path.join(options.payload, "bin"));
   }

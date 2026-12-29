@@ -36,7 +36,10 @@ import {
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../../../../server/agents/claims.ts";
-import { Harnesses } from "../../../../server/agents/harnesses/index.ts";
+import {
+  Harnesses,
+  SCRUBBED_IDENTITY_OVERLAY,
+} from "../../../../server/agents/harnesses/index.ts";
 import type { PageClaim } from "../../../../server/agents/schemas.ts";
 import { PageInitResultSchema } from "../../../../server/commands/page-export.ts";
 import { LiveLayer } from "../../../../server/live-layer.ts";
@@ -50,7 +53,6 @@ import {
   withRestartingServer,
 } from "../../../../server/pages/hosting.ts";
 import { collectFindings } from "../../../../server/platform/command-result.ts";
-import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import {
@@ -77,7 +79,7 @@ import {
 } from "../../../../server/serving/service-record.ts";
 import { WakeNotifier } from "../../../../server/serving/services.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
-import { PACKAGES_DIR } from "../../../../server/storage/files.ts";
+import { isWithinDir, PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
 import { armCommit, extractCommittedArm } from "../../lib/arms.ts";
 import {
@@ -90,7 +92,6 @@ import {
 import {
   copyMedia,
   type DataOperation,
-  fileStem,
   incomingFiles,
   isDir,
   type LeafRunner,
@@ -102,9 +103,9 @@ import {
   refreshComposition,
   refreshData,
   refreshMedia,
-  safeRealPath,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
+import { fileStem, resolvePath } from "../../lib/paths.ts";
 import { mergeBase, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { type DevToolsOverlay, startDevTools } from "./devtools.ts";
@@ -121,9 +122,6 @@ import {
 const WATCH_INTERVAL = Duration.seconds(1);
 
 const WATCHER_NOTE = "server   preview (no task claim; stops with this process)";
-const SCRUBBED_IDENTITY_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
-  HARNESS_IDENTITY_ENV_VARS.map((key) => [key, undefined]),
-);
 
 export const PreviewLiveLayer = LiveLayer.pipe(Layer.provideMerge(BunServices.layer));
 
@@ -901,7 +899,7 @@ export const exportPreview = (
       const suffix = slot ? `-${slot}` : "";
       const out = path.join(outDir, `example-${fileStem(source)}${suffix}.html`);
       yield* leafRunner(["page", "export", pageDir, "-o", out]);
-      const resolved = safeRealPath(out);
+      const resolved = resolvePath(out);
       process.stdout.write(
         `${preparationNote(source, prepared.dataSources, prepared.versions)}\n\n${resolved}\n`,
       );
@@ -921,12 +919,12 @@ export const serveVersions = (
   FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
-    const resolvedSource = safeRealPath(source);
-    const resolvedRoot = safeRealPath(REPO_ROOT);
-    const relToRoot = path.relative(resolvedRoot, resolvedSource);
-    if (authored && (relToRoot.startsWith("..") || path.isAbsolute(relToRoot))) {
+    const resolvedSource = resolvePath(source);
+    const resolvedRoot = resolvePath(REPO_ROOT);
+    if (authored && !isWithinDir(resolvedSource, resolvedRoot)) {
       return yield* userError("--authored needs a source inside this checkout");
     }
+    const relToRoot = path.relative(resolvedRoot, resolvedSource);
     const baseRef = base || (yield* mergeBase());
     const baseCommit = yield* armCommit(baseRef);
     yield* compileTypescript(REPO_ROOT);
@@ -968,7 +966,7 @@ export const serveVersions = (
                 stdout: "pipe",
                 stderr: "pipe",
                 ...(user && name === "base"
-                  ? { env: SCRUBBED_IDENTITY_ENV, extendEnv: true }
+                  ? { env: SCRUBBED_IDENTITY_OVERLAY, extendEnv: true }
                   : {}),
               },
             ),

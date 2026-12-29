@@ -10,11 +10,9 @@
  */
 import {
   Clock,
-  Config,
   Duration,
   Effect,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -31,6 +29,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { type RefusedError } from "../platform/refusals";
+import { elapsedMs, readEnv } from "../platform/util";
 import {
   type Activation,
   activateSource,
@@ -207,7 +206,7 @@ const notePass = Effect.fnUntraced(function* (
     {
       type: "render_pass",
       outcome: pass.outcome,
-      durationMs: Math.max(0, (yield* Clock.currentTimeMillis) - startedMs),
+      durationMs: yield* elapsedMs(startedMs),
       findingCodes: pass.findingCodes,
       told,
     },
@@ -335,10 +334,7 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
       return null;
     }).pipe(Effect.provideContext(deps));
 
-    const disabledOpt = yield* Config.option(Config.String(HANDOVER_PASS_ENV)).pipe(
-      Effect.orElseSucceed(() => Option.none<string>()),
-    );
-    const disabled = Option.isSome(disabledOpt) && disabledOpt.value === "off";
+    const disabled = (yield* readEnv(HANDOVER_PASS_ENV)) === "off";
 
     if (!disabled) {
       const loop = Effect.gen(function* () {

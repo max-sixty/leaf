@@ -1112,7 +1112,7 @@ export function commentPlacement() {
       const { scale } = measure(state);
       const width = state.rects.floating.width * scale.x;
       const reach = Math.min(
-        Math.max(width, Math.min(cardMeasure() * scale.x, lane(scale))),
+        clamp(cardMeasure() * scale.x, width, lane(scale)),
         boundary.width,
       );
       const left = clamp(

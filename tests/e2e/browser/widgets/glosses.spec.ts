@@ -3,6 +3,7 @@ import type * as Focus from "../../../in_page/focus.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
+import { boxOf, commentOn } from "../../harness/actions.ts";
 import {
   dwelt,
   expectNear,
@@ -11,7 +12,6 @@ import {
   select,
   wordPoint,
 } from "../../harness/waits.ts";
-import { boxOf } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 
@@ -386,4 +386,33 @@ test("a gloss opens at its phrase for pointer, keyboard, and touch", async ({
     await touch.locator("h1").tap();
     await expect(touchBubble).toBeHidden();
   }
+});
+
+test("a gloss opens at its phrase once a thread on it has been open", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Rollout",
+      '<h1>Rollout</h1><p>Start with a <lf-gloss id="term">cohort' +
+        "<span popover>A group of users.</span></lf-gloss>.</p>",
+    ),
+    { events: [commentOn("term")] },
+  );
+  await openPage(page, served.url);
+  await page.keyboard.press("t");
+  const thread = page.locator(".lf-page-thread");
+  await expect(thread).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(thread).toBeHidden();
+
+  const gloss = page.locator("#term");
+  await gloss.click();
+  const card = page.locator("#term > .lf-gloss-popover");
+  await expect(card).toBeVisible();
+  const [phrase, box] = [await boxOf(gloss), await boxOf(card)];
+  // Below the phrase by the gap between them, and centred on it.
+  expectNear(box.y, phrase.y + phrase.height, 12);
+  expectNear(box.x + box.width / 2, phrase.x + phrase.width / 2, 2);
 });

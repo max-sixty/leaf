@@ -182,3 +182,26 @@ export const SiteManifestSchema = Schema.Struct({
   carried: Schema.optionalKey(Schema.String),
 });
 export type SiteManifest = typeof SiteManifestSchema.Type;
+
+/**
+ * Map a release-addressed static URL (`<assets>/<inside>`) back to its owning
+ * manifest page, its `inside` path (without leading slash), and its public
+ * pathname (`<publicRoot>/<inside>`), or `null` when no manifest page owns the
+ * prefix.
+ */
+export const releasedPath = (
+  pages: Readonly<Record<string, SitePage>>,
+  pathname: string,
+): {
+  readonly page: SitePage;
+  readonly inside: string;
+  readonly pathname: string;
+} | null => {
+  for (const [root, page] of Object.entries(pages)) {
+    if (!pathname.startsWith(`${page.assets}/`)) continue;
+    const inside = pathname.slice(page.assets.length + 1);
+    const publicRoot = root === "/" ? "" : root;
+    return { page, inside, pathname: `${publicRoot}/${inside}` };
+  }
+  return null;
+};

@@ -274,7 +274,7 @@ registry or the theme.
 
 Leaf draws the page and its chrome from one Effect UI tree (`runtime/document-root.ts`).
 Older owners outside the tree still hold some of the chrome's state and decide some of
-its presses, and `../notes/effect-ui-transition.md` plans their replacement. The goal is
+its presses; `../notes/effect-ui-transition.md` lists what was left as it is. The goal is
 code that a reader who knows Effect UI recognizes as ordinary Effect UI.
 
 **Form.** Effect UI's guides say how a job is written

@@ -7,7 +7,8 @@ import { Atom } from "/vendor/effect-ui.js";
 import { getService } from "/runtime/base/document-context.js";
 import { spell } from "/runtime/dom/keyboard/bindings.js";
 import { TooltipReading } from "/runtime/lib/tooltip.js";
-import { hostKeyboard, offerKeys, scopeOn, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys, scopeOn } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 
 test("a control's tooltip shows the keys that reach it: its own drawing's and the page's", async (t) => {
   await hostKeyboard(t);

@@ -1,7 +1,13 @@
 /** Request routing for the public Leaf pages. */
 
 import { SAMPLE_POLICY, sampleCorsHeaders } from "../../server/serving/http-policy";
-import type { PageRoutes, SiteManifest, SitePage } from "../server/protocol";
+import { SAMPLE_OBJECT_ROUTE_RE } from "../../server/source/page-paths";
+import {
+  releasedPath,
+  type PageRoutes,
+  type SiteManifest,
+  type SitePage,
+} from "../server/protocol";
 import type { Env } from "./index";
 
 export const SESSION_COOKIE = "__Host-leaf-page";
@@ -11,7 +17,6 @@ export const HTTP_ACTIVE_COOKIE_PREFIX = "leaf-active-local";
 
 const SESSION_ID = /^[0-9a-f]{32}$/;
 const SCOPE = /^\d{1,4}\.\d{1,4}$/;
-const SAMPLE_ROUTE = /^api\/samples\/[a-f0-9]{32}~([a-f0-9]{64})(?:\/|$)/;
 
 // The API directory is the page server's protocol prefix, fixed with the endpoints under
 // it that this Worker handles by name.
@@ -46,18 +51,11 @@ export function releaseAssetRoute(
   pathname: string,
   { pages, routes }: SiteManifest,
 ): { page: SitePage; pathname: string } | null {
-  for (const [root, page] of Object.entries(pages)) {
-    if (!pathname.startsWith(`${page.assets}/`)) continue;
-    const inside = pathname.slice(page.assets.length + 1);
-    const resource = pageResource(routes, inside);
-    if (resource === null || resource === "api") return null;
-    const publicRoot = root === "/" ? "" : root;
-    return {
-      page,
-      pathname: `${publicRoot}/${inside}`,
-    };
-  }
-  return null;
+  const match = releasedPath(pages, pathname);
+  if (match === null) return null;
+  const resource = pageResource(routes, match.inside);
+  if (resource === null || resource === "api") return null;
+  return { page: match.page, pathname: match.pathname };
 }
 
 /** The public root of the page a release-addressed file belongs to, whether or not this
@@ -94,7 +92,7 @@ export function isPrivatePageRequest(pathname: string): boolean {
 
 /** Durable Object ID carried in a hosted live-sample route, or null. */
 export function sampleObjectId(inside: string): string | null {
-  return SAMPLE_ROUTE.exec(inside)?.[1] ?? null;
+  return SAMPLE_OBJECT_ROUTE_RE.exec(inside)?.[1] ?? null;
 }
 
 const SAMPLE_ANSWER = new Set([

@@ -31,7 +31,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { elementRef, noop, registered, strictRef } from "../lib/effect-helpers.js";
+import { elementRef, noop, objectRef, registered } from "../lib/effect-helpers.js";
 
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
@@ -43,7 +43,7 @@ import { drawInline } from "../lib/inline.js";
 import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
-
+import { runsIf,               } from "../dom/keyboard/key-reading.js";
 import { coarsePointer } from "../base/pointer.js";
 import { keepSelectionAcross } from "../records/history.js";
 import {
@@ -345,16 +345,10 @@ export class PageMapDoor extends Context.Service
 // ---------------------------------------------------------------------------
 
 // What the sheet holds, which no one decodes, so each Schema checks only its shape;
-// `ActionSchema` compares Mount args by identity (`strictRef`).
-const isAction = (value         )                  =>
-  typeof value === "object" && value !== null;
-const ActionSchema = strictRef(isAction);
-const ItemSchema = strictRef      (
-  (value)                => typeof value === "object" && value !== null,
-);
-const EntrySchema = strictRef       (
-  (value)                 => typeof value === "object" && value !== null,
-);
+// `ActionSchema` compares Mount args by identity (`objectRef`).
+const ActionSchema = objectRef        ();
+const ItemSchema = objectRef      ();
+const EntrySchema = objectRef       ();
 
 const PageMapProps = Schema.Struct({ opening: MapOpeningSchema });
 const PageMapModel = Schema.Struct({
@@ -519,13 +513,13 @@ const searchKeys = (first              )           => ({
       command: "map.search.enter",
       keys: ["ArrowDown"],
       title: "to the entries",
-      does: first ? "runs" : "unavailable",
+      does: runsIf(Boolean(first)),
     },
     {
       command: "map.search.open",
       keys: ["Enter"],
       title: "open first",
-      does: first?.available ? "runs" : "unavailable",
+      does: runsIf(Boolean(first?.available)),
     },
   ],
 });
@@ -557,13 +551,13 @@ const mapKeys = (query        )           => ({
       command: "map.search.clear",
       keys: ["Escape"],
       title: "clear search",
-      does: query ? "runs" : "unavailable",
+      does: runsIf(Boolean(query)),
     },
     {
       command: "map.close",
       keys: ["Escape"],
       title: "close Page Map",
-      does: query ? "unavailable" : "runs",
+      does: runsIf(!query),
     },
   ],
 });

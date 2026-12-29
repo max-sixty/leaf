@@ -14,7 +14,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -36,10 +35,10 @@ import { mediaName } from "../../../server/serving/media.ts";
 import { readData } from "../../../server/source/data.ts";
 import { parseSourceDocument } from "../../../server/source/html.ts";
 import {
-  HTML_NAME_RE,
   readLayerPackagesRaw,
   readPageCandidate,
 } from "../../../server/source/layer.ts";
+import { HTML_NAME_RE } from "../../../server/source/registry.ts";
 import {
   captureCandidateArtifact,
   latestRevision,
@@ -50,6 +49,7 @@ import { admitEventBatch, collectMissingMedia } from "./arm-records.ts";
 import { asUserError, tryUser, userError } from "./cli.ts";
 import { composeProductDoc, PRODUCT_DOCS, WORKED_EXAMPLES } from "./docs.ts";
 import { assetsCheckout, pinnedAssets, pinnedCopy } from "./leaf-assets.ts";
+import { fileStem, resolvePath, toPosix, withSuffix } from "./paths.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 export { PRODUCT_DOCS, WORKED_EXAMPLES };
@@ -121,29 +121,29 @@ const DataCompanionSchema = Schema.StructWithRest(
 
 // --- Filesystem & companion path utilities ---
 
-export const isFile = (target: string): boolean =>
-  statSync(target, { throwIfNoEntry: false })?.isFile() ?? false;
+export const isFile = (target: string): boolean => {
+  try {
+    return statSync(target, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch {
+    // Bun throws ENOTDIR even with throwIfNoEntry: false when a tracked directory is replaced by a file.
+    return false;
+  }
+};
 
 export const isDir = (target: string): boolean =>
   statSync(target, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
-/** Resolve `target` through symlinks when possible, falling back to `path.resolve`. */
-export const safeRealPath = (target: string): string => {
-  try {
-    return realpathSync(target);
-  } catch {
-    const resolved = path.resolve(target);
-    const parent = path.dirname(resolved);
-    if (parent !== resolved && existsSync(parent)) {
-      try {
-        return path.join(realpathSync(parent), path.basename(resolved));
-      } catch {
-        return resolved;
-      }
-    }
-    return resolved;
-  }
-};
+/** Copy `from` to `to` recursively, dereferencing symlinks and optionally filtering by basename. */
+export const copyTree = (
+  from: string,
+  to: string,
+  filter: (name: string) => boolean = () => true,
+): void =>
+  cpSync(from, to, {
+    recursive: true,
+    dereference: true,
+    filter: (source) => source === from || filter(path.basename(source)),
+  });
 
 /** Walk all files beneath `dir`, sorted by POSIX relative path (empty if `dir` is absent). */
 export const walkFiles = (dir: string): Array<string> => {
@@ -157,21 +157,11 @@ export const walkFiles = (dir: string): Array<string> => {
     }
   }
   return files.sort((a, b) => {
-    const ra = path.relative(dir, a).split(path.sep).join("/");
-    const rb = path.relative(dir, b).split(path.sep).join("/");
+    const ra = toPosix(path.relative(dir, a));
+    const rb = toPosix(path.relative(dir, b));
     return ra < rb ? -1 : ra > rb ? 1 : 0;
   });
 };
-
-/** Replace file stem suffix (e.g. `foo.html` -> `foo.data.json`). */
-export const withSuffix = (filePath: string, suffix: string): string => {
-  const ext = path.extname(filePath);
-  const base = ext ? filePath.slice(0, -ext.length) : filePath;
-  return `${base}${suffix}`;
-};
-
-export const fileStem = (filePath: string): string =>
-  path.basename(filePath, path.extname(filePath));
 
 export const seedLog = (source: string): string => withSuffix(source, ".jsonl");
 export const dataFile = (source: string): string => withSuffix(source, ".data.json");
@@ -471,7 +461,7 @@ export const sourcePackages = (
       return recorded.map((value) =>
         HTML_NAME_RE.test(value)
           ? value
-          : path.relative(base, path.resolve(pageDir, value)).split(path.sep).join("/"),
+          : toPosix(path.relative(base, path.resolve(pageDir, value))),
       );
     }
     const manifest = sourceManifest(source) ?? DEFAULT_PACKAGES;
@@ -575,7 +565,7 @@ export const copyMedia = (mediaDir: string, pageDir: string): void => {
       cpSync(full, target);
     } else if (Buffer.compare(readFileSync(target), readFileSync(full)) !== 0) {
       throw new Error(
-        `media/${rel.split(path.sep).join("/")} has different bytes in the preview; use a new filename to preserve historical revisions`,
+        `media/${toPosix(rel)} has different bytes in the preview; use a new filename to preserve historical revisions`,
       );
     }
   }
@@ -897,9 +887,9 @@ export const recordRunContext = (
       source: "developer",
       type: "run_context",
       purpose: options.purpose,
-      run: safeRealPath(options.run),
+      run: resolvePath(options.run),
       ...(options.authoredSource !== undefined
-        ? { authored_source: safeRealPath(options.authoredSource) }
+        ? { authored_source: resolvePath(options.authoredSource) }
         : {}),
     },
   ]).pipe(Effect.asVoid, Effect.mapError(asUserError));

@@ -3,7 +3,7 @@
  *  section's answer. */
 import type { Locator, Page, Request, Route } from "playwright/test";
 import type * as Gestures from "../../../in_page/gestures.ts";
-import { boxOf, centre, undo } from "../../harness/actions.ts";
+import { boxOf, centre, commentOn, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { BOARD_PAGE } from "../../harness/pages.ts";
@@ -1777,4 +1777,35 @@ test("a column's dot leads its name on a right-to-left page", async ({
   }
   const { pixels } = await samplePng(page, shot, points);
   expect(pixels.some(([r, g]) => g > r + 40)).toBe(true);
+});
+
+test("a column shows that a card will land in it with a thread on the board", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(SQUEEZED_BOARD_PAGE, {
+    events: [commentOn("sq-card-1")],
+  });
+  await openPage(page, served.url);
+  await resized(page, SIDEWAYS, 900);
+  // The thread's marker scrolls sideways with the board by the board's first column.
+  const column = page.locator("#sq-col-0");
+  await dragGrip(page, "#sq-card-1", "#sq-col-0");
+  await expect(column).toHaveClass(/\blf-lands-in\b/);
+  const ground = await column.evaluate((el) => {
+    const { left, top, width, height } = getComputedStyle(el, "::before");
+    const [x, y, w, h] = [left, top, width, height].map(Number.parseFloat);
+    return { left: x!, top: y!, right: x! + w!, bottom: y! + h! };
+  });
+  const box = await boxOf(column);
+  // Round the column by a gap no wider than the one between columns.
+  for (const [edge, at] of [
+    ["left", box.x],
+    ["top", box.y],
+    ["right", box.x + box.width],
+    ["bottom", box.y + box.height],
+  ] as const)
+    expectNear(ground[edge], at, 12);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
 });

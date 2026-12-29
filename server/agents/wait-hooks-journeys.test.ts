@@ -17,6 +17,7 @@ import { launcher } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
 import {
@@ -26,7 +27,6 @@ import {
   declareHandover,
   deliveredBatch,
   heldWaitProbeScript,
-  hookContext,
   leafOk,
   makeJourneyEnv,
   makeRealLiveLayer,
@@ -51,7 +51,7 @@ import {
   fakeServing,
   freeLoopbackPort,
   hook,
-  writeJsonFile,
+  hookContext,
   writeServiceRecord,
 } from "./test-helpers";
 import { Thread } from "./thread";

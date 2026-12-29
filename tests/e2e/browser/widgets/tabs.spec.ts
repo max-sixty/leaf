@@ -778,7 +778,7 @@ test("side tabs distinguish withdrawn questions from answers", async ({
   const rows = page.locator("#queue").getByRole("tab");
   await expect(rows.locator("[data-lf-symbol=inbox]")).toHaveCount(2);
   await expect(rows.first().locator(".lf-tab-answer")).toHaveCount(0);
-  await expect(rows.first()).toHaveAccessibleDescription("To answer");
+  await expect(rows.first()).toHaveAccessibleDescription("Waiting on me");
 
   await served.publish(
     2,
@@ -1498,7 +1498,7 @@ test("each part's row says where its question stands", async ({ page, serve }) =
     await expect(answer(key)).toHaveCount(0);
     await expect(summary(key)).toHaveText("Two routes");
   }
-  await expect(row("untouched")).toHaveAccessibleDescription("To answer");
+  await expect(row("untouched")).toHaveAccessibleDescription("Waiting on me");
   await expect(row("notes").locator(".lf-tab-status")).toHaveCount(0);
   await expect(answer("notes")).toHaveCount(0);
   const height = (await boxOf(row("untouched"))).height;
@@ -1806,11 +1806,11 @@ test("an anchored question thread marks its side tab waiting", async ({
 
   await expect(tabs.nth(0).locator("[data-lf-symbol=inbox]")).toBeVisible();
   await expect(tabs.nth(0).locator(".lf-tab-answer")).toHaveCount(0);
-  await expect(tabs.nth(0)).toHaveAccessibleDescription("To answer");
+  await expect(tabs.nth(0)).toHaveAccessibleDescription("Waiting on me");
 
   await expect(tabs.nth(1).locator("[data-lf-symbol=inbox]")).toBeVisible();
   await expect(tabs.nth(1).locator(".lf-tab-answer")).toHaveText("Keep");
-  await expect(tabs.nth(1)).toHaveAccessibleDescription("To answer");
+  await expect(tabs.nth(1)).toHaveAccessibleDescription("Waiting on me");
 
   await expect(tabs.nth(2).locator(".lf-tab-status")).toHaveCount(0);
 
@@ -1959,7 +1959,7 @@ test("horizontal tabs mark waiting questions without growing the strip", async (
 
   await expect(decide.locator("[data-lf-symbol=inbox]")).toBeVisible();
   await expect(notes.locator(".lf-tab-status")).toHaveCount(0);
-  await expect(decide).toHaveAccessibleDescription("To answer");
+  await expect(decide).toHaveAccessibleDescription("Waiting on me");
   expectNear((await boxOf(decide)).height, (await boxOf(notes)).height, 1);
 
   await sending(page, "horizontal tab pick", () =>

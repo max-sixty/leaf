@@ -11,7 +11,9 @@
    The maintainer approved the user-visible off-rail pin placement behavior that avoids
    covering text, controls, and media (`coverIn`, `seatEntry`). That approval covers the
    user-visible outcome, not the implementation; a simpler design that preserves the same
-   behavior can replace this code. */
+   behavior can replace this code. Trying a few fixed spots by the target's block, and
+   covering words where none is clear, is not that design: the maintainer compared the two
+   and kept this search. */
 
 import { DIRECT_PRESSES, PRESSES, TAB_STOP } from "../../dom/control-selectors.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";

@@ -34,7 +34,7 @@ interface DialWindow extends Window {
 }
 
 const FRAMES_SCRIPT = fs.readFileSync(
-  path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js"),
+  path.join(REPO_ROOT, "dev", "scripts", "frames.js"),
   "utf8",
 );
 const INCIDENT_REPORT = fs.readFileSync(

@@ -12,7 +12,7 @@ import { DATA_SOURCE_RECORD, sourceFilePath } from "../../../../server/source/da
 import { blurActive } from "../../../in_page/browser_probes.ts";
 import type * as LayoutPassesMod from "../../../in_page/layout_passes.ts";
 import type * as RaisedErrorsMod from "../../../in_page/raised_errors.ts";
-import { armEnvironment } from "../../lib/arms.ts";
+import { runArmLeaf } from "../../lib/arms.ts";
 import {
   goToThreads,
   inPage,
@@ -23,7 +23,6 @@ import {
   waitUntilReady,
 } from "../../lib/browser.ts";
 import { decodeDeliveryJsonSync, userError } from "../../lib/cli.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
 import type { ServedPage } from "../../lib/visits.ts";
 import { documentText, WORD } from "./pages.ts";
 
@@ -140,30 +139,18 @@ export type Tab = ReturnType<typeof createTab>;
 export const createTab = (page: Playwright.Page, served: ServedPage) => {
   let serial = 0;
   const { directory } = served;
-  const env = armEnvironment({
-    XDG_STATE_HOME: served.state,
+  const sessionEnv = {
     CLAUDE_CODE_SESSION_ID: `leaf-bench-${crypto.randomUUID()}`,
     CLAUDE_PID: String(process.pid),
-  });
+  };
 
   /** Run `leaf` with `args` and return its output. */
-  const leaf = async (args: ReadonlyArray<string>): Promise<string> => {
-    const proc = Bun.spawn([path.join(served.arm, "bin", "leaf"), ...args], {
-      cwd: REPO_ROOT,
-      env,
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const [code, stdout, stderr] = await Promise.all([
-      proc.exited,
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-    ]);
-    if (code !== 0) {
-      throw userError(`leaf ${args.join(" ")} exited ${code}:\n${stdout}${stderr}`);
-    }
-    return stdout;
-  };
+  const leaf = (args: ReadonlyArray<string>): Promise<string> =>
+    Effect.runPromise(
+      runArmLeaf(served.arm, served.state, args, { env: sessionEnv }).pipe(
+        Effect.provide(BunServices.layer),
+      ),
+    );
 
   /** Run `leaf` with `args` and return when it wrote `file`, in epoch ms. */
   const written = async (

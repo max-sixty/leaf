@@ -10,6 +10,7 @@ import path from "node:path";
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
+import { escapeHtml } from "../../../server/source/html.ts";
 import {
   armCommit,
   armEntries,
@@ -19,9 +20,11 @@ import {
 } from "../lib/arms.ts";
 import { inPage, settle, visitEngineFlag, WINDOWS } from "../lib/browser.ts";
 import { runDirectory, userError } from "../lib/cli.ts";
+import { galleryPage } from "../lib/gallery.ts";
 import type * as KeyRoutesMod from "../../in_page/key_routes.ts";
 import type * as WordsSurveyMod from "../../in_page/words_survey.ts";
 import { namedSource } from "../lib/page-fixtures.ts";
+import { toPosix } from "../lib/paths.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { makeState } from "../lib/states/index.ts";
 import {
@@ -98,13 +101,6 @@ export interface PageArmLine {
   readonly failed?: string;
   readonly rows: ReadonlyArray<WordRow>;
 }
-
-const escapeHtml = (s: string): string =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 
 export const keyed = (
   rows: ReadonlyArray<WordRow>,
@@ -200,9 +196,10 @@ export const renderReport = (
   const pagePath = path.join(outDir, "index.html");
   const description =
     "What Leaf's panel says in passing, and what a listener hears, after each press on a set of pages.";
+  const body = `<h1>Passing words</h1>\n<p>What the panel's seat says after each press (${commits}), ending in the press its\nfield's end offers, with the kind of reading in parentheses; what it says once a notice's\nmoment has passed, = where nothing changed; and what the live region said. A press\nlinks to its capture. Regenerate with <code>dev/leaf-dev words</code>.</p>\n${differing}\n${tables.map((t) => t.section).join("")}`;
   writeFileSync(
     pagePath,
-    `<!doctype html>\n<html lang="en">\n<head>\n<title>Passing words</title>\n<meta name="description" content="${escapeHtml(description)}">\n${STYLE}\n</head>\n<body>\n<main class="layout-column">\n<h1>Passing words</h1>\n<p>What the panel's seat says after each press (${commits}), ending in the press its\nfield's end offers, with the kind of reading in parentheses; what it says once a notice's\nmoment has passed, = where nothing changed; and what the live region said. A press\nlinks to its capture. Regenerate with <code>dev/leaf-dev words</code>.</p>\n${differing}\n${tables.map((t) => t.section).join("")}\n</main>\n</body>\n</html>\n`,
+    galleryPage("Passing words", description, body, { head: STYLE }),
     "utf8",
   );
   return pagePath;
@@ -255,7 +252,7 @@ const runPageSurvey = async (
       later: later.seat,
       later_says: later.says,
       heard_later: later.heard,
-      shot: path.relative(outDir, shotPath).split(path.sep).join("/"),
+      shot: toPosix(path.relative(outDir, shotPath)),
     };
     rows.push(row);
     return row;

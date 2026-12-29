@@ -9,7 +9,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
-import { symbolSvg } from "/runtime/lib/symbols.js";
+import { standingSvg, stepStanding } from "/runtime/lib/standing-mark.js";
 import {
   drawInline,
   inlineText,
@@ -22,16 +22,6 @@ import { gatingTasks, goalNames,           } from "./plan.js";
 
 // A question or a task in the plan or the lists.
 
-const marks                              = {
-  done: "check",
-  failed: "cross",
-  dropped: "subtract",
-  blocked: "waiting",
-  on_hold: "pause",
-  stalled: "waiting",
-  request: "activity",
-  running: "activity",
-};
 
 const progressText = (step      ) => `${step.done} of ${step.total} done`;
 
@@ -56,7 +46,7 @@ const WorkPlanReading = UiAtom.share(
       const act = item.next_actor === "user";
       const needed = gates.open.get(id);
       // A goal on no list only waits on a step of its own, which says the rest.
-      const waits = !task && source.kind === "task" ? (step?.lead ?? item) : null;
+      const waits = !task && source.kind === "task";
       const held = !task && !waits && item.next_actor === "agent";
       let status;
       let detail                           ;
@@ -99,17 +89,11 @@ const WorkPlanReading = UiAtom.share(
       return {
         id,
         act,
-        state:
-          act || waits?.next_actor === "user"
-            ? "request"
-            : waits
-              ? waits.state
-              : held
-                ? "blocked"
-                : (outcome ?? state),
+        standing: stepStanding(step ?? { outcome, lead: item }),
         title: name,
         owner: task || waits ? agent : "Me",
-        status,
+        // A goal is marked by the step that speaks for it, whose own row has the word.
+        status: step && step.lead !== item ? null : status,
         detail: inlineText(detail) === inlineText(name) ? null : detail,
         progress: step?.total ? progressText(step) : null,
         voice: task?.status?.voice,
@@ -210,9 +194,18 @@ const WorkPlan = Html.component({
             : null,
         );
       const show = (line                                          ) => {
-        const { id, title, act, owner, status, detail, state, voice, next, progress } =
-          line.row;
-        const symbol = marks[state];
+        const {
+          id,
+          title,
+          act,
+          standing,
+          owner,
+          status,
+          detail,
+          voice,
+          next,
+          progress,
+        } = line.row;
         const preview =
           detail || progress
             ? h.span
@@ -230,11 +223,11 @@ const WorkPlan = Html.component({
               .attr("disabled", h.props.exhibit ? "" : undefined)
               .on("click", Message.Open({ id }))
           : h.div.class("lf-plan-line");
-        return element.attr("data-lf-state", state).children(
+        return element.attr("data-lf-state", standing).children(
           h.span
             .class("lf-plan-mark")
             .attr("aria-hidden", "true")
-            .children(symbol ? symbolSvg(h, symbol, "lf-plan-symbol") : null),
+            .children(standingSvg(h, standing)),
           h.span.class("lf-plan-body").children(
             h.span.class("lf-plan-title").children(drawInline(h, title)),
             next

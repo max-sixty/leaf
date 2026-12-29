@@ -74,8 +74,8 @@ assert:
     transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
     value: |
       Open the rendered desktop screenshots in `captures.screens` and read `html`.
-      Pass if `<lf-filter>`'s toolbar (search box, usage and category filters,
-      selection toggles, and selection count), the visible package options, and any
-      summary pane render cleanly and readably on desktop with no clipped text,
-      overlapping controls, or broken layout. If no rendered screenshot can be read,
-      fail for missing evidence.
+      Pass if `<lf-filter>`'s toolbar (search box, usage and category filters, the
+      All, Selected and Unselected choice, and selection count), the visible package
+      options, and any summary pane render cleanly and readably on desktop with no
+      clipped text, overlapping controls, or broken layout. If no rendered screenshot
+      can be read, fail for missing evidence.

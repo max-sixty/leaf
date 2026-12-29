@@ -489,6 +489,14 @@ export const pickupWait = (
   return { ...base, cause, origin };
 };
 
+/** Parse complete JSON-object lines up to the last newline, ignoring any trailing partial line. */
+export const parseCompleteJsonl = (raw: Uint8Array): Array<Record<string, unknown>> => {
+  const lastNl = raw.lastIndexOf(0x0a);
+  return lastNl === -1
+    ? []
+    : parseJsonlObjects(raw.subarray(0, lastNl)).map(({ record }) => record);
+};
+
 export const transcriptRecords = Effect.fn("logs.transcriptRecords")(function* (
   filePath: string,
 ) {
@@ -496,10 +504,7 @@ export const transcriptRecords = Effect.fn("logs.transcriptRecords")(function* (
   const raw = yield* fs
     .readFile(filePath)
     .pipe(Effect.orElseSucceed(() => new Uint8Array(0)));
-  const lastNl = raw.lastIndexOf(0x0a);
-  return lastNl === -1
-    ? []
-    : parseJsonlObjects(raw.subarray(0, lastNl)).map(({ record }) => record);
+  return parseCompleteJsonl(raw);
 });
 
 const isContentPart = (value: unknown): value is ContentPart =>

@@ -30,7 +30,7 @@ import {
   answerCommand,
   workState,
 } from "../records/activity";
-import { type EventMap, type EventRecord, loggedIds } from "../records/events";
+import type { EventMap, EventRecord } from "../records/events";
 import { PLACEMENTS, makeCheckFinding } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
@@ -114,15 +114,6 @@ export const parseAnswerRef = (
     };
   } catch {
     return undefined;
-  }
-};
-
-/** Mint a unique 8-hex event id not present in `events`. */
-export const newEventId = (events: ReadonlyArray<EventRecord>): string => {
-  const used = loggedIds(events);
-  while (true) {
-    const candidate = randomHex(4);
-    if (!used.has(candidate)) return candidate;
   }
 };
 
@@ -418,11 +409,18 @@ export const agentFindings = {
       `this session's harness shows Leaf in its own panel; include [Leaf](${url}) beside the page URL so the user can open it inside the app`,
       { url },
     ),
+  turnNotOpened: (): StructuredFinding =>
+    makeStructuredFinding(
+      "turn-not-opened",
+      "advice",
+      "nothing on this machine can start a turn in this Codex task, so the user's updates reach you only while `leaf wait` runs in your turn: send them the page's link in a message, then keep polling `leaf wait` with `write_stdin`. In Codex Cloud, first read `references/codex-cloud.md` in Leaf's skill, which says what link they can open and how to wait",
+      {},
+    ),
   pageOpenOwes: (answers: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "page-open-owes",
       "advice",
-      `${answers.length} user update${answers.length !== 1 ? "s" : ""} with no answer (${answers.join("; ")}); serving or claiming the page does not answer them`,
+      `${formatUnansweredStrings(answers)}; serving or claiming the page does not answer them`,
       { answers },
     ),
   pageReleasedWithWork: (v: {
@@ -482,6 +480,13 @@ export const agentFindings = {
       "advice",
       `${page} is at an older page protocol, and this Leaf could not take it to its own: ${error}`,
       { page, error },
+    ),
+  serverRestarted: (page: string, url: string): StructuredFinding =>
+    makeStructuredFinding(
+      "server-restarted",
+      "advice",
+      `${page}: server had died; restarted at ${url}`,
+      { page, url },
     ),
   serverStaysDown: (page: string): StructuredFinding =>
     makeStructuredFinding(
@@ -1308,18 +1313,24 @@ export const editedTexts = (
   return out;
 };
 
+const formatUnansweredStrings = (
+  commands: ReadonlyArray<string>,
+  which = "",
+): string => {
+  const updates = `user update${commands.length !== 1 ? "s" : ""}`;
+  return `${commands.length} ${which}${updates} with no answer (${commands.join("; ")})`;
+};
+
 /** Format unanswered user items. */
 export const formatUnanswered = (
   items: ReadonlyArray<ServedAnswer>,
   pageDir: string,
   which = "",
-): string => {
-  const commands = items
-    .map((item) => answerCommand(item.answer, pageDir, true))
-    .join("; ");
-  const updates = `user update${items.length !== 1 ? "s" : ""}`;
-  return `${items.length} ${which}${updates} with no answer (${commands})`;
-};
+): string =>
+  formatUnansweredStrings(
+    items.map((item) => answerCommand(item.answer, pageDir, true)),
+    which,
+  );
 
 /** Format due own-task choices for wake/hook reminders. */
 export const formatOwnTaskChoices = (

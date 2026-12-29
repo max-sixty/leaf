@@ -24,7 +24,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import { collectingLinks, linkMarks, pageLink } from "./message-links.js";
@@ -453,10 +453,10 @@ export const NamePending = Mount.make(
   "ThreadMessages.naming",
   { args: {} },
   (words: HTMLElement) =>
-    Effect.acquireRelease(
-      Effect.sync(() => restSheenOutOfView(words)),
-      (letGo) => Effect.sync(letGo),
-    ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
+    registered(() => restSheenOutOfView(words)).pipe(
+      Effect.andThen(Effect.never),
+      Effect.as(Component.noop),
+    ),
 );
 
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */

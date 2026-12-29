@@ -12,6 +12,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
+import { settled } from "./timing.mjs";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import {
   applicationPresented,
@@ -39,8 +40,6 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { addressableLabelWith } from "/runtime/readings/addressable-names.js";
 import { readingRegionOfBody } from "/runtime/readings/reading-regions.js";
-
-const settled = () => new Promise((resolve) => setTimeout(resolve));
 
 const parseNodes = (html, options = {}) => {
   const doc = document.implementation.createHTMLDocument("");

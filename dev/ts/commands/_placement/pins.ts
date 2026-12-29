@@ -241,9 +241,7 @@ export const pinsCommand = Command.make(
       editPng,
     );
     yield* Console.log(pagePath);
-    yield* Console.log(
-      `uv run leaf-dev preview --source ${pagePath} --slot pins --user`,
-    );
+    yield* Console.log(`dev/leaf-dev preview --source ${pagePath} --slot pins --user`);
   }, Effect.scoped),
 ).pipe(
   Command.withShortDescription(

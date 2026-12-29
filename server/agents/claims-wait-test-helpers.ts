@@ -27,7 +27,6 @@ import { Claims } from "./claims";
 import { Delivery } from "./delivery";
 import { Hooks } from "./hooks";
 import { Presence } from "./presence";
-import type { PageClaim } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions } from "./sessions";
 import {
@@ -37,7 +36,7 @@ import {
   type TestEnv,
   fakeServing,
   makeAgentTestLayer,
-  writeJsonFile,
+  writeLayer,
 } from "./test-helpers";
 
 type BaseServices = Layer.Success<typeof BunServices.layer>;
@@ -151,46 +150,7 @@ export const expectRefused = <A, E, R>(eff: Effect.Effect<A, E, R>) =>
   );
 
 export const writeOldProtocol = (pageDir: string) =>
-  Path.Path.use((p) =>
-    writeJsonFile(p.join(pageDir, "layer.json"), {
-      format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
-      packages: ["default"],
-    }),
-  );
-
-export const claimOf = (
-  page: string,
-  id: string,
-  generation: string,
-  cwd: string,
-  ts: DateTime.Utc,
-  acquisition = `acq-${id}`,
-): PageClaim => ({
-  page,
-  ts,
-  id,
-  generation,
-  acquisition,
-  harness: "claude-code",
-  agent: "Claude",
-  cwd,
-});
-
-export const publishPidClaim = (
-  page: string,
-  id: string,
-  cwd: string,
-  acq = `acq-${id}`,
-) =>
-  Effect.gen(function* () {
-    const sess = yield* Sessions.use((s) =>
-      s.ensure(id, { kind: "pid", pid: process.pid }),
-    );
-    const now = yield* DateTime.now;
-    return yield* Claims.use((c) =>
-      c.publish(page, claimOf(page, id, sess.generation, cwd, now, acq)),
-    );
-  });
+  writeLayer(pageDir, KERNEL_PROTOCOL - 1);
 
 export const claimActive = (page: string) =>
   Claims.use((c) => c.read(page).pipe(Effect.flatMap(c.isActive)));

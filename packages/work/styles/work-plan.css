@@ -80,23 +80,6 @@ lf-work-plan button.lf-plan-line {
   place-items: center;
   align-self: start;
   block-size: 1lh;
-  color: var(--lf-muted);
-}
-.lf-plan-mark:empty::before {
-  content: "";
-  inline-size: 8px;
-  block-size: 8px;
-  border: 1px solid var(--lf-border);
-  border-radius: 50%;
-}
-.lf-plan-symbol {
-  inline-size: 16px;
-  block-size: 16px;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .lf-plan-transfer {
   display: flex;
@@ -119,25 +102,20 @@ lf-work-plan button.lf-plan-line {
 .lf-plan-line[data-lf-state="dropped"] .lf-plan-title {
   color: var(--lf-muted);
 }
-.lf-plan-line:is([data-lf-state="running"], [data-lf-state="request"]) .lf-plan-title {
+.lf-plan-line:is([data-lf-state="running"], [data-lf-state="user"]) .lf-plan-title {
   font-weight: 500;
 }
-.lf-plan-line[data-lf-state="request"] :is(.lf-plan-mark, .lf-plan-status) {
+button.lf-plan-line .lf-plan-status {
   color: var(--lf-ok-ink);
 }
-.lf-plan-line[data-lf-state="running"] :is(.lf-plan-mark, .lf-plan-status),
+.lf-plan-line:is([data-lf-state="running"], [data-lf-state="agent"]) .lf-plan-status,
 .lf-plan-delivery {
   color: var(--lf-accent);
 }
-.lf-plan-line:is(
-    [data-lf-state="blocked"],
-    [data-lf-state="on_hold"],
-    [data-lf-state="stalled"]
-  )
-  :is(.lf-plan-mark, .lf-plan-status) {
+.lf-plan-line:is([data-lf-state="on_hold"], [data-lf-state="stalled"]) .lf-plan-status {
   color: var(--lf-warn-ink);
 }
-.lf-plan-line[data-lf-state="failed"] :is(.lf-plan-mark, .lf-plan-status) {
+.lf-plan-line[data-lf-state="failed"] .lf-plan-status {
   color: var(--lf-danger-ink);
 }
 @container (width < 32rem) {

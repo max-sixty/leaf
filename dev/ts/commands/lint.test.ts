@@ -1,10 +1,10 @@
 /** Repository CSS, JS, and HTML style-block linting (`dev/ts/commands/lint.ts`). */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { useTempDirs } from "../test-helpers.ts";
 import {
   lintLiteralTimeouts,
   lintNoSleepAssertions,
@@ -13,15 +13,11 @@ import {
   runtimeReach,
 } from "./lint.ts";
 
-const tempDirs: Array<string> = [];
-afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
-});
+const makeTempDir = useTempDirs("leaf-lint-test-");
 
 describe("lint", () => {
   it("reports HTML style-block line numbers and JS violations, and accepts clean files", async () => {
-    const root = mkdtempSync(path.join(os.tmpdir(), "leaf-lint-test-"));
-    tempDirs.push(root);
+    const root = makeTempDir();
     mkdirSync(path.join(root, "examples"), { recursive: true });
 
     const htmlPath = path.join(root, "examples/demo.html");
@@ -97,8 +93,7 @@ async function okCases(ready: any, write: any, adjust: any, assert: any) {
 `;
     expect(lintNoSleepAssertions(ok, "server/ok.test.ts")).toEqual([]);
 
-    const root = mkdtempSync(path.join(os.tmpdir(), "leaf-lint-ts-"));
-    tempDirs.push(root);
+    const root = makeTempDir("leaf-lint-ts-");
     mkdirSync(path.join(root, "server/agents"), { recursive: true });
     mkdirSync(path.join(root, "tests/e2e/browser"), { recursive: true });
     mkdirSync(path.join(root, "dev/ts/commands"), { recursive: true });
@@ -221,8 +216,7 @@ async function okCases(page: any, serve: any, fixture: any, WIDGET2: string) {
   });
 
   it("reads hand-written page scripts for names of the runtime", async () => {
-    const root = mkdtempSync(path.join(os.tmpdir(), "leaf-lint-reach-"));
-    tempDirs.push(root);
+    const root = makeTempDir("leaf-lint-reach-");
     const files: ReadonlyArray<readonly [name: string, source: string]> = [
       // The names are `runtime-globals.ts`'s own.
       [

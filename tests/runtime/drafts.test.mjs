@@ -307,13 +307,13 @@ test("words joined from both copies keep this document's payload, else the other
 });
 
 test("a widget's draft joined from two copies keeps what either says beside its words", async () => {
-  const ctx = "widget:launch:fleet";
-  writtenElsewhere(ctx, "Theirs.", { repo: "leaf", branch: "theirs" });
+  const ctx = "widget:edit:letter";
+  writtenElsewhere(ctx, "Theirs.", { base: "First.", tone: "theirs" });
   const joined = told(ctx);
-  saveDraft(ctx, "Mine.", { model: "small", branch: "mine" });
+  saveDraft(ctx, "Mine.", { length: "short", tone: "mine" });
   assert.deepEqual(await joined, {
     value: "Theirs.\n\nMine.",
-    payload: { repo: "leaf", model: "small", branch: "mine" },
+    payload: { base: "First.", length: "short", tone: "mine" },
   });
 
   // The other copy holds the same words, but not what stands beside them.

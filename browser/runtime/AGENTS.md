@@ -20,9 +20,9 @@ taken at each scroll writes only where its answer changes.
 
 The target for a keystroke and for a wheel step is 12 ms of main-thread time each, on the
 largest page `leaf-dev bench` generates. A wheel step on its `document` page is over that
-(#6479). Avoid a step that walks one of the page's collections once for each member of
-another, and a style or layout pass forced once per element: each grows with the square
-of the page.
+in Chromium and in Firefox (#6479). Avoid a step that walks one of the page's collections
+once for each member of another, and a style or layout pass forced once per element: each
+grows with the square of the page.
 
 Each DOM value has one writer, since two owners that set it in turn rewrite it whenever
 either paints. A page's state depends on its present conditions, not on the path that

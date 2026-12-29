@@ -777,15 +777,7 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
     const kind = embeddedType(resource);
     const size = resource.data.byteLength;
     const range = parseByteRange(rangeHeader, size);
-    if (range === "unsatisfiable") {
-      return {
-        status: 416,
-        contentType: kind,
-        body: new Uint8Array(),
-        headers: { "Content-Range": `bytes */${size}` },
-      };
-    }
-    if (range !== undefined) {
+    if (typeof range === "object") {
       return {
         status: 206,
         contentType: kind,

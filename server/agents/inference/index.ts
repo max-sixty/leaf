@@ -125,20 +125,10 @@ const validateLlmSchema = (schema: JsonSchemaObject): string | undefined => {
   }
 };
 
-const toInferenceError = (error: unknown, status?: number): InferenceError =>
-  new InferenceError({
-    reason: errorMessage(error),
-    ...(status !== undefined ? { status } : {}),
-  });
-
-const mapNonInferenceError = <A, E, R>(
-  effect: Effect.Effect<A, E | InferenceError | RateLimitedError, R>,
-): Effect.Effect<A, InferenceError | RateLimitedError, R> =>
-  Effect.mapError(effect, (err) =>
-    err instanceof InferenceError || err instanceof RateLimitedError
-      ? err
-      : toInferenceError(err),
-  );
+const asInferenceError = (error: unknown): InferenceError | RateLimitedError =>
+  error instanceof InferenceError || error instanceof RateLimitedError
+    ? error
+    : new InferenceError({ reason: errorMessage(error) });
 
 export interface InferenceService {
   /** Run structured JSON inference through `harness`'s declared transport. */
@@ -192,7 +182,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         );
         const reply = yield* completions
           .ask(sessionId, { ...request, timeoutMs }, INFERENCE_TIMEOUT)
-          .pipe(Effect.mapError((err) => toInferenceError(err)));
+          .pipe(Effect.mapError(asInferenceError));
         if (typeof reply["text"] !== "string") {
           const status =
             typeof reply["status"] === "number" ? reply["status"] : undefined;
@@ -391,7 +381,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               },
             };
           }),
-        ).pipe(mapNonInferenceError);
+        ).pipe(Effect.mapError(asInferenceError));
       });
 
       const runCodexPrivate = Effect.fn("Inference.codex")(function* (
@@ -415,7 +405,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             );
             return yield* inferOnAppServer(endpoint, request);
           }),
-        ).pipe(mapNonInferenceError);
+        ).pipe(Effect.mapError(asInferenceError));
         return { ...reading, durationMs: yield* elapsedMs(started) };
       });
 
@@ -490,7 +480,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               request.input,
             );
           }),
-        ).pipe(mapNonInferenceError);
+        ).pipe(Effect.mapError(asInferenceError));
 
         const raw = completed.stdout.trim();
         if (raw.length === 0) {
@@ -631,7 +621,11 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
 
         const holder = yield* claims
           .holder(pageDir)
-          .pipe(Effect.mapError((err) => toInferenceError(err, 502)));
+          .pipe(
+            Effect.mapError(
+              (err) => new InferenceError({ reason: errorMessage(err), status: 502 }),
+            ),
+          );
         const harness =
           holder !== null ? harnesses.fromClaim(holder.claim, holder.session) : null;
         if (harness === null || harnesses.specFor(harness.name).inference === null) {

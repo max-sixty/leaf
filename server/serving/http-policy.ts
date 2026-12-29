@@ -70,11 +70,6 @@ export const sampleCorsHeaders = (
   };
 };
 
-export interface ByteRange {
-  readonly start: number;
-  readonly end: number;
-}
-
 /**
  * Parse a single HTTP `Range: bytes=…` header against a `total`-byte resource.
  *
@@ -86,12 +81,11 @@ export interface ByteRange {
 export const parseByteRange = (
   header: string | null | undefined,
   total: number,
-): ByteRange | "unsatisfiable" | undefined => {
+): { readonly start: number; readonly end: number } | "unsatisfiable" | undefined => {
   const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
   if (match === null) return undefined;
   const [, first = "", last = ""] = match;
   if (first === "" && last === "") return undefined;
-  if (total <= 0) return "unsatisfiable";
   const start = first === "" ? Math.max(0, total - Number(last)) : Number(first);
   const end = first === "" || last === "" ? total : Math.min(total, Number(last) + 1);
   return start < end ? { start, end } : "unsatisfiable";

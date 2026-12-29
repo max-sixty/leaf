@@ -1060,22 +1060,17 @@ async function staticState(
  * sends parts. The site build writes the size of the film. */
 function askedPart(request: Request, response: Response): Response {
   const sizeHeader = response.headers.get("Leaf-File-Size");
-  if (sizeHeader === null || !/^\d+$/.test(sizeHeader) || response.status !== 200)
-    return response;
+  if (sizeHeader === null || response.status !== 200 || !response.body) return response;
   const size = Number(sizeHeader);
-  const range =
-    request.headers.get("If-Range") !== null
-      ? undefined
-      : parseByteRange(request.headers.get("Range"), size);
+  const range = parseByteRange(request.headers.get("Range"), size);
   if (range === undefined) return response;
   if (range === "unsatisfiable") {
-    void response.body?.cancel();
+    void response.body.cancel();
     return new Response(null, {
       status: 416,
       headers: { "Content-Range": `bytes */${size}` },
     });
   }
-  if (!response.body) return response;
   const { start, end } = range;
   let passed = 0;
   const part = new TransformStream<Uint8Array, Uint8Array>({

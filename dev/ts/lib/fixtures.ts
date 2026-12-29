@@ -37,6 +37,7 @@ import { parseSourceDocument } from "../../../server/source/html.ts";
 import {
   readLayerPackagesRaw,
   readPageCandidate,
+  requirePageCandidate,
 } from "../../../server/source/layer.ts";
 import { HTML_NAME_RE } from "../../../server/source/registry.ts";
 import {
@@ -707,12 +708,9 @@ export const refreshData = (
   | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
-    const candidate = yield* readPageCandidate(pageDir).pipe(
+    const candidate = yield* requirePageCandidate(pageDir).pipe(
       Effect.mapError(asUserError),
     );
-    if (candidate === null) {
-      return yield* userError(`no layer.json in ${pageDir}`);
-    }
     const registry = candidate.registry;
     const stored = yield* readData(pageDir, registry).pipe(
       Effect.mapError(asUserError),

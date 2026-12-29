@@ -37,7 +37,6 @@ import {
 } from "./threads";
 
 const SECTION_EXCERPT_CHARS = 400;
-const PY_WS_LEAD_RE = /^[\s\x1c-\x1f\x85]+/;
 const PY_WS_STRIP_RE = /^[\s\x1c-\x1f\x85]+|[\s\x1c-\x1f\x85]+$/g;
 const PY_PARAGRAPH_SPLIT_RE = /\n[\s\x1c-\x1f\x85]*\n/;
 
@@ -396,11 +395,11 @@ export const anchorContext = (
   const result: Record<string, string> = {};
   const { name, says } = element;
   if (name.length > 0) result["name"] = name;
-  const body =
-    name.length > 0 && says.startsWith(name)
-      ? says.slice(name.length).replace(PY_WS_LEAD_RE, "")
-      : says;
-  if (body.length > 0) result["excerpt"] = excerptWords(body, SECTION_EXCERPT_CHARS);
+  const body = excerptWords(
+    name.length > 0 && says.startsWith(name) ? says.slice(name.length) : says,
+    SECTION_EXCERPT_CHARS,
+  );
+  if (body.length > 0) result["excerpt"] = body;
   return Object.keys(result).length > 0 ? result : null;
 };
 

@@ -1901,6 +1901,8 @@ export const Playground = Html.component({
         attrs: {
           [STANDING]: state,
           "aria-pressed": String(state === "chosen"),
+          "data-lf-playground-delivered":
+            state === "chosen" && choose?.delivered ? "" : undefined,
           "aria-disabled": ready ? undefined : "true",
           title:
             state === "chosen"
@@ -1910,13 +1912,6 @@ export const Playground = Html.component({
                 : undefined,
           ...(laidOut && { class: actionClass("commit", node.attrs.class) }),
         },
-        ...(node.tag === "button" &&
-          state === "chosen" && {
-            children: [
-              ...node.children.map((each) => drawSource(h, each)),
-              symbolSvg(h, choose?.delivered ? "pickup" : "check", "lf-picked"),
-            ],
-          }),
       });
     };
     // In Leaf's layout it wears Leaf's mark for either press, so it never changes size.

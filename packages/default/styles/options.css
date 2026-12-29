@@ -565,17 +565,7 @@ lf-options > [part~="write"] {
       var(--lf-option-pad-inline) + var(--lf-option-lead)
     );
     --lf-compose-pad-inline-end: var(--lf-option-pad-inline);
-    --lf-compose-action-foot: calc(
-      var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-symbol-action-face)) / 2
-    );
     position: static;
-    & > leaf-text {
-      min-block-size: 0;
-      border: 0;
-      background: transparent;
-      font: inherit;
-      resize: none;
-    }
   }
   & .lf-compose-placeholder {
     font: inherit;

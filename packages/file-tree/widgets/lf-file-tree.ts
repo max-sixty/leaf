@@ -150,7 +150,12 @@ const selectOnly = (tree: Trees, path: string) => {
 const changeOf = ({ status, additions, deletions }: File) => {
   const parts = [
     {
-      text: status === "modified" ? (additions || deletions ? "" : "changed") : status,
+      text:
+        status === "modified"
+          ? additions || deletions
+            ? ""
+            : "changed"
+          : (status ?? ""),
       color: "var(--lf-muted)",
     },
     { text: signedCount("+", additions), color: "var(--lf-ok-ink)" },

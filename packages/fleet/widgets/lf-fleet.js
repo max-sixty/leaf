@@ -2339,7 +2339,7 @@ const Fleet = Html.component({
           section.fold
             ? bandToggle(h, { ...section, ...section.fold }, exhibit)
             : h.div
-                .class("lf-fleet-band-head")
+                .class("lf-rows-head lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
                 .children(h.span.class("lf-fleet-band-label").children(section.label)),
           section.open || section.drawn.length > 0

@@ -104,6 +104,7 @@
       "--lf-motion-fold",
       "--lf-motion-mark",
       "--lf-muted",
+      "--lf-offer-hover",
       "--lf-offer-hover-shadow",
       "--lf-ok",
       "--lf-ok-ink",

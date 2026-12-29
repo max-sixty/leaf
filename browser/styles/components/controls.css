@@ -766,11 +766,9 @@ input[data-lf-voice="leaf"]::placeholder {
   ):dir(rtl)::before {
   rotate: -90deg;
 }
-.lf-disclosure-marker::before {
-  transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
-}
 /* The down arrow on a press that opens a menu or drawer turns over while it is open. */
-svg[data-lf-symbol="down"] {
+.lf-disclosure-marker::before,
+[aria-expanded] > svg[data-lf-symbol="down"] {
   transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
 }
 [aria-expanded="true"] > svg[data-lf-symbol="down"] {

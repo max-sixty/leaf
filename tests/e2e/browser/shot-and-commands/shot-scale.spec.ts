@@ -397,11 +397,16 @@ test("a shot fits both wide captures and keeps actual size across views", async 
   await expect(fit).toHaveAccessibleDescription(
     `Fit · ${Math.round((100 * width) / 1200)}%`,
   );
-  // An arrow key chooses with the options still open, and a press puts them away.
-  await fit.press("ArrowRight");
+  // By keyboard, the options open on the chosen size, an arrow key chooses, and Enter
+  // puts them away.
+  await imageOptions(shot).click();
+  await expect(fit).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(fit).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   await expect(actualSize(shot)).toBeFocused();
   await expect(actualSize(shot)).toHaveAttribute("aria-checked", "true");
-  await actualSize(shot).click();
+  await page.keyboard.press("Enter");
   await expect(actualSize(shot)).toBeHidden();
   await expect(imageOptions(shot)).toBeFocused();
   expect(await places()).toEqual(controls);

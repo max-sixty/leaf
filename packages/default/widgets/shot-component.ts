@@ -78,6 +78,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlCommand,
   Layer,
   Mount,
   Option,
@@ -103,7 +104,7 @@ import {
 import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, Press } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -176,6 +177,7 @@ const Message = UiSchema.TaggedEnum({
   ViewChosen: { view: View },
   ScaleChosen: { scale: Scale },
   OptionsOpened: {},
+  OptionsEntered: {},
   FullFrameChanged: { full: Schema.Boolean },
   OutlinesChanged: { outlines: Schema.Boolean },
   DividerRead: { position: Schema.Number },
@@ -504,6 +506,7 @@ function sourceOf(shown: Evidence, props: Props) {
   };
 }
 const Trigger = Html.ref("shot-options", "button");
+const ScaleButton = Html.ref("shot-scale", "button");
 const ReadFit = Command.make("ReadShotFit", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -613,7 +616,9 @@ export const Shot = Html.component({
         pixelsVisited: $.model.pixelsVisited || view === "pixels",
       }),
     ScaleChosen: ($, { scale }) => choose($, { scale }),
-    OptionsOpened: ($) => $.run(ReadFit.make()),
+    OptionsOpened: ($) =>
+      $.run(ReadFit.make(), HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
+    OptionsEntered: ($) => $.run(Press.make({ ref: Trigger })),
     FullFrameChanged: ($, { full }) => choose($, { full }).run(ReadFit.make()),
     OutlinesChanged: ($, { outlines }) => choose($, { outlines }),
     DividerPressed: ($) => $.evolve({ dragged: false }),
@@ -975,7 +980,12 @@ function toolbar(
           tooltip(
             h,
             button
+              .ref(ScaleButton.at(scale))
               .attrs({ popovertarget: optionsId, popovertargetaction: "hide" })
+              // The kit cancels a radio's Enter, which would press it as Space does.
+              .on("keydown", ({ key, repeat }) =>
+                key === "Enter" && !repeat ? Message.OptionsEntered() : undefined,
+              )
               .children(scales[scale]),
             { key: `scale:${scale}`, detail: [scaleSays(scale)] },
           ),

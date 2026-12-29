@@ -449,7 +449,8 @@ export const CallDiff = Html.component({
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
               .children(
-                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed`,
+                `${counted(roots, "call tree")} `,
+                roots > 0 ? groupStat(h, rows) : null,
               ),
             roots > 0
               ? actionPress(

@@ -2390,9 +2390,7 @@ function fileStat(h: H, summary: FileSummary) {
       h.span.class("lf-diff-additions").children(signedCount("+", summary.additions)),
       " ",
       h.span.class("lf-diff-deletions").children(signedCount("−", summary.deletions)),
-      h.span.class("lf-diff-metadata-words").children(
-        word && (summary.additions || summary.deletions) ? ` · ${word}` : word,
-      ),
+      word && (summary.additions || summary.deletions) ? ` · ${word}` : word,
     );
 }
 

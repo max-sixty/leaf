@@ -108,6 +108,7 @@ lf-trace-bookmark {
   gap: var(--lf-sp-1);
 }
 .lf-trace-pace select {
+  min-block-size: var(--lf-aim-floor);
   font: inherit;
 }
 

@@ -520,7 +520,9 @@ export const Summary = Html.component({
               .key("goals")
               .class("lf-fleet-goals")
               .pipe(asReadingRegion({ name: "fleet-goals" }))
-              .children(h.div.onMount(KeepsPlace({ at: h.props.at })).children(goals.map(goal))),
+              .children(
+                h.div.onMount(KeepsPlace({ at: h.props.at })).children(goals.map(goal)),
+              ),
             withKeys(
               h,
               {

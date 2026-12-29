@@ -24,7 +24,6 @@ import {
   rendered,
   roundTrip,
   sending,
-  told,
   waitUntilReady,
   holdMatching,
 } from "../harness/waits.ts";

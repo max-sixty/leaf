@@ -418,9 +418,7 @@ height measured in pixels there, and `foldBlock` sets `display` in the `style` o
 block that is going away, to keep it drawn until its fold ends. `lf-deck`
 (`packages/deck/widgets/lf-deck.ts`, `animatesDisplay`) likewise holds a leaving card's
 or recap's computed `display` inline there so outgoing slides and the answer beat run as
-they do under CSS `display ... allow-discrete`. The folds of a diff's
-files (`packages/diff/styles/disclosure.css`) also need `interactivity`, which WebKit
-lacks too, so they close at once in both. When Firefox has `calc-size()`,
+they do under CSS `display ... allow-discrete`. When Firefox has `calc-size()`,
 `interpolate-size` and `display` animation, delete the pixel branches, the `display`
 that `foldBlock` sets, and `lf-deck`'s `animatesDisplay` / `leavingDisplay` hold.
 `tests/e2e/browser/widgets/suggestions.spec.ts` ("a decided change folds away rather

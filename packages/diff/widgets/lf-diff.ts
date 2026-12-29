@@ -1825,8 +1825,7 @@ const runsPast = (part: Element) => {
 const PARTS = ".lf-diff-dir, .lf-diff-base";
 
 // Scrolls the file a press on its row is about to close to where the row is pinned, so
-// the row stays there. Leaf's `holdPlace` can't: it measures before the closing fold
-// (disclosure.css) shrinks, and lands a stand-in at the reading line.
+// the row stays there. Leaf's `holdPlace` can't: it lands a stand-in at the reading line.
 const meetRow = (event: Event) => {
   const row = event.target instanceof Element && event.target.closest(".lf-diff-head");
   const fold = row && row.parentElement;

@@ -73,7 +73,6 @@ type DiffWindow = Window & {
   retainedDiffHead?: Element;
   lfKept?: boolean;
   lfOutlet?: Element;
-  __lfFoldTransitions?: string[];
 };
 
 const focusDiff = (locator: Locator) =>
@@ -123,22 +122,6 @@ const waitDiffsRendered = (page: Page, count = 1) =>
   page.waitForFunction(
     (n: number) => document.querySelectorAll("lf-diff[data-lf-rendered]").length >= n,
     count,
-  );
-
-const foldSettled = (summary: Locator) =>
-  summary.evaluate((node) =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => {
-          const eff = a.effect as KeyframeEffect | null;
-          return (
-            eff?.target === node.parentElement &&
-            eff?.pseudoElement === "::details-content"
-          );
-        })
-        .map((a) => a.finished.catch(() => {})),
-    ),
   );
 
 const LONG_DIFF_PATH = "src/deeply/nested/module/file.rs";
@@ -1945,7 +1928,6 @@ test("a diff file keeps focus when its evidence changes kind", async ({
           await summary.click();
           await setSource(regular.replace("new first", words), manifest);
           await summary.click();
-          await foldSettled(summary);
           await expect(line2).toContainText(words);
         }
       } finally {
@@ -2486,6 +2468,17 @@ test("a file closed from its middle leaves its row where it was pressed", async 
 
         const pinned = await tops();
         expect(pinned[1]! - pinned[0]!).toBeGreaterThan(1000);
+        // Where the next file stands as the browser says this one closed.
+        const nextAtClose = rows.evaluateAll(
+          ([row, next]) =>
+            new Promise<number>((resolve) =>
+              row!.parentElement!.addEventListener(
+                "toggle",
+                () => resolve(next!.getBoundingClientRect().top),
+                { once: true },
+              ),
+            ),
+        );
         if (by === "pointer") {
           await rows.first().click({ position: { x: 60, y: 10 } });
         } else if (by === "key") {
@@ -2499,11 +2492,11 @@ test("a file closed from its middle leaves its row where it was pressed", async 
           "",
         );
         await rendered(page);
-        await foldSettled(rows.first());
         const closed = await tops();
         expectNear(closed[0]!, pinned[0]!, 1);
         expect(closed[1]! - closed[0]!).toBeGreaterThan(0);
         expect(closed[1]! - closed[0]!).toBeLessThan(60);
+        expectNear(await nextAtClose, closed[1]!, 1);
         await expect(rows.first()).toBeFocused();
 
         await page.keyboard.press("Enter");
@@ -3190,48 +3183,6 @@ test("author notes follow source lines and survive a source refresh", async ({
     "app.py · new 2 — line unavailable",
   );
   await expect(note).toBeVisible();
-});
-
-test("keyboard fold turns its chevron without a transition", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(FIRST_PAINT_PAGE);
-  await openPage(page, served.url);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await waitDiffsRendered(page);
-  await page.evaluate(() => {
-    const win = window as DiffWindow;
-    win.__lfFoldTransitions = [];
-    document.querySelector("lf-diff")!.addEventListener(
-      "transitionrun",
-      (event) => {
-        const te = event as TransitionEvent;
-        if (te.pseudoElement === "::before")
-          win.__lfFoldTransitions!.push(te.propertyName);
-      },
-      { capture: true },
-    );
-  });
-
-  const summary = page.locator("lf-diff .lf-diff-fold > summary").first();
-  await summary.focus();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Shift+Tab");
-  await expect(summary).toBeFocused();
-  await page.keyboard.press("Enter");
-  await page.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
-  );
-  expect(await page.evaluate(() => (window as DiffWindow).__lfFoldTransitions)).toEqual(
-    [],
-  );
-
-  await page.locator("h1").click();
-  await summary.click();
-  await page.waitForFunction(() =>
-    ((window as DiffWindow).__lfFoldTransitions ?? []).includes("rotate"),
-  );
 });
 
 test("clicking a diff line keeps diff keys and Tab order", async ({ page, serve }) => {

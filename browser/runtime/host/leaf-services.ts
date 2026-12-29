@@ -26,7 +26,7 @@ import { sendDraft } from "../records/draft-delivery.js";
 import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
 import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
-import { offlineInteractive, serverReachable } from "../state/context.js";
+import { DocumentConfig, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
@@ -388,7 +388,12 @@ export const leafServicesLayer = (
 ): Layer.Layer<
   LeafServices | PressMark,
   never,
-  Notifications | ThreadActions | CommandDispatch | PageNavigation | ServerClient
+  | DocumentConfig
+  | Notifications
+  | ThreadActions
+  | CommandDispatch
+  | PageNavigation
+  | ServerClient
 > =>
   Layer.mergeAll(
     sharedServicesLayer,
@@ -412,10 +417,11 @@ export const leafServicesLayer = (
     ),
     ThreadAction.toLayer(
       Effect.gen(function* () {
+        const config = yield* DocumentConfig;
         const threads = yield* ThreadActions;
         return ({ action }) =>
           delivered(() => {
-            if (offlineInteractive) return null;
+            if (config.offlineInteractive) return null;
             switch (action.kind) {
               case "start": {
                 let anchor = action.anchor as Anchor | undefined;
@@ -557,6 +563,7 @@ export const leafServices =
           Layer.provide(
             Layer.succeedContext(
               documentContextFor<
+                | DocumentConfig
                 | Notifications
                 | ThreadActions
                 | CommandDispatch

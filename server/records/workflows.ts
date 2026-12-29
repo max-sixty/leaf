@@ -5,10 +5,11 @@
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
 import { turnMessage } from "../../browser/runtime/lib/thread-readings";
+import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
 import { type ComposedRegistry, type VerbSpec, verbWriters } from "../source/registry";
-import { type EventMap, type EventRecord, getOrInsert, knownInput } from "./events";
+import { type EventMap, type EventRecord, knownInput } from "./events";
 import { goalSteps } from "./goals";
 import {
   type PageReading,

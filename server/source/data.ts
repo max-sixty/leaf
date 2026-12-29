@@ -20,15 +20,20 @@ import {
   formatQuoted,
   localNowIso,
 } from "../platform/refusals";
-import { DATA_DIR, isAbsentError } from "../storage/files";
+import { DATA_DIR } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 import { FILE_CONTRACT, boundPaths, labels, readBound } from "./file-bindings";
-import { type LfElementRecord, type SourceDocument, parseSourceDocument } from "./html";
+import {
+  type LfElementRecord,
+  type SourceDocument,
+  parseSourceDocument,
+  readIndexHtml,
+} from "./html";
 import {
   type ComposedRegistry,
   type DataContractSpec,
-  DATA_SOURCE_NAME,
+  HTML_NAME_RE,
   type InputSpec,
   elementDeclaration,
 } from "./registry";
@@ -38,9 +43,7 @@ import {
   SchemaRecursionError,
   jsonValidator,
 } from "./schema";
-import { SERVED_MEDIA_RE, decodeUtf8Strict } from "./urls";
-
-export const DATA_SOURCE_RE = new RegExp(`^${DATA_SOURCE_NAME}$`);
+import { SERVED_MEDIA_RE } from "./urls";
 
 const DataSourceSchema = Schema.Struct({
   contract: Schema.String,
@@ -267,7 +270,7 @@ export function* dataBindings(
     for (const [inputName, spec] of Object.entries(inputs)) {
       if (spec.source === undefined) continue;
       const source = rec.attrs[spec.source];
-      if (source !== undefined && DATA_SOURCE_RE.test(source)) {
+      if (source !== undefined && HTML_NAME_RE.test(source)) {
         yield { ordinal, record: rec, input: inputName, spec, source };
       }
     }
@@ -403,24 +406,14 @@ export const authoredReadings = Effect.fn("data.authoredReadings")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const sourcePath = pathService.join(pageDir, "index.html");
-  const raw = yield* fs
-    .readFile(sourcePath)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  if (raw === undefined) return [];
-  const decoded = decodeUtf8Strict(raw);
-  if (Result.isFailure(decoded)) {
+  const read = yield* readIndexHtml(pageDir);
+  if (read._tag === "missing") return [];
+  if (read._tag === "not-utf8") {
     return yield* new RefusedError({
-      reason: `${sourcePath} is not valid UTF-8`,
+      reason: `${read.path} is not valid UTF-8`,
     });
   }
-  return dataDocumentReadings(
-    parseSourceDocument(decoded.success),
-    "index.html",
-    registry,
-  );
+  return dataDocumentReadings(parseSourceDocument(read.html), "index.html", registry);
 });
 
 // ============================================================================
@@ -457,7 +450,7 @@ export const judgeDataReading = <
   return { ...rest, error: err } as T;
 };
 
-const sourceNames = Effect.fn("data.sourceNames")(function* (
+export const sourceNames = Effect.fn("data.sourceNames")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   ReadonlyArray<string>,
@@ -485,10 +478,9 @@ export const suppliedSources = Effect.fn("data.suppliedSources")(function* (
   return new Set([...names, ...bound.keys()]);
 });
 
-export const readSource = Effect.fn("data.readSource")(function* (
+const readRawSource = Effect.fn("data.readRawSource")(function* (
   pageDir: string,
   source: string,
-  registry: ComposedRegistry,
 ): Effect.fn.Return<
   DataSourceEntry | null,
   PlatformError.PlatformError,
@@ -499,14 +491,26 @@ export const readSource = Effect.fn("data.readSource")(function* (
     sourceFilePath(pageDir, source, pathService),
   ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
   if (pub === undefined) return null;
-  const reading: DataSourceEntry = {
+  return {
     contract: pub.contract,
     revision: valueRevision(pub.value),
     run: pub.run,
     updated: pub.updated,
     value: pub.value,
   };
-  return judgeDataReading(source, reading, registry);
+});
+
+export const readSource = Effect.fn("data.readSource")(function* (
+  pageDir: string,
+  source: string,
+  registry: ComposedRegistry,
+): Effect.fn.Return<
+  DataSourceEntry | null,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const reading = yield* readRawSource(pageDir, source);
+  return reading === null ? null : judgeDataReading(source, reading, registry);
 });
 
 const readFileAsSource = Effect.fnUntraced(function* (
@@ -568,6 +572,26 @@ const fileSources = Effect.fn("data.fileSources")(function* (
   return out;
 });
 
+/** Read one raw source (bound file overriding publication) without contract judgment. */
+export const rawSourceReading = Effect.fn("data.rawSourceReading")(function* (
+  pageDir: string,
+  source: string,
+  preloadedBound?: ReadonlyMap<string, string>,
+): Effect.fn.Return<
+  DataSourceEntry | null,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const paths = preloadedBound ?? (yield* boundPaths(pageDir));
+  const boundPath = paths.get(source);
+  if (boundPath !== undefined) {
+    const shown = labels(paths);
+    const now = yield* localNowIso;
+    return yield* readFileAsSource(pageDir, source, boundPath, shown.get(source)!, now);
+  }
+  return yield* readRawSource(pageDir, source);
+});
+
 /** Read one source (bound file overriding publication). */
 export const sourceReading = Effect.fn("data.sourceReading")(function* (
   pageDir: string,
@@ -578,21 +602,8 @@ export const sourceReading = Effect.fn("data.sourceReading")(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const paths = yield* boundPaths(pageDir);
-  const boundPath = paths.get(source);
-  if (boundPath !== undefined) {
-    const shown = labels(paths);
-    const now = yield* localNowIso;
-    const entry = yield* readFileAsSource(
-      pageDir,
-      source,
-      boundPath,
-      shown.get(source)!,
-      now,
-    );
-    return judgeDataReading(source, entry, registry);
-  }
-  return yield* readSource(pageDir, source, registry);
+  const reading = yield* rawSourceReading(pageDir, source);
+  return reading === null ? null : judgeDataReading(source, reading, registry);
 });
 
 /** The reading of each source that `element`'s widget binds and draws, by source. */
@@ -692,10 +703,7 @@ export const writeData = Effect.fn("data.writeData")(function* (
 > {
   const entries = Object.entries(sources);
   if (entries.length === 0) return;
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const dataDir = pathService.join(pageDir, DATA_DIR);
-  yield* fs.makeDirectory(dataDir, { recursive: true });
   for (const [name, pub] of entries) {
     yield* DATA_SOURCE_RECORD.write(sourceFilePath(pageDir, name, pathService), {
       contract: pub.contract,

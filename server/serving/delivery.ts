@@ -24,7 +24,11 @@ import {
   type SourceDocument,
 } from "../source/html";
 import { DOCUMENT_LAYER_ORDER } from "../source/layer-sheets";
-import type { RegistryObject } from "../source/registry";
+import {
+  type RegistryObject,
+  bodyIsData,
+  elementDeclaration,
+} from "../source/registry";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,
@@ -352,10 +356,6 @@ const computePageLayout = (
 
 // --- Single-pass HTML rebase & composition ---
 
-const bodyIsData = (entry: unknown): boolean =>
-  Predicate.isObject(entry) &&
-  (entry.content === "data" || entry.content === "markdown");
-
 const rewriteAttributeReferences = (
   tag: string,
   name: string,
@@ -447,7 +447,7 @@ const scanDocument = (
           loc.endTag !== undefined &&
           isPlainTextScriptAttrs(attrs) &&
           parentTag !== undefined &&
-          bodyIsData(registry[parentTag]) &&
+          bodyIsData(elementDeclaration(registry, parentTag)) &&
           !inTemplate &&
           inHtml
         ) {

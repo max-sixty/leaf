@@ -8,7 +8,6 @@ import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file
 import { RefusedError, formatQuoted, localNowIso } from "../platform/refusals";
 import { randomHex } from "../platform/util";
 import {
-  DATA_SOURCE_RE,
   DATA_SOURCE_RECORD,
   DataContractError,
   type DataDocumentReading,
@@ -27,7 +26,7 @@ import {
 import { boundPaths } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
-import type { ComposedRegistry } from "../source/registry";
+import { type ComposedRegistry, HTML_NAME_RE } from "../source/registry";
 import { RevisionCache, latestRevision, loadRevision } from "../source/revisions";
 import { isAbsentError } from "../storage/files";
 import type { EventRecord } from "./events";
@@ -232,7 +231,7 @@ const requirePublishableSource = Effect.fnUntraced(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  if (!DATA_SOURCE_RE.test(source)) {
+  if (!HTML_NAME_RE.test(source)) {
     return yield* new RefusedError({
       reason: `invalid source name ${formatQuoted(source)}: a name is a lowercase letter, then lowercase letters, digits or -`,
     });

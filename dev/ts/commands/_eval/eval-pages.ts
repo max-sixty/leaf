@@ -13,9 +13,8 @@ import * as parse5 from "parse5";
 import { BROWSER_EXECUTABLE_VAR } from "../../../../server/platform/env.ts";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
-import { walkParse5Elements } from "../../../../server/records/markup-checks.ts";
 import { spliceText } from "../../../../server/serving/delivery.ts";
-import { escapeHtml } from "../../../../server/source/html.ts";
+import { escapeHtml, htmlElements } from "../../../../server/source/html.ts";
 import { armEnvironment, JUDGE_MODELS } from "../../lib/arms.ts";
 import {
   launchHeadlessShell,
@@ -203,23 +202,22 @@ export const rebasePageLinks = (
   addresses: Readonly<Record<string, string>>,
 ): string => {
   const edits: Array<readonly [start: number, end: number, text: string]> = [];
-  walkParse5Elements(
+  for (const { tagName, attrs, sourceCodeLocation } of htmlElements(
     parse5.parse(source, { sourceCodeLocationInfo: true }),
-    ({ tagName, attrs, sourceCodeLocation }) => {
-      const href = attrs.find(({ name }) => name === "href")?.value;
-      const written = sourceCodeLocation?.attrs?.["href"];
-      if (tagName !== "a" || href === undefined || written === undefined) return;
-      const [address] = href.split("#", 1);
-      if (!Object.hasOwn(addresses, address!)) return;
-      const fragment = href.slice(address!.length);
-      const target = addresses[address!]! + (fragment === "#" ? "" : fragment);
-      edits.push([
-        written.startOffset,
-        written.endOffset,
-        `href="${escapeHtml(target)}"`,
-      ]);
-    },
-  );
+  )) {
+    const href = attrs.find(({ name }) => name === "href")?.value;
+    const written = sourceCodeLocation?.attrs?.["href"];
+    if (tagName !== "a" || href === undefined || written === undefined) continue;
+    const [address] = href.split("#", 1);
+    if (!Object.hasOwn(addresses, address!)) continue;
+    const fragment = href.slice(address!.length);
+    const target = addresses[address!]! + (fragment === "#" ? "" : fragment);
+    edits.push([
+      written.startOffset,
+      written.endOffset,
+      `href="${escapeHtml(target)}"`,
+    ]);
+  }
   return spliceText(source, edits);
 };
 

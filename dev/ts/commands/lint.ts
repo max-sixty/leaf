@@ -22,6 +22,7 @@ import {
 import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
 import { analyzeCss, buildLineIndex } from "../../../server/source/css.ts";
+import type { SourceFinding } from "../../../server/platform/refusals.ts";
 import { lintCss } from "../../../server/source/css-lint.ts";
 import { lintJs } from "../../../server/source/js-lint.ts";
 import { readPackageBytes } from "../../../server/source/layer-sheets.ts";
@@ -32,7 +33,6 @@ import {
   packageJsOptions,
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
-import type { SourceFinding } from "../../../server/source/urls.ts";
 import { asUserError, tryAsync } from "../lib/cli.ts";
 import { runChecked } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";

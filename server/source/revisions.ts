@@ -58,7 +58,7 @@ import {
 } from "./layer";
 import { layerServedPaths, readPublicModules } from "./layer-sheets";
 import { type SourceReading, createSourceReading } from "./reading";
-import { isElementName } from "./registry";
+import { formatFindingsMessage, isElementName } from "./registry";
 import {
   CAPTURED_KEEPS,
   MEDIA_DIR,
@@ -67,7 +67,6 @@ import {
   captureFinding,
   decodeUtf8Strict,
   dependencyReference,
-  formatFindingsMessage,
   posixExtname,
   resolveDependency,
   resourceType,
@@ -350,29 +349,45 @@ const listPageFiles = Effect.fn("revisions.listPageFiles")(function* (
   return entries.map((e) => `/page/${e.relPath}`);
 });
 
-const canonicalTarget = Effect.fnUntraced(function* (
-  targetPath: string,
+const mediaFileError = Effect.fnUntraced(function* (
+  pageDir: string,
+  pathname: string,
+  ref = pathname,
 ): Effect.fn.Return<
-  string,
+  StructuredFinding | null,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  let current = targetPath;
-  for (let depth = 0; depth < 40; depth++) {
-    const real = yield* fs
-      .realPath(current)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-    if (real !== undefined) return real;
-    const linkTarget = yield* fs
-      .readLink(current)
-      .pipe(Effect.catch(() => Effect.undefined));
-    if (linkTarget === undefined) break;
-    current = pathService.resolve(pathService.dirname(current), linkTarget);
+  if (!SERVED_MEDIA_RE.test(pathname)) {
+    return captureFinding("unserved-media", { ref });
   }
-  return yield* canonicalPath(current);
+  const pathService = yield* Path.Path;
+  const info = yield* statIfExists(pathService.join(pageDir, pathname.slice(1)));
+  return info?.type === "File" ? null : captureFinding("missing-media", { ref });
 });
+
+const analyzeDeliveredSheets = (
+  document: SourceDocument,
+  publicModules: ReadonlySet<string>,
+  refused: Array<StructuredFinding>,
+): Array<string> => {
+  const resolvedRefs: Array<string> = [];
+  for (const sheet of document.deliveredSheets()) {
+    const analysis = analyzeCss(sheet.css, sheet.sheet, sheet.declarations);
+    for (const err of analysis.syntaxErrors) {
+      refused.push(cssSyntaxRefusal(err));
+    }
+    for (const specifier of analysis.references) {
+      const resolved = resolveDependency(specifier, "/index.html", publicModules);
+      if (Result.isFailure(resolved)) {
+        refused.push(resolved.failure);
+      } else if (resolved.success !== null) {
+        resolvedRefs.push(resolved.success);
+      }
+    }
+  }
+  return resolvedRefs;
+};
 
 export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
   function* (
@@ -393,7 +408,7 @@ export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
     if (logicalPath.startsWith("/page/") || logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
       const canonicalPage = yield* canonicalPath(pageDir);
       const canonicalRoot = yield* canonicalPath(root);
-      const canonicalSource = yield* canonicalTarget(source);
+      const canonicalSource = yield* canonicalPath(source);
       if (
         !isWithinDir(canonicalRoot, canonicalPage) ||
         !isWithinDir(canonicalSource, canonicalRoot)
@@ -405,13 +420,8 @@ export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
     }
 
     if (logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
-      if (!SERVED_MEDIA_RE.test(logicalPath)) {
-        return Result.fail([captureFinding("unserved-media", { ref: logicalPath })]);
-      }
-      const mediaInfo = yield* statIfExists(source);
-      if (mediaInfo?.type !== "File") {
-        return Result.fail([captureFinding("missing-media", { ref: logicalPath })]);
-      }
+      const mediaErr = yield* mediaFileError(pageDir, logicalPath);
+      if (mediaErr !== null) return Result.fail([mediaErr]);
     }
 
     const readResult = yield* fs.readFile(source).pipe(
@@ -581,20 +591,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       }
     }
 
-    for (const sheet of document.deliveredSheets()) {
-      const analysis = analyzeCss(sheet.css, sheet.sheet, sheet.declarations);
-      for (const err of analysis.syntaxErrors) {
-        refused.push(cssSyntaxRefusal(err));
-      }
-      for (const specifier of analysis.references) {
-        const resolved = resolveDependency(specifier, "/index.html", publicModules);
-        if (Result.isFailure(resolved)) {
-          refused.push(resolved.failure);
-        } else if (resolved.success !== null) {
-          entries.push(resolved.success);
-        }
-      }
-    }
+    entries.push(...analyzeDeliveredSheets(document, publicModules, refused));
 
     for (const entry of entries) {
       yield* captureGraph(entry);
@@ -787,9 +784,8 @@ export const storeArtifact = Effect.fn("revisions.storeArtifact")(function* (
       toWrite.push({ path: filePath, data });
     }
   }
-  const manifestHash = name.slice(name.indexOf("-") + 1);
   toWrite.push({
-    path: pathService.join(revDir, `${manifestHash}.json`),
+    path: manifestPath(pageDir, name, pathService),
     data: artifact.manifestBytes,
   });
   yield* atomicReplaceFiles(toWrite);
@@ -816,8 +812,7 @@ export const readRevisionManifestDigest = Effect.fn(
   if (activationName === undefined) {
     return yield* new RefusedError({ reason: `unknown revision r${revision}` });
   }
-  const manifestHash = activationName.slice(activationName.indexOf("-") + 1);
-  const manifestFile = pathService.join(pageDir, REVISIONS_DIR, `${manifestHash}.json`);
+  const manifestFile = manifestPath(pageDir, activationName, pathService);
   const manifestBytes = yield* readStoredBytes(pageDir, activationName, manifestFile);
   return sha256Digest(manifestBytes);
 });
@@ -831,19 +826,12 @@ export const unansweredMedia = Effect.fn("revisions.unansweredMedia")(function* 
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const pathService = yield* Path.Path;
   const errors: Array<StructuredFinding> = [];
   for (const ref of [...new Set(refs)].sort()) {
     const parsed = URL.parse(ref, "https://page.invalid");
     const pathname = parsed !== null ? parsed.pathname : ref;
-    if (!SERVED_MEDIA_RE.test(pathname)) {
-      errors.push(captureFinding("unserved-media", { ref }));
-    } else {
-      const info = yield* statIfExists(pathService.join(pageDir, pathname.slice(1)));
-      if (info?.type !== "File") {
-        errors.push(captureFinding("missing-media", { ref }));
-      }
-    }
+    const err = yield* mediaFileError(pageDir, pathname, ref);
+    if (err !== null) errors.push(err);
   }
   return errors;
 });
@@ -860,22 +848,8 @@ export const uncapturedErrors = Effect.fn("revisions.uncapturedErrors")(function
 > {
   const refused: Array<StructuredFinding> = [];
   const media = new Set<string>(document.authoring.mediaRefs);
-  for (const sheet of document.deliveredSheets()) {
-    const analysis = analyzeCss(sheet.css, sheet.sheet, sheet.declarations);
-    for (const err of analysis.syntaxErrors) {
-      refused.push(cssSyntaxRefusal(err));
-    }
-    for (const specifier of analysis.references) {
-      const resolved = resolveDependency(specifier, "/index.html", publicModules);
-      if (Result.isFailure(resolved)) {
-        refused.push(resolved.failure);
-      } else if (
-        resolved.success !== null &&
-        resolved.success.startsWith(`/${MEDIA_DIR}/`)
-      ) {
-        media.add(resolved.success);
-      }
-    }
+  for (const target of analyzeDeliveredSheets(document, publicModules, refused)) {
+    if (target.startsWith(`/${MEDIA_DIR}/`)) media.add(target);
   }
   refused.push(...(yield* unansweredMedia(media, pageDir)));
   return refused;
@@ -954,8 +928,7 @@ const readStoredManifest = Effect.fnUntraced(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const manifestHash = activationName.slice(activationName.indexOf("-") + 1);
-  const manifestFile = pathService.join(pageDir, REVISIONS_DIR, `${manifestHash}.json`);
+  const manifestFile = manifestPath(pageDir, activationName, pathService);
   const manifestBytes = yield* readStoredBytes(pageDir, activationName, manifestFile);
   const manifestText = decodeUtf8Strict(manifestBytes);
   if (Result.isFailure(manifestText)) {
@@ -1051,6 +1024,27 @@ export const revisionDescriptor = (
   activated_at: loaded.activatedAt,
 });
 
+/** Build a `LoadedRevision` from an already-parsed `SourceReading` and `RevisionArtifact`. */
+export const buildLoadedRevision = (params: {
+  readonly revision: number;
+  readonly name: string;
+  readonly activatedAt: string;
+  readonly artifact: RevisionArtifact;
+  readonly reading: SourceReading;
+}): LoadedRevision => {
+  const { revision, name, activatedAt, artifact, reading } = params;
+  const htmlHex = reading.document.digest.slice("sha256:".length);
+  return {
+    revision,
+    name,
+    activatedAt,
+    htmlRelPath: `${REVISIONS_DIR}/${htmlHex}.html`,
+    executable: executableIdentity(reading.document, artifact),
+    artifact,
+    reading,
+  };
+};
+
 const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")(
   function* (
     pageDir: string,
@@ -1073,16 +1067,13 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
       );
     }
     const document = parseSourceDocument(htmlDecoded.success);
-    const htmlHex = sha256Digest(artifact.html).replace(/^sha256:/, "");
-    return {
+    return buildLoadedRevision({
       revision,
       name: activationName,
       activatedAt,
-      htmlRelPath: `${REVISIONS_DIR}/${htmlHex}.html`,
-      executable: executableIdentity(document, artifact),
       artifact,
       reading: createSourceReading(document, composed.registry),
-    };
+    });
   },
 );
 

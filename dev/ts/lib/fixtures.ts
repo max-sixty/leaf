@@ -36,10 +36,10 @@ import { mediaName } from "../../../server/serving/media.ts";
 import { readData } from "../../../server/source/data.ts";
 import { parseSourceDocument } from "../../../server/source/html.ts";
 import {
-  HTML_NAME_RE,
   readLayerPackagesRaw,
   readPageCandidate,
 } from "../../../server/source/layer.ts";
+import { HTML_NAME_RE } from "../../../server/source/registry.ts";
 import {
   captureCandidateArtifact,
   latestRevision,

@@ -1,7 +1,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
-import { parseSourceDocument } from "../source/html";
+import { parseSourceDocument, sha256Digest } from "../source/html";
+import { inspectPage } from "../source/inspect";
 import { readPageCandidate } from "../source/layer";
 import { pagePassages } from "../source/passages";
 import { createSourceReading, questionSources } from "../source/reading";
@@ -1139,6 +1140,45 @@ describe("records/markup-checks & records/source-checks", () => {
             ["attribute-schema", "additionalProperties", []],
           ]);
         }
+      }),
+    );
+  });
+
+  it("preserves a leading UTF-8 BOM in index.html without breaking HTML parsing or inspection digests", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const html =
+          "\ufeff<!doctype html><html><head><title>BOM</title>" +
+          "<script>window.__bom = 1;</script></head>" +
+          '<body><section id="s1"><p>Hello</p></section></body></html>';
+        const rawBytes = new TextEncoder().encode(html);
+        const pageDir = yield* makeTempPage("");
+        yield* fs.writeFile(pathService.join(pageDir, "index.html"), rawBytes);
+
+        const checked = yield* checkSource(pageDir, []);
+        const inspected = yield* inspectPage(pageDir).pipe(
+          Effect.provide(FileLock.layer),
+        );
+
+        expect(checked.errors).toEqual([]);
+        expect(checked.reading.document.html.startsWith("\ufeff")).toBe(true);
+        expect(checked.reading.document.digest).toBe(sha256Digest(rawBytes));
+        expect(checked.reading.document.digest).toBe(inspected.basis.source_digest);
+        expect(checked.artifact?.digest).toBe(inspected.basis.artifact_digest);
+        expect([...(checked.artifact?.html.slice(0, 3) ?? [])]).toEqual([
+          0xef, 0xbb, 0xbf,
+        ]);
+        expect(
+          "mode" in checked.reading.document.tree
+            ? checked.reading.document.tree.mode
+            : null,
+        ).toBe("no-quirks");
+        expect(checked.reading.document.inlineScripts[0]?.patchRegion).toBe("head");
+        expect(pagePassages(checked.reading.document, checked.registry!).text).toBe(
+          "Hello",
+        );
       }),
     );
   });

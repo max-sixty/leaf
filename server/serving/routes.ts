@@ -14,7 +14,7 @@ import {
 } from "../records/observations";
 import { observeReader } from "../records/reader";
 import { boundPaths, readFile, saveFile } from "../source/file-bindings";
-import { MEDIA_DIR, MEDIA_TYPES, quotePath } from "../source/urls";
+import { MEDIA_DIR, MEDIA_EXT_PATTERN, quotePath } from "../source/urls";
 import {
   canonicalPath,
   isAbsentError,
@@ -85,7 +85,6 @@ const SamplePostSchema = Schema.Union([
 
 const BROWSER_FILE_PATTERN =
   "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
-const MEDIA_EXT_PATTERN = Object.keys(MEDIA_TYPES).map(escapeRegex).join("|");
 export const SERVED_PATH_RE = new RegExp(
   `^/(?:${[
     ...LAYER_TOP_FILES.map(escapeRegex),

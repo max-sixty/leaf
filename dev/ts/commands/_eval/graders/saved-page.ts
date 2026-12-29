@@ -11,10 +11,8 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, type FileSystem, type Path, Predicate } from "effect";
 import { type EventRecord, readEvents } from "../../../../../server/records/events.ts";
 import { parseSourceDocument } from "../../../../../server/source/html.ts";
-import {
-  HTML_NAME_RE,
-  readLayerPackagesRaw,
-} from "../../../../../server/source/layer.ts";
+import { readLayerPackagesRaw } from "../../../../../server/source/layer.ts";
+import { HTML_NAME_RE } from "../../../../../server/source/registry.ts";
 import { canonicalPath, isWithinDir } from "../../../../../server/storage/files.ts";
 
 export interface GraderContext {

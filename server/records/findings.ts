@@ -17,7 +17,7 @@ import {
   formatQuoted,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
-import { GUARANTEES as REGISTRY_GUARANTEES } from "../source/registry";
+import { GUARANTEES as REGISTRY_GUARANTEES, admittedParts } from "../source/registry";
 
 export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
@@ -49,6 +49,7 @@ const GUARANTEES = {
     "each question on the user's Questions list changes what it shows when answered",
   sampled:
     "a live sample opens with its authored history, every event one the log admits",
+  plain: "a command does only what its arguments plainly say",
 } as const;
 
 const DECLARES: Readonly<Record<string, string>> = {
@@ -111,11 +112,6 @@ const bearing = (at: string, attr: string, line: number, value: string): string 
 
 const invalidRecordPrefix = (v: Readonly<Record<string, unknown>>): string =>
   `<${String(v["tag"])}> ${String(v["kind"])} ${formatQuoted(String(v["verb"]))} is invalid: `;
-
-const admittedParts = (prefixes: ReadonlyArray<string>): string =>
-  prefixes.length > 0
-    ? `ids starting with ${prefixes.map(formatQuoted).join(" or ")}`
-    : "no visual parts";
 
 const widgetHint = (v: WidgetHintValues): string => {
   const parts: Array<string> = [];
@@ -928,6 +924,11 @@ const CHECK_TEMPLATES = {
       v: { readonly element: string; readonly verb: string; readonly count: number },
     ) =>
       `${v.count} of the user's \`${v.verb}\` actions in #${v.element} no longer count, because its widget no longer declares that verb as they were recorded; put the verb and its fields back, or tell the user what they'll have to do again`,
+  ),
+  "detail-field": defineTemplate(
+    (_at, v: { readonly field: string }) =>
+      `detail fields are name=value, got ${formatQuoted(v.field)}`,
+    GUARANTEES.plain,
   ),
   "another-leaf-serving": defineTemplate(
     (

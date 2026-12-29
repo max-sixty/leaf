@@ -22,9 +22,7 @@ lf-gloss {
     anchor-name: --lf-gloss;
   }
   /* An open card stands at its own phrase. An anchor scope on every phrase would cost each
-     layout of the page. The name stays on every phrase, since one that came with the card
-     would be lost where Leaf has named the phrase (extending-leaf.md, "Cascade layers,
-     sheets, and tokens"). */
+     layout of the page. */
   lf-gloss:has(> [popover]:not(.lf-ui):popover-open) {
     anchor-scope: --lf-gloss;
   }

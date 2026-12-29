@@ -745,15 +745,13 @@ lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
 }
 lf-playground[controls] {
-  & fieldset {
-    anchor-name: --lf-playground-setting;
-  }
   & form {
     anchor-name: --lf-playground-form;
   }
-  /* Only the one aimed at shows its name to the pictures. The name itself never comes and
-   * goes, since it would be lost where Leaf has named the box (extending-leaf.md,
-   * "Cascade layers, sheets, and tokens"). */
+  & form fieldset {
+    anchor-name: --lf-playground-setting;
+  }
+  /* The pictures find only the setting aimed at and its form. */
   &
     :is(fieldset, form):not(
       [data-lf-playground-aimed-at],

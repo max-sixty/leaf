@@ -1792,10 +1792,20 @@ test("a column shows that a card will land in it with a thread on the board", as
   const column = page.locator("#sq-col-0");
   await dragGrip(page, "#sq-card-1", "#sq-col-0");
   await expect(column).toHaveClass(/\blf-lands-in\b/);
-  const ground = await column.evaluate((el) =>
-    Number.parseFloat(getComputedStyle(el, "::before").height),
-  );
-  expect(ground).toBeGreaterThan((await boxOf(column)).height);
+  const ground = await column.evaluate((el) => {
+    const { left, top, width, height } = getComputedStyle(el, "::before");
+    const [x, y, w, h] = [left, top, width, height].map(Number.parseFloat);
+    return { left: x!, top: y!, right: x! + w!, bottom: y! + h! };
+  });
+  const box = await boxOf(column);
+  // Round the column by a gap no wider than the one between columns.
+  for (const [edge, at] of [
+    ["left", box.x],
+    ["top", box.y],
+    ["right", box.x + box.width],
+    ["bottom", box.y + box.height],
+  ] as const)
+    expectNear(ground[edge], at, 12);
   await page.keyboard.press("Escape");
   await page.mouse.up();
 });

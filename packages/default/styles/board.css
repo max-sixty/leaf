@@ -84,6 +84,7 @@ lf-column {
   min-width: var(--lf-reading-column-floor);
   min-height: 64px;
   --lf-block-frame: 1;
+  anchor-name: --lf-lands;
 }
 /* Where sharing the board between columns would leave none of them readable, the
    columns stack: each takes the board's width and its own height, so every column is a
@@ -258,11 +259,6 @@ lf-board:has(> * > .lf-inhand) {
   position: relative;
   z-index: 1;
   mask-image: none;
-}
-/* Every column has the name, since one that came with the class would be lost where Leaf
-   has named the column (extending-leaf.md, "Cascade layers, sheets, and tokens"). */
-lf-column {
-  anchor-name: --lf-lands;
 }
 lf-column.lf-lands-in {
   anchor-scope: --lf-lands;

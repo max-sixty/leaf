@@ -54,10 +54,13 @@ export function sessionWaiting(pages: readonly ServedLivePage[]): Waiting {
 }
 
 /** What the session holding `pages` is doing now, on whichever of them, or null where its
- *  harness shows nothing. Each page's server publishes it for itself, so any copy says
- *  it. */
-export const sessionStep = (pages: readonly ServedLivePage[]) =>
-  pages.find((page) => page.activity.step)?.activity.step ?? null;
+ *  harness shows nothing. Each page's server publishes it for itself, so for a moment the
+ *  copies can differ, and a question in the agent's window, which waits on the user, is
+ *  taken from any. */
+export function sessionStep(pages: readonly ServedLivePage[]) {
+  const steps = pages.flatMap((page) => page.activity.step ?? []);
+  return steps.find(({ kind }) => kind === "terminal") ?? steps[0] ?? null;
+}
 
 /** The session holding a page, or null where none does. */
 export const holder = (page: ServedLivePage): string | null =>

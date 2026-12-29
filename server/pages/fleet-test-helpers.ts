@@ -212,6 +212,7 @@ export const makeFleetRow = (
     readonly name?: string | null;
     readonly presence?: string;
     readonly state?: string;
+    readonly step?: { readonly kind: string; readonly since: string };
   } = {},
 ): Record<string, unknown> => {
   const { session, name = null, ...activityOverrides } = overrides;

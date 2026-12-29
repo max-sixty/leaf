@@ -233,8 +233,9 @@ test("what a session is doing shows on its own row, once, and on none of its pag
     ["working", "Working", AT_WORK.since],
   );
 
-  // One dialog is one thing to answer, however many pages the session holds.
-  const entries = entriesOf(holding(AT_DIALOG));
+  // One dialog is one thing to answer, however many pages the session holds, and one
+  // page's listing is enough to say it, since each is published on its own schedule.
+  const entries = entriesOf([holding(AT_WORK)[1], holding(AT_DIALOG)[0]]);
   const [stopped] = entries;
   assert.deepEqual([stopped.band, stopped.idle], ["needs_attention", true]);
   assert.deepEqual(

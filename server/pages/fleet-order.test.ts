@@ -117,7 +117,10 @@ describe("packages/fleet/scripts/order.ts", () => {
       const rows = [
         makeFleetRow(ORIGIN, "arrived", "Arrived", "Codex", 0, 1, ago),
         makeFleetRow(ORIGIN, "still", "Still", "Codex", 0, 1, ago),
-        makeFleetRow(ORIGIN, "asks", "Asks", "Claude", 2, 0, ago, { state: "running" }),
+        makeFleetRow(ORIGIN, "asks", "Asks", "Claude", 2, 0, ago, {
+          state: "running",
+          step: { kind: "working", since: ago },
+        }),
       ];
       const listing = yield* runOrder(fleet, "rows", [rows]);
       assert.include(
@@ -128,9 +131,9 @@ describe("packages/fleet/scripts/order.ts", () => {
       assert.include(
         listing,
         "[1] (changed) Asks\n" +
-          "    Claude · /Users/max/workspace/aviary.asks\n" +
+          "    Claude · /Users/max/workspace/aviary.asks · working (began 1h ago)\n" +
           '    page "Asks"\n' +
-          "      agent: working (last activity 1h ago)\n" +
+          "      agent: has it in hand (last activity 1h ago)\n" +
           '      waiting on the user: "untitled"; "untitled"\n' +
           "    your last reason: Reason 3\n" +
           "[2] Still\n",

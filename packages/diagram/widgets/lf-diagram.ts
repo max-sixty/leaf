@@ -208,7 +208,8 @@ function installDrawing(
 }
 
 const DiagramMessage = UiSchema.TaggedEnum({
-  Drawn: {},
+  // The diagram drew; its source laid out with no limit comes to `natural` px.
+  Drawn: { natural: Schema.Number },
   ClickedNode: { id: Schema.String },
 });
 type DiagramMsg = typeof DiagramMessage.Type;
@@ -249,12 +250,6 @@ const Paint = Mount.makeStream(
   (node: HTMLElement, { idPrefix }, changes) =>
     Stream.callback<DiagramMsg>((queue) =>
       Effect.gen(function* () {
-        let reported = false;
-        const reportDrawn = () => {
-          if (reported) return;
-          reported = true;
-          Queue.offerUnsafe(queue, DiagramMessage.Drawn());
-        };
         const onClick = (event: MouseEvent) => {
           if (event.defaultPrevented || !(event.target instanceof Element)) return;
           const hit = event.target.closest(".pele-node[data-id]");
@@ -282,23 +277,33 @@ const Paint = Mount.makeStream(
             Stream.unwrap(
               Effect.sync(() => {
                 const normal = pele.parse(source);
+                const natural = pele.render(normal, options);
                 let compact: typeof normal | undefined;
                 let drawn: Drawn | null = null;
+                let reported = false;
                 let shown: string | undefined;
                 const paint = (room: number | undefined, visible: boolean) => {
                   const width = widthToDraw(room, visible, drawn);
                   if (width === null) return;
-                  const sized = { ...options, ...(width ? { maxWidth: width } : {}) };
-                  let drawing = pele.render(normal, sized);
-                  if (width && drawing.width > width) {
-                    compact ??= pele.parse(source, { config: COMPACT });
-                    const narrower = pele.render(compact, sized);
-                    if (narrower.width < drawing.width) drawing = narrower;
+                  let drawing = natural;
+                  if (width && natural.width > width) {
+                    const sized = { ...options, maxWidth: width };
+                    drawing = pele.render(normal, sized);
+                    if (drawing.width > width) {
+                      compact ??= pele.parse(source, { config: COMPACT });
+                      const narrower = pele.render(compact, sized);
+                      if (narrower.width < drawing.width) drawing = narrower;
+                    }
                   }
                   drawn = { room: width, width: drawing.width };
                   if (drawing.svg !== shown) installDrawing(node, normal.type, drawing);
                   shown = drawing.svg;
-                  reportDrawn();
+                  if (reported) return;
+                  reported = true;
+                  Queue.offerUnsafe(
+                    queue,
+                    DiagramMessage.Drawn({ natural: Math.ceil(natural.width) }),
+                  );
                 };
                 // Even a folded diagram has comment targets, so it draws at its natural
                 // size until it has a box to measure.
@@ -321,12 +326,13 @@ export const Diagram = Html.component({
     ...widgetProps,
     value: Schema.optional(Schema.NullOr(Schema.String)),
   }),
-  model: Schema.Struct({ drawn: Schema.Boolean }),
+  // The width its source comes to with no limit, once it has drawn.
+  model: Schema.Struct({ natural: Schema.NullOr(Schema.Number) }),
   message: DiagramMessage,
 }).make({
-  init: () => ({ drawn: false }),
+  init: () => ({ natural: null }),
   update: {
-    Drawn: ($) => ($.model.drawn ? $ : $.evolve({ drawn: true })),
+    Drawn: ($, { natural }) => $.evolve({ natural }),
     ClickedNode: ($, { id }) => $.run(NodeClick.make({ id })),
   },
   // A drawing too wide for its box scrolls there (defaults.css), so its box is a scroll
@@ -338,8 +344,12 @@ export const Diagram = Html.component({
       root
         .ref(DiagramRoot)
         .attr("data-lf-focus-face", "")
+        .style({
+          "--lf-natural-width":
+            model.natural === null ? undefined : `${model.natural}px`,
+        })
         .children(
-          !model.drawn && Busy(h, {}),
+          model.natural === null && Busy(h, {}),
           h.div
             .key("drawing")
             .pipe(asReadingRegion({ name: "" }))

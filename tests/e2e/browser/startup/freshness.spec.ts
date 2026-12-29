@@ -12,7 +12,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS, PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   fetchWholeState,
@@ -154,7 +154,12 @@ test("a quiet page hears changes on its news and pauses its stream while hidden"
     1,
   );
 
-  served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "News." });
+  await served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "News.",
+  });
   await told(page);
   expect(await trafficAsked(page)).toBe(asked + 1);
   const notice = page.locator(".lf-fp-joined .lf-thread-news");
@@ -169,7 +174,7 @@ test("a quiet page hears changes on its news and pauses its stream while hidden"
   await page.waitForFunction(
     () => (window as FreshnessWindow).__lfAsked?.streams.at(-1)?.ended === true,
   );
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -333,12 +338,11 @@ test("a presence read crossing freshness returns to the current lease", async ({
 
 test("status changes coalesce, state reads wait on live news, and recovery passes an unfinished paint", async ({
   browser,
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  await served.run(["page", "claim", served.pageDir]);
 
   // 1. Multiple status updates coalesce behind one in-flight /api/state read.
   await page.addInitScript(COUNT_ASKS);
@@ -352,30 +356,30 @@ test("status changes coalesce, state reads wait on live news, and recovery passe
     heldCoalesce.push(route);
     gates[heldCoalesce.length - 1]?.resolve(route);
   });
-  const created = JSON.parse(
-    await runLeaf(
-      [
-        "task",
-        "create",
-        served.pageDir,
-        "page",
-        "--title",
-        "Work on the page",
-        "--status",
-        "running",
-        "--text",
-        "first",
-      ],
-      isolatedSession.env,
-    ),
-  ) as { id: string };
+  const created = await served.leafJson<{ id: string }>([
+    "task",
+    "create",
+    served.pageDir,
+    "page",
+    "--title",
+    "Work on the page",
+    "--status",
+    "running",
+    "--text",
+    "first",
+  ]);
   const firstCoalesce = await gates[0]!.promise;
   const older = (await (await firstCoalesce.fetch()).json()) as Record<string, unknown>;
   for (const label of ["second", "third"]) {
-    await runLeaf(
-      ["task", "status", served.pageDir, created.id, "running", "--text", label],
-      isolatedSession.env,
-    );
+    await served.run([
+      "task",
+      "status",
+      served.pageDir,
+      created.id,
+      "running",
+      "--text",
+      label,
+    ]);
   }
   await heard(page, served.baseUrl);
   expect(await reads()).toBe(before + 1);
@@ -396,7 +400,12 @@ test("status changes coalesce, state reads wait on live news, and recovery passe
   await slowPage.route("**/api/state*", (route) => {
     heldSlow.push(route);
   });
-  served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Slow." });
+  await served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Slow.",
+  });
   await expect.poll(() => heldSlow.length).toBeGreaterThanOrEqual(1);
   expect(
     await slowPage.evaluate(
@@ -410,7 +419,12 @@ test("status changes coalesce, state reads wait on live news, and recovery passe
     "1 new thread",
   );
 
-  served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Gone." });
+  await served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Gone.",
+  });
   await expect.poll(() => heldSlow.length).toBeGreaterThanOrEqual(2);
   await slowPage.route("**/api/news*", refuse);
   await setVisibility(slowPage, "hidden");
@@ -453,7 +467,12 @@ test("a page whose state read failed asks again on its own tick, once a round", 
   const failed = page.waitForEvent("requestfailed", (req) =>
     req.url().includes("/api/state"),
   );
-  served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Missed." });
+  await served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Missed.",
+  });
   await failed;
   await expect(panelField(page)).toHaveAttribute("placeholder", OFFLINE);
   const reading = () =>
@@ -513,7 +532,7 @@ test("a page asks its source before reloading, and retries a failed startup modu
   await page.route("**/api/state", foreign);
   try {
     for (let i = 0; i < 3; i += 1) {
-      served.appendEvent({
+      await served.appendEvent({
         kind: "comment",
         author: "user",
         revision: 1,
@@ -533,7 +552,7 @@ test("a page asks its source before reloading, and retries a failed startup modu
     expect(probes).toBeLessThanOrEqual(reads);
 
     movedPending = true;
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       author: "user",
       revision: 1,

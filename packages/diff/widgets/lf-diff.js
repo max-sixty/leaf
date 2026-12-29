@@ -42,11 +42,12 @@
  * beside its parse (`prepared`), so the Subscription that draws a file again with more
  * of its hidden lines re-slices the already highlighted rows rather than
  * highlighting them anew. Every line draws whole, so the reader, find in page and a
- * comment's passage reach all of its words; a line longer than Pierre's tokenize limit
- * draws uncoloured, since highlighting a minified line can take seconds. A press on a
- * separator leaves the user on what it showed once those rows arrive, while the press's
- * gesture still stands (`pending`, held as a step's is by keyed Subscriptions). A revision keeps a
- * file's rendering where its parse is unchanged. A changed open file shows its previous
+ * comment's passage reach all of its words. A line too long for Leaf to colour in a code
+ * block (`maxLineLength`), such as minified code, draws without syntax colours or marks
+ * on its changed words, since finding either can take seconds. A press on a separator
+ * leaves the user on what it showed once those rows arrive, while the press's gesture
+ * still stands (`pending`, held as a step's is by keyed Subscriptions). A revision keeps
+ * a file's rendering where its parse is unchanged. A changed open file shows its previous
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
@@ -1158,7 +1159,7 @@ function drawRows(
 // words. Leaf's own block layout needs neither Pierre's parallel-column DOM nor its
 // layout stylesheet and resize manager.
 async function prepareFile(file            )                        {
-  const [module, { themeName, foreground }] = await Promise.all([
+  const [module, { themeName, foreground, maxLineLength }] = await Promise.all([
     pierre(),
     ensureSyntaxLanguage(null),
   ]);
@@ -1166,6 +1167,8 @@ async function prepareFile(file            )                        {
     ...OPTIONS,
     theme: themeName,
     useTokenTransformer: false,
+    tokenizeMaxLineLength: maxLineLength,
+    maxLineDiffLength: maxLineLength,
   });
   // Pierre cuts a line longer than its tokenize limit and ends it with a "Show full
   // line" button, which only Pierre's interaction manager answers, and Leaf draws

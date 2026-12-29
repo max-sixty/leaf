@@ -99,9 +99,9 @@ test("a box and its card stay slim until a message stands taller than wide", asy
   const root = await newestComment(served);
   // A short answer and progress steps keep the width, however long an earlier step that
   // folds away.
-  appendAgentReply(served, root, "Checking which runner the plan pins.");
+  await appendAgentReply(served, root, "Checking which runner the plan pins.");
   const step = { responds: root, ephemeral: true };
-  appendAgentReply(
+  await appendAgentReply(
     served,
     root,
     "Reading every workflow that checks out the runner, and each job it runs. ".repeat(
@@ -109,7 +109,7 @@ test("a box and its card stay slim until a message stands taller than wide", asy
     ),
     step,
   );
-  appendAgentReply(served, root, "Reading the plan's last step.", step);
+  await appendAgentReply(served, root, "Reading the plan's last step.", step);
   await told(page);
   await expect(card.locator(".lf-thread-working-words")).toHaveText(
     "Reading the plan's last step",
@@ -117,7 +117,7 @@ test("a box and its card stay slim until a message stands taller than wide", asy
   await rendered(page);
   expectSameSides(await cardEdges(page), sent);
 
-  appendAgentReply(served, root, LONG_ANSWER);
+  await appendAgentReply(served, root, LONG_ANSWER);
   await told(page);
   await expect(card.locator(".lf-msg")).toHaveCount(3);
   await rendered(page);
@@ -140,7 +140,7 @@ for (const draft of ["", "And the image too"]) {
     const card = page.locator(CARD);
     const root = await newestComment(served);
     const standing = async (step: string) => {
-      appendAgentReply(served, root, step, { responds: root, ephemeral: true });
+      await appendAgentReply(served, root, step, { responds: root, ephemeral: true });
       await told(page);
       await expect(card.locator(".lf-thread-working-words")).toHaveText(
         step.replace(/\.$/, ""),
@@ -200,7 +200,7 @@ test("a long answer waits to widen a card while its reply is written", async ({
   const card = page.locator(CARD);
   await card.locator('leaf-text[name="reply"]').click();
   await page.keyboard.insertText("Which image?");
-  appendAgentReply(served, await newestComment(served), LONG_ANSWER);
+  await appendAgentReply(served, await newestComment(served), LONG_ANSWER);
   await told(page);
   await expect(card.locator(".lf-msg")).toHaveCount(2);
   await rendered(page);
@@ -296,7 +296,7 @@ for (const posture of ["left", "under"] as const) {
     expectSameSides(sent, wider);
 
     // Taller than wide at the box's width, which its first line set past the least.
-    appendAgentReply(served, await newestComment(served), LONG_ANSWER.repeat(2));
+    await appendAgentReply(served, await newestComment(served), LONG_ANSWER.repeat(2));
     await told(page);
     await expect(page.locator(`${CARD} .lf-msg`)).toHaveCount(2);
     await rendered(page);

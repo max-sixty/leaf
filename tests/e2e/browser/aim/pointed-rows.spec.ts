@@ -179,7 +179,7 @@ test("a pointed comment leaves an earlier thread's row at the target's top", asy
   serve,
 }) => {
   const served = await serve(TALL_ROWS_PAGE);
-  const { id: first } = served.appendEvent(
+  const { id: first } = await served.appendEvent(
     commentOn("whole", "The whole section first."),
   );
   await openPage(page, served.url);
@@ -457,7 +457,9 @@ test("undoing a settle brings a pointed comment back to its row", async ({
   serve,
 }) => {
   const served = await serve(TALL_ROWS_PAGE);
-  served.appendEvent(commentOn("whole", "Another thread, still open on the section."));
+  await served.appendEvent(
+    commentOn("whole", "Another thread, still open on the section."),
+  );
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);
   await expect(page.locator("#whole p")).toHaveCount(80);
@@ -468,7 +470,7 @@ test("undoing a settle brings a pointed comment back to its row", async ({
   expect(pointed).toHaveLength(2);
   const root = await lastEvent(served);
   expect(root["kind"]).toBe("comment");
-  const settle = served.appendEvent({
+  const settle = await served.appendEvent({
     kind: "resolve",
     author: "user",
     thread: root["id"],
@@ -476,7 +478,7 @@ test("undoing a settle brings a pointed comment back to its row", async ({
   await told(page);
   await rendered(page);
   expect(await tops()).toHaveLength(1);
-  served.appendEvent({ kind: "undo", author: "user", undoes: settle.id });
+  await served.appendEvent({ kind: "undo", author: "user", undoes: settle.id });
   await told(page);
   await rendered(page);
   const back = await tops();

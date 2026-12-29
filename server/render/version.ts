@@ -3,7 +3,7 @@
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
-import type { DrawnVisual } from "../records/render-reading";
+import type { DrawnVisual } from "../records/render-reading-schema";
 import {
   collectPageExceptions,
   consoleFinding,

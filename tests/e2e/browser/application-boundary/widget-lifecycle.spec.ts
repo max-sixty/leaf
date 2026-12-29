@@ -364,7 +364,7 @@ test("a thread presents once its own widgets have, whatever the page still prepa
   const answers = async (thread: string, widget: string) => {
     await preparation.call("prepareOnMount", page, widget, widget);
     await openPanelThread(page, thread);
-    served.appendEvent({
+    await served.appendEvent({
       id: `answer-${thread}`,
       kind: "reply",
       author: "agent",

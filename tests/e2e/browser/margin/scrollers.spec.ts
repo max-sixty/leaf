@@ -288,7 +288,7 @@ async function answeredComment(
   element: string,
 ): Promise<string> {
   const { id } = await served.postEvent(commentOn(element, text));
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",

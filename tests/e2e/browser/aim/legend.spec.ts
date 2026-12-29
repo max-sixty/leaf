@@ -401,7 +401,7 @@ const QUESTION_PANE_PAGE = DESIGN_PANE_PAGE.replace(
 
 /** A drawing comment circling what it names, from above its left edge to past its right. */
 const drawnOn = (element: string) => ({
-  kind: "comment",
+  kind: "comment" as const,
   author: "user" as const,
   revision: 1,
   anchor: { element },

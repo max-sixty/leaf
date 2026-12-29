@@ -456,10 +456,10 @@ test("another thread's reply keeps the selected thread in place", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const other = appendComment(served, "An earlier thread.");
-  const selected = appendComment(served, "The selected thread.");
+  const other = await appendComment(served, "An earlier thread.");
+  const selected = await appendComment(served, "The selected thread.");
   for (let i = 0; i < 14; i += 1) {
-    appendAgentReply(served, selected, `Selected answer ${i}. `.repeat(5));
+    await appendAgentReply(served, selected, `Selected answer ${i}. `.repeat(5));
   }
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -469,7 +469,7 @@ test("another thread's reply keeps the selected thread in place", async ({
   await rendered(page);
   const before = await lastSelected.evaluate((el) => el.getBoundingClientRect().top);
 
-  appendAgentReply(served, other, "This belongs to the other thread. ".repeat(5));
+  await appendAgentReply(served, other, "This belongs to the other thread. ".repeat(5));
   await told(page);
   await rendered(page);
   await expect(view).toBeVisible();
@@ -552,7 +552,7 @@ for (const scheme of ["light", "dark"] as const) {
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    appendComment(served, "Keep the first paragraph.", {
+    await appendComment(served, "Keep the first paragraph.", {
       anchor: { element: "p0" },
     });
     const page = await openPage(
@@ -1048,7 +1048,7 @@ test(
     expect(styled).not.toBe(LONG_PAGE);
     const chrome = async (source: string) => {
       const served = await serve(source);
-      appendComment(served, "Beside its paragraph.", {
+      await appendComment(served, "Beside its paragraph.", {
         anchor: { element: "p2" },
       });
       await openPage(page, served.url);
@@ -1167,10 +1167,14 @@ test("a message wears the same type on its card as in the panel", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const id = appendComment(served, "Which detail should we keep?", {
+  const id = await appendComment(served, "Which detail should we keep?", {
     anchor: { element: "p0" },
   });
-  appendAgentReply(served, id, "**Keep the evidence.** Explain how it was measured.");
+  await appendAgentReply(
+    served,
+    id,
+    "**Keep the evidence.** Explain how it was measured.",
+  );
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const faces = (thread: Locator) =>
@@ -1227,7 +1231,7 @@ for (const surface of ["anchored-comment-box", "card", "panel"] as const) {
     async ({ page, serve }) => {
       const served = await serve(LONG_PAGE);
       if (surface === "card") {
-        appendComment(served, "A thread on the page's middle.", {
+        await appendComment(served, "A thread on the page's middle.", {
           anchor: { element: "p40" },
         });
       }
@@ -1406,7 +1410,7 @@ for (const [touch, threadCount] of [
   }) => {
     const served = await serve(LONG_PAGE);
     for (let i = 0; i < threadCount; i += 1) {
-      appendComment(served, `Comment ${i}.`, { anchor: { element: "p0" } });
+      await appendComment(served, `Comment ${i}.`, { anchor: { element: "p0" } });
     }
     const page = await openPage(
       await browser.newPage({
@@ -1695,7 +1699,7 @@ test("message Markdown reads a link scheme as the attribute resolves it", async 
 }) => {
   const png = inlinePng([255, 0, 0]);
   const served = await serve(LONG_PAGE, { files: { [png.file]: png.bytes } });
-  const root = appendComment(
+  const root = await appendComment(
     served,
     "[press me](javascript&#58;window.leaked=true)" +
       " ![blocked *image*](javascript&#58;window.leaked=true)" +
@@ -1745,7 +1749,7 @@ test("words in a threaded page element stay selectable beside threads", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Discuss this paragraph.", {
+  const root = await appendComment(served, "Discuss this paragraph.", {
     anchor: { element: "p0" },
   });
   await openPage(page, served.url);
@@ -1955,7 +1959,7 @@ for (const aim of ["focus", "pointer"] as const) {
       const served = await serve(fixture);
       for (let i = 0; i < 30; i += 1) {
         if (i !== 14) {
-          appendComment(served, `Question ${String(i).padStart(2, "0")}?`, {
+          await appendComment(served, `Question ${String(i).padStart(2, "0")}?`, {
             anchor: { element: `place-${i}` },
             author: "agent",
           });
@@ -1986,7 +1990,7 @@ for (const aim of ["focus", "pointer"] as const) {
       ).toBe(true);
       const top = await row.evaluate((node) => node.getBoundingClientRect().top);
 
-      appendComment(served, "Question 14?", {
+      await appendComment(served, "Question 14?", {
         anchor: { element: "place-14" },
         author: "agent",
       });
@@ -2313,9 +2317,9 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(leafPage("Long reply", "<h1>Long reply</h1>"));
-    const root = appendComment(served, "What did the trustees settle?");
+    const root = await appendComment(served, "What did the trustees settle?");
     for (let turn = 0; turn < 8; turn += 1) {
-      appendAgentReply(
+      await appendAgentReply(
         served,
         root,
         `Answer ${turn}. ${"They kept the form. ".repeat(8)}`,
@@ -2594,9 +2598,13 @@ test(
 <footer style="position: sticky; bottom: 0"><lf-icon></lf-icon></footer>`,
       ),
     );
-    const root = appendComment(served, "Which run was that?");
+    const root = await appendComment(served, "Which run was that?");
     for (let turn = 0; turn < 6; turn += 1)
-      appendAgentReply(served, root, `Turn ${turn}. ${"It ran twice. ".repeat(12)}`);
+      await appendAgentReply(
+        served,
+        root,
+        `Turn ${turn}. ${"It ran twice. ".repeat(12)}`,
+      );
     const page = await openIphoneWithKeyboard(browser, served.url);
     await openPanelThread(page, root);
     const reply = page.locator(`${PANEL} .lf-thread-reply leaf-text`);
@@ -2684,9 +2692,9 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
-    const root = appendComment(served, "Which run was that?");
+    const root = await appendComment(served, "Which run was that?");
     for (let turn = 1; turn < 6; turn += 1)
-      served.appendEvent({
+      await served.appendEvent({
         kind: "reply",
         author: turn % 2 ? "agent" : "user",
         parent: root,
@@ -2872,7 +2880,7 @@ test(
         '<h1>Phone</h1><p id="p1">One line.</p><lf-draft id="note"><pre>Due.</pre></lf-draft>',
       ),
     );
-    const root = appendComment(served, "Check backups.");
+    const root = await appendComment(served, "Check backups.");
     const page = await openIphoneWithKeyboard(browser, served.url);
     const cover = (height: number) =>
       page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
@@ -3065,9 +3073,9 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
-    const root = appendComment(served, "Which run was that?");
+    const root = await appendComment(served, "Which run was that?");
     for (let turn = 1; turn < 8; turn += 1)
-      served.appendEvent({
+      await served.appendEvent({
         kind: "reply",
         author: turn % 2 ? "agent" : "user",
         parent: root,
@@ -3101,7 +3109,7 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
-    const root = appendComment(served, "Which run was that?");
+    const root = await appendComment(served, "Which run was that?");
     const page = await openIphoneWithKeyboard(browser, served.url);
     const panel = page.locator(PANEL);
     const thread = await openPanelThread(page, root);
@@ -3424,7 +3432,7 @@ test(
       expect(stood).toBeLessThan(440);
 
       for (let i = 0; i < 5; i += 1) {
-        shortServed.appendEvent({
+        await shortServed.appendEvent({
           kind: "comment",
           author: "agent",
           agent: "Claude",
@@ -3480,7 +3488,7 @@ for (const [surface, scheme] of [
       served = await serve(LONG_PAGE);
       anchor = { element: "p0" };
     }
-    const rootId = appendComment(served, MARKDOWN, { anchor });
+    const rootId = await appendComment(served, MARKDOWN, { anchor });
     const page = await openPage(
       await browser.newPage({ colorScheme: scheme }),
       served.url,
@@ -3593,7 +3601,7 @@ for (const [surface, scheme] of [
 
 test("a draft nests its blocks as its sent message does", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, NESTED, { anchor: { element: "p0" } });
+  const root = await appendComment(served, NESTED, { anchor: { element: "p0" } });
   await page.addInitScript(KEEP_ROOTS);
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
@@ -3611,7 +3619,7 @@ test("a draft nests its blocks as its sent message does", async ({ page, serve }
 
 test("a draft draws what its message shows for the source", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, SPELLED, { anchor: { element: "p0" } });
+  const root = await appendComment(served, SPELLED, { anchor: { element: "p0" } });
   await page.addInitScript(KEEP_ROOTS);
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);

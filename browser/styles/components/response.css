@@ -9,27 +9,19 @@
    root, where a widget holds an anchored comment box's room before it is drawn, and again on each
    field and action, so a context that sizes its action (lf-diff's file presses)
    resizes its hit box with it. */
-/* How far in from a field's frame the words of a field holding Send stop: Send's hit
-   box with the action inset on either side of it. A surface that sets its own
-   action inset restates this and the field's height. A field that runs over its
-   frame's padding stands its actions that much further in from its end and its foot
-   (`--lf-compose-action-end`, `--lf-compose-action-foot`, below), so they keep their
-   place in the frame. */
+/* Send ends a line of the field, as Resolve ends a head's, so its arrow ends where the
+   words do: its box hangs past their end by the symbol's inset (controls.css), and by
+   what a finger's box adds to its face, as far as the field's edge
+   (`--lf-compose-action-end`, below). Words that keep Send's room stop the action inset
+   short of its box (`--lf-compose-send-end`). A surface that sets its own action inset
+   restates the field's height, and a field that runs over its frame's padding stands its
+   actions that much further up from its foot (`--lf-compose-action-foot`). */
 /* The box's frame (records/field-frame.js) stands in a seat its owner
    places where the editor stood, and takes no box of its own, so a rule reaches the
    frame from the box around its seat as a descendant. */
 leaf-composition-field,
 .lf-compose-seat {
   display: contents;
-}
-.lf-anchored-comment-box,
-.lf-margin-preview,
-[data-lf-thread-surface],
-.lf-compose-field {
-  --lf-compose-send-end: calc(
-    var(--lf-symbol-action-hit) + var(--lf-compose-action-inset) +
-      var(--lf-compose-action-end, var(--lf-compose-action-inset))
-  );
 }
 :root,
 .lf-compose-field,
@@ -50,6 +42,16 @@ leaf-composition-field,
 .lf-compose-field {
   --lf-compose-pad-block: 8px;
   --lf-compose-pad-inline-start: 10px;
+  --lf-compose-pad-inline-end: var(--lf-compose-pad-inline-start);
+  --lf-compose-action-end: max(
+    0px,
+    var(--lf-compose-pad-inline-end) - var(--lf-symbol-inset) -
+      (var(--lf-symbol-action-hit) - var(--lf-symbol-action-face)) / 2
+  );
+  --lf-compose-send-end: calc(
+    var(--lf-symbol-action-hit) + var(--lf-compose-action-inset) +
+      var(--lf-compose-action-end)
+  );
   /* A field: the ring a surface draws round it for the words being typed stands on
      its edge (tokens.css, "Where it stands"). */
   --lf-ring-at: 0px;
@@ -158,7 +160,8 @@ leaf-composition-field,
   z-index: 1;
   box-sizing: border-box;
   margin: 0;
-  padding: var(--lf-compose-pad-block) var(--lf-compose-pad-inline-start);
+  padding-block: var(--lf-compose-pad-block);
+  padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-pad-inline-end);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-danger-ink);
@@ -172,7 +175,7 @@ leaf-composition-field,
   width: 100%;
   min-width: 0;
   min-height: var(--lf-compose-h);
-  padding-inline-end: var(--lf-compose-pad-inline-start);
+  padding-inline-end: var(--lf-compose-pad-inline-end);
 }
 /* The words keep room at their end for the field's own action where the field holds it.
    A rewrite's Save stands at its message's head (comment-field.js, `seated`), so its
@@ -180,7 +183,7 @@ leaf-composition-field,
 .lf-compose-field:where(:has(> .lf-compose-submit))
   > leaf-text:not(.lf-response-control) {
   --lf-field-end-room: calc(
-    var(--lf-compose-send-end) - var(--lf-compose-pad-inline-start)
+    var(--lf-compose-send-end) - var(--lf-compose-pad-inline-end)
   );
 }
 /* Under a mouse, where Return sends, the words run the whole line and Send shows in
@@ -198,7 +201,8 @@ leaf-composition-field,
    Send here, so Send is one line tall and its disc a square of that line (`--lf-field-row`, the aim floor
    at least), centred on the last row and clear of the row above, whether or not the
    corner is free; the box is as tall as its rows, so that row stands at the same
-   place above its foot however many there are. Send reads that line as the field's
+   place above its foot however many there are. Dictate, which stands there until the
+   first word, takes the same place and square. Send reads that line as the field's
    own, so an anchored comment box sets its words' face on the field, which the words inherit.
    Over the words Send's box is the field's paper (`--lf-field-ground`), which a field
    standing on other paper than a card's restates. Rejected: showing it
@@ -214,10 +218,7 @@ leaf-composition-field,
   .lf-compose-field:where(:has(> .lf-compose-submit))
     > leaf-text:not(.lf-response-control) {
     --lf-field-end-room: 0px;
-    --lf-field-corner: calc(
-      var(--lf-symbol-action-hit) +
-        var(--lf-compose-action-end, var(--lf-compose-action-inset))
-    );
+    --lf-field-corner: calc(var(--lf-symbol-action-hit) + var(--lf-compose-action-end));
     min-height: 0;
   }
   /* An empty field's actions stand in that corner with no words to give way to, so
@@ -226,23 +227,27 @@ leaf-composition-field,
   .lf-compose-field:where(:not([data-lf-words]):has(> .lf-compose-submit))
     > leaf-text:not(.lf-response-control) {
     --lf-field-end-room: calc(
-      var(--lf-compose-send-end) - var(--lf-compose-pad-inline-start)
+      var(--lf-compose-send-end) - var(--lf-compose-pad-inline-end)
     );
   }
   .lf-compose-field:has(> .lf-compose-submit) {
     --lf-field-row: 1lh;
     --lf-field-ground: var(--lf-card);
   }
-  .lf-compose-field:has(> .lf-compose-submit) > .lf-compose-submit {
+  .lf-compose-field:has(> .lf-compose-submit)
+    > :is(.lf-compose-submit, .lf-compose-dictate) {
     --lf-send-height: max(var(--lf-aim-floor), var(--lf-field-row));
     height: var(--lf-send-height);
     min-height: 0;
     inset-block-end: calc(
       var(--lf-compose-pad-block) + (var(--lf-field-row) - var(--lf-send-height)) / 2
     );
+  }
+  .lf-compose-field:has(> .lf-compose-submit) > .lf-compose-submit {
     transition: opacity var(--lf-motion-disclosure);
   }
-  .lf-compose-field:has(> .lf-compose-submit) > .lf-compose-submit::before {
+  .lf-compose-field:has(> .lf-compose-submit)
+    > :is(.lf-compose-submit, .lf-compose-dictate)::before {
     /* An even number of pixels, so the arrow centres in it. */
     --lf-send-square: round(
       down,
@@ -255,11 +260,11 @@ leaf-composition-field,
   /* Focus, which lights the disc as a pointer does (controls.css), draws its ring
      inside the disc's edge: a ring outside the square, which fills its line, reaches
      into the line above. */
-  .lf-compose-field > .lf-compose-submit:focus-visible {
+  .lf-compose-field > :is(.lf-compose-submit, .lf-compose-dictate):focus-visible {
     outline: none;
   }
   .lf-compose-field:has(> .lf-compose-submit)
-    > .lf-compose-submit:focus-visible::before {
+    > :is(.lf-compose-submit, .lf-compose-dictate):focus-visible::before {
     outline: var(--lf-focus-ring);
     outline-offset: var(--lf-focus-ring-inset);
   }
@@ -308,7 +313,7 @@ leaf-composition-field,
 .lf-compose-dictate {
   position: absolute;
   z-index: 1;
-  inset-inline-end: var(--lf-compose-action-end, var(--lf-compose-action-inset));
+  inset-inline-end: var(--lf-compose-action-end);
   inset-block-end: var(--lf-compose-action-foot, var(--lf-compose-action-inset));
   anchor-name: --lf-compose-action;
 }
@@ -321,10 +326,7 @@ leaf-composition-field,
 .lf-compose-field > .lf-compose-key {
   z-index: 1;
   position-anchor: --lf-compose-action;
-  inset-inline-end: anchor(
-    start,
-    var(--lf-compose-action-end, var(--lf-compose-action-inset))
-  );
+  inset-inline-end: anchor(start, var(--lf-compose-action-end));
   inset-block-end: calc(
     anchor(
         center,
@@ -547,7 +549,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 }
 .lf-comment-box leaf-composition-field > .lf-compose-field > leaf-text,
 .lf-compose-field[data-lf-focus-face=""] > leaf-text {
-  padding: var(--lf-compose-pad-block) var(--lf-compose-pad-inline-start);
+  padding-block: var(--lf-compose-pad-block);
+  padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-pad-inline-end);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -730,7 +733,9 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   --lf-compose-action-inset: calc(
     (var(--lf-response-height) - var(--lf-symbol-action-face)) / 2
   );
-  --lf-comment-text-end: calc(var(--lf-compose-send-end) + 1px);
+  --lf-comment-text-end: calc(
+    var(--lf-symbol-action-hit) + 2 * var(--lf-compose-action-inset) + 1px
+  );
 }
 @media (hover: hover) and (pointer: fine) {
   .lf-anchored-comment-box,
@@ -739,10 +744,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
     --lf-comment-text-end: var(--lf-thread-text-inset);
   }
   leaf-text.lf-response-control {
-    --lf-field-corner: calc(
-      var(--lf-symbol-action-hit) +
-        var(--lf-compose-action-end, var(--lf-compose-action-inset))
-    );
+    --lf-field-corner: calc(var(--lf-symbol-action-hit) + var(--lf-compose-action-end));
   }
 }
 :is(.lf-margin-preview, [data-lf-thread-surface]) .lf-msg,
@@ -768,11 +770,8 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    meeting the last message's half-gap band flush. The words take that band back in their padding,
    and Send and Dictate in their insets, so they stand where they would in a box at the
    card's padding, while a press anywhere in the box reaches the words, and Send stands
-   centred in it, its insets taken inside the box's own pixel border; its pictures
-   stand on its words' edge, so their removal's reach stays inside the card. Under a mouse, where Send takes only a free
-   corner (above), it ends the line as the card's own symbols end theirs, hanging past
-   the words' end by the symbol's inset (controls.css); under a finger it keeps its
-   place in the line's room every message keeps for it (`--lf-comment-text-end`). It wears
+   centred in it, its foot taken inside the box's own pixel border; its pictures
+   stand on its words' edge, so their removal's reach stays inside the card. It wears
    the card's rounding at the card's corners and stands square at its top, inside the
    card (browser/AGENTS.md, "Visual treatment carries meaning"). At rest it draws only
    a rule over its words, inset as far as they are, at its top, as the panel's row does
@@ -787,9 +786,6 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   --lf-compose-pad-inline-start: calc(
     var(--lf-thread-text-inset) - 1px + var(--lf-thread-pad)
   );
-  --lf-compose-action-end: calc(
-    var(--lf-compose-action-inset) + var(--lf-thread-pad) - 1px
-  );
   --lf-compose-action-foot: calc(
     var(--lf-compose-action-inset) + var(--lf-thread-pad) - 1px
   );
@@ -802,20 +798,12 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   background: linear-gradient(var(--lf-rule), var(--lf-rule)) top center /
     calc(100% - 2 * var(--lf-compose-pad-inline-start)) 1px no-repeat;
 }
-@media (hover: hover) and (pointer: fine) {
-  :is(.lf-margin-preview, [data-lf-thread-surface]) .lf-thread-reply .lf-compose-field {
-    --lf-compose-action-end: calc(
-      var(--lf-compose-pad-inline-start) - var(--lf-symbol-inset)
-    );
-  }
-}
 /* Under a finger, the room the words keep for Send at each line's end
    (`--lf-field-end-room`, text-field.js) is the room a message keeps there
    (`--lf-comment-text-end`), less the words' inset, which the field's end padding
    already keeps past the band the box runs over; so the words wrap where they will
-   once sent. Rejected: reckoning the room from Send, which stands centred inside the
-   box's own border and so a pixel nearer its edge, which ran the words a pixel past
-   the message's. */
+   once sent. Rejected: reckoning the room from Send, which stands nearer the box's edge
+   and ran the words past the message's. */
 @media not ((hover: hover) and (pointer: fine)) {
   :is(.lf-margin-preview, [data-lf-thread-surface])
     .lf-thread-reply
@@ -879,22 +867,22 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   --lf-compose-pad-inline-start: calc(
     var(--lf-thread-text-inset) - 1px + var(--lf-thread-frame)
   );
-  --lf-compose-action-end: calc(
-    var(--lf-compose-action-inset) + var(--lf-thread-frame)
-  );
   --lf-compose-action-foot: calc(
     var(--lf-compose-action-inset) + var(--lf-thread-frame)
   );
 }
 /* The physical response presentation allocates the field's box. The host is
      the editor's scrollport; its content-sized editor keeps native caret reveals. Its
-     words end where Send's room starts, or under a mouse, where Send takes only a free
-     corner, as far from the field's end as they start from its start. */
+     words end where the messages of the card it becomes end theirs
+     (`--lf-comment-text-end`). */
 leaf-text.lf-response-control {
   width: 100%;
   min-width: 0;
   padding-inline-start: var(--lf-compose-pad-inline-start);
-  padding-inline-end: var(--lf-compose-send-end);
+  padding-inline-end: calc(
+    var(--lf-compose-pad-inline-end) + var(--lf-comment-text-end) -
+      var(--lf-thread-text-inset)
+  );
   overflow-y: auto;
 }
 /* Under a mouse the words keep the room Send takes beyond their end padding as a margin,
@@ -909,9 +897,8 @@ leaf-text.lf-response-control {
 @media (hover: hover) and (pointer: fine) {
   leaf-text.lf-response-control {
     margin-inline-end: calc(
-      var(--lf-compose-send-end) - var(--lf-compose-pad-inline-start)
+      var(--lf-compose-send-end) - var(--lf-compose-pad-inline-end)
     );
-    padding-inline-end: var(--lf-compose-pad-inline-start);
   }
 }
 /* Other responses stands one action further in, while the field holds no words
@@ -921,10 +908,7 @@ leaf-text.lf-response-control {
 .lf-anchored-comment-box .lf-compose-field > .lf-response-trigger {
   position: absolute;
   z-index: 1;
-  inset-inline-end: calc(
-    var(--lf-compose-action-end, var(--lf-compose-action-inset)) +
-      var(--lf-symbol-action-hit)
-  );
+  inset-inline-end: calc(var(--lf-compose-action-end) + var(--lf-symbol-action-hit));
   inset-block-end: var(--lf-compose-action-foot, var(--lf-compose-action-inset));
 }
 .lf-anchored-comment-box .lf-compose-field[data-lf-words] > .lf-response-trigger {

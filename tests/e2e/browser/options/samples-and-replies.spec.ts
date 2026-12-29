@@ -234,14 +234,14 @@ test("a sample holds a wide exhibit inside the column", async ({ page, serve }) 
 
 const replyEvents = (question: string, reply: string) => [
   {
-    kind: "comment",
+    kind: "comment" as const,
     id: "c-decision",
     author: "user" as const,
     revision: 1,
     text: question,
   },
   {
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     parent: "c-decision",
     revision: 1,
@@ -280,7 +280,7 @@ test("a sample in a reply is quoted there too", async ({
   expect(await cursorOf(page, "#rp-memory")).not.toBe("pointer");
 
   // The exhibit takes the click first, so anything it sent would lead the log.
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await sending(page, "the live group's pick", async () => {
     await page.locator("#rp-memory").click();
     await page.locator("#rp-stage").click();
@@ -339,7 +339,7 @@ test("a thread question's Done press keeps its keys and one workflow", async ({
   serve,
 }) => {
   const served = await serve.authored("ship-review");
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   // The example's one thread whose reply asks with options.
   const question = (await openPanelThread(page, "7b3e0a41"))
@@ -375,14 +375,14 @@ test("an answered card's badges keep their seats beside a pin", async ({
   // A thread on the first card brings a pin to its corner, where the seats are: the
   // answer's own receipt is a status-only row, which never stands as a pin.
   const served = await serve.authored("alert-review");
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     revision: served.version,
     text: "Three probes in a row would still have caught the March outage.",
     anchor: { element: "ar-canary-consecutive" },
   });
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await page.keyboard.press("q");

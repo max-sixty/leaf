@@ -5,7 +5,7 @@ import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_an
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
-import { marginControl, openThreads, writeField } from "../../harness/actions.ts";
+import { boxOf, marginControl, openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
@@ -1239,6 +1239,32 @@ test("stacked authored disclosures give 44px touch targets with vertically cente
       Math.abs(geometry.centerOffset),
       `#${name} summary vertical centering`,
     ).toBeLessThanOrEqual(1);
+  }
+});
+
+test("a finger on the edge of a page's own radio picks it", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Quiz",
+      '<h1>Quiz</h1><fieldset class="lf-radio-group"><legend>Tone</legend>' +
+        '<label id="warm"><input type="radio" name="tone"> Warm</label>' +
+        '<label id="cool"><input type="radio" name="tone"> Cool</label></fieldset>',
+    ),
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await openPage(await context.newPage(), served.url);
+  const { x, y, width, height } = await boxOf(page.locator("#cool"));
+  const radio = page.getByRole("radio", { name: "Cool" });
+  for (const at of [y + 1, y + height - 1, y + height + 2]) {
+    await page.getByRole("radio", { name: "Warm" }).check({ force: true });
+    await page.touchscreen.tap(x + width / 2, at);
+    await expect(radio, `tapped at ${at - y} of ${height}`).toBeChecked();
   }
 });
 

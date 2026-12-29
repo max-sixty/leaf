@@ -2331,6 +2331,7 @@ input[data-lf-voice="leaf"]::placeholder {
   /* What the word role's face gives a button. */
   :where(fieldset > label:has(> input[type="radio"])) {
     position: relative;
+    isolation: isolate;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2349,10 +2350,12 @@ input[data-lf-voice="leaf"]::placeholder {
       border-color: Canvas;
     }
   }
+  /* A finger's reach, under a name in the label that answers a press of its own. */
   :where(fieldset > label:has(> input[type="radio"]))::after {
     content: "";
     position: absolute;
     inset: min(0px, (100% - var(--lf-aim-floor)) / 2);
+    z-index: -1;
   }
   /* At the track's corner of the label, where a key letter for the radio stands clear of
      its words. */

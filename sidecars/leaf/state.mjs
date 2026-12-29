@@ -46,14 +46,14 @@ export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {})
   } catch {
     // Keep going if permissions already match.
   }
+  const address = env.ANTIGRAVITY_LS_ADDRESS || undefined;
   const payload = {
     format: ANTIGRAVITY_ENDPOINT_FORMAT,
     pid,
     sidecar: true,
-    address: env.ANTIGRAVITY_LS_ADDRESS,
-    token: env.ANTIGRAVITY_CSRF_TOKEN || "",
-    exe: env.ANTIGRAVITY_AGENTAPI_EXE || undefined,
-    appData: env.ANTIGRAVITY_APP_DATA_DIR || undefined,
+    ...(address ? { address, token: env.ANTIGRAVITY_CSRF_TOKEN || "" } : {}),
+    ...(env.ANTIGRAVITY_AGENTAPI_EXE ? { exe: env.ANTIGRAVITY_AGENTAPI_EXE } : {}),
+    ...(env.ANTIGRAVITY_APP_DATA_DIR ? { appData: env.ANTIGRAVITY_APP_DATA_DIR } : {}),
   };
   const fileName = `${pid}@${ANTIGRAVITY_ENDPOINT_SINCE}.json`;
   const target = join(dir, fileName);

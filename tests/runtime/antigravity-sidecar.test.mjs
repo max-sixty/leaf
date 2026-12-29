@@ -60,6 +60,20 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
         exe: "/opt/antigravity/language_server",
         appData: "/Users/test/.gemini/antigravity",
       });
+
+      // Without ANTIGRAVITY_LS_ADDRESS, the record still publishes sidecar liveness cleanly.
+      const minimalEnv = { XDG_STATE_HOME: join(root, "xdg") };
+      writeAppEndpoint(minimalEnv, { pid: 4243 });
+      const minimalTarget = join(
+        resolveStateHome(minimalEnv),
+        "antigravity",
+        "4243@1.json",
+      );
+      assert.deepEqual(JSON.parse(readFileSync(minimalTarget, "utf-8")), {
+        format: "leaf-antigravity-endpoint/1",
+        pid: 4243,
+        sidecar: true,
+      });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

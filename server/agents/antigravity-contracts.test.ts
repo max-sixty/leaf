@@ -432,6 +432,58 @@ describe("agents/antigravity contracts", () => {
               "sidecar://leaf/leaf/",
             );
           }).pipe(Effect.provide(makeLayer({ env, proc: fixedProc(sidecarPid) })));
+
+          // Sidecar-only record (without address) still reports sidecarUrl, still asks
+          // once for the missing endpoint, and preserves sidecar: true once CLI fills address.
+          const sidecarOnlyPid = 900_004;
+          yield* fs.writeFileString(
+            p.join(agyDir, `${sidecarOnlyPid}@1.json`),
+            JSON.stringify({
+              format: "leaf-antigravity-endpoint/1",
+              pid: sidecarOnlyPid,
+              sidecar: true,
+            }) + "\n",
+            { mode: 0o600 },
+          );
+          yield* Effect.gen(function* () {
+            const harnesses = yield* Harnesses;
+            assert.strictEqual(
+              yield* harnesses.sidecarUrl(AGY(sid)),
+              "sidecar://leaf/leaf/",
+            );
+            assert.include(stepMsg(yield* prompt), `leaf server start ${page}`);
+            assert.isFalse(yield* harnesses.inputWakes(AGY(sid)));
+          }).pipe(Effect.provide(makeLayer({ env, proc: fixedProc(sidecarOnlyPid) })));
+          yield* Effect.gen(function* () {
+            const [harnesses, home] = [yield* Harnesses, yield* StateHome];
+            yield* harnesses.fromEnv;
+            assert.deepStrictEqual(
+              yield* ANTIGRAVITY_ENDPOINT.read(
+                home.antigravityEndpointPath(sidecarOnlyPid),
+              ),
+              {
+                pid: sidecarOnlyPid,
+                sidecar: true,
+                address: "127.0.0.1:58804",
+                token: "cli-tok",
+              },
+            );
+            assert.strictEqual(
+              yield* harnesses.sidecarUrl(AGY(sid)),
+              "sidecar://leaf/leaf/",
+            );
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: {
+                  ...env,
+                  ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:58804",
+                  ANTIGRAVITY_CSRF_TOKEN: "cli-tok",
+                },
+                proc: fixedProc(sidecarOnlyPid),
+              }),
+            ),
+          );
         }),
       ),
   );

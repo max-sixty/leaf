@@ -147,8 +147,8 @@ export const SESSION_CHANGES = defineRecord({
 
 const AntigravityEndpointSchema = Schema.Struct({
   pid: Schema.Int,
-  address: Schema.NonEmptyString,
-  token: Schema.String,
+  address: Schema.optionalKey(Schema.NonEmptyString),
+  token: Schema.optionalKey(Schema.String),
   exe: Schema.optionalKey(Schema.String),
   appData: Schema.optionalKey(Schema.String),
   sidecar: Schema.optionalKey(Schema.Boolean),

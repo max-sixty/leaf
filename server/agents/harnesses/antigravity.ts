@@ -237,16 +237,24 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         ),
       );
 
+    type LiveAntigravityAddress = AntigravityEndpoint & {
+      readonly address: string;
+    };
+    const hasAddress = (
+      endpoint: AntigravityEndpoint | undefined,
+    ): endpoint is LiveAntigravityAddress => endpoint?.address !== undefined;
+
     const fetchConversation = (
       sessionId: string,
-      endpoint: AntigravityEndpoint,
+      endpoint: LiveAntigravityAddress,
     ): Effect.Effect<ConversationLookup> => {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         "Connect-Protocol-Version": "1",
       };
-      if (endpoint.token.length > 0) {
-        headers["x-antigravity-csrf-token"] = endpoint.token;
+      const token = endpoint.token ?? "";
+      if (token.length > 0) {
+        headers["x-antigravity-csrf-token"] = token;
       }
       const request = HttpClientRequest.post(
         `http://${endpoint.address}/product.v1.ConversationService/GetConversation`,
@@ -295,9 +303,9 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       lookup: (sessionId: string) =>
         readEndpoint(sessionId).pipe(
           Effect.flatMap((endpoint) =>
-            endpoint === undefined
-              ? Effect.succeed<ConversationLookup>({ _tag: "unavailable" })
-              : fetchConversation(sessionId, endpoint),
+            hasAddress(endpoint)
+              ? fetchConversation(sessionId, endpoint)
+              : Effect.succeed<ConversationLookup>({ _tag: "unavailable" }),
           ),
         ),
     });
@@ -365,7 +373,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     // once per process to run a `leaf` command so idle wakes recover.
     const askForEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
       Effect.gen(function* () {
-        if ((yield* readEndpointByPid(pid)) !== undefined) return;
+        if (hasAddress(yield* readEndpointByPid(pid))) return;
         const [held] = yield* readClaims(home, sessionId).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, pathService),
@@ -539,7 +547,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const endpoint = yield* readEndpoint(harness.session);
-        if (endpoint === undefined) return false;
+        if (!hasAddress(endpoint)) return false;
         return (yield* agentapiCommand(endpoint)) !== undefined;
       });
 
@@ -550,7 +558,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     ): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const endpoint = yield* readEndpoint(harness.session);
-        if (endpoint === undefined) {
+        if (!hasAddress(endpoint)) {
           options.onUnavailable?.(
             "missing_endpoint",
             "no live Antigravity endpoint recorded for session",
@@ -581,7 +589,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           {
             env: {
               ANTIGRAVITY_LS_ADDRESS: endpoint.address,
-              ANTIGRAVITY_CSRF_TOKEN: endpoint.token,
+              ANTIGRAVITY_CSRF_TOKEN: endpoint.token ?? "",
             },
             onFailure: options.onFailure,
           },

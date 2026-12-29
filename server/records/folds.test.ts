@@ -1306,7 +1306,7 @@ describe("questions a thread holds", () => {
   // Each row of a table has an answer of its own, and the options of a choice share one.
   const registry = {
     "lf-options": { verbs: { choose: { unit: "widget" } } },
-    "lf-table": { verbs: { answer: { unit: "row" }, done: { unit: "widget" } } },
+    "lf-table": { verbs: { mark: { unit: "row" }, done: { unit: "widget" } } },
   } as unknown as Parameters<typeof heldBy>[2];
 
   test.each([

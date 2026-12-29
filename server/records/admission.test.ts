@@ -841,7 +841,7 @@ describe("Event admission refusal classes & enrichment", () => {
       admit(
         table,
         [logged(admit(table, [], done))],
-        act("t", "answer", { row: "row-1", answer: "Yes" }, phone),
+        act("t", "mark", { row: "row-1", answer: "Yes" }, phone),
       ),
       "unread-action",
     );

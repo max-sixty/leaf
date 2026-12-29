@@ -288,16 +288,12 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
     assert.equal(t1.attrs["data-lf-unread"], "");
     assert.equal(t1.attrs["data-lf-turn"], "user");
     assert.equal(
-      Locator.get(t1, Locator.attr("class", "lf-fp-news-mark lf-unread-dot")).attrs[
-        "data-lf-turn"
-      ],
+      Locator.get(t1, Locator.attr("class", "lf-unread-dot")).attrs["data-lf-turn"],
       "user",
     );
     const t2 = s.get(Locator.attr("data-lf-key", "t-2"));
     assert.equal(
-      Locator.get(t2, Locator.attr("class", "lf-fp-news-mark lf-unread-dot")).attrs[
-        "data-lf-turn"
-      ],
+      Locator.get(t2, Locator.attr("class", "lf-unread-dot")).attrs["data-lf-turn"],
       undefined,
     );
     s.expect(Locator.text("Naming thread…")).toExist();

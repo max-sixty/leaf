@@ -26,7 +26,7 @@
  * on its row, for the same keys. Pressing the answer a row has clears it, by its mark or
  * its number, as it does an option.
  *
- * State. `answer` holds each row's ruling by the row's id, so a revision that adds, drops
+ * State. `mark` holds each row's ruling by the row's id, so a revision that adds, drops
  * or reorders rows, or changes a recommendation, leaves the user's rulings alone. `done` carries
  * the answers as the user sent them, and holds until one differs from what it says. */
 import {
@@ -93,7 +93,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const answers = (widget.attrs?.answers ?? "").split(",").map((each) => each.trim());
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
-  const given = widget.state?.answer;
+  const given = widget.state?.mark;
   const units = given && "units" in given ? given.units : {};
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
@@ -249,7 +249,7 @@ const Attend = Mount.makeStream(
 // ---------- The component ----------
 
 const live = ({ exhibit, state }: TableProps) =>
-  !exhibit && Boolean(state?.answer?.available);
+  !exhibit && Boolean(state?.mark?.available);
 
 const takeBack = () =>
   RecordAction.make({
@@ -264,7 +264,7 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
     ? [
         ...(read(props).sent ? [takeBack()] : []),
         RecordAction.make({
-          verb: "answer",
+          verb: "mark",
           detail: { row: row.id, answer },
           says: `${answer ?? "Cleared"}: ${row.name}`,
         }).pipe(Command.asNoop),

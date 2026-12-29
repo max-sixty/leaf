@@ -17,7 +17,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage, routeInPageModules } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, type SeedEvent } from "../../harness/serve.ts";
 import {
   holdMatching,
   openPage,
@@ -146,11 +146,11 @@ test("travel to a question draws its own message in a reader that shows one at a
   page,
   serve,
 }) => {
-  const turn = (id: string, extra: Readonly<Record<string, unknown>> = {}) => ({
+  const turn = (id: string, extra: Partial<SeedEvent> = {}): SeedEvent => ({
     id,
     attempt: `key-${id}`,
     kind: "reply",
-    author: "agent" as const,
+    author: "agent",
     revision: 1,
     parent: "root",
     text: `The ${id} turn.`,
@@ -195,7 +195,7 @@ test("a multiple choice counts as answered only once the user is done", async ({
   serve,
 }) => {
   const served = await packageWorkspace(serve);
-  served.appendEvent({
+  await served.appendEvent({
     id: "partial-question",
     kind: "comment",
     author: "agent",
@@ -238,7 +238,7 @@ for (const width of [1440, 390])
     }) => {
       const served = await packageWorkspace(serve);
       for (const text of ["Should it stay concise?", "When should it send?"])
-        served.appendEvent({
+        await served.appendEvent({
           kind: "reply",
           author: "agent",
           revision: 1,
@@ -296,7 +296,7 @@ test("a reader that fails gives its threads to the panel", async ({ page, serve 
   await page.evaluate(() => {
     Object.assign(window, { failReader: true });
   });
-  served.appendEvent({
+  await served.appendEvent({
     id: "later-conversation",
     kind: "comment",
     author: "agent",
@@ -443,8 +443,8 @@ for (const mode of ["Conversation", "Feed"] as const) {
       .evaluateHandle((node) => [...node.children]);
     const before = await boxOf(reply);
     await rendered(page);
-    served.appendEvent(LONG_EDIT);
-    served.appendEvent({
+    await served.appendEvent(LONG_EDIT);
+    await served.appendEvent({
       id: "later-answer",
       kind: "reply",
       author: "agent",
@@ -644,7 +644,7 @@ test("a step of the agent's work is a line in a reader, as in a card", async ({
   serve,
 }) => {
   const served = await packageWorkspace(serve);
-  served.appendEvent({
+  await served.appendEvent({
     id: "step",
     kind: "reply",
     author: "agent",
@@ -684,7 +684,7 @@ test.describe("new parts", () => {
       "fresh-question",
       "fresh-options",
     );
-    served.appendEvent({
+    await served.appendEvent({
       id: "fresh-question",
       kind: "comment",
       author: "agent",
@@ -726,7 +726,7 @@ test("a message growing above the reply box leaves the box where the user sent f
       ).toHaveCount(1);
       await rendered(page);
       const before = await boxOf(reply);
-      served.appendEvent(LONG_EDIT);
+      await served.appendEvent(LONG_EDIT);
       await told(page);
       await expect(words).toContainText("A much longer edited answer.");
       await rendered(page);

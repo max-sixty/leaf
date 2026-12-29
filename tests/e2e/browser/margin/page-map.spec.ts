@@ -1006,8 +1006,8 @@ test("a page drawing its own annotations keeps Page Map and the at-work bar", as
   const comment = await served.postEvent(
     commentOn("b", "Say which way?", "Beta reads one way."),
   );
-  await claimPage(served.pageDir, isolatedSession.env);
-  served.appendEvent({
+  await claimPage(served, isolatedSession.env);
+  await served.appendEvent({
     kind: "start",
     author: "agent",
     agent: "Claude",
@@ -1093,7 +1093,7 @@ test("an open small-screen map reconciles arriving meanings", async ({
 }) => {
   const served = await serveQuestionCommented(serve);
   for (let n = 0; n < 8; n += 1) {
-    served.appendEvent(commentOn("bracket", `Existing reading ${n}.`));
+    await served.appendEvent(commentOn("bracket", `Existing reading ${n}.`));
   }
   await openPage(page, served.url);
   await resized(page, 390, 480);
@@ -1108,7 +1108,7 @@ test("an open small-screen map reconciles arriving meanings", async ({
   await tabOnto(actions.first());
   await expect(actions.first()).toBeFocused();
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",

@@ -15,6 +15,11 @@ import {
   type Page,
   test,
 } from "playwright/test";
+import type {
+  ServedDraft,
+  ServedDraftsResponse,
+  ServedState,
+} from "../../../browser/types/contract.ts";
 import type * as Clock from "../../../dev/in_page/clock.ts";
 import type * as ThreadsInPanel from "../../../dev/in_page/threads_in_panel.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
@@ -66,14 +71,11 @@ export async function reviseSource(
   fs.writeFileSync(path.join(served.pageDir, "index.html"), html, "utf8");
   const response = await fetch(authenticatedUrl(served.baseUrl, "api/state"));
   if (!response.ok) throw new Error(`GET /api/state failed (${response.status})`);
-  const body = (await response.json()) as {
-    active?: { revision?: number } | null;
-    source_error?: string | null;
-  };
+  const body = (await response.json()) as ServedState;
   if (body.source_error) {
     throw new Error(`activating revised source failed: ${body.source_error}`);
   }
-  if (typeof body.active?.revision !== "number") {
+  if (body.active === null) {
     throw new Error(
       `GET /api/state returned no active revision: ${JSON.stringify(body)}`,
     );
@@ -333,18 +335,11 @@ export async function undo(page: Page): Promise<void> {
   await sending(page, "the withdrawal", () => page.keyboard.press("ControlOrMeta+z"));
 }
 
-interface DraftRecord {
-  readonly text?: string;
-  readonly attempt?: string;
-  readonly held?: string;
-  readonly [key: string]: unknown;
-}
-
 /** Read `/api/drafts` directly from the server without waiting for this tab's pending
  *  writes to drain (use `storedDrafts` / `storedDraft` for settled reads). */
 export async function draftsOnServer(
   page: Page,
-): Promise<Readonly<Record<string, DraftRecord | undefined>>> {
+): Promise<Readonly<Record<string, ServedDraft | undefined>>> {
   const origin = new URL(page.url()).origin;
   const response = await page.request.get(`${origin}/api/drafts`);
   try {
@@ -353,9 +348,7 @@ export async function draftsOnServer(
         `the server would not say what drafts it holds: ${response.status()}`,
       );
     }
-    const body = (await response.json()) as {
-      drafts: Readonly<Record<string, DraftRecord | undefined>>;
-    };
+    const body = (await response.json()) as ServedDraftsResponse;
     return body.drafts;
   } finally {
     await response.dispose();
@@ -365,7 +358,7 @@ export async function draftsOnServer(
 /** Wait until this tab has sent all pending drafts, then read `/api/drafts` from the server. */
 export async function storedDrafts(
   page: Page,
-): Promise<Readonly<Record<string, DraftRecord | undefined>>> {
+): Promise<Readonly<Record<string, ServedDraft | undefined>>> {
   await tabDraftsInPage.waitFor("allSent", page);
   return draftsOnServer(page);
 }
@@ -373,7 +366,7 @@ export async function storedDrafts(
 export async function storedDraft(
   page: Page,
   context: string,
-): Promise<DraftRecord | null> {
+): Promise<ServedDraft | null> {
   return (await storedDrafts(page))[context] ?? null;
 }
 
@@ -560,20 +553,22 @@ export const anchoredComment = (element: string, quote: string, id?: string) =>
     id === undefined ? undefined : { id },
   );
 
-export function appendComment(
+export async function appendComment(
   served: ServedPage,
   text: string,
   extra?: Readonly<Record<string, unknown>>,
-): string {
+): Promise<string> {
   const author = extra?.["author"] === "agent" ? "agent" : "user";
-  return served.appendEvent({
-    kind: "comment",
-    author,
-    ...(author === "agent" ? { agent: "Claude" } : {}),
-    revision: 1,
-    text,
-    ...extra,
-  }).id;
+  return (
+    await served.appendEvent({
+      kind: "comment",
+      author,
+      ...(author === "agent" ? { agent: "Claude" } : {}),
+      revision: 1,
+      text,
+      ...extra,
+    })
+  ).id;
 }
 
 export const appendUserReply = (

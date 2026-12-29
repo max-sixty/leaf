@@ -81,8 +81,8 @@ Offer to file GitHub issues on `max-sixty/leaf` for the findings about Leaf, and
 apply any suggested changes to their settings or instructions. Post nothing, and change
 none of their settings or instructions, before they agree.
 
-Before filing an issue on `max-sixty/leaf`, show the user the text to be posted. Write
-it for a public repository: describe each situation in general words, such as "a review
-page with about 40 comments", and leave out names of people, projects and pages, paths,
-ids, and quotes from a page or a conversation. Include the Leaf version (`leaf --version`)
-and the harness.
+Before filing an issue on `max-sixty/leaf`, show the user the text to be posted and wait
+for their approval. Write it for a public repository: describe each situation in general
+words, such as "a review page with about 40 comments", and leave out names of people,
+projects and pages, paths, ids, and quotes from a page or a conversation. Include the
+Leaf version (`leaf --version`) and the harness.

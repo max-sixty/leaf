@@ -215,9 +215,11 @@ export class InteractionLog extends Context.Service<
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const { secret } = yield* UserInputs;
-      // A document with no declared root has no server to record to: an interactive
-      // export, or a file opened on its own.
-      if (config.pageRoot === null) return { record: noopRecord };
+      // A document with no declared root has no server to record to (an interactive
+      // export, or a file opened on its own), and a read-only local snapshot server
+      // discards interaction batches (`server/serving/assets.ts`).
+      if (config.pageRoot === null || !config.interactionLog)
+        return { record: noopRecord };
 
       const url = new URL("api/interaction", config.pageRoot).href;
       const root = new URL(config.pageRoot).pathname.replace(/\/$/, "");

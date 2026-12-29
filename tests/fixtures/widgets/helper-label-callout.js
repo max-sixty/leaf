@@ -19,12 +19,7 @@ const View = Html.component({
   update: {},
   view: (h) =>
     drawRoot(h, (root) =>
-      root.attr("data-helper", label).children(
-        h.span
-          .attr("data-lf-authored", "")
-          .style({ display: "contents" })
-          .children(drawSource(h, h.props.children ?? [])),
-      ),
+      root.attr("data-helper", label).children(drawSource(h, h.props.children ?? [])),
     ),
 });
 

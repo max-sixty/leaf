@@ -33,12 +33,7 @@ const ShadowStage = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(StageNow({}))
-          .children(
-            h.span
-              .attr("data-lf-authored", "")
-              .style({ display: "contents" })
-              .children(drawSource(h, h.props.children ?? [])),
-          ),
+          .children(drawSource(h, h.props.children ?? [])),
       ),
     ),
 });

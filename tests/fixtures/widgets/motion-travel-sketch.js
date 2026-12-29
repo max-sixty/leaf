@@ -51,12 +51,7 @@ const TravelSketch = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(SyncCircles({ time: h.reads.motion?.time ?? 0 }))
-          .children(
-            h.span
-              .attr("data-lf-authored", "")
-              .style({ display: "contents" })
-              .children(drawSource(h, h.props.children ?? [])),
-          ),
+          .children(drawSource(h, h.props.children ?? [])),
       ),
     ),
 });

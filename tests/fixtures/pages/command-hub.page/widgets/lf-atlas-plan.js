@@ -110,12 +110,7 @@ export const AtlasPlan = Html.component({
         .attr("aria-label", planLabel(h.props))
         .ref(PlanRoot)
         .onMount(WatchLatest({ overview: planOverview(h.props) }))
-        .children(
-          h.span
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
-        ),
+        .children(drawSource(h, h.props.children ?? [])),
     ),
 });
 

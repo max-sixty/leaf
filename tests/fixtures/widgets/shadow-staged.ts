@@ -25,12 +25,7 @@ const Staged = Html.component({
   update: {},
   view: (h) =>
     drawRoot(h, (root) =>
-      root.onMount(Stage({})).children(
-        h.span
-          .attr("data-lf-authored", "")
-          .style({ display: "contents" })
-          .children(drawSource(h, h.props.children ?? [])),
-      ),
+      root.onMount(Stage({})).children(drawSource(h, h.props.children ?? [])),
     ),
 });
 

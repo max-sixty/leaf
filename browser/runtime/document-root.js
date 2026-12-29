@@ -62,13 +62,13 @@ import {
 } from "/vendor/effect-ui.js";
 import { labelWords } from "./lib/words.js";
 import { FloatingPanel } from "./panel/panel-view.js";
-import { KeepChromeKeys, searchFieldsLayer } from "./base/field-keys.js";
+import { KeepChromeKeys } from "./base/field-keys.js";
 
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
-import { Keys } from "./dom/keyboard/keyboard.js";
+import { Keys, searchFieldsLayer } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";

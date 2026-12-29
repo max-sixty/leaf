@@ -24,12 +24,9 @@ const MoodWidget = Html.component({
   update: {},
   view: (h) =>
     drawRoot(h, (root) =>
-      root.attr("mood", String(++drawings)).children(
-        h.span
-          .attr("data-lf-authored", "")
-          .style({ display: "contents" })
-          .children(drawSource(h, h.props.children ?? [])),
-      ),
+      root
+        .attr("mood", String(++drawings))
+        .children(drawSource(h, h.props.children ?? [])),
     ),
 });
 

@@ -41,10 +41,7 @@ const TestCard = Html.component({
     drawRoot(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
-          h.span
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
+          drawSource(h, h.props.children ?? []),
           h.div
             .key("threads")
             .attrs(offerAttributes("div", "lf-test-threads"))

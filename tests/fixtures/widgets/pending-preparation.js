@@ -39,12 +39,7 @@ const Preparation = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(Prepare({}))
-          .children(
-            h.span
-              .attr("data-lf-authored", "")
-              .style({ display: "contents" })
-              .children(drawSource(h, h.props.children ?? [])),
-          ),
+          .children(drawSource(h, h.props.children ?? [])),
       ),
     ),
 });

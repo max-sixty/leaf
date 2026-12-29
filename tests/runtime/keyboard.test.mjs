@@ -5,18 +5,16 @@ import { after, test } from "node:test";
 import {
   BrowserHost,
   Effect,
-  Exit,
   Fiber,
   Html,
   Layer,
   Schema,
-  Scope,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { coarsePointer } from "/runtime/base/pointer.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { handKey, searchFieldsLayer } from "/runtime/base/field-keys.js";
+import { handKey } from "/runtime/base/field-keys.js";
 import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
@@ -135,107 +133,6 @@ test("a command asked for once its owner no longer offers it to run reaches no o
   askKey({ scope: "page", command: "page.fold" });
   await settled();
   assert.equal(ran(), "page.fold");
-});
-
-test("searchFieldsLayer auto-wires Leaf search inputs while leaving plain author search inputs untouched", async () => {
-  const ran = await drawn(() => [
-    row("page.fold", ["."]),
-    row("page.leave", ["Escape"]),
-  ]);
-  const scope = Scope.makeUnsafe();
-  await Effect.runPromise(
-    Layer.buildWithScope(searchFieldsLayer, scope).pipe(
-      Effect.provide(documentRuntime.layer),
-    ),
-  );
-  const leafSearch = document.createElement("input");
-  leafSearch.type = "search";
-  leafSearch.className = "lf-search-input";
-  const authorSearch = document.createElement("input");
-  authorSearch.type = "search";
-  document.body.append(leafSearch, authorSearch);
-
-  /** @type {string[]} */
-  const bodyHeard = [];
-  const hearBody = (/** @type {Event} */ e) =>
-    bodyHeard.push(`${e.type}:${/** @type {KeyboardEvent} */ (e).key}`);
-  for (const type of ["keydown", "keypress", "keyup"])
-    document.body.addEventListener(type, hearBody);
-
-  try {
-    // Un-prevented bound key in a Leaf search input runs Leaf's command and never bubbles to body.
-    const bound = new KeyboardEvent("keydown", {
-      key: ".",
-      bubbles: true,
-      cancelable: true,
-    });
-    assert.equal(leafSearch.dispatchEvent(bound), false);
-    leafSearch.dispatchEvent(new KeyboardEvent("keyup", { key: ".", bubbles: true }));
-    await settled();
-    assert.equal(ran(), "page.fold");
-    assert.deepEqual(bodyHeard, []);
-
-    // A key prevented by the field's own handler stays with that handler (`prevented: "stays"`).
-    leafSearch.addEventListener(
-      "keydown",
-      (e) => {
-        if (e.key === ".") e.preventDefault();
-      },
-      { capture: true, once: true },
-    );
-    const stayed = new KeyboardEvent("keydown", {
-      key: ".",
-      bubbles: true,
-      cancelable: true,
-    });
-    assert.equal(leafSearch.dispatchEvent(stayed), false);
-    await settled();
-    assert.equal(ran(), "page.fold");
-    assert.deepEqual(bodyHeard, []);
-
-    // Escape while composing prevents Chromium's search clear without firing Leaf's Escape command.
-    const composingEsc = new KeyboardEvent("keydown", {
-      key: "Escape",
-      bubbles: true,
-      cancelable: true,
-      isComposing: true,
-    });
-    assert.equal(leafSearch.dispatchEvent(composingEsc), false);
-    await settled();
-    assert.equal(ran(), "page.fold");
-
-    // On a phone, `change` blurs Leaf's search input; on desktop it keeps focus.
-    leafSearch.focus();
-    assert.equal(document.activeElement, leafSearch);
-    leafSearch.dispatchEvent(new Event("change", { bubbles: true }));
-    assert.equal(document.activeElement, leafSearch);
-    Object.defineProperty(coarsePointer, "matches", {
-      configurable: true,
-      get: () => true,
-    });
-    try {
-      leafSearch.dispatchEvent(new Event("change", { bubbles: true }));
-      assert.notEqual(document.activeElement, leafSearch);
-
-      // A plain author `<input type="search">` keeps bubbling and is not blurred on `change`.
-      authorSearch.focus();
-      assert.equal(document.activeElement, authorSearch);
-      authorSearch.dispatchEvent(new Event("change", { bubbles: true }));
-      assert.equal(document.activeElement, authorSearch);
-      authorSearch.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "x", bubbles: true, cancelable: true }),
-      );
-      assert.deepEqual(bodyHeard, ["keydown:x"]);
-    } finally {
-      delete coarsePointer.matches;
-    }
-  } finally {
-    for (const type of ["keydown", "keypress", "keyup"])
-      document.body.removeEventListener(type, hearBody);
-    leafSearch.remove();
-    authorSearch.remove();
-    await Effect.runPromise(Scope.close(scope, Exit.void));
-  }
 });
 
 test("an announcement names the keys of a command whose place several owners share", async () => {

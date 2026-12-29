@@ -88,7 +88,7 @@ export function offerActionElement(
 }
 // Leaf's framed search field as the marks a view draws on a light-DOM wrapper and its
 // native `<input type="search">`. The runtime keeps keys typed into `.lf-search-input`
-// with Leaf and lowers a phone's keyboard on Return (base/field-keys.js,
+// with Leaf and lowers a phone's keyboard on Return (dom/keyboard/keyboard.js,
 // `searchFieldsLayer`). Its prompt is Leaf's words, as an empty comment box's are, so
 // the input wears Leaf's face (`data-lf-voice`, base/voice.js).
 export const searchFieldMarks = (

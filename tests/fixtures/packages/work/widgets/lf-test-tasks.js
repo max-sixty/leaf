@@ -19,12 +19,7 @@ const TestTasks = Html.component({
       root
         .attr("role", "group")
         .attr("aria-label", h.props.attrs?.label ?? "Tasks")
-        .children(
-          h.span
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
-        ),
+        .children(drawSource(h, h.props.children ?? [])),
     ),
 });
 

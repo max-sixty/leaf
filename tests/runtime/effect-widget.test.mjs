@@ -283,12 +283,10 @@ const Verdict = Html.component({
             String(/** @type {any} */ (h.props.state)?.decide?.value ?? "none"),
           ),
           h.button.on("click", Message.ClickedShip()).children("Ship"),
-          h.props.children?.length
-            ? h.span
-                .attr("data-lf-authored", "")
-                .style({ display: "contents" })
-                .children(drawSource(h, h.props.children))
-            : null,
+          h.span
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(drawSource(h, h.props.children ?? [])),
         ),
       ),
     ),
@@ -765,12 +763,7 @@ const FaultyUpdate = Html.component({
       root.children(
         h.div.children(
           h.button.on("click", FaultyMsg.Crash()).children("Crash"),
-          h.props.children?.length
-            ? h.span
-                .attr("data-lf-authored", "")
-                .style({ display: "contents" })
-                .children(drawSource(h, h.props.children))
-            : null,
+          drawSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -917,15 +910,7 @@ const BrokenReading = Html.component({
   view: (h) =>
     drawRoot(h, (root) =>
       root.children(
-        h.div.children(
-          String(h.reads.facts),
-          h.props.children?.length
-            ? h.span
-                .attr("data-lf-authored", "")
-                .style({ display: "contents" })
-                .children(drawSource(h, h.props.children))
-            : null,
-        ),
+        h.div.children(String(h.reads.facts), drawSource(h, h.props.children ?? [])),
       ),
     ),
 });
@@ -1237,12 +1222,7 @@ const Jotting = Html.component({
             .class("jot")
             .prop("value", model)
             .on("input", ({ value }) => JotMessage.Jotted({ words: value })),
-          h.props.children?.length
-            ? h.span
-                .attr("data-lf-authored", "")
-                .style({ display: "contents" })
-                .children(drawSource(h, h.props.children))
-            : null,
+          drawSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -3873,10 +3853,7 @@ const Viewer = Html.component({
             .attr("inert", model.hid ? "" : undefined)
             .on("click", ViewerMessage.Hid())
             .children("Hide"),
-          h.span
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
+          drawSource(h, h.props.children ?? []),
         ),
       ),
     ),

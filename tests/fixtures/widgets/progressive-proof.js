@@ -43,12 +43,7 @@ const ProgressiveProof = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(AttachProof({ label: h.props.attrs?.label ?? "" }))
-          .children(
-            h.span
-              .attr("data-lf-authored", "")
-              .style({ display: "contents" })
-              .children(drawSource(h, h.props.children ?? [])),
-          ),
+          .children(drawSource(h, h.props.children ?? [])),
       ),
     ),
 });

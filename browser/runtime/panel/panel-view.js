@@ -763,11 +763,10 @@ const SearchFacts = {
 };
 
 
-// Keeps field keys on the panel's native search input and names, while Menu or Threads
-// search holds it, the option the combobox stands on (`ariaControlsElements` +
-// `ariaActiveDescendantElement`, with `aria-selected` drawn declaratively by
-// `menuView`/`threadsListView`), so typing keeps refining live while focus stays in the
-// input. Its keys are `searchScope`'s.
+// Names, while Menu or Threads search holds the panel's native search input, the option
+// the combobox stands on (`ariaControlsElements` + `ariaActiveDescendantElement`, with
+// `aria-selected` drawn declaratively by `menuView`/`threadsListView`), so typing keeps
+// refining live while focus stays in the input. Its keys are `searchScope`'s.
 export const PanelSearchField = Mount.make(
   "FloatingPanel.searchField",
   { args: SearchFacts },

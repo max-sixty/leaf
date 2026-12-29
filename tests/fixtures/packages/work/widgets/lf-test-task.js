@@ -75,11 +75,7 @@ const TestTask = Html.component({
             .attr("data-lf-gen", "1")
             .attr("data-lf-said", "")
             .children(status ?? ""),
-          h.span
-            .key("authored")
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
+          drawSource(h, h.props.children ?? []),
           talk
             ? ThreadCards(h, {
                 key: "threads",

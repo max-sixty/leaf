@@ -3,7 +3,7 @@
    root's own module loads the whole app. */
 import { Layer } from "/vendor/effect-ui.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
-import { searchFieldsLayer } from "/runtime/base/field-keys.js";
+import { searchFieldsLayer } from "/runtime/dom/keyboard/keyboard.js";
 import { currentLocationLayer } from "/runtime/dom/focus.js";
 import { fieldCaretsLayer } from "/runtime/dom/focus-targets.js";
 import { pressLayer } from "/runtime/dom/press.js";

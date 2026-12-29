@@ -485,7 +485,7 @@ const PresentRow = Mount.make(
 // The first row the search shows, by its key, and whether it presses.
 
 
-// The search's saved caret on reopen (keys are wired by base/field-keys.js).
+// The search's saved caret on reopen (keys are wired by dom/keyboard/keyboard.js).
 const SearchField = Mount.make(
   "PageMap.search",
   { args: { caret: Schema.NullOr(CaretSchema) } },

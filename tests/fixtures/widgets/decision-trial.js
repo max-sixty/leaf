@@ -24,12 +24,7 @@ const Trial = Html.component({
         h.div
           .style({ display: "contents" })
           .attr("data-decision", decision)
-          .children(
-            h.span
-              .attr("data-lf-authored", "")
-              .style({ display: "contents" })
-              .children(drawSource(h, h.props.children ?? [])),
-          ),
+          .children(drawSource(h, h.props.children ?? [])),
       ),
     );
   },

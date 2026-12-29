@@ -79,11 +79,8 @@ const ReviewSummary = Html.component({
         );
     return drawRoot(h, (root) =>
       root.children(
-        withKeys(h, { title: "Review result", at: "host", rows }, (keys) => [
-          h.span
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
+        drawSource(h, h.props.children ?? []),
+        withKeys(h, { title: "Review result", at: "host", rows }, (keys) =>
           h.div.class("review-controls").children(
             h.p
               .class("review-result")
@@ -100,7 +97,7 @@ const ReviewSummary = Html.component({
                     button(keys, "fail", "Fail review"),
                   ),
           ),
-        ]),
+        ),
       ),
     );
   },

@@ -22,10 +22,7 @@ const Badge = Html.component({
   view: (h) =>
     drawRoot(h, (root) =>
       root.children(
-        h.span
-          .attr("data-lf-authored", "")
-          .style({ display: "contents" })
-          .children(drawSource(h, h.props.children ?? [])),
+        drawSource(h, h.props.children ?? []),
         h.div.class("lf-ui").children("Sent by the reviewer"),
       ),
     ),

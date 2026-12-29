@@ -66,10 +66,7 @@ const SeatedVerdict = Html.component({
     const settled = model.optimistic || Boolean(h.props.state?.settle?.value);
     return drawRoot(h, (root) =>
       root.children(
-        h.span
-          .attr("data-lf-authored", "")
-          .style({ display: "contents" })
-          .children(drawSource(h, h.props.children ?? [])),
+        drawSource(h, h.props.children ?? []),
         h.button
           .key("press")
           .attrs(offerAttributes("button", "lf-settle"))

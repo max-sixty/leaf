@@ -30,7 +30,7 @@
    ↑ and ↓ choose a command, from the search or from a command, and Enter in the search
    presses the chosen one. In the search each is the field's own `keydown`, gated on the
    commands the words show, and the search keeps a key its view prevented
-   (base/field-keys.js, `searchFieldsLayer`). On a command, ↑ and ↓ are rows of the
+   (dom/keyboard/keyboard.js, `searchFieldsLayer`). On a command, ↑ and ↓ are rows of the
    results' own scope (`RESULTS_SCOPE`), which say that each step travels, since it
    scrolls the list to the command it lands on. Each step has the panel say where the
    chosen command stands among the commands the search shows, and the panel goes on

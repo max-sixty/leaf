@@ -47,10 +47,7 @@ const CheckItem = Html.component({
     if (h.props.exhibit && !has(h.props.attrs, "unguarded")) {
       return drawRoot(h, (root) =>
         root.children(
-          h.span
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
+          drawSource(h, h.props.children ?? []),
           h.span.attr("data-lf-gen", "1").children("Approved"),
         ),
       );
@@ -59,10 +56,7 @@ const CheckItem = Html.component({
     const verdict = mark?.value ?? null;
     return drawRoot(h, (root) =>
       root.children(
-        h.span
-          .attr("data-lf-authored", "")
-          .style({ display: "contents" })
-          .children(drawSource(h, h.props.children ?? [])),
+        drawSource(h, h.props.children ?? []),
         h.div.attr("data-lf-gen", "1").children(
           h.button
             .attrs(pressAttributes("answer"))

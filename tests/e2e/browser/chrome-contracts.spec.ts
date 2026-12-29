@@ -18,6 +18,7 @@ import {
   pressKeys,
   saveSource,
   selectionField,
+  setVisibility,
   textField,
   undo,
   writeField,
@@ -2876,14 +2877,8 @@ test(
     const cover = (height: number) =>
       page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
     const leaveAndReturn = async () => {
-      for (const hidden of [true, false])
-        await page.evaluate((away) => {
-          Object.defineProperty(document, "hidden", {
-            configurable: true,
-            value: away,
-          });
-          document.dispatchEvent(new Event("visibilitychange"));
-        }, hidden);
+      await setVisibility(page, "hidden");
+      await setVisibility(page, "visible");
     };
 
     // A field in the page's own flow keeps its focus: Safari's scroll shows it.

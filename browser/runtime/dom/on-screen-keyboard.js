@@ -112,7 +112,14 @@ export const onScreenKeyboardLayer = Layer.effectDiscard(
       // the keyboard rises on their next tap.
       const release = () => {
         const at = focused((atom) => registry.get(atom));
-        if (MAC && stands && document.hidden && isHTML(at) && heldOver(at)) at.blur();
+        if (
+          MAC &&
+          stands &&
+          document.visibilityState === "hidden" &&
+          isHTML(at) &&
+          heldOver(at)
+        )
+          at.blur();
       };
       document.addEventListener("visibilitychange", release);
       visualViewport.addEventListener("resize", follow);

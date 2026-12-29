@@ -33,7 +33,7 @@ Leaf needs macOS, Linux, or WSL 2 on Windows, with
 ```
 
 <details>
-<summary>Codex, Antigravity or Pi</summary>
+<summary>Codex, Antigravity, Pi or Pi Roam</summary>
 
 In Codex:
 
@@ -61,6 +61,8 @@ In Pi, as an experiment:
 ```
 pi install git:github.com/max-sixty/leaf
 ```
+
+Pi Roam uses a separate [Leaf plugin](roam/README.md) for sessions on This device.
 
 </details>
 

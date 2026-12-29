@@ -76,8 +76,8 @@ and adds nothing to the conversation.
 
 ## Size
 
-A hook sends a delivery as a pointer past its harness's `hookContextBytes`, which Pi
-leaves unset, or when its time is nearly out (`CONFIRM_WITHIN_MS` in
+A hook sends a delivery as a pointer past its harness's `hookContextBytes` (unbounded on
+terminal Pi, zero on Pi Roam), or when its time is nearly out (`CONFIRM_WITHIN_MS` in
 `hook-transport.ts`). A thread in a delivery shows `SHOWN_MESSAGES` messages
 (`delivery.ts`), and up to as many more that hold a widget. The turn-end check gets
 `PAGE_TEXT_CHARS` characters of each page (`turn-end-check.ts`).

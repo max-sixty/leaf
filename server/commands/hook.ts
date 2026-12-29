@@ -3,7 +3,10 @@ import { DateTime, Effect, Layer, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { runAdapter } from "../agents/codex-adapter";
 import { Harnesses, parseHarnessArg, updatesInPlace } from "../agents/harnesses/index";
-import { decodeHookPayloadJson } from "../agents/harnesses/types";
+import {
+  decodeHookPayloadJson,
+  ENVIRONMENT_HARNESS_NAMES,
+} from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Sessions } from "../agents/sessions";
@@ -18,13 +21,6 @@ import { withAnswering } from "../platform/detached";
 import { ExitStatusError, RefusedError, asRefusal } from "../platform/refusals";
 import { readStdin } from "../platform/util";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
-
-const ENVIRONMENT_HARNESS_NAMES = [
-  "claude-code",
-  "codex",
-  "pi",
-  "antigravity",
-] as const;
 
 /** For a process that may outlive its copy of Leaf. */
 const OutlivingLayer = LiveLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
@@ -42,7 +38,7 @@ export const hookCommand = Command.make(
   "hook",
   {
     harness: Flag.Literals("harness", ENVIRONMENT_HARNESS_NAMES).pipe(
-      Flag.withDescription("Harness name (claude-code, codex, pi, antigravity)."),
+      Flag.withDescription("Harness name."),
     ),
     ifClaimed: Flag.Boolean("if-claimed").pipe(
       Flag.withDefault(false),

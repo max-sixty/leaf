@@ -1,8 +1,7 @@
 /**
  * Unified `Harnesses` service and table-driven dispatch.
  *
- * Composes Claude Code, Codex, Pi, Antigravity, and Embedded harnesses behind
- * one `Context.Service` and one `Record<HarnessName, HarnessRuntime>` table
+ * Composes the harnesses behind one service and one table of runtimes
  * with 1s-TTL per-process caches (`Effect.cachedWithTTL`, `Cache.make`), typed
  * `SessionOwner` liveness checks, environment detection/overlay scrubbing, hook
  * payload normalization & context formatting, transcript confirmation, live
@@ -31,9 +30,10 @@ import { ANTIGRAVITY_SPEC, makeAntigravityRuntime } from "./antigravity";
 import { CLAUDE_CODE_SPEC, makeClaudeCodeRuntime } from "./claude-code";
 import { CODEX_SPEC, makeCodexRuntime } from "./codex";
 import { EMBEDDED_RUNTIME, EMBEDDED_SPEC } from "./embedded";
-import { makePiRuntime, PI_SPEC } from "./pi";
+import { makePiRuntime, PI_SPEC, ROAM_SPEC } from "./pi";
 import {
   defaultHookContext,
+  ENVIRONMENT_HARNESS_NAMES,
   type EnvironmentHarnessName,
   type HarnessInstance,
   type HarnessName,
@@ -47,20 +47,16 @@ import {
 const AGENT_VARIABLE = "LEAF_AGENT";
 const utf8Encoder = new TextEncoder();
 
-const ENVIRONMENT_SPECS: ReadonlyArray<HarnessSpec> = [
-  CLAUDE_CODE_SPEC,
-  CODEX_SPEC,
-  PI_SPEC,
-  ANTIGRAVITY_SPEC,
-];
-
 const SPECS_BY_NAME: Readonly<Record<HarnessName, HarnessSpec>> = {
   "claude-code": CLAUDE_CODE_SPEC,
   codex: CODEX_SPEC,
   pi: PI_SPEC,
+  "pi-roam": ROAM_SPEC,
   antigravity: ANTIGRAVITY_SPEC,
   embedded: EMBEDDED_SPEC,
 };
+
+const ENVIRONMENT_SPECS = ENVIRONMENT_HARNESS_NAMES.map((name) => SPECS_BY_NAME[name]);
 
 const isHarnessName = (name: string): name is HarnessName => name in SPECS_BY_NAME;
 
@@ -83,7 +79,7 @@ export const detachedEnvOverlay = (
 
 const HarnessArgumentSchema = Schema.fromJsonString(
   Schema.Struct({
-    name: Schema.Literals(["claude-code", "codex", "pi", "antigravity", "embedded"]),
+    name: Schema.Literals([...ENVIRONMENT_HARNESS_NAMES, "embedded"]),
     session: Schema.NonEmptyString,
     agent: Schema.String,
     job: Schema.optionalKey(Schema.String),
@@ -241,7 +237,6 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         fileLock,
         home,
       });
-      const piRuntime = makePiRuntime(proc);
       const antigravity = yield* makeAntigravityRuntime({
         fs,
         pathService,
@@ -255,7 +250,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
       const runtimes: Readonly<Record<HarnessName, HarnessRuntime>> = {
         "claude-code": claude.runtime,
         codex: codex.runtime,
-        pi: piRuntime,
+        pi: makePiRuntime(proc, PI_SPEC),
+        "pi-roam": makePiRuntime(proc, ROAM_SPEC),
         antigravity: antigravity.runtime,
         embedded: EMBEDDED_RUNTIME,
       };

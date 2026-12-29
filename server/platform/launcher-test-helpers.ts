@@ -75,9 +75,9 @@ interface HookGroup {
 
 type Registrations = Readonly<Record<string, ReadonlyArray<HookGroup>>>;
 
-/** Every harness that registers Leaf's hooks in a file; Pi's are its extension's calls. */
+/** Every harness that registers Leaf's hooks in a file; Pi and Pi Roam call them directly. */
 export const REGISTRATIONS: Readonly<
-  Record<Exclude<EnvironmentHarnessName, "pi">, Registrations>
+  Record<Exclude<EnvironmentHarnessName, "pi" | "pi-roam">, Registrations>
 > = {
   "claude-code": claudeCodeHooks.hooks,
   codex: codexHooks.hooks,

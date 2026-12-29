@@ -53,6 +53,7 @@ import {
   type QuestionRecord,
   answeredInWords,
   discussedBy,
+  namedQuestion,
   threadTopics,
 } from "../records/questions";
 import { answered, isOpen } from "../records/standing";
@@ -1151,9 +1152,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           );
           const asking = !owesReply
             ? []
-            : questions
-                .filter((q) => q.next_actor !== null)
-                .map((q) => ({ id: q.id, text: q.prompt.text }));
+            : questions.filter((q) => q.next_actor !== null).map(namedQuestion);
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();

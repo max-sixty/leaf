@@ -6,24 +6,19 @@
  * `antigravity-app@67.json` sidecar URL check, and `agentapi send-message`
  * wake launcher.
  */
-import { Database, constants } from "bun:sqlite";
 import {
   Cache,
   DateTime,
   Effect,
-  Exit,
-  Fiber,
   FileSystem,
   Option,
   Path,
   type PlatformError,
   Predicate,
   Schema,
-  Scope,
-  Stream,
 } from "effect";
 import { type HttpClient, HttpClientRequest } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ChildProcessSpawner } from "effect/process";
 import { spawnDetachedQuiet } from "../../platform/detached";
 import { isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
@@ -46,8 +41,9 @@ import {
   type HarnessRuntime,
   type HarnessSpec,
   type HookPayload,
-  isRegularFile,
+  makeObservedSpawner,
   type NudgeOptions,
+  withReadonlySqlite,
 } from "./types";
 
 export const ANTIGRAVITY_SPEC: HarnessSpec = {
@@ -153,61 +149,46 @@ export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* 
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const dbPath = pathService.resolve(appData, "conversation_summaries.db");
-  if (!(yield* isRegularFile(fs, dbPath))) return null;
-  const hasWal = yield* fs
-    .exists(`${dbPath}-wal`)
-    .pipe(Effect.orElseSucceed(() => false));
-  return yield* Effect.acquireUseRelease(
-    Effect.try(() =>
-      hasWal
-        ? new Database(dbPath, { readonly: true })
-        : new Database(
-            `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
-            constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
-          ),
-    ),
-    (db) =>
-      Effect.try(() => {
-        const row = db
-          .query<
-            {
-              status: unknown;
-              not_fully_idle: unknown;
-              last_modified_time: unknown;
-              title: unknown;
-              has_active_child: unknown;
-            },
-            [string, string]
-          >(
-            "SELECT status, not_fully_idle, last_modified_time, title, " +
-              "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
-              "SELECT 1 FROM conversation_summaries " +
-              "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
-              ") ELSE 0 END AS has_active_child " +
-              "FROM conversation_summaries WHERE conversation_id = ?",
-          )
-          .get(sessionId, sessionId);
-        if (row === null) return null;
-        const rawNotIdle = row.not_fully_idle;
-        const notFullyIdle =
-          typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
-            ? Boolean(rawNotIdle)
-            : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
-        const rawTitle = row.title;
-        const title =
-          typeof rawTitle === "string" && rawTitle.trim().length > 0
-            ? rawTitle.trim()
-            : null;
-        return {
-          status: typeof row.status === "string" ? row.status : "",
-          notFullyIdle,
-          hasActiveChild: Boolean(row.has_active_child),
-          updated: normalizeSummaryInstant(row.last_modified_time),
-          title,
-        } satisfies SummaryRow;
-      }),
-    (db) => Effect.sync(() => db.close()),
-  ).pipe(Effect.orElseSucceed(() => null));
+  const result = yield* withReadonlySqlite(fs, dbPath, (db) => {
+    const row = db
+      .query<
+        {
+          status: unknown;
+          not_fully_idle: unknown;
+          last_modified_time: unknown;
+          title: unknown;
+          has_active_child: unknown;
+        },
+        [string, string]
+      >(
+        "SELECT status, not_fully_idle, last_modified_time, title, " +
+          "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
+          "SELECT 1 FROM conversation_summaries " +
+          "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
+          ") ELSE 0 END AS has_active_child " +
+          "FROM conversation_summaries WHERE conversation_id = ?",
+      )
+      .get(sessionId, sessionId);
+    if (row === null) return null;
+    const rawNotIdle = row.not_fully_idle;
+    const notFullyIdle =
+      typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
+        ? Boolean(rawNotIdle)
+        : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
+    const rawTitle = row.title;
+    const title =
+      typeof rawTitle === "string" && rawTitle.trim().length > 0
+        ? rawTitle.trim()
+        : null;
+    return {
+      status: typeof row.status === "string" ? row.status : "",
+      notFullyIdle,
+      hasActiveChild: Boolean(row.has_active_child),
+      updated: normalizeSummaryInstant(row.last_modified_time),
+      title,
+    } satisfies SummaryRow;
+  });
+  return result.ok ? result.value : null;
 });
 
 export interface AntigravityDeps {
@@ -223,15 +204,7 @@ export interface AntigravityDeps {
 export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
   Effect.gen(function* () {
     const { fs, pathService, proc, client, sessions, spawner, home } = deps;
-    const pendingNudgeWatchers = new Set<Fiber.Fiber<void, never>>();
-
-    yield* Effect.addFinalizer(() =>
-      pendingNudgeWatchers.size === 0
-        ? Effect.void
-        : Effect.forEach([...pendingNudgeWatchers], (fiber) => Fiber.await(fiber), {
-            concurrency: "unbounded",
-          }).pipe(Effect.timeoutOption("3 seconds"), Effect.asVoid),
-    );
+    const { spawnObserved } = yield* makeObservedSpawner(spawner);
 
     const readEndpoint = (
       sessionId: string,
@@ -560,56 +533,10 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
             Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
           );
         }
-
-        const spawnScope = yield* Scope.make();
-        const spawned = yield* spawner
-          .spawn(
-            ChildProcess.make(exe, nudgeArgs, {
-              env: nudgeEnv,
-              extendEnv: true,
-              detached: true,
-              stdin: "ignore",
-              stdout: "ignore",
-              stderr: "pipe",
-            }),
-          )
-          .pipe(
-            Scope.provide(spawnScope),
-            Effect.tap((handle) => Effect.asVoid(handle.unref)),
-            Effect.option,
-          );
-        if (Option.isNone(spawned)) {
-          yield* Scope.close(spawnScope, Exit.void);
-          return false;
-        }
-        const handle = spawned.value;
-
-        // Observe child exit asynchronously without holding the page lock;
-        // Harnesses.layer's finalizer drains pending watchers before CLI exit.
-        const watcher = yield* Effect.gen(function* () {
-          const [stderrText, status] = yield* Effect.all(
-            [
-              Stream.mkString(Stream.decodeText(handle.stderr)).pipe(
-                Effect.orElseSucceed(() => ""),
-              ),
-              handle.exitStatus,
-            ],
-            { concurrency: "unbounded" },
-          );
-          const code = status._tag === "Exited" ? Number(status.code) : 1;
-          if (code !== 0) {
-            yield* observeFailure(code, stderrText.trim());
-          }
-        }).pipe(
-          Effect.ignore,
-          Effect.ensuring(Scope.close(spawnScope, Exit.void)),
-          Effect.forkDetach,
-        );
-        pendingNudgeWatchers.add(watcher);
-        watcher.addObserver(() => {
-          pendingNudgeWatchers.delete(watcher);
+        return yield* spawnObserved(exe, nudgeArgs, {
+          env: nudgeEnv,
+          onFailure: observeFailure,
         });
-        return true;
       });
 
     const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> => {

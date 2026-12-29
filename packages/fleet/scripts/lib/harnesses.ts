@@ -30,6 +30,8 @@ const CALLER_PREFIXES = [
   "CODEX_THREAD_",
   "CODEX_TASK_",
   "ANTIGRAVITY_",
+  "T3CODE_",
+  "T3_ACP_",
   // The caller's terminal, which a worktree hook would otherwise act on: the session
   // starts in none.
   "ZELLIJ",
@@ -65,6 +67,7 @@ const OWN_SESSION = [
   "CLAUDE_CODE_SESSION_ID",
   "CODEX_THREAD_ID",
   "ANTIGRAVITY_CONVERSATION_ID",
+  "T3CODE_THREAD_ID",
 ];
 
 /** The session running this command, by each name its harness gives it. */

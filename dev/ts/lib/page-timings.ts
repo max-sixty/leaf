@@ -405,13 +405,11 @@ export const pageTimings = Effect.fn("logs.pageTimings")(function* (
     } else if (forkLines.has(identity)) {
       add(forkLines.get(identity)!, ["progress", "first_reply"]);
       replyKind = "progress";
-    } else if (started !== undefined) {
-      add(started, ["started"]);
-      if (kind === "reply" && event.ephemeral) {
-        add(started, ["progress", "first_reply"]);
-        replyKind = "progress";
-      }
-    } else if (kind === "reply" && event.author === "agent") {
+    } else if (
+      kind === "reply" &&
+      event.author === "agent" &&
+      event.start === undefined
+    ) {
       const targets =
         settledBy.get(identity) ?? (event.responds ? [event.responds] : []);
       if (isAnswer(event)) {
@@ -423,6 +421,11 @@ export const pageTimings = Effect.fn("logs.pageTimings")(function* (
       } else if (event.failure !== undefined) {
         for (const target of targets) add(target, ["failure"]);
       } else if (inCohort) unlinked.push(identity);
+    } else if (started !== undefined) {
+      if (kind === "reply" && event.ephemeral) {
+        add(started, ["started", "progress", "first_reply"]);
+        replyKind = "progress";
+      } else add(started, ["started"]);
     }
 
     if (replyKind !== null) replyInputs.set(identity, [...marks.keys()]);

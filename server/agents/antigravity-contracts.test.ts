@@ -32,7 +32,6 @@ import {
   Inference,
   RateLimitedError,
 } from "./inference/index";
-import { startEvent } from "./page-ops";
 import { Presence } from "./presence";
 import { ANTIGRAVITY_APP } from "./schemas";
 import { isTurnClosed, Sessions } from "./sessions";
@@ -294,15 +293,15 @@ describe("agents/antigravity contracts", () => {
             const pTask = yield* setupPage(p.join(dir, "task"), "agy-task");
             yield* pre("agy-task", 0);
             const task = yield* ownTask(pTask, "agy-task", "Background check");
-            yield* appendEvent(
-              pTask,
-              startEvent(
-                task.id,
-                "Subagents",
-                { agent: "Antigravity", session: "agy-task" },
-                null,
-              ),
-            );
+            yield* appendEvent(pTask, {
+              kind: "task_status",
+              author: "agent",
+              agent: "Antigravity",
+              session: "agy-task",
+              item: task.id,
+              state: "running",
+              detail: "Subagents",
+            });
             const stopOut = yield* stop("agy-task", "NO_TOOL_CALL", {
               fullyIdle: true,
             });

@@ -72,7 +72,6 @@ import type {
 import { activateSource, withActivatedPage } from "../../server/records/activation";
 import type { EventRecord } from "../../server/records/events";
 import { appendObservations } from "../../server/records/observations";
-import { requests } from "../../server/records/workflows";
 import {
   type PageTransactionHandle,
   withPageTransaction,
@@ -191,9 +190,6 @@ const inputHolders = Effect.fn("agent.inputHolders")(function* (
   const holders = new Map<string, string | null>();
   for (const item of reading.work.answers) {
     holders.set(item.input, waiting.has(item.input) ? null : item.delivery_session);
-  }
-  for (const { id, seq } of requests(reading.work.durable)) {
-    if (waiting.has(id) && seq > tx.cursor && !holders.has(id)) holders.set(id, null);
   }
   return holders;
 });

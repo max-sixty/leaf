@@ -340,6 +340,7 @@ describe("Plugin payload, layer, and package journeys", () => {
         const setVerb = (v: string) =>
           Effect.gen(function* () {
             reg["lf-signal"].verbs = { [v]: Object.values(reg["lf-signal"].verbs)[0] };
+            reg["lf-signal"].question = v;
             const files = {
               "registry.json": JSON.stringify(reg),
               "widgets/lf-signal.js": mod.replaceAll("choose", v),
@@ -405,7 +406,7 @@ describe("Plugin payload, layer, and package journeys", () => {
         yield* J.writeFiles(canon, {
           "index.html": leafPage(
             "Installed",
-            '<p>Words.</p><lf-signal id="signal"></lf-signal>',
+            '<p>Words.</p><lf-group id="ask" label="Go ahead?"><lf-signal id="signal"></lf-signal></lf-group>',
           ),
         });
         expect((yield* activateSource(canon)).revision).toBe(2);

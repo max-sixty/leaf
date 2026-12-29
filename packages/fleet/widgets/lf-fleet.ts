@@ -23,7 +23,7 @@
  *
  * State boundaries:
  * - Each parked entry (session or page key -> park signature) records through the
- *   `unsent: true` `park` verb so parks survive tab closes, sync across browsers
+ *   quiet `park` verb so parks survive tab closes, sync across browsers
  *   reaching this machine's Fleet server, undo with ⌘Z, and never create agent
  *   attention when a session claims the page. Park parks a whole session. Parking the
  *   entry holding the page shown moves on (`parking`): to the Sweep's next stop on an

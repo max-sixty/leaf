@@ -6,6 +6,7 @@
    follow the same rule: a list of framed widget tags is still a closed consumer. */
 
 import { elementsIn } from "../base/elements-in.js";
+import { retiredSlot, SUGGESTION } from "../lib/suggestion.js";
 import { runtime } from "./context.js";
 import { isElementName } from "./registry-contract.js";
 
@@ -16,8 +17,6 @@ import { isElementName } from "./registry-contract.js";
 // attributes are words the page says. Empty only during the real fetch interval, when
 // the already-wired chrome can legitimately be used; a failed fetch still rejects
 // startup rather than becoming an empty vocabulary.
-/** A deciding verb and the member tags each outcome retires, stamped by registry.contract.stamp_decisions. */
-
 export const registry = runtime.registry;
 
 // Ordinary keys are the authoring vocabulary: exact custom-element names and CSS
@@ -134,32 +133,21 @@ export const inputBinding = (
   return { source, widget, contract: declaration.contract, path };
 };
 
-// How a tag is decided, or null where no verb decides it: `verb`, the verb (`verbs`)
-// whose detail `outcome` is the decision, and `retires`, each outcome's member
-// tags that leave the page under it (`retired-when`). Composition stamps it into
-// the vocabulary as `$decisions` (`stampDerivedStates` in server/source/registry.ts),
-// so nothing here re-derives it.
-export const decisionFor = (tag        )                  =>
-  registry.$decisions?.[tag] ?? null;
-
-/** What a decision in force did: its `outcome`, and the tags of the widget's children
- *  that left the page under it (`retires`). */
+/** What a decision in force did: its `outcome`, and the tag of the slot that left the
+ *  page under it (`retires`). */
 
 
 /** What the decision that `state`, the state of a widget of `tag`, holds in force did, or
- *  null where the tag decides nothing or no decision stands. */
+ *  null where the tag is no suggestion or no decision stands. */
 export const settlementIn = (
   tag        ,
   state                                   ,
 )                    => {
-  const decision = decisionFor(tag);
-  if (!decision) return null;
-  // A decision verb's state is an action value, which carries the detail.
-  const held = state[decision.verb]                                                  ;
+  if (tag !== SUGGESTION) return null;
+  const held = state["decide"]                                                  ;
   const outcome = held?.detail?.outcome;
-  return typeof outcome === "string" && Object.hasOwn(decision.retires, outcome)
-    ? { outcome, retires: decision.retires[outcome]  }
-    : null;
+  const retires = retiredSlot(outcome);
+  return retires === undefined ? null : { outcome: String(outcome), retires };
 };
 
 /** Whether a decision left a holder nothing: it retired some of `children`, and each

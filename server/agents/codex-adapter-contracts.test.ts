@@ -505,7 +505,6 @@ const withCodexTask = <A, E, R>(
             widget: "letter",
             verb: "edit",
             detail: { value: words },
-            answered: true,
           }),
         );
       const hook = (
@@ -590,7 +589,7 @@ const nearCodexLimitText = (pageDir: string, headroom = 40) =>
 
 describe("codex adapter contracts — drafts, hosted/embedded turns & retirement", () => {
   it.live(
-    "gates saved drafts on wakeable input, marks queued drafts, and preserves them across comments",
+    "gates saved drafts on wakeable input, gives them no workflow, and preserves them across comments",
     () =>
       withCodexTask({ html: DRAFT_PAGE }, (t) =>
         Effect.gen(function* () {
@@ -650,7 +649,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
             page2,
             yield* readEvents(page2),
           )).work.durable.workflows.find((w) => w.input === s2.id);
-          assert.strictEqual(wf?.pickup, "queued");
+          assert.isUndefined(wf);
           const again = yield* t.comment("Please send it.", page2);
           assert.deepStrictEqual(
             (yield* withPageTransaction(page2, {}, (txn) =>
@@ -918,9 +917,8 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
             author: "user",
             revision: 1,
             widget: "plan-choice",
-            verb: "answer",
-            detail: {},
-            answered: true,
+            verb: "choose",
+            detail: { value: [] },
           });
           const settled = yield* t.comment("first", pOrder);
           yield* threadSvc.postReply(

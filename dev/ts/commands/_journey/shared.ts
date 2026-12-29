@@ -1361,7 +1361,6 @@ export const makeTerminal = (driver: TerminalDriver) => {
         widget: choice.attrs["id"],
         verb: "choose",
         detail: { value: [option.attrs["id"]] },
-        answered: true,
       });
       yield* settle(
         Effect.gen(function* () {

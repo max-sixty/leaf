@@ -347,11 +347,6 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
             code: "unit-undeclared",
           },
           {
-            name: "missing-retirement-owners",
-            declaration: { description: "No owners.", "retired-when": "accept" },
-            code: "invalid-declaration",
-          },
-          {
             name: "undeclared-record-attr",
             declaration: {
               description: "Missing attr.",

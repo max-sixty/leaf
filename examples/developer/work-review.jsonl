@@ -1,4 +1,4 @@
-{"kind":"action","author":"user","revision":1,"widget":"wr-metric","verb":"choose","detail":{"value":["wr-p95"]},"answered":true,"id":"wr-chose-metric"}
+{"kind":"action","author":"user","revision":1,"widget":"wr-metric","verb":"choose","detail":{"value":["wr-p95"]},"id":"wr-chose-metric","says":"95th percentile"}
 {"kind":"task_status","author":"agent","agent":"Codex","id":"wr-set-metric","item":"wr-chose-metric","state":"done","detail":"Set the pilot dashboard to the 95th percentile."}
 {"kind":"task","author":"agent","agent":"Codex","id":"wr-checks","subject":{"kind":"element","id":"wr-launch"},"title":"Launch the pilot"}
 {"kind":"task","author":"agent","agent":"Codex","id":"wr-replay","subject":{"kind":"element","id":"wr-speed"},"title":"Replay last week’s searches","parent_task":"wr-checks"}

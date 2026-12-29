@@ -70,20 +70,13 @@ const choice = (page: Page, widget: string, value: string) =>
   page.locator(`#${widget} [data-lf-part="choice:${value}"]`);
 const valueOf = (locator: Locator) =>
   locator.evaluate((n) => (n as HTMLElement & { value: string }).value);
-const postAction = (
-  served: ServedPage,
-  widget: string,
-  verb: string,
-  value: string,
-  answered?: boolean,
-) =>
+const postAction = (served: ServedPage, widget: string, verb: string, value: string) =>
   served.postEvent({
     kind: "action",
     revision: 1,
     widget,
     verb,
     detail: { value },
-    ...(answered === undefined ? {} : { answered }),
   });
 const actionValues = async (served: ServedPage, verb: string) =>
   (await served.readEvents())
@@ -103,7 +96,7 @@ test("a plain element draws, records, and takes a comment", async ({ page, serve
     packages: [VERDICT],
   });
   await served.setData("verdict-notes", { ship: "Cheapest", hold: "Safest" });
-  await postAction(served, "verdict", "decide", "hold", true);
+  await postAction(served, "verdict", "decide", "hold");
   await openPage(page, served.baseUrl);
   const [ship, hold] = [
     choice(page, "verdict", "ship"),
@@ -238,7 +231,7 @@ test("the starter package init writes draws and records", async ({
   const served = await serve(
     leafPage(
       "Starter",
-      '<h1 id="title">Starter</h1><lf-thing id="thing"></lf-thing>' +
+      '<h1 id="title">Starter</h1><lf-group id="ask" label="Go ahead?"><lf-thing id="thing"></lf-thing></lf-group>' +
         '<lf-sample id="quoted" label="A quoted starter"><lf-thing id="quoted-thing"></lf-thing></lf-sample>',
     ),
     { packages: [starterDir] },
@@ -295,7 +288,7 @@ test("a plain element in an agent's reply draws and records", async ({
       ],
     },
   );
-  await postAction(served, "reply-verdict", "decide", "hold", true);
+  await postAction(served, "reply-verdict", "decide", "hold");
   await openPage(page, served.baseUrl);
   await openPanelThread(page, "c-ship");
   const ship = choice(page, "reply-verdict", "ship");
@@ -357,7 +350,7 @@ test("a recorded property shows what the page holds", async ({ page, serve }) =>
   const served = await serve(leafPage("Seats", PLAN + CHOSEN + QUOTED_PLAN), {
     packages: [CONTROLS],
   });
-  await postAction(served, "plan-choice", "choose", "scale", true);
+  await postAction(served, "plan-choice", "choose", "scale");
   await openPage(page, served.baseUrl);
 
   const select = page.locator("#plan-choice demo-select");
@@ -366,7 +359,7 @@ test("a recorded property shows what the page holds", async ({ page, serve }) =>
   await expect(select).toHaveJSProperty("value", "scale");
   await expect(reader).toHaveText("scale");
 
-  await postAction(served, "plan-choice", "choose", "starter", true);
+  await postAction(served, "plan-choice", "choose", "starter");
   await told(page);
   await expect(select).toHaveJSProperty("value", "starter");
   await expect(reader).toHaveText("starter");

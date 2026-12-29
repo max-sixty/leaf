@@ -59,11 +59,11 @@
 :where([role="treeitem"]) {
   --lf-band-gap: var(--lf-flush-at, var(--lf-ring-at, var(--lf-focus-ring-gap)));
 }
-/* Rows and cells are packed edge to edge, so their marks stand inside their own edges. */
+/* Rows and cells share their edges with their neighbours, so their marks stand on them. */
 :where(tr),
 :where(th),
 :where(td) {
-  --lf-ring-at: var(--lf-focus-ring-inset);
+  --lf-ring-at: 0px;
 }
 /* A drawing's marks follow the contour of each shape, or stand on the edge of a part
    that draws none (below), so the room they take past a part is the band at most. */

@@ -752,6 +752,28 @@ describe("agents/sessions", () => {
           const badResult = yield* SESSION_LIFECYCLE.read(badBase).pipe(Effect.flip);
           assert.strictEqual(badResult._tag, "RecordCorruptError");
 
+          // Rolled-over calendar dates are rejected as corrupt instead of rolling to March 3.
+          const rolledBase = home.sessionFile("wire-rolled-date", LIFECYCLE_SUFFIX);
+          const rolledDisk = SESSION_LIFECYCLE.file(rolledBase, pathService);
+          yield* fs.writeFileString(
+            rolledDisk,
+            `${JSON.stringify({
+              format: "leaf-session/71",
+              id: "wire-rolled-date",
+              generation: "g-rolled",
+              revision: 1,
+              beganAt: "2026-02-31T00:00:00Z",
+              endedAt: null,
+              providerNamedTurns: false,
+              owner: { kind: "unowned" },
+              turn: { kind: "unstarted" },
+            })}\n`,
+          );
+          const rolledResult = yield* SESSION_LIFECYCLE.read(rolledBase).pipe(
+            Effect.flip,
+          );
+          assert.strictEqual(rolledResult._tag, "RecordCorruptError");
+
           // Python `@83` delivery JSON decodes and round-trips cleanly.
           const delivBase = home.deliveryPath("0123456789abcdef");
           const delivDisk = DELIVERY.file(delivBase, pathService);

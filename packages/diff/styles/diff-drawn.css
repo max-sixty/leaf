@@ -508,7 +508,6 @@
      outlets, and docked notes (controls.css, `.lf-code-note`) to stand at. */
   .lf-diff-rows {
     --lf-diff-code-at: calc(var(--lf-diff-gutter) + 2ch);
-    --lf-code-note-at: var(--lf-diff-code-at);
     width: max-content;
     min-width: 100%;
   }
@@ -620,9 +619,9 @@
      outlet is the anchor only while the user is in it, so a thread they scrolled past
      grows without moving the lines below.
      The outlet is a row of the code's own ground, and each thread in it stands as a
-     card capped at the thread-card measure (surfaces.css). Under a line, the outlet spans
-     from the code's first column to a gap short of the rows' end, as an author's note does
-     (controls.css, `.lf-code-note`), so the line numbers run on past it; a diff too narrow to give the
+     card capped at the thread-card measure (surfaces.css). Under a line, the outlet starts
+     at the code's first column (matching `.lf-code-note`, controls.css) and extends to a
+     gap short of the rows' end, so the line numbers run on past it; a diff too narrow to give the
      card its least width there starts it that gap from the rows' edge instead. */
   .lf-diff-thread-outlet {
     min-width: 0;
@@ -748,40 +747,39 @@
   }
 }
 
-/* Source rows sit inside the file's one-pixel inline borders. Reserve that inset and
-   prose face while notes stand directly in `<lf-diff>`, before the diff draws. */
+/* Author prose keeps its prose face while notes stand directly in `<lf-diff>`, before
+   the diff draws. */
 lf-diff > lf-diff-note {
   display: block;
   box-sizing: border-box;
-  margin-inline: 1px;
-  max-inline-size: calc(var(--lf-code-note-at) + 38px + 66ch);
-  padding: 13px 26px 17px calc(var(--lf-code-note-at) + 12px);
+  max-inline-size: calc(var(--lf-diff-code-at) + 38px + 66ch);
+  padding: 13px 26px 17px calc(var(--lf-diff-code-at) + 12px);
   color: var(--lf-code-ink);
   font: var(--lf-font-small);
-  white-space: normal;
 }
 /* Author prose follows a source row inside `.lf-code-note` (controls.css) without taking
-   its code face or change tint. Like conversations, its sideways position stays pinned
-   to the visible reader width while long source rows scroll beneath. */
-.lf-diff-rows > .lf-diff-note-outlet {
+   its code face or change tint. Each card starts at the code column (`--lf-diff-code-at`);
+   under a row it stays pinned inside the visible reader width while long lines scroll. */
+lf-diff .lf-code-note {
+  margin-inline-start: var(--lf-diff-code-at);
+}
+.lf-diff-rows > .lf-code-note {
   position: sticky;
-  inset-inline-start: 0;
-  max-inline-size: 100cqw;
+  inset-inline-start: var(--lf-diff-code-at);
+  max-inline-size: calc(100cqw - var(--lf-diff-code-at));
 }
 /* A note whose line is gone drops the card's caret and states which address it lost at
-   its card's head, which its outlet supplies (lf-diff.ts, `drawNote`). */
-.lf-diff-note-outlet[data-lf-unmatched]::after {
+   its card's head, which its wrapper supplies (lf-diff.ts, `drawNote`). */
+.lf-code-note[data-lf-unmatched]::after {
   content: none;
 }
 [data-lf-unmatched] > lf-diff-note::before {
   content: var(--lf-diff-unmatched);
   display: block;
   color: var(--lf-code-muted);
-  font: var(--lf-font-small);
 }
 @media print {
-  .lf-diff-rows > .lf-diff-note-outlet {
+  .lf-diff-rows > .lf-code-note {
     position: static;
-    max-inline-size: none;
   }
 }

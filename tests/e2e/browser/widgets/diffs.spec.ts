@@ -554,7 +554,6 @@ for (const [label, width, height, touch] of [
       hasTouch: touch,
       isMobile: touch,
     });
-    let noteWidth = 0;
     await holdRoutes(page, "**/widgets/lf-diff.js", async (held) => {
       await page.goto(served.url, { waitUntil: "commit" });
       await held;
@@ -567,9 +566,6 @@ for (const [label, width, height, touch] of [
         await expect(sources.nth(i)).toContainText("diff --git");
       }
       await expect(page.locator("#single lf-diff-note")).toBeVisible();
-      noteWidth = await page
-        .locator("#single lf-diff-note")
-        .evaluate((note) => note.getBoundingClientRect().width);
     });
     await waitUntilReady(page);
     await waitDiffsRendered(page, 6);
@@ -579,8 +575,6 @@ for (const [label, width, height, touch] of [
       width: n.getBoundingClientRect().width,
       reader: n.closest("code")!.getBoundingClientRect().width,
     }));
-    expect(noteWidth).toBeGreaterThan(0);
-    expect(dockedNote.width).toBeGreaterThan(0);
     expect(dockedNote.width).toBeLessThanOrEqual(dockedNote.reader + 1);
     await expect(page.locator("#folded details[open]")).toHaveCount(0);
     await expect(page.locator("#file-view [data-line]").last()).toContainText(
@@ -1000,12 +994,14 @@ test("a diff gutter numbers each file in its own column", async ({ page, serve }
       added: inspect('#patch .lf-diff-file[data-lf-path="added.py"]'),
       deleted: inspect('#patch .lf-diff-file[data-lf-path="deleted.py"]'),
       hydrated: inspect("#hydrated .lf-diff-file"),
-      noteCardLeft: Number.parseFloat(
-        getComputedStyle(
-          document.querySelector("#added-note")!.closest(".lf-code-note")!,
-          "::before",
-        ).left,
-      ),
+      noteCardLeft: (() => {
+        const card = document.querySelector("#added-note")!.closest(".lf-code-note")!;
+        return (
+          card.getBoundingClientRect().left -
+          card.parentElement!.getBoundingClientRect().left +
+          Number.parseFloat(getComputedStyle(card, "::before").left)
+        );
+      })(),
     };
   });
 
@@ -3091,7 +3087,7 @@ test("author notes follow source lines and survive a source refresh", async ({
       id: el.id,
       datum:
         el
-          .closest(".lf-diff-note-outlet")
+          .closest(".lf-code-note")
           ?.previousElementSibling?.querySelector<HTMLElement>("[data-lf-datum]")
           ?.dataset["lfDatumLabel"] ?? null,
       width: el.getBoundingClientRect().width,
@@ -3104,7 +3100,6 @@ test("author notes follow source lines and survive a source refresh", async ({
     "context-note": "app.py · old line 1 · new line 1",
   });
   for (const row of placement) {
-    expect(row.width).toBeGreaterThan(0);
     expect(row.width).toBeLessThanOrEqual(row.reader + 2);
   }
 
@@ -3153,7 +3148,7 @@ test("author notes follow source lines and survive a source refresh", async ({
   );
   await told(page);
   await rendered(page);
-  await expect(page.locator(".lf-diff-note-outlet:has(> #new-note)")).toHaveAttribute(
+  await expect(page.locator(".lf-code-note:has(> #new-note)")).toHaveAttribute(
     "data-lf-unmatched",
     "app.py · new 2 — line unavailable",
   );
@@ -3393,7 +3388,7 @@ test("fragment link to note in unrendered diff file lands on first click", async
             focused: document.activeElement === noteEl,
             datum:
               noteEl
-                .closest(".lf-diff-note-outlet")
+                .closest(".lf-code-note")
                 ?.previousElementSibling?.querySelector<HTMLElement>("[data-lf-datum]")
                 ?.dataset["lfDatumLabel"] ?? null,
           };

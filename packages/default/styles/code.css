@@ -59,7 +59,6 @@ lf-code {
   --lf-block-frame: 1;
   --lf-code-gutter: max(38px, calc(var(--lf-code-digits, 2) * 1ch + 16px));
   --lf-code-ch: 1ch;
-  --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
   background-image: linear-gradient(
     to right,
     var(--lf-code-chrome) var(--lf-code-gutter),
@@ -182,22 +181,25 @@ lf-code[inert][aria-busy] > pre {
   color: var(--lf-pre-bg);
   font-weight: 600;
 }
-/* A docked note wears the shared `.lf-code-note` card (controls.css), indented here to
-   stand under the annotated line's first character (`--lf-code-hang`, stopping where a
+/* A docked note wears the shared `.lf-code-note` card (controls.css), placed here
+   under the annotated line's first character (`--lf-code-hang`, stopping where a
    wrapped line's hang does so a deep note in a narrow frame keeps room for its words).
    A note at the block's foot has no line above it and takes the unindented hang, 2. */
 .lf-code-source > .lf-code-note {
-  --lf-code-note-indent: calc((var(--lf-code-hang, 2) - 2) * var(--lf-code-ch));
-  margin-inline-start: var(--lf-code-note-indent);
+  --lf-code-note-start: calc(
+    var(--lf-code-gutter) + var(--lf-code-gap) + (var(--lf-code-hang, 2) - 2) *
+      var(--lf-code-ch)
+  );
+  margin-inline-start: var(--lf-code-note-start);
 }
 /* Pre-upgrade note standing directly in `<lf-code>` before its module docks it. */
 lf-code[inert][aria-busy] > lf-note {
-  --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
+  --lf-code-note-start: calc(var(--lf-code-gutter) + var(--lf-code-gap));
   display: block;
   box-sizing: border-box;
-  max-inline-size: calc(var(--lf-code-note-at) + 38px + 66ch);
+  max-inline-size: calc(var(--lf-code-note-start) + 38px + 66ch);
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
-    calc(var(--lf-code-note-at) + 12px);
+    calc(var(--lf-code-note-start) + 12px);
   color: var(--lf-code-ink);
   font: var(--lf-font-small);
 }
@@ -276,8 +278,8 @@ lf-code[inert][aria-busy] > lf-note {
   }
   .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-note {
     position: sticky;
-    inset-inline-start: 0;
-    max-inline-size: calc(100cqw - var(--lf-code-note-indent));
+    inset-inline-start: calc(var(--lf-code-gutter) + var(--lf-code-gap));
+    max-inline-size: calc(100cqw - var(--lf-code-note-start));
   }
 }
 @media print {

@@ -9,7 +9,7 @@ import {
   type CanonicalActivity,
   workLists,
 } from "../records/activity";
-import { UNNAMED_AGENT, newEventId, readEvents } from "../records/events";
+import { UNNAMED_AGENT, readEvents } from "../records/events";
 import { STRANDED } from "../records/standing";
 import { waitsOnStep } from "../records/goals";
 import { answerRef } from "../records/tasks";
@@ -36,7 +36,6 @@ import {
 import { Delivery, inlineDelivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HARNESS_CACHE_TTL } from "./harnesses/types";
-import { startEvent } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";
@@ -61,21 +60,18 @@ const declareWork = Effect.fnUntraced(function* (
     pageDir,
     options?.ts !== undefined ? { now: Effect.succeed(options.ts) } : {},
     (txn) =>
-      Effect.gen(function* () {
-        const taskId = newEventId(txn.events);
-        const [, start] = yield* txn.appendAllAdmitted([
-          {
-            kind: "task",
-            id: taskId,
-            author: "agent",
-            ...(voice ?? { session }),
-            subject: { kind: "page" },
-            title: text,
-          },
-          startEvent(taskId, text, voice, turn),
-        ]);
-        return start!;
-      }),
+      txn
+        .appendAdmitted({
+          kind: "task",
+          author: "agent",
+          ...(voice ?? { session }),
+          ...(turn !== null ? { turn } : {}),
+          subject: { kind: "page" },
+          title: text,
+          state: "running",
+          detail: text,
+        })
+        .pipe(Effect.map(({ record }) => record)),
   );
 });
 
@@ -814,7 +810,7 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
   expectFields(wsNew.activity, {
     state: "running",
     detail: "drafting v2",
-    detail_source: { event_id: pageStart.id, item: pageStart["item"] },
+    detail_source: { event_id: pageStart.id, item: pageStart.id },
   });
   assert.strictEqual(
     wsNew.workflows.find((w) => w.input === cNew.id)?.state,
@@ -874,7 +870,7 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
   const oldIso = DateTime.formatIso(
     DateTime.subtractDuration(yield* DateTime.now, Duration.minutes(25)),
   );
-  const otherTask = yield* appendEvent(
+  yield* appendEvent(
     pRec,
     {
       kind: "task",
@@ -883,18 +879,8 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
       session: "other",
       subject: { kind: "page" },
       title: "Other",
-    },
-    oldIso,
-  );
-  yield* appendEvent(
-    pRec,
-    {
-      kind: "start",
-      author: "agent",
-      agent: "Agent",
-      session: "other",
-      item: otherTask.id,
-      text: "Working elsewhere",
+      state: "running",
+      detail: "Working elsewhere",
     },
     oldIso,
   );

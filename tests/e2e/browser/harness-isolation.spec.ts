@@ -188,7 +188,11 @@ test("warm host commands and locked log appends stay isolated across sessions", 
 
   const firstEvents = await first.served.readEvents();
   expect(firstEvents.some((event) => event.kind === "task")).toBe(true);
-  expect(firstEvents.some((event) => event.kind === "start")).toBe(true);
+  expect(
+    firstEvents.some(
+      (event) => event.kind === "task_status" && event.state === "running",
+    ),
+  ).toBe(true);
   expect(firstEvents.some((event) => event.kind === "ack")).toBe(true);
   expect((await second.served.readEvents()).map((event) => event.kind)).toEqual([
     "version",

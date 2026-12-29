@@ -320,11 +320,12 @@ test.describe("pin seating, folding, and controls", () => {
 
         expect(precedes(before, price)).toBe(true);
         await served.appendEvent({
-          kind: "start",
+          kind: "task_status",
           author: "agent",
           agent: "Claude",
           item: comment.id,
-          text: "Checking the price",
+          state: "running",
+          detail: "Checking the price",
         });
         const barLoc = page.locator('.lf-at-work-bar[data-lf-for="price"]');
         await expect(barLoc).toBeVisible();

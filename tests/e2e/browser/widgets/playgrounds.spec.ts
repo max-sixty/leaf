@@ -875,7 +875,6 @@ test("a playground keeps one typed working state until the user chooses", async 
     const view = await openQuestions(page);
     await showDone(page);
     const row = view.locator('.lf-fp-work-item[data-lf-key="widget:card-playground"]');
-    await row.locator(".lf-fp-work-line").click();
     await btn(row, "Undo").click();
   });
   expect((await served.readEvents()).at(-1)?.kind).toBe("undo");

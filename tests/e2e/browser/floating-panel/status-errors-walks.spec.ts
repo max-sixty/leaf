@@ -625,7 +625,7 @@ test("walk pips show beside status, keep shownWindow, and stay between answered 
     expectNear(before.bottom, foot, 1);
 
     await openQuestions(page);
-    await page.locator(".lf-fp-work-item").first().locator(".lf-fp-show").click();
+    await page.locator(".lf-fp-work-item").first().locator(".lf-fp-work-line").click();
     await expect(page.locator("#schema-decision")).toBeFocused();
     const pips = inField(page, ".lf-stops");
     await expectPips(pips, "Question 1 of 2");

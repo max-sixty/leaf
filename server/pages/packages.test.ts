@@ -791,7 +791,7 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
         const ref = yield* cmdReference(diffPage);
         const producer = (
-          (ref.$data.contracts["unified-diff"] as RegistryObject)[
+          (ref.$data!.contracts["unified-diff"] as RegistryObject)[
             "instructions"
           ] as RegistryObject
         )["producer"] as string;

@@ -511,9 +511,11 @@ table {
   overflow: auto hidden;
   border-collapse: collapse;
   font: var(--lf-t-5)/1.5 var(--lf-sans);
-  /* Its rows reach its edges, so it holds the room their marks take there. */
+  /* Its rows reach the prose's edges, and it holds the room their marks take past them,
+     which no width given the table counts. */
   margin: 18px calc(-1 * var(--lf-focus-ring-w));
   padding: var(--lf-focus-ring-w);
+  box-sizing: content-box;
   font-variant-numeric: tabular-nums;
 }
 
@@ -651,7 +653,8 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
      columns on narrow viewports or thread cards (`--lf-row-names-max` in rendered.css). */
   & > * > tr > :where(th, td):first-child {
     position: sticky;
-    inset-inline-start: 0;
+    /* Past the table's padding to its own edge, or cells would show beside the names. */
+    inset-inline-start: calc(-1 * var(--lf-focus-ring-w));
     z-index: 1;
   }
   & > * > tr > :where(th, td):first-child:not([colspan]) {

@@ -289,6 +289,11 @@
     max-inline-size: 100%;
     box-sizing: border-box;
   }
+  /* A theme's table holds its marks' room as padding (prose-face.css), which the width
+   * of its columns leaves out. */
+  table[data-lf-space] {
+    box-sizing: content-box;
+  }
   @container style(--lf-allocates-space: 1) {
     [data-lf-space="wide"] {
       max-inline-size: min(100%, var(--lf-wide));

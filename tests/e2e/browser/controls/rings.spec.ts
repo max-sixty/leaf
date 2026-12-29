@@ -714,7 +714,7 @@ test("hovering inside a commented element draws no contour under the pointer", a
 });
 
 test(
-  "a thread contour stands clear of a paragraph, flush on an option and inside a table's row",
+  "a thread contour stands clear of a paragraph, and on the edge of an option and a table's row",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(
@@ -745,7 +745,7 @@ test(
     for (const [ident, side] of [
       ["said", 1],
       ["place", 0],
-      ["row", -1],
+      ["row", 0],
     ] as const) {
       await openPanelThread(page, ids[ident]!);
       await page

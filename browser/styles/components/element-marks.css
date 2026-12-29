@@ -332,12 +332,17 @@
    colour the comment will have. It is the one mark about a box that fills it, and only
    while the user aims, so it covers the ground a chosen or hovered box wears. Where the
    brackets reach over a list marker, the veil reaches with them and the brackets' clip
-   trims the vertical overshoot (`--lf-band-over`). */
+   trims the vertical overshoot (`--lf-band-over`). WebKit draws no shadow on a table's
+   rows and row groups, so theirs is a background. */
 :where([data-lf-aimed]) {
   box-shadow:
     inset 0 0 0 100vmax var(--lf-mark),
     var(--lf-aim-veil-shift) 0 0
       calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark);
+}
+:where(tr, thead, tbody, tfoot):where([data-lf-aimed]) {
+  background-image: linear-gradient(var(--lf-mark) 0 0) !important;
+  box-shadow: none;
 }
 :where(
   [data-lf-aimed][data-lf-beside-marker]:not(

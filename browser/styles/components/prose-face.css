@@ -7,6 +7,13 @@
  * Markdown, and `lf-text-document` previews). Each consumer wraps these rules in
  * `@layer lf-reading-face` and its own `@scope` boundary. */
 
+/* A table keeps room under its content for an overlay scrollbar's track. */
+@media screen {
+  table {
+    padding-block-end: var(--lf-text-scroll-clearance);
+  }
+}
+
 /* A table's columns hold what is in them, and the space between two of them is
  * one gutter wide. display:block shrink-wraps the grid inside a block box so a table
  * takes the measure only when its content asks for it, wraps its cells, all but a
@@ -18,16 +25,9 @@ table {
   border-collapse: collapse;
   font: var(--lf-t-5)/1.5 var(--lf-sans);
   /* Its rows reach its edges, so it holds the room their marks take there. */
-  margin: calc(18px - var(--lf-focus-ring-w)) calc(-1 * var(--lf-focus-ring-w));
+  margin: 18px calc(-1 * var(--lf-focus-ring-w));
   padding: var(--lf-focus-ring-w);
   font-variant-numeric: tabular-nums;
-}
-
-/* A table keeps room under its content for an overlay scrollbar's track. */
-@media screen {
-  table {
-    padding-block-end: var(--lf-text-scroll-clearance);
-  }
 }
 
 /* A table standing in the column or a flow, whose box holds the prose's measure
@@ -38,6 +38,15 @@ table {
     min-inline-size: min(100%, var(--lf-col));
   }
 }
+
+/* #region editorial */
+table {
+  /* An outer cell's room on its outer side, between its words and the mark on their
+     row. It holds whatever a cell's contents draw outside their box, a focus ring or a
+     capture's lift, whose blur reaches furthest, since the table clips past its edges. */
+  --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
+}
+/* #endregion */
 
 table > * {
   --lf-top: 0px;
@@ -95,6 +104,16 @@ td:where(:not([align])) {
 td[align="right"] {
   white-space: nowrap;
 }
+
+/* #region editorial */
+tr > :first-child {
+  padding-inline-start: var(--lf-table-edge);
+}
+
+tr > :last-child {
+  padding-inline-end: var(--lf-table-edge);
+}
+/* #endregion */
 
 th:not([scope="row"]) {
   font-size: var(--lf-t-working-label);

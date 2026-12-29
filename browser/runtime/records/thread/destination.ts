@@ -237,14 +237,15 @@ export type OpeningReading = {
   readonly primary: PrimaryPresentation | null;
   readonly seats: ReadonlyMap<string, SeatOffer>;
 };
-/** The registered primary reader: its owner, how it opens a thread, its reader, and
- *  which threads it takes by its own choice (`takes`), which a reader that omits it does
- *  with every thread. */
+/** The registered primary reader: its owner, how it opens a thread, its reader, which
+ *  threads it takes by its own choice (`takes`), which a reader that omits it does with
+ *  every thread, and whether a send leaves the user in the box they wrote in (`keeps`). */
 export type PrimaryPresentation = {
   owner: Element;
   open: OpenPrimary;
   reader: ReaderDestinations;
   takes?: ((get: AtomRead, key: string) => boolean) | undefined;
+  keeps?: boolean | undefined;
 };
 // The thread opening (the header): the open thread and the reader asked for, which a
 // route records as it commits to a reader (`record`), the views that draw it change as
@@ -294,6 +295,11 @@ const marginCard = createStateAtom<MarginCard | null>(null);
 const travel = createStateAtom<UserIntent | null>(null);
 /** The primary reader holding the place now. */
 export const primaryNow = () => readAtom(primary);
+/** Whether `at` stands in a reader that keeps the user where they write as they send. */
+export const keepsWriter = (at: Element | null) => {
+  const reader = primaryNow();
+  return Boolean(at && reader?.keeps && renderedUnder(at, reader.owner));
+};
 /** The margin's card, where the margin stands. */
 export const marginCardNow = () => marginCard.peek();
 /** The margin's card reports what it can draw until what this returns lets go. */

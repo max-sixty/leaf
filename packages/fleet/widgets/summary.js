@@ -424,7 +424,11 @@ export const Summary = Html.component({
 
     const chat = model.earlier ? model.chat : model.chat.slice(-SHOWN);
     const replying = model.replying === null ? null : h.reads.standing[model.replying];
-    const reader = PrimaryReader({ ready: model.ready, release: model.release }).pipe(
+    const reader = PrimaryReader({
+      ready: model.ready,
+      release: model.release,
+      keeps: true,
+    }).pipe(
       Mount.map((event) =>
         event._tag === "Open"
           ? Message.Reached({

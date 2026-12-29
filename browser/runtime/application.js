@@ -56,6 +56,7 @@ import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
   drawn,
+  keepsWriter,
   record,
   release,
   supplyCard,
@@ -376,12 +377,13 @@ export function applicationLayer({
           comment.putAway();
           return true;
         },
-        registerThreadPresentation: (owner, open) =>
-          attachPrimary({ owner, open, reader: readerAt(owner) }),
+        registerThreadPresentation: (owner, open, keeps) =>
+          attachPrimary({ owner, open, reader: readerAt(owner), keeps }),
         // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
         // user on the thread it starts as a send from Leaf's own comment box does
         // (annotations/composing/box.js), with the page left where it stands, and
-        // only while the user hasn't moved on.
+        // only while the user hasn't moved on. A reader that keeps the user in its box
+        // shows the thread with focus left there.
         startThread: (command               ) => {
           const intent = retainUserIntent();
           const started = acts.create({
@@ -392,6 +394,7 @@ export function applicationLayer({
             void acts.open(started.key, {
               part: "thread",
               travel: false,
+              focus: !keepsWriter(focused(readAtom)),
               intent,
             });
           return started;

@@ -2047,6 +2047,7 @@ test.describe("the summary", () => {
     await writeField(box, "what does the bracket hold?");
     await sending(page, "the message", () => page.keyboard.press("Enter"));
     await expect(said("what does the bracket hold?")).toBeInViewport({ ratio: 1 });
+    await expect(box).toBeFocused();
 
     await said("Yes, at noon.").getByRole("button", { name: "Reply" }).click();
     const reply = textField(view, { name: "Reply", exact: true });
@@ -2055,6 +2056,7 @@ test.describe("the summary", () => {
     await sending(page, "the reply", () => page.keyboard.press("Enter"));
     const sent = (await served.readEvents()).find(({ text }) => text === "good");
     expect(sent?.["parent"]).toBe("asked-0");
+    await expect(reply).toBeFocused();
     await view.getByRole("button", { name: "New message" }).click();
     await expect(box).toBeFocused();
   });

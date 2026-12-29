@@ -218,7 +218,11 @@ export class ThreadActions extends Context.Service<
     /** Make the package's view under `owner` the page's primary thread reader until the
      *  returned end (records/thread/destination.js, `attachPrimary`), opening a thread
      *  as `open` does. */
-    registerThreadPresentation: (owner: Element, open: OpenPrimary) => () => void;
+    registerThreadPresentation: (
+      owner: Element,
+      open: OpenPrimary,
+      keeps?: boolean,
+    ) => () => void;
     startThread: (command: CreateComment) => ReturnType<ThreadActs["create"]>;
     threadActions: ThreadActs;
     commands: ThreadCommands;

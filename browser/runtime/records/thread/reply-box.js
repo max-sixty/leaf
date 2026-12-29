@@ -32,6 +32,7 @@ import { ThreadActions } from "./actions.js";
 import { CommentField, RestPressSchema, CommentFieldProps } from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
 import { WalkStopsSchema } from "../walk-pips.js";
+import { keepsWriter } from "./destination.js";
 import { landInThread, landSent } from "./landing.js";
 
 // ---------------------------------------------------------------------------
@@ -134,7 +135,7 @@ const sendLayer = SendReply.toLayer(
           return null;
         }
         if (!lands) return null;
-        landSent(input);
+        if (!keepsWriter(input)) landSent(input);
         return { foot };
       });
   }),

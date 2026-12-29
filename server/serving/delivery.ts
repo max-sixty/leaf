@@ -46,7 +46,6 @@ import {
 } from "./document-markers";
 import {
   BROWSER_DIRS,
-  escapeRegex,
   type ExecutingArtifact,
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
@@ -58,7 +57,7 @@ export type Address = (pathWithSuffix: string) => string | undefined;
 const textEncoder = new TextEncoder();
 
 const PAGE_PATH_RE = new RegExp(
-  `^/(?:(?:page|${MEDIA_DIR}|${BROWSER_DIRS.join("|")})/.+|${LAYER_TOP_FILES.map(escapeRegex).join("|")})$`,
+  `^/(?:(?:page|${MEDIA_DIR}|${BROWSER_DIRS.join("|")})/.+|${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
 );
 
 type TextEdit = readonly [start: number, end: number, replacement: string];

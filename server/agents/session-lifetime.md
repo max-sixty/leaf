@@ -286,8 +286,9 @@ themselves and take none.
 
 ## Lifetime
 
-`service.json` records whether a page should be served and for how long, which any start
-can make persistent (`../../skills/leaf/references/serving-pages.md`, "Page lifetime").
+`service.json` records whether a page should be served and for how long. `leaf server
+start --lifetime` changes how long without restarting a running server
+(`../../skills/leaf/references/serving-pages.md`, "Page lifetime").
 A `session` server retires a second or two after no live session holds its page, and a
 `persistent` one runs until `leaf server stop`. A claim coming or going never changes
 the record, so a session that takes the page after its server retired can revive it.

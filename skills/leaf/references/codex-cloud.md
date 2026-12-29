@@ -17,16 +17,16 @@ HTTP previews, and their updates reach you only while `leaf wait` runs in your t
 4. **Send the user the link in a message, without ending your turn.** The link is the
    `url` that `leaf server start` prints, with `https://<the preview's host name>` in place
    of its `http://…:<port>`.
-5. **Wait.** Run `timeout 290 leaf wait` in unified exec and poll it with `write_stdin`
-   until it ends. If it prints a delivery, confirm it with `leaf delivery ack <id>` and
-   answer it. Either way, run it again: a pick or a comment is seldom the user's last.
-   Leaf can't see your turn end, and the page says you are listening for as long as a wait
-   runs, which is why each one stops by itself.
+5. **Wait.** Run `timeout 290 leaf wait || true` in unified exec and poll it with
+   `write_stdin` until it ends. If it prints a delivery, confirm it with `leaf delivery ack
+   <id>` and answer it. Either way, run it again: a pick or a comment is seldom the user's
+   last. Leaf can't see your turn end, and the page says you are listening for as long as a
+   wait runs, which is why each one stops by itself.
 
 End the turn once the user says they are done, or when they have been silent for long,
 such as an hour. Say in your last message that you have stopped watching the page, and that
 what they do there from now on reaches you once they write in this chat.
 
 Begin that later turn with `leaf server start <page>`, in case the machine slept, and then
-`timeout 5 leaf wait`, which prints at once what came in between. Answer that along with
-what they wrote, then go on waiting as before.
+`timeout 5 leaf wait || true`, which prints at once what came in between. Answer that along
+with what they wrote, then go on waiting as before.

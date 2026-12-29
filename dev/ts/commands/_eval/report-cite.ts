@@ -19,6 +19,7 @@ import {
   htmlElements,
 } from "../../../../server/source/html.ts";
 import { userError } from "../../lib/cli.ts";
+import { isFile } from "../../lib/fixtures.ts";
 import type { Sample } from "./eval-records.ts";
 import {
   authorLabel,
@@ -149,7 +150,7 @@ export const readReview = (
       element.attrs.map(({ name, value }) => [name, value]),
     );
     const file = attributes["file"];
-    if (file !== undefined && !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+    if (file !== undefined && !isFile(file)) {
       throw userError(`Citation names no file: ${file}`);
     }
     return {

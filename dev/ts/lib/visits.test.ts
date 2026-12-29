@@ -1,26 +1,17 @@
 /** Regression tests for `--log` event admission and arm-scoped `server/` isolation. */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readEvents } from "../../../server/records/events.ts";
+import { useTempDirs } from "../test-helpers.ts";
 import { armMissingMedia, armRecords } from "./arm-records.ts";
 import { runArmLeaf } from "./arms.ts";
 import { REPO_ROOT } from "./repo.ts";
 import { admitLogEvents, VisitsLayer, type VisitsServices } from "./visits.ts";
 
-const tempDirs: Array<string> = [];
-const makeTemp = () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "leaf-visits-test-"));
-  tempDirs.push(dir);
-  return dir;
-};
-
-afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
-});
+const makeTemp = useTempDirs("leaf-visits-test-");
 
 const TestLayer = VisitsLayer.pipe(Layer.provideMerge(BunServices.layer));
 const run = <A, E>(eff: Effect.Effect<A, E, VisitsServices>) =>

@@ -785,8 +785,16 @@ export const browserScrolls = (box         ) => {
 };
 // Whether the reader's input has set `box` scrolling: a sequence it started
 // (`startReaderScroll`), from the input, before the browser moves the box, until the
-// sequence ends. A sequence layout starts, as a clamp does, is not the reader's.
+// sequence ends or Leaf lands in the box (`leaveReader`). A sequence layout starts, as a clamp does, is not the reader's.
 export const readerScrolls = (box         ) => Boolean(sequences.get(box)?.reader);
+// A landing of Leaf's takes `box` from the reader's sequence (scrolling.js, `startScroll`):
+// it has stopped any scroll the browser drove (`stopWhereItStands`), and its own
+// moves are no scroll of the reader's, though it lands within the quiet spell after a
+// scroll key that moved nothing, as ArrowDown in a list the list takes does.
+export function leaveReader(box         ) {
+  const sequence = sequences.get(box);
+  if (sequence) delete sequence.reader;
+}
 export function watchScrollEnds(listener                        ) {
   endListeners.add(listener);
   return () => endListeners.delete(listener);

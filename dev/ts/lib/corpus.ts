@@ -19,6 +19,7 @@ import { readEvents } from "../../../server/records/events.ts";
 import { sampleEvents, threadNames } from "../../../server/records/threads.ts";
 import {
   elementAttrs,
+  htmlElements,
   isHtmlElement,
   parseSourceDocument,
   relTokens,
@@ -31,7 +32,7 @@ import {
 import type { RevisionCache } from "../../../server/source/revisions.ts";
 import { atomicReplaceFiles } from "../../../server/storage/files.ts";
 import { asUserError, tryUser, userError } from "./cli.ts";
-import { catalogSources, escapeHtmlFull, walkHtmlElements } from "./docs.ts";
+import { catalogSources, escapeHtmlFull } from "./docs.ts";
 import {
   authoredSources,
   bindingsFile,
@@ -98,7 +99,7 @@ export const wholeDocument = (
     const parsed = yield* tryUser(() =>
       parseSourceDocument(fs.readFileSync(source, "utf8")),
     );
-    const body = walkHtmlElements(parsed.tree).find((el) => el.tagName === "body");
+    const body = [...htmlElements(parsed.tree)].find((el) => el.tagName === "body");
     if (body === undefined) return false;
     return body.childNodes.some(
       (child) =>
@@ -223,7 +224,7 @@ export const buildCorpusData = (
 };
 
 const mainBody = (source: string, parsed: SourceDocument): string => {
-  const mains = walkHtmlElements(parsed.tree).filter((el) => el.tagName === "main");
+  const mains = [...htmlElements(parsed.tree)].filter((el) => el.tagName === "main");
   if (mains.length !== 1) {
     throw userError(`${path.basename(source)}: expected exactly one <main>…</main>`);
   }
@@ -274,7 +275,7 @@ export const buildCorpus = (inputs: ReadonlyArray<string>): string => {
     const parsed = parseSourceDocument(text);
     const label = escapeHtmlFull(parsed.title);
 
-    const headEl = walkHtmlElements(parsed.tree).find((el) => el.tagName === "head");
+    const headEl = [...htmlElements(parsed.tree)].find((el) => el.tagName === "head");
     if (headEl !== undefined) {
       for (const asset of headEl.childNodes) {
         if (!isHtmlElement(asset)) continue;
@@ -442,7 +443,7 @@ export const buildCorpusEvents = (
       const html = yield* tryUser(() => fs.readFileSync(source, "utf8"));
       const document = parseSourceDocument(html);
       const selected = new Set<string>();
-      for (const el of walkHtmlElements(document.tree, { enterTemplates: true })) {
+      for (const el of htmlElements(document.tree, { enterTemplates: true })) {
         if (el.tagName !== "template") continue;
         const attrs = elementAttrs(el);
         if (!Object.hasOwn(attrs, "data-sample")) continue;

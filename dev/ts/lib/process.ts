@@ -150,6 +150,13 @@ export const freePort: Effect.Effect<number, CliError.UserError> = tryAsync(
     }),
 );
 
+/** Flags that isolate a Bun subprocess from ambient installs, `.env`, and `bunfig.toml`. */
+export const ISOLATED_BUN_FLAGS = [
+  "--no-install",
+  "--no-env-file",
+  "--config=/dev/null",
+] as const;
+
 /** The merge base of `HEAD` and `origin/main`. */
 export const mergeBase = (root: string = REPO_ROOT) =>
   runChecked("git", ["-C", root, "merge-base", "HEAD", "origin/main"], {

@@ -120,7 +120,7 @@ export const AUTHORED_ALLOCATIONS: Readonly<Record<string, ReadonlyArray<string>
   ...PAGE_ALLOCATIONS_MAP,
 };
 
-const AUTHORED_CLASSES: ReadonlySet<string> = (() => {
+export const AUTHORED_CLASSES: ReadonlySet<string> = (() => {
   const classes = new Set<string>();
   for (const key of Object.keys(leafIdioms())) {
     for (const match of key.matchAll(/\.(lf-[\w-]+)/g)) {
@@ -237,11 +237,20 @@ export const elementAttrs = (
 };
 
 /** Yield every descendant element under `root` in document (pre-order) order. */
-export function* htmlElements(root: HtmlNode): Generator<HtmlElement> {
+export function* htmlElements(
+  root: HtmlNode,
+  options?: { readonly enterTemplates?: boolean },
+): Generator<HtmlElement> {
   if (!("childNodes" in root)) return;
   for (const child of root.childNodes) {
-    if (isHtmlElement(child)) yield child;
-    yield* htmlElements(child);
+    if (isHtmlElement(child)) {
+      yield child;
+      if (options?.enterTemplates && isHtmlTemplate(child)) {
+        yield* htmlElements(child.content, options);
+        continue;
+      }
+    }
+    yield* htmlElements(child, options);
   }
 }
 

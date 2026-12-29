@@ -9,6 +9,13 @@ import path from "node:path";
 export const fileStem = (filePath: string): string =>
   path.basename(filePath, path.extname(filePath));
 
+/** Replace file stem suffix (e.g. `foo.html` -> `foo.data.json`). */
+export const withSuffix = (filePath: string, suffix: string): string => {
+  const ext = path.extname(filePath);
+  const base = ext ? filePath.slice(0, -ext.length) : filePath;
+  return `${base}${suffix}`;
+};
+
 export const toPosix = (p: string): string => p.split(path.sep).join("/");
 
 /** `target` with the links of whatever part of it exists resolved. */

@@ -13,6 +13,7 @@ import { parseSourceDocument } from "../../../../../server/source/html.ts";
 import { readLayerPackagesRaw } from "../../../../../server/source/layer.ts";
 import { HTML_NAME_RE } from "../../../../../server/source/registry.ts";
 import { canonicalPath, isWithinDir } from "../../../../../server/storage/files.ts";
+import { walkFiles } from "../../../lib/fixtures.ts";
 import { runPromptfooEffect } from "../promptfoo.ts";
 
 export interface GraderContext {
@@ -107,9 +108,6 @@ export const localPackages = (page: string): Promise<ReadonlyArray<LocalPackage>
 
 /** Files under `dir` whose names end in `suffix`, as sorted paths relative to it. */
 export const filesUnder = (dir: string, suffix: string): ReadonlyArray<string> =>
-  fs.existsSync(dir)
-    ? fs
-        .readdirSync(dir, { recursive: true, encoding: "utf8" })
-        .filter((rel) => rel.endsWith(suffix))
-        .sort()
-    : [];
+  walkFiles(dir)
+    .map((file) => path.relative(dir, file))
+    .filter((rel) => rel.endsWith(suffix));

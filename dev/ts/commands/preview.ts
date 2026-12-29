@@ -47,7 +47,7 @@ import { authoredFlag, optionalBaseFlag } from "../lib/arms.ts";
 import { userError } from "../lib/cli.ts";
 import { isFile, namedSource } from "../lib/page-fixtures.ts";
 import { resolvePath } from "../lib/paths.ts";
-import { runInherited } from "../lib/process.ts";
+import { ISOLATED_BUN_FLAGS, runInherited } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { DEFAULT_DEVTOOLS_PORT } from "./_preview/devtools.ts";
 import {
@@ -129,9 +129,7 @@ const runForeignWorker = (options: {
     return yield* runInherited(
       process.execPath,
       [
-        "--no-install",
-        "--no-env-file",
-        "--config=/dev/null",
+        ...ISOLATED_BUN_FLAGS,
         `--tsconfig-override=${tsconfig}`,
         path.join(options.runtime, "dev", "ts", "main.ts"),
         "preview",

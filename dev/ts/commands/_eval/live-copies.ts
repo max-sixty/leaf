@@ -11,7 +11,7 @@ import type { WholePageState } from "../../../../server/commands/page-state.ts";
 import { EVENTS_FILE } from "../../../../server/storage/files.ts";
 import { runArmLeaf, spawnTempServer } from "../../lib/arms.ts";
 import { asUserError, tryUser } from "../../lib/cli.ts";
-import { recordRunContext, walkFiles } from "../../lib/fixtures.ts";
+import { copyTree, recordRunContext, walkFiles } from "../../lib/fixtures.ts";
 import { prepareArmSource } from "../../lib/visits.ts";
 import { servePlainHtml } from "./plain-html.ts";
 
@@ -74,9 +74,7 @@ export const liveCopies = Effect.fn("liveCopies.liveCopies")(function* (
     pageDirs,
     Effect.fnUntraced(function* (page) {
       const directory = path.join(scratch, "pages", path.basename(page));
-      yield* tryUser(() =>
-        fs.cpSync(page, directory, { recursive: true, dereference: true }),
-      );
+      yield* tryUser(() => copyTree(page, directory));
       const address = yield* plain
         ? servePlainHtml(directory)
         : spawnTempServer(arm, state, directory);

@@ -55,10 +55,10 @@ as any architectural problem they leave stays easy to fix.
 
 ## Current focus
 
-Put first the work that makes Leaf's core better and simpler, moves the browser runtime
-onto idiomatic Effect ("Responsiveness"), or makes widgets and packages easier to write.
-Small refinements to existing widgets matter less. A change that needs a complication in
-the core is unlikely to land unless the case can be used to make the core better.
+Put first the work that makes Leaf's core better and simpler, or makes widgets and
+packages easier to write. Small refinements to existing widgets matter less. A change
+that needs a complication in the core is unlikely to land unless the case can be used to
+make the core better.
 
 ## The maintainer decides
 
@@ -130,14 +130,10 @@ state from its markup and log, grows no faster than `n log n` in page size `n`.
 Admitting an event on the server may take longer as the log grows. `leaf-dev bench`
 reports growth for a person to judge, and no test passes or fails on a timing.
 
-Leaf's browser runtime is partway through a move onto idiomatic Effect
-(`browser/AGENTS.md`, "Renderers"), and the runtime's own targets
-(`browser/runtime/AGENTS.md`) apply once it is done. Until then, judge each step and
-prototype by how idiomatic it is, and add no cache or index that the idiomatic form
-wouldn't have. Check only how its cost grows with page size: before landing a step, run
+Before landing a change to the work the browser runtime does for an input or a load, run
 `leaf-dev bench` on the base and on the change, and fix a measurement that is newly over
-its limit or whose order of growth rose. Beyond that, no step, prototype or review
-compares designs by a timing, investigates one, or holds a merge on one.
+its limit or whose order of growth rose. `browser/runtime/AGENTS.md` sets the runtime's
+targets for one keystroke and one wheel step.
 
 ## Pages across Leaf updates
 
@@ -198,8 +194,8 @@ sidecar, and `skills/leaf/` is the shipped skill for page/package authors.
 `.claude/skills/developing-leaf/` is the maintainer workflow (load `/developing-leaf`
 for any work on Leaf itself). Read an area's `AGENTS.md` before changing or reviewing
 it: `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
-`packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
-`worker/README.md` for `leaf.page`).
+`packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `dev/in_page/`
+(including `tests/in_page/`), `build/` (plus `worker/README.md` for `leaf.page`).
 
 The README and the home page (`docs/index.html`) present Leaf in a simple frame: what it
 is, something to look at, and how to install it. Leaving a fact out of them needs no

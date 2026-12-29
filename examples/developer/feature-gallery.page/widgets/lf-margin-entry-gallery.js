@@ -1,6 +1,6 @@
 /* lf-margin-entry-gallery: one live margin entry at the gallery's own margin, and the
  * words beside it that say what to try. Every face a margin entry wears is reviewed
- * with `uv run leaf-dev margin-entries`, which draws each as Leaf does.
+ * with `dev/leaf-dev margin-entries`, which draws each as Leaf does.
  *
  * The gallery's own contribution, Inspect projection, is data the view states with
  * `Contribute` from its Model. Leaf draws it beside the gallery and as a labeled row in

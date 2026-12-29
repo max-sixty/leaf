@@ -180,19 +180,6 @@ export const drawnMarkup = (text: string): string => {
 export const collapse = (text: string): string =>
   text.replace(COLLAPSE_RE, " ").replace(/^ +| +$/g, "");
 
-const PY_WS_RE = /[\s\x1c-\x1f\x85]+/;
-
-/** Put `words` on one line, cut at a word boundary to fit `limit` characters, ending in `…` when cut. */
-export const fitted = (words: string, limit: number): string => {
-  const line = words.split(PY_WS_RE).filter(Boolean).join(" ");
-  const characters = [...line];
-  if (characters.length <= limit) return line;
-  const prefix = characters.slice(0, Math.max(0, limit - 1)).join("");
-  const lastSpace = prefix.lastIndexOf(" ");
-  const cut = lastSpace >= 0 ? prefix.slice(0, lastSpace) : prefix;
-  return `${cut.replace(/[ ,;:]+$/, "")}\u2026`;
-};
-
 const mdNodes = (source: string): ReadonlyArray<HtmlNode> =>
   parse5.parseFragment(renderMarkdownBody(source)).childNodes;
 
@@ -250,6 +237,18 @@ interface PassageContext {
 const EMPTY_STRING_MAP: ReadonlyMap<string, string> = new Map();
 const EMPTY_REWRITES_MAP: ReadonlyMap<string, readonly [string, string]> = new Map();
 
+const needsWordSpace = (
+  data: string,
+  words: string,
+  previousChar: string,
+  space: boolean,
+  prose: boolean,
+  sameNode: boolean,
+): boolean =>
+  space ||
+  COLLAPSE.has(data[0]!) ||
+  (!prose && !sameNode && !CLOSING.has(words[0]!) && !OPENING.has(previousChar));
+
 /** Read a `SourceDocument`'s passages, containment, fences, retired slots, and empty decided wrappers. */
 export const pagePassages = (
   document: SourceDocument,
@@ -292,12 +291,14 @@ export const pagePassages = (
     if (
       last !== undefined &&
       (brk ||
-        space ||
-        COLLAPSE.has(data[0]!) ||
-        (!context.prose &&
-          context.node !== last.node &&
-          !CLOSING.has(words[0]!) &&
-          !OPENING.has(runs[runs.length - 1]!.slice(-1))))
+        needsWordSpace(
+          data,
+          words,
+          runs[runs.length - 1]!.slice(-1),
+          space,
+          context.prose,
+          context.node === last.node,
+        ))
     ) {
       words = ` ${words}`;
     }
@@ -520,8 +521,8 @@ interface WalkContext {
  * Count prose words (`shown` on arrival, `collapsed` in closed `<details>`,
  * `[hidden]`, or `[popover]`) and `scanned` words in shorter blocks.
  */
-export const countPageWords = (markup: string, registry: PageRegistryMap) => {
-  const tree = parse5.parse(markup, { scriptingEnabled: true });
+export const countPageWords = (document: SourceDocument, registry: PageRegistryMap) => {
+  const { tree } = document;
 
   const read = (arrival: boolean): readonly [number, number] => {
     const blocks: Array<string> = [""];
@@ -532,7 +533,7 @@ export const countPageWords = (markup: string, registry: PageRegistryMap) => {
 
     const write = (data: string, c: WalkContext): void => {
       if (last !== undefined && c.block !== last.block) brk = true;
-      const words = data.replace(COLLAPSE_RE, " ").replace(/^ +| +$/g, "");
+      const words = collapse(data);
       if (!words) {
         if (data.length > 0) space = true;
         return;
@@ -543,12 +544,14 @@ export const countPageWords = (markup: string, registry: PageRegistryMap) => {
       } else {
         const sep =
           last !== undefined &&
-          (space ||
-            COLLAPSE.has(data[0]!) ||
-            (!c.prose &&
-              c.node !== last.node &&
-              !CLOSING.has(words[0]!) &&
-              !OPENING.has(cur[cur.length - 1]!)))
+          needsWordSpace(
+            data,
+            words,
+            cur.slice(-1),
+            space,
+            c.prose,
+            c.node === last.node,
+          )
             ? " "
             : "";
         blocks[blocks.length - 1] = cur + sep + words;
@@ -567,9 +570,7 @@ export const countPageWords = (markup: string, registry: PageRegistryMap) => {
       if (isHtmlText(node)) {
         if (parent && !parent.silenced && !parent.withheld) {
           write(
-            entryFor(registry, parent.node.tagName).content === "markdown"
-              ? renderedWords(renderMarkdownBody(node.value))
-              : node.value,
+            shownWords(node.value, entryFor(registry, parent.node.tagName)),
             parent,
           );
         }
@@ -591,14 +592,12 @@ export const countPageWords = (markup: string, registry: PageRegistryMap) => {
 
       const entry = entryFor(registry, tag);
       const attrs = elementAttrs(node);
-      const data = entry.content === "data" || entry.content === "markdown";
+      const data = bodyIsData(entry as Pick<ElementDeclaration, "content">);
       const member =
         parent !== undefined &&
         Array.isArray(entry.owners) &&
         entry.owners.includes(parent.node.tagName) &&
         (entry.content ?? "markup") === "markup";
-      const upgraded =
-        registry.$modules !== undefined && Object.hasOwn(registry.$modules, tag);
 
       const c: WalkContext = {
         node,
@@ -610,7 +609,7 @@ export const countPageWords = (markup: string, registry: PageRegistryMap) => {
           (attrs.class ?? "").split(/\s+/).includes("lf-ui"),
         withheld:
           (Boolean(parent?.withheld) && !member) ||
-          (upgraded && !entry.verbatim && data),
+          (upgraded(registry, tag) && !entry.verbatim && data),
         registered: inRegistered || Object.hasOwn(registry, tag),
       };
 

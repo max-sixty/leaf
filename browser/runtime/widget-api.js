@@ -45,7 +45,6 @@ export { frameFor } from "./dom/arrivals.js";
 // nothing (the header).
 export { readAtom } from "./base/state-atom.js";
 export { shadowStage } from "./shadow-stage.js";
-export { asSearchField } from "./dom/control-labels.js";
 export { focusDestination } from "./dom/focus.js";
 export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";

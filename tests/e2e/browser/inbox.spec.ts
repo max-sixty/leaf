@@ -9,7 +9,7 @@ import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { openPage, refuse, sending, tabOnto } from "../harness/waits.ts";
-import { appendComment } from "./threads/support.ts";
+import { appendComment } from "../harness/actions.ts";
 
 test.use({ watchShifts: false });
 
@@ -157,7 +157,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const rows = page.locator("lf-inbox .lf-inbox-row");
   const frameLoc = page.frameLocator('lf-inbox iframe[data-lf-active="1"]');
-  const badge = page.locator("lf-inbox .lf-inbox-badge");
+  const badge = page.locator("lf-inbox .lf-inbox-brand .lf-badge-count");
   const provenance = page.locator("lf-inbox .lf-inbox-provenance");
 
   // 1. Default Queue layout: the first open lands keyboard focus on the question so `1`
@@ -200,19 +200,19 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
     rows.filter({ hasText: "Promote roaring bitmaps to default?" }),
   ).toHaveCount(0);
 
-  // 4. Snooze hides the item into the Snoozed group; Unsnooze restores it.
+  // 4. Park hides the item into the Parked group; Unpark restores it.
   await rows.filter({ hasText: "Enable zstd block compression?" }).click();
   await expect(frameLoc.locator("#dec-zstd")).toBeVisible();
-  await page.getByRole("button", { name: "Snooze" }).click();
+  await page.getByRole("button", { name: "Park" }).click();
   await expect(badge).toHaveText("2");
-  const snoozedToggle = page.locator("lf-inbox .lf-inbox-group-toggle", {
-    hasText: "Snoozed",
+  const parkedToggle = page.locator("lf-inbox .lf-inbox-group-toggle", {
+    hasText: "Parked",
   });
-  await expect(snoozedToggle).toBeVisible();
-  await expect(snoozedToggle).toHaveAccessibleName("Snoozed 1");
-  await snoozedToggle.click();
+  await expect(parkedToggle).toBeVisible();
+  await expect(parkedToggle).toHaveAccessibleName("Parked 1");
+  await parkedToggle.click();
   await rows.filter({ hasText: "Enable zstd block compression?" }).click();
-  await page.getByRole("button", { name: "Unsnooze" }).click();
+  await page.getByRole("button", { name: "Unpark" }).click();
   await expect(badge).toHaveText("3");
 
   // 5. Keyboard `j` + `Enter` -> digit `1`, `Show full page` without reload, `Next →`
@@ -324,7 +324,7 @@ test("the badge counts what waits, whatever the search shows", async ({
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await openPage(page, split.baseUrl);
   const rows = page.locator("lf-inbox .lf-inbox-row");
-  const badge = page.locator("lf-inbox .lf-inbox-badge");
+  const badge = page.locator("lf-inbox .lf-inbox-brand .lf-badge-count");
   const find = page.getByRole("searchbox");
   await expect(rows).toHaveCount(3);
 
@@ -335,11 +335,10 @@ test("the badge counts what waits, whatever the search shows", async ({
     await find.fill(words);
     await expect(rows).toHaveCount(shown);
     await expect(badge).toHaveText("3");
-    await expect(badge).not.toHaveAttribute("data-lf-zero");
   }
   // A question put aside no longer waits, and the search hides that one too.
   await find.fill("");
-  await page.getByRole("button", { name: "Snooze" }).click();
+  await page.getByRole("button", { name: "Park" }).click();
   await expect(badge).toHaveText("2");
   await find.fill("nothing like it");
   await expect(rows).toHaveCount(0);
@@ -417,11 +416,11 @@ test("a double tap that opens a question answers nothing in it", async ({
 });
 
 for (const [act, where] of [
-  ["snooze", "tab"],
-  ["snooze", "device"],
-  ["unsnooze", "device"],
+  ["park", "tab"],
+  ["park", "device"],
+  ["unpark", "device"],
 ] as const)
-  test(`${act} with no signal stands beside a snooze made meanwhile in another ${where}`, async ({
+  test(`${act} with no signal stands beside a park made meanwhile in another ${where}`, async ({
     browser,
     page,
     serve,
@@ -433,25 +432,25 @@ for (const [act, where] of [
     const RETRY = "Which retry schedule should ship?";
     const TIMEOUT = "Default client timeout?";
     const rows = (on: Page) => on.locator("lf-inbox .lf-inbox-row");
-    const press = async (on: Page, name: "Snooze" | "Unsnooze", title: string) => {
+    const press = async (on: Page, name: "Park" | "Unpark", title: string) => {
       await rows(on).filter({ hasText: title }).click();
       await on.getByRole("button", { name, exact: true }).click();
     };
 
     await openPage(page, queue.baseUrl);
-    if (act === "unsnooze")
-      await sending(page, "a snooze", () => press(page, "Snooze", RETRY));
+    if (act === "unpark")
+      await sending(page, "a park", () => press(page, "Park", RETRY));
     const context = where === "tab" ? page.context() : await browser.newContext();
     const other = await openPage(await context.newPage(), queue.baseUrl);
     await other.route("**/api/event", refuse);
-    if (act === "unsnooze") {
+    if (act === "unpark") {
       await other.locator("lf-inbox .lf-inbox-group-toggle").click();
-      await press(other, "Unsnooze", RETRY);
-    } else await press(other, "Snooze", RETRY);
-    await sending(page, "a snooze", () => press(page, "Snooze", TIMEOUT));
+      await press(other, "Unpark", RETRY);
+    } else await press(other, "Park", RETRY);
+    await sending(page, "a park", () => press(page, "Park", TIMEOUT));
     await other.unroute("**/api/event", refuse);
 
-    const open = act === "unsnooze" ? [RETRY] : [];
+    const open = act === "unpark" ? [RETRY] : [];
     await expect(page.locator("lf-inbox .lf-inbox-group-count")).toHaveText(
       String(2 - open.length),
     );

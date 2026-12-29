@@ -6,15 +6,9 @@
  * disk reads use Effect `FileSystem`, `Path`, and `platform/fs-ops`'s
  * `readRegularFileNoFollow`. Zero global caches.
  */
-import {
-  Effect,
-  FileSystem,
-  Path,
-  type PlatformError,
-  Predicate,
-  Schema,
-} from "effect";
+import { Effect, FileSystem, Path, type PlatformError, Result, Schema } from "effect";
 import { errorMessage } from "../platform/refusals";
+import { shellQuote } from "../platform/util";
 import {
   FileLock,
   type FileLockError,
@@ -36,12 +30,11 @@ import {
 } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { pageKeyOfCanonical, sha256Hex, stateHomeRoot } from "../storage/state-home";
-import { HTML_NAME } from "./registry";
+import { HTML_NAME_RE } from "./registry";
 import { decodeUtf8Strict } from "./urls";
 
 export const FILE_CONTRACT = "text-document";
 export const MAX_FILE_BYTES = 256 * 1024;
-const BINDING_ID_RE = new RegExp(`^${HTML_NAME}$`);
 const REVISION_HEX_RE = /^[0-9a-f]{64}$/;
 
 const FileBindingsSchema = Schema.Struct({
@@ -94,17 +87,6 @@ export interface FileSnapshot {
 }
 
 const textEncoder = new TextEncoder();
-
-const SHLEX_SAFE_RE = /^[a-zA-Z0-9_@%+=:,./-]+$/;
-
-const shlexQuote = (arg: string): string => {
-  if (arg.length === 0) return "''";
-  if (SHLEX_SAFE_RE.test(arg)) return arg;
-  return `'${arg.replaceAll("'", "'\"'\"'")}'`;
-};
-
-const shlexJoin = (args: ReadonlyArray<string>): string =>
-  args.map(shlexQuote).join(" ");
 
 const splitPosixParts = (absPath: string): Array<string> => {
   const trimmed = absPath.replace(/^\/+/, "");
@@ -269,7 +251,9 @@ export const grantedFiles = Effect.fn("fileBindings.grantedFiles")(function* (
     if (entry.granted) {
       out[binding] = { path: entry.path, label: shown.get(binding)! };
     } else {
-      const give = shlexJoin(["leaf", "file", "bind", pageDir, binding, entry.path]);
+      const give = ["leaf", "file", "bind", pageDir, binding, entry.path]
+        .map(shellQuote)
+        .join(" ");
       out[binding] = {
         path: entry.path,
         error: `this page hasn't been given this file; \`${give}\` gives it`,
@@ -398,7 +382,7 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
 });
 
 const validateBindingId = (binding: string): Effect.Effect<void, FileBindingError> =>
-  BINDING_ID_RE.test(binding)
+  HTML_NAME_RE.test(binding)
     ? Effect.void
     : Effect.fail(
         new FileBindingError({
@@ -483,6 +467,14 @@ const pathLockFile = Effect.fnUntraced(function* (filePath: string) {
   return pathService.join(dir, `${sha256Hex(filePath)}.lock`);
 });
 
+const SaveFilePayloadSchema = Schema.Struct({
+  revision: Schema.String,
+  text: Schema.String,
+});
+const decodeSaveFilePayload = Schema.decodeUnknownResult(SaveFilePayloadSchema, {
+  onExcessProperty: "error",
+});
+
 /**
  * Compare revision and atomically replace one bound text file, preserving
  * LF/CRLF line endings and file permissions.
@@ -496,19 +488,14 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
   FileBindingError | StaleFileError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
-  const keys = Object.keys(posted);
-  if (
-    keys.length !== 2 ||
-    !Predicate.isString(posted["revision"]) ||
-    !Predicate.isString(posted["text"])
-  ) {
+  const parsed = decodeSaveFilePayload(posted);
+  if (Result.isFailure(parsed)) {
     return yield* new FileBindingError({
       message: "Save requires only revision and text strings.",
       access: false,
     });
   }
-  const revision = posted["revision"];
-  const text = posted["text"];
+  const { revision, text } = parsed.success;
   if (!REVISION_HEX_RE.test(revision)) {
     return yield* new FileBindingError({
       message: "Invalid file revision.",

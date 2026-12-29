@@ -22,6 +22,9 @@ import { leafPage } from "../../harness/serve.ts";
 import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
+  expectKeyFaces,
+  type HeldMotionWindow,
+  HOLD_MOTION,
   openPage,
   rendered,
   resized,
@@ -29,13 +32,9 @@ import {
   tabOnto,
   waitForRevision,
 } from "../../harness/waits.ts";
-import {
-  boxOf,
-  expectKeyFaces,
-  HOLD_MOTION,
-  QUESTION_WITH_CONTEXT_PAGE,
-} from "../widgets/helpers.ts";
+import { QUESTION_WITH_CONTEXT_PAGE } from "../widgets/helpers.ts";
 import { ground, markCorner, ROW_OPTIONS_PAGE } from "./helpers.ts";
+import { boxOf } from "../../harness/actions.ts";
 
 const motionTiming = inPage<{
   readonly motionTime: (property: string) => ReturnType<typeof MotionTiming.motionTime>;
@@ -339,7 +338,9 @@ test.describe("marks at rest and picked", () => {
 
     await test.step("a keyboard arrival rings the card alone", async () => {
       await tabOnto(mark);
-      await expect(page.locator("#approach-decision[data-lf-question]")).toHaveCount(1);
+      await expect(page.locator("#approach-decision[data-lf-in-question]")).toHaveCount(
+        1,
+      );
       expect(await mark.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
       expect((await readMark(group))?.width ?? 0).toBe(0);
       expect((await readMark(option))?.width ?? 0).toBeGreaterThan(0);
@@ -396,7 +397,9 @@ test.describe("marks at rest and picked", () => {
     await test.step("the focused option alone draws a band, and keeps its frame", async () => {
       const mark = page.locator("#storage-evict .lf-pick");
       await tabOnto(mark);
-      await expect(page.locator("#storage-decision[data-lf-question]")).toHaveCount(1);
+      await expect(page.locator("#storage-decision[data-lf-in-question]")).toHaveCount(
+        1,
+      );
       await rendered(page);
       expect(await mark.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
       expect((await readMark(page.locator("#storage-decision")))?.width ?? 0).toBe(0);
@@ -929,10 +932,6 @@ test.describe("marks at rest and picked", () => {
   );
 });
 
-interface HeldWindow extends Window {
-  __lfHeld: Animation[];
-}
-
 test.describe("check pop", () => {
   test.use({ reducedMotion: "no-preference" });
 
@@ -985,7 +984,7 @@ test.describe("check pop", () => {
 
     const heldPops = () =>
       page.evaluate(() =>
-        (window as unknown as HeldWindow).__lfHeld.flatMap((motion) => {
+        (window as HeldMotionWindow).__lfHeld!.flatMap((motion) => {
           const effect = motion.effect as KeyframeEffect;
           const option = effect.target?.closest("lf-option");
           if (!option) return [];
@@ -1012,7 +1011,7 @@ test.describe("check pop", () => {
       );
     const finishHeld = () =>
       page.evaluate(() => {
-        for (const motion of [...(window as unknown as HeldWindow).__lfHeld]) {
+        for (const motion of [...(window as HeldMotionWindow).__lfHeld!]) {
           motion.finish();
         }
       });

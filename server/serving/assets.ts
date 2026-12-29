@@ -23,18 +23,15 @@ import {
   deliverResource,
   deliveredResource,
   deliveryAddress,
-  jsonScript,
   pageDelivery,
   runtimeElement,
 } from "./delivery";
-import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
+import { jsonScript } from "./document-markers";
+import { IMMUTABLE_CACHE_CONTROL, parseByteRange } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 import type { ServingResource } from "./runtime";
-import { revisionPath } from "../source/page-paths";
+import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 import type { ServedState } from "./served-state";
-
-export const REVISION_DOC_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}\.html$/;
-export const VERSION_DOC_RE = /^v([1-9][0-9]*)\.html$/;
 
 const mediaPolicyHeaders = (
   logicalPath: string,
@@ -54,20 +51,6 @@ const formatContentType = (mime: string): string =>
     ? `${mime}; charset=utf-8`
     : mime;
 
-/** The bytes a `Range: bytes=start-end` names, or undefined where the whole answers. */
-const requestedRange = (
-  header: string | undefined,
-  total: number,
-): { readonly start: number; readonly end: number } | "unsatisfiable" | undefined => {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
-  if (match === null || total === 0) return undefined;
-  const [, first = "", last = ""] = match;
-  if (first === "" && last === "") return undefined;
-  const start = first === "" ? Math.max(0, total - Number(last)) : Number(first);
-  const end = first === "" || last === "" ? total : Math.min(total, Number(last) + 1);
-  return start < end ? { start, end } : "unsatisfiable";
-};
-
 /** Answer with `total` bytes, or the range of them asked for, from `read(start, end)`. */
 const bytesResponse = Effect.fnUntraced(function* <E, R>(
   total: number,
@@ -83,7 +66,7 @@ const bytesResponse = Effect.fnUntraced(function* <E, R>(
   const range =
     request.headers["if-range"] !== undefined
       ? undefined
-      : requestedRange(request.headers["range"], total);
+      : parseByteRange(request.headers["range"], total);
   if (range === "unsatisfiable") {
     return HttpServerResponse.empty({
       status: 416,

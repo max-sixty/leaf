@@ -12,11 +12,10 @@
  */
 
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { errorName, leafAgentLog } from "./agent";
-import { CODEX_MODEL } from "../../server/agents/inference/codex-model";
+import { HOSTED_MODEL } from "../server/constants";
 import { createParser } from "eventsource-parser";
 import { EventSourceParserStream } from "eventsource-parser/stream";
 import type { Env } from "./index";
@@ -25,20 +24,20 @@ import { readBoundedText } from "./routing";
 interface ModelRequestFields {
   containerId: string;
   modelRequestId: string;
-  requestKind?: string;
-  threadId?: string;
-  turnId?: string;
+  requestKind?: string | undefined;
+  threadId?: string | undefined;
+  turnId?: string | undefined;
 }
 
 // Both readings are optional diagnostics: a label that fails is dropped, and an
 // unreadable value reads as one carrying no labels, so neither blocks the request.
-const dropped = () => Effect.succeed(Option.none());
+const dropped = () => Effect.succeedNone;
 const label = Schema.optionalKey(
   Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
 ).pipe(Schema.catchDecoding(dropped));
 const decodeTurnMetadata = Schema.decodeUnknownSync(
   Schema.Struct({ request_kind: label, thread_id: label, turn_id: label }).pipe(
-    Schema.catchDecoding(() => Effect.succeed(Option.some({}))),
+    Schema.catchDecoding(() => Effect.succeedSome({})),
   ),
 );
 const decodeResponseEvent = Schema.decodeUnknownSync(
@@ -47,7 +46,7 @@ const decodeResponseEvent = Schema.decodeUnknownSync(
     item: Schema.optionalKey(Schema.Struct({ type: label })).pipe(
       Schema.catchDecoding(dropped),
     ),
-  }).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some({})))),
+  }).pipe(Schema.catchDecoding(() => Effect.succeedSome({}))),
 );
 
 // What a response says before any output: each repeats the request.
@@ -63,8 +62,6 @@ const isRateLimitError = Schema.is(
   }),
 );
 
-// The model the site pays for, which runs its turns and its thread titles.
-export const HOSTED_MODEL = CODEX_MODEL;
 // A request that costs its tokens at the hosted model's standard rate and nothing else:
 // it leaves unset each field that changes the rate or outlives the connection, and its
 // tools are ones Codex runs, since OpenAI bills the tools it runs itself.

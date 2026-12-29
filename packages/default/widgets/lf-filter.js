@@ -15,15 +15,7 @@
  * - `<lf-filter>` wraps only direct `<lf-options>` children in `FilterScope`, known
  *   statically on first render, so sibling headers stay untouched and questions nested
  *   inside filtered rows (`<details>`, `<lf-group>`, etc.) never hijack the outer filter. */
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Option,
-  Schema,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Component, Html, Mount, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawRoot,
@@ -34,16 +26,18 @@ import {
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { asSearchField } from "/runtime/widget-api.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import {
   offerAttributes,
   pressAttributes,
+  radioGroup,
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
+import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
+import { labelWords } from "/runtime/lib/words.js";
 import {
   ANY,
   bare,
@@ -89,6 +83,7 @@ const FilterScope = Html.component({
 
 const SelectionState = Schema.Literals(["all", "selected", "unselected"]);
 
+const stateNames = { all: "All", selected: "Selected", unselected: "Unselected" };
 
 const Criteria = Schema.Struct({
   query: Schema.String,
@@ -116,13 +111,6 @@ const Message = UiSchema.TaggedEnum({
 });
 
 
-// Keys typed into the search stay with Leaf (`asSearchField`).
-const SearchField = Mount.make("Filter.SearchField", {}, (field                  ) =>
-  Effect.sync(() => {
-    asSearchField(field);
-    return Component.noop;
-  }),
-);
 // A row Find or Leaf travel reveals in the filter's own `<lf-filter>` stays shown. A
 // nested filter's row passes through too, and its key, unique on the page, names no row
 // of this one, so revealing it here changes nothing. It also tells the author of a cell
@@ -146,15 +134,13 @@ const Watch = Mount.makeStream(
     }),
 );
 
-const elements = (nodes                       ) =>
-  nodes.filter((node)                        => typeof node !== "string");
-const oneLine = (node            ) => sourceText(node).replace(/\s+/gu, " ").trim();
+const oneLine = (node            ) => labelWords(sourceText(node));
 
 // A cell's value is the one its `<data>` states, or else its words.
 const stated = (node               )                     =>
   node.tag === "data" && node.attrs.value !== undefined
     ? node.attrs.value
-    : elements(node.children)
+    : elementChildren(node.children)
         .map(stated)
         .find((value) => value !== undefined);
 
@@ -191,16 +177,16 @@ function inventory(nodes                       , fields                   ) {
   // unless it gives a field.
   const boxes = ({ tag, attrs, children }               ) =>
     tag === "div" &&
-    elements(children).some((node) => node.tag === "table") &&
+    elementChildren(children).some((node) => node.tag === "table") &&
     children.every((node) =>
       typeof node === "string" ? !node.trim() : node.tag === "table",
     ) &&
     !slugs.some((slug) => slug in attrs);
 
   const table = (node               , words        ) => {
-    const parts = elements(node.children);
+    const parts = elementChildren(node.children);
     const head = parts.find((part) => part.tag === "thead");
-    const names = elements(elements(head?.children ?? []).at(-1)?.children ?? []).map(
+    const names = elementChildren(elementChildren(head?.children).at(-1)?.children).map(
       oneLine,
     );
     const columns = fields.map((field) =>
@@ -214,13 +200,13 @@ function inventory(nodes                       , fields                   ) {
     for (const body of parts.filter((part) => part.tag === "tbody")) {
       holders.add(body);
       // A row that names the rows under it.
-      const bands = elements(body.children).filter((line) =>
-        elements(line.children).some((cell) => cell.attrs.scope === "rowgroup"),
+      const bands = elementChildren(body.children).filter((line) =>
+        elementChildren(line.children).some((cell) => cell.attrs.scope === "rowgroup"),
       );
       const heading = bands.map(oneLine).join(" ");
-      for (const line of elements(body.children)) {
+      for (const line of elementChildren(body.children)) {
         if (bands.includes(line)) continue;
-        const cells = elements(line.children);
+        const cells = elementChildren(line.children);
         rows.set(line, {
           group: body,
           values: columns.map((at) => {
@@ -233,7 +219,7 @@ function inventory(nodes                       , fields                   ) {
     }
   };
   const read = (children                       , group                , words = "") => {
-    for (const node of elements(children)) {
+    for (const node of elementChildren(children)) {
       if (node.tag === "table") {
         holders.add(node);
         table(node, words);
@@ -242,7 +228,7 @@ function inventory(nodes                       , fields                   ) {
         read(node.children, group, words);
       } else if (node.tag === "section" && !group) {
         holders.add(node);
-        const [first] = elements(node.children);
+        const [first] = elementChildren(node.children);
         const title = first && /^(h[1-6]|hgroup)$/u.test(first.tag) ? first : null;
         read(
           node.children.filter((child) => child !== title),
@@ -621,31 +607,16 @@ const Filter = Html.component({
       };
     });
 
-    const toggleState = (target                           ) =>
-      Message.Changed({
-        criteria: { ...criteria, state: criteria.state === target ? "all" : target },
-      });
     const selectionControls = hasSelection
-      ? h.div
-          .key("state-group")
-          .class("lf-filter-state")
-          .attr("data-lf-gen", "1")
-          .attr("role", "group")
-          .attr("aria-label", "Selection")
-          .children([
-            h.button
-              .key("state-selected")
-              .attrs(pressAttributes("word"))
-              .attr("aria-pressed", criteria.state === "selected" ? "true" : "false")
-              .on("click", toggleState("selected"))
-              .children("Selected"),
-            h.button
-              .key("state-unselected")
-              .attrs(pressAttributes("word"))
-              .attr("aria-pressed", criteria.state === "unselected" ? "true" : "false")
-              .on("click", toggleState("unselected"))
-              .children("Unselected"),
-          ])
+      ? radioGroup(h, {
+          key: "state-group",
+          label: "Selection",
+          items: SelectionState.literals,
+          value: (state) => state,
+          checked: (state) => criteria.state === state,
+          onPick: (state) => Message.Changed({ criteria: { ...criteria, state } }),
+          render: (button, state) => button.children(stateNames[state]),
+        })
       : null;
 
     // A range also takes away the rows that have no number, which its bars don't count.
@@ -681,10 +652,7 @@ const Filter = Html.component({
         searchFieldView(h, searchMarks, {
           value: criteria.query,
           input: (input) =>
-            input
-              .onMount(SearchField())
-              .value(criteria.query)
-              .on("input", ({ value }) => search(value)),
+            input.value(criteria.query).on("input", ({ value }) => search(value)),
           onClear: search(""),
         }),
         ...menuControls,

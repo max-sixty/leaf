@@ -19,11 +19,11 @@ lf-gloss {
     text-decoration-thickness: 1px;
     text-underline-offset: 0.18em;
     cursor: help;
-  }
-  /* An open card stands at its own phrase. A closed one needs no anchor, and an anchor
-     scope on every phrase costs each layout of the page. */
-  lf-gloss:has(> [popover]:not(.lf-ui):popover-open) {
     anchor-name: --lf-gloss;
+  }
+  /* An open card stands at its own phrase. An anchor scope on every phrase would cost each
+     layout of the page. */
+  lf-gloss:has(> [popover]:not(.lf-ui):popover-open) {
     anchor-scope: --lf-gloss;
   }
   /* A card whose phrase is out of view, in a Firefox that would draw it anyway

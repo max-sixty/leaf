@@ -32,7 +32,8 @@ import type { FileLock } from "../platform/file-lock";
 import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
-import { requireLayerRecord } from "../records/source-checks";
+import { requireLayerRecord } from "../source/layer";
+import { SAMPLE_ROOTS_RE, SAMPLE_ROUTE_RE } from "../source/page-paths";
 import {
   type RevisionCache,
   latestRevision,
@@ -82,8 +83,6 @@ import {
 import type { WakeNotifier } from "./services";
 
 const PAGE_ROOT_PREFIX_RE = /^\/[0-9a-f]{16}(?=\/|$)/;
-const SAMPLE_ROUTE_RE = /^\/api\/samples\/([a-f0-9]{32}(?:~[a-f0-9]{64})?)(\/.*)?$/;
-const SAMPLE_ROOTS_RE = /^(?:\/api\/samples\/[a-f0-9]{32}(?:~[a-f0-9]{64})?(?=\/|$))+/;
 const BESIDE_ROUTE_RE = /^\/api\/files\/[^/]+\/beside$/;
 const SUPPORTED_PAGE_METHODS: ReadonlySet<string> = new Set([
   "GET",
@@ -317,16 +316,15 @@ const isAfNoSupport = (error: HttpServerError.ServeError): boolean => {
 
 /** Build a `Cause` handler preserving interrupts, reporting faults, and returning JSON 500. */
 export const makeFaultCauseHandler =
-  (
-    onFault: (error: unknown) => Effect.Effect<void>,
-    formatError: (error: unknown) => string,
-  ) =>
+  (onFault: (error: unknown) => Effect.Effect<void>, pageDir: string) =>
   (
     cause: Cause.Cause<unknown>,
   ): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
     if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
     const error = Cause.squash(cause);
-    return onFault(error).pipe(Effect.andThen(jsonError(formatError(error), 500)));
+    return onFault(error).pipe(
+      Effect.andThen(jsonError(browserFault(error, pageDir), 500)),
+    );
   };
 
 /**
@@ -338,7 +336,6 @@ export const makePageRouteDispatcher =
   <E>(
     app: PageRouterEffect<E>,
     routeContext: Context.Context<PageRouteServices>,
-    formatError: (error: unknown, pageDir: string) => string = browserFault,
   ): PageRequestContext["dispatch"] =>
   (routeCtx, routeReq) => {
     const routePath = safeUnquote(routeReq.url.split("?", 1)[0] ?? "/");
@@ -380,7 +377,7 @@ export const makePageRouteDispatcher =
       Effect.catchCause(
         makeFaultCauseHandler(
           routeCtx.onFault ?? ((err) => Effect.logError(err)),
-          (err) => formatError(err, routeCtx.source.pageDir),
+          routeCtx.source.pageDir,
         ),
       ),
     );
@@ -659,11 +656,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         ctx,
         request.modify({ url: `${encodedPagePath}${rawUrl.search}` }),
       );
-    }).pipe(
-      Effect.catchCause(
-        makeFaultCauseHandler(onFault, (error) => browserFault(error, source.pageDir)),
-      ),
-    );
+    }).pipe(Effect.catchCause(makeFaultCauseHandler(onFault, source.pageDir)));
 
     const finalized = pageResponseMiddleware({
       serverId,

@@ -12,6 +12,12 @@ import type * as Playwright from "playwright-core";
 import { firstLine } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
+  armEntries,
+  type Arms,
+  chooseArms,
+  optionalBaseFlag as baseFlag,
+} from "../../lib/arms.ts";
+import {
   browserProbes,
   type Engine,
   inPage,
@@ -22,23 +28,16 @@ import {
   WINDOWS,
 } from "../../lib/browser.ts";
 import { runDirectory, tryAsync, userError } from "../../lib/cli.ts";
-import type * as MarkReadingMod from "../../../leaf_dev/in_page/mark_reading.ts";
+import type * as MarkReadingMod from "../../../in_page/mark_reading.ts";
 import { galleryPage, media, shot } from "../../lib/gallery.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
 import {
-  armEntries,
-  type Arms,
-  baseFlag,
-  browserFlag,
-  capitalize,
-  captureOutcome,
-  chooseArms,
-  frame,
-  openPngEditor,
-  type PngEditor,
-  type Rect,
-  serveArmPage,
-} from "./harness.ts";
+  type CanvasRect,
+  type ImageEditor,
+  openImageEditor,
+} from "../../lib/images.ts";
+import { REPO_ROOT } from "../../lib/repo.ts";
+import { serveArmSource } from "../../lib/visits.ts";
+import { browserFlag, capitalize, captureOutcome, frame } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 
 const REPORT = path.join(REPO_ROOT, ".tmp", "marks", "report");
@@ -193,7 +192,7 @@ export const CASES: ReadonlyArray<MarkCase> = [
     "bounded-code",
     "bounded",
     "A code block",
-    "<pre{id}><code>uv run leaf-dev placement marks --base</code></pre>",
+    "<pre{id}><code>dev/leaf-dev placement marks --base</code></pre>",
   ),
   mc(
     "bounded-button",
@@ -346,9 +345,7 @@ const aimAt = async (page: Playwright.Page, sel: string) => {
   await waitOn(page, sel, "data-lf-aimed");
 };
 
-const markReading = inPage<typeof MarkReadingMod>(
-  "dev/leaf_dev/in_page/mark_reading.js",
-);
+const markReading = inPage<typeof MarkReadingMod>("dev/in_page/mark_reading.js");
 
 const visitMarks = Effect.fn(function* (
   page: Playwright.Page,
@@ -443,17 +440,19 @@ const visitMarks = Effect.fn(function* (
   return seen;
 });
 
-export const cropBox = (records: ReadonlyArray<MarkRecord>): Rect => {
+export const cropBox = (records: ReadonlyArray<MarkRecord>): CanvasRect => {
   const ok = records.filter(
     (r): r is MarkRecord & { readonly reading: MarkReading; readonly holder: Box } =>
       r.reading !== undefined && r.holder !== undefined,
   );
-  let [left, top, right, bottom] = frame(
+  const [left, initialTop, right, initialBottom] = frame(
     ok.map((r) => r.holder),
     16,
     WINDOW.size[0],
     WINDOW.size[1],
   );
+  let top = initialTop;
+  let bottom = initialBottom;
   if (bottom - top > 260) {
     const oldTop = top;
     top = Math.max(top, Math.min(...ok.map((r) => r.reading.box.top)) - 36);
@@ -496,7 +495,7 @@ export const writeMarksReport = Effect.fn(function* (
   arms: Arms,
   engine: Engine,
   outDir: string,
-  editPng: PngEditor,
+  editPng: ImageEditor,
   reportDir: string = REPORT,
 ) {
   const mediaDir = path.join(reportDir, "media");
@@ -506,7 +505,7 @@ export const writeMarksReport = Effect.fn(function* (
   const byKey = new Map(
     records.map((r) => [`${r.case}\0${r.mark}\0${r.arm}`, r] as const),
   );
-  const crops = new Map<string, Rect>();
+  const crops = new Map<string, CanvasRect>();
   for (const item of cases) {
     const ran = records.filter((r) => r.case === item.name);
     if (ran.some((r) => r.reading && r.holder)) crops.set(item.name, cropBox(ran));
@@ -595,25 +594,26 @@ export const marksCommand = Command.make(
     const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "marks");
     const arms = yield* chooseArms(Option.getOrUndefined(base), scratch);
     const browser = yield* launchEngine(engine);
-    const editPng = yield* openPngEditor(browser);
+    const { edit: editPng } = yield* openImageEditor(browser);
     const records: Array<MarkRecord> = [];
     for (const layout of Object.keys(LAYOUTS) as ReadonlyArray<LayoutName>) {
       const onLayout = selected.filter((c) => HOLDERS[c.holder]!.layout === layout);
       if (onLayout.length === 0) continue;
       const htmlSource = markFixture(onLayout, layout);
-      fs.writeFileSync(path.join(outDir, `cases-${layout}.html`), htmlSource, "utf8");
+      const fixturePath = path.join(outDir, `cases-${layout}.html`);
+      fs.writeFileSync(fixturePath, htmlSource, "utf8");
       for (const [armName, arm] of armEntries(arms)) {
         const armRecords = yield* Effect.scoped(
           Effect.gen(function* () {
-            const served = yield* serveArmPage(
-              arm,
-              htmlSource,
+            const served = yield* serveArmSource(
+              arm.directory,
+              fixturePath,
               path.join(scratch, `${layout}-${armName}`),
             );
             const page = yield* openTab(browser, WINDOW, {
               scale: SCALE,
             });
-            yield* tryAsync(() => loadPage(page, served.url));
+            yield* tryAsync(() => loadPage(page, served.address));
             return yield* visitMarks(page, onLayout, outDir, armName);
           }),
         ).pipe(
@@ -641,9 +641,7 @@ export const marksCommand = Command.make(
       editPng,
     );
     yield* Console.log(pagePath);
-    yield* Console.log(
-      `uv run leaf-dev preview --source ${pagePath} --slot marks --user`,
-    );
+    yield* Console.log(`dev/leaf-dev preview --source ${pagePath} --slot marks --user`);
     if (records.some((r) => r.failed !== undefined))
       return yield* userError("a mark failed; see its line in readings.jsonl");
   }, Effect.scoped),

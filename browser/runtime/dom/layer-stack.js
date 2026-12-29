@@ -71,6 +71,7 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { authorWrote } from "../base/ui-marks.js";
+import { registered } from "../lib/effect-helpers.js";
 import { keeps } from "../lib/keeps.js";
 import { inSample } from "../base/sample-port.js";
 import { watchOwner } from "./arrivals.js";
@@ -249,13 +250,10 @@ const awayFromMenu = (path               ) =>
 
 /** The document's layers, heard for as long as its root stands. */
 export const hearDocumentLayers = Subscription.make("leaf/Layers", [], () =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const stops = [hearLayers(document), onMenuPressAway(awayFromMenu, null)];
-      return () => stops.forEach((stop) => stop());
-    }),
-    (stop) => Effect.sync(stop),
-  ).pipe(Effect.andThen(Effect.never), Effect.scoped, Stream.fromEffect, Stream.drain),
+  registered(() => {
+    const stops = [hearLayers(document), onMenuPressAway(awayFromMenu, null)];
+    return () => stops.forEach((stop) => stop());
+  }).pipe(Effect.andThen(Effect.never), Effect.scoped, Stream.fromEffect, Stream.drain),
 );
 
 // The runtime opens its native layers through this operation. A sample suppresses the

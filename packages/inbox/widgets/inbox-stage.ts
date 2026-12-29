@@ -90,10 +90,10 @@ export function makeInboxStageMount<Msg>(onReturn: () => Msg) {
     (container: HTMLElement, initial: StageArgsValue, changes) =>
       Stream.callback<Msg>((queue) =>
         Effect.gen(function* () {
-          const controller = new AbortController();
+          const signal = yield* Effect.abortSignal;
           const stage = createInboxStage({
             container,
-            signal: controller.signal,
+            signal,
             onReturn: () => {
               Queue.offerUnsafe(queue, onReturn());
             },
@@ -107,7 +107,6 @@ export function makeInboxStageMount<Msg>(onReturn: () => Msg) {
 
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
-              controller.abort();
               stage.dispose();
             }),
           );

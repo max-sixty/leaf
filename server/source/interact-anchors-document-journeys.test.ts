@@ -5,7 +5,7 @@
  */
 import { Effect, FileSystem, Layer, Result } from "effect";
 import { describe, expect, it } from "vitest";
-import { appendRawRecord } from "../records/test-helpers";
+import { TEST_PAGE, TEST_PAGE_GROUP, appendRawRecord } from "../records/test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { cmdInit } from "../pages/vendoring";
@@ -33,14 +33,14 @@ import {
 import { REVISIONS_DIR } from "../storage/files";
 import * as J from "./journey-test-helpers";
 
-const FLOW_PAGE = J.PAGE.replace(
+const FLOW_PAGE = TEST_PAGE.replace(
   "</section>",
   '  <lf-diagram id="flow"><pre>\ngraph LR\n  A --> B\n  </pre></lf-diagram>\n</section>',
 );
 const SUG =
   '<lf-suggestion id="sug-refill"><lf-old><p id="refill-rule">Refill every feeder each morning.</p></lf-old><lf-new><p id="refill-camera">Refill when the camera shows it half-empty.</p></lf-new></lf-suggestion>\n';
 const beforeChoice = (m: string) =>
-  J.PAGE.replace(
+  TEST_PAGE.replace(
     '<lf-group id="plan-choice-decision"',
     `${m}<lf-group id="plan-choice-decision"`,
   );
@@ -81,6 +81,9 @@ const cmt = (c: J.JourneyPageCtx, text: string, opts: CmtOpts = {}) =>
   Thread.pipe(
     Effect.flatMap((t) => t.cmdComment(c.pageDir, text, { title: "T", ...opts })),
   );
+
+const commentAnchor = (event: EventRecord | undefined) =>
+  event?.kind === "comment" ? event.anchor : undefined;
 
 const okCheck = (c: J.JourneyPageCtx, h?: string) =>
   Effect.map(h !== undefined ? c.chk(h) : c.check(), (r) => expect(r.status).toBe(0));
@@ -206,9 +209,11 @@ describe("Anchor & thread-projection journeys", () => {
         );
         const cur = { element: "flow", part: "node:A" };
         expect([mv.revision, mv.anchor]).toEqual([2, cur]);
-        const orig = (yield* c.events()).find((e) => e.id === root.id) as any;
-        expect(orig.anchor?.element).toBe("old-wording");
-        expect(orig.anchor?.quote).toBe("The retry starts here.");
+        const origAnchor = commentAnchor(
+          (yield* c.events()).find((e) => e.id === root.id),
+        );
+        expect(origAnchor?.element).toBe("old-wording");
+        expect(origAnchor?.quote).toBe("The retry starts here.");
         expect((yield* stateOf(c.pageDir)).threads).toEqual([
           threadRow(root.id, cur, [root.id, mv.id]),
         ]);
@@ -245,8 +250,8 @@ describe("Anchor & thread-projection journeys", () => {
           expect((yield* stateOf(c.pageDir)).threads).toEqual([
             threadRow(root.id, null, [root.id, det.id]),
           ]);
-          expect((evs.find((e) => e.id === root.id) as any).anchor).toEqual(
-            (root as any).anchor,
+          expect(commentAnchor(evs.find((e) => e.id === root.id))).toEqual(
+            commentAnchor(root),
           );
           yield* okCheck(c);
           yield* c.replyOk(root.id, "Reattached.", "--element", "flow");
@@ -266,7 +271,7 @@ describe("Anchor & thread-projection journeys", () => {
           yield* c.stamp("first");
           const root = yield* cmt(c, "Move.", { element: "backfill-first" });
           yield* c.writeHtml(
-            J.PAGE.replace("</section>", '<p id="answer">Revised.</p></section>'),
+            TEST_PAGE.replace("</section>", '<p id="answer">Revised.</p></section>'),
           );
           const mv = yield* c.reply(
             root.id,
@@ -300,7 +305,7 @@ describe("Anchor & thread-projection journeys", () => {
           parent: roots["Gamma"]!.id,
           text: "Revise too.",
         });
-        const rAnchor = (roots["Alpha"] as any).anchor;
+        const rAnchor = commentAnchor(roots["Alpha"]);
         const react = yield* c.cmd({
           kind: "comment",
           author: "user",
@@ -329,9 +334,9 @@ describe("Anchor & thread-projection journeys", () => {
         expect(byId.get(roots["Alpha"]!.id)?.anchor).toEqual({ element: "labels" });
         expect(byId.get(roots["Gamma"]!.id)?.anchor).toEqual({ element: "labels" });
         expect(byId.get(roots["Unchanged"]!.id)?.anchor).toEqual(
-          (roots["Unchanged"] as any).anchor,
+          commentAnchor(roots["Unchanged"]),
         );
-        expect(byId.get(closed.id)?.anchor).toEqual((closed as any).anchor);
+        expect(byId.get(closed.id)?.anchor).toEqual(commentAnchor(closed));
         expect(st.activity.answers).toEqual(beforeAns);
 
         const evs = yield* c.events();
@@ -345,8 +350,8 @@ describe("Anchor & thread-projection journeys", () => {
           msgs,
         );
         for (const r of Object.values(roots)) {
-          expect((evs.find((e) => e.id === r.id) as any).anchor).toEqual(
-            (r as any).anchor,
+          expect(commentAnchor(evs.find((e) => e.id === r.id))).toEqual(
+            commentAnchor(r),
           );
         }
         yield* stateOf(p);
@@ -577,7 +582,7 @@ describe("Static document, version, and page-state journeys", () => {
       Effect.gen(function* () {
         const mod =
           '<script type="module">window.authoredModuleRan = true;</script></head>';
-        yield* okCheck(c, J.PAGE.replace("</head>", mod));
+        yield* okCheck(c, TEST_PAGE.replace("</head>", mod));
         const files = {
           "page/app.js": "window.result = 1;",
           "page/style.css": "main { color: rebeccapurple; }",
@@ -586,7 +591,7 @@ describe("Static document, version, and page-state journeys", () => {
         yield* J.writeFiles(c.pageDir, files);
         const head =
           '<script type="module" src="/page/app.js"></script><script type="module">window.inlineRan = 1;</script><link rel="stylesheet" href="/page/style.css"></head>';
-        let doc = J.PAGE.replace("</head>", head);
+        let doc = TEST_PAGE.replace("</head>", head);
         const act = () =>
           Effect.gen(function* () {
             yield* c.writeHtml(doc);
@@ -722,7 +727,7 @@ describe("Static document, version, and page-state journeys", () => {
       Effect.gen(function* () {
         const badCol =
           '<lf-board id="board"><lf-column id="blocked" label="B" tone="dangre"></lf-column></lf-board></section>';
-        const bt = yield* c.chk(J.PAGE.replace("</section>", badCol));
+        const bt = yield* c.chk(TEST_PAGE.replace("</section>", badCol));
         expect(bt.status).toBe(1);
         expect(bt.findings.map((f) => [f.code, f.at, f.values["keyword"]])).toEqual([
           ["attribute-schema", "<lf-column>", "enum"],
@@ -742,7 +747,10 @@ describe("Static document, version, and page-state journeys", () => {
         yield* c.patchReg(() => ({ "lf-label": lbl }));
         const brd =
           '<lf-board id="labels"><lf-column id="lc" label="I"><lf-card id="lk"><lf-label>c</lf-label>A</lf-card></lf-column></lf-board>';
-        const labeled = J.PAGE.replace(J.PAGE_GROUP, `${brd}${J.PAGE_GROUP}`).replace(
+        const labeled = TEST_PAGE.replace(
+          TEST_PAGE_GROUP,
+          `${brd}${TEST_PAGE_GROUP}`,
+        ).replace(
           '<lf-option id="flag-first" label="Flag first">',
           '<lf-option id="flag-first" label="Flag first"><lf-label>s</lf-label>',
         );
@@ -757,10 +765,13 @@ describe("Static document, version, and page-state journeys", () => {
 
         yield* okCheck(
           c,
-          J.PAGE.replace('id="backfill-first"', 'id="backfill-first" selected=""'),
+          TEST_PAGE.replace('id="backfill-first"', 'id="backfill-first" selected=""'),
         );
         const bf = yield* c.chk(
-          J.PAGE.replace('id="backfill-first"', 'id="backfill-first" selected="yes"'),
+          TEST_PAGE.replace(
+            'id="backfill-first"',
+            'id="backfill-first" selected="yes"',
+          ),
         );
         expect(bf.status).toBe(1);
         expect(
@@ -779,20 +790,20 @@ describe("Static document, version, and page-state journeys", () => {
           '<lf-suggestion id="sug-thistle"><lf-new><p id="thistle-plan">Thistle.</p></lf-new></lf-suggestion>';
         yield* c.writeHtml(beforeChoice(th));
         yield* c.stamp();
-        const kept = J.PAGE.replace(
-          J.PAGE_GROUP,
-          `<p id="thistle-plan">Thistle.</p>${J.PAGE_GROUP}`,
+        const kept = TEST_PAGE.replace(
+          TEST_PAGE_GROUP,
+          `<p id="thistle-plan">Thistle.</p>${TEST_PAGE_GROUP}`,
         );
-        for (const h of [kept, J.PAGE]) yield* okCheck(c, h);
+        for (const h of [kept, TEST_PAGE]) yield* okCheck(c, h);
         const a1 = { revision: (yield* c.latestRev())!, answered: true };
         yield* c.act("sug-thistle", "decide", { outcome: "accept" }, a1);
         yield* okCheck(c, kept);
 
         yield* c.writeHtml(SUGGESTED);
         yield* c.stamp();
-        const keptRule = J.PAGE.replace(
-          J.PAGE_GROUP,
-          `<p id="refill-rule">Refill every feeder each morning.</p>${J.PAGE_GROUP}`,
+        const keptRule = TEST_PAGE.replace(
+          TEST_PAGE_GROUP,
+          `<p id="refill-rule">Refill every feeder each morning.</p>${TEST_PAGE_GROUP}`,
         );
         yield* c.writeHtml(keptRule);
         yield* appendRawRecord(c.pageDir, {
@@ -808,7 +819,7 @@ describe("Static document, version, and page-state journeys", () => {
         const a2 = { revision: (yield* c.latestRev())!, answered: true };
         yield* c.act("sug-refill", "decide", { outcome: "reject" }, a2);
         yield* okCheck(c);
-        yield* okCheck(c, J.PAGE);
+        yield* okCheck(c, TEST_PAGE);
       }),
     ));
 
@@ -948,7 +959,10 @@ describe("Static document, version, and page-state journeys", () => {
           `<table id="shots"><tr><td>${svg("Before")}</td><td><figure>${svg("After")}<figcaption>A</figcaption></figure></td><td><figure><div id="named">N</div></figure></td><td><svg viewBox="0 0 8 8" aria-hidden="true"><rect width="8" height="8" /></svg><img alt="" /></td></tr></table>` +
           `<section id="shot"><figure>${svg("Now")}<figcaption>N</figcaption></figure></section><section id="alone"><h3>R</h3><table><tr><td>1</td></tr></table></section><div id="wrapped"><section><p>1.</p></section></div><figure id="art"><picture><source media="print" srcset="data:," /><img src="data:," alt="N" /></picture><figcaption>N</figcaption></figure>` +
           '<section id="run"><header><h3>R</h3></header><pre>make</pre></section><div id="titled"><section><h3>T</h3><p>W.</p></section></div><div id="linked"><section><h3 id="own">L</h3><p>W.</p></section></div><section id="lead"><header><h3>L</h3><p>P.</p></header><pre>x</pre></section><section id="twice"><div><article><p>2.</p></article></div></section>';
-        const lead = J.PAGE.replace("<main>", "<main><h1>Report</h1><p>Summary.</p>");
+        const lead = TEST_PAGE.replace(
+          "<main>",
+          "<main><h1>Report</h1><p>Summary.</p>",
+        );
         const res = yield* c.chk(
           J.inMain("<section><p>Unnamed.</p></section>\n", J.inPlan(blocks, lead)),
         );
@@ -963,7 +977,7 @@ describe("Static document, version, and page-state journeys", () => {
           ["unpointable-section", "section:null,section:null"],
           ["unpointable-wide", "pre:plan,aside:plan,svg:shots,svg:shots,pre:lead"],
         ]);
-        const tidyHead = J.PAGE.replace(
+        const tidyHead = TEST_PAGE.replace(
           "<main>",
           '<main><h1 id="title">Report</h1><div id="summary"><p>Summary.</p></div>',
         );

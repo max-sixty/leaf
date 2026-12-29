@@ -2,7 +2,6 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { type SourceFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
 import { type SourceDocument, parseSourceDocument } from "./html";
@@ -20,6 +19,7 @@ import {
   readLayerRecord,
   readPackage,
   readPageCandidate,
+  requireLayerRecord,
   resolvePackages,
 } from "./layer";
 import { composeLayerFiles } from "./layer-sheets";
@@ -29,6 +29,7 @@ import {
   type RegistryObject,
   declarationAdvice,
 } from "./registry";
+import { stripRegistryOrigin } from "./registry-test-helpers";
 
 const writeJson = (fs: FileSystem.FileSystem, filePath: string, value: unknown) =>
   fs.writeFileString(filePath, JSON.stringify(value));
@@ -47,22 +48,6 @@ const makeMinimalPage = Effect.fnUntraced(function* (
   });
 });
 
-const stripRegistryOrigin = (finding: SourceFinding): Record<string, unknown> => {
-  const values = finding.values as Record<string, unknown> | undefined;
-  const rest: Record<string, unknown> = {};
-  if (values !== undefined) {
-    for (const [k, v] of Object.entries(values)) {
-      if (k !== "registry") rest[k] = v;
-    }
-  }
-  return {
-    code: finding.code,
-    severity: finding.severity,
-    ...(finding.at !== undefined ? { at: finding.at } : {}),
-    ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
-  };
-};
-
 describe("source/layer (package snapshots, layer.json, instructions, and page reference)", () => {
   it.live(
     "reads layer.json, refuses newer/foreign protocol regardless of shape, and refuses corrupt or duplicate packages",
@@ -73,10 +58,15 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-layer-rec-" });
 
         assert.isNull(yield* readLayerRecord(dir));
-        const missingErr = yield* cmdReference(dir).pipe(Effect.flip);
-        assert.strictEqual(missingErr._tag, "RefusedError");
-        if (missingErr._tag === "RefusedError") {
-          assert.include(missingErr.reason, `no ${LAYER_FILE}`);
+        for (const missingErr of [
+          yield* requireLayerRecord(dir).pipe(Effect.flip),
+          yield* cmdReference(dir).pipe(Effect.flip),
+        ]) {
+          assert.strictEqual(missingErr._tag, "RefusedError");
+          if (missingErr._tag === "RefusedError") {
+            assert.include(missingErr.reason, `has no ${LAYER_FILE}`);
+            assert.strictEqual(missingErr.findings?.[0]?.code, "no-layer");
+          }
         }
 
         const layerPath = pathService.join(dir, LAYER_FILE);

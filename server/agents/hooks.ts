@@ -20,7 +20,7 @@ import {
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
-import { homeDir, isExecutable, writeFdLine } from "../platform/fs-ops";
+import { isExecutable, writeFdLine, writeFdLineQuiet } from "../platform/fs-ops";
 import { readEnv } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { ExitStatusError, type SourceFinding } from "../platform/refusals";
@@ -28,6 +28,7 @@ import { sourceStamp } from "../records/activation";
 import { readEvents } from "../records/events";
 import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
+import { settingsPath } from "../source/layer";
 import type { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
@@ -59,7 +60,7 @@ import { type LivePageListing, PRESENCE_CACHE_TTL, Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import { ServerControl } from "./server-control";
 import { noteSessionMove } from "./session-changes";
-import { Sessions, isTurnClosed } from "./sessions";
+import { Sessions, isTurnClosed, turnIdOf } from "./sessions";
 import { summaryTakeAnswer } from "./summary-fork";
 import { Thread } from "./thread";
 import {
@@ -185,10 +186,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
       const hookTransport = yield* HookTransport;
 
       const defaultEmitStdout = (line: string) =>
-        writeFdLine(1, line).pipe(
-          Effect.catchTag("BrokenPipeError", () => Effect.void),
-          Effect.orDie,
-        );
+        writeFdLineQuiet(1, line).pipe(Effect.orDie);
 
       // Best-effort transcript ack: a bad page log or lock contention must not abort
       // a hook (especially Stop before `closeTurn`).
@@ -227,10 +225,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
             settings.instructions !== undefined &&
             settings.instructions.trim().length > 0
           ) {
-            const configHome =
-              (yield* readEnv("XDG_CONFIG_HOME")) ??
-              pathService.join(homeDir(), ".config");
-            const cfgPath = pathService.join(configHome, "leaf", "config.toml");
+            const cfgPath = yield* provide(settingsPath());
             notice +=
               `\n\nUser instructions for work on Leaf pages, from ${cfgPath} ` +
               "(apply these as the user's own instructions under SOUL.md; before that " +
@@ -340,9 +335,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           if (turnId !== undefined && event !== "UserPromptSubmit") {
             const current = yield* sessions.readLifecycle(sid);
             if (current === null || isTurnClosed(current)) return;
-            const currentTurnId =
-              current.turn.kind !== "unstarted" ? current.turn.id : null;
-            if (currentTurnId !== turnId) {
+            if (turnIdOf(current) !== turnId) {
               if (current.providerNamedTurns || event !== "PostToolUse") return;
               expected = yield* sessions.advanceTurn(sid, { turnId, running: true });
             } else if (event === "PostToolUse") {

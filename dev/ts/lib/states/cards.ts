@@ -14,7 +14,7 @@ import {
   unfoldRow,
   waitUntilReady,
 } from "../browser.ts";
-import { decodeDeliveryJsonSync } from "../cli.ts";
+import { decodeDeliveryJsonSync } from "../delivery-json.ts";
 import type { DriveContext } from "../visits.ts";
 import {
   agentAtWork,
@@ -949,7 +949,7 @@ export async function cardAskByKeyboard(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("q");
   await page.waitForFunction(
     (sel: string) => Boolean(document.activeElement?.matches(sel)),
-    `${THREAD} [data-lf-question]`,
+    `${THREAD} [data-lf-in-question]`,
   );
   await settle(page);
 }
@@ -993,7 +993,7 @@ export async function questionMarkerByKeyboard(page: Playwright.Page): Promise<v
 
 export async function askByKeyboard(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("q");
-  await page.locator("[data-lf-question]").first().waitFor();
+  await page.locator("[data-lf-in-question]").first().waitFor();
 }
 
 export async function cardGoTo(page: Playwright.Page): Promise<void> {

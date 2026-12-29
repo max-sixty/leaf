@@ -2,15 +2,15 @@
  * Unit tests for the shared gallery report builder (`dev/ts/lib/gallery.ts`).
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   compared,
   type GalleryArms,
   type GallerySection,
   writeGalleryReport,
 } from "../lib/gallery.ts";
+import { useTempDirs } from "../test-helpers.ts";
 
 const PNG_A = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
 const PNG_B = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 8, 7, 6]);
@@ -30,12 +30,10 @@ const SECTIONS: ReadonlyArray<GallerySection> = [
   { id: "plain", title: "Plain", items: [] },
 ];
 
+const makeTempDir = useTempDirs("leaf-gallery-test-");
 let tmpDir: string;
 beforeEach(() => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-gallery-test-"));
-});
-afterEach(() => {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  tmpDir = makeTempDir();
 });
 
 describe("gallery report assembly", () => {

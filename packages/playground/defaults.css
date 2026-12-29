@@ -744,11 +744,21 @@ lf-playground[controls="rail"] {
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
 }
-[data-lf-playground-aimed-at] {
-  anchor-name: --lf-playground-setting;
-}
-form:has([data-lf-playground-aimed-at]) {
-  anchor-name: --lf-playground-form;
+lf-playground[controls] {
+  & form {
+    anchor-name: --lf-playground-form;
+  }
+  & form fieldset {
+    anchor-name: --lf-playground-setting;
+  }
+  /* The pictures find only the setting aimed at and its form. */
+  &
+    :is(fieldset, form):not(
+      [data-lf-playground-aimed-at],
+      :has([data-lf-playground-aimed-at])
+    ) {
+    anchor-scope: --lf-playground-setting, --lf-playground-form;
+  }
 }
 lf-playground[controls] > .lf-playground-pictures {
   --lf-playground-wide: min(

@@ -1,31 +1,37 @@
 /** Threads drawn in the page's own flow, on a seat or a diff line: what arriving
  *  turns, settlement, and new patches do to their reply box and the reading around them. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page, Request } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as PublicApi from "../../../in_page/public_api.ts";
 import type * as ThreadsSeatedThreads from "../../../in_page/threads_seated_threads.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  dispatchPaste,
   openPanelThread,
   PANEL_THREAD,
+  pasteImage,
   storedDrafts,
+  storedDraftText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { QUESTION_PAGE } from "../../harness/pages.ts";
 import {
+  EXAMPLE_PACKAGES,
   leafPage,
   runLeaf,
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
+  expectNear,
   openPage,
+  PANEL,
   previewParts,
   rendered,
   resized,
@@ -43,23 +49,16 @@ import {
 import {
   chooseCommentTarget,
   clearOfThePanel,
-  dispatchPaste,
   FAKE_RECOGNITION,
   type FakeRecognizerWindow,
   lineKey,
-  pasteImage,
   readCaret,
   SAMPLE_PNG,
   seatedReply,
   setCaret,
-  storedDraftText,
 } from "../drafts/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
 import {
-  appendAgentReply,
-  appendComment,
-  appendUserReply,
-  expectClose,
   longDiffThread,
   PANEL_REPLY,
   SEAT_DIFF,
@@ -78,13 +77,8 @@ const publicApi = inPage<typeof PublicApi>("tests/in_page/public_api.js");
 const threadsSeatedThreads = inPage<typeof ThreadsSeatedThreads>(
   "tests/in_page/threads_seated_threads.js",
 );
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
-const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
-) as string[];
 const RECORDS_PACKAGE = "./tests/fixtures/packages/records";
 const RECORDS_RUN = {
   cases: [
@@ -94,7 +88,6 @@ const RECORDS_RUN = {
   ],
 } as const;
 const REVIEW = '<lf-test-review id="review" source="run"></lf-test-review>';
-const PANEL = ".lf-floating-panel";
 
 const SEAT_DIFF_REWRITTEN = SEAT_DIFF.replace('"new"', '"newer"');
 const SEAT_LINE = lineKey("app.py", "new", 'return "new"');
@@ -542,7 +535,7 @@ for (const sends of ["by key", "by press"] as const) {
         const moved = stood[0]! - afterYs[0]!;
         expect(moved).toBeGreaterThan(0);
         for (let i = 0; i < stood.length; i += 1) {
-          expectClose(stood[i]! - afterYs[i]!, moved, 1);
+          expectNear(stood[i]! - afterYs[i]!, moved, 1);
         }
         // The answer is taller than the window, so it shows from its beginning.
         await expect(messages.last().getByText("Paragraph 1 of")).toBeInViewport({
@@ -557,7 +550,7 @@ for (const sends of ["by key", "by press"] as const) {
         await told(page);
         await expect(messages).toHaveCount(before + 3);
         await rendered(page);
-        expectClose((await reply.boundingBox())!.y, replyFoot, 1);
+        expectNear((await reply.boundingBox())!.y, replyFoot, 1);
       },
     );
   }
@@ -610,10 +603,10 @@ for (const draft of ["words", "picture", "refused"] as const) {
     await expect(messages).toHaveCount(before + 1);
     await rendered(page);
     const now = (await send.boundingBox())!;
-    expectClose(now.x, stood.x, 1);
-    expectClose(now.y, stood.y, 1);
-    expectClose(now.width, stood.width, 1);
-    expectClose(now.height, stood.height, 1);
+    expectNear(now.x, stood.x, 1);
+    expectNear(now.y, stood.y, 1);
+    expectNear(now.width, stood.width, 1);
+    expectNear(now.height, stood.height, 1);
   });
 }
 
@@ -652,7 +645,7 @@ test(
     await told(page);
     await expect(thread.locator(".lf-msg").nth(1)).toContainText("Edited paragraph 12");
     await rendered(page);
-    expectClose((await read.boundingBox())!.y, stood, 1);
+    expectNear((await read.boundingBox())!.y, stood, 1);
   },
 );
 
@@ -708,7 +701,7 @@ test("an agent settling a diff thread above the screen moves nothing below", asy
       await told(page);
       await rendered(page);
       await (opened ? expect(thread).toBeVisible() : expect(thread).toBeHidden());
-      expectClose((await read.boundingBox())!.y, before, 0.5);
+      expectNear((await read.boundingBox())!.y, before, 0.5);
     });
   }
 });
@@ -833,11 +826,7 @@ for (const [kind, tag] of [
       await rendered(page);
       await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
       await expect(box).toBeFocused();
-      expectClose(
-        await box.evaluate((el) => el.getBoundingClientRect().top),
-        before,
-        1,
-      );
+      expectNear(await box.evaluate((el) => el.getBoundingClientRect().top), before, 1);
     },
   );
 }
@@ -891,7 +880,7 @@ test(
     await expect(thread.locator(".lf-msg").first()).toContainText("grown by an edit");
     await rendered(page);
     await expect(box).toBeFocused();
-    expectClose(await read.evaluate((p) => p.getBoundingClientRect().top), before, 1);
+    expectNear(await read.evaluate((p) => p.getBoundingClientRect().top), before, 1);
   },
 );
 
@@ -1034,7 +1023,7 @@ for (const kind of ["diff", "bounded-short"] as const) {
     await expect(thread.locator(".lf-msg")).toHaveCount(messages + 1);
     await rendered(page);
     const after = await page.evaluate(() => document.scrollingElement!.scrollTop);
-    expectClose(after, before, 1);
+    expectNear(after, before, 1);
   });
 }
 
@@ -1817,7 +1806,7 @@ for (const kind of ["diff", "task"] as const) {
     await rendered(page);
     await scrollSettled(page);
     const after = await page.evaluate(() => document.scrollingElement!.scrollTop);
-    expectClose(after, before, 1);
+    expectNear(after, before, 1);
   });
 }
 

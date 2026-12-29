@@ -19,7 +19,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { randomId } from "../base/ids.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
 import {
   followKeys,
   invalidate,
@@ -311,13 +311,13 @@ export function draftDestination(ctx: string): EditorDestination | null {
   return own?.frame ? own : (prefixHosts.get(LISTED_HOST)?.destination?.(ctx) ?? own);
 }
 
-// Whether the user stands on the frame `ctx` opens on, as the thread walk leaves them
-// (`showDraft`), rather than in its editor: a draft box's frame, or its row in Threads
-// where no box stands on the page. The walk puts it away once it has taken the user on
-// to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
-export function standsOnDraft(ctx: string, get: AtomRead = readAtom) {
-  const frame = draftDestination(ctx)?.frame?.();
-  return Boolean(frame) && focused(get) === frame;
+// Whether the user is at the draft `ctx`: on the frame it opens on, as the thread walk
+// leaves them (`showDraft`), or writing in it, as they are at a thread whose reply they
+// write. The frame is a draft box's, or its row in Threads where no box stands on the
+// page. The walk puts it away once it has taken the user on to another stop
+// (`closeDraft`), keeping its words, as `c` into a thread does.
+export function standsAtDraft(ctx: string, get: AtomRead = readAtom) {
+  return currentLocationIn(get, draftDestination(ctx)?.frame?.() ?? null);
 }
 export const closeDraft = (ctx: string) => draftDestination(ctx)?.close?.();
 
@@ -344,7 +344,7 @@ export function captureDraftEditing(at: Element | null = focused(readAtom)) {
 // The draft focus is on, as history keeps it for an entry the user left writing
 // (history.js): its context, and the caret where focus is in its editor, or `box` where
 // the user stands on the box it is written in, as a walk leaves them
-// (`standsOnDraft`), or on a control inside it, as a drawing's Undo, which `control`
+// (`standsAtDraft`), or on a control inside it, as a drawing's Undo, which `control`
 // names within the box (carry.js, `nameIn`). A reply's mirror is its thread's, which
 // history names by the thread. The words stay in the drafts store, which brings them
 // back with the box.

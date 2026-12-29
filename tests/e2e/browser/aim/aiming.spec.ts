@@ -1,11 +1,12 @@
 /** Holding ⌥ arms the page: what the aim promises about the next press, where its mark
  *  stands and is drawn, and how it hands over to the draft's mark and to focus. */
 import type { Page } from "playwright/test";
-import { writeField } from "../../harness/actions.ts";
+import { boxOf, cursorAt, openCaptureArea, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { parseRgb, readMark, tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectDesignMode,
   panelSettled,
   rendered,
   resized,
@@ -14,13 +15,10 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { openCaptureArea } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   aimedId,
   COMMENT_BAR,
   draftMarkId,
-  expectDesignMode,
   openCompactComment,
   openSource,
   regionPixels,
@@ -121,11 +119,7 @@ test("the armed page promises only what a press would take", async ({
 }) => {
   await openSource(page, serve, LONG_PAGE);
   const aimed = page.locator(AIMED);
-  const cursorAt = ([x, y]: readonly [number, number]) =>
-    page.evaluate(
-      ([left, top]) => getComputedStyle(document.elementFromPoint(left, top)!).cursor,
-      [x, y] as const,
-    );
+  const cursorAtPoint = ([x, y]: readonly [number, number]) => cursorAt(page, x, y);
   const onItem = async () => {
     const box = await boxOf(page.locator("#p2"));
     return [box.x + 20, box.y + box.height / 2] as const;
@@ -160,19 +154,19 @@ test("the armed page promises only what a press would take", async ({
     const item = await onItem();
     // The start margin beside the column, where no element carries an id to take.
     const gap = [40, item[1]] as const;
-    expect(await cursorAt(item)).toBe("auto");
+    expect(await cursorAtPoint(item)).toBe("auto");
     await page.mouse.move(...item);
     await page.keyboard.down("Alt");
     await expect(aimed).toHaveId("p2");
-    expect(await cursorAt(item)).toBe("pointer");
+    expect(await cursorAtPoint(item)).toBe("pointer");
     await page.mouse.move(...gap);
     await expect(aimed).toHaveCount(0);
-    expect(await cursorAt(gap)).toBe("auto");
+    expect(await cursorAtPoint(gap)).toBe("auto");
     await page.mouse.move(...item);
     await expect(aimed).toHaveId("p2");
     await page.keyboard.up("Alt");
     await expect(aimed).toHaveCount(0);
-    expect(await cursorAt(item)).toBe("auto");
+    expect(await cursorAtPoint(item)).toBe("auto");
   });
 
   await test.step("a scroll under a held aim moves the promise", async () => {

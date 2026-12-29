@@ -105,7 +105,8 @@ promises, or draw failures, and presses nothing. `leaf page check --render` addi
 samples desktop preview and comparison switches (`preview-shift`), unlike `leaf package
 check --render`, which exercises every widget control (`extending-leaf.md`, "Checking
 before handoff"). Exercise narrow widths and custom gesture- or timer-triggered paths
-yourself unless the task excludes them, to confirm controls and content don't shift.
+with `leaf page try` unless the task excludes them, to confirm controls and content don't
+shift.
 
 External `http(s)://` assets work online only; copy static assets under `page/`. Keep
 values that change apart from the page, such as a running system's readings, in `data/`

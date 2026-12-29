@@ -1,10 +1,9 @@
 /* Compiled from field-editor-motion.ts by build/typescript.mjs; edit that file. */ /* Caret motion commands over preview geometry: vertical line steps across short gap
- * lines (`lineSteps`), row edges stopping at shown words (`rowEdge`), and ArrowDown
- * leaving a trailing code block (`leaveCode`).
+ * lines (`lineSteps`), and row edges stopping at shown words (`rowEdge`).
  */
-import { Direction, EditorSelection, isolateHistory } from "/vendor/codemirror.esm.js";
+import { Direction, EditorSelection } from "/vendor/codemirror.esm.js";
 import { openingBefore } from "./field-editor-preview.js";
-import { codeAt, lineParts, reading } from "./field-editor-reading.js";
+import { lineParts, reading } from "./field-editor-reading.js";
 
 
 
@@ -61,9 +60,8 @@ const lineStep =
       }),
       selection.mainIndex,
     );
-    // A step that moves no caret leaves the press to the keys after this one, as Down
-    // on the last line leaves a code block (`leaveCode`), though it would drop the goal
-    // column a vertical step carries.
+    // A step that moves no caret leaves the press to the keys after this one, though it
+    // would drop the goal column a vertical step carries.
     if (
       moved.ranges.every(
         (range, at) =>
@@ -149,35 +147,3 @@ export const rowEdge =
       view.dispatch({ selection, scrollIntoView: true, userEvent: "select" });
     return true;
   };
-
-// Down from the draft's last line begins a line below the fence that holds it, in
-// place of the blank lines ending its code, after the closing marks an open fence
-// lacks. Nothing else reaches a line below code the draft ends with. Rich editors leave
-// a code block the same way.
-export function leaveCode(view            ) {
-  const { state } = view;
-  const { main } = state.selection;
-  const at = main.empty ? codeAt(state, main.head) : null;
-  if (!at || state.readOnly) return false;
-  const { line, fence, closing, begin, words } = at;
-  let last = line;
-  while (!closing && !words(last) && last.number > 1)
-    last = state.doc.line(last.number - 1);
-  const change = closing
-    ? { from: line.to, insert: begin }
-    : {
-        from: last.to,
-        to: line.to,
-        insert: begin + fence.token.markup + begin,
-      };
-  view.dispatch(
-    state.update({
-      changes: change,
-      selection: { anchor: change.from + change.insert.length },
-      scrollIntoView: true,
-      userEvent: "input",
-      annotations: isolateHistory.of("full"),
-    }),
-  );
-  return true;
-}

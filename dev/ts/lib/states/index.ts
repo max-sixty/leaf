@@ -34,15 +34,16 @@ import { userError } from "../cli.ts";
 import {
   authoredSources,
   DEVELOPER_GALLERIES,
-  fileStem,
   namedSource,
   WORKED_EXAMPLES,
 } from "../page-fixtures.ts";
+import { fileStem } from "../paths.ts";
 import { REPO_ROOT } from "../repo.ts";
 import type { State, StateDriver } from "../visits.ts";
 import * as cards from "./cards.ts";
 import * as diffCode from "./diff-code.ts";
 import * as fleet from "./fleet.ts";
+import * as inbox from "./inbox.ts";
 import { MARGIN_SUGGESTION, THREAD_REGION } from "./helpers.ts";
 import * as panel from "./panel.ts";
 import * as widgets from "./widgets.ts";
@@ -97,11 +98,17 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-agent-order", "fleet", fleet.fleetAgentOrder, {
     region: ".lf-fleet-list",
   }),
+  makeState("fleet-summary", "fleet", fleet.fleetSummary, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-session-menu", "fleet", fleet.fleetSessionMenu, {
     region: ".lf-fleet-popover:visible",
   }),
   makeState("fleet-sessions", "fleet", fleet.fleetSessions, {
     region: ".lf-fleet-list",
+  }),
+  makeState("inbox-parked", "inbox", inbox.inboxParked, {
+    region: "#inbox",
   }),
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
     region: ".lf-fleet-composer",
@@ -371,12 +378,8 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("page-disclosure", "incident-report", diffCode.pageDisclosure, {
     region: "#incident-cause-key",
   }),
-  makeState("dial-keyboard", "incident-report", widgets.dialKeyboard, {
-    region: "lf-dial",
-  }),
-  makeState("dial-press", "incident-report", widgets.dialPress, {
-    region: "lf-dial",
-  }),
+  makeState("dial-keyboard", "incident-report", widgets.dialKeyboard),
+  makeState("dial-press", "incident-report", widgets.dialPress),
   makeState("image-in-page", "feature-gallery", widgets.imageInPage, {
     region: "#bg-image-viewer",
   }),
@@ -880,6 +883,12 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
       region: "#security-vendor-table",
     },
   ),
+  makeState("table-row-aim", "table", widgets.tableRowAim, { region: "#findings" }),
+  makeState("table-row-focus", "table", widgets.tableRowFocus, { region: "#findings" }),
+  makeState("table-row-stacked", "table", widgets.tableRowFocus, {
+    window: WINDOWS.phone,
+    region: "#findings",
+  }),
   makeState("triage-grabbed", "triage-board", widgets.cardGrabbed),
   makeState("triage-dragged", "triage-board", widgets.cardDragged),
   makeState("walkthrough-body", "pr-walkthrough", widgets.intoTheBody),

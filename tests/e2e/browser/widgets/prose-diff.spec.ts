@@ -4,13 +4,12 @@
  *  data updates, focus continuity across redraws, and commenting on diff words. */
 import fs from "node:fs";
 import path from "node:path";
-import { panelField, selectWords, writeField } from "../../harness/actions.ts";
+import { boxOf, panelField, selectWords, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
 import { openPage, rootOverflow, sending } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

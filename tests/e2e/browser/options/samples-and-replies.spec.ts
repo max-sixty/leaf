@@ -1,11 +1,12 @@
 /** Questions that stand somewhere other than the page's own text: quoted in a sample,
  *  asked in a thread's reply, and on a card a margin pin also marks. */
 import type { Page } from "playwright/test";
-import { openPanelThread } from "../../harness/actions.ts";
+import { boxOf, marginControl, openPanelThread } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { SAMPLE_MARKUP, SAMPLE_TEXT } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  expectKeyFaces,
   marginsLaidOut,
   openPage,
   panelControl,
@@ -16,15 +17,8 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { readExample } from "../anchors/helpers.ts";
-import { claimPage, recordPickup } from "../margin/helpers.ts";
-import { serveShipReview } from "../navigation/helpers.ts";
-import {
-  expectPanelOffers,
-  REPLY_HOST_PAGE,
-  suggestionControl,
-} from "../projection/helpers.ts";
-import { boxOf, expectKeyFaces } from "../widgets/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
+import { expectPanelOffers, REPLY_HOST_PAGE } from "../projection/helpers.ts";
 import { ground, loggedActions } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -131,7 +125,7 @@ test("a quoted widget exhibits without taking input", async ({
     await expect(change.locator("lf-old")).toBeVisible();
     await expect(change.locator("lf-new")).toBeVisible();
     const controls = (id: string) =>
-      suggestionControl(page, id, "", { visible: false });
+      marginControl(page, `suggestion:${id}`, undefined, { visible: false });
     await expect(controls("quoted-suggestion")).toHaveCount(0);
     await expect(controls("live-suggestion")).toHaveCount(2);
     await expect(await panelControl(page, "blanket:accept")).toContainText("1");
@@ -300,7 +294,7 @@ test("a sample in a reply is quoted there too", async ({
   const status = page.locator(".lf-msg:has(#rp-live) > .lf-msg-head .lf-msg-sending");
   await expect(page.locator("#rp-live .lf-msg-sending")).toHaveCount(0);
   await expect(status).toHaveText(/^Queued for /);
-  await recordPickup(page, served, [actions[0]!.id]);
+  await served.pickUp([actions[0]!.id]);
   await told(page);
   await expect(status).toHaveText("Delivered");
 });
@@ -344,7 +338,7 @@ test("a thread question's Done press keeps its keys and one workflow", async ({
   page,
   serve,
 }) => {
-  const served = await serveShipReview(serve);
+  const served = await serve.authored("ship-review");
   await claimPage(served.pageDir, isolatedSession.env);
   await openPage(page, served.url);
   // The example's one thread whose reply asks with options.
@@ -378,20 +372,15 @@ test("an answered card's badges keep their seats beside a pin", async ({
   page,
   serve,
 }) => {
-  const { html, packages } = readExample("alert-review");
   // A thread on the first card brings a pin to its corner, where the seats are: the
   // answer's own receipt is a status-only row, which never stands as a pin.
-  const served = await serve(html, {
-    packages,
-    events: [
-      {
-        kind: "comment",
-        author: "agent",
-        revision: 1,
-        text: "Three probes in a row would still have caught the March outage.",
-        anchor: { element: "ar-canary-consecutive" },
-      },
-    ],
+  const served = await serve.authored("alert-review");
+  served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    revision: served.version,
+    text: "Three probes in a row would still have caught the March outage.",
+    anchor: { element: "ar-canary-consecutive" },
   });
   await claimPage(served.pageDir, isolatedSession.env);
   await openPage(page, served.url);

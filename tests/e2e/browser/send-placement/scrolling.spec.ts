@@ -2,16 +2,26 @@
  *  Chrome draws, through scaled and nested scrollers, and during a placement's solve. */
 import { firefox, type Locator, type Page } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
-import { textField, writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  commentOn,
+  readEdges,
+  textField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  expectNear,
+  type HeldMotionWindow,
+  holdMotion,
   marginsLaidOut,
+  openNewPage,
   openPage,
   paneScrollBehavior,
+  releaseMotion,
   rendered,
   resized,
   scrollSettled,
@@ -20,28 +30,18 @@ import {
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
-import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
+import { scrollWrites, withLaunchedWatchedBrowser } from "../../harness/watches.ts";
 import { readCaret } from "../drafts/helpers.ts";
 import {
   assertFollowsInEveryFrame,
   cardWrites,
-  commentOn,
   compositorFrames,
-  expectNear,
   FOLLOWER_MARK,
   markedFrames,
-  openNewPage,
-  readEdges,
   rowFor,
-  scrollWrites,
   SUBJECT_MARK,
 } from "../margin/helpers.ts";
-import {
-  appendAgentReply,
-  cardAtRest,
-  holdMotion,
-  releaseMotion,
-} from "../threads/support.ts";
+import { cardAtRest } from "../threads/support.ts";
 import {
   BOX,
   boxEdges,
@@ -604,7 +604,7 @@ async function expectAnswerGrowsCard(page: Page, served: ServedPage): Promise<vo
   // reading after it.
   for (const ms of [40, 80]) {
     await page.evaluate((at) => {
-      for (const motion of (window as unknown as { __lfHeld: Animation[] }).__lfHeld)
+      for (const motion of (window as HeldMotionWindow).__lfHeld!)
         motion.currentTime = at;
     }, ms);
     await rendered(page);
@@ -629,7 +629,7 @@ for (const shown of ["at Fit", "at Fit at the window's foot", "at 100%"] as cons
     page,
     serve,
   }) => {
-    const served = await serveExample(serve, "release-notes");
+    const served = await serve.authored("release-notes");
     await openPage(page, served.url);
     await resized(page, 1440, 900);
     const shot = page.locator("#rn-console-shot");

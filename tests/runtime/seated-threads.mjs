@@ -195,9 +195,3 @@ export function boxesOnScreen(t) {
     Element.prototype.getBoundingClientRect = real;
   });
 }
-
-/** Wait while the tasks queued now, and those they queue, run. */
-export const turns = async (count = 10) => {
-  for (let turn = 0; turn < count; turn++)
-    await new Promise((resolve) => globalThis.setImmediate(resolve));
-};

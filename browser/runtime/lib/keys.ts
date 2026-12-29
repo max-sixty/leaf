@@ -2,7 +2,7 @@
    instead, what activates a button, the press a control claims for itself, platform
    modifier detection, passive modifier observation, and the arrows that step back and
    ahead along a row of controls in its text direction. */
-import { ListNavigation } from "/vendor/effect-ui.js";
+import { type Html, ListNavigation } from "/vendor/effect-ui.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -30,6 +30,10 @@ export const plainPress = (event: MouseEvent) =>
   !event.ctrlKey &&
   !event.metaKey &&
   !event.shiftKey;
+
+// The same plain primary press on an Effect UI pointer/click handler payload.
+export const plainClick = ({ button, alt, ctrl, meta, shift }: Html.PointerPayload) =>
+  button === 0 && !alt && !ctrl && !meta && !shift;
 
 // The arrows that step back (`previous`) and ahead (`next`) along a row of controls
 // (`ListNavigation.arrowKeys`). Back is the side the row's words run from: left in

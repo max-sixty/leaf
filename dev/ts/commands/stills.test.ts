@@ -3,23 +3,22 @@ import { execFile } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Exit } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { type ViewportWindow, WINDOWS } from "../lib/browser.ts";
 import { userError } from "../lib/cli.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { resolveStates } from "../lib/states/index.ts";
 import { formatTraceback, said } from "../lib/visits.ts";
+import { useTempDirs } from "../test-helpers.ts";
 import {
   type CompareResult,
   geometryAdded,
@@ -47,10 +46,7 @@ const makeState = (
   window,
 });
 
-const tempDirs: Array<string> = [];
-afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
-});
+const makeTempDir = useTempDirs("leaf-stills-test-");
 
 const blankStyle = (color: string) => [
   color,
@@ -58,8 +54,7 @@ const blankStyle = (color: string) => [
 ];
 
 const createHarness = () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "leaf-stills-test-"));
-  tempDirs.push(root);
+  const root = makeTempDir();
   const out = path.join(root, "stills");
   mkdirSync(out, { recursive: true });
   const arms = { base: "b".repeat(40), head: "a".repeat(40) };
@@ -74,7 +69,6 @@ const createHarness = () => {
     compareFn: (_name: string): Effect.Effect<CompareResult, unknown> =>
       Effect.succeed({ changed: 1, regions: [] }),
     cropFn: (
-      _name: string,
       folder: string,
       _r: ReadonlyArray<RegionRect>,
       _f: ReadonlyArray<RegionRect> | null,
@@ -98,9 +92,9 @@ const createHarness = () => {
           h.compared.push(name);
           return h.compareFn(name);
         },
-        crop: (name, folder, regions, framing) => {
+        crop: (folder, regions, framing) => {
           h.cropped.push(path.basename(folder));
-          return h.cropFn(name, folder, regions, framing);
+          return h.cropFn(folder, regions, framing);
         },
         visitState: ({ state, folder }) =>
           Effect.gen(function* () {
@@ -252,10 +246,10 @@ describe("leaf-dev stills", () => {
         phase === "comparison" && name === "broken"
           ? Effect.fail(userError("Image decoding failed"))
           : origCompare(name);
-      h.cropFn = (name, folder, r, f) =>
+      h.cropFn = (folder, r, f) =>
         phase === "crop" && path.basename(folder) === "broken"
           ? Effect.fail(userError("Crop writing failed"))
-          : origCrop(name, folder, r, f);
+          : origCrop(folder, r, f);
 
       const res = await Effect.runPromise(
         runStills(
@@ -383,7 +377,7 @@ describe("leaf-dev stills", () => {
       const outDir = stdout.match(/^files in (.+)$/m)?.[1]?.trim();
       expect(outDir).toBeTruthy();
       if (outDir) {
-        tempDirs.push(outDir);
+        onTestFinished(() => rmSync(outDir, { recursive: true, force: true }));
         for (const s of states) {
           expect(existsSync(path.join(outDir, s, "base.png"))).toBe(true);
           expect(existsSync(path.join(outDir, s, "head.png"))).toBe(true);

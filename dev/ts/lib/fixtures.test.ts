@@ -1,13 +1,5 @@
 /** Unit tests for `dev/ts/lib/fixtures.ts`: what a fixture reads, and `preparePage`. */
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import os from "node:os";
+import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
@@ -15,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
 import distributionPayload from "../../distribution-payload.json";
-import { copyWorkingTree, runArmLeaf } from "./arms.ts";
+import { armLeafRunner, copyWorkingTree } from "./arms.ts";
 import {
   dataOperations,
   type LeafRunner,
@@ -27,27 +19,19 @@ import {
 } from "./fixtures.ts";
 import { ASSETS_LOCK } from "./leaf-assets.ts";
 import { REPO_ROOT } from "./repo.ts";
+import { useTempDirs } from "../test-helpers.ts";
 
 const testLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
   Layer.provideMerge(BunServices.layer),
 );
 
-const tempDirs: Array<string> = [];
-
-const makeTemp = (): string => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "leaf-fixtures-test-"));
-  tempDirs.push(dir);
-  return dir;
-};
+const makeTemp = useTempDirs("leaf-fixtures-test-");
 
 const run = <A, E>(eff: Effect.Effect<A, E, Layer.Success<typeof testLayer>>) =>
   Effect.runPromise(eff.pipe(Effect.provide(testLayer)));
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 describe("reading a fixture", () => {
@@ -142,13 +126,7 @@ describe("reading a fixture", () => {
       const fixture = await run(
         readFixture(source, {
           runtime,
-          runLeaf: (args, stdin) =>
-            runArmLeaf(
-              runtime,
-              path.join(root, "arm-state"),
-              args,
-              stdin === undefined ? {} : { stdin },
-            ),
+          runLeaf: armLeafRunner(runtime, path.join(root, "arm-state")),
         }),
       );
       expect(fixture.data).toEqual([

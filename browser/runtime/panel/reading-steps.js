@@ -32,10 +32,10 @@ import {
   afterBrowserScroll,
   atScrollEnd,
   pageScroller,
-  scrollLimit,
   stepTo,
 } from "../dom/scrolling.js";
 import { intersect } from "../lib/rect.js";
+import { scrollLimit } from "../lib/scroll-range.js";
 import { closestAcross, renderedOrder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { blockAt, focusInPage, inPage, layoutBox } from "../readings/passages.js";

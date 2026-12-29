@@ -1,4 +1,5 @@
-/** Typed bridge for `tests/in_page/*.ts` modules served through `/__lf_in_page/`.
+/** Typed bridge for `in_page/` modules (`dev/in_page/AGENTS.md`), served through
+ * `/__lf_in_page/`.
  *
  * Modules run inside the page's own module graph so `/runtime/*` imports resolve
  * against the served page's import map. TypeScript checks export names, target
@@ -192,9 +193,9 @@ interface ModuleRequest {
   readonly args?: readonly unknown[];
 }
 
-/** Shared browser-side module loader and invoker: trailing argument is the request
- *  (matching `dev/leaf_dev/in_page/__init__.py`). Omitting `args` returns the exported
- *  function handle for `waitFor`; passing `args` invokes it directly for `call`. */
+/** Shared browser-side module loader and invoker: trailing argument is the request.
+ *  Omitting `args` returns the exported function handle for `waitFor`; passing `args`
+ *  invokes it directly for `call`. */
 async function resolveInPage(
   ...inputs: [ModuleRequest] | [Node, ModuleRequest] | [Node[], ModuleRequest]
 ): Promise<unknown> {

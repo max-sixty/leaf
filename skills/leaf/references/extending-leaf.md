@@ -6,7 +6,7 @@ the page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its C
 the page's own stylesheet. This guide holds what neither the starting widget nor a check
 tells you. The rest is in the code under `leaf --root`:
 
-- **What a declaration may hold**: `$keys`, `$verbs` and `$awaits` in
+- **What a declaration may hold**: `$keys`, `$verbs` and `$question` in
   `browser/registry.json`.
 - **Widgets** (`/runtime/effect-widget.js`): `browser/runtime/effect-widget.ts`, and
   `WidgetMeta` in `browser/runtime/state/widget-output.ts` for `defineWidget`'s options.
@@ -23,9 +23,8 @@ tells you. The rest is in the code under `leaf --root`:
   words, `lf-metric.ts` for live data, `lf-diff.ts` for many rows that take comments.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
-`browser/runtime/kernel-registry.json` lists. Any other, including a bundled package's
-widget module or vendored bundle, can change or go in any Leaf update, and
-`leaf package check` doesn't report an import of one.
+`browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's
+widget module, can change or go in any Leaf update, and no check reports the import.
 
 ## Interface goals
 
@@ -82,8 +81,8 @@ and CSS.
 ### Checking before handoff
 
 `leaf package check PACKAGE --render` draws each example and presses its controls, but
-it refuses what the presses record. So try whatever appears only after an answer
-yourself, on a served copy of a page. Fix its `css-` and `js-` advice too.
+it refuses what the presses record. So try whatever appears only after an answer with
+`leaf page try`, on a page that uses the widget. Fix its `css-` and `js-` advice too.
 
 ## Widget components and lifecycle
 
@@ -98,9 +97,9 @@ Checks can miss these mistakes:
 - **Draw the tag with `drawRoot`.** Without it the page holds no `<lf-…>` element, so
   its `id` and its CSS are gone.
 - **Draw the author's children.** What the author wrote inside the tag is in
-  `h.props.children`, and what the view doesn't draw with `drawSource` vanishes from the
-  page. A theme's text rules stop at a box marked `data-lf-gen`, so inside one draw them
-  with `drawAuthored`, and style headings and tables of your own there yourself.
+  `h.props.children`, and what the view doesn't draw with `drawSource` vanishes. A
+  theme's text rules stop at a box marked `data-lf-gen`, so inside one draw them in a
+  `data-lf-authored` element, and style your own headings and tables there.
 - **Guard on `h.props.exhibit`**, which is true where a page quotes the widget as an
   example. Its buttons would look live there and record nothing.
 - **Give lengths as strings with units** in `.style({ marginTop: "1rem" })`. A bare
@@ -144,7 +143,7 @@ rest in the tab.
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it    |
-| A question that waits on the user        | `awaits`, without which the widget is never on their Questions list                 |
+| A question that waits on the user        | `question`, without which the widget is never on their Questions list               |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
@@ -163,7 +162,7 @@ and `init({ props })` reading `props.kept?.[name]`. An open `<details>` needs on
 `data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
 a `name`.
 
-For words that time changes, such as "12m ago", read `Clock` under `reads`.
+For other words that time changes, read `Clock` under `reads`.
 
 ### Verbs, `state`, questions, and bound data
 
@@ -182,8 +181,9 @@ Friday"`, and Undo names the press by it in every tab. Without one, Undo says on
 `recorded “ask”`, with the verb's name.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
-verb's draft, so half-typed words survive a reload and its keys, errors and Send are
-Leaf's. The widget needs an `id`:
+verb's draft, so half-typed words survive a reload and its keys, errors, Send, border
+and ring are Leaf's. `framed: false` leaves the last two to a box round it. The widget
+needs an `id`:
 
 ```js
 import { Command, Component, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
@@ -241,12 +241,12 @@ the third argument of each `draft`, or every row shows the same words. Omit it o
 where a field's words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
-answer is refused or, in the tab that sent it, undone. Undo in another tab puts them back
-only where the verb declares `record: { kind: "body" }`, or `words: true` for words
-beside what it records.
+answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words
+for Resume writing (`g i`). Any other verb puts them back in the field, but in a tab that
+didn't send them only if it declares `words: true` for words beside what it records.
 
 In a field of your own, call `save(value)` on input and pass the field to
-`watch(callback, { input: field })`, so Resume writing (`g i`) finds it. Set it from
+`watch(callback, { input: field })`, so Resume writing finds it. Set it from
 `draft(id, verb).read()?.text` as it mounts, or the next key there replaces the words
 kept: `watch` calls back only with later changes. A Discard button calls `discard()`,
 which Undo reverses, unlike `clear()`.
@@ -267,9 +267,8 @@ comes from the input's reading, or is `null` for data the page didn't bind. Then
   its own, with a key such as `room-3/count`. A comment on a few words of a row loses
   its place once new data rewrites those words, while one on a whole part keeps it.
 - Put the marks before your own `aria-description`, which their `label` would replace.
-- Give a row that isn't a control `tabindex: "-1"`. `c` comments on what has focus, so
-  after a press on a row that can't take it, `c` comments on whatever holds the row, or
-  on the whole page.
+- Give a row that isn't a control `tabindex: "-1"`. Otherwise `c`, after a press on the
+  row, comments on whatever holds it, or on the whole page.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Have the view say so, since Leaf shows the user only why a source fails. Declare its
@@ -325,26 +324,23 @@ before the widget's `reads` are bound.
   `get`.
 - **Work on the page**: `readWork(get)` gives `{ phase, work }`. Until `phase` is
   `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds what
-  waits on the user: a row for each answer, which lists the questions it settles.
-  `answered` holds the questions that ended, the dropped ones too. `tasks` holds open
-  tasks and `finished` those that ended, each as `{ record, question, status, detail }`:
-  the task, the question it answers or `null`, where it stands in Leaf's words
-  (`status.text`), and its current step or result. `plan` holds the agent's goals, the
-  tasks that other questions and tasks were opened under. Each has its `record`, its
-  `steps` in order, nested alike, and how many of them are `done` of `total`.
+  waits on the user, a row for each answer, and `answered` the questions that ended, the
+  dropped ones too. `tasks` holds open tasks and `finished` those that ended. `plan`
+  holds the agent's goals, the tasks that other questions and tasks were opened under.
+  `listsAtom` in `browser/runtime/records/work/place.ts` shows what each row holds, and
+  `PlanStep` in `browser/runtime/state/work-list-api.ts` a goal.
   `Navigate.make({ to: { work: id } })` goes to one.
 - **Threads**: `readThreads(get)` from `threads.js`.
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
-  `readWork` then returns other fields, which `browser/runtime/records/work/place.ts`
-  lists.
+  `readWork` then returns other fields, which `place.ts` lists too.
 - **Other live pages**: `readLivePages(get)` is `null` until read, and only a
   component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Keep its query, which holds the key that opens the
   page.
 
-`sourceInline` and `detail` give words that can hold markup, such as `<code>`. Draw them
-with `drawInline` from `/runtime/lib/inline.js`.
+`sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
+Draw them with `drawInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments and search unless the element has
 `data-lf-said`.
@@ -364,16 +360,15 @@ scope on the field.
 `keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
 `keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
 
-Those keys work once the user has focused or clicked in that part, until they focus or
-click elsewhere. Where the widget is the page's one tool, use `at: "host"` and write
-`<lf-name autofocus tabindex="-1">`, so that they work as the page opens and after a press
-on the widget's own words.
+Those keys work while the user's last focus or click was in that part. Where the widget
+is the page's one tool, use `at: "host"` and write `<lf-name autofocus tabindex="-1">`,
+so that they work as the page opens and after a press on the widget's own words.
 
-In a widget that asks, mark each answer's row `decision: true`, with `recommended`,
-`chosen` and `commits` from the Model. Leaf then offers the answers in Questions and in the
-question's thread, where the row's `contextKeys` work too. Where the widget draws a
-recommended answer, give the element that holds the answer's name the class
-`lf-recommended`, which adds the “recommended” chip that Questions shows.
+In a widget that asks, mark each answer's row `answer: true`, with `recommended`,
+`chosen` and `commits` from the Model. Leaf numbers them 1 to 9 and offers them in
+Questions and the question's thread. Draw each digit with `keys.badge`. Give a recommended
+answer's name the class `lf-recommended`, which adds the “recommended” chip that Questions
+shows.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from
@@ -387,7 +382,7 @@ parent to another, such as a card between columns, keeps it only as a bound chil
 `focusDestination(element, cause)`. When a press removes the control that had focus, or
 a script closes a popover, send focus somewhere the user expects, such as the opener
 with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popover`
-class. A widget that steps through stops, such as a diff's changes, keeps `WalkStop` on
+class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
 the current one, with `step` raised at each landing.
 
 ## Scrolling, sizing, and motion
@@ -396,7 +391,7 @@ the current one, with `step` raised at each landing.
   `28rem` where that is unset, so give it none in your CSS. To keep a heading outside the
   part that scrolls, put `data-lf-bound-box` on that part.
 - **Width**: set `container-type: inline-size` on the widget, so that its `@container`
-  rules ask about its own box, which may be a narrow column of a wide window.
+  rules measure its own box rather than the window.
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
   isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
   down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.
@@ -437,10 +432,10 @@ the current one, with `step` raised at each landing.
   }
   ```
 
-  The header's `z-index` keeps it above the body, whose `isolation` holds the author's
-  own `z-index` below it. `--lf-head-inset` stops the page from creeping at each Tab
-  within the header. To clip a box that holds a sticky header, use `overflow: clip`,
-  since `hidden` stops the header from sticking.
+  The body's `isolation` holds the author's own `z-index` below the header.
+  `--lf-head-inset` stops the page from creeping at each Tab within the header. To clip
+  a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
+  header from sticking.
 
   Where a box sticks at the foot, set two properties on the content above it:
   `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and
@@ -471,7 +466,8 @@ or `"reply"`. Leaf draws each part there, in the page's tree with the rest of th
 where the page's CSS styles it. It emits `Threads` with the threads to lay out, and
 `Open` with one to show. Once you have drawn what one asks for, pass its `token` in
 `ready`. Until then the page, or the link that led there, waits. Raise `release` to
-show news it held back. The widget needs an `id`.
+show news it held back. The widget needs an `id`. `examples/developer/lunch-chat.page` under
+`leaf --root` is a whole one to copy from.
 
 ## Themes, styling, and Leaf's chrome
 
@@ -491,7 +487,7 @@ copy from.
 Four things keep Leaf's own colours until a theme sets them, so look at each in both of
 the schemes that `leaf page check --render` draws:
 
-- **Words the user commented on** are violet. Their colours are the mark tokens in
+- **Words the user commented on** are violet, from the mark tokens in
   `browser/styles/tokens.css`, which a Leaf update may rename.
 - **A picked option** takes `--lf-ok` for its mark and `--lf-ok-wash` for its ground.
   Raise the wash where the pick is hard to see.
@@ -500,8 +496,7 @@ the schemes that `leaf page check --render` draws:
 - **Code** takes `--lf-pre-bg` and the public tokens that name `code` or `syn`.
   `--lf-code-scheme: dark` keeps it dark on a light page.
 
-Otherwise use only tokens that `$public-styling` lists. Others change without notice,
-and no check names them.
+Otherwise use only tokens that `$public-styling` lists, since no check names the others.
 
 A package's rule reaches everything on the page that its selector matches. So put a
 theme's rules for bare elements, such as `h2`, `button` or `table`, in the scope that
@@ -515,6 +510,9 @@ name the widget's tag and its own parts, or it restyles what the author wrote th
 - `--lf-block-frame: 1` on a box with a border or a ground drops the outer margins of
   the first and last blocks in it. The author's first block keeps its top margin where a
   part of yours stands above it, so drop that one yourself.
+- Give a box its `anchor-name` in a rule that always matches. To place a comment by a
+  box, Leaf sets the box's names in its `style`, so one that comes later, as under
+  `:hover`, is lost. Let `anchor-scope` come and go instead.
 - Leaf draws focus rings. To put one round a frame instead of the field in it, set
   `data-lf-focus-face=""` on the frame, or `"over"` where its content would cover the
   ring, and `data-lf-focus-face="control"` on the field.

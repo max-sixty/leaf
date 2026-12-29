@@ -117,13 +117,12 @@ describe("published runtime bundle", () => {
       // The production layer is the one a prepared installation composes for a page
       // and serves beside its runtime, as the live shell publishes a revision.
       const install = join(directory, "install");
-      execFileSync(
-        "uv",
-        ["run", "leaf-dev", "site", "distribution", "--output", install],
-        {
-          cwd: fileURLToPath(new URL("../..", import.meta.url)),
-        },
-      );
+      execFileSync(fileURLToPath(new URL("../../dev/leaf-dev", import.meta.url)), [
+        "site",
+        "distribution",
+        "--output",
+        install,
+      ]);
       const runtime = join(directory, "layer");
       execFileSync(join(install, "bin", "leaf"), ["page", "init", runtime], {
         env: { ...process.env, XDG_STATE_HOME: join(directory, "state") },
@@ -174,9 +173,7 @@ describe("published runtime bundle", () => {
         ),
       ).toBeTruthy();
       const verifier = await readFile(
-        fileURLToPath(
-          new URL("../../dev/leaf_dev/in_page/website.js", import.meta.url),
-        ),
+        fileURLToPath(new URL("../../dev/in_page/website.js", import.meta.url)),
         "utf8",
       );
       const imported = [

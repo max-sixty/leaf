@@ -81,7 +81,7 @@ when its status changes, and delete it when the gap closes; what the code still 
 say about it, such as an older browser it keeps working, belongs beside the code. A gap
 that someone reading a page would notice also goes in the list above.
 
-`uv run leaf-dev probe SOURCE --browser firefox` (or `webkit`) runs a probe or journey
+`dev/leaf-dev probe SOURCE --browser firefox` (or `webkit`) runs a probe or journey
 in Playwright's engines, `--browser ios` runs one in Safari on an iPhone simulator, and
 `leaf-dev stills --browser` compares a change's states in any of them. Unless its entry
 says otherwise, every gap below still stood on December 21, 2026 in Playwright 1.66's
@@ -541,7 +541,7 @@ Blink merges a constructed stylesheet again for each shadow root that adopts it,
 merges identical `<style>` elements once in total. `shadow-stage.ts` therefore gives
 each shadow stage the theme as a `<style>`, which cut the CPU a 256-section page took to
 load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and running
-`uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
+`dev/leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
 closes once loading 256 sections costs no more CPU that way.
 
 ### Style rules Safari 26 loses
@@ -786,7 +786,7 @@ On a Leaf page, an observer with `rootMargin: "100%"` and a percentage `scrollMa
 read a sample far below the window as near it, so `nearObserver`
 (`browser/runtime/dom/geometry.ts`) states its scroll margin in pixels. A plain page
 reads the percentage right. Seen in Chromium 158 on November 11, 2026. Recheck by
-observing the frame of an `<lf-sample>` under a 400vh spacer in `uv run leaf-dev probe`,
+observing the frame of an `<lf-sample>` under a 400vh spacer in `dev/leaf-dev probe`,
 with each form.
 
 ### Find-in-page scrolling to folded content
@@ -892,7 +892,7 @@ Chromium's renderer runs out of memory after a couple of dozen back-to-back walk
 page of about 3 million elements (Chromium 158, November 15, 2026), and each Playwright
 CSS selector is one such walk. A check that drives a page that size finds controls with
 `document.querySelector` inside `page.evaluate` and clicks the returned position with
-`page.mouse` (`dev/leaf_dev/browser.py`). A forced full collection between walks (CDP
+`page.mouse`. A forced full collection between walks (CDP
 `HeapProfiler.collectGarbage`) prevents it. Recheck by walking a page of 2.96 million
 `div` rows 100 times in a row, with and without that collection: the gap stands while
 the run without it ends in `Target crashed`.
@@ -901,7 +901,7 @@ the run without it ends in `Target crashed`.
 
 In all three of Playwright's headless engines on macOS, a focused native select ignores
 the arrows, Space and Enter, on a plain page too, while typing a letter still picks. Try
-a plain select with `leaf_dev.browser.headless_shell` before reading such a failure as
+a plain select with `launchHeadlessShell` (`dev/ts/lib/browser.ts`) before reading such a failure as
 Leaf's.
 
 ### Page cache

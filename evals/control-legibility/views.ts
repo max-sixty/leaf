@@ -80,7 +80,7 @@ interface Box extends Edges {
   readonly height: number;
 }
 
-/** What a control shows, in the field names `grade.mjs` reads. */
+/** What a control shows, in the field names `grade.ts` reads. */
 interface DrawnControl {
   readonly visible_text: string;
   readonly has_word_label: boolean;

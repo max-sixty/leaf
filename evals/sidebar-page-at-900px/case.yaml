@@ -13,9 +13,9 @@ metadata:
 vars:
   prompt: file://sidebar-page-at-900px/request.md
 assert:
-  - type: python
+  - type: javascript
     metric: log-and-checklist-reachable
-    value: file://../dev/leaf_dev/regrade.py:authoring
+    value: file://../dev/ts/commands/_eval/regrade.ts:authoring
     config:
       rubric: |
         At every declared width, the error-rate chart and all forty rollout entries are

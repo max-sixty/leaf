@@ -16,8 +16,9 @@ a revision or a closed layer moves focus.
 
 This file holds the keyboard policy they share. Each module's header owns its contract:
 `key-reading.ts` the fields of a scope and a row and the order a key is read in,
-`key-scopes.ts` how a view reports and hears a press, `outside-keys.ts` how code outside
-the root's views asks for a command, `keyboard.ts` when Leaf hears a key.
+`key-scopes.ts` how a view reports its commands, asks for one and hears a press,
+`shown-keys.ts` the one reading of what each key does now, `keyboard.ts` when Leaf hears a
+key.
 
 ## Ownership
 
@@ -31,11 +32,9 @@ control shows only a key that runs it, and a capability is reported once.
 
 A press decides nothing. It reaches the owner by the command's address, and the owner
 checks that it still offers the command and does what the control's click does. A view
-reports with `KeyScopeRows`, or `KeyScopeHere` for a scope the page may hold many of; an
-owner that draws nothing with `reportedKeys` or `pageCommand`; and a widget with `withKeys`
-(`../../effect-widget.ts`).
-Availability comes from state read through `get`, never from the document read as a
-scope is computed.
+reports with `KeyScopeRows`, an owner that draws nothing with `reportedKeys` or
+`pageCommand`, and a widget with `withKeys` (`../../effect-widget.ts`). Availability comes
+from state read through `get`, never from the document read as a scope is computed.
 
 Core owns commands on the page, the chrome, navigation, comments and shared thread
 state. A widget owns commands that read or change its content, reported while it is
@@ -137,8 +136,13 @@ page-level letter must be useful on every page; any other control is reached by 
 native activation, a question's digits or Go-to hints. A lowercase letter steps a walk
 forward and Shift steps it back, wrapping at either end. A walk with nothing to step
 through says so in the panel (`notice`), or that its list can't be had while the server
-is offline, so its letter is live on every page. A question's answers take its widget's
-digits (`1`–`9`), and they answer it wherever the user is in the question.
+is offline, so its letter is live on every page; `h` alone waits for a comparison. A
+question's answers take its widget's digits (`1`–`9`), and they answer it wherever the
+user is in the question.
+
+An act that puts away the stop the user is on, as `r` does a thread, goes on to the next
+stop of the walk they are in, and with no walk standing leaves the page where it is
+(`records/walks.ts`, header).
 
 ## Touch routes
 

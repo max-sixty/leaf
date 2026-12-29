@@ -52,6 +52,7 @@ import { Config, Console, Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
 import type { Scope } from "eslint";
 import { asUserError, userError } from "../lib/cli.ts";
+import { toPosix } from "../lib/paths.ts";
 import { mergeBase, runChecked, runCheckedBytes } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
@@ -182,7 +183,7 @@ export const census = (root: string): ReadonlyMap<string, number> => {
   const modules = globSync(["browser/**/*.ts", "packages/*/widgets/**/*.ts"], {
     cwd: root,
   })
-    .map((file) => file.split(path.sep).join("/"))
+    .map(toPosix)
     .filter((file) => !file.endsWith(".d.ts"))
     .sort();
 

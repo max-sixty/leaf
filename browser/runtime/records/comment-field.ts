@@ -77,6 +77,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { capitalized, counted } from "../lib/words.js";
+import { keepsFocus, registered } from "../lib/effect-helpers.js";
 import { actionPress, selectableAttributes } from "../lib/controls.js";
 import { titleWhereCut } from "../lib/tooltip.js";
 import { closestAcross } from "../lib/shadow-tree.js";
@@ -374,7 +375,7 @@ const FieldModel = Schema.Struct({
   // owner reads the draft as it hears the send (extending-leaf.md, `WidgetField`).
   sends: Schema.NullOr(
     Schema.Struct({
-      raw: Schema.String,
+      text: Schema.String,
       alternate: Schema.Boolean,
       lands: Schema.Boolean,
     }),
@@ -418,12 +419,11 @@ type Msg = (typeof FieldMessage)["Type"];
 const CommentFieldEvents = UiSchema.TaggedEnum({
   // The draft as it now stands, its words with its pictures' Markdown.
   Edited: { value: Schema.String },
-  // A send of the draft: its words trimmed, the draft whole, whether the second send
-  // asked for it, and whether it takes the user to its thread, as every send does but
-  // one kept for a picture while they went on to something else.
+  // A send of the draft, exactly as it stands: whether the second send asked for it, and
+  // whether it takes the user to its thread, as every send does but one kept for a
+  // picture while they went on to something else.
   RequestedSend: {
     text: Schema.String,
-    raw: Schema.String,
     alternate: Schema.Boolean,
     lands: Schema.Boolean,
   },
@@ -689,8 +689,7 @@ const AttachEditor = Mount.makeStream(
           Effect.gen(function* () {
             const send = (message: Msg) => Queue.offerUnsafe(queue, message);
             let current = args;
-            const listening = new AbortController();
-            const { signal } = listening;
+            const signal = yield* Effect.abortSignal;
             const options = { signal };
             const reading = draftAtom(args.draft);
             editor.value = shownDraft(args, registry.get(reading)).text;
@@ -799,7 +798,6 @@ const AttachEditor = Mount.makeStream(
             });
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
-                listening.abort();
                 delete (editor as WithMedia)[PUT_MEDIA];
                 if (current.releases) sessions.release(current.draft, editor);
                 unregister();
@@ -832,15 +830,12 @@ const AttachEditor = Mount.makeStream(
               if (ahead && text === ahead + editor.value) editor.putAhead(ahead);
               else editor.value = text;
             };
-            yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                registry.subscribe(reading, (now) => {
-                  // Words sent over the owner's stand until the view says what the owner's
-                  // are now, since those it said last are the ones these replace.
-                  if (!now?.sending || !current.blank.text) follow(now);
-                }),
-              ),
-              (stop) => Effect.sync(stop),
+            yield* registered(() =>
+              registry.subscribe(reading, (now) => {
+                // Words sent over the owner's stand until the view says what the owner's
+                // are now, since those it said last are the ones these replace.
+                if (!now?.sending || !current.blank.text) follow(now);
+              }),
             );
             // The box stood holding what its draft held, which were the user's words.
             // Firefox lacks speech recognition; WebKit has it only under its prefix.
@@ -914,7 +909,7 @@ const sending = <M, S, R, L, W>(
       acting("say", props, `Nothing to ${props.sends} — the box is empty`),
     );
   return stopped.emit(
-    CommentFieldEvents.RequestedSend({ text: raw.trim(), raw, alternate, lands: true }),
+    CommentFieldEvents.RequestedSend({ text: raw, alternate, lands: true }),
   );
 };
 
@@ -952,8 +947,6 @@ const boxKeys = (
 // ---------------------------------------------------------------------------
 
 type H = Html.H<Msg>;
-// A press that keeps the caret and focus where they are, as the shelf's marks do.
-const keepsFocus = { preventDefault: "always" } as const;
 const IntoView = Mount.make("CommentField.intoView", {}, (picture: HTMLElement) =>
   Effect.sync(() => {
     scrollIntoView(picture, { block: "nearest" });
@@ -998,8 +991,7 @@ const PaintDrawing = Mount.make(
         ctx.stroke();
         ctx.restore();
       };
-      const listening = new AbortController();
-      yield* Effect.addFinalizer(() => Effect.sync(() => listening.abort()));
+      const signal = yield* Effect.abortSignal;
       yield* Stream.runForEach(changes, ({ picture: next }) =>
         Effect.sync(() => {
           picture = next;
@@ -1009,7 +1001,7 @@ const PaintDrawing = Mount.make(
             if (!crop.complete)
               crop.addEventListener("load", paint, {
                 once: true,
-                signal: listening.signal,
+                signal,
               });
           }
           paint();
@@ -1238,9 +1230,9 @@ const CommentFieldNoDeps = Html.component({
       const { here, inBox } = $.reads.place;
       const own = !holds ? false : here || inBox ? true : $.model.own;
       const { sends } = $.model;
-      if (sends?.raw === raw)
+      if (sends?.text === raw)
         return $.evolve({ own, sends: null }).emit(
-          CommentFieldEvents.RequestedSend({ ...sends, text: raw.trim() }),
+          CommentFieldEvents.RequestedSend(sends),
         );
       return own === $.model.own ? $ : $.evolve({ own });
     },
@@ -1249,7 +1241,9 @@ const CommentFieldNoDeps = Html.component({
       const { text, paths } = shownDraft($.props, $.reads.draft);
       const raw = writeAttachedMedia(text, changePictures(paths, from, to));
       const held = send === null || $.props.busy || $.reads.error !== null;
-      return edited($, $.props, raw).evolve({ sends: held ? null : { raw, ...send } });
+      return edited($, $.props, raw).evolve({
+        sends: held ? null : { text: raw, ...send },
+      });
     },
     PressedSend: ($, { alternate }) =>
       sending($, $.props, $.reads, alternate, ToWordsEnd.make({})).run(
@@ -1579,7 +1573,7 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
     .attr("data-lf-tone", !hint && tone ? tone : undefined)
     .attr("tabindex", "-1")
     .attr(NOTICE_PRESS, "")
-    .on("mousedown", () => undefined, { preventDefault: "always" })
+    .on("mousedown", () => undefined, keepsFocus)
     .on("click", FieldMessage.PressedRest())
     .onMount(StandsWhereTheUserIs({}))
     .children(
@@ -1590,12 +1584,13 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
 /** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
  *  in the draft it names for them (records/drafts.js, `widgetDraft`), so a package
  *  names no draft of its own (widget-api.js), and a send of a box holding only space
- *  says it holds nothing. */
+ *  says it holds nothing. It wears a comment box's border and ring, which
+ *  `framed: false` leaves to a box the package draws round it. */
 export const WidgetField = <M>(
   h: Html.H<M>,
   {
     key,
-    props: { widget, verb, unit, ...props },
+    props: { widget, verb, unit, framed = true, ...props },
     onEmit,
   }: {
     key: string;
@@ -1604,6 +1599,7 @@ export const WidgetField = <M>(
         widget: string;
         verb: string;
         unit?: string;
+        framed?: boolean;
       };
     onEmit: {
       Edited: (event: Extract<FieldEvent, { _tag: "Edited" }>) => M | undefined;
@@ -1616,7 +1612,13 @@ export const WidgetField = <M>(
   const draft = widgetDraft(widget, verb, unit);
   return CommentField(h, {
     key: `${key}:${draft}`,
-    props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },
+    props: {
+      ...props,
+      draft,
+      content: "text",
+      ring: framed ? "box" : "surface",
+      shelf: "under",
+    },
     onEmit: (event) =>
       event._tag === "Edited"
         ? onEmit.Edited(event)

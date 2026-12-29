@@ -39,7 +39,7 @@ import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { type AtomRead, readAtom, weakFamily } from "../../base/state-atom.js";
 import { focused } from "../../dom/focus.js";
 import { seenRect, whenChanges } from "../../dom/geometry.js";
-import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { pressHeld } from "../../dom/press.js";
 import { openedChangeAtom } from "../../features/version.js";
@@ -84,18 +84,13 @@ import {
 } from "./page-selection.js";
 import { ThreadDestinations } from "../../records/app-services.js";
 
-/** The page's own comment field, the floating panel's, which the panel opens. */
-export class PageField extends Context.Service<
-  PageField,
-  Readonly<{ open: () => unknown }>
->()("leaf/PageField") {}
 type Here = ThreadDestinations["Service"];
 type Comment = Context.Service.Shape<typeof CommentBox>;
 // What a destination's press acts by: the comment box, the page's field, and the thread
 // acts that open a thread's reply.
 type Acting = Readonly<{
   comment: Comment;
-  field: Context.Service.Shape<typeof PageField>;
+  openPageField: () => unknown;
   threads: Context.Service.Shape<typeof ThreadActions>;
 }>;
 
@@ -215,7 +210,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
   return {
     ...commenting("page"),
     box: pageField(),
-    go: ({ field }) => field.open(),
+    go: ({ openPageField }) => openPageField(),
   };
 }
 const pageField = () =>
@@ -281,11 +276,10 @@ const pageKeysFrom = weakFamily((here: Here) =>
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 // The box while it stands open: its Escape closes it from anywhere, its draft kept, since
-// the box may not have focus, and its other responses open on Tab in its field, outside a
-// list item, where Tab nests the item; a box offering a second send leaves Tab its native
-// order, which reaches the send. The selection is let go of after the box, as the
-// innermost thing the user is holding, asked first of the box, since a read of the
-// selection after an edit lays the page out.
+// the box may not have focus, and its other responses open on Tab in its field; a box
+// offering a second send leaves Tab its native order, which reaches the send. The
+// selection is let go of after the box, as the innermost thing the user is holding, asked
+// first of the box, since a read of the selection after an edit lays the page out.
 const boxKeys = Atom.make((get): readonly KeyScope[] => {
   const open = get(box.atom).on !== null;
   const options = responseOffer(get);
@@ -300,7 +294,7 @@ const boxKeys = Atom.make((get): readonly KeyScope[] => {
           command: "comment.box.close",
           keys: ["Escape"],
           title: boxHoldsWork(get) ? "close — draft kept" : "close",
-          does: options.open ? "unavailable" : "runs",
+          does: runsIf(!options.open),
         },
         ...(focused(get) === get(boxField)
           ? [
@@ -308,7 +302,7 @@ const boxKeys = Atom.make((get): readonly KeyScope[] => {
                 command: "comment.options",
                 keys: options.open || get(commentSeatAtom)?.hold ? [] : ["Tab"],
                 title: "other responses",
-                does: options.opens ? ("runs" as const) : ("unavailable" as const),
+                does: runsIf(options.opens),
               },
             ]
           : []),
@@ -344,7 +338,7 @@ export const CommentKeys = reportedKeys(
 const presses: Record<string, (here: Here, acting: Acting) => unknown> = {
   "comment.create": (here, acting) =>
     commentDestination(readAtom, here, true).go(acting),
-  "comment.page": (_here, { field }) => field.open(),
+  "comment.page": (_here, { openPageField }) => openPageField(),
   "comment.options": (_here, { comment }) => comment.toggleOptions(),
   "comment.box.close": (_here, { comment }) => dismissSelection(comment),
   "selection.dismiss": (_here, { comment }) => dismissSelection(comment),
@@ -357,27 +351,29 @@ const lastDraft = Atom.make(
 );
 /** What every page keeps for as long as the document's root stands: the last box's editing
  *  session, so its passage opened again takes up its caret and history; and what the keys
- *  of `c` and of the box do. */
-export const commentLayer = PressComment.toLayer(
-  Effect.gen(function* () {
-    const { keep } = yield* EditorSessions;
-    // Kept in the task that opens the box, whose history a drawing's first stroke joins
-    // before any field stands.
-    yield* Atom.mount(
-      Atom.make((get) => {
-        const draft = get(lastDraft);
-        return draft === null ? Effect.void : keep(draft);
-      }),
-    );
-    const here = yield* ThreadDestinations;
-    const acting = {
-      comment: yield* CommentBox,
-      field: yield* PageField,
-      threads: yield* ThreadActions,
-    };
-    return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
-  }),
-);
+ *  of `c` and of the box do. `openPageField` opens the page's own comment field, the
+ *  floating panel's. */
+export const commentLayer = (openPageField: () => unknown) =>
+  PressComment.toLayer(
+    Effect.gen(function* () {
+      const { keep } = yield* EditorSessions;
+      // Kept in the task that opens the box, whose history a drawing's first stroke
+      // joins before any field stands.
+      yield* Atom.mount(
+        Atom.make((get) => {
+          const draft = get(lastDraft);
+          return draft === null ? Effect.void : keep(draft);
+        }),
+      );
+      const here = yield* ThreadDestinations;
+      const acting = {
+        comment: yield* CommentBox,
+        openPageField,
+        threads: yield* ThreadActions,
+      };
+      return ({ command }) => Effect.sync(() => void presses[command]?.(here, acting));
+    }),
+  );
 
 // ---------------------------------------------------------------------------
 // What shows it

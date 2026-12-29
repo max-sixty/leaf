@@ -22,14 +22,13 @@ import {
   type LoadedRevision,
   RevisionCache,
   artifactName,
-  executableIdentity,
+  buildLoadedRevision,
   latestRevision,
   loadRevision,
   revisionEvents,
   storeArtifact,
 } from "../source/revisions";
 import {
-  REVISIONS_DIR,
   canonicalPath,
   isAbsentError,
   metadataStamp,
@@ -554,19 +553,13 @@ export const withActivatedPage = <A, E, R>(
         ) {
           const revEvent = revisionEvents(tx.events).get(activation.revision);
           if (revEvent?.activation !== undefined) {
-            const htmlHex = checked.reading.document.digest.slice("sha256:".length);
-            activeReading = {
+            activeReading = buildLoadedRevision({
               revision: activation.revision,
               name: revEvent.activation,
               activatedAt: revEvent.ts,
-              htmlRelPath: `${REVISIONS_DIR}/${htmlHex}.html`,
-              executable: executableIdentity(
-                checked.reading.document,
-                checked.artifact,
-              ),
               artifact: checked.artifact,
               reading: checked.reading,
-            };
+            });
           }
         }
 

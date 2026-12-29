@@ -1162,6 +1162,7 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
             yield* fileLock.probeHeld(home.sessionLeasePath(SESSION_ID, "wait")),
           );
 
+          yield* sessions.syncTranscriptTurn(SESSION_ID, t.rollout.path);
           const claimFailLayer = makeCodexLayer(
             {
               XDG_STATE_HOME: t.stateHome,

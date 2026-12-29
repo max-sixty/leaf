@@ -1,9 +1,12 @@
 /**
- * Harness session identity and sandbox environment variable names.
+ * Names of the environment variables that carry harness session identity, sandboxing
+ * and the browser Leaf draws with.
  *
- * Kept free of `bun:*` and `effect` imports so both `server/` and Node
- * Playwright tests (`tests/e2e/`) can import it directly.
+ * Kept free of `bun:*` and `effect` imports so `server/` and Node Playwright tests
+ * (`tests/e2e/`) can import it directly.
  */
+
+export const BROWSER_EXECUTABLE_VAR = "LEAF_BROWSER_EXECUTABLE";
 
 export const SANDBOX_ENV_VARS = [
   "SANDBOX_RUNTIME",

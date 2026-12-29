@@ -21,33 +21,33 @@
 import * as path from "node:path";
 import { Effect, Option } from "effect";
 import type * as Playwright from "playwright";
-import { runChecked } from "../../lib/process.ts";
+import { MODELS } from "../../lib/arms.ts";
+import { checkFlag } from "../../lib/errors.ts";
+import {
+  asRecord,
+  hearWith,
+  type JsonRecord,
+  makeCommands,
+  STEP_LIMIT,
+  toolResult,
+  toolUse,
+} from "../../lib/harnesses/child.ts";
+import { installPiPackage, piVariables, spawnPiRpc } from "../../lib/harnesses/pi.ts";
+import { piHome } from "../../lib/harnesses/sandbox.ts";
 import type { PhaseRecord } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   type AnsweringTarget,
-  asRecord,
-  checkFlag,
   cleanEnv,
   type Isolation,
-  type JsonRecord,
-  makeCommands,
   makeTerminal,
-  MODELS,
   SLEEP,
-  spawnJsonLinesChild,
-  STEP_LIMIT,
-  hearWith,
-  toolResult,
-  toolUse,
   type User,
   withIsolated,
 } from "./shared.ts";
-import { piHome, withUserAt } from "./website.ts";
+import { withUserAt } from "./website.ts";
 
-const PI_BIN = path.join(REPO_ROOT, "node_modules", ".bin", "pi");
-const PI_MODEL = `openai-codex/${MODELS.codex}`;
-const PI_OBSERVER = path.join(REPO_ROOT, "dev", "leaf_dev", "pi_watch_observer.mjs");
+const PI_OBSERVER = path.join(REPO_ROOT, "dev", "scripts", "pi_watch_observer.mjs");
 
 /** Fold one Pi RPC event into a reply-phase trace and command state. */
 export const makePiEventFold = () => {
@@ -118,42 +118,25 @@ type Pi = Effect.Success<ReturnType<typeof spawnPi>>;
 
 const spawnPi = Effect.fn("journey.spawnPi")(function* (place: Isolation) {
   const events = makePiEventFold();
-  const child = yield* spawnJsonLinesChild(
-    PI_BIN,
-    ["--mode", "rpc", "--no-context-files", "--model", PI_MODEL],
-    {
-      cwd: place.work,
-      env: {
-        ...place.env,
-        NODE_OPTIONS:
-          `${place.env["NODE_OPTIONS"] ?? ""} --import ${JSON.stringify(PI_OBSERVER)}`.trim(),
-      },
-      stderrPath: path.join(place.evidence, "pi.log"),
-      hear: events.hear,
+  const pi = yield* spawnPiRpc(MODELS.codex, [], {
+    cwd: place.work,
+    env: {
+      ...place.env,
+      NODE_OPTIONS:
+        `${place.env["NODE_OPTIONS"] ?? ""} --import ${JSON.stringify(PI_OBSERVER)}`.trim(),
     },
-  );
-  let nextId = 0;
-
-  const request = Effect.fnUntraced(function* (type: string, fields: JsonRecord = {}) {
-    const id = `journey-${nextId++}`;
-    const answer = yield* child.request(
-      { id, type, ...fields },
-      (record) => record["type"] === "response" && record["id"] === id,
-    );
-    yield* checkFlag(
-      Boolean(answer["success"]),
-      `Pi refused \`${type}\`: ${JSON.stringify(answer)}`,
-    );
-    return asRecord(answer["data"]);
+    stderrPath: path.join(place.evidence, "pi.log"),
+    hear: events.hear,
   });
+  const { request, session } = pi;
 
   const terminal = makeTerminal({
-    session: String((yield* request("get_state"))["sessionId"]),
+    session,
     leaf: place.leaf,
     records: Effect.succeed(events.trace),
     running: events.commands.running,
     failure: events.commands.failure,
-    hear: hearWith(child.receive),
+    hear: hearWith(pi.receive),
     idle: Effect.sync(() => !events.running()),
     say: Effect.fnUntraced(function* (message: string) {
       const started = yield* request("prompt", { message });
@@ -168,8 +151,8 @@ const spawnPi = Effect.fn("journey.spawnPi")(function* (place: Isolation) {
       events.commands.clear();
     }),
     leave: Effect.gen(function* () {
-      yield* child.closeStdin;
-      const exited = yield* child.exited.pipe(
+      yield* pi.closeStdin;
+      const exited = yield* pi.exitStatus.pipe(
         Effect.timeoutOption(`${STEP_LIMIT} seconds`),
       );
       yield* checkFlag(Option.isSome(exited), "Pi did not exit when its stdin closed");
@@ -234,14 +217,12 @@ export const answeringPi = Effect.fn("journey.pi.answering")(function* (
       Effect.map((home) =>
         cleanEnv({
           XDG_STATE_HOME: paths.state,
-          PI_CODING_AGENT_DIR: home,
-          PI_SKIP_VERSION_CHECK: "1",
-          PI_TELEMETRY: "0",
+          ...piVariables(home),
         }),
       ),
     ),
   );
-  yield* runChecked(PI_BIN, ["install", place.payload], { env: place.env });
+  yield* installPiPackage(place.payload, place.env);
   const pi = yield* spawnPi(place);
   const user = yield* withUserAt(browser, place, pi);
   return [user, runSteps(pi, user)] satisfies AnsweringTarget;

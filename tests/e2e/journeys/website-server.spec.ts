@@ -10,7 +10,7 @@ import {
   panelField,
   writeField,
 } from "../harness/actions.ts";
-import { leafPage, LONG_PAGE, runLeaf } from "../harness/serve.ts";
+import { authenticatedUrl, leafPage, LONG_PAGE, runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 import { openPage, panelSettled, rendered, told } from "../harness/waits.ts";
 import {
@@ -20,13 +20,7 @@ import {
   startWebsiteServerProcess,
 } from "./site-helpers.ts";
 
-const WEBSITE_VERIFIER_SCRIPT = path.join(
-  REPO_ROOT,
-  "dev",
-  "leaf_dev",
-  "in_page",
-  "website.js",
-);
+const WEBSITE_VERIFIER_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
 
 interface VerifierWindow extends Window {
   __leafVerifier: {
@@ -261,11 +255,9 @@ test("a hosted page shows a file its agent changed while keeping sibling frame i
     },
   });
 
-  const parsed = new URL(served.baseUrl);
-  const stateUrl = new URL("api/state", parsed);
-  const token = parsed.searchParams.get("t");
-  if (token !== null) stateUrl.searchParams.set("t", token);
-  const state = (await (await fetch(stateUrl)).json()) as {
+  const state = (await (
+    await fetch(authenticatedUrl(served.baseUrl, "api/state"))
+  ).json()) as {
     readonly active: { readonly url: string };
     readonly layer: { readonly identity: string };
   };

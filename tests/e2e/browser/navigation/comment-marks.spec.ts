@@ -7,9 +7,13 @@ import type { Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
   accessibleDetails,
+  commentNote,
   expectCommentNotes,
+  markPoint,
   openThreads,
+  painted,
   selectionField,
+  userComment,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -28,6 +32,7 @@ import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
+  PANEL,
   panelView,
   rendered,
   scrollSettled,
@@ -37,8 +42,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { painted } from "../projection/helpers.ts";
-import { commentNote, INLINE_PAGE, markPoint, PANEL, userComment } from "./helpers.ts";
+import { INLINE_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

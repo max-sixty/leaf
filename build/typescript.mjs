@@ -28,8 +28,7 @@
  * the compiled banner or was modified after its `.ts` (used by dev/test entrypoints);
  * `node build/typescript.mjs --check [DIRECTORY]` checks the
  * freshness of this tree's outputs, or of a copy's such as a `leaf-dev` arm, without
- * writing; `node build/typescript.mjs --list [DIRECTORY]` prints the `.ts` module paths;
- * `pnpm run build:browser` writes them too, and `pnpm run check:browser` refuses a
+ * writing; `pnpm run build:browser` writes them too, and `pnpm run check:browser` refuses a
  * stale, diverged or orphaned one. A merge or rebase can bring a change to a compiled
  * `.js` from a branch that predates its `.ts`; carry that change into the `.ts`
  * before rebuilding, since the rebuild would drop it.
@@ -39,7 +38,6 @@ import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "amaro";
-import { pythonCallers } from "./in-page-callers.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -52,12 +50,9 @@ export const sourceRoots = async (directory) => [
     .sort(),
 ];
 
-/** The in-page code `leaf_dev` runs, which its Python calls by name through a `.py`
- * written beside each module (dev/leaf_dev/in_page/__init__.py). */
-const PYTHON_IN_PAGE = "dev/leaf_dev/in_page";
 /** The code the suite and `leaf-dev` run in a page under test. A copy of the tree
  * without them, such as a harness's plugin payload, has none. */
-const IN_PAGE = ["tests/in_page", PYTHON_IN_PAGE];
+const IN_PAGE = ["tests/in_page", "dev/in_page"];
 /** The widgets the suite serves in a page under test: its fixture packages' modules,
  * and the modules a test lays into a page's own package (tests/AGENTS.md). */
 const TEST_WIDGETS = ["tests/fixtures/widgets", "tests/fixtures/packages"];
@@ -95,13 +90,10 @@ export const typescriptModules = async (directory = root) =>
 export const compiledModules = async (directory = root) =>
   (await typescriptModules(directory)).map((name) => name.replace(/\.ts$/, ".js"));
 
-/** The first line of each output `build/typescript.mjs` writes for `source`, a `.js`
- * or, for `leaf_dev`'s in-page code, the `.py` that calls it. */
-const banner = (source, extension = ".js") => {
-  const words = `Compiled from ${path.posix.basename(source)} by build/typescript.mjs; edit that file.`;
-  return extension === ".py" ? `# ${words}` : `/* ${words} */`;
-};
-const sourceOf = (name) => name.replace(/\.(js|py)$/, ".ts");
+/** The first line of the `.js` that `build/typescript.mjs` writes for `source`. */
+const banner = (source) =>
+  `/* Compiled from ${path.posix.basename(source)} by build/typescript.mjs; edit that file. */`;
+const sourceOf = (name) => name.replace(/\.js$/, ".ts");
 
 /** The JavaScript a page loads for the TypeScript module at `name`. Putting the
  * banner inline on line 1 preserves exact 1:1 line numbers with the `.ts` source;
@@ -126,28 +118,19 @@ export async function typescriptOutputs(directory = root) {
   for (const name of await typescriptModules(directory)) {
     const source = await readFile(path.join(directory, name), "utf8");
     outputs.set(name.replace(/\.ts$/, ".js"), Buffer.from(compile(source, name)));
-    const callers =
-      name.startsWith(`${PYTHON_IN_PAGE}/`) &&
-      pythonCallers(source, name, banner(name, ".py"));
-    if (callers) outputs.set(name.replace(/\.ts$/, ".py"), Buffer.from(callers));
   }
   return outputs;
 }
 
 /** Whether `code`, the module `name`, is one this build compiled: its first line starts
  * with the banner naming the TypeScript beside it. */
-const compiledModule = (name, code) =>
-  String(code).startsWith(banner(sourceOf(name), path.extname(name)));
+const compiledModule = (name, code) => String(code).startsWith(banner(sourceOf(name)));
 
 /** Every compiled module in `directory` that `outputs` doesn't hold: each `.js` whose
  * first line names the TypeScript it was compiled from, once that source is gone. */
 export async function staleCompiledModules(outputs, directory = root) {
   const stale = [];
-  const written = await modulesEndingWith(".js", directory);
-  if (existsSync(path.join(directory, PYTHON_IN_PAGE)))
-    for (const entry of await readdir(path.join(directory, PYTHON_IN_PAGE)))
-      if (entry.endsWith(".py")) written.push(`${PYTHON_IN_PAGE}/${entry}`);
-  for (const name of written)
+  for (const name of await modulesEndingWith(".js", directory))
     if (
       !outputs.has(name) &&
       compiledModule(name, await readFile(path.join(directory, name), "utf8"))
@@ -254,13 +237,9 @@ async function main(args) {
     await ensureTypescriptOutputs(args[1] ?? root);
     return;
   }
-  if (args[0] === "--list" && args.length <= 2) {
-    for (const name of await typescriptModules(args[1] ?? root)) console.log(name);
-    return;
-  }
   if (args.length > 1 || args[0]?.startsWith("--"))
     throw new Error(
-      "Usage: node build/typescript.mjs [DIRECTORY|--check [DIRECTORY]|--ensure [DIRECTORY]|--list [DIRECTORY]]",
+      "Usage: node build/typescript.mjs [DIRECTORY|--check [DIRECTORY]|--ensure [DIRECTORY]]",
     );
   await writeTypescriptOutputs(args[0] ?? root, { allowOverwrite: true });
 }

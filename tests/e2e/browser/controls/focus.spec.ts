@@ -16,6 +16,7 @@ import { PANEL_PAGE } from "../../harness/pages.ts";
 import { currentLocationRing, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import {
+  expectPanelSays,
   heldFrames,
   holdRoutes,
   openPage,
@@ -33,7 +34,6 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { DIFF_PAGE } from "../anchors/helpers.ts";
-import { expectPanelSays } from "../drafts/helpers.ts";
 import { latestPress } from "../projection/helpers.ts";
 
 test.use({ watchShifts: false });

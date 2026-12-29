@@ -22,6 +22,7 @@ import {
 } from "@cfworker/json-schema";
 import { Predicate } from "effect";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { getOrInsert } from "../platform/util";
 import draft202012Meta from "./draft2020-12-meta.json";
 
 export type JsonSchemaObject = Record<string, unknown>;
@@ -371,11 +372,7 @@ function* refusedUnits(units: ReadonlyArray<OutputUnit>): Generator<ChosenUnit> 
         }
         if (peek.keywordLocation.startsWith(prefix)) {
           const seg = peek.keywordLocation.slice(prefix.length).split("/", 1)[0] ?? "";
-          let list = branches.get(seg);
-          if (list === undefined) {
-            list = [];
-            branches.set(seg, list);
-          }
+          const list = getOrInsert(branches, seg, () => []);
           list.push(peek);
           lastBranch = list;
         } else if (isFalseSentinel(peek)) {

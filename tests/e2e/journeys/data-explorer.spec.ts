@@ -1,8 +1,9 @@
 /** The planet explorer (`examples/data-explorer.html`): filters by key, pointer and
  *  finger, a comment that names them, and what a revision of the page sets. */
+import fs from "node:fs";
+import path from "node:path";
 import type { Page } from "playwright/test";
 import { dispatchTouch, openDevtools, writeField } from "../harness/actions.ts";
-import { readExample, serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import {
   openPage,
@@ -36,7 +37,7 @@ test("each filter counts what a press leaves, and a comment brings its filters b
   page,
   serve,
 }) => {
-  const served = await serveExample(serve, "data-explorer", { log: false });
+  const served = await serve.authored("data-explorer", { log: false });
   await openPage(page, served.baseUrl);
   const { explorer, showing, value } = explorerOn(page);
 
@@ -121,7 +122,7 @@ test("the filters take a press where a commented row's marker passes behind them
   page,
   serve,
 }) => {
-  const served = await serveExample(serve, "data-explorer", { log: false });
+  const served = await serve.authored("data-explorer", { log: false });
   await openPage(page, served.url);
   const { explorer, showing, value } = explorerOn(page);
   await explorer.locator(".row:not(.names)").nth(3).locator(".ask").click();
@@ -148,8 +149,8 @@ test("a revision sets what the chart draws, and leaves the reader's filters", as
   page,
   serve,
 }) => {
-  const { html } = readExample("data-explorer");
-  const served = await serveExample(serve, "data-explorer", { log: false });
+  const served = await serve.authored("data-explorer", { log: false });
+  const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
   await openPage(page, served.baseUrl);
   const { explorer, showing, value } = explorerOn(page);
   let version = 1;
@@ -273,7 +274,7 @@ test("a finger filters the chart with a slanted drag, scrolls with a steep one, 
   browser,
   serve,
 }) => {
-  const { url } = await serveExample(serve, "data-explorer", { log: false });
+  const { url } = await serve.authored("data-explorer", { log: false });
   const onPhone = async (viewport: { width: number; height: number }) => {
     const context = await browser.newContext({
       viewport,

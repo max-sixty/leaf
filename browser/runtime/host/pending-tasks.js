@@ -24,6 +24,7 @@ import { watchOwner } from "../dom/arrivals.js";
 import { failureBox, reportFailure } from "../lib/failure.js";
 import { PENDING_TASK,                       } from "../lib/pending-task.js";
 import { isElement } from "../lib/shadow-tree.js";
+import { marks as kernelMarks } from "../state/kernel-facts.js";
 import { declarationFor } from "../state/registry.js";
 import {
   attachApplicationPresentation,
@@ -52,7 +53,7 @@ const hearTasks = () => {
 
     const widget = path.find((around) => declarationFor(around));
     const place =
-      widget?.id && !widget.matches("[data-lf-exhibit] *")
+      widget?.id && !widget.matches(`[${kernelMarks.exhibit.attribute}] *`)
         ? widgetRegion(widget.id)
         : `element:${element.localName}`;
     const release = attachApplicationPresentation(`${place}:task`);

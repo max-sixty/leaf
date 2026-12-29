@@ -213,6 +213,12 @@
   background: var(--lf-accent-tint);
 }
 
+@media (forced-colors: active) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"]):is([aria-pressed="false"], [aria-checked="false"])) {
+    border-color: canvas;
+  }
+}
+
 :where(button:not([data-lf-offer], .lf-chrome *):is([aria-pressed="true"], [aria-checked="true"])[data-lf-partial]) {
   border-color: rgb(from var(--lf-accent) r g b / 40.0%);
 }
@@ -491,7 +497,6 @@ table {
   }
 }
 
-
 table > * {
   --lf-top: 0px;
 }
@@ -512,14 +517,6 @@ caption {
   inset-inline: 0;
   box-sizing: border-box;
   padding-inline-end: var(--lf-more-fade, 24px);
-}
-
-/* The marks of a row or a cell stand inside its own box so the scrolling table never
- * clips an outward ring on its edges. */
-tr,
-th,
-td {
-  --lf-ring-at: var(--lf-focus-ring-inset);
 }
 
 blockquote {
@@ -974,13 +971,6 @@ a[data-lf-external]::after {
   mask:
     var(--lf-external-symbol) center / 0.75em no-repeat,
     linear-gradient(transparent, transparent);
-}
-
-table {
-  /* How far anything in a cell draws outside its box: a focus ring, or a capture's
-     frame, whose reach beside the image is its lift's blur. The table clips at its
-     own edges, so its outer cells keep this much room on their outer sides. */
-  --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
 }
 
 tr > :first-child {

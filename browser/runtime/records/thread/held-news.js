@@ -151,6 +151,7 @@
    the control.
    A fixed-height box that scrolls the rows is no answer: a scroller shows no edge until
    it is scrolled, so nothing tells the reader a row is cut off. */
+import { alike } from "../../base/snapshot.js";
 import { counted } from "../../lib/words.js";
 import {
 
@@ -227,7 +228,7 @@ const rewritten = (message                                     ) =>
 // - "grew": words that changed under the same revision, still that message arriving.
 function messageChange(prior                            , message                ) {
   if (!prior) return "joined";
-  if (JSON.stringify(prior.body) === JSON.stringify(message.body)) return null;
+  if (alike(prior.body, message.body)) return null;
   return rewritten(prior) === rewritten(message) ? "grew" : "rewritten";
 }
 

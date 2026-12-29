@@ -1,20 +1,29 @@
 /** What ⌘Z takes back, how it names it, and where it leaves the user. */
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  commentOn,
+  marginControl,
   openPanelThread,
   openThreads,
+  painted,
   PANEL_THREAD,
+  ticked,
   undo,
   undoOffered,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { BOARD_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { BOARD_PAGE, SUGGESTION_PAGE, UNDO_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import {
   draftControl,
   expectPanelSays,
   heldFrames,
+  type HeldMotionWindow,
   holdMatching,
+  holdMotion,
   openPage,
   panelControl,
   panelSettled,
@@ -28,21 +37,10 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { commentOn } from "../margin/helpers.ts";
-import {
-  expectQuestionsAnswered,
-  painted,
-  suggestionControl,
-  ticked,
-} from "../projection/helpers.ts";
+import { renderFloatingPanel } from "../floating-panel/helpers.ts";
+import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import { focus } from "../reactions/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  appendUserReply,
-  holdMotion,
-  marginCard,
-} from "../threads/support.ts";
+import { marginCard } from "../threads/support.ts";
 import {
   actions,
   cardsIn,
@@ -50,9 +48,7 @@ import {
   FAR_CHOICE_PAGE,
   moveCard,
   NEAR_CHOICE_PAGE,
-  outbox,
   undone,
-  UNDO_PAGE,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -356,13 +352,13 @@ test.describe("what Undo says", () => {
       )
       .toBe(true);
     await page.evaluate(() =>
-      (window as Window & { __lfHeld?: Animation[] })
+      (window as HeldMotionWindow)
         .__lfHeld!.slice()
         .forEach((motion) => motion.finish()),
     );
     const said = "Undone: recorded “choose”";
     await expectPanelSays(page, said);
-    await page.clock.runFor((await outbox.call("noticeMs", page)) + 1000);
+    await page.clock.runFor((await renderFloatingPanel.call("noticeMs", page)) + 1000);
     await expectPanelSays(page, said);
     await page.keyboard.press("Shift");
     await expectPanelSays(page, said, false);
@@ -669,7 +665,7 @@ test.describe("suggestions", () => {
     await expect.poll(marked).not.toBe("");
     const mark = await marked();
     const old = page.locator("#sug-refill lf-old");
-    const accept = suggestionControl(page, "sug-refill", "accept");
+    const accept = marginControl(page, "suggestion:sug-refill", "accept");
     await expect(old).toBeVisible();
     await expectQuestionsAnswered(page, "0/3");
 
@@ -679,7 +675,7 @@ test.describe("suggestions", () => {
     await expectQuestionsAnswered(page, "1/3");
     // The sentence left the page with the decision, so the mark goes with it.
     await expect.poll(marked).toBe("");
-    await expect(suggestionControl(page, "sug-refill", "undo")).toBeFocused();
+    await expect(marginControl(page, "suggestion:sug-refill", "undo")).toBeFocused();
 
     await undo(page);
     await expect(old).toBeVisible();
@@ -698,9 +694,9 @@ test.describe("suggestions", () => {
     const held = await holdMatching(page, () => true);
     const served = await serve(SUGGESTION_PAGE);
     await openPage(page, served.url);
-    await suggestionControl(page, "sug-refill", "accept").click();
+    await marginControl(page, "suggestion:sug-refill", "accept").click();
     const decision = await held.next();
-    await expect(suggestionControl(page, "sug-refill", "undo")).toBeFocused();
+    await expect(marginControl(page, "suggestion:sug-refill", "undo")).toBeFocused();
 
     const elsewhere = page.locator(".lf-fp-icon");
     await elsewhere.focus();
@@ -716,7 +712,7 @@ test.describe("suggestions", () => {
   }) => {
     const served = await serve(SUGGESTION_PAGE);
     await openPage(page, served.url);
-    await suggestionControl(page, "sug-refill", "accept").click();
+    await marginControl(page, "suggestion:sug-refill", "accept").click();
     await roundTrip(page);
     await focus.call("releaseFocus", page);
     await undo(page);
@@ -750,7 +746,7 @@ test.describe("suggestions", () => {
       await roundTrip(page);
       await expect(selected).toHaveAttribute("id", "blend-mixed");
 
-      const accept = suggestionControl(page, "sug-thistle", "accept");
+      const accept = marginControl(page, "suggestion:sug-thistle", "accept");
       await accept.click();
       await roundTrip(page);
       await undo(page);

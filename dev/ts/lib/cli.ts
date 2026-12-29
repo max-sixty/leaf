@@ -1,25 +1,59 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DateTime, Effect, FileSystem, Schema } from "effect";
-import { CliError } from "effect/cli";
-import { DeliveryReadResultSchema } from "../../../server/commands/delivery.ts";
+import { Context, DateTime, Effect, FileSystem, Option, Schema } from "effect";
+import { type CliError, Command, CommandSpec } from "effect/cli";
 import { errorMessage } from "../../../server/platform/refusals.ts";
+import { asUserError, tryAsync, tryUser, userError } from "./errors.ts";
 
-/** Build a `CliError.UserError` with a user-facing message and optional cause. */
-export const userError = (userMessage: string, cause?: unknown): CliError.UserError =>
-  new CliError.UserError({ cause, userMessage });
+export { asUserError, tryAsync, tryUser, userError };
 
-/** Convert any error into a `CliError.UserError`, preserving existing user errors. */
-export const asUserError = (cause: unknown): CliError.UserError =>
-  cause instanceof CliError.UserError ? cause : userError(errorMessage(cause), cause);
+const ForwardsOptions = Context.Reference<boolean>("leaf-dev/ForwardsOptions", {
+  defaultValue: () => false,
+});
 
-export const tryUser = <A>(fn: () => A): Effect.Effect<A, CliError.UserError> =>
-  Effect.try({ try: fn, catch: asUserError });
+/** Take the options `command` doesn't declare as operands, for one that hands them to
+ *  another program. Its own options may stand before or after them. */
+export const forwardsOptions = <const Name extends string, Input, E, R, ContextInput>(
+  command: Command.Command<Name, Input, ContextInput, E, R>,
+): Command.Command<Name, Input, ContextInput, E, R> =>
+  command.pipe(Command.annotate(ForwardsOptions, true));
 
-export const tryAsync = <A>(
-  fn: () => Promise<A>,
-): Effect.Effect<A, CliError.UserError> =>
-  Effect.tryPromise({ try: fn, catch: asUserError });
+/** `args`, as `preprocessCommandArgs` leaves them, with each option that a
+ *  `forwardsOptions` command doesn't declare, and every operand from the first of them
+ *  on, after a `--`. */
+export const separateForwarded = (
+  root: Command.Command.Any,
+  args: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  let command = root;
+  const names = [root.name];
+  for (const arg of args) {
+    const sub = command.subcommands
+      .flatMap((group) => group.commands)
+      .find(({ name }) => name === arg);
+    if (sub === undefined) break;
+    command = sub;
+    names.push(sub.name);
+  }
+  if (!Context.get(command.annotations, ForwardsOptions) || args.includes("--")) {
+    return args;
+  }
+  const spec = Option.getOrThrow(CommandSpec.resolve(root, names));
+  const declared = new Set([
+    "--help",
+    "-h",
+    ...spec.flags.map(({ name }) => `--${name}`),
+  ]);
+  const own: Array<string> = [];
+  const forwarded: Array<string> = [];
+  for (const arg of args) {
+    const kept = arg.startsWith("-")
+      ? declared.has(arg.split("=", 1)[0]!)
+      : forwarded.length === 0;
+    (kept ? own : forwarded).push(arg);
+  }
+  return forwarded.length === 0 ? args : [...own, "--", ...forwarded];
+};
 
 /** Decode a JSON string against an Effect Schema synchronously, throwing `CliError.UserError`. */
 export const decodeJsonSync = <
@@ -43,30 +77,6 @@ export const decodeJson = <S extends Schema.Top & { readonly DecodingServices: n
   label?: string,
 ): Effect.Effect<S["Type"], CliError.UserError> =>
   tryUser(() => decodeJsonSync(schema, text, label));
-
-const DeliveryOutputSchema = Schema.Struct({
-  ...DeliveryReadResultSchema.fields,
-  batches: Schema.Array(
-    Schema.Struct({
-      events: Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          text: Schema.optionalKey(Schema.String),
-          answer: Schema.optionalKey(Schema.Struct({ ref: Schema.String })),
-        }),
-      ),
-    }),
-  ),
-});
-
-export const decodeDeliveryJsonSync = (text: string) =>
-  decodeJsonSync(DeliveryOutputSchema, text, "delivery JSON");
-
-export const decodeDeliveryJson = (
-  text: string,
-  label = "delivery JSON",
-): Effect.Effect<typeof DeliveryOutputSchema.Type, CliError.UserError> =>
-  decodeJson(DeliveryOutputSchema, text, label);
 
 /** Allocate one evidence directory named `run-YYYYMMDD-HHMMSS-…` under `parent`. */
 export const evidenceDirectory = Effect.fn("dev.evidenceDirectory")(function* (

@@ -4,13 +4,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import type * as ControlName from "../../../../dev/leaf_dev/in_page/control_name.ts";
-import type * as FocusRings from "../../../../dev/leaf_dev/in_page/focus_rings.ts";
+import type * as ControlName from "../../../../dev/in_page/control_name.ts";
+import type * as FocusRings from "../../../../dev/in_page/focus_rings.ts";
 import type * as ControlsRings from "../../../in_page/controls_rings.ts";
 import { openPanelThread, openThreads } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
+  cielabApart,
   currentLocationRing,
   markEdges,
   parseRgb,
@@ -18,6 +19,7 @@ import {
   ringFaults,
   ringsDrawn,
   samplePng,
+  SEEN_APART,
   tokenColour,
 } from "../../harness/rings.ts";
 import {
@@ -32,15 +34,15 @@ import {
   panelSettled,
   rendered,
   resized,
+  rootOverflow,
   scrollSettled,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { pageWidgets } from "../widgets/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
-const controlName = inPage<typeof ControlName>("dev/leaf_dev/in_page/control_name.js");
-const focusRings = inPage<typeof FocusRings>("dev/leaf_dev/in_page/focus_rings.js");
+const controlName = inPage<typeof ControlName>("dev/in_page/control_name.js");
+const focusRings = inPage<typeof FocusRings>("dev/in_page/focus_rings.js");
 const controlsRings = inPage<typeof ControlsRings>("tests/in_page/controls_rings.js");
 
 const BUTTON_PAIRS_WIDGET = fs.readFileSync(
@@ -532,7 +534,7 @@ test("a modifier key after clicking a decision option shows its focus ring immed
   );
   await openPage(page, served.url);
   await page.locator("#left .lf-pick").click();
-  await expect(page.locator("#decision")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#decision")).toHaveAttribute("data-lf-in-question", "1");
   await rendered(page);
   expect(
     await page.locator("#decision").evaluate((el) => getComputedStyle(el).outlineStyle),
@@ -715,7 +717,7 @@ test("hovering inside a commented element draws no contour under the pointer", a
 });
 
 test(
-  "a thread contour stands flush on an option and clear of a paragraph",
+  "a thread contour stands clear of a paragraph, and on the edge of an option and a table's row",
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(
@@ -726,11 +728,13 @@ test(
 <lf-group id="pick-q" label="Where do the words go?"><lf-options id="pick">
   <lf-option id="keep">Keep the words alone</lf-option>
   <lf-option id="place" selected>Place them in the line</lf-option>
-</lf-options></lf-group>`,
+</lf-options></lf-group>
+<table><tr id="row"><td>First</td></tr><tr><td>Second</td></tr></table>`,
       ),
+      { reading: false },
     );
     const ids: Record<string, string> = {};
-    for (const ident of ["said", "place"] as const) {
+    for (const ident of ["said", "place", "row"] as const) {
       const created = await served.postEvent({
         kind: "comment",
         revision: 1,
@@ -741,9 +745,10 @@ test(
     }
     await openPage(page, served.url);
 
-    for (const [ident, onEdge] of [
-      ["said", false],
-      ["place", true],
+    for (const [ident, side] of [
+      ["said", 1],
+      ["place", 0],
+      ["row", 0],
     ] as const) {
       await openPanelThread(page, ids[ident]!);
       await page
@@ -758,11 +763,61 @@ test(
       expect(mark!.style).toBe("solid");
       expect([1, 1.5]).toContain(mark!.width);
       expect(mark!.brackets).toBe(true);
-      expect(mark!.offset).toBeGreaterThanOrEqual(0);
-      expect(mark!.offset === 0).toBe(onEdge);
+      expect(Math.sign(mark!.offset)).toBe(side);
     }
   },
 );
+
+for (const [where, box] of [
+  ["in the column", (table: string) => table],
+  [
+    "in a box that scrolls",
+    (table: string) => `<div style="overflow: auto">${table}</div>`,
+  ],
+] as const) {
+  test(
+    `the aim fills a row of a theme's table and brackets its ends (${where})`,
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
+      const cells = (name: string) =>
+        `<td>${name}</td><td>${"Words that fill the measure. ".repeat(6)}</td>`;
+      const table =
+        `<table><tr>${cells("Above")}</tr><tr id="row">${cells("Aimed")}</tr>` +
+        `<tr>${cells("Below")}</tr></table>`;
+      await openPage(
+        page,
+        (await serve(leafPage("Rows", `<h1>Rows</h1>${box(table)}`))).url,
+      );
+      const row = page.locator("#row");
+      await row.locator("td").first().hover();
+      await page.keyboard.down("Alt");
+      await expect(row).toHaveAttribute("data-lf-aimed", "");
+      await rendered(page);
+
+      const ink = parseRgb(await tokenColour(page, "--lf-mark-ink"));
+      const { left, right } = await markEdges(page, "row", ink);
+      expect(Math.min(...left)).toBeGreaterThan(0);
+      expect(Math.min(...right)).toBeGreaterThan(0);
+
+      // Down the first cell's end, clear of the words, under the rule above the row.
+      const { x, y, width, height } = (await row.boundingBox())!;
+      const end =
+        Math.round((await row.locator("td").first().boundingBox())!.width) - 3;
+      const shot = await page.screenshot({ clip: { x, y, width, height } });
+      const { pixels } = await samplePng(
+        page,
+        shot,
+        Array.from({ length: Math.floor(height) - 2 }, (_, i) => [end, i + 2] as const),
+      );
+      const tint = pixels[Math.floor(pixels.length / 2)]!;
+      const ground = parseRgb(await tokenColour(page, "--lf-ground"));
+      expect(cielabApart(tint, ground)).toBeGreaterThan(SEEN_APART);
+      for (const pixel of pixels)
+        expect(cielabApart(pixel, tint)).toBeLessThan(SEEN_APART);
+      expect(await rootOverflow(page)).toBe(0);
+    },
+  );
+}
 
 test("Tier 2 target aim brackets stay distinct from closed Tier 1 keyboard focus rings", async ({
   page,

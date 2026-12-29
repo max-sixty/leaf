@@ -58,7 +58,7 @@ import { threadRewrites } from "./message-edit.js";
 import { drawingLink } from "./message-links.js";
 import { messageReading } from "./messages.js";
 import type { ThreadCommands } from "./thread-card.js";
-import { declareThreadParts, THREAD, threadPart } from "./selectors.js";
+import { declareThreadParts, drawnParts, THREAD, threadPart } from "./selectors.js";
 import { landInThread } from "./landing.js";
 import {
   askedQuestion,
@@ -70,9 +70,11 @@ import {
 import { threadReadingAtom, type ThreadReading } from "./thread-card.js";
 import {
   ALONE,
+  faceView,
   MessageCommandsSchema,
   ThreadMessage,
   type ThreadMessageProps,
+  transcriptRows,
 } from "./transcript.js";
 import { threadLeading } from "./workflow.js";
 
@@ -160,13 +162,22 @@ export const partsShownAtom = Atom.family((key: string) =>
 );
 /** The thread as the parts drawn of it show it (`partsShownAtom`), by the thread's key. */
 export const PartsShown = UiAtom.family(partsShownAtom, { name: "MessagePart.shown" });
+// The steps of the agent's work in that thread, by message, which a transcript draws as
+// dim lines in place of messages, live while the work runs.
+const stepsAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const shown = get(partsShownAtom(key));
+    const rows = shown
+      ? transcriptRows(shown.messages, shown.summaries, shown.working)
+      : [];
+    return new Map(
+      rows.flatMap((row) => (row.kind === "face" ? [[row.step, row]] : [])),
+    );
+  }),
+);
+const Steps = UiAtom.family(stepsAtom, { name: "MessagePart.steps" });
 const Agent = UiAtom.share(agentAtom, { name: "MessagePart.agent" });
 
-/** The boxes `view` draws the parts of the thread `key` in (the header), in document
- *  order. */
-export const drawnParts = (view: ParentNode, key: string) => [
-  ...view.querySelectorAll<HTMLElement>(`[data-lf-part-of="${CSS.escape(key)}"]`),
-];
 /** The reply box of the thread `key` that a reply part `view` draws holds, else null. */
 export const partsReply = (view: ParentNode, key: string) => {
   for (const part of drawnParts(view, key)) {
@@ -272,6 +283,7 @@ export const MessagePart = Html.component({
   message: MessagePartMessage,
   reads: {
     shown: { provider: PartsShown, select: (_model, props) => props.thread },
+    steps: { provider: Steps, select: (_model, props) => props.thread },
     agent: Agent,
   },
 }).make({
@@ -280,10 +292,11 @@ export const MessagePart = Html.component({
     RequestedReply: ($) => $.run(LandInReply.make({ thread: $.props.thread })),
   },
   view: (h, model) => {
-    const { shown, agent } = h.reads;
+    const { shown, steps, agent } = h.reads;
     const { thread, message, notice, replies, commands } = h.props;
     const record = shown?.source.msgs.find(({ key }) => key === message) ?? null;
     if (!shown || !record) return contents(h, []);
+    const step = steps.get(message);
     return h.div
       .class("lf-page-thread lf-ui lf-primary-part")
       .ref(BoxRef)
@@ -302,40 +315,43 @@ export const MessagePart = Html.component({
       )
       .onMount(PartBox({ scope: model.thread, thread, replies }))
       .children(
-        ThreadMessage(h, {
-          key: message,
-          props: {
-            message: messageReading(record, {
-              agent,
-              workflows: record.workflows,
-              userTurn: threadLeading(shown.source, agent)?.turn === "user",
-              drawing: record === shown.source.root ? drawingLink(shown.source) : null,
+        step
+          ? faceView(h, step, false, PARTS)
+          : ThreadMessage(h, {
+              key: message,
+              props: {
+                message: messageReading(record, {
+                  agent,
+                  workflows: record.workflows,
+                  userTurn: threadLeading(shown.source, agent)?.turn === "user",
+                  drawing:
+                    record === shown.source.root ? drawingLink(shown.source) : null,
+                }),
+                place: ALONE,
+                folded: false,
+                arrived: false,
+                news: notice ? shown.news : null,
+                // The part's one message is its latest, which the copy key takes while the
+                // user is in no part of the thread.
+                copying: {
+                  scope: model.messages,
+                  of: shown.id,
+                  at: model.thread,
+                  latest: true,
+                },
+                keys: {
+                  thread: model.thread,
+                  messages: model.messages,
+                  of: shown.id,
+                  replies,
+                },
+                commands,
+              },
+              onEmit: {
+                RequestedReply: () => MessagePartMessage.RequestedReply(),
+                MatchedFold: () => undefined,
+              },
             }),
-            place: ALONE,
-            folded: false,
-            arrived: false,
-            news: notice ? shown.news : null,
-            // The part's one message is its latest, which the copy key takes while the
-            // user is in no part of the thread.
-            copying: {
-              scope: model.messages,
-              of: shown.id,
-              at: model.thread,
-              latest: true,
-            },
-            keys: {
-              thread: model.thread,
-              messages: model.messages,
-              of: shown.id,
-              replies,
-            },
-            commands,
-          },
-          onEmit: {
-            RequestedReply: () => MessagePartMessage.RequestedReply(),
-            MatchedFold: () => undefined,
-          },
-        }),
       );
   },
 });

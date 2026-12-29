@@ -74,9 +74,15 @@ test("failure rendering keeps native Error identity and completes on unreadable 
     );
     const error = exceptionError(reason);
     assert.ok(error instanceof Error);
+    assert.equal(Error.isError(error), true);
     assert.equal(error.message, unreadable.message);
     assert.equal(error.stack, undefined);
   }
+  const reconstructed = exceptionError({ name: "CustomError", message: "boom" });
+  assert.equal(Error.isError(reconstructed), true);
+  assert.equal(reconstructed.name, "CustomError");
+  assert.equal(reconstructed.message, "boom");
+  assert.equal(reconstructed.stack, undefined);
 });
 
 test("failure summaries retain a useful name when the message is empty", () => {

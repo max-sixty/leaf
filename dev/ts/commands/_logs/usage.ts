@@ -12,38 +12,28 @@ import * as parse5 from "parse5";
 import { LiveAgentsLayer } from "../../../../server/agents/live-layer.ts";
 import { subcommandLoaders } from "../../../../server/commands/loaders.ts";
 import { knownPages } from "../../../../server/pages/hosting.ts";
-import { getOrInsert } from "../../../../server/records/events.ts";
-import { walkParse5Elements } from "../../../../server/records/markup-checks.ts";
+import { getOrInsert } from "../../../../server/platform/util.ts";
 import {
   type ObservationInstant,
   type ObservationRecord,
   readObservations,
 } from "../../../../server/records/observations.ts";
 import { PageServices } from "../../../../server/serving/service-record.ts";
+import { htmlElements } from "../../../../server/source/html.ts";
 import { readLayerPackagesRaw } from "../../../../server/source/layer.ts";
 import { isElementName } from "../../../../server/source/registry.ts";
 import { statIfExists } from "../../../../server/storage/files.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
+import { bundledRegistries } from "../../lib/docs.ts";
 import {
   instantUs,
-  readDir,
   readJsonObject,
   readText,
   timeFlag,
 } from "../../lib/reply-phases.ts";
 
 const declaredWidgets = Effect.fn("logs.declaredWidgets")(function* () {
-  const pathService = yield* Path.Path;
-  const packagesDir = pathService.join(REPO_ROOT, "packages");
-  const pkgNames = yield* readDir(packagesDir);
-  const registries = [
-    ["kernel", pathService.join(REPO_ROOT, "browser", "registry.json")] as const,
-    ...[...pkgNames]
-      .sort()
-      .map((n) => [n, pathService.join(packagesDir, n, "registry.json")] as const),
-  ];
   const widgets = new Map<string, string>();
-  for (const [pkg, filePath] of registries) {
+  for (const [pkg, filePath] of bundledRegistries()) {
     const parsed = yield* readJsonObject(filePath);
     if (parsed === undefined) continue;
     for (const key of Object.keys(parsed))
@@ -52,8 +42,10 @@ const declaredWidgets = Effect.fn("logs.declaredWidgets")(function* () {
   return widgets;
 });
 
-const declaredLeafCommands = Effect.promise(() =>
-  Promise.all(Object.values(subcommandLoaders).map((load) => load())),
+const declaredLeafCommands = Effect.forEach(
+  Object.values(subcommandLoaders),
+  (load) => Effect.promise(async () => await load()),
+  { concurrency: "unbounded" },
 ).pipe(
   Effect.map((commands) =>
     commands
@@ -136,18 +128,14 @@ const surveyUsage = Effect.fn("logs.surveyUsage")(function* (
     Effect.fnUntraced(function* (page) {
       const html = yield* readText(pathService.join(page, "index.html"));
       if (html !== undefined) {
-        const count = (element: parse5.DefaultTreeAdapterTypes.Element): void => {
+        for (const element of htmlElements(parse5.parse(html), {
+          enterTemplates: true,
+        })) {
           if (widgets.has(element.tagName)) {
             getOrInsert(held, element.tagName, () => new Set()).add(page);
             uses.set(element.tagName, (uses.get(element.tagName) ?? 0) + 1);
           }
-          if ("content" in element)
-            walkParse5Elements(
-              element.content as parse5.DefaultTreeAdapterTypes.DocumentFragment,
-              count,
-            );
-        };
-        walkParse5Elements(parse5.parse(html), count);
+        }
       }
 
       const packages = yield* readLayerPackagesRaw(page);

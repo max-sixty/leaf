@@ -2,16 +2,15 @@
  *  the panel says: every key a surface names is one that works, every key the runtime
  *  binds is named somewhere, news keeps its order, and a page at rest repaints nothing. */
 import type { Page } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
+import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
 import type * as NavigationKeySurfaces from "../../../in_page/navigation_key_surfaces.ts";
 import type * as Notices from "../../../in_page/notices.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
   openPanelThread,
+  pageComment,
   PANEL_THREAD,
   panelField,
-  postUserEvent,
-  pageComment,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -27,6 +26,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { expectWalkPosition } from "./helpers.ts";
+import { postUserEvent } from "../../harness/serve.ts";
 
 test.use({ watchShifts: false });
 
@@ -35,7 +35,7 @@ const navigationKeySurfaces = inPage<typeof NavigationKeySurfaces>(
 );
 const notices = inPage<typeof Notices>("tests/in_page/notices.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
 
 interface RestProbeWindow extends Window {
   __lfProbe?: { frames: number; paints: number };
@@ -336,7 +336,7 @@ test("a key on screen is a key that works", async ({ page, serve }) => {
 
   // Threads arrive, giving the walk somewhere to go and the page a thread scope.
   for (const text of ["A thread.", "Another."]) {
-    await postUserEvent(served.baseUrl, { kind: "comment", revision: 1, text });
+    await served.postEvent({ kind: "comment", revision: 1, text });
   }
   await told(page);
   await threadReading.waitFor("holdsOpenThreads", page, [2]);

@@ -40,11 +40,10 @@ import {
   indentation,
   itemEnd,
   lastLine,
-  type ListItem,
+  listItems,
   type PlacedTokens,
   type Placement,
   reading,
-  readLists,
   reveals,
   shownSpan,
   showsSpaces,
@@ -116,19 +115,15 @@ const pipeFace = (side: "open" | "close") => ({
 });
 const pipeFaces = { open: pipeFace("open"), close: pipeFace("close") };
 // A table's cell, a grid item of its row (`decorate`), aligned as its column's
-// delimiter says, and marked where it stands in the table's last column, which keeps
-// the table's edge room after it. It holds every character of its stretch of the
-// row, and the hidden spaces at its ends, since anything outside every cell would
-// stand in the grid as a cell of its own.
-const cellFace = (align: string, end: boolean) =>
-  Decoration.mark({
-    class: `lf-md-cell lf-md-align-${align}${end ? " lf-md-cell-end" : ""}`,
-    inclusive: true,
-  });
+// delimiter says. It holds every character of its stretch of the row, and the hidden
+// spaces at its ends, since anything outside every cell would stand in the grid as a
+// cell of its own.
+const cellFace = (align: string) =>
+  Decoration.mark({ class: `lf-md-cell lf-md-align-${align}`, inclusive: true });
 const cellFaces = {
-  start: [cellFace("start", false), cellFace("start", true)],
-  center: [cellFace("center", false), cellFace("center", true)],
-  right: [cellFace("right", false), cellFace("right", true)],
+  start: cellFace("start"),
+  center: cellFace("center"),
+  right: cellFace("right"),
 } as const;
 // A column's alignment, as the renderer reads its delimiter: a left one is the
 // start's.
@@ -348,9 +343,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
   // spaces the message drops, by the level of the block they lead, the blocks whose
   // lines draw their own leading spaces (code, by its reading, and a rule), the
   // containers' markers, and the containers.
-  const items: Map<Placement, ListItem> = new Map(
-    readLists(placed).items.map((item) => [item.source, item]),
-  );
+  const items = listItems(placed);
   const leads: [number, number][] = [];
   const whole: [number, number][] = [];
   // The table whose rows the placements after it read.
@@ -633,7 +626,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       const surplus = spans[aligns.length];
       const face = shown ? "shown" : "hidden";
       if (!cells.length && row.from < row.to) {
-        runs.push(cellFaces.start[0].range(row.from, row.to));
+        runs.push(cellFaces.start.range(row.from, row.to));
         add(after(row.from, level), row.to, shown ? dim : unseen);
       }
       cells.forEach(([a, b], column) => {
@@ -643,11 +636,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         const cellFrom = column === 0 ? row.from : (pipe ?? a);
         const cellTo = last ? row.to : (cells[column + 1]?.[0] ?? b + 1) - 1;
         if (cellFrom < cellTo)
-          runs.push(
-            cellFaces[alignment(aligns[column])][
-              column === aligns.length - 1 ? 1 : 0
-            ].range(cellFrom, cellTo),
-          );
+          runs.push(cellFaces[alignment(aligns[column])].range(cellFrom, cellTo));
         // White space the parser trims from the row's ends that the spaces the field
         // hides (`leads`) leave, such as a non-breaking space.
         if (column === 0) {
@@ -689,14 +678,14 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         });
         leads.push([line, token.level]);
       }
-    } else if (item) {
-      const depth = item.list.depth;
+    } else if (item && isBlockPlacement(placement, "list_item_open")) {
+      const { depth, number } = item;
       // An item's later lines stand under its words, their indent hidden as the
       // message drops it, and never revealed, so the words don't jump as the caret
       // arrives: a paragraph's whole indent, and in code what the code's reading drops
       // (above). A nested item, read after its parent, takes its own lines.
       const head = state.doc.lineAt(from);
-      const [at, end] = item.markers[0];
+      const [at, end] = placement.markers[0];
       // The marker's own indent stands in the inset with it, after the markers of the
       // containers that open the line before it.
       const start = Math.max(
@@ -708,9 +697,7 @@ function decorate(state: EditorState, placed: PlacedTokens) {
         leads.push([each.from, token.level]),
       );
       const kind =
-        item.number === null
-          ? BULLETS[Math.min(depth, BULLETS.length) - 1]
-          : "lf-md-number";
+        number === null ? BULLETS[Math.min(depth, BULLETS.length) - 1] : "lf-md-number";
       const shown = reveals(state, start, end, false);
       boxes.push(
         box(
@@ -721,8 +708,8 @@ function decorate(state: EditorState, placed: PlacedTokens) {
             ? { class: "lf-md-item" }
             : {
                 class: `lf-md-item lf-md-listed ${kind}`,
-                ...(item.number !== null && {
-                  style: `counter-set: list-item ${item.number}`,
+                ...(number !== null && {
+                  style: `counter-set: list-item ${number}`,
                 }),
               },
         ),

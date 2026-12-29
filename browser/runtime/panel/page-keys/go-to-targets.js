@@ -26,12 +26,11 @@ import { focusDestination } from "../../dom/focus.js";
 import { takesWords, typesText } from "../../dom/focus-targets.js";
 import { drawnBox, layoutWindow } from "../../dom/geometry.js";
 import { nativePress, spell } from "../../dom/keyboard/bindings.js";
-import { scopesAround } from "../../dom/keyboard/key-location.js";
-import { askKey } from "../../dom/keyboard/outside-keys.js";
+import { askKey } from "../../dom/keyboard/key-scopes.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { actionClass } from "../../lib/control-faces.js";
-import { overlaps } from "../../lib/rect.js";
+import { clamp, overlaps } from "../../lib/rect.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { addressableSays } from "../../readings/addressable-names.js";
@@ -138,8 +137,8 @@ const fieldAnchor = (member         , rect                       ) => {
   const left = box.left + px(style.paddingLeft) + px(style.borderLeftWidth);
   const top = box.top + px(style.paddingTop) + px(style.borderTopWidth);
   return {
-    left: Math.min(rect.right, Math.max(rect.left, left)),
-    top: Math.min(rect.bottom, Math.max(rect.top, top)),
+    left: clamp(left, rect.left, rect.right),
+    top: clamp(top, rect.top, rect.bottom),
   };
 };
 const nativeInputWords = (member         ) => {
@@ -266,14 +265,11 @@ export function targetReading({
     const pageKeys = read(goToAtom)?.pageKeys;
     if (!presses || !pageKeys) return null;
     const command = member === pageKeys.entered ? "comment.create" : id;
-    const keys = (command && pageKeys.byCommand.get(command)) || [];
-    const names = keys.some(({ around }) => around) ? scopesAround(member) : null;
     // A key a chip spells as one keycap, which no row of the sequence's own binds.
-    const binding = keys.find(
-      ({ binding, around }) =>
-        (around === null || names?.has(around)) &&
-        [...spell(binding)].length === 1 &&
-        !own.has(binding),
+    const reaches = pageKeys.reach(member);
+    const binding = (command ? pageKeys.byCommand.get(command) : null)?.find(
+      (key) =>
+        reaches(key) && [...spell(key.binding)].length === 1 && !own.has(key.binding),
     )?.binding;
     return binding === undefined ? null : { code: spell(binding), binding };
   }

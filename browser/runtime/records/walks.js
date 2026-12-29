@@ -11,6 +11,14 @@
    end, but returns first to a stop let go of. From anywhere else it arrives at the stop
    at the user's place, else at the nearest one in its direction (`stepFrom`).
 
+   An act that puts away the stop the user is on, as Resolve does a thread, goes on to
+   the walk's next stop as its key would (walk-position.ts, `Onward`), whichever walk
+   stands and wherever the stop is drawn. A walk stands once its key or a pip has stepped
+   it, or a row of its list in the panel has been opened (`join`). With no walk standing
+   the act leaves the page where it is, so the strip of pips tells the user which it will
+   be. An answered question still stands before the user to read or revise, so answering
+   goes nowhere.
+
    Focus can't say two things, and each is an atom that only `Walks` writes:
    - `flight`: the stop an arrival is on its way to, and those its chain of steps has
      left. A repeat of the walk's keys goes on from it, and any other input ends the
@@ -19,7 +27,8 @@
      arrival's place.
    - `parked`: what the user last let go of. It stands until they arrive somewhere, or
      press, wheel or touch the page, so Escape and the walk again return to the stop
-     they left. A thread with no place on the page is kept until the user scrolls. */
+     they left. A thread with no place on the page stands by the block they were
+     reading. */
 import {
   Atom,
   AtomRegistry,
@@ -47,12 +56,12 @@ import { inChrome } from "../base/ui-marks.js";
 import { watchScrollEnds } from "../dom/arrivals.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { onLetGo } from "../dom/focus-layers.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onCurrentLocation, pressedAt } from "../dom/focus.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { answers,           } from "../dom/keyboard/bindings.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
-import { scrollChoices } from "../dom/scrolling.js";
 import { onUserInput } from "../dom/user-inputs.js";
+import { retainUserIntent } from "../dom/user-intent.js";
 import { selectedPanel } from "../lib/controls.js";
 import { registered } from "../lib/effect-helpers.js";
 import { inlineText,             } from "../lib/inline.js";
@@ -73,7 +82,9 @@ import { CLICKABLE_PIPS_AT_MOST,               } from "./walk-pips.js";
 import {
   beginWalk,
   restWalk,
+  walkPosition,
   walkPositionLabel,
+
 
 } from "./walk-position.js";
 
@@ -125,16 +136,18 @@ export const locationAt = (
   thread: threadOf(node),
 });
 
-// Each node the user's place can be read from, nearest first. A caret in Leaf's chrome
-// or in inert content is one the user has left: a send leaves the caret in a card's
-// reply for a moment after Escape has moved focus out. The panel's hold keeps its node
-// weakly, so the thread comes from the id read with it once a card put away is gone.
+// Each node the user's place can be read from, nearest first. A control they pressed is
+// one whether or not the browser focused it (dom/focus.ts, `pressedAt`), so Resolve goes
+// on from its thread in Safari too. A caret in Leaf's chrome or in inert content is one
+// the user has left: a send leaves the caret in a card's reply for a moment after Escape
+// has moved focus out. The panel's hold keeps its node weakly, so the thread comes from
+// the id read with it once a card put away is gone.
 function* locations(get          )
 
 
 
   {
-  const at = focused(get);
+  const at = get(pressedAt) ?? focused(get);
   get(selectionAtom);
   const caret = userCaret()?.element;
   for (const node of [
@@ -171,9 +184,6 @@ function currentLocationOrigin(get           = readAtom)                    {
 
 
 
-
-
-
 const parked = createStateAtom               (null);
 const flight = createStateAtom               (null);
 
@@ -188,10 +198,10 @@ function parkingAt(get          , node         )                            {
   const place = walkPlace(get, node);
   if (place ? !seenAtRest(place) : !thread)
     return !place && inChrome(node) ? undefined : null;
+  const by = place ?? pageReadingBlock() ?? document.body;
   return {
-    node: new WeakRef(node),
-    place: place && new WeakRef(place),
-    scrolls: scrollChoices(),
+    node: new WeakRef(place ? node : by),
+    place: new WeakRef(by),
     thread,
     question,
   };
@@ -207,21 +217,16 @@ function parkedOrigin(get          )                    {
   get(scrollSettled);
   get(resized);
   const { thread, question } = at;
-  if (at.place) {
-    const place = at.place.deref();
-    if (!place?.isConnected || !seenAtRest(place)) return null;
-    const node = at.node.deref();
-    return {
-      node: node?.isConnected ? node : place,
-      place,
-      kind: "at",
-      thread,
-      question,
-    };
-  }
-  if (at.scrolls !== scrollChoices()) return null;
-  const block = pageReadingBlock();
-  return { node: block, place: block, kind: "at", thread, question };
+  const place = at.place.deref();
+  if (!place?.isConnected || !seenAtRest(place)) return null;
+  const node = at.node.deref();
+  return {
+    node: node?.isConnected ? node : place,
+    place,
+    kind: "at",
+    thread,
+    question,
+  };
 }
 
 /** Where a walk pressed now starts. */
@@ -322,21 +327,22 @@ export function stepFrom   (
 
 
 
-// Whether the walk's pips stay while the user is on no stop: its arrival is on the way,
-// or they let go of a stop and are at nothing else.
-function holds(walk      , get          ) {
-  if (get(flight.atom)?.walk === walk) return true;
+// Whether the walk's pips stay while the user is on no stop, having let go of one and
+// being at nothing else.
+function holds(get          ) {
   const here = focused(get);
   return (!here || here === document.body) && parkedOrigin(get) !== null;
 }
 
-/** Where `walk` stands, or null where it doesn't. */
+/** Where `walk` stands, or null where it doesn't: at the stop the user is on, or, once
+ *  they have left one, at the stop they are on the way to. */
 export function positionOf(walk      , get          )                      {
   const stops = get(walk.stops);
   if (!stops.length) return null;
   const at = currentLocationOrigin(get);
-  const on = walk.on(get, at);
-  if (on === null && !walk.stands?.(get, at) && !holds(walk, get)) return null;
+  const under = get(flight.atom);
+  const on = walk.on(get, at) ?? (under?.walk === walk ? under.key : null);
+  if (on === null && !walk.stands?.(get, at) && !holds(get)) return null;
   const labelled = stops.length <= CLICKABLE_PIPS_AT_MOST;
   return {
     target: stops.find((stop) => stop.key === on)?.key ?? null,
@@ -359,6 +365,7 @@ export function walkLeads(walk                            , get          ) {
     ? walk.on(get, currentLocationOrigin(get)) !== stops[0] .key
     : stops.length > 1;
 }
+
 
 
 
@@ -419,8 +426,37 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
         }),
       );
 
+      // The seats a step from `key` passes in turn, round either end to `key` itself.
+      const roundFrom = (walk      , key               , dir      ) => {
+        const seats = read(walk.seats ?? walk.stops);
+        const index = seats.findIndex((seat) => seat.key === key);
+        if (index < 0) return [];
+        const from = dir > 0 ? index + 1 : index;
+        const round = [...seats.slice(from), ...seats.slice(0, from)];
+        return dir > 0 ? round : round.reverse();
+      };
+      const onwardIn =
+        (walk      )         =>
+        () => {
+          const key = walk.on(read, currentLocationOrigin(read));
+          if (key === null) return () => null;
+          const was = read(walk.stops).find((stop) => stop.key === key);
+          const ahead = roundFrom(walk, key, 1).map((seat) => seat.key);
+          const mayGo = retainUserIntent();
+          return () => {
+            const stops = new Map(read(walk.stops).map((stop) => [stop.key, stop]));
+            // A resolved thread keeps its stop while it holds a draft, marked settled.
+            if (was && stops.get(key)?.mark.mark === was.mark.mark) return null;
+            stops.delete(key);
+            const next = ahead.map((at) => stops.get(at)).find((stop) => stop);
+            return next
+              ? { go: () => mayGo() && go(walk, next, "act"), press: walk.press }
+              : null;
+          };
+        };
       const facts = (walk      ) => ({
         press: walk.press,
+        onward: onwardIn(walk),
         jump: (index        ) => {
           const stop = read(walk.stops)[index];
           return stop ? go(walk, stop) : Promise.resolve(false);
@@ -429,27 +465,39 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
       const begin = (walk      ) =>
         beginWalk(walk.id, (get) => positionOf(walk, get), facts(walk));
 
-      // The words name the stop, which the pips show only to a user who sees them.
-      function report(walk      , stop      ) {
+      // The words name the stop, which the pips show only to a user who sees them. A step
+      // an act took leaves the act's own notice, as "Resolved …", in the panel's seat,
+      // which beginning the walk again would take.
+      function report(walk      , stop      , after                 ) {
         const stops = read(walk.stops);
         const { noun, qualifier } = walk.names(read);
         const index = stops.findIndex(({ key }) => key === stop.key);
         const at =
-          begin(walk) ?? walkPositionLabel(noun, index + 1, stops.length, qualifier);
+          (after === "act" ? walkPosition(read)?.text : begin(walk)) ??
+          walkPositionLabel(noun, index + 1, stops.length, qualifier);
         const name = excerptWords(inlineText(stop.name(read)), LISTED_NAME);
         // A stop that left the walk as the user reached it has no place to say.
         if (index < 0) notifications.announce(name);
         else notifications.announce(name && name !== noun ? `${at}, ${name}` : at);
       }
-      function land(walk      , stop      , left                 = []) {
+      function land(
+        walk      ,
+        stop      ,
+        left                 = [],
+        after                  = "press",
+      ) {
         parked.set(null);
         walk.landed?.(stop, left);
-        report(walk, stop);
+        report(walk, stop, after);
       }
 
       // An arrival starts in the press's own task, and takes the place of the one under
       // way, whose end leaves the newer flight standing.
-      function go(walk      , stop      )                   {
+      function go(
+        walk      ,
+        stop      ,
+        after                  = "press",
+      )                   {
         const under = read(flight.atom);
         const left =
           under?.walk === walk
@@ -463,7 +511,7 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
               Effect.onExit((exit) =>
                 Effect.sync(() => {
                   if (read(flight.atom) === own) flight.set(null);
-                  if (Exit.isSuccess(exit) && exit.value) land(walk, stop, left);
+                  if (Exit.isSuccess(exit) && exit.value) land(walk, stop, left, after);
                 }),
               ),
               Effect.tapCause((cause) =>
@@ -477,16 +525,9 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
       return Walks.of({
         step(walk, dir, from) {
           const stops = read(walk.stops);
-          const seats = read(walk.seats ?? walk.stops);
           const waiting = new Set(stops);
-          const neighbour = (key               ) => {
-            const index = seats.findIndex((seat) => seat.key === key);
-            if (index < 0) return null;
-            const from = dir > 0 ? index + 1 : index;
-            const round = [...seats.slice(from), ...seats.slice(0, from)];
-            const stands = (seat      ) => waiting.has(seat);
-            return (dir > 0 ? round.find(stands) : round.findLast(stands)) ?? null;
-          };
+          const neighbour = (key               ) =>
+            roundFrom(walk, key, dir).find((seat) => waiting.has(seat)) ?? null;
           const pending = read(flight.atom);
           const ahead = pending?.walk === walk ? neighbour(pending.key) : null;
           if (ahead) return go(walk, ahead);
@@ -505,8 +546,9 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
           return next ? go(walk, next) : Promise.resolve(false);
         },
         join(walk, key) {
-          const stop = read(walk.stops).find((one) => one.key === key);
-          if (!stop || positionOf(walk, read)?.target !== key) return false;
+          const target = positionOf(walk, read)?.target ?? null;
+          const stop = read(walk.stops).find((one) => one.key === target);
+          if (!stop || (key ?? target) !== target) return false;
           land(walk, stop);
           return true;
         },

@@ -33,6 +33,7 @@ import {
   excludedByInert,
   isElement,
   isHTML,
+  isShadowRoot,
 } from "../lib/shadow-tree.js";
 
 
@@ -153,8 +154,7 @@ export const deepFocus = (
 };
 
 export const focusRoot = (root      )                                =>
-  root.nodeType === Node.DOCUMENT_NODE ||
-  (root.nodeType === Node.DOCUMENT_FRAGMENT_NODE && "host" in root);
+  root.nodeType === Node.DOCUMENT_NODE || isShadowRoot(root);
 export const activeIn = (root      ) => (focusRoot(root) ? root.activeElement : null);
 
 

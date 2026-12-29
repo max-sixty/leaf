@@ -7,6 +7,10 @@
    steps and after Escape, with no stop selected; the user chose that over a strip that
    comes and goes. An open comparison's walk shows while no other applies (`restWalk`).
 
+   A stop that is finished, as a thread is once resolved and a question once answered,
+   leaves the walk, and its pip drops out from where it stood (`left`), so the user sees
+   which one went. The strip closes up at once, as a step redraws it.
+
    A widget says its walk's position by applying `WalkStop` to the stop it landed on. That
    lasts a step's notice (four seconds) at most, and ends sooner with another step, with
    the part, or as focus leaves a stop that held it.
@@ -19,6 +23,7 @@ import {
   Component,
   Effect,
   Equal,
+  FiberHandle,
   Layer,
   ListNavigation,
   Mount,
@@ -43,9 +48,11 @@ import {
   onCurrentLocation,
 } from "../dom/focus.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
+import { motionPlays } from "../dom/motion.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { motionTime } from "../lib/motion-timing.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { CLICKABLE_PIPS_AT_MOST,               } from "./walk-pips.js";
+import { CLICKABLE_PIPS_AT_MOST,                              } from "./walk-pips.js";
 
 
 
@@ -61,11 +68,23 @@ import { CLICKABLE_PIPS_AT_MOST,               } from "./walk-pips.js";
 
 
 
+
+
+
+
+
+/** Where the walk standing goes on to from the stop or seat the user is on, for an act
+ *  that puts it away to land by. It is read as the act begins, since the act can take the
+ *  stop out of the walk, and what that returns is read once the act is made: how the walk
+ *  takes them on, and the press that steps it from there. Null where they are on none,
+ *  where the act leaves the stop as it was, as resolving a thread about a question still
+ *  to answer does, or where no other stop is left (walks.ts, header). */
 
 
 
 
 /** A walk's reader of where it stands, which reads what it counts through `get`. */
+
 
 
 
@@ -170,6 +189,10 @@ export function restWalk(
 /** Where the walk at rest stands. */
 export const restingWalk = (get          ) => walkPosition(get, get(resting.atom));
 
+/** `Onward` in the walk standing. */
+export const onward = (get          )                     =>
+  get(walking.atom)?.onward?.() ?? (() => null);
+
 /** Retire whichever walk currently stands, if any. */
 export function retireWalk() {
   walking.set(null);
@@ -181,12 +204,27 @@ function endWalk(walk         ) {
 }
 
 // The walk the panel shows, compared by value, so news on a stop, or the agent starting
-// or ending its work there, redraws the walk's pips while the user stays at one stop.
-const shown = createStateAtom                    (null, {
+// or ending its work there, redraws the walk's pips while the user stays at one stop,
+// with the stops that have just left it (`left`).
+
+const shown = createStateAtom                  (null, {
   equals: (a, b) => Equal.equals(a, b),
 });
 /** The walk the panel shows: where it stood as of the last frame (header). */
 export const shownWalk = (get          ) => get(shown.atom);
+// The stops of `was` that `now` has no more, and those still dropping out. A stop with no
+// standing is never finished: a search's matches change with its words.
+function stopsLeft(was                  , now             )                      {
+  if (!motionPlays() || was?.kind !== now.kind || !now.destinations) return [];
+  const stand = new Set(now.destinations);
+  const stops = (was.destinations ?? []).flatMap((key, index, all) => {
+    const stop = was.marks?.[index];
+    if (!stop || stop.mark === "plain") return [];
+    const current = index === was.position - 1;
+    return [{ key, stop, current, before: all[index + 1] ?? null }];
+  });
+  return [...was.left, ...stops].filter(({ key }) => !stand.has(key));
+}
 // Where the walk stands now, which its publication follows.
 const liveWalk = Atom.make((get) => walkPosition(get));
 
@@ -207,13 +245,27 @@ const liveWalk = Atom.make((get) => walkPosition(get));
 export const walkPublication = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const run = yield* FiberHandle.makeRuntime       ();
     let frame = 0;
+    const dropped = () => {
+      const walk = registry.get(shown.atom);
+      if (walk) shown.set(Object.freeze({ ...walk, left: [] }));
+    };
     const publish = () => {
       try {
         registry.refresh(liveWalk);
         const walk = registry.get(liveWalk);
         if (!walk) retireWalk();
-        shown.set(walk && Object.freeze(walk));
+        const left = walk ? stopsLeft(registry.get(shown.atom), walk) : [];
+        shown.set(walk && Object.freeze({ ...walk, left }));
+        // Their pips take this long to drop out (floating-panel.css), and a field drawn
+        // later would drop them again.
+        if (left.length)
+          run(
+            Effect.sleep(motionTime("--lf-motion-fold")).pipe(
+              Effect.andThen(Effect.sync(dropped)),
+            ),
+          );
       } finally {
         frame = 0;
       }
@@ -276,7 +328,7 @@ function stepTo(walk         , ends                             ) {
 export function beginWalk(
   key        ,
   read            ,
-  { list = null, press = null, jump = null }            = {},
+  { list = null, press = null, jump = null, onward = null }            = {},
 ) {
   const position = read(readAtom);
   if (!position || position.total <= 0) {
@@ -289,7 +341,8 @@ export function beginWalk(
       read,
       press,
       jump,
-      mode: keyReading(readAtom)?.reading.mode?.exit.command ?? null,
+      onward,
+      mode: keyReading(readAtom).reading.mode?.exit.command ?? null,
     },
     list?.(),
   );
@@ -510,7 +563,7 @@ export const walkKeys = ({ id, noun }                              )           =
 // holds the page still for a list read off what is in view, such as the margin's
 // visible markers, where scrolling to the landed row would change the list the walk
 // is over. A walk that comes round at its ends steps with `ListNavigation.step` and
-// `"wrap"`; the question walk steps by document position.
+// `"wrap"`, and the page's own walks step in walks.ts.
 export function rowWalk({
   id,
   noun,

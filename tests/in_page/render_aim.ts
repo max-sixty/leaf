@@ -20,7 +20,7 @@ import { offerActionElement } from "/runtime/lib/controls.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
 import { anchorLabel, readAtom, retainUserIntent } from "/runtime/widget-api.js";
-import { quoteRange } from "../../dev/leaf_dev/in_page/quotes.js";
+import { quoteRange } from "../../dev/in_page/quotes.js";
 import { bringBack } from "./anchored_box.js";
 import { type AnchorReading, reading, resolved } from "./anchors.js";
 import { scrollGesture } from "./scrolling.js";

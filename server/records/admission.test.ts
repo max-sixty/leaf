@@ -38,7 +38,7 @@ import {
   voiced,
   writeRefusal,
 } from "./admission";
-import { composeDefaultLayer } from "./contract-test-helpers";
+import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { type EventRecord, toEventRecord } from "./events";
 import { type RefusedError, toStructuredFinding } from "../platform/refusals";
 import { personWords } from "./findings";
@@ -82,7 +82,7 @@ const TEST_REGISTRY: ComposedRegistry = {
   "lf-options": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },
-    awaits: { value: "choose" },
+    question: { answer: "choose" },
     verbs: {
       choose: {
         unit: "widget",

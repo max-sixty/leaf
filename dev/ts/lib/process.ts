@@ -1,13 +1,14 @@
 /**
  * Non-blocking subprocess helpers built on Effect's `ChildProcessSpawner`.
  */
+import * as net from "node:net";
 import { Effect, Option, Stream } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ExitStatusError } from "../../../server/platform/refusals.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
 import { STDIN_PIPED_ENV } from "../../../server/platform/util.ts";
-import { asUserError, userError } from "./cli.ts";
+import { asUserError, tryAsync, userError } from "./errors.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const utf8Encoder = new TextEncoder();
@@ -135,21 +136,46 @@ export const runChecked = (
     Effect.map((bytes) => utf8Decoder.decode(bytes)),
   );
 
-/** The merge base of `HEAD` and `origin/main`, as `leaf_dev.arms.merge_base` reads it. */
+/** A local port nothing listens on, for a child that must be told its port. */
+export const freePort: Effect.Effect<number, CliError.UserError> = tryAsync(
+  () =>
+    new Promise<number>((resolve, reject) => {
+      const srv = net.createServer();
+      srv.unref();
+      srv.on("error", reject);
+      srv.listen(0, "127.0.0.1", () => {
+        const { port } = srv.address() as net.AddressInfo;
+        srv.close((err) => (err ? reject(err) : resolve(port)));
+      });
+    }),
+);
+
+/** Flags that isolate a Bun subprocess from ambient installs, `.env`, and `bunfig.toml`. */
+export const ISOLATED_BUN_FLAGS = [
+  "--no-install",
+  "--no-env-file",
+  "--config=/dev/null",
+] as const;
+
+/** The merge base of `HEAD` and `origin/main`. */
 export const mergeBase = (root: string = REPO_ROOT) =>
   runChecked("git", ["-C", root, "merge-base", "HEAD", "origin/main"], {
     cwd: root,
   }).pipe(Effect.map((out) => out.trim()));
 
 /**
- * Spawn a command inheriting stdio in this process group (`detached: false`),
- * so Ctrl-C reaches the child and lets its cleanup finish before exiting.
+ * Spawn a command in this process group (`detached: false`), so Ctrl-C reaches the
+ * child and lets its cleanup finish before exiting. Inherits stdio by default, or sends
+ * stdout and stderr to `outputFd` when given.
  * Fails quietly with `ExitStatusError` when the child exits non-zero.
  */
 export const runInherited = (
   command: string,
   args: ReadonlyArray<string>,
-  options?: Omit<ProcessOptions, "stdin" | "inheritStderr">,
+  options?: Omit<ProcessOptions, "stdin" | "inheritStderr"> & {
+    readonly stdin?: "ignore" | "inherit";
+    readonly outputFd?: number;
+  },
 ): Effect.Effect<
   void,
   CliError.UserError | ExitStatusError,
@@ -158,13 +184,14 @@ export const runInherited = (
   Effect.scoped(
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const out = options?.outputFd ?? "inherit";
       const handle = yield* spawner.spawn(
         ChildProcess.make(command, args, {
           ...childOptions(options),
           detached: false,
-          stdin: "inherit",
-          stdout: "inherit",
-          stderr: "inherit",
+          stdin: options?.stdin ?? "inherit",
+          stdout: out,
+          stderr: out,
         }),
       );
       const status = yield* handle.exitStatus.pipe(

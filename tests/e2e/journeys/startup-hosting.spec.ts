@@ -4,13 +4,11 @@
 import type { Page } from "playwright/test";
 import { startNearWork } from "../browser/check/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { liveSample } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { rendered, waitUntilReady } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
-
-const liveSample = (id: string, attrs = "", content = "<p>Practice</p>") =>
-  `<lf-sample id="${id}"${attrs}><template id="${id}-source" data-sample>${content}</template></lf-sample>`;
 
 const CHART =
   '<lf-chart id="line" data-height="120"><pre>' +

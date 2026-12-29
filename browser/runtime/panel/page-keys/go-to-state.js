@@ -3,8 +3,12 @@
    draw (`goToHints`). */
 import { Atom, Command, Equal, Schema } from "/vendor/effect-ui.js";
 
-import { GO_TO_OPEN,             } from "../../dom/keyboard/key-reading.js";
-import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import {
+  GO_TO_OPEN,
+
+
+} from "../../dom/keyboard/key-reading.js";
+import { keyReading,              } from "../../dom/keyboard/shown-keys.js";
 import { HINT_KEYS, hintState } from "../../readings/key-badges/hints.js";
 
 
@@ -41,12 +45,9 @@ export const MARGIN_TARGET_KIND = "Margin entry";
 
 
 
-/** The keys that reached the page's commands as the user pressed `g`, by command, each
- *  with the scope that took it where that works only in the element carrying its name,
- *  and the box `c` entered from there. Arming takes the keyboard, so nothing answers
- *  this once the sequence stands. */
-
-
+/** The page's keys as the user pressed `g`, by command, with the test for which of
+ *  them reach an element, and the box `c` entered from there. Arming takes the keyboard,
+ *  so nothing answers this once the sequence stands. */
 
 
 
@@ -72,7 +73,7 @@ export const goToWords = (get          ) => {
 
 // The page's rows that name Go-to their door, whoever reports them.
 const reportedDestinations = Atom.make((get)                    =>
-  (keyReading(get)?.input.scopes ?? []).flatMap(({ stands, rows }) =>
+  keyReading(get).input.scopes.flatMap(({ stands, rows }) =>
     stands === "page"
       ? rows.filter(({ through }) => through?.command === GO_TO_OPEN)
       : [],

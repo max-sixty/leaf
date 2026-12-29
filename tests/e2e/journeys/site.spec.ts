@@ -4,26 +4,22 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
-import type * as ThreadsInPanel from "../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../dev/in_page/threads_in_panel.ts";
 import type * as SitePage from "../../in_page/site.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
-import { expectOpenThreads } from "../browser/anchors/helpers.ts";
 import { renderRevision } from "../browser/check/helpers.ts";
-import {
-  expectQuestionsAnswered,
-  openVersionsMenu,
-} from "../browser/projection/helpers.ts";
-import { setVisibility } from "../browser/startup/helpers.ts";
+import { expectQuestionsAnswered } from "../browser/projection/helpers.ts";
 import {
   expandResolvedThreads,
+  expectOpenThreads,
   openThreads,
   pageComment,
   PANEL_THREAD,
+  setVisibility,
   writeField,
 } from "../harness/actions.ts";
-import { serveExample } from "../harness/examples.ts";
 import { inPage } from "../harness/in-page.ts";
-import { runLeaf } from "../harness/serve.ts";
+import { authenticatedUrl, runLeaf } from "../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import { changeBars } from "../harness/change-bars.ts";
 import {
@@ -34,6 +30,7 @@ import {
   holdRoutes,
   openPage,
   panelMenu,
+  panelMenuAt,
   panelSettled,
   panelTab,
   panelView,
@@ -51,9 +48,7 @@ test.use({ watchShifts: false });
 
 const sitePage = inPage<typeof SitePage>("tests/in_page/site.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
 const CHROME_ROOT = "body > div.lf-chrome";
 const CORPUS_PATH = path.join(REPO_ROOT, "examples", "corpus.html");
@@ -283,11 +278,8 @@ for (const name of ["index", "how-it-works", "internals"] as const) {
     const productDir = path.join(builtSite, "_leaf", "pages", name);
     const server = await leafHost.serve(productDir, isolatedSession.env);
     try {
-      const parsed = new URL(server.baseUrl);
-      const url = new URL("versions/v1.html", parsed);
-      const token = parsed.searchParams.get("t");
-      if (token !== null) url.searchParams.set("t", token);
-      const { findings } = await renderRevision(watchedBrowser.unwatched, url.href);
+      const url = authenticatedUrl(server.baseUrl, "versions/v1.html");
+      const { findings } = await renderRevision(watchedBrowser.unwatched, url);
       expect(findings, findings.map((finding) => finding.text).join("\n")).toEqual([]);
     } finally {
       await server.stop();
@@ -337,10 +329,9 @@ test("the data-structures tables read on a phone without sideways scroll", async
 test("published example has the normal Leaf layout with site routes", async ({
   browser,
   hostedSite,
-  isolatedSession,
   serve,
 }) => {
-  const local = await serveExample(serve, "wt-merge", { env: isolatedSession.env });
+  const local = await serve.authored("wt-merge");
   const normal = await openPage(await browser.newPage(), local.url);
   const published = await openPage(
     await browser.newPage(),
@@ -673,7 +664,9 @@ test("a website example keeps its version identity, comparison, history and draf
   expect(current.active?.label).toBe("v2");
   expect(current.versions).toEqual(versions);
 
-  await expect((await openVersionsMenu(page)).locator(".lf-fp-version")).toHaveCount(2);
+  await expect(
+    (await panelMenuAt(page, "versions")).locator(".lf-fp-version"),
+  ).toHaveCount(2);
   await closePanelMenu(page);
   await Promise.all([
     page.waitForRequest(`${url}versions/v1.html`),
@@ -682,7 +675,7 @@ test("a website example keeps its version identity, comparison, history and draf
   await expect(changeBars(page)).not.toHaveCount(0);
 
   await (
-    await openVersionsMenu(page)
+    await panelMenuAt(page, "versions")
   )
     .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
     .click();

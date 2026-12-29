@@ -4,9 +4,9 @@
  */
 import { Duration, Effect, type FileSystem, type PlatformError, Schema } from "effect";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
-import { RefusedError } from "../../platform/refusals";
+import type { ProcessInfo } from "../../platform/process-info";
+import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import type { RecordCorruptError } from "../../storage/records";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
 /** TTL for per-process harness caches so long-lived page servers refresh within 1s. */
@@ -212,6 +212,15 @@ export const linesHolding = (
       rest = rest.subarray(end);
     }
   }).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+
+export const processRunsByPid =
+  (processPid: () => Effect.Effect<number | undefined>, proc: ProcessInfo["Service"]) =>
+  (): Effect.Effect<boolean> =>
+    processPid().pipe(
+      Effect.flatMap((pid) =>
+        pid !== undefined ? proc.pidAlive(pid) : Effect.succeed(false),
+      ),
+    );
 
 export const readIntEnv = (name: string): Effect.Effect<number | undefined> =>
   readEnv(name).pipe(

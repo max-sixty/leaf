@@ -20,16 +20,22 @@
  * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
  * caret after its trailing space is ready to type content, so even an empty new item
  * already shows its bullet or number. The user can move back into the marker to edit every source
- * character. Nothing is converted: the value is always the source, which is what the
- * agent reads, holding what the user typed and the markers and line breaks their keys
- * write. The constructs come from the renderer that sends the message
+ * character. The constructs come from the renderer that sends the message
  * (`markdownTokens`), never from a second grammar, so the preview and the message agree
- * on what is a link, a heading or code, Shift+Enter and pasted code continue the quotes
- * and list items the message will hold, and Tab nests a list item while Shift+Tab takes
- * an item or quote out a level (down to plain text, stopping at a body's margin).
- * A fence is left as a code span is, by typing its marks, wherever the code's last line
- * ends, and the next words go below it (field-editor-settling.js, `fenceBreak`). Down from the
- * draft's last line leaves it too (field-editor-motion.js, `leaveCode`).
+ * on what is a link, a heading or code.
+ *
+ * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
+ * always the source, which is what the log holds. A key does what it does in a textarea,
+ * except that Return and a fence's closing marks also write whitespace and markers:
+ * - Return and Shift+Enter continue the quotes and list items the caret stands in, and on
+ *   an empty one leave it. On a blank last line of an open code block they close it and
+ *   begin the line below (field-editor-blocks.js, `leaveCode`).
+ * - Closing marks typed at the end of a fence's code move to a line of their own, where
+ *   they close it, and a character typed straight after closing marks starts the line
+ *   below (field-editor-settling.js, `fenceBreak`), so a fence is left as a code span is,
+ *   by typing its marks and going on.
+ * A paste is recorded as Markdown for what was copied (field-editor-paste.js), in the
+ * containers it lands in.
  *
  * A field that edits a Markdown body where the page shows it, as a draft's does, is
  * marked `body`. It draws each heading at its level's size and a table in the table's
@@ -188,7 +194,7 @@ import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
 import { holdPage } from "../../dom/on-screen-keyboard.js";
 import { marksSheet } from "../../base/stylesheets.js";
-import { overlapsAcross } from "../../lib/rect.js";
+import { clamp, overlapsAcross } from "../../lib/rect.js";
 import type { Box } from "../../base/box.js";
 import type { EditorState, TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -199,7 +205,7 @@ sheet.replaceSync(`
   /* The caret is drawn in the ink of the words it stands in, unless a rule on the
      field gives it another colour, as one on a textarea does. A screenshot's style
      hides it that way where the browser can't hold its blink
-     (dev/leaf_dev/browser.py, \`screenshot\`). */
+     (dev/ts/lib/browser.ts, \`takeScreenshot\`). */
   :host { display: grid; grid-template-columns: minmax(0, 1fr); cursor: text; caret-color: currentColor; }
   /* CodeMirror's provider places its defaults in lf-base. This control owns the
      unlayered editor face: the host supplies type and colour, caret colour included,
@@ -363,14 +369,14 @@ sheet.replaceSync(`
      under its last row. */
   .lf-md-table { display: grid; grid-template-columns: repeat(var(--lf-table-columns), auto);
     justify-content: start; font-family: var(--lf-sans); font-style: normal;
-    font-variant-numeric: tabular-nums;
-    --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur)); }
+    font-variant-numeric: tabular-nums; }
   .cm-line.lf-md-table-row { display: grid; grid-template-columns: subgrid;
     grid-column: 1 / -1; line-height: 1.5; }
   .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal;
     border-block-end: 1px solid var(--lf-rule); }
   .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
-  .lf-md-cell-end { padding-inline-end: var(--lf-table-edge); }
+  .lf-md-table-row:not(.lf-md-table-short) > .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
+    padding-inline-end: var(--lf-table-edge); }
   /* A row short of cells carries its rule on across the columns it lacks, above the
      room a last row keeps under it. */
   .cm-line.lf-md-table-short {
@@ -821,7 +827,6 @@ class LeafText extends HTMLElement {
       readOnly: this.#readOnly,
       attributes: this.#contentAttributes(),
       returned: () => this.#returned(),
-      body: () => this.hasAttribute("body"),
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
       revealed: (view, pos) => moveScrollerBy(this, this.#rowTravel(module, view, pos)),
@@ -1088,12 +1093,10 @@ class LeafText extends HTMLElement {
     const { clientX: x, clientY: y } = event;
     if (x >= area.left && x < area.right && y >= area.top && y < area.bottom) return;
     event.preventDefault();
-    const clamp = (value: number, low: number, high: number) =>
-      Math.min(Math.max(value, low), high - 1);
     const at = this.#view.posAtCoords(
       {
-        x: clamp(x, area.left, area.right),
-        y: clamp(y, area.top, area.bottom),
+        x: clamp(x, area.left, area.right - 1),
+        y: clamp(y, area.top, area.bottom - 1),
       },
       false,
     );
@@ -1352,8 +1355,8 @@ class LeafText extends HTMLElement {
     direction: "none" | "forward" | "backward" = "none",
   ) {
     const length = this.#length;
-    const to = Math.min(Math.max(Number(end) || 0, 0), length);
-    const from = Math.min(Math.max(Number(start) || 0, 0), to);
+    const to = clamp(Number(end) || 0, 0, length);
+    const from = clamp(Number(start) || 0, 0, to);
     const [anchor, head] = direction === "backward" ? [to, from] : [from, to];
     // A draft's caret also stands in its place, where typing lands until the editor
     // builds and which the editor builds from (`#readRest`).

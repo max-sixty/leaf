@@ -59,8 +59,7 @@ export const readerLayer = Layer.effectDiscard(
       else runPending(Effect.void);
     };
 
-    const listeners = new AbortController();
-    const { signal } = listeners;
+    const signal = yield* Effect.abortSignal;
     document.addEventListener("visibilitychange", onVisibility, { signal });
     window.addEventListener("focus", schedule, { signal });
     window.addEventListener("pageshow", schedule, { signal });
@@ -71,7 +70,6 @@ export const readerLayer = Layer.effectDiscard(
 
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
-        listeners.abort();
         stopActive();
         stopFrame();
       }),

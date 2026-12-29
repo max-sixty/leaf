@@ -36,7 +36,7 @@
         max-width: 54rem;
       }
 
-      /* The three metric tiles stand in one row where it holds them and one above the
+      /* The three stat tiles stand in one row where it holds them and one above the
          other where it doesn't, never two and one. */
       #bg-metrics-room {
         container-type: inline-size;
@@ -2019,7 +2019,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <strong>One control, two projections.</strong> A margin entry is chrome
               the runtime draws, named <code>lf-margin-entry</code> in code, not an
               element an author writes. Every face one wears, in each state, is reviewed
-              with <code>uv run leaf-dev margin-entries</code>.
+              with <code>dev/leaf-dev margin-entries</code>.
             </p>
             <ul id="bg-margin-controls-steps">
               <li>
@@ -2229,30 +2229,30 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <hgroup>
                 <p class="bg-feature-elements">dl · lf-chart</p>
                 <h3>
-                  <strong>Metrics</strong> and <strong>Chart</strong
+                  <strong>Stats</strong> and <strong>Chart</strong
                   ><span class="bg-feature-detail">: values and trends</span>
                 </h3>
               </hgroup>
               <p id="bg-metrics-guide">
-                Metrics show individual values as <code>lf-metric</code> tiles, in a row
-                of equal cells the page's own grid sets, and a Chart compares the values
-                across runs. The metric tiles and the run under them keep to the column,
-                and the three charts take the wide width. Narrow the window: the metric
+                Stats show individual values as <code>lf-stat</code> tiles, in a row of
+                equal cells the page's own grid sets, and a Chart compares the values
+                across runs. The stat tiles and the run under them keep to the column,
+                and the three charts take the wide width. Narrow the window: the stat
                 tiles and the charts rewrap a column at a time, and the run's summary
                 and log stack once they are narrower than 696px. The log holds its own
                 height and stays on its newest line until you scroll back.
               </p>
               <div id="bg-metrics-room">
                 <div id="bg-metrics">
-                  <dl id="bg-metric-complete" class="lf-metric">
+                  <dl id="bg-metric-complete" class="lf-stat">
                     <dt>checks complete</dt>
                     <dd><strong>12</strong> <small>change: +3</small></dd>
                   </dl>
-                  <dl id="bg-metric-open" class="lf-metric">
+                  <dl id="bg-metric-open" class="lf-stat">
                     <dt>open failures</dt>
                     <dd><strong>2</strong> <small>change: -1</small></dd>
                   </dl>
-                  <dl id="bg-metric-neutral" class="lf-metric">
+                  <dl id="bg-metric-neutral" class="lf-stat">
                     <dt>sample duration</dt>
                     <dd><strong>4 min</strong></dd>
                   </dl>

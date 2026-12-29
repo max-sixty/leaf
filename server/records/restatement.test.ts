@@ -17,9 +17,10 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import type { ServedBrowser } from "../serving/served-state";
 import type { ComposedRegistry } from "../source/registry";
-import { foldReading, leafPage, modelLayer, projected } from "./fold-test-helpers";
+import { foldReading, modelLayer, projected } from "./fold-test-helpers";
 import type { ServedQuestion } from "./served-readings";
 import { answered, collection } from "./standing";
+import { leafPage } from "./test-helpers";
 
 const CHOOSE = ["choice", "choice", "choose"] as const;
 const DONE = ["choice", "choice", "answer"] as const;
@@ -257,7 +258,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
               },
             },
           },
-          awaits: { value: "approve" },
+          question: { answer: "approve" },
         },
       };
       const plan = (budget: string) =>

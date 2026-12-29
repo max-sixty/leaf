@@ -4,6 +4,7 @@
  * for a list of cases on this tree and on a base. (cards, marks, pins)
  */
 import { Command } from "effect/cli";
+import { VisitsLayer } from "../lib/visits.ts";
 import { cardsCommand } from "./_placement/cards.ts";
 import { marksCommand } from "./_placement/marks.ts";
 import { pinsCommand } from "./_placement/pins.ts";
@@ -15,4 +16,5 @@ export default Command.make("placement").pipe(
       "drawn for a list of cases on this tree and on a base.",
   ),
   Command.withSubcommands([cardsCommand, marksCommand, pinsCommand]),
+  Command.provide(VisitsLayer),
 );

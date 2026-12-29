@@ -2,7 +2,7 @@
  *
  * Single-tree Effect UI:
  * - `<lf-dial id="...">` wraps its governed sections as authored children (`content: "markup"`).
- * - The view draws `<lf-dial>` itself (`drawRoot`): the sticky control bar
+ * - The view draws `<lf-dial>` itself (`drawRoot`): the control bar
  *   (`.lf-dial-bar`, carrying `data-lf-root-header`) and hang preview panel, followed by
  *   all governed `Source` children drawn directly via `drawSource` (no wrapper).
  * - `planSkim` reads Skim's plan purely over `Source` and the open awaiting questions:
@@ -63,7 +63,9 @@ import {
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { keepsFocus } from "/runtime/lib/effect-helpers.js";
 import { drawInline,             } from "/runtime/lib/inline.js";
+import { plainClick } from "/runtime/lib/keys.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
@@ -770,8 +772,6 @@ const DialPage = Mount.makeStream(
 // View helpers
 // ---------------------------------------------------------------------------
 
-const plainClick = ({ button, alt, ctrl, meta, shift }                     ) =>
-  button === 0 && !alt && !ctrl && !meta && !shift;
 const sizeHang = (h             , sizes       , depth       , preview       ) => {
   const sheet = rowsOf(sizes.bars[depth]) * ROW + 10;
   return h.span
@@ -1087,7 +1087,7 @@ const Dial = Html.component({
           .attrs(offerAttributes("div", "lf-dial-hang-panel"))
           .attr("aria-hidden", "true")
           .attr("data-lf-open", preview ? "" : undefined)
-          .on("mousedown", () => undefined, { preventDefault: "always" })
+          .on("mousedown", () => undefined, keepsFocus)
           .children(preview ? sizeHang(h, sizes, depth, preview) : null),
       );
 

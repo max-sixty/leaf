@@ -49,7 +49,7 @@ import {
   quickShortcutsAtom,
   spell,
 } from "../../dom/keyboard/bindings.js";
-
+import { runsIf,             } from "../../dom/keyboard/key-reading.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import {
   Atom,
@@ -74,7 +74,7 @@ import {
   keySequenceModel,
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
-import { clamp, overlaps, overlapsAcross } from "../../lib/rect.js";
+import { clamp, contains, overlaps, overlapsAcross } from "../../lib/rect.js";
 import { chipBox, chipItem, chipSeats, homed } from "./chip-seats.js";
 import { paintHomes } from "../target-paint-geometry.js";
 import { coverBoxes, layoutWindow, watchCovers } from "../../dom/geometry.js";
@@ -190,11 +190,7 @@ const sameBoxes = (some                , others                ) =>
 // Whether `outer` encloses `inner` and is larger across or down: an equal box is the same
 // place rather than a box around it.
 const encloses = (outer     , inner     ) =>
-  outer.left <= inner.left &&
-  outer.top <= inner.top &&
-  outer.right >= inner.right &&
-  outer.bottom >= inner.bottom &&
-  !sameBox(outer, inner);
+  contains(outer, inner) && !sameBox(outer, inner);
 
 /** Where each chip stands, in the order of `faces`: each is measured at `start`, names
  *  `target` and keeps clear of `barriers`. Each takes the first of the few seats its
@@ -913,7 +909,7 @@ export const hintWalkRows =
     walk: { id, choose },
   }              ) =>
   (get          )           => {
-    const walks = get(offered) ? "runs" : "unavailable";
+    const walks = runsIf(get(offered));
     return [
       {
         command: `${id}.next`,
@@ -935,7 +931,7 @@ export const hintWalkRows =
         ...(choose.description !== undefined && { description: choose.description }),
         keys: ["Enter"],
         travels: true,
-        does: get(walkAt.atom) >= 0 ? "runs" : "unavailable",
+        does: runsIf(get(walkAt.atom) >= 0),
       },
     ];
   };
@@ -1157,7 +1153,8 @@ export function createHintSession                            (
       candidate && current.find((one) => identity(one) === identity(candidate));
     if (found) {
       flashChip(candidate);
-      return takeCandidate(found);
+      takeCandidate(found);
+      return;
     }
     hold(current);
     say.announce("That target is no longer visible. The hints are reset.");
@@ -1188,7 +1185,10 @@ export function createHintSession                            (
     typed.set(next);
     walkAt.set(-1);
     const complete = hinted().find(({ code }) => code === next);
-    if (complete) return take(complete, say);
+    if (complete) {
+      take(complete, say);
+      return;
+    }
     say.announce(`${counted(hinted().length, "target")} left.`);
   }
 

@@ -5,13 +5,13 @@ import test from "node:test";
 import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
 import {
   Busy,
-  drawAuthored,
   drawRoot,
   drawSource,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
+import { settled } from "./timing.mjs";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import {
   applicationPresented,
@@ -39,8 +39,6 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { addressableLabelWith } from "/runtime/readings/addressable-names.js";
 import { readingRegionOfBody } from "/runtime/readings/reading-regions.js";
-
-const settled = () => new Promise((resolve) => setTimeout(resolve));
 
 const parseNodes = (html, options = {}) => {
   const doc = document.implementation.createHTMLDocument("");
@@ -171,7 +169,7 @@ test("Seat renders authored children beside Leaf's error box when a component th
   }
 });
 
-test("drawAuthored marks authored content and distinguishes it from widget-drawn blocks", async () => {
+test("data-lf-authored marks authored content and distinguishes it from widget-drawn blocks", async () => {
   const { authorWrote } = await import("/runtime/base/ui-marks.js");
   const Listing = Html.component({
     name: "TreeListing",
@@ -186,7 +184,10 @@ test("drawAuthored marks authored content and distinguishes it from widget-drawn
         root.children(
           h.div.children(
             h.pre.class("drawn").children(h.code.children("drawn")),
-            drawAuthored(h, h.props.children ?? []),
+            h.span
+              .attr("data-lf-authored", "")
+              .style({ display: "contents" })
+              .children(drawSource(h, h.props.children ?? [])),
           ),
         ),
       ),

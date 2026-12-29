@@ -21,8 +21,12 @@ import {
   copies,
 } from "../source/anchor-capture";
 import { declaredDataBindings, suppliedSources } from "../source/data";
-import { type SourceDocument, parseSourceDocument } from "../source/html";
-import { readLayerRecord, readPageCandidate } from "../source/layer";
+import {
+  type SourceDocument,
+  parseSourceDocument,
+  readIndexHtml,
+} from "../source/html";
+import { readPageCandidate } from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
@@ -32,6 +36,7 @@ import {
   EMPTY_COMPOSED_REGISTRY,
   kernelEventKinds,
   kindsDeclaring,
+  registryFinding,
   visualParts,
 } from "../source/registry";
 import {
@@ -46,7 +51,6 @@ import {
   uncapturedErrors,
 } from "../source/revisions";
 import { MEDIA_DIR } from "../source/urls";
-import { isAbsentError } from "../storage/files";
 import {
   AdmissionReadings,
   admitEvent,
@@ -94,8 +98,6 @@ import {
   splitPreformatted,
   suggestionErrors,
 } from "./markup-checks";
-
-const utf8FatalDecoder = new TextDecoder("utf-8", { fatal: true });
 
 export interface Transition {
   /** 0 where no revision is live yet. */
@@ -864,35 +866,6 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
 // Top-level static source check
 // ============================================================================
 
-const readSourceBytes = Effect.fnUntraced(function* (pageDir: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const indexPath = pathService.join(pageDir, "index.html");
-  const bytes = yield* fs
-    .readFile(indexPath)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  if (bytes === undefined) {
-    return {
-      html: null as string | null,
-      error: makeCheckFinding("no-source", "", { path: indexPath }),
-    };
-  }
-  const decoded = Result.try({
-    try: () => utf8FatalDecoder.decode(bytes),
-    catch: (err) => (err instanceof Error ? err.message : String(err)),
-  });
-  if (Result.isFailure(decoded)) {
-    return {
-      html: null as string | null,
-      error: makeCheckFinding("not-utf8", "", {
-        path: indexPath,
-        error: decoded.failure,
-      }),
-    };
-  }
-  return { html: decoded.success as string | null, error: null };
-});
-
 const addUnknownWidgetHints = Effect.fnUntraced(function* (
   findings: ReadonlyArray<CheckFinding>,
 ): Effect.fn.Return<
@@ -940,19 +913,6 @@ const refusedErrorToFindings = (
         },
       ];
 
-/** The page's layer record, or a refusal that says what a check of the page says. */
-export const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
-  const layer = yield* readLayerRecord(pageDir);
-  if (layer === null) {
-    const finding = makeCheckFinding("no-layer", "", { page: pageDir });
-    return yield* new RefusedError({
-      reason: finding.text,
-      findings: [finding],
-    });
-  }
-  return layer;
-});
-
 /**
  * Validate `pageDir`'s saved `index.html`, layer, samples, and local resources.
  */
@@ -964,18 +924,23 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const { html, error: sourceError } = yield* readSourceBytes(pageDir);
-  if (sourceError !== null || html === null) {
+  const read = yield* readIndexHtml(pageDir);
+  if (read._tag !== "ok") {
+    const error =
+      read._tag === "missing"
+        ? makeCheckFinding("no-source", "", { path: read.path })
+        : makeCheckFinding("not-utf8", "", { path: read.path, error: read.error });
     return {
       reading: EMPTY_READING,
       registry: null,
-      errors: [sourceError!],
+      errors: [error],
       notes: [],
       declarations: {},
       artifact: null,
       revision: FIRST_REVISION,
     };
   }
+  const { html } = read;
 
   const allFindings: Array<CheckFinding> = [];
   const candidateResult = yield* Effect.result(readPageCandidate(pageDir));
@@ -986,7 +951,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   if (Result.isSuccess(candidateResult)) {
     pageCandidate = candidateResult.success;
     if (pageCandidate === null) {
-      allFindings.push(makeCheckFinding("no-layer", "", { page: pageDir }));
+      allFindings.push(registryFinding("no-layer", { page: pageDir }));
     } else {
       registry = pageCandidate.registry;
     }

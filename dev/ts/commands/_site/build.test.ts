@@ -12,7 +12,11 @@ import { ConfigProvider, Effect, Equal, Layer, Schema } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { readEvents } from "../../../../server/records/events.ts";
-import { elementAttrs, parseSourceDocument } from "../../../../server/source/html.ts";
+import {
+  elementAttrs,
+  htmlElements,
+  parseSourceDocument,
+} from "../../../../server/source/html.ts";
 import { LAYER_FILE, readLayerPackagesRaw } from "../../../../server/source/layer.ts";
 import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
 import {
@@ -24,20 +28,14 @@ import {
 } from "../../../../server/source/revisions.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
 import { startWebsiteServer } from "../../../../worker/server/http.ts";
-import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/manifest.ts";
-import {
-  catalogSources,
-  mediaUrl,
-  SITE_NAV,
-  walkHtmlElements,
-} from "../../lib/docs.ts";
+import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
+import { catalogSources, mediaUrl, SITE_NAV } from "../../lib/docs.ts";
 import { pinnedAssets } from "../../lib/leaf-assets.ts";
 import {
   authoredMarkup,
   authoredSources,
   dataOperations,
   exampleVersions,
-  fileStem,
   isDir,
   isFile,
   namedSource,
@@ -45,15 +43,12 @@ import {
   readEventLines,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
+import { armLeafRunner } from "../../lib/arms.ts";
+import { fileStem } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { assetSite, HOSTED_PACKAGE } from "../../lib/website.ts";
 import { buildSite, productPage, publishedSources } from "./build.ts";
-import {
-  assetSite,
-  HOSTED_PACKAGE,
-  makeLeafRunner,
-  SiteServingLayer,
-  SOCIAL_CARD,
-} from "./common.ts";
+import { SiteServingLayer, SOCIAL_CARD } from "./common.ts";
 
 const FEATURE_GALLERY = path.join(
   REPO_ROOT,
@@ -379,11 +374,11 @@ describe("built site and edge shells", () => {
         expect(head, documentPath).toContain(canonical);
         expect(head, documentPath).toContain(`content="${SITE_ORIGIN}${page.image}"`);
         const parsed = parseSourceDocument(html);
-        const headEl = walkHtmlElements(parsed.tree).find(
+        const headEl = [...htmlElements(parsed.tree)].find(
           (el) => el.tagName === "head",
         );
         expect(headEl, `${documentPath}: missing <head>`).toBeDefined();
-        const ogTitle = walkHtmlElements(headEl!).find((el) => {
+        const ogTitle = [...htmlElements(headEl!)].find((el) => {
           if (el.tagName !== "meta") return false;
           const attrs = elementAttrs(el);
           return attrs["property"] === "og:title";
@@ -402,7 +397,7 @@ describe("built site and edge shells", () => {
   });
 
   it("every published page keeps its canonical page record", async () => {
-    const runLeaf = makeLeafRunner(REPO_ROOT);
+    const runLeaf = armLeafRunner(REPO_ROOT);
     const decoder = new TextDecoder();
 
     await runEffect(

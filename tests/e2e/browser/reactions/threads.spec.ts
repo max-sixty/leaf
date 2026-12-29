@@ -2,6 +2,9 @@
  *  reaction opens, and what resolving or undoing leaves of it. */
 import type { Locator, Page } from "playwright/test";
 import {
+  appendAgentReply,
+  appendComment,
+  boxOf,
   centre,
   dispatchTouch,
   expectOpenThreads,
@@ -13,7 +16,9 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   holdRoutes,
+  openNewPage,
   openPage,
   PREVIEW,
   rendered,
@@ -24,18 +29,15 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { lineKey } from "../drafts/helpers.ts";
-import { expectNear, openNewPage, rowFor } from "../margin/helpers.ts";
+import { rowFor } from "../margin/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
-  appendAgentReply,
-  appendComment,
   byEvent,
   cardAtRest,
   marginCard,
   openMarginCard,
   PANEL_NEWS,
 } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   button,
   focus,

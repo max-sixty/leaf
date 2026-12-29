@@ -9,6 +9,8 @@ import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as WidgetTrips from "../../../in_page/widget_trips.ts";
 import type * as WidgetsCodeAndDocuments from "../../../in_page/widgets_code_and_documents.ts";
 import {
+  boxOf,
+  commentNote,
   expectCommentNotes,
   openDevtools,
   openPanelThread,
@@ -28,6 +30,7 @@ import {
   allowClipboard,
   contentFrameOf,
   copiedText,
+  expectNear,
   heldFrames,
   holdMatching,
   holdRoutes,
@@ -44,10 +47,7 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import { confirmingResizeNotices } from "../../harness/watches.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { commentNote } from "../navigation/helpers.ts";
 import { readiness } from "../startup/helpers.ts";
-import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

@@ -278,6 +278,7 @@ export function pageReadiness(
     if (!met(held)) return stage;
     if (stage === through) return null;
   }
+  return null;
 }
 
 // Tell page scripts and widgets that Leaf has drawn the page, after startup and after

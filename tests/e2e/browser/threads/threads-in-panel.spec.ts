@@ -2,12 +2,15 @@
  *  floating panel once the user chose the panel with a card's Open in panel, until the
  *  panel's Show on page chooses cards again. */
 import type { Locator, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
+  appendAgentReply,
+  appendComment,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
+  pressKeys,
   undo,
   writeField,
 } from "../../harness/actions.ts";
@@ -18,6 +21,7 @@ import {
   compose,
   marginsLaidOut,
   openPage,
+  PANEL,
   panelTab,
   panelView,
   rendered,
@@ -29,8 +33,6 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import {
-  appendAgentReply,
-  appendComment,
   appendEdit,
   marginCard,
   markerFor,
@@ -43,17 +45,14 @@ import {
   SEATED_QUESTION_PAGE,
   summarizeThread,
   waitNavIdle,
-  widgetFiles,
 } from "./support.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
-const PANEL = ".lf-floating-panel";
 const FILLER = Array.from(
   { length: 40 },
   (_, n) => `<p>Filler paragraph ${n}.</p>`,
@@ -77,9 +76,6 @@ const showOnPageBtn = (p: Page) =>
   p.locator(PANEL).getByRole("button", { name: "Show on page", exact: true });
 const threadRowLoc = (p: Page, key: string) =>
   p.locator(`${panelView("threads")} .lf-fp-thread[data-lf-key="${key}"]`);
-const press = async (p: Page, ...keys: readonly string[]) => {
-  for (const k of keys) await p.keyboard.press(k);
-};
 
 async function threadsPage(serve: ServeFixture) {
   const html = `<h1>Where threads open</h1>${SECTIONS.map(
@@ -160,7 +156,7 @@ test("Open in panel and Show on page choose where threads open across reload", a
   await scrollSettled(page);
   expect(await page.evaluate(() => scrollY)).toBe(before);
 
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await openThreads(page);
   await threadRowLoc(page, roots.near).click();
   await expect(view("near")).toBeVisible();
@@ -169,7 +165,7 @@ test("Open in panel and Show on page choose where threads open across reload", a
   await page.reload();
   await waitUntilReady(page);
   await expect(page.locator(PANEL_REPLY)).toBeFocused();
-  await press(page, "Escape", "t");
+  await pressKeys(page, "Escape", "t");
   await expect(page.locator(PANEL_THREAD)).toBeFocused();
   await expect(cards).toBeHidden();
 
@@ -231,7 +227,7 @@ test("resuming a reply the panel holds for a narrow window leaves it owed back",
   await writeField(reply, "Half a thought");
   await page.keyboard.press("Escape");
   await expect(reply).not.toBeFocused();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(reply).toBeFocused();
   await focusInPage.call("releaseFocus", page);
   await resized(page, 1440, 900);
@@ -260,7 +256,7 @@ test("a walk into the panel draws the widget part its thread is on", async ({
           content: "empty",
           example: '<lf-items id="items"></lf-items>',
         },
-        "reveal-items.js",
+        "reveal-items",
       ),
     },
   );
@@ -390,7 +386,7 @@ test("moving a thread while writing carries words, selection, and undo history b
     await expect(card).toBeFocused();
     await card.locator(".lf-thread-reply leaf-text").click();
     await page.keyboard.type("Halfway through a reply");
-    await press(page, "Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft");
+    await pressKeys(page, "Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft");
     await openInPanelBtn(page).click();
     await expect(panelReply).toBeFocused();
     await expect(panelReply).toHaveJSProperty("value", "Halfway through a reply");
@@ -400,7 +396,7 @@ test("moving a thread while writing carries words, selection, and undo history b
   });
 
   await test.step("Show on page carries words, selection, and undo history back to the card", async () => {
-    await press(page, "Escape", "t");
+    await pressKeys(page, "Escape", "t");
     await expect(panelThread(page, roots.mid)).toBeFocused();
     await panelReply.click();
     await page.keyboard.type("Written in the panel");
@@ -548,7 +544,7 @@ test("t on narrow viewport switches threads directly and chains rapid presses", 
   await page.keyboard.press("Shift+t");
   await expect(view("near")).toBeFocused();
   await scrollSettled(page);
-  await press(page, "t", "t");
+  await pressKeys(page, "t", "t");
   await expect(view("far")).toBeFocused();
 });
 
@@ -579,13 +575,18 @@ test("t onto a half-written comment leaves the panel's thread", async ({
     "value",
     "Half a comment, finished",
   );
-  await press(page, "Escape", "t");
+  await pressKeys(page, "Escape", "t");
   await expect(near).toBeFocused();
   await expect(page.locator(PANEL_REPLY)).toHaveJSProperty("value", "Half a reply");
 });
 
-for (const opened of ["from Threads", "from Questions", "by t"] as const) {
-  test(`resolve in the panel opens the thread t would (${opened})`, async ({
+for (const opened of [
+  "from Threads",
+  "by t",
+  "from Questions",
+  "by its words",
+] as const) {
+  test(`resolve in the panel goes on in the walk it was reached by, else back (${opened})`, async ({
     page,
     serve,
   }) => {
@@ -609,10 +610,23 @@ for (const opened of ["from Threads", "from Questions", "by t"] as const) {
     await openPage(page, served.url);
     await leaveHalfWritten(page);
     const view = (name: (typeof names)[number]) => panelThread(page, roots[name]);
+    const resolves = () => sending(page, "the resolve", () => page.keyboard.press("r"));
 
-    await page.keyboard.press("t");
+    if (opened === "by its words") {
+      const { x, y } = await wordPoint(page.locator("#near p"), "question");
+      await page.mouse.click(x, y);
+      await expect(marginCard(page, roots.near)).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else await page.keyboard.press("t");
     await openInPanelBtn(page).click();
     await expect(view("near")).toBeFocused();
+    if (opened === "by its words") {
+      const scrolled = await page.evaluate(() => scrollY);
+      await resolves();
+      await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+      expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+      return;
+    }
     if (opened === "by t") {
       await page.keyboard.press("Shift+t");
     } else {
@@ -629,12 +643,23 @@ for (const opened of ["from Threads", "from Questions", "by t"] as const) {
     }
     await expect(view("far")).toBeFocused();
 
-    for (const name of ["near", "near again", "mid"] as const) {
-      await sending(page, "the resolve that moves on", () => page.keyboard.press("r"));
+    if (opened === "from Questions") {
+      // It was the one question, so there is nowhere on.
+      await resolves();
+      await expect(page.locator(panelView("work-list"))).toBeVisible();
+      return;
+    }
+    for (const name of ["near", "near again"] as const) {
+      await resolves();
       await expect(view(name)).toBeFocused();
     }
-    await sending(page, "the last resolve", () => page.keyboard.press("r"));
-    await expect(page.locator(panelView("threads"))).toBeVisible();
+    // As `t` does, it stops at the comment left half written.
+    await resolves();
+    await expect(
+      page.locator(".lf-anchored-comment-box .lf-compose-field"),
+    ).toBeFocused();
+    await page.keyboard.press("t");
+    await expect(view("mid")).toBeFocused();
   });
 }
 
@@ -652,7 +677,7 @@ test("general threads chain rapid t and resume after Escape", async ({
 
   await page.keyboard.press("t");
   await expect(view(0)).toBeFocused();
-  await press(page, "t", "t");
+  await pressKeys(page, "t", "t");
   await expect(view(2)).toBeFocused();
 
   await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
@@ -701,7 +726,7 @@ test("rapid q presses chain across panel threads on narrow viewport", async ({
   await page.keyboard.press("q");
   await expect(panelThread(page, roots.near)).toBeVisible();
   await scrollSettled(page);
-  await press(page, "q", "q");
+  await pressKeys(page, "q", "q");
   await expect(panelThread(page, roots.far)).toBeVisible();
 });
 

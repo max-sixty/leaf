@@ -21,7 +21,7 @@ import {
 import { FileLock } from "../platform/file-lock";
 import { sandboxRemedy } from "../platform/sandbox";
 import { randomHex, shellQuote } from "../platform/util";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
 import {
   canonicalPath,
@@ -30,11 +30,7 @@ import {
   isPermissionDenied,
   launcher,
 } from "../storage/files";
-import {
-  type LockedRecordError,
-  pageStands,
-  type RecordCorruptError,
-} from "../storage/records";
+import { type LockedRecordError, pageStands } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { PAGE_CLAIM, type PageClaim, type ResolvedClaim } from "./schemas";

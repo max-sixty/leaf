@@ -11,13 +11,13 @@ import {
   Option,
   Path,
   type PlatformError,
-  Predicate,
   Schema,
   type Scope,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { RefusedError } from "../platform/refusals";
+import { parseJsonObject } from "../platform/util";
 import {
   connectWebSocket,
   type WebSocketConnection,
@@ -53,16 +53,145 @@ export class AppServerTimeoutError extends Schema.TaggedError<
 
 export type JsonRpcMessage = Readonly<Record<string, unknown>>;
 
-const parseJsonObject = (raw: string): Option.Option<JsonRpcMessage> => {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Predicate.isObject(parsed) && !Array.isArray(parsed)
-      ? Option.some(parsed as JsonRpcMessage)
-      : Option.none();
-  } catch {
-    return Option.none();
-  }
-};
+const JsonObjectSchema = Schema.Record(Schema.String, Schema.Unknown);
+
+const JsonRpcErrorObjectSchema = Schema.Struct({
+  message: Schema.String,
+});
+
+const JsonRpcResponseSchema = Schema.Struct({
+  id: Schema.Finite,
+  error: Schema.optionalKey(Schema.Unknown),
+  result: Schema.optionalKey(Schema.Unknown),
+});
+
+const AppServerTurnSchema = Schema.Struct({
+  id: Schema.optionalKey(Schema.String),
+  status: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  error: Schema.optionalKey(Schema.Unknown),
+});
+
+type AppServerTurn = typeof AppServerTurnSchema.Type;
+
+const ThreadStatusSchema = Schema.Struct({
+  type: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  activeFlags: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.Unknown))),
+});
+
+const ThreadStartResultSchema = Schema.Struct({
+  thread: Schema.Struct({ id: Schema.String }),
+});
+
+const ThreadStatusResultSchema = Schema.Struct({
+  thread: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Struct({
+        status: Schema.optionalKey(Schema.NullOr(ThreadStatusSchema)),
+      }),
+    ),
+  ),
+});
+
+const TurnStartResultSchema = Schema.Struct({
+  turn: Schema.Struct({ id: Schema.NonEmptyString }),
+});
+
+const ThreadScopedNotificationSchema = Schema.Struct({
+  params: Schema.Struct({ threadId: Schema.String }),
+});
+
+const TurnCompletedNotificationSchema = Schema.Struct({
+  method: Schema.Literal("turn/completed"),
+  params: Schema.Struct({
+    threadId: Schema.String,
+    turn: Schema.optionalKey(AppServerTurnSchema),
+  }),
+});
+
+const TokenUsageEntrySchema = Schema.Struct({
+  inputTokens: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+  cachedInputTokens: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+  outputTokens: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+});
+
+const HookRunSchema = Schema.Struct({
+  eventName: Schema.optionalKey(Schema.Unknown),
+  status: Schema.optionalKey(Schema.Unknown),
+  durationMs: Schema.optionalKey(Schema.Unknown),
+});
+
+const TurnItemSchema = Schema.Struct({
+  id: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  type: Schema.optionalKey(Schema.Unknown),
+  status: Schema.optionalKey(Schema.Unknown),
+  exitCode: Schema.optionalKey(Schema.Unknown),
+  phase: Schema.optionalKey(Schema.Unknown),
+  text: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
+
+const AppServerNotificationSchema = Schema.Union([
+  Schema.Struct({
+    method: Schema.Literal("error"),
+    params: Schema.Struct({
+      willRetry: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+      error: Schema.optionalKey(Schema.Unknown),
+    }),
+  }),
+  Schema.Struct({
+    method: Schema.Literal("thread/tokenUsage/updated"),
+    params: Schema.Struct({
+      tokenUsage: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Struct({
+            last: Schema.optionalKey(Schema.NullOr(TokenUsageEntrySchema)),
+          }),
+        ),
+      ),
+    }),
+  }),
+  Schema.Struct({
+    method: Schema.Literal("hook/completed"),
+    params: Schema.Struct({
+      turnId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      run: Schema.optionalKey(Schema.NullOr(HookRunSchema)),
+    }),
+  }),
+  Schema.Struct({
+    method: Schema.Literal("item/started"),
+    params: Schema.Struct({
+      turnId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      startedAtMs: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+      item: Schema.optionalKey(Schema.NullOr(TurnItemSchema)),
+    }),
+  }),
+  Schema.Struct({
+    method: Schema.Literal("item/completed"),
+    params: Schema.Struct({
+      turnId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      completedAtMs: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+      item: Schema.optionalKey(Schema.NullOr(TurnItemSchema)),
+    }),
+  }),
+]);
+
+const decodeJsonObject = Schema.decodeUnknownOption(JsonObjectSchema);
+const decodeRpcError = Schema.decodeUnknownOption(JsonRpcErrorObjectSchema);
+const decodeRpcResponse = Schema.decodeUnknownOption(JsonRpcResponseSchema);
+const decodeThreadScopedNotification = Schema.decodeUnknownOption(
+  ThreadScopedNotificationSchema,
+);
+const decodeTurnCompleted = Schema.decodeUnknownOption(TurnCompletedNotificationSchema);
+
+export const decodeThreadStartResult = Schema.decodeUnknownOption(
+  ThreadStartResultSchema,
+);
+export const decodeThreadStatusResult = Schema.decodeUnknownOption(
+  ThreadStatusResultSchema,
+);
+export const decodeTurnStartResult = Schema.decodeUnknownOption(TurnStartResultSchema);
+export const decodeAppServerNotification = Schema.decodeUnknownOption(
+  AppServerNotificationSchema,
+);
 
 /** Open a `Scope`-managed connection to a local Codex App Server (`unix://` or `ws://`). */
 export const connectAppServer = (
@@ -96,19 +225,19 @@ export const appServerRequest = Effect.fn("appServer.request")(function* (
     const parsed = parseJsonObject(raw);
     if (Option.isNone(parsed)) continue;
     const message = parsed.value;
-    if (message["id"] === requestId && !("method" in message)) {
-      const err = message["error"];
+    const response = !("method" in message)
+      ? decodeRpcResponse(message)
+      : Option.none();
+    if (Option.isSome(response) && response.value.id === requestId) {
+      const err = response.value.error;
       if (err !== undefined && err !== null) {
-        const reason =
-          Predicate.isObject(err) && typeof err["message"] === "string"
-            ? err["message"]
-            : jsonValue(err);
+        const reason = Option.match(decodeRpcError(err), {
+          onNone: () => jsonValue(err),
+          onSome: (obj) => obj.message,
+        });
         return yield* new AppServerRequestRejectedError({ method, reason });
       }
-      const result = message["result"];
-      return Predicate.isObject(result) && !Array.isArray(result)
-        ? (result as Readonly<Record<string, unknown>>)
-        : {};
+      return Option.getOrElse(decodeJsonObject(response.value.result), () => ({}));
     }
     options?.onNotification?.(message);
   }
@@ -158,7 +287,7 @@ export const followTurn = Effect.fn("appServer.followTurn")(function* (
       | undefined;
   },
 ): Effect.fn.Return<
-  Readonly<Record<string, unknown>>,
+  AppServerTurn,
   AppServerTimeoutError | WebSocketError | WebSocketTimeoutError
 > {
   const pending: Array<JsonRpcMessage> = [...(options?.buffered ?? [])];
@@ -191,19 +320,16 @@ export const followTurn = Effect.fn("appServer.followTurn")(function* (
       message = parsed.value;
     }
 
-    const params = Predicate.isObject(message["params"])
-      ? (message["params"] as Readonly<Record<string, unknown>>)
-      : {};
-    if (params["threadId"] !== threadId) continue;
+    const scoped = decodeThreadScopedNotification(message);
+    if (Option.isNone(scoped) || scoped.value.params.threadId !== threadId) continue;
     const hookResult = options?.onNotification?.(message);
     if (Effect.isEffect(hookResult)) {
       yield* hookResult;
     }
-    if (message["method"] === "turn/completed") {
-      const turn = Predicate.isObject(params["turn"])
-        ? (params["turn"] as Readonly<Record<string, unknown>>)
-        : {};
-      if (options?.turnId === undefined || turn["id"] === options.turnId) {
+    const completed = decodeTurnCompleted(message);
+    if (Option.isSome(completed)) {
+      const turn: AppServerTurn = completed.value.params.turn ?? {};
+      if (options?.turnId === undefined || turn.id === options.turnId) {
         return turn;
       }
     }
@@ -255,6 +381,8 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
       stdout: "pipe",
       stderr: "pipe",
       detached: true,
+      // Asked to stop, App Server first waits out a running turn, which may never end.
+      forceKillAfter: Duration.seconds(5),
     }),
   );
 

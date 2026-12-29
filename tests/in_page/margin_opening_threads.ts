@@ -1,11 +1,7 @@
 /* What tests/e2e/browser/margin/opening-threads.spec.ts does inside the page:
    opening a thread by its route, and the contributions its rows hold beside the
    thread's marker. */
-import {
-  details,
-  type Entry,
-  stand,
-} from "../../dev/leaf_dev/in_page/contributions.js";
+import { details, type Entry, stand } from "../../dev/in_page/contributions.js";
 import { getService, readAtom, ThreadActions } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 

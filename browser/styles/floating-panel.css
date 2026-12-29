@@ -714,6 +714,7 @@
   .lf-fp-field .lf-compose-field > leaf-text {
     flex: 1;
     min-width: 0;
+    scrollbar-width: none;
     border: 0;
     background: none;
     box-shadow: none;
@@ -767,13 +768,13 @@
     --lf-field-ground: var(--lf-fp-surface);
   }
   /* Words running past the field's top or bottom edge fade into it, so a glance says
-     there is more above or below, in place of a scrollbar, whose overlay flashed with
-     every line the field scrolled to. The field says which edges words run past
+     there is more above or below. The field draws no scrollbar, whose overlay flashed
+     with every line it scrolled to, and which a press's reach for a finger drew on
+     Android beside an empty field. The field says which edges words run past
      (text-field.js, `more-above`, `more-below`). */
   .lf-fp-field .lf-compose-field > leaf-text:state(overflows) {
     --lf-fp-fade-top: 0px;
     --lf-fp-fade-bottom: 0px;
-    scrollbar-width: none;
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
@@ -899,8 +900,9 @@
      the rest fade, so the side of the eye finds it; the user found a ring around it
      too faint there.
      The pips sit centred on the words' line, and on a long walk they narrow to share a
-     fixed strip rather than push the words out; a step redraws them at once
-     (browser/AGENTS.md, "Motion is brief"). */
+     fixed strip rather than push the words out. A step redraws them at once
+     (browser/AGENTS.md, "Motion is brief"), and only a stop that is finished moves: its
+     pip drops out from where it stood (`.lf-stop-left`). */
   .lf-fp-field .lf-stops {
     /* Each stop's share of the strip: 18px, less where more stops than fit in 180px, or
        a quarter of a narrow window, share it (`--lf-stops`, their count). */
@@ -924,6 +926,13 @@
   .lf-fp-field .lf-stops:not([data-lf-interactive]) {
     pointer-events: none;
   }
+  /* So does every strip under a finger, whose tap at the start of a reply box means to
+     write there, and whose tip covers several pips. */
+  @media (pointer: coarse) {
+    .lf-fp-field .lf-stops {
+      pointer-events: none;
+    }
+  }
   /* Interactive walk pips absorb the inter-pip gap as horizontal padding on each
      `.lf-stop-press` button wrapper (opting out of the per-button aim floor like
      `lf-deck-pip`) so there are no dead clicks between pips while the strip keeps its
@@ -940,7 +949,7 @@
     padding-inline: calc(var(--lf-stop-pitch) * 0.225);
     flex: none;
   }
-  .lf-fp-field .lf-stop-press:first-child {
+  .lf-fp-field .lf-stop-press:nth-child(1 of .lf-stop-press) {
     padding-inline-start: 0;
   }
   @media (hover: hover) {
@@ -988,6 +997,32 @@
   .lf-fp-field .lf-stop:is([data-lf-stop="draft"], [data-lf-stop="settled"])::before {
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--lf-stop-ink);
+  }
+  /* A stop that has just left the walk (walk-pips.ts, `leftBar`), dropping out of the
+     strip from where it stood. It takes no room, so the pips and the words after them
+     close up in the frame of the act and nothing the user may aim at slides. */
+  .lf-fp-field .lf-stop-left {
+    position: relative;
+    inline-size: 0;
+    pointer-events: none;
+    > .lf-stop {
+      position: absolute;
+      inset-block-start: -5px;
+      inset-inline-start: calc(var(--lf-stop-pitch) * 0.225);
+      opacity: 0;
+      animation: lf-stop-leave var(--lf-motion-fold) var(--lf-motion-ease);
+    }
+    &:first-child > .lf-stop {
+      inset-inline-start: 0;
+    }
+  }
+  /* The walk came round to a stop ahead of this one, which took the current pip's width
+     (below) from it and moved the strip's end by the difference. */
+  .lf-fp-field
+    .lf-stop-press[aria-current]
+    ~ .lf-stop-left
+    > .lf-stop[data-lf-current] {
+    margin-inline-start: calc(var(--lf-stop-pitch) * 0.55 - 22px);
   }
   .lf-fp-field .lf-stop[data-lf-current] {
     inline-size: 22px;
@@ -1261,13 +1296,7 @@
   .lf-fp-icon > .lf-badges > .lf-fp-news-dot {
     display: none;
   }
-  /* Its count is of what waits on the user, so it wears the user's green (tokens.css,
-     "Leaf's own marks"): the green's ink as its ground, with the paper's words on it. The
-     brief check shown when Questions empties reuses the same pill in the same corner. */
-  .lf-fp-icon > .lf-badges > .lf-fp-badge {
-    background: var(--lf-ok-ink);
-    color: var(--lf-paper);
-  }
+  /* The brief check shown when Questions empties reuses the count's pill in its corner. */
   .lf-fp-icon[data-lf-cleared] > .lf-badges > .lf-fp-badge {
     padding: 0;
   }
@@ -2162,26 +2191,6 @@
     place-items: center;
     width: 16px;
     height: 1lh;
-    color: var(--lf-quiet);
-  }
-  .lf-fp-plan-step:is(
-      [data-lf-state="waiting"],
-      [data-lf-state="stalled"],
-      [data-lf-state="later"],
-      [data-lf-state="on_hold"]
-    )
-    > .lf-fp-plan-mark::before {
-    content: "";
-    display: block;
-    width: 8px;
-    height: 8px;
-    margin: 4px;
-    box-sizing: border-box;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
-  }
-  .lf-fp-plan-step[data-lf-state="done"] > .lf-fp-plan-mark {
-    color: var(--lf-ink);
   }
   .lf-fp-plan-step[data-lf-state="done"] > .lf-fp-plan-title,
   .lf-fp-plan-step[data-lf-state="dropped"] > .lf-fp-plan-title {
@@ -2189,12 +2198,6 @@
   }
   .lf-fp-plan-step[data-lf-state="dropped"] > .lf-fp-plan-title {
     text-decoration: line-through;
-  }
-  .lf-fp-plan-step[data-lf-state="failed"] > .lf-fp-plan-mark {
-    color: var(--lf-danger-ink);
-  }
-  .lf-fp-plan-step[data-lf-state="running"] > .lf-fp-plan-mark {
-    color: var(--lf-accent);
   }
   .lf-fp-plan-step[data-lf-state="running"] > .lf-fp-plan-title {
     font-weight: 600;
@@ -2631,5 +2634,20 @@
     &
     .lf-floating-panel:not([data-lf-open]) {
     display: none;
+  }
+}
+/* A finished stop's pip dropping out (`.lf-stop-left`). It stands outside the rule around
+   the sheet, which no @keyframes can nest in. */
+@keyframes lf-stop-leave {
+  35% {
+    opacity: 1;
+    animation-timing-function: linear;
+  }
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 14px;
   }
 }

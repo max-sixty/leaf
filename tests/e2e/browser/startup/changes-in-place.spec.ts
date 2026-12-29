@@ -9,7 +9,9 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as StartupChangesInPlace from "../../../in_page/startup_changes_in_place.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  blurActive,
   panelField,
+  pressKeys,
   reviseSource,
   selectWords,
   writeField,
@@ -36,7 +38,6 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { blurActive } from "./helpers.ts";
 
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
 const startupChanges = inPage<typeof StartupChangesInPlace>(
@@ -68,9 +69,6 @@ function revise(
 
 const changeEntry = (page: Page, id: string) =>
   page.locator(`[data-lf-margin-for="${id}"] [data-lf-kinds~="change"]`);
-const pressKeys = async (page: Page, ...keys: readonly string[]) => {
-  for (const key of keys) await page.keyboard.press(key);
-};
 const attention = (page: Page, focused: boolean) =>
   page.evaluate((value) => {
     document.hasFocus = () => value;

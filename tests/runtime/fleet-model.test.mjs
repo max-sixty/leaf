@@ -14,7 +14,7 @@ import test from "node:test";
 import {
   addressedPage,
   agentOrder,
-  agentReason,
+  agentSays,
   buildPageTargetUrl,
   buildRailSections,
   dedupedUnreadThreads,
@@ -36,9 +36,11 @@ import {
   rowTooltipDetail,
   rowSubtitle,
   steppingOrder,
-  sweepStopAnswered,
+  summaryEntries,
+  sweepStopLeft,
   sweepStops,
   syncRailOrder,
+  unreadIn,
   waitingTitle,
   railRows,
 } from "../../packages/fleet/widgets/model.js";
@@ -275,7 +277,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
       { session: "s1", title: "Prose", why: "One pick", waiting: session.waiting },
     ],
   });
-  assert.equal(agentReason("s1", order, session.waiting), "One pick");
+  assert.equal(agentSays("why", "s1", order, session.waiting), "One pick");
   const [asked] = railEntries(
     normalizePages(
       pages.map((page) =>
@@ -284,7 +286,50 @@ test("a session's pages make one entry, standing where its most urgent page woul
       BASE,
     ),
   );
-  assert.equal(agentReason("s1", order, asked.waiting), null);
+  assert.equal(agentSays("why", "s1", order, asked.waiting), null);
+});
+
+test("the summary says the agent's sentence, else what waits or the work under way", () => {
+  const pages = normalizePages(
+    [
+      livePage({ page_key: "asks", title: "Asks", questions: [QUESTION] }),
+      livePage({ page_key: "told", title: "Told", questions: [QUESTION] }),
+      livePage({
+        page_key: "works",
+        title: "Works",
+        activity: { state: "running", detail: "counting photos" },
+      }),
+      livePage({ page_key: "quiet", title: "Quiet", activity: { presence: "away" } }),
+    ],
+    BASE,
+  );
+  const [told] = railEntries(pages.filter(({ page_key }) => page_key === "told"));
+  const order = agentOrder({
+    order: [
+      {
+        session: told.key,
+        title: "Told",
+        why: "One pick",
+        summary: "It needs a name.",
+        waiting: told.waiting,
+      },
+    ],
+  });
+  assert.deepEqual(
+    summaryEntries(sections(pages, {}, order), order).map(
+      ({ title, mark, counters, says }) => [title, mark, counters.length, says],
+    ),
+    [
+      ["Told", told.lead.standing.mark, 1, "It needs a name."],
+      ["Asks", told.lead.standing.mark, 1, QUESTION.title],
+      ["Works", "running", 0, "counting photos"],
+    ],
+  );
+  const held = { waiting: {}, says: { works: "counting feeders" } };
+  assert.equal(
+    summaryEntries(sections(pages, {}, order), order, held).at(-1).says,
+    "counting feeders",
+  );
 });
 
 const OPTIONS = {
@@ -511,19 +556,22 @@ test("a row shows the agent's reason until what waits on the user there changes"
       },
     ],
   });
-  assert.equal(agentReason(page.page_key, order, read), "Unblocks the push");
+  assert.equal(agentSays("why", page.page_key, order, read), "Unblocks the push");
   // Reading the thread keeps the reason; a new question hides it.
   assert.equal(
-    agentReason(page.page_key, order, { ...read, unread: [] }),
+    agentSays("why", page.page_key, order, { ...read, unread: [] }),
     "Unblocks the push",
   );
   assert.equal(
-    agentReason(page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
+    agentSays("why", page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
     null,
   );
   // With nothing waiting, no reason, and no reason for a row the agent didn't rank.
-  assert.equal(agentReason(page.page_key, order, { questions: [], unread: [] }), null);
-  assert.equal(agentReason("other", order, read), null);
+  assert.equal(
+    agentSays("why", page.page_key, order, { questions: [], unread: [] }),
+    null,
+  );
+  assert.equal(agentSays("why", "other", order, read), null);
 
   // The reason stands in for a running agent's status line, not for a terminal question.
   assert.deepEqual(rowSubtitle(page, "attention", "Unblocks the push"), {
@@ -636,20 +684,29 @@ test("park parks a whole session until any of its pages changes", () => {
   assert.equal(isParked(changed, parked), false);
 });
 
-test("dedupedUnreadThreads omits threads already surfaced in questions", () => {
-  const page = livePage({
+test("an unread thread that holds a question waits on the user, and one that doesn't is news", () => {
+  const asks = livePage({
     questions: [
       { id: "m:1", kind: "message", title: "Reply", target: null, thread: "t1" },
     ],
+    threads: { unread: 2 },
     unread_threads: [
       { id: "t1", title: "Reply", last_unread: "m1" },
       { id: "t2", title: "FYI", last_unread: "m2" },
     ],
   });
   assert.deepEqual(
-    dedupedUnreadThreads(page).map((t) => t.id),
+    dedupedUnreadThreads(asks).map((t) => t.id),
     ["t2"],
   );
+  // Its question stands in a thread the user has read.
+  const tells = livePage({
+    questions: asks.questions,
+    threads: { unread: 1 },
+    unread_threads: [{ id: "t2", title: "FYI", last_unread: "m2" }],
+  });
+  assert.deepEqual(unreadIn(tells), { count: 1, onUser: false });
+  assert.deepEqual(unreadIn(tells, asks), { count: 3, onUser: true });
 });
 
 test("priorityCounters shows >_ beside Questions, counts alike while running, and skips unread", () => {
@@ -812,8 +869,8 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   );
   assert.equal(stops[0].label, "Question waiting in Claude");
 
-  // A stop is answered once its question leaves Questions, or its terminal stops
-  // waiting.
+  // A stop has left the queue once its question leaves Questions, or its terminal
+  // stops waiting.
   const later = normalizePages(
     [
       livePage({ page_key: "a", title: "A", questions: [ask("a2")] }),
@@ -822,13 +879,13 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
     BASE,
   );
   assert.deepEqual(
-    stops.map((stop) => sweepStopAnswered(stop, later)),
+    stops.map((stop) => sweepStopLeft(stop, later)),
     [true, true, true, false],
   );
 
-  // A page off the list, as while its server restarts, answers nothing.
+  // A page off the list, as while its server restarts, leaves no stop.
   assert.deepEqual(
-    stops.map((stop) => sweepStopAnswered(stop, [])),
+    stops.map((stop) => sweepStopLeft(stop, [])),
     [false, false, false, false],
   );
 

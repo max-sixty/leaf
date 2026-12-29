@@ -11,6 +11,9 @@
     "skipLibCheck": true,
     "types": ["node"],
     "resolveJsonModule": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noUncheckedSideEffectImports": true,
     "allowImportingTsExtensions": true
   },

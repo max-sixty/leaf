@@ -40,8 +40,10 @@ const {
   afterSettling,
   renderingState,
   holdRendering,
+  withRenderingHold,
   observePreparations,
 } = await import("/runtime/base/rendering.js");
+const { Effect, Exit, Latch } = await import("/vendor/effect-ui.js");
 const { nextRender, nextFrame, cancelRender, sizeObserver } =
   await import("/runtime/lib/frame-pass.js");
 
@@ -152,6 +154,38 @@ test("preparation observers follow one hold through exactly one terminal", async
   assert.equal(Object.values(renderingState()).every(Boolean), true);
 });
 
+test("withRenderingHold settles on success and cancels on failure and interruption", async () => {
+  await update();
+  const seen = [];
+  const stop = observePreparations((phase) => seen.push(phase));
+  try {
+    for (const [outcome, expected] of [
+      [Effect.void, "settle"],
+      [Effect.fail("boom"), "cancel"],
+      [Effect.interrupt, "cancel"],
+    ]) {
+      const started = Latch.makeUnsafe();
+      const gate = Latch.makeUnsafe();
+      const running = Effect.runPromiseExit(
+        started.open
+          .pipe(Effect.andThen(gate.await), Effect.andThen(outcome))
+          .pipe(withRenderingHold),
+      );
+      await Effect.runPromise(started.await);
+      assert.equal(renderingState().preparationsSettled, false);
+      await Effect.runPromise(gate.open);
+      const exit = await running;
+      assert.equal(Exit.isSuccess(exit), expected === "settle");
+      assert.deepEqual(seen.splice(0), ["begin", expected]);
+      assert.equal(renderingState().preparationsSettled, true);
+      await update();
+    }
+    assert.equal(Object.values(renderingState()).every(Boolean), true);
+  } finally {
+    stop();
+  }
+});
+
 test("work a callback queues runs before the same update paints", async () => {
   const ran = [];
   nextRender(() => {
@@ -198,13 +232,16 @@ test("a task waiting on the frame already asked for runs once that frame has pai
   assert.deepEqual(order, ["nothing owed", "frame", "task"]);
   // A page nobody sees paints no frame to wait for.
   nextRender(() => {});
-  Object.defineProperty(document, "hidden", { value: true, configurable: true });
+  Object.defineProperty(document, "visibilityState", {
+    value: "hidden",
+    configurable: true,
+  });
   try {
     void afterOwedFrame().then(() => order.push("hidden"));
     await null;
     assert.equal(order.at(-1), "hidden");
   } finally {
-    delete document.hidden;
+    delete document.visibilityState;
   }
   await update();
 });
@@ -393,11 +430,14 @@ test("cancellation reentry preserves its successor and retires every queued job"
 test("a hidden page reads settled while work waits for an update it will not get", () => {
   nextRender(() => {});
   assert.equal(Object.values(renderingState()).every(Boolean), false);
-  Object.defineProperty(document, "hidden", { value: true, configurable: true });
+  Object.defineProperty(document, "visibilityState", {
+    value: "hidden",
+    configurable: true,
+  });
   try {
     assert.equal(Object.values(renderingState()).every(Boolean), true);
   } finally {
-    delete document.hidden;
+    delete document.visibilityState;
   }
 });
 

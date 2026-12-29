@@ -4,10 +4,10 @@
    the real semantic publisher and continuity owner supply their readings.
    Holding preparation or painting makes request interleavings deterministic. */
 import assert from "node:assert/strict";
-import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import { applicationState, stateApplying } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
+import { turns } from "./timing.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -59,9 +59,7 @@ const startFeed = (
   Effect.runFork(getService(StateFeed).startFeed(firstRead));
 };
 // The feed's fibers hand work to one another over several turns of the event loop.
-const settle = async () => {
-  for (let turn = 0; turn < 10; turn++) await setImmediate();
-};
+const settle = () => turns(10);
 const read = () =>
   Effect.runPromise(
     readState.pipe(Effect.provideContext(documentContextFor(document))),

@@ -13,7 +13,6 @@ import { elapsedMs } from "../../server/platform/util";
 import { resourceResponse } from "../../server/serving/assets";
 import {
   PageRequest,
-  browserWords,
   decodeJsonSchema,
   httpError,
   jsonError,
@@ -43,9 +42,10 @@ import { ServingRuntime } from "../../server/serving/runtime";
 import { type SampleRegistry, makeSampleRegistry } from "../../server/serving/samples";
 import { resolveEffectiveOrigin } from "../../server/serving/security";
 import { PageServices } from "../../server/serving/service-record";
-import { readLayerRecord } from "../../server/source/layer";
+import { requireLayerRecord } from "../../server/source/layer";
+import { REVISION_NAME_RE, revisionPath } from "../../server/source/page-paths";
 import { safeUnquote } from "../../server/source/urls";
-import { canonicalPath, REVISION_NAME_RE } from "../../server/storage/files";
+import { canonicalPath } from "../../server/storage/files";
 import type { StateHome } from "../../server/storage/state-home";
 import {
   type AgentHarnessService,
@@ -54,15 +54,12 @@ import {
 } from "./agent";
 import {
   PUBLICATION,
-  errorClassName,
-  errorDetailMessage,
   faultFields,
   hostedPageRequest,
   logAgent,
   pageRoutes,
   publishedPage,
   readSiteManifest,
-  releasedPath,
   serverIdOf,
 } from "./manifest";
 import {
@@ -73,9 +70,9 @@ import {
   HEALTH_PATH,
   type SiteManifest,
   type SitePage,
+  releasedPath,
 } from "./protocol";
 import { Publications } from "./storage";
-import { revisionPath } from "../../server/source/page-paths";
 
 const RELEASED_RESOURCE_RE = new RegExp(
   `^/revisions/(${REVISION_NAME_RE.source.slice(1, -1)})/(.+)$`,
@@ -88,15 +85,6 @@ interface BoundPageHolder {
   readonly source: PageSource;
   readonly liveSamples: SampleRegistry;
 }
-
-const formatBrowserFault = (error: unknown): string => {
-  const name = errorClassName(error);
-  const detail = errorDetailMessage(error);
-  return detail.length > 0 ? `${name}: ${detail}` : name;
-};
-
-const formatWebsiteFault = (error: unknown, pageDir: string): string =>
-  browserWords(formatBrowserFault(error), pageDir);
 
 const agentAnswer = (answer: AgentAnswer) => jsonOk(answer);
 
@@ -203,11 +191,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
     const routerEffect: PageRouterEffect<HostedAgentError> = yield* exactRouter(
       Layer.mergeAll(PageRoutesLayer, makeAgentRoutesLayer(agentHarness)),
     );
-    const dispatch = makePageRouteDispatcher(
-      routerEffect,
-      serviceContext,
-      formatWebsiteFault,
-    );
+    const dispatch = makePageRouteDispatcher(routerEffect, serviceContext);
     const shutdownSignal = yield* Deferred.make<void>();
     const serverId = serverIdOf(manifest);
     const hostHeaders = {
@@ -219,12 +203,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       capacity: Object.keys(manifest.pages).length + 1,
       lookup: (pageDir: string): Effect.Effect<BoundPageHolder, PageSourceError> =>
         Effect.gen(function* () {
-          const layerRec = yield* readLayerRecord(pageDir).pipe(withServices);
-          if (layerRec === null) {
-            return yield* new RefusedError({
-              reason: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
-            });
-          }
+          yield* requireLayerRecord(pageDir).pipe(withServices);
           const preview = yield* pageServices
             .readPreview(pageDir)
             .pipe(Effect.orElseSucceed(() => undefined));
@@ -283,7 +262,9 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       const method = request.method;
       const rawPathname = rawUrl.pathname;
       const isHealth = method === "GET" && rawPathname === HEALTH_PATH;
-      const released = isHealth ? null : releasedPath(manifest.pages, rawPathname);
+      const released = isHealth
+        ? null
+        : (releasedPath(manifest.pages, rawPathname)?.pathname ?? null);
       const selected = isHealth ? null : publishedPage(routes, released ?? rawPathname);
       const decodedInside =
         selected !== null ? safeUnquote(selected[2]) : safeUnquote(rawPathname);
@@ -369,13 +350,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
             wait: method !== "GET" && method !== "HEAD",
           });
           return response;
-        }).pipe(
-          Effect.catchCause(
-            makeFaultCauseHandler(recordFault, (error) =>
-              formatWebsiteFault(error, pageDir),
-            ),
-          ),
-        );
+        }).pipe(Effect.catchCause(makeFaultCauseHandler(recordFault, pageDir)));
       });
 
       return yield* pageResponseMiddleware({

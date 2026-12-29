@@ -1,6 +1,12 @@
 /** The panel's Threads list: what each row says about owed action, unread answers,
  *  untitled replies, pending titles, and stalled pickup. */
-import { openPanelThread, openQuestions, threadRow } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  openPanelThread,
+  openQuestions,
+  threadRow,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { runLeaf } from "../../harness/serve.ts";
@@ -11,7 +17,7 @@ import {
   resized,
   told,
 } from "../../harness/waits.ts";
-import { appendAgentReply, appendComment, markerFor, optionsGroup } from "./support.ts";
+import { markerFor, optionsGroup } from "./support.ts";
 
 test.use({ watchShifts: false });
 

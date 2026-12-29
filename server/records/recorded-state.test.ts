@@ -304,7 +304,7 @@ describe("records/recorded-state admission & composition", () => {
       const reg = structuredClone(base) as Obj;
       if (writer === "agent") {
         patch(reg, {
-          "lf-options.awaits": DEL,
+          "lf-options.question": DEL,
           "lf-options.verbs.choose.writer": "agent",
           "lf-options.verbs.choose.words": DEL,
         });
@@ -587,7 +587,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
           ) {
             const pick = stateful();
             if (needsAttention && declaration === "question")
-              pick["awaits"] = { value: "first" };
+              pick["question"] = { answer: "first" };
             else if (needsAttention) patch(pick, { "verbs.first.attention": true });
             yield* writeJson(dir, "page/registry.json", { "lf-pick": pick });
             yield* stamp(dir, ver);

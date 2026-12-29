@@ -1,5 +1,5 @@
 /* What an owner that files its keys under its scope's name (dom/keyboard/key-scopes.js,
-   `KeyScopeHere`) has the keyboard run, however soon it changes them, takes another name
+   `KeyScopeRows`) has the keyboard run, however soon it changes them, takes another name
    or goes. */
 import "./page-inputs.mjs";
 import assert from "node:assert/strict";
@@ -7,7 +7,6 @@ import { test } from "node:test";
 import {
   BrowserHost,
   Command,
-  Component,
   Effect,
   Fiber,
   Html,
@@ -18,8 +17,8 @@ import {
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
-import { KeyScopeHere } from "/runtime/dom/keyboard/key-scopes.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
+import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
 /** Wait until `done` holds, or two seconds, so that a loaded machine only takes longer.
@@ -61,7 +60,7 @@ async function runs(name, steps, begin) {
       contents(h, [
         h.button.key("on").attr(KEY_SCOPE, name).attr("data-at", `${at}`).children(ran),
         ...steps[at].slice(1).map(({ key, name: scope, does }) =>
-          KeyScopeHere(h, {
+          KeyScopeRows(h, {
             key,
             props: {
               scope: {
@@ -80,9 +79,9 @@ async function runs(name, steps, begin) {
   const page = document.createElement("div");
   document.body.append(page);
   const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Owner.pipe(Component.provide(keyboardProviders)), {}, page),
-    ).pipe(Effect.provide(documentRuntime.layer)),
+    Layer.launch(BrowserHost.mount(Owner, {}, page)).pipe(
+      Effect.provide(documentRuntime.layer),
+    ),
   );
   await settled();
   const button = /** @type {HTMLButtonElement} */ (page.querySelector("button"));

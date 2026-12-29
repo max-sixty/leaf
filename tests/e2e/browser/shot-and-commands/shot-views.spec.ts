@@ -3,6 +3,9 @@
 import type { Locator } from "playwright/test";
 import type * as RenderCommands from "../../../in_page/render_commands.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  boxOf,
   dispatchTouch,
   openDevtools,
   openPanelThread,
@@ -13,18 +16,16 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
   contentFrameOf,
+  expectNear,
   openPage,
   rendered,
   resized,
   scrollSettled,
   select,
 } from "../../harness/waits.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { appendComment, appendAgentReply } from "../threads/support.ts";
 import {
   BEFORE,
   boxesOf,
-  boxOf,
   capture,
   imageOptions,
   INK,

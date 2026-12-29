@@ -1,0 +1,11 @@
+{
+  "lf-chat": {
+    "description": "Every conversation on the page as one chat, its messages in the order they were sent. A message about a passage names the passage and leads to it. The box at the foot writes in the thread with no passage of its own, or in the one the user last opened, which it then names.",
+    "attributes": {
+      "required": ["id"]
+    },
+    "content": "empty",
+    "example": "<lf-chat id=\"chat\"></lf-chat>",
+    "instructions": "Open the chat yourself with a message on the page as a whole (`leaf thread create`), which gives the box a thread to write in. Answer each message in its own thread, as anywhere. The user reads the replies in one column, so where your answer changes the page, say what changed in a sentence rather than repeat it."
+  }
+}

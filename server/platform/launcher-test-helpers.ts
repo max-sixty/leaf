@@ -8,6 +8,7 @@ import type { EnvironmentHarnessName } from "../agents/harnesses/types";
 import { runProcess } from "../commands/cli-test-helpers";
 import { launcher } from "../storage/files";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "./env";
+import { writeFile } from "./fs-test-helpers";
 
 export const SCRUBBED_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
   [
@@ -31,13 +32,6 @@ export const runScrubbed: typeof runProcess = (command, args, options) =>
     ...options,
     env: { ...SCRUBBED_ENV, ...options?.env },
   });
-
-export const writeFile = Effect.fn(function* (filePath: string, text: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  yield* fs.makeDirectory(pathService.dirname(filePath), { recursive: true });
-  yield* fs.writeFileString(filePath, text);
-});
 
 export const writeStub = Effect.fn(function* (filePath: string, body: string) {
   const fs = yield* FileSystem.FileSystem;

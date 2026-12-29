@@ -22,6 +22,7 @@ import { cmdClaim } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { Leases, ServerChangingError } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
+import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { acknowledged, readEvents } from "../records/events";
 import { appendComment as addComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
@@ -32,7 +33,6 @@ import { sessionKey, StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
   claimActive,
-  claimOf,
   claudeEnv,
   clockTest,
   deliverEvent,
@@ -41,7 +41,6 @@ import {
   inClaude,
   inEnv,
   liveTest,
-  publishPidClaim,
   readClaim,
   readLife,
   receiveEvent,
@@ -51,12 +50,14 @@ import {
   writeRollout,
 } from "./claims-wait-test-helpers";
 import {
+  claimOf,
+  claimSession,
   createPage,
   fakeProcLayer,
   fakeServing,
   harnessOverrides,
+  hookContext,
   hookLines as hook,
-  writeJsonFile as writeJson,
 } from "./test-helpers";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Hooks } from "./hooks";
@@ -207,12 +208,11 @@ describe("agents/session-lifecycle contracts", () => {
           yield* s.endHarnessInstance("never-used-leaf");
           assert.deepStrictEqual(yield* sessionSuffixes("never-used-leaf"), []);
 
-          yield* publishPidClaim(page, "released", dir);
-          yield* s.recordHookSeen("released");
+          yield* claimSession(page, { id: "released", cwd: dir, hookSeen: true });
           const waitScope = yield* Scope.make();
           const lp = home.sessionLeasePath("released", "wait");
           yield* Leases.use((l) => l.takeLease(lp)).pipe(Scope.provide(waitScope));
-          yield* publishPidClaim(page, "holder", dir);
+          yield* claimSession(page, { id: "holder", cwd: dir });
           yield* s.endHarnessInstance("released");
           assert.deepStrictEqual(yield* sessionSuffixes("released"), ["wait"]);
           yield* Scope.close(waitScope, Exit.void);
@@ -628,10 +628,7 @@ describe("agents/session-lifecycle contracts", () => {
             }),
         },
       );
-      assert.include(
-        JSON.parse(untakableOut[0]!).hookSpecificOutput.additionalContext,
-        `leaf server start ${forkPage}`,
-      );
+      assert.include(hookContext(untakableOut[0]!), `leaf server start ${forkPage}`);
 
       yield* runWith(claudeEnv(forkSt, "s1"), cmdClaim(forkPage));
       yield* inClaude(
@@ -881,8 +878,7 @@ describe("agents/session-lifecycle contracts", () => {
                 transcript_path: transcript,
               });
               if (read) {
-                const ctx = JSON.parse(out[0]!).hookSpecificOutput
-                  .additionalContext as string;
+                const ctx = hookContext(out[0]!);
                 const row = {
                   type: "attachment",
                   attachment: {
@@ -1072,8 +1068,8 @@ describe("agents/session-lifecycle contracts", () => {
         undefined,
         function* () {
           yield* fakeServing(succPage, { serverId: "fixture-server", port: 41000 });
-          yield* publishPidClaim(succPage, "predecessor", dir);
-          yield* publishPidClaim(succPage, "successor", dir);
+          yield* claimSession(succPage, { id: "predecessor", cwd: dir });
+          yield* claimSession(succPage, { id: "successor", cwd: dir });
           yield* endInst("predecessor");
           assert.strictEqual((yield* readClaim(succPage))?.claim.id, "successor");
           assert.isTrue(yield* claimActive(succPage));

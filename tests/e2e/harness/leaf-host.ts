@@ -1,6 +1,7 @@
 /** The worker's end of its Leaf host (`tests/e2e/leaf-host/main.ts`), one Bun process
- *  that serves each test's page, runs the page and data commands `serve` needs, and
- *  drives the server-only thread, delivery, and Codex-claim operations tests use. */
+ *  that serves each test's page, runs the page, data, file and thread commands `serve`
+ *  needs, caches `page init` templates, and drives the server-only thread, delivery, and
+ *  Codex-claim operations tests use. */
 import { execFileSync, fork } from "node:child_process";
 import path from "node:path";
 import type {
@@ -59,10 +60,19 @@ export interface LeafHost {
     eventId: string,
     env: NodeJS.ProcessEnv,
   ): Promise<string>;
+  /** Record that the claiming session took `eventIds` in (or failed to) through
+   *  `Delivery.recordPickup`. */
+  pickUp(
+    pageDir: string,
+    eventIds: readonly string[],
+    env: NodeJS.ProcessEnv,
+    failure?: string,
+  ): Promise<void>;
   prepareAuthored(
     source: string,
     pageDir: string,
     env: NodeJS.ProcessEnv,
+    log?: false,
   ): Promise<number>;
   composeDoc(source: string, env: NodeJS.ProcessEnv): Promise<HostComposedDoc>;
   /** Hold the lease a running `leaf wait` holds on a page no session claims, until the
@@ -173,13 +183,23 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
         eventId,
         env,
       }),
-    async prepareAuthored(source, pageDir, env) {
+    async pickUp(pageDir, eventIds, env, failure) {
+      await ask(`recording pickup on ${pageDir}`, {
+        op: "pickUp",
+        pageDir,
+        eventIds,
+        ...(failure !== undefined ? { failure } : {}),
+        env,
+      });
+    },
+    async prepareAuthored(source, pageDir, env, log) {
       return Number(
         await ask(`preparing ${source}`, {
           op: "prepareAuthored",
           source,
           pageDir,
           env,
+          log,
         }),
       );
     },

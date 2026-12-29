@@ -5,7 +5,7 @@ import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_an
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
-import { openThreads, writeField } from "../../harness/actions.ts";
+import { marginControl, openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
@@ -20,8 +20,8 @@ import {
   scrollSettled,
   tabOnto,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { pageWidgets, SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -287,6 +287,28 @@ for (const touch of [false, true]) {
   });
 }
 
+test("a forced palette still marks a suggestion's new words until it is decided", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Edits",
+      "<h1>Edits</h1>" +
+        '<p>Doors open at <lf-suggestion id="phrase"><lf-old>nine</lf-old><lf-new>ten</lf-new></lf-suggestion>.</p>' +
+        '<lf-suggestion id="block"><lf-old><p>Before</p></lf-old><lf-new><p>After</p></lf-new></lf-suggestion>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ forcedColors: "active" });
+  const phrase = page.locator("#phrase lf-new");
+  await expect(phrase).toHaveCSS("border-bottom-style", "solid");
+  await expect(page.locator("#block lf-new")).toHaveCSS("outline-style", "solid");
+
+  await marginControl(page, "suggestion:phrase", "accept").click();
+  await expect(phrase).toHaveCSS("border-bottom-style", "none");
+});
+
 test("stylesheet motion inputs drive CSS and Web Animations and collapse cleanly under reduced motion", async ({
   browser,
   serve,
@@ -450,7 +472,7 @@ test("unbreakable tokens wrap within phone boxes and lists keep semantic markers
       "Phone wrapping and markers",
       `<h1 id="h">Nothing to break on</h1>
 <div class="cells" id="numbers">
-  <dl id="m-token" class="lf-metric"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
+  <dl id="m-token" class="lf-stat"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
 </div>
 <p id="p-token">The one it fails on is
 gateway_middleware_authentication_token_bucket_refill_strategy.py, every time.</p>
@@ -1068,7 +1090,10 @@ function readCodeContrast(page: Page) {
         ],
       ),
       ["the highlighted line", contrast(code.querySelector("[data-lf-hi]")!)],
-      ["the code note", contrast(document.querySelector("#code lf-note")!)],
+      [
+        "the code note",
+        contrast(document.querySelector("#code .lf-code-note")!, { card: "::before" }),
+      ],
       ["the document caption", contrast(document.querySelector("#doc figcaption")!)],
       ["a document line's number", contrast(row, { pseudo: "::before" })],
       ["an added document line", contrast(row, { ink: token(row, "--lf-ok-ink") })],
@@ -1090,7 +1115,7 @@ function readCodeContrast(page: Page) {
       ),
       [
         "the diff note",
-        contrast(document.querySelector("#patch-note")!, { card: "::after" }),
+        contrast(document.querySelector("#patch .lf-code-note")!, { card: "::before" }),
       ],
     ];
     const canvases = Object.fromEntries(
@@ -1294,4 +1319,40 @@ test("a page's reset leaves Leaf's controls their faces", async ({ page, serve }
     await page.evaluate(() => getComputedStyle(document.querySelector("h1")!).fontSize),
     "a page's own layer lost to the theme",
   ).toBe("80px");
+});
+
+test("a forced palette frames only the chosen words", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Choices",
+      '<h1>Choices</h1><lf-group id="g" label="Remove what?"><lf-filter id="f" by="Kind"><lf-options id="o" multiple>' +
+        '<lf-option id="a" selected data-kind="app">Bear</lf-option><lf-option id="b" data-kind="cli">jnv</lf-option>' +
+        "</lf-options></lf-filter></lf-group>" +
+        '<fieldset class="lf-radio-group"><legend>Tone</legend><label><input type="radio" name="tone" checked> Warm</label>' +
+        '<label><input type="radio" name="tone"> Cool</label></fieldset>',
+    ),
+  );
+  await openPage(page, served.url);
+  await page.emulateMedia({ forcedColors: "active" });
+  const framed = () =>
+    page.evaluate(() => {
+      const canvas = getComputedStyle(document.documentElement).backgroundColor;
+      const edge = (el: Element, pseudo?: string) =>
+        getComputedStyle(el, pseudo).borderTopColor !== canvas;
+      const words = [...document.querySelectorAll("#f .lf-btn")].filter((el) =>
+        el.matches("[aria-checked], [aria-pressed]"),
+      );
+      return [
+        ...words.filter((el) => edge(el)),
+        ...[...document.querySelectorAll("fieldset > label")].filter((el) =>
+          edge(el, "::before"),
+        ),
+      ].map((el) => el.textContent!.trim());
+    });
+  expect(await framed()).toEqual(["All", "Done", "Warm"]);
+
+  await page.getByRole("radio", { name: "Unselected" }).click();
+  await page.getByRole("button", { name: "Filter by Kind" }).click();
+  await page.getByRole("checkbox", { name: /cli/ }).click();
+  expect(await framed()).toEqual(["Kind (1)", "Unselected", "Done", "Warm"]);
 });

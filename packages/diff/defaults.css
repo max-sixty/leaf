@@ -2,7 +2,6 @@
 @import "./styles/geometry.css";
 @import "./styles/disclosure.css";
 @import "./styles/diff-drawn.css";
-@import "./styles/notes.css";
 @import "./styles/prose-diff.css";
 @import "./styles/worktrees.css";
 
@@ -17,7 +16,6 @@ lf-call-diff {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
   direction: ltr;
 }
-lf-diff-note:dir(rtl),
 .lf-diff-thread-outlet:dir(rtl) {
   direction: rtl;
 }

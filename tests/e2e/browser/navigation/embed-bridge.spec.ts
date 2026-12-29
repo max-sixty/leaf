@@ -8,12 +8,12 @@ import { leafPage } from "../../harness/serve.ts";
 import {
   contentFrameOf,
   openPage,
+  PANEL,
   rendered,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { ticked } from "../projection/helpers.ts";
-import { PANEL, userComment } from "./helpers.ts";
+import { ticked, userComment } from "../../harness/actions.ts";
 
 interface ParentWindow extends Window {
   __loads?: number;

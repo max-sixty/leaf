@@ -1,10 +1,14 @@
 /** What an agent writes from the command line keeps: the passage its anchor was made
  *  on, the agent that said it, and markup laid out for the message that holds it. */
-import { openPanelThread, panelField, writeField } from "../../harness/actions.ts";
+import {
+  expectOpenThreads,
+  openPanelThread,
+  panelField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { runLeaf } from "../../harness/serve.ts";
 import { openPage, sending, waitForRevision } from "../../harness/waits.ts";
-import { expectOpenThreads } from "../anchors/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
 import { REPLY_HOST_PAGE } from "../projection/helpers.ts";
 import { TWIN_V1, TWIN_V2 } from "./helpers.ts";
@@ -156,7 +160,7 @@ test("a message carries the marks a page would except its room", async ({
       .locator(selector)
       .evaluate((node) =>
         Object.fromEntries(
-          ["exhibit", "inline", "bound", "space", "awaits"]
+          ["exhibit", "inline", "bound", "space", "question"]
             .map((mark) => [mark, node.getAttribute(`data-lf-${mark}`)] as const)
             .filter(([, value]) => value !== null),
         ),
@@ -165,5 +169,5 @@ test("a message carries the marks a page would except its room", async ({
   expect(await marks("#rp-quoted lf-gloss")).toEqual({ inline: "" });
   expect(await marks("#rp-log")).toEqual({ bound: "end" });
   expect(await marks("#rp-room")).toEqual({});
-  expect(await marks("#rp-choice")).toEqual({ awaits: "" });
+  expect(await marks("#rp-choice")).toEqual({ question: "" });
 });

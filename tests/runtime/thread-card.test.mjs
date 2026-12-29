@@ -7,12 +7,11 @@ import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
 import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { scopesNamed } from "/runtime/dom/keyboard/key-scopes.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { mountChrome } from "./chrome-root.mjs";
-import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
-
-// A task later, the draws queued now have committed.
-const drawn = () => new Promise((committed) => setTimeout(committed));
+import { mountCard, serveThreads } from "./seated-threads.mjs";
+import { settled as drawn, turns } from "./timing.mjs";
 
 // The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
 const cardCommands = {
@@ -344,8 +343,8 @@ test("a rewrite's Save shares the message's head with Discard, and turns to Dele
   }
 });
 
-test("a thread preview mounts with nothing shown before any conversation is selected", async (t) => {
-  const { createMarginCard } =
+test("a thread preview mounts with nothing shown and no keys before any conversation is selected", async (t) => {
+  const { CARD_SCOPE, createMarginCard } =
     await import("/runtime/annotations/annotation-overlay/margin-card.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const inventoryAtom = createStateAtom([]);
@@ -365,13 +364,12 @@ test("a thread preview mounts with nothing shown before any conversation is sele
     dismiss() {},
     ...(await cardOpening()),
   });
-  assert.equal(preview.element, null);
+  const unmount = await mountPreview(preview);
+  t.after(unmount);
   assert.equal(preview.isOpen(), false);
   assert.equal(preview.selection(readAtom), null);
-  const unmount = await mountPreview(preview);
-  t.after(() => {
-    unmount();
-  });
+  assert.ok(preview.element.hidden);
+  assert.deepEqual(scopesNamed(readAtom, [CARD_SCOPE]), []);
 });
 
 test("the card's selection tracks open, switch without transient null, canonical-ID refresh, a step on from a thread the inventory drops, and close", async (t) => {

@@ -74,6 +74,7 @@ import {
   targetSegments,
 } from "../../readings/resolved-target.js";
 import { holdsDraft } from "../../records/comment-field.js";
+import { alike } from "../../base/snapshot.js";
 
 import { sendMessage } from "../../records/draft-delivery.js";
 import {
@@ -85,13 +86,13 @@ import {
 } from "../../records/draft-editors.js";
 import {
   activeDraft,
-  alike,
   anchoredCommentBoxCtx,
 
   anchoredCommentBoxPayload,
   clearDraft,
   commentContext,
   draftAtom,
+  draftHoldsWork,
   draftsAtom,
   isAnchoredCommentBoxDraft,
   isQuoteAlone,
@@ -467,7 +468,7 @@ export const responseOffer = (get          ) => ({
  *  `get`: none where the page shows no keys, as on a touchscreen. */
 export const commentKeys = (get          ) => {
   if (!advertisesKeys(get)) return [];
-  return (keyReading(get)?.reading.bindings ?? []).flatMap(({ binding, to }) =>
+  return keyReading(get).reading.bindings.flatMap(({ binding, to }) =>
     to.scope === "page" && to.command === "comment.create" ? [spell(binding)] : [],
   );
 };
@@ -763,8 +764,10 @@ const make = Effect.gen(function* () {
     if (draft) save(draft, { text });
   };
   // A put-away draft left holding nothing is settled.
-  const writeDrawing = (ctx        , draft       , drawing                     ) =>
-    !isOn(ctx) && !draft.text && !drawing ? clearDraft(ctx) : save(draft, { drawing });
+  const writeDrawing = (ctx        , draft       , drawing                     ) => {
+    save(draft, { drawing });
+    if (!isOn(ctx) && !draftHoldsWork(ctx)) clearDraft(ctx);
+  };
   // One step of the draft's history, taken back or redone. It changes a drawing that is
   // still the one it left (`from`): another tab's stroke since is not this one's to take
   // away, and the history goes on past the step.

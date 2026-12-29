@@ -9,12 +9,15 @@ import {
   type BrowserContext,
   type BrowserContextOptions,
   type ConsoleMessage,
+  type ElementHandle,
+  expect,
   type Frame,
   type Page,
   type Request,
   type Response,
   test,
 } from "playwright/test";
+import { rendered } from "../../../server/render/readiness.ts";
 import { armInterception, clearInPageRoutes, registerRawPageRoute } from "./in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
@@ -369,7 +372,7 @@ export async function confirmingResizeNotices(
   if (notices.length === 0) return;
 
   const first = errors.splice(start);
-  let confirmingNotices: BrowserProblem[] = [];
+  let confirmingNotices: BrowserProblem[];
   try {
     confirmingNotices = await runNoticed(again ?? attempt);
   } catch (err) {
@@ -795,4 +798,86 @@ export async function withLaunchedWatchedBrowser<T>(
       await raw.close();
     }
   }
+}
+
+/** One DOM write `tests/write_watch.js` heard, by the step of the scroll it came in. */
+export interface ScrollWrite {
+  readonly step: number | null;
+  readonly key: string;
+  readonly type: string;
+  readonly attribute?: string | null;
+  readonly target: readonly string[];
+  /** The numbers of the nodes a child-list write added or removed. */
+  readonly nodes?: readonly number[];
+}
+
+interface WriteWatchWindow extends Window {
+  lfWrites?: ScrollWrite[] | null;
+  lfWriteStep?: number | null;
+}
+
+/** Return the DOM writes recorded since `window.lfWrites` was started, and end recording. */
+export const takeWrites = (page: Page): Promise<ScrollWrite[]> =>
+  page.evaluate(() => {
+    const win = window as WriteWatchWindow;
+    const writes = win.lfWrites ?? [];
+    win.lfWrites = null;
+    return writes;
+  });
+
+/** What Leaf wrote while `scroller` (an element id, ElementHandle, or the document when
+ *  omitted) scrolled by each of `steps`. */
+export async function scrollWrites(
+  page: Page,
+  steps: readonly number[],
+  scroller?: string | ElementHandle<Element>,
+): Promise<ScrollWrite[]> {
+  await page.mouse.move(2, 300);
+  await rendered(page);
+  await page.evaluate(() => {
+    const win = window as WriteWatchWindow;
+    win.lfWrites = [];
+    win.lfWriteStep = null;
+  });
+  const target =
+    typeof scroller === "object"
+      ? scroller
+      : await page.evaluateHandle(
+          (id) => (id ? document.getElementById(id)! : document.scrollingElement!),
+          scroller,
+        );
+  const start = await target.evaluate((el) => el.scrollTop);
+  for (const [index, step] of steps.entries()) {
+    await target.evaluate(
+      (el, [i, dy]: readonly [number, number]) => {
+        (window as WriteWatchWindow).lfWriteStep = i;
+        el.scrollBy(0, dy);
+      },
+      [index, step] as const,
+    );
+    await rendered(page);
+  }
+  // Firefox keeps a scroll offset in 1/60 px, so a fractional start comes back off
+  // in the fifth decimal.
+  expect(
+    await target.evaluate((el) => el.scrollTop),
+    "the scroll did not go where its steps lead",
+  ).toBeCloseTo(start + steps.reduce((a, b) => a + b, 0), 2);
+  return await takeWrites(page);
+}
+
+/** Report any target whose writes recur on more than a third of `frames` scroll steps. */
+export function scrollFollowers(
+  writes: readonly ScrollWrite[],
+  frames: number,
+): string[] {
+  return [...Map.groupBy(writes, (write) => write.key).values()].flatMap((list) => {
+    const first = list[0]!;
+    const steps = new Set(list.map((w) => w.step)).size;
+    return steps > Math.max(2, frames / 3)
+      ? [
+          `${first.type} ${first.attribute ?? ""} on ${first.target.join(" > ")} follows the scroll, written on ${steps} steps`,
+        ]
+      : [];
+  });
 }

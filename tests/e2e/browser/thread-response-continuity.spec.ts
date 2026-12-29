@@ -1,6 +1,6 @@
 /** A thread's reply box through a send still under way. */
 import type { Route } from "playwright/test";
-import { openPanelThread, panelField, postUserEvent } from "../harness/actions.ts";
+import { openPanelThread, panelField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, rendered, roundTrip } from "../harness/waits.ts";
@@ -10,7 +10,7 @@ test("a draft typed during a reply's send outlives its admission", async ({
   serve,
 }) => {
   const served = await serve(leafPage("Reply drafts", "<h1>Review the release</h1>"));
-  const root = await postUserEvent(served.baseUrl, {
+  const root = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "Keep the review clear.",

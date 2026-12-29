@@ -4,16 +4,23 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert } from "@effect/vitest";
-import { Effect, Equal, FileSystem, Layer, Path, Result } from "effect";
+import { Effect, Equal, Layer, Path, Result } from "effect";
 import browserJson from "../../browser/registry.json";
 import defaultJson from "../../packages/default/registry.json";
 import workJson from "../../tests/fixtures/packages/work/registry.json";
 import { FileLock } from "../platform/file-lock";
+import {
+  writeFile as writeAbsoluteFile,
+  writeFiles,
+  writeJsonFile,
+} from "../platform/fs-test-helpers";
+import type { SourceFinding } from "../platform/refusals";
 import { EVENTS_FILE } from "../storage/files";
 import { LAYER_FILE } from "./layer";
 import {
+  type ComposedRegistry,
   composeRegistry,
-  formatFindingsRefusal,
+  formatFindingsMessage,
   isElementName,
   KERNEL_PROTOCOL,
   type RegistryFinding,
@@ -56,7 +63,7 @@ export const patch = (root: Obj, ops: Record<string, unknown>) => {
 };
 
 export const ok = <T>(res: Result.Result<T, ReadonlyArray<RegistryFinding>>): T => {
-  if (Result.isFailure(res)) assert.fail(formatFindingsRefusal(res.failure));
+  if (Result.isFailure(res)) assert.fail(formatFindingsMessage(res.failure));
   return res.success;
 };
 
@@ -114,7 +121,7 @@ export const refuseRegistry = (
 ) => {
   const findings = refused(mutateRegistry(fn));
   const hit = findFinding(findings, code, tag, values);
-  assert.isDefined(hit, `${code}: ${formatFindingsRefusal(findings)}`);
+  assert.isDefined(hit, `${code}: ${formatFindingsMessage(findings)}`);
   return hit!;
 };
 
@@ -125,20 +132,60 @@ export const stateful = (tag = "lf-local"): Obj => ({
   verbs: { first: { record: { kind: "value", attr: "value" } } },
 });
 
-export const writeFile = Effect.fnUntraced(function* (
-  dir: string,
-  rel: string,
-  body: string,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const full = path.join(dir, rel);
-  yield* fs.makeDirectory(path.dirname(full), { recursive: true });
-  yield* fs.writeFileString(full, body);
-});
+const DEFAULT_WIDGETS: ReadonlyArray<string> = [
+  "widgets/lf-suggestion.js",
+  ...Object.keys(defaultJson)
+    .filter(isElementName)
+    .map((t) => `widgets/${t}.js`),
+];
+
+export const composeDefaultRegistryResult = (
+  extra: ReadonlyArray<Obj> = [],
+  extraWidgets: ReadonlyArray<string> = [],
+  source = "test-layer",
+) =>
+  composeRegistry({
+    layerDeclarations: [browserJson as Obj, defaultJson as Obj, ...extra],
+    packageNames: ["default"],
+    widgetPaths: [...DEFAULT_WIDGETS, ...extraWidgets],
+    source,
+  });
+
+export const composeDefaultLayer = (
+  extra: ReadonlyArray<Obj> = [],
+  extraWidgets: ReadonlyArray<string> = [],
+): ComposedRegistry => {
+  const res = composeDefaultRegistryResult(extra, extraWidgets);
+  if (Result.isFailure(res)) {
+    throw new Error(res.failure.map((f) => f.text).join("; "));
+  }
+  return res.success.registry as unknown as ComposedRegistry;
+};
+
+/** Drop the `registry` origin field from a finding so package and page findings compare equal. */
+export const stripRegistryOrigin = (
+  finding: Pick<SourceFinding | RegistryFinding, "code" | "severity" | "at" | "values">,
+): Record<string, unknown> => {
+  const values = finding.values as Record<string, unknown> | undefined;
+  const rest: Record<string, unknown> = {};
+  if (values !== undefined) {
+    for (const [k, v] of Object.entries(values)) {
+      if (k !== "registry") rest[k] = v;
+    }
+  }
+  return {
+    code: finding.code,
+    severity: finding.severity,
+    ...(finding.at !== undefined ? { at: finding.at } : {}),
+    ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
+  };
+};
+
+export const writeFile = (dir: string, rel: string, body: string) =>
+  Path.Path.use((p) => writeAbsoluteFile(p.join(dir, rel), body));
 
 export const writeJson = (dir: string, rel: string, value: unknown) =>
-  writeFile(dir, rel, JSON.stringify(value));
+  Path.Path.use((p) => writeJsonFile(p.join(dir, rel), value));
 
 export const writePage = Effect.fnUntraced(function* (
   dir: string,
@@ -152,10 +199,10 @@ export const writePage = Effect.fnUntraced(function* (
     format: `leaf-layer/${KERNEL_PROTOCOL}`,
     packages: opts.packages ?? ["default"],
   };
-  yield* writeJson(dir, LAYER_FILE, layer);
-  yield* writeFile(dir, EVENTS_FILE, "");
-  yield* writeFile(dir, "index.html", opts.html ?? DEFAULT_HTML);
-  for (const [rel, body] of Object.entries(opts.files ?? {})) {
-    yield* writeFile(dir, rel, body);
-  }
+  yield* writeFiles(dir, {
+    [LAYER_FILE]: JSON.stringify(layer),
+    [EVENTS_FILE]: "",
+    "index.html": opts.html ?? DEFAULT_HTML,
+    ...opts.files,
+  });
 });

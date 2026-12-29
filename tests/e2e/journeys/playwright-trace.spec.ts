@@ -11,9 +11,7 @@ import {
   imageView,
   loc,
   momentRow,
-  nearObj,
   nodeTarget,
-  openView,
   part,
   press,
   radio,
@@ -30,9 +28,8 @@ import {
   waitTreeStill,
   WORDS,
 } from "../browser/playwright-trace.ts";
-import { expectClose } from "../browser/threads/support.ts";
-import { boxOf } from "../browser/widgets/helpers.ts";
 import {
+  boxOf,
   centre,
   dispatchTouch,
   openDevtools,
@@ -41,7 +38,10 @@ import {
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import {
+  expectNear,
+  expectNearObject,
   heldFrames,
+  openNewPage,
   openPage,
   rendered,
   resized,
@@ -160,7 +160,7 @@ test("a comment on a recording returns to the element, frame or drawing it was m
     await resized(page, width, height);
     await rendered(page);
     const drawn = await shares(pending, picture);
-    [0.3, 0.3, 0.2, 0.2].forEach((share, i) => expectClose(drawn[i]!, share, 0.01));
+    [0.3, 0.3, 0.2, 0.2].forEach((share, i) => expectNear(drawn[i]!, share, 0.01));
   }
   await page.keyboard.insertText("Keep this mark on this exact image.");
   await sending(page, "a drawing on the image", () =>
@@ -190,7 +190,7 @@ test("a moment jumps to its exact evidence and leaves the page where it was", as
     Rec["actions"][number],
   ];
   const { url } = await serveGallery(serve);
-  const page = await openView(browser, url);
+  const page = await openNewPage(browser, url);
   const widget = page.locator("lf-trace");
   const expectAfter = async (root: Locator, action: Rec["actions"][number]) => {
     await expect(loc(root, "action")).toHaveText(action.title);
@@ -223,7 +223,7 @@ test("a moment jumps to its exact evidence and leaves the page where it was", as
   await opened.waitForLoadState("load");
   await expect(opened.locator("img")).toHaveJSProperty("naturalWidth", frame.width);
 
-  const phone = await openView(browser, url, {
+  const phone = await openNewPage(browser, url, {
     viewport: { width: 390, height: 720 },
     hasTouch: true,
   });
@@ -243,7 +243,7 @@ for (const touch of [false, true]) {
     browser,
     serve,
   }) => {
-    const page = await openView(browser, (await serveGallery(serve)).url, {
+    const page = await openNewPage(browser, (await serveGallery(serve)).url, {
       viewport: { width: touch ? 390 : 1440, height: 900 },
       hasTouch: touch,
       isMobile: touch,
@@ -435,7 +435,7 @@ for (const width of [1440, 390]) {
     const held = await read();
     expect(held.view[0]).toBeGreaterThan(1.4);
     const holds = (now: Awaited<ReturnType<typeof read>>) =>
-      now.view.forEach((share, i) => expectClose(share, held.view[i]!, 0.003));
+      now.view.forEach((share, i) => expectNear(share, held.view[i]!, 0.003));
     const seen = new Set<string | undefined>();
     await heldFrames(page, async (step) => {
       await press(widget, "Play");
@@ -444,7 +444,7 @@ for (const width of [1440, 390]) {
         await step(4);
         const now = await read();
         holds(now);
-        now.steady.forEach((length, i) => expectClose(length, held.steady[i]!, 1));
+        now.steady.forEach((length, i) => expectNear(length, held.steady[i]!, 1));
         seen.add(now.at);
       }
     });
@@ -461,7 +461,7 @@ for (const width of [1440, 390]) {
     await switchRadio(widget, "All pages");
     await rendered(page);
     holds(await read());
-    expectClose(
+    expectNear(
       await loc(widget, "scroller").evaluate((node) => node.scrollLeft),
       panned,
       1,
@@ -597,7 +597,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       ]) + notes,
       { sources: { recording: rec } },
     );
-    const page = await openView(browser, served.url, {
+    const page = await openNewPage(browser, served.url, {
       viewport: { width: 1280, height: 500 },
       reducedMotion,
     });
@@ -658,7 +658,7 @@ test("the image's input point follows it as a mouse drags it and fingers pinch i
     Rec["actions"][number],
   ];
   const { url } = await serveGallery(serve);
-  const page = await openView(browser, url);
+  const page = await openNewPage(browser, url);
   const widget = page.locator("lf-trace");
   const picture = loc(widget, "picture");
   const point = loc(widget, "input-point");
@@ -671,8 +671,8 @@ test("the image's input point follows it as a mouse drags it and fingers pinch i
     const image = await boxOf(picture);
     const scale = image.width / viewport.width;
     const [x, y] = await centre(point);
-    expectClose(x, image.x + sent.x * scale, 1);
-    expectClose(y, image.y + sent.y * scale, 1);
+    expectNear(x, image.x + sent.x * scale, 1);
+    expectNear(y, image.y + sent.y * scale, 1);
   };
   // The last filmstrip frame is shorter than the viewport the input was sent in.
   await momentRow(widget, "Last filmstrip image").click();
@@ -695,7 +695,11 @@ test("the image's input point follows it as a mouse drags it and fingers pinch i
   await page.mouse.up();
   await expectPoint(first);
   const after = await imageView(widget);
-  nearObj(after, { x: before.x + 60, y: before.y + 40, width: before.width }, 2);
+  expectNearObject(
+    after,
+    { x: before.x + 60, y: before.y + 40, width: before.width },
+    2,
+  );
 
   // A press let go outside the image leaves nothing held.
   const edge = await boxOf(loc(widget, "image"));
@@ -707,7 +711,7 @@ test("the image's input point follows it as a mouse drags it and fingers pinch i
   await rendered(page);
   expect(await imageView(widget)).toEqual(after);
 
-  const phone = await openView(browser, url, {
+  const phone = await openNewPage(browser, url, {
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
@@ -741,9 +745,9 @@ test("the image's input point follows it as a mouse drags it and fingers pinch i
   }
   await rendered(phone);
   const pinched = await boxOf(shown);
-  expectClose(pinched.width, whole.width * 2, whole.width * 0.1);
-  expectClose(pinched.x + 0.4 * pinched.width, px, 3);
-  expectClose(pinched.y + 0.5 * pinched.height, py, 3);
+  expectNear(pinched.width, whole.width * 2, whole.width * 0.1);
+  expectNear(pinched.x + 0.4 * pinched.width, px, 3);
+  expectNear(pinched.y + 0.5 * pinched.height, py, 3);
 
   // The second finger lifts, and the first goes on to move the zoomed image.
   await touch("touchEnd", { id: 2, x: px + 80, y: py });
@@ -752,7 +756,7 @@ test("the image's input point follows it as a mouse drags it and fingers pinch i
   await touch("touchEnd");
   await rendered(phone);
   const { x: left, y: top, width } = await boxOf(shown);
-  nearObj(
+  expectNearObject(
     { left, top, width },
     { left: pinched.x + 24, top: pinched.y + 18, width: pinched.width },
     3,
@@ -764,7 +768,7 @@ test("a comparison's chooser covers neither its images nor its focus on a phone"
   serve,
 }) => {
   const { url } = await serve.authored("review-a-fix");
-  const page = await openView(browser, url, {
+  const page = await openNewPage(browser, url, {
     viewport: { width: 390, height: 844 },
     hasTouch: true,
   });

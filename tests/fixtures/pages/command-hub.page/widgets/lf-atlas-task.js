@@ -2,7 +2,7 @@
  * `talk` shows the conversations about it at its foot, where its Comment control opens
  * the box that starts one.
  *
- * The view draws on both sides of the authored children (`drawAuthored`): the status
+ * The view draws on both sides of the authored children (`[data-lf-authored]`): the status
  * Leaf's reading gives above them, and the row's conversations and Comment control under
  * them. The task's own element is a group named from its leading authored `<strong>` (or
  * `label` attribute), keeping the accessible hierarchy in sync across reports and
@@ -16,8 +16,8 @@ import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -88,7 +88,11 @@ export const AtlasTask = Html.component({
             .attr("data-lf-gen", "1")
             .attr("data-lf-said", "")
             .children(status ?? ""),
-          drawAuthored(h, h.props.children ?? [], { key: "authored" }),
+          h.span
+            .key("authored")
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(drawSource(h, h.props.children ?? [])),
           talk
             ? ThreadCards(h, {
                 key: "threads",

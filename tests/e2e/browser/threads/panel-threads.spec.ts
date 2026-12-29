@@ -5,7 +5,6 @@ import {
   openPanelThread,
   PANEL_THREAD,
   panelField,
-  postUserEvent,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -33,7 +32,7 @@ for (const replySize of ["short", "tall"] as const) {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = await postUserEvent(served.baseUrl, {
+    const root = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Keep the discussion here.",
@@ -92,7 +91,7 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
     const served = await serve(PANEL_PAGE);
     const roots: string[] = [];
     for (let i = 0; i < 8; i += 1) {
-      const root = await postUserEvent(served.baseUrl, {
+      const root = await served.postEvent({
         kind: "comment",
         revision: 1,
         text: `Thread ${i} opening. ${LANDING_WORDS}`,
@@ -107,7 +106,7 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
             isolatedSession.env,
           );
         } else {
-          await postUserEvent(served.baseUrl, {
+          await served.postEvent({
             kind: "reply",
             parent: root.id,
             revision: 1,
@@ -172,13 +171,13 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
   }) => {
     const served = await serve(PANEL_PAGE);
     const opening = "I was wondering which space would be easier for everyone to find.";
-    const root = await postUserEvent(served.baseUrl, {
+    const root = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: opening,
       anchor: { element: "h-how" },
     });
-    const other = await postUserEvent(served.baseUrl, {
+    const other = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Keep the filter rows compact.",
@@ -229,7 +228,7 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
     serve,
   }) => {
     const served = await serve(THREAD_DIFF_PAGE);
-    const mine = await postUserEvent(served.baseUrl, {
+    const mine = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Fit the north bracket.",

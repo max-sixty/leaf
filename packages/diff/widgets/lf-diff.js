@@ -42,11 +42,12 @@
  * beside its parse (`prepared`), so the Subscription that draws a file again with more
  * of its hidden lines re-slices the already highlighted rows rather than
  * highlighting them anew. Every line draws whole, so the reader, find in page and a
- * comment's passage reach all of its words; a line longer than Pierre's tokenize limit
- * draws uncoloured, since highlighting a minified line can take seconds. A press on a
- * separator leaves the user on what it showed once those rows arrive, while the press's
- * gesture still stands (`pending`, held as a step's is by keyed Subscriptions). A revision keeps a
- * file's rendering where its parse is unchanged. A changed open file shows its previous
+ * comment's passage reach all of its words. A line too long for Leaf to colour in a code
+ * block (`maxLineLength`), such as minified code, draws without syntax colours or marks
+ * on its changed words, since finding either can take seconds. A press on a separator
+ * leaves the user on what it showed once those rows arrive, while the press's gesture
+ * still stands (`pending`, held as a step's is by keyed Subscriptions). A revision keeps
+ * a file's rendering where its parse is unchanged. A changed open file shows its previous
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
@@ -80,7 +81,7 @@
  * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
- * Notes. The view places each authored `<lf-diff-note>` in a `.lf-diff-note-outlet`
+ * Notes. The view places each authored `<lf-diff-note>` in a `.lf-code-note`
  * wrapper (`data-lf-authored`) under its line via `drawSource`, reading note addresses
  * directly from `props.children`. A closed file keeps its notes in its disclosure until
  * its source rows exist. A note whose coordinate is missing stays readable at the file's
@@ -117,7 +118,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   afterPresentation,
-  asSearchField,
   focusDestination,
   langForPath,
   onCurrentLocation,
@@ -155,6 +155,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
+import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import {
   contents,
@@ -163,6 +164,7 @@ import {
   strictRef,
 } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { clamp } from "/runtime/lib/rect.js";
 import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -303,11 +305,10 @@ function keyed(path        , file            , shown         )             {
 // both whole texts to `parseDiffFromFile` keeps `isPartial: false` so hidden lines can
 // expand between and around hunks.
 function comparedFiles({ before, after }            )               {
-  const oldText = typeof before === "string" ? before : before.text;
-  const newText = typeof after === "string" ? after : after.text;
+  const oldText = textDocumentText(before);
+  const newText = textDocumentText(after);
   if (oldText === newText) return [];
-  const named = [after, before].find((side) => typeof side === "object");
-  const name = (typeof named === "object" && named.name) || UNNAMED;
+  const name = textDocumentName(after) || textDocumentName(before) || UNNAMED;
   const file = parseDiffFromFile(
     { name, contents: oldText },
     { name, contents: newText },
@@ -1158,7 +1159,7 @@ function drawRows(
 // words. Leaf's own block layout needs neither Pierre's parallel-column DOM nor its
 // layout stylesheet and resize manager.
 async function prepareFile(file            )                        {
-  const [module, { themeName, foreground }] = await Promise.all([
+  const [module, { themeName, foreground, maxLineLength }] = await Promise.all([
     pierre(),
     ensureSyntaxLanguage(null),
   ]);
@@ -1166,6 +1167,8 @@ async function prepareFile(file            )                        {
     ...OPTIONS,
     theme: themeName,
     useTokenTransformer: false,
+    tokenizeMaxLineLength: maxLineLength,
+    maxLineDiffLength: maxLineLength,
   });
   // Pierre cuts a line longer than its tokenize limit and ends it with a "Show full
   // line" button, which only Pierre's interaction manager answers, and Leaf draws
@@ -1977,24 +1980,22 @@ const Connect = Mount.makeStream(
     ),
 );
 
-// The search field: Leaf's search field (`asSearchField`), whose words reach the
-// Model as the user types, with the height the files keep while a query applies: the
-// height the body reached on screen, down to the window's foot, so what follows the
-// diff in view stays put, and near the page's end the scroll cannot clamp the field out
-// from under the caret. Mounted on the field's container, which holds its Expand all
-// control too.
+// The search field, whose words reach the Model as the user types, with the height the
+// files keep while a query applies: the height the body reached on screen, down to the
+// window's foot, so what follows the diff in view stays put, and near the page's end
+// the scroll cannot clamp the field out from under the caret. Mounted on the field's
+// container, which holds its Expand all control too.
 const Search = Mount.makeStream("SearchDiffFiles", {}, (box             ) =>
   listenEvents             ((send, signal) => {
     const field = box.querySelector                  ("input");
     if (!field) return;
-    asSearchField(field);
     const typed = () => {
       const query = field.value ?? "";
       const body = field.closest(".lf-diff-body");
       let hold = "";
       if (body && needleOf(query)) {
         const { top, height } = body.getBoundingClientRect();
-        hold = layoutPx(Math.max(0, Math.min(height, innerHeight - top)));
+        hold = layoutPx(clamp(height, 0, innerHeight - top));
       }
       send(DiffMessage.Searched({ query, hold }));
     };
@@ -2208,11 +2209,11 @@ function threadOutlet(h   , key        , about                ) {
 // `data-lf-authored` on the generated outlet rather than on `<lf-diff-note>` itself
 // stops `diff-drawn.css`'s `@scope` without making `authoredHolder` or `passages.ts`
 // treat the first note's words as `<lf-diff>`'s own label. Where the note's line or file
-// is absent, the wrapper states the address it lost, which heads the note's card (notes.css).
+// is absent, the wrapper states the address it lost, which heads the note's card (diff-drawn.css).
 const drawNote = (h   , node               , unmatched                = null) =>
   h.div
     .key(`note:${node.key}`)
-    .class("lf-diff-note-outlet")
+    .class("lf-code-note")
     .attr("data-lf-authored", "")
     .attr("data-lf-unmatched", unmatched ?? undefined)
     .attr(
@@ -3088,7 +3089,7 @@ const userLeaves = (path        ) =>
   );
 
 const attempt =    (work                                     ) =>
-  Effect.tryPromise({ try: work, catch: (error) => error });
+  Effect.tryPromise({ try: work, catch: describeFailure });
 
 // A file's rows drawn by Pierre while the file is wanted and its rows of its current
 // text and expansion state are missing, in a Subscription named by that text
@@ -3113,11 +3114,11 @@ const renderOne = (
           ),
           Effect.match({
             onSuccess: (rendering) => DiffMessage.RenderedFile({ path, rendering }),
-            onFailure: (error) =>
+            onFailure: (message) =>
               DiffMessage.FailedRenderFile({
                 path,
                 fileKey,
-                message: describeFailure(error),
+                message,
               }),
           }),
         ),

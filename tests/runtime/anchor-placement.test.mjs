@@ -33,6 +33,7 @@ import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/shadow-stage.js";
 
 import { random } from "./seeded.mjs";
+import { settled as told } from "./timing.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";
 
@@ -486,7 +487,6 @@ test("placement tells a thread whose section moves or comes, wherever it then st
     msgs: [],
     root: {},
   });
-  const told = () => new Promise((done) => setTimeout(done, 0));
   try {
     placement.read({
       threads: [

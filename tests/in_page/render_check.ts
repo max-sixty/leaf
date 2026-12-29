@@ -17,7 +17,7 @@ import {
 } from "/runtime/check-api.js";
 import { closestAcross, drawnElements } from "/runtime/lib/shadow-tree.js";
 import { afterPresentation, frameFor } from "/runtime/widget-api.js";
-import { layoutChanged, nextPass } from "../../dev/leaf_dev/in_page/layout_passes.js";
+import { layoutChanged, nextPass } from "../../dev/in_page/layout_passes.js";
 import { availableCommands } from "./keyboard.js";
 
 const scrollers = () =>

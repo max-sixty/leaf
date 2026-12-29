@@ -1,6 +1,6 @@
 /** The `leaf` command `server/main.ts` runs, with what it does as a command ends. */
 import { BunServices } from "@effect/platform-bun";
-import { Config, Effect, FileSystem, Layer, Option } from "effect";
+import { Effect, FileSystem, Layer } from "effect";
 import { Command, Flag } from "effect/cli";
 import type { CommandObservationSummary } from "../platform/cli-presenter";
 import { HARNESS_SESSION_ENV_VARS } from "../platform/env";
@@ -10,10 +10,7 @@ import { subcommandLoaders } from "./loaders";
 
 const inHarnessSession = Effect.gen(function* () {
   for (const name of HARNESS_SESSION_ENV_VARS) {
-    const value = yield* Config.option(Config.String(name)).pipe(
-      Effect.orElseSucceed(() => Option.none<string>()),
-    );
-    if (Option.isSome(value) && value.value.length > 0) return true;
+    if ((yield* readEnv(name)) !== undefined) return true;
   }
   return false;
 });

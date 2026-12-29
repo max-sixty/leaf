@@ -21,7 +21,7 @@ import {
   PAGE_FILES_DIR,
   pageFiles,
 } from "../../lib/page-fixtures.ts";
-import { runChecked } from "../../lib/process.ts";
+import { ISOLATED_BUN_FLAGS, runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { KEPT } from "./counts.ts";
 import { COLLECTIONS, collectionSources } from "./pages.ts";
@@ -66,9 +66,7 @@ const runTsMode = <T>(mode: "--cpu" | "--count", plan: BenchPlan) =>
   runChecked(
     process.execPath,
     [
-      "--no-install",
-      "--no-env-file",
-      "--config=/dev/null",
+      ...ISOLATED_BUN_FLAGS,
       `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
       RUNNER,
       mode,

@@ -24,6 +24,7 @@ import { agentSays, runOf, type WordPart } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
 import { inlineText, joinInline, type Inline } from "../lib/inline.js";
+import { stepStanding, type StandingMark } from "../lib/standing-mark.js";
 import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -99,26 +100,6 @@ type QuestionSeats = Readonly<{
   carrying: ReadonlyMap<string, readonly string[]>;
 }>;
 
-// What each state reads as to assistive tech, which hears no mark.
-const PLAN_STATES = Object.freeze({
-  waiting: "Not started",
-  running: "Under way",
-  done: "Done",
-  failed: "Failed",
-  dropped: "Dropped",
-});
-
-const PLAN_MARKS = Object.freeze({
-  waiting: null,
-  done: "check",
-  running: "activity",
-  stalled: null,
-  later: null,
-  on_hold: null,
-  failed: "cross",
-  dropped: "subtract",
-} as const);
-
 // Pre-computed relative age props for `PanelAge` (`panel-helpers.ts`), evaluated inside
 // the panel's frame atom so clock ticks stay subscribed.
 const ageProps = (ts: string, get: AtomRead = readAtom): AgeProps => ({
@@ -126,27 +107,16 @@ const ageProps = (ts: string, get: AtomRead = readAtom): AgeProps => ({
   text: shortAgo(get, ts),
 });
 
-// Where a step stands, and for an ended one how it ended.
-const planFace = ({ outcome, lead }: PlanStep) =>
-  outcome ?? (lead.state === "ended" ? "done" : lead.state);
-
-// A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
-// says so in the word its record says on every other surface, and one waiting on the
-// user says that.
-const planWord = (step: PlanStep, agent: string) => {
-  const face = planFace(step);
-  if (
-    step.outcome === null &&
-    (face === "stalled" ||
-      face === "on_hold" ||
-      face === "later" ||
-      step.lead.reason !== null)
-  )
-    return ownTaskWord(step.lead, agent).text;
-  return face === "waiting" && step.lead.next_actor === "user"
-    ? "Waiting on me"
-    : PLAN_STATES[face as keyof typeof PLAN_STATES];
-};
+// What a step's mark reads as to assistive tech, which hears no mark: how it ended,
+// whose turn its question is, or the word its task says on every other surface.
+const planWord = ({ outcome, lead }: PlanStep, standing: StandingMark, agent: string) =>
+  outcome
+    ? capitalized(outcome)
+    : standing === "user"
+      ? "Waiting on me"
+      : standing === "agent"
+        ? `Waiting on ${agent}`
+        : ownTaskWord(lead, agent).text;
 
 // The goals with work still to do. A finished one is among what the agent has done.
 const openGoals = (get: AtomRead) => get(planAtom).filter((goal) => goal.open);
@@ -161,19 +131,18 @@ function planProgress(goals: readonly PlanStep[]) {
 }
 
 function planStepProps(step: PlanStep, get: AtomRead): PlanStepProps {
-  const { record, lead, steps } = step;
-  const face = planFace(step);
+  const { record, steps } = step;
+  const standing = stepStanding(step);
   const start = "start" in record ? record.start : null;
-  const onUser = step.outcome === null && lead.next_actor === "user";
   return {
     key: record.id,
-    face,
-    word: planWord(step, get(agentAtom)),
-    mark: PLAN_MARKS[face],
+    standing,
+    word: planWord(step, standing, get(agentAtom)),
     title: workListTitleWith(get, record),
-    onUser,
     runningAge:
-      !onUser && record.state === "running" && start ? ageProps(start.ts, get) : null,
+      standing !== "user" && record.state === "running" && start
+        ? ageProps(start.ts, get)
+        : null,
     runningText: start ? start.text : null,
     detail: start
       ? null
@@ -265,7 +234,7 @@ const emptyListText = (owner: WorkListOwner, get: AtomRead = readAtom) =>
 // list follows the walk rather than standing where it was.
 const walkedStop = (get: AtomRead = readAtom) => {
   const walk = shownWalk(get);
-  return walk?.kind === "work-list" ? walk.target : null;
+  return walk?.kind === "question" ? walk.target : null;
 };
 
 // An own task's word in a message's head hands its task here

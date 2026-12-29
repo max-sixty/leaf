@@ -1,6 +1,6 @@
 /**
- * Shared HTTP cache and sample-sandbox policy constants used by Leaf's local
- * server, hosted container server, and Cloudflare Worker edge.
+ * Shared HTTP cache, sample-sandbox policy, and byte-range parsing helpers used
+ * by Leaf's local server, hosted container server, and Cloudflare Worker edge.
  *
  * Intentionally dependency-free (no `effect`, `bun`, or `node:*` imports) so
  * the Worker edge bundle stays minimal.
@@ -68,4 +68,25 @@ export const sampleCorsHeaders = (
     "Access-Control-Expose-Headers": "*",
     "Referrer-Policy": "no-referrer",
   };
+};
+
+/**
+ * Parse a single HTTP `Range: bytes=…` header against a `total`-byte resource.
+ *
+ * Returns a half-open `[start, end)` range, `"unsatisfiable"` when a valid
+ * `bytes=` spec cannot be satisfied (answer `416` with `Content-Range: bytes *\/<total>`),
+ * or `undefined` when the header is absent, non-byte, multi-range, or malformed
+ * (answer `200` with the whole resource).
+ */
+export const parseByteRange = (
+  header: string | null | undefined,
+  total: number,
+): { readonly start: number; readonly end: number } | "unsatisfiable" | undefined => {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (match === null) return undefined;
+  const [, first = "", last = ""] = match;
+  if (first === "" && last === "") return undefined;
+  const start = first === "" ? Math.max(0, total - Number(last)) : Number(first);
+  const end = first === "" || last === "" ? total : Math.min(total, Number(last) + 1);
+  return start < end ? { start, end } : "unsatisfiable";
 };

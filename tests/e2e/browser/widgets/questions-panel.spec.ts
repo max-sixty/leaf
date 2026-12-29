@@ -1,21 +1,22 @@
 /** Questions in the floating panel: cards for open and answered questions, identity,
  *  grouping, walk order, carried answers, and work-plan widgets. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as WidgetsQuestionsPanel from "../../../in_page/widgets_questions_panel.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
-import { openQuestions } from "../../harness/actions.ts";
+import { boxOf, openQuestions, showDone } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectKeyFaces,
+  expectNear,
   holdMatching,
   holdRoutes,
   openPage,
+  PANEL,
   panelSettled,
+  panelTabButton,
   panelView,
   rendered,
   resized,
@@ -24,10 +25,10 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { claimPage, expectNear } from "../margin/helpers.ts";
-import { expectWalkPosition, PANEL, showDone } from "../navigation/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
+import { expectWalkPosition } from "../navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
-import { boxOf, expectKeyFaces, QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
+import { QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -405,16 +406,7 @@ test("Questions opens from the folded Leaf with the question and answers togethe
   page,
   serve,
 }) => {
-  const dir = path.join(REPO_ROOT, "examples");
-  const served = await serve(
-    fs.readFileSync(path.join(dir, "alert-review.html"), "utf8"),
-    {
-      packages: JSON.parse(
-        fs.readFileSync(path.join(dir, "alert-review.layer.json"), "utf8"),
-      ) as string[],
-      reading: false,
-    },
-  );
+  const served = await serve.authored("alert-review");
   await openPage(page, served.url);
   await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
 
@@ -1522,34 +1514,7 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   page,
   serve,
 }) => {
-  const devDir = path.join(REPO_ROOT, "examples", "developer");
-  const served = await serve(
-    fs.readFileSync(path.join(devDir, "work-review.html"), "utf8"),
-    {
-      packages: JSON.parse(
-        fs.readFileSync(path.join(devDir, "work-review.layer.json"), "utf8"),
-      ) as string[],
-      reading: false,
-    },
-  );
-  const [firstEvent, ...restEvents] = fs
-    .readFileSync(path.join(devDir, "work-review.jsonl"), "utf8")
-    .split("\n")
-    .filter((l) => l.trim().length > 0)
-    .map(
-      (l) =>
-        JSON.parse(l) as {
-          kind: string;
-          author: "user" | "agent" | "page";
-          [k: string]: unknown;
-        },
-    );
-  const admitted = await served.postEvent(firstEvent!);
-  for (const event of restEvents) {
-    served.appendEvent(
-      event["item"] === firstEvent!["id"] ? { ...event, item: admitted.id } : event,
-    );
-  }
+  const served = await serve.authored("work-review");
   await claimPage(served.pageDir, { ...isolatedSession.env, LEAF_AGENT: "Codex" });
   await openPage(page, served.url);
 
@@ -1583,11 +1548,64 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   const launch = plan.getByRole("button", { name: /Start the pilot/ });
   await expect(launch).toHaveCount(0);
 
+  // A goal on hold inside the goal, whose own question waits on the user.
+  served.appendEvent({
+    kind: "task",
+    author: "agent",
+    agent: "Codex",
+    id: "wr-signing",
+    parent_task: "wr-checks",
+    subject: { kind: "page" },
+    title: "Sign the release",
+    state: "on_hold",
+    waiting_on: "a certificate",
+  });
+  served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Codex",
+    revision: 1,
+    parent_task: "wr-signing",
+    title: "Certificate",
+    text: "Whose certificate do we sign with?",
+    question: true,
+  });
+  await told(page);
+  const signing = checks!.locator(".lf-plan-line", { hasText: "Sign the release" });
+  await expect(signing).toContainText("Waiting on a certificate");
+  await expect(signing.locator(".lf-plan-status")).toHaveCount(0);
+
+  const view = await openQuestions(page);
+  await panelTabButton(page, "Tasks").click();
+  await view.locator(".lf-fp-settled", { hasText: "Plan" }).click();
+  // The page's plan and the panel's mark a step alike.
+  for (const steps of [checks!, view.locator(".lf-fp-plan").first()]) {
+    const marks = steps.locator("svg[data-lf-symbol]");
+    await expect(marks).toHaveCount(8);
+    expect(
+      await marks.evaluateAll((all) =>
+        all.map((mark) =>
+          ["data-lf-symbol", "data-lf-tone"].map((name) => mark.getAttribute(name)),
+        ),
+      ),
+    ).toEqual([
+      ["check", "muted"],
+      ["waiting", "warn"],
+      ["pause", "warn"],
+      ["inbox", "ok"],
+      ["inbox", "ok"],
+      ["inbox", "ok"],
+      ["inbox", "ok"],
+      ["waiting", "accent"],
+    ]);
+  }
+  await page.keyboard.press("Escape");
+
   await runLeaf(
     ["task", "status", served.pageDir, "wr-access", "done", "--text", "Access revoked"],
     isolatedSession.env,
   );
-  await expect(checks!).toContainText("2 of 6 done");
+  await expect(checks!).toContainText("2 of 7 done");
   await expect(plan).toContainText("Access revoked");
   await expect(plan).not.toContainText("Waiting on “");
   await expect(launch).toContainText("Done · Check access after a member leaves");

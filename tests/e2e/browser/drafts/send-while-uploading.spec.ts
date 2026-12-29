@@ -2,10 +2,11 @@
  *  sending, the message goes once with the picture as the upload lands, and what the
  *  user does in between can take the press back. */
 import type { Locator, Page, Route } from "playwright/test";
-import type * as LayoutPasses from "../../../../dev/leaf_dev/in_page/layout_passes.ts";
+import type * as LayoutPasses from "../../../../dev/in_page/layout_passes.ts";
 import {
   panelField,
   pastePngFromClipboard,
+  pressKeys,
   storedDrafts,
   textField,
 } from "../../harness/actions.ts";
@@ -24,16 +25,14 @@ import {
   sending,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { BOX, composeWith, press } from "./helpers.ts";
+import { BOX, composeWith } from "./helpers.ts";
 
 interface UploadWindow extends Window {
   readingAt?: [Element | null, number];
 }
 type BoxKind = "comment" | "card" | "panel" | "page";
 
-const layoutPasses = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
+const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 const WORDS = "The heading wraps here";
 
 async function serveQuestion(serve: ServeFixture) {
@@ -408,7 +407,7 @@ for (const act of ["escape", "press away", "remove"] as const) {
           ? page.keyboard.press("Escape")
           : page.locator("h1").click());
         await expect(field).toHaveCount(0);
-        await press(page, "g", "i");
+        await pressKeys(page, "g", "i");
         await expect(field).toBeFocused();
       }
       await expect(send).not.toHaveAttribute("aria-busy", "true");

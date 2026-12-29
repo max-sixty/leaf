@@ -22,7 +22,7 @@ import {
 
 
 } from "../../dom/keyboard/key-reading.js";
-import { askKey } from "../../dom/keyboard/outside-keys.js";
+import { askKey } from "../../dom/keyboard/key-scopes.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { readAtom,               } from "../../base/state-atom.js";
 
@@ -31,7 +31,7 @@ import { readAtom,               } from "../../base/state-atom.js";
  *  lead to it, as `g T` leads to Threads. Empty where none does, as while a text box
  *  keeps the command's letter for its typing. A field's end and a menu row show these. */
 export const pressesOf = (get          , id        )                    => {
-  const listed = keyReading(get)?.reading.commands.find(({ at }) => at.command === id);
+  const listed = keyReading(get).reading.commands.find(({ at }) => at.command === id);
   return (listed?.keys.length ? listed.keys.slice(0, 1) : (listed?.through ?? [])).map(
     spell,
   );
@@ -52,30 +52,28 @@ const ON_THE_PAGE              = {
 /** What `?` would list on the page itself. `addressOf` falls back to it, so a click on one
  *  of the page's controls reaches its command while focus sits in a box that keeps the
  *  command's key. */
-const onThePage = Atom.make((get) => {
-  const mirrored = keyReading(get);
-  return mirrored
-    ? readKeys(
-        { location: ON_THE_PAGE, scopes: mirrored.input.scopes },
-        get(quickShortcutsAtom),
-      ).commands
-    : [];
-});
+const onThePage = Atom.make(
+  (get) =>
+    readKeys(
+      { location: ON_THE_PAGE, scopes: keyReading(get).input.scopes },
+      get(quickShortcutsAtom),
+    ).commands,
+);
 /** The address of the command `id` where the user is now, falling back to the page-level
  *  reading so clicking a panel control while focus sits inside a box still reaches it. */
 export const addressOf = (get          , id        )                    => {
-  const reading = keyReading(get)?.reading;
+  const reading = keyReading(get).reading;
   return (
-    reading?.bindings.find(({ to }) => to.command === id)?.to ??
-    reading?.commands.find(({ at }) => at.command === id)?.at ??
-    reading?.touch.find(({ at, runs }) => runs && at.command === id)?.at ??
+    reading.bindings.find(({ to }) => to.command === id)?.to ??
+    reading.commands.find(({ at }) => at.command === id)?.at ??
+    reading.touch.find(({ at, runs }) => runs && at.command === id)?.at ??
     get(onThePage).find(({ at }) => at.command === id)?.at ??
     null
   );
 };
 
 const touchRow = (get          , command        ) =>
-  keyReading(get)?.reading.touch.find(({ at }) => at.command === command) ?? null;
+  keyReading(get).reading.touch.find(({ at }) => at.command === command) ?? null;
 function place(command        ) {
   return registerPageControl({
     key: `command:${command}`,
@@ -100,7 +98,7 @@ function place(command        ) {
 }
 
 // The mode the user is in now, whose way out this row is, named by that row's title.
-const mode = (get          ) => keyReading(get)?.reading.mode ?? null;
+const mode = (get          ) => keyReading(get).reading.mode;
 const MODE_EXIT = "mode:exit";
 function placeModeExit() {
   return registerPageControl({
@@ -119,10 +117,9 @@ function placeModeExit() {
   });
 }
 
-const touchCommands = Atom.make((get) => {
-  const reading = keyReading(get)?.reading;
-  return reading ? reading.touch.map(({ at }) => at.command) : null;
-}).pipe(Atom.withEquality(Equal.equals));
+const touchCommands = Atom.make((get) =>
+  keyReading(get).reading.touch.map(({ at }) => at.command),
+).pipe(Atom.withEquality(Equal.equals));
 
 /** Register a row for each command the reading lists for a finger that has none yet, and
  *  for the active mode's exit, whenever the keyboard reading changes, each withdrawn as
@@ -138,7 +135,6 @@ export const touchControlsLayer = Layer.effectDiscard(
     yield* Atom.toStream(touchCommands).pipe(
       Stream.runForEach((commands) =>
         Effect.sync(() => {
-          if (!commands) return;
           // Every row this reading lists, as one change to the page's controls.
           Atom.batch(() => {
             if (!placed.has(MODE_EXIT)) placed.set(MODE_EXIT, placeModeExit());

@@ -16,7 +16,6 @@ import {
   Component,
   Effect,
   Html,
-  Mount,
   Option,
   Renderer,
   Schema,
@@ -39,25 +38,26 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
+import { readParked } from "/runtime/lib/parked.js";
+import { clamp } from "/runtime/lib/rect.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { asSearchField, focusDestination, readLivePages } from "/runtime/widget-api.js";
+import { focusDestination, readLivePages } from "/runtime/widget-api.js";
 import {
   buildFocusUrl,
   buildOpenPageUrl,
   flattenLiveDecisions,
   focusTargetFor,
-  isSnoozed,
+  isParked,
   nextKeyAfter,
   partitionDecisions,
   prefetchCandidates,
   provenanceLabel,
-  snoozeSignature,
+  parkSignature,
   InboxDecision,
-  type SnoozedMap,
 } from "./inbox-model.js";
 import { makeInboxStageMount } from "./inbox-stage.js";
 
-const KEPT_KEYS = ["layout", "snoozedOpen"] as const;
+const KEPT_KEYS = ["layout", "parkedOpen"] as const;
 
 const LivePagesAtom = UiAtom.share(
   Atom.make((get) => readLivePages(get)),
@@ -75,7 +75,7 @@ const InboxModel = Schema.Struct({
   afterShownKey: Schema.NullOr(Schema.String),
   expanded: Schema.Boolean,
   search: Schema.String,
-  snoozedOpen: Schema.Boolean,
+  parkedOpen: Schema.Boolean,
   focusSeq: Schema.Number,
 });
 type InboxModel = typeof InboxModel.Type;
@@ -95,23 +95,11 @@ const InboxMessage = UiSchema.TaggedEnum({
   ToggleExpanded: {},
   SetSearch: { value: Schema.String },
   ClearSearch: {},
-  ToggleSnoozedBand: {},
-  SnoozeDecision: { decision: InboxDecision },
+  ToggleParkedBand: {},
+  ParkDecision: { decision: InboxDecision },
   FrameReturn: {},
 });
 type InboxMessage = typeof InboxMessage.Type;
-
-function readSnoozed(props: InboxProps): SnoozedMap {
-  const reading = props.state?.snooze;
-  return reading && "units" in reading
-    ? Object.fromEntries(
-        Object.entries(reading.units).map(([key, { detail }]) => [
-          key,
-          detail.as as string | null,
-        ]),
-      )
-    : {};
-}
 
 function keepSetting(
   props: InboxProps,
@@ -120,16 +108,6 @@ function keepSetting(
 ) {
   return Kept.set({ id: props.id ?? "", name, scope: props.scope }, value);
 }
-
-const SearchFieldMount = Mount.make(
-  "Inbox.SearchField",
-  {},
-  (field: HTMLInputElement) =>
-    Effect.sync(() => {
-      asSearchField(field);
-      return Component.noop;
-    }),
-);
 
 const Shell = Renderer.ref<HTMLDivElement>("Inbox.shell");
 
@@ -155,7 +133,7 @@ const SEARCH_MARKS = searchFieldMarks("lf-inbox-search-wrap", {
   label: "Find a question",
 });
 
-/** The listed decisions, in the open and snoozed lists the filter leaves, and `walk`, the
+/** The listed decisions, in the open and parked lists the filter leaves, and `walk`, the
  *  rows drawn, in order. */
 function partitionOf({
   model,
@@ -167,10 +145,10 @@ function partitionOf({
   readonly reads: { readonly livePages: ReturnType<typeof readLivePages> };
 }) {
   const all = reads.livePages ? flattenLiveDecisions(reads.livePages) : [];
-  const snoozed = readSnoozed(props);
-  const { open, snoozedItems } = partitionDecisions(all, snoozed, model.search);
-  const walk = model.snoozedOpen ? [...open, ...snoozedItems] : open;
-  return { all, snoozed, open, snoozedItems, walk };
+  const parked = readParked(props.state);
+  const { open, parkedItems } = partitionDecisions(all, parked, model.search);
+  const walk = model.parkedOpen ? [...open, ...parkedItems] : open;
+  return { all, parked, open, parkedItems, walk };
 }
 
 /** The Model's fields while the pane shows `decision`, or nothing. */
@@ -219,7 +197,7 @@ const Inbox = Html.component({
       afterShownKey: null,
       expanded: false,
       search: "",
-      snoozedOpen: kept.snoozedOpen === true,
+      parkedOpen: kept.parkedOpen === true,
       focusSeq: 0,
     };
   },
@@ -261,7 +239,7 @@ const Inbox = Html.component({
           ? delta > 0
             ? 0
             : walk.length - 1
-          : Math.max(0, Math.min(walk.length - 1, at + delta));
+          : clamp(at + delta, 0, walk.length - 1);
       const next = walk[to];
       if (!next || next.key === $.model.selectedKey) return $.model;
       return $.evolve({
@@ -296,21 +274,21 @@ const Inbox = Html.component({
 
     ClearSearch: ($) => $.evolve({ search: "" }),
 
-    ToggleSnoozedBand: ($) => {
-      const snoozedOpen = !$.model.snoozedOpen;
-      return $.evolve({ snoozedOpen }).run(
-        keepSetting($.props, "snoozedOpen", snoozedOpen),
+    ToggleParkedBand: ($) => {
+      const parkedOpen = !$.model.parkedOpen;
+      return $.evolve({ parkedOpen }).run(
+        keepSetting($.props, "parkedOpen", parkedOpen),
       );
     },
 
-    SnoozeDecision: ($, { decision }) => {
-      const { open, snoozed } = partitionOf($);
-      const nowSnoozed = !isSnoozed(decision, snoozed);
-      const nextKey = nowSnoozed ? nextKeyAfter(open, decision.key) : decision.key;
+    ParkDecision: ($, { decision }) => {
+      const { open, parked } = partitionOf($);
+      const nowParked = !isParked(decision, parked);
+      const nextKey = nowParked ? nextKeyAfter(open, decision.key) : decision.key;
       const nextItem =
-        open.find((d) => d.key === nextKey) ?? (nowSnoozed ? null : decision);
+        open.find((d) => d.key === nextKey) ?? (nowParked ? null : decision);
       const view =
-        nowSnoozed && !nextItem && $.model.layout === "queue" ? "queue" : $.model.view;
+        nowParked && !nextItem && $.model.layout === "queue" ? "queue" : $.model.view;
       return $.evolve({
         ...showing(open, nextItem),
         view,
@@ -318,14 +296,12 @@ const Inbox = Html.component({
       }).run(
         ...(nextItem ? [] : [FocusQueue.make({})]),
         RecordAction.make({
-          verb: "snooze",
+          verb: "park",
           detail: {
             decision: decision.key,
-            as: nowSnoozed ? snoozeSignature(decision) : null,
+            as: nowParked ? parkSignature(decision) : null,
           },
-          says: nowSnoozed
-            ? `Snoozed ${decision.title}`
-            : `Unsnoozed ${decision.title}`,
+          says: nowParked ? `Parked ${decision.title}` : `Unparked ${decision.title}`,
         }).pipe(Command.asNoop),
       );
     },
@@ -346,7 +322,7 @@ const Inbox = Html.component({
     const exhibit = Boolean(props.exhibit);
     const livePages = h.reads.livePages;
     const loading = !exhibit && livePages === null;
-    const { all, snoozed, open, snoozedItems, walk } = partitionOf({
+    const { all, parked, open, parkedItems, walk } = partitionOf({
       model,
       props,
       reads: h.reads,
@@ -359,7 +335,7 @@ const Inbox = Html.component({
     // Highlight the active/selected row only when it is actually in the list; once an
     // answered decision leaves the queue while its pane stays open, highlight nothing
     // until the user moves so the list doesn't mislabel a different row as open.
-    const listed = [...open, ...snoozedItems];
+    const listed = [...open, ...parkedItems];
     const highlighted =
       listed.find((d) => d.key === model.selectedKey) ??
       (activeOffQueue ? undefined : listed[0]);
@@ -370,7 +346,7 @@ const Inbox = Html.component({
     );
     const hasSeat = iconNodes.length > 0;
     const openCount = open.length;
-    const waiting = all.filter((d) => !isSnoozed(d, snoozed)).length;
+    const waiting = all.filter((d) => !isParked(d, parked)).length;
 
     const inboxKeys: DrawnKeys<InboxMessage> = {
       title: "In Decision Inbox",
@@ -429,7 +405,7 @@ const Inbox = Html.component({
           h.div.class("lf-inbox-row-top").children(
             h.span
               .class("lf-inbox-dot")
-              .attr("data-lf-state", muted ? "snoozed" : "ready")
+              .attr("data-lf-state", muted ? "parked" : "ready")
               .attr("aria-hidden", "true"),
             h.span.class("lf-inbox-row-title").children(decision.title),
           ),
@@ -479,14 +455,18 @@ const Inbox = Html.component({
                     .children(drawSource(h, iconNodes))
                 : null,
               h.header.class("lf-inbox-bar").children(
-                h.div.class("lf-inbox-brand").children(
-                  symbolSvg(h, "inbox", "lf-action-symbol"),
-                  h.span.class("lf-inbox-title").children("Decision Inbox"),
-                  h.span
-                    .class("lf-inbox-badge")
-                    .attr("data-lf-zero", waiting === 0 ? "1" : undefined)
-                    .children(String(waiting)),
-                ),
+                h.div
+                  .class("lf-inbox-brand")
+                  .children(
+                    symbolSvg(h, "inbox", "lf-action-symbol"),
+                    h.span.class("lf-inbox-title").children("Decision Inbox"),
+                    waiting > 0
+                      ? h.span
+                          .class("lf-badge-count")
+                          .attr("data-lf-turn", "user")
+                          .children(String(waiting))
+                      : null,
+                  ),
                 h.div.class("lf-inbox-controls").children(
                   radioGroup(h, {
                     key: "inbox-layout",
@@ -519,12 +499,11 @@ const Inbox = Html.component({
                             .value(model.search)
                             .on("input", ({ value }) =>
                               InboxMessage.SetSearch({ value }),
-                            )
-                            .onMount(SearchFieldMount()),
+                            ),
                         onClear: InboxMessage.ClearSearch(),
                       }),
 
-                      loading || (openCount === 0 && snoozedItems.length === 0)
+                      loading || (openCount === 0 && parkedItems.length === 0)
                         ? h.p
                             .class("lf-rows-empty")
                             .children(
@@ -542,32 +521,27 @@ const Inbox = Html.component({
                             .children(open.map((d) => drawDecisionRow(d, false)))
                         : null,
 
-                      snoozedItems.length > 0
+                      parkedItems.length > 0
                         ? h.div.class("lf-inbox-group").children(
                             h.button
-                              .attrs(pressAttributes("inline", "lf-inbox-group-toggle"))
+                              .attrs(pressAttributes("fold", "lf-inbox-group-toggle"))
+                              .attr("data-lf-band", "")
                               .attr(
                                 "aria-expanded",
-                                model.snoozedOpen ? "true" : "false",
+                                model.parkedOpen ? "true" : "false",
                               )
-                              .on("click", InboxMessage.ToggleSnoozedBand())
+                              .on("click", InboxMessage.ToggleParkedBand())
                               .children(
-                                h.span
-                                  .class("lf-inbox-group-caret")
-                                  .attr("aria-hidden", "true")
-                                  .children(model.snoozedOpen ? "▾" : "▸"),
-                                h.span
-                                  .class("lf-inbox-group-label")
-                                  .children("Snoozed"),
+                                h.span.children("Parked"),
                                 h.span
                                   .class("lf-inbox-group-count")
-                                  .children(String(snoozedItems.length)),
+                                  .children(String(parkedItems.length)),
                               ),
-                            model.snoozedOpen
+                            model.parkedOpen
                               ? h.div
                                   .class("lf-inbox-rows")
                                   .children(
-                                    snoozedItems.map((d) => drawDecisionRow(d, true)),
+                                    parkedItems.map((d) => drawDecisionRow(d, true)),
                                   )
                               : null,
                           )
@@ -628,14 +602,12 @@ const Inbox = Html.component({
                                     .attrs(pressAttributes("word"))
                                     .on(
                                       "click",
-                                      InboxMessage.SnoozeDecision({
+                                      InboxMessage.ParkDecision({
                                         decision: active,
                                       }),
                                     )
                                     .children(
-                                      isSnoozed(active, snoozed)
-                                        ? "Unsnooze"
-                                        : "Snooze",
+                                      isParked(active, parked) ? "Unpark" : "Park",
                                     )
                                 : null,
                             ),

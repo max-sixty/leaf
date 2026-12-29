@@ -2,17 +2,20 @@
  *  panel views, card transcript scroll, carets, selections, drafts, margin controls,
  *  tab panels, panes, and focus-visible rings when the window is away. */
 import { chromium, type Locator, type Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Checkpoint from "../../../in_page/checkpoint.ts";
 import type * as ArrivalRecord from "../../../in_page/navigation_arrival_record.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import {
+  marginControl,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
   panelField,
   selectWords,
+  setVisibility,
   storedDrafts,
+  userComment,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -26,8 +29,10 @@ import {
 } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
+  expectNear,
   holdRoutes,
   openPage,
+  panelMenuAt,
   panelTab,
   panelView,
   rendered,
@@ -40,20 +45,13 @@ import {
   consumeBrowserErrors,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
-import {
-  executableRevision,
-  openVersionsMenu,
-  suggestionControl,
-} from "../projection/helpers.ts";
-import { holdRuntimeReloadAtLeaf, setVisibility } from "../startup/helpers.ts";
-import { userComment } from "./helpers.ts";
+import { executableRevision } from "../projection/helpers.ts";
+import { holdRuntimeReloadAtLeaf } from "../startup/helpers.ts";
 
 test.use({ watchShifts: false });
 
 const checkpoint = inPage<typeof Checkpoint>("tests/in_page/checkpoint.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const arrivalRecord = inPage<typeof ArrivalRecord>(
   "tests/in_page/navigation_arrival_record.js",
 );
@@ -109,9 +107,6 @@ const navSettled = (page: Page) =>
       (window as Window & { navigation?: { transition: unknown } }).navigation
         ?.transition === null,
   );
-
-const expectNear = (actual: number, expected: number, tol = 2) =>
-  expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tol);
 
 const topOf = (loc: Locator) => loc.evaluate((el) => el.getBoundingClientRect().top);
 
@@ -255,7 +250,7 @@ test("a reload keeps where a card was read to", async ({ page, serve }) => {
   await reloadSettled(page);
   await expect(card).toBeVisible();
   await scrollSettled(page);
-  expectNear(await transcript.evaluate((box) => box.scrollTop), readTo);
+  expectNear(await transcript.evaluate((box) => box.scrollTop), readTo, 2);
 });
 
 for (const where of ["reply", "rewrite", "comment"] as const) {
@@ -337,7 +332,7 @@ for (const where of ["Tasks", "Versions", "Threads read down"] as const) {
       await expect(title).toHaveText("Tasks");
       view = page.locator(panelView("work-list"));
     } else if (where === "Versions") {
-      view = await openVersionsMenu(page);
+      view = await panelMenuAt(page, "versions");
       await expect(title).toHaveText("Versions");
     } else {
       await openThreads(page);
@@ -366,7 +361,7 @@ for (const where of ["Tasks", "Versions", "Threads read down"] as const) {
     await expect(view).toBeVisible();
     await expect(title).toHaveText(where.split(" read")[0]!);
     await scrollSettled(page);
-    expectNear(await view.evaluate((el) => el.scrollTop), readTo);
+    expectNear(await view.evaluate((el) => el.scrollTop), readTo, 2);
   });
 }
 
@@ -382,7 +377,7 @@ test("a reload keeps the user on the Versions row or Compare button they were on
     "three",
   );
   await openPage(page, served.baseUrl);
-  const view = await openVersionsMenu(page);
+  const view = await panelMenuAt(page, "versions");
   await expect(page.locator(".lf-fp-title")).toHaveText("Versions");
   await expect(view.locator(".lf-fp-version")).toHaveCount(3);
   const other = view
@@ -604,7 +599,7 @@ test(
     await scrollSettled(page);
     await expect(note).toBeFocused();
     expect(await readInput()).toEqual(["kept words", 2, 6]);
-    expectNear(await topOf(note), top);
+    expectNear(await topOf(note), top, 2);
   },
 );
 
@@ -652,7 +647,7 @@ test(
     );
     await rendered(page);
     await scrollSettled(page);
-    expectNear(await page.evaluate(() => scrollY), 300);
+    expectNear(await page.evaluate(() => scrollY), 300, 2);
   },
 );
 
@@ -672,7 +667,7 @@ test(
     await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
     await rendered(page);
     await scrollSettled(page);
-    expectNear(await topOf(sample), top);
+    expectNear(await topOf(sample), top, 2);
   },
 );
 
@@ -698,7 +693,7 @@ test("a revision that reloads keeps the user on a margin control (accept and mar
     { element: "fence", quote: "north fence" },
     { element: "fence", quote: "south fence" },
   ]);
-  const accept = suggestionControl(page, "sug-refill", "accept");
+  const accept = marginControl(page, "suggestion:sug-refill", "accept");
   const markers = page.locator('[data-lf-margin-for="fence"] .lf-margin-marker');
   let version = 2;
   for (const control of ["accept", "marker"] as const) {
@@ -733,7 +728,7 @@ test("a reload lands a user whose margin control is gone at the reading place", 
       await row.locator(".lf-margin-more").click();
       on = row.locator('.lf-margin-options [data-lf-margin-entry-key^="reading:"]');
     } else {
-      on = suggestionControl(page, "sug-refill", "accept");
+      on = marginControl(page, "suggestion:sug-refill", "accept");
     }
     await on.focus();
     await expect(on).toBeFocused();
@@ -829,7 +824,7 @@ test(
     await waitUntilReady(page);
     await scrollSettled(page);
     expect(await page.evaluate(() => getSelection()?.toString())).toBe("Paragraph 30.");
-    expectNear(await page.evaluate(() => scrollY), there);
+    expectNear(await page.evaluate(() => scrollY), there, 2);
     if (sawDepartureRefusal) {
       await consumeBrowserErrors(page, (problem) =>
         cut.test(String(problem.values["text"] ?? "").split("\n")[0] ?? ""),
@@ -885,7 +880,7 @@ test(
       await waitUntilReady(page);
       await scrollSettled(page);
       if (pressed) expect(await isAtEnd()).toBe(true);
-      else expectNear(await page.evaluate(() => scrollY), there);
+      else expectNear(await page.evaluate(() => scrollY), there, 2);
     }
   },
 );
@@ -921,7 +916,7 @@ for (const [where, source, scrolls] of [
             document.querySelector(".lf-floating-panel") !== null,
           born,
         );
-        if (scrolls) expectNear(await topOf(line), there);
+        if (scrolls) expectNear(await topOf(line), there, 2);
         await page.evaluate(() =>
           addEventListener("wheel", () => (document.body.dataset["wheeled"] = ""), {
             capture: true,
@@ -1077,7 +1072,7 @@ test(
     ]);
     await waitUntilReady(page);
     await scrollSettled(page);
-    expectNear(await page.evaluate(() => scrollY), at);
+    expectNear(await page.evaluate(() => scrollY), at, 2);
     await expect(panelField(page)).toHaveJSProperty("value", "");
   },
 );
@@ -1524,13 +1519,13 @@ for (const when of ["before Leaf starts", "as the arrival waits"] as const) {
       await waitUntilReady(page);
       await expect(card).toHaveAttribute("data-lf-thread", first);
       await scrollSettled(page);
-      expectNear(await scrolledTo(page), at);
+      expectNear(await scrolledTo(page), at, 2);
       expect(new URL(page.url()).searchParams.get("thread")).toBe(first);
       await navSettled(page);
       await page.goForward();
       await expect(card).toHaveAttribute("data-lf-thread", second);
       await scrollSettled(page);
-      expectNear(await scrolledTo(page), there);
+      expectNear(await scrolledTo(page), there, 2);
     },
   );
 }

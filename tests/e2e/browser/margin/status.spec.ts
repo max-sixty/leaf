@@ -5,7 +5,12 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginStatus from "../../../in_page/margin_status.ts";
-import { openPanelThread, openThreads, textField } from "../../harness/actions.ts";
+import {
+  commentOn,
+  openPanelThread,
+  openThreads,
+  textField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { BOARD_PAGE, PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
@@ -13,7 +18,9 @@ import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
 import { addTestWidgetPackage, leafPage, runLeaf } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   marginsLaidOut,
+  openNewPage,
   openPage,
   panelSettled,
   panelView,
@@ -27,13 +34,9 @@ import {
 import { goToAddress } from "../navigation/helpers.ts";
 import {
   claimPage,
-  commentOn,
   contributions,
   dispatchResizes,
-  expectNear,
-  openNewPage,
   openPageMap,
-  recordPickup,
   rowFor,
 } from "./helpers.ts";
 
@@ -277,7 +280,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       const accent = await tokenColour(page, "--lf-accent");
 
       await claimPage(served.pageDir, isolatedSession.env);
-      await recordPickup(page, served, rootIds);
+      await served.pickUp(rootIds);
       await told(page);
       await expect(marker).toHaveAttribute("data-lf-agent-workflow", "delivered");
       expect(await readMarker()).toEqual({ ...initial, icon: accent });
@@ -527,7 +530,7 @@ for (const [scheme, target] of [
 
     await test.step("work on one thread leaves the other's turn showing", async () => {
       await claimPage(served.pageDir, isolatedSession.env);
-      await recordPickup(page, served, [root.id, asked.id]);
+      await served.pickUp([root.id, asked.id]);
       await expectTurn(true);
       await expect(marker).toHaveAttribute("data-lf-agent-workflow", "delivered");
       await runLeaf(
@@ -559,8 +562,8 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
   );
   const { "lf-options": options } = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, "packages/default/registry.json"), "utf8"),
-  ) as { "lf-options": { awaits: Record<string, unknown> } };
-  delete options.awaits["receipt"];
+  ) as { "lf-options": { question: Record<string, unknown> } };
+  delete options.question["receipt"];
   const served = await serve(single, {
     files: { "page/registry.json": JSON.stringify({ "lf-options": options }) },
   });
@@ -601,7 +604,7 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
     await expect(stop).toHaveAttribute("data-lf-behavior", "disclosure");
   });
 
-  await recordPickup(page, served, [choice]);
+  await served.pickUp([choice]);
   await told(page);
   await expectStatus("Delivered");
 
@@ -915,11 +918,7 @@ test("unit claim arrivals share one window with the open Page Map", async ({
 
   served.appendEvent({ kind: "handover", author: "agent" });
   await claimPage(served.pageDir, isolatedSession.env);
-  await recordPickup(
-    page,
-    served,
-    moves.map((m) => String(m["id"])),
-  );
+  await served.pickUp(moves.map((m) => String(m["id"])));
   await told(page);
 
   await page.keyboard.press("Escape");

@@ -29,7 +29,7 @@
  *
  * An entry in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
- * (`agentReason`): a question asked or answered, or a thread gaining unread messages
+ * (`agentSays`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
@@ -46,7 +46,7 @@
  * questions and unread threads included, since nobody is there to act on an answer
  * (`offered`; maintainer choice, 23 Dec 2026).
  *
- * A page's row ends in the Questions count and unread blue dot of the page's own icon
+ * A page's row ends in the Questions count and unread dot of the page's own icon
  * (maintainer choice), on each page beneath its session's row as on a session's one
  * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
@@ -70,6 +70,7 @@
  * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
  * the sidebar, those there are the ones that stood there as they entered
  * (`requestJoins`). */
+import type { ParkedMap } from "/runtime/lib/parked.js";
 import { counted } from "/runtime/lib/words.js";
 import {
   buildPageTargetUrl,
@@ -152,16 +153,19 @@ export type RailSlot = Readonly<{
   seq: number;
 }>;
 
-/** A session's place in the agent's order: its rank, its reason, and what waited on
- *  the user in its pages when the agent read them. */
-export type AgentPlace = Readonly<{ rank: number; why: string; waiting: Waiting }>;
+/** A session's place in the agent's order: its rank, its reason, what the agent says of
+ *  it in the summary, and what waited on the user in its pages when the agent read
+ *  them. */
+export type AgentPlace = Readonly<{
+  rank: number;
+  why: string;
+  summary: string | null;
+  waiting: Waiting;
+}>;
 
 export type AgentOrder = Readonly<Record<string, AgentPlace>>;
 
 export type RailOrder = Readonly<Record<string, RailSlot>>;
-
-/** The signature each entry was parked at, or null once unparked. */
-export type ParkedMap = Readonly<Record<string, string | null>>;
 
 export type FleetSession = DataFleetSessions["sessions"][number];
 
@@ -211,6 +215,10 @@ export type FleetRequest = Readonly<{
 export type ThreadStandings = Readonly<
   Record<string, Readonly<{ resolved: boolean; onUser: boolean; unread: boolean }>>
 >;
+
+/** The threads with messages the user hasn't read: how many, and whether one of them is
+ *  a question's. */
+export type Unread = Readonly<{ count: number; onUser: boolean }>;
 
 export type PriorityCounter = Readonly<{
   kind: "terminal" | "questions";
@@ -371,15 +379,18 @@ function bandForRank(rank: number): RailBand {
 /** The agent's order as ranks by session, from the `fleet-order` data. */
 export function agentOrder(value: DataFleetOrder | null | undefined): AgentOrder {
   const order: Record<string, AgentPlace> = {};
-  for (const [rank, { session, why, waiting }] of (value?.order ?? []).entries()) {
-    order[session] ??= { rank, why, waiting };
+  for (const [rank, place] of (value?.order ?? []).entries()) {
+    const { session, why, summary = null, waiting } = place;
+    order[session] ??= { rank, why, summary, waiting };
   }
   return order;
 }
 
-/** The agent's reason for an entry's place, while something waits on the user in it
- *  and `waiting`, what the reader saw there, is what the agent read. */
-export function agentReason(
+/** What the agent says of an entry, while something waits on the user in it and
+ *  `waiting`, what the reader saw there, is what the agent read: its reason for the
+ *  entry's place, or its sentence in the summary. */
+export function agentSays(
+  what: "why" | "summary",
   key: string,
   order: AgentOrder,
   waiting: Waiting,
@@ -387,7 +398,7 @@ export function agentReason(
   const place = order[key];
   const somethingWaits = waiting.questions.length + waiting.unread.length > 0;
   return place && somethingWaits && !waitingChanged(place.waiting, waiting)
-    ? place.why
+    ? place[what]
     : null;
 }
 
@@ -838,6 +849,13 @@ export function dedupedUnreadThreads(
   return page.unread_threads.filter((thread) => !questionThreads.has(thread.id));
 }
 
+export const unreadIn = (...pages: readonly FleetPage[]): Unread => ({
+  count: pages.reduce((sum, page) => sum + page.threads.unread, 0),
+  onUser: pages.some(
+    (page) => dedupedUnreadThreads(page).length < page.unread_threads.length,
+  ),
+});
+
 const IMAGE_LINE = /^!\[[^\]]*\]\([^)]*\)$/;
 
 /** A launch's name: its prompt's first line of words. */
@@ -908,16 +926,19 @@ export function fleetRequests(
 export const requestNeedsUser = ({ failed, onUser }: FleetRequest) => failed || onUser;
 
 /** What waits on the user from a page's row, per the header's mark rules. */
-export function priorityCounters(page: FleetPage): readonly PriorityCounter[] {
+export function priorityCounters(
+  ...pages: readonly FleetPage[]
+): readonly PriorityCounter[] {
   const counters: PriorityCounter[] = [];
-  if (isTerminalBlocked(page)) {
+  const blocked = pages.find(isTerminalBlocked);
+  if (blocked) {
     counters.push({
       kind: "terminal",
       text: ">_",
-      title: page.standing.text,
+      title: blocked.standing.text,
     });
   }
-  const count = page.questions.length;
+  const count = pages.reduce((sum, page) => sum + page.questions.length, 0);
   if (count > 0) {
     counters.push({
       kind: "questions",
@@ -938,8 +959,70 @@ export function waitingTitle(pages: readonly FleetPage[]): string | null {
   return waiting.find((item) => item.title)?.title ?? null;
 }
 
+/** A session as the summary shows it (`summary.ts`): the page its title opens, the marks
+ *  its rows in the sidebar draw, over all its pages, and what there is to say of it. */
+export type SummaryEntry = Readonly<{
+  key: string;
+  pageKey: string;
+  title: string;
+  mark: StandingMark;
+  unread: Unread;
+  counters: readonly PriorityCounter[];
+  says: string | null;
+}>;
+
+/** What the reader saw of the entries as they went into the sidebar or the summary:
+ *  what waited on them in each, and what the summary said of it. */
+export type HeldEntries = Readonly<{
+  waiting: Readonly<Record<string, Waiting>>;
+  says: Readonly<Record<string, string | null>>;
+}>;
+
+/** The summary's entries: each session that needs the user or is at work, as `sections`,
+ *  the rail in Attention grouping, orders them. One with something waiting on the user
+ *  says the agent's sentence. Until there is one, a session that asks says its questions,
+ *  one at work its own status line, and any other the threads with messages the user
+ *  hasn't read. An entry goes on saying what it said as the reader went in (`held`), so
+ *  its words move nothing under them, and a session the rail holds in a folded band as it
+ *  starts to ask joins below the rest. */
+export const summaryEntries = (
+  sections: readonly RailSection[],
+  order: AgentOrder,
+  held: HeldEntries | null = null,
+): readonly SummaryEntry[] =>
+  sections
+    .filter(({ id }) => id !== "parked")
+    .flatMap(({ id, entries }) =>
+      entries.filter(({ band }) =>
+        [id, band].some((at) => at === "needs_attention" || at === "working"),
+      ),
+    )
+    .map(({ key, title, pages, lead, waiting }) => {
+      const titles = (waits: readonly { readonly title: string | null }[]) =>
+        waits
+          .flatMap((item) => item.title ?? [])
+          .slice(0, 3)
+          .join(" · ");
+      const { mark } = lead.standing;
+      const live = () =>
+        agentSays("summary", key, order, waiting) ??
+        (titles(pages.flatMap((page) => page.questions)) ||
+          (mark === "running" && lead.activity.detail) ||
+          titles(pages.flatMap(dedupedUnreadThreads)) ||
+          null);
+      return {
+        key,
+        pageKey: pages[0].page_key,
+        title,
+        mark,
+        unread: unreadIn(...pages),
+        counters: priorityCounters(...pages),
+        says: held?.says[key] !== undefined ? held.says[key] : live(),
+      };
+    });
+
 /** A row's second line. `reason` says why the row needs the user, where it does
- *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the
+ *  (`agentSays`, or else `waitingTitle`); it gives way only to a question in the
  *  agent's window and a stall, and stands in for a running agent's status line, since the
  *  row's mark already says it runs. */
 export function rowSubtitle(
@@ -1057,12 +1140,11 @@ export function sweepStops(
   return stops;
 }
 
-/** Whether the user has answered a Sweep's stop since the Sweep began: its question
- *  left the page's Questions, or its agent's window stopped waiting. */
-export function sweepStopAnswered(
-  stop: SweepStop,
-  pages: readonly FleetPage[],
-): boolean {
+/** Whether a Sweep's stop has left the queue since the Sweep began: its question left
+ *  the page's Questions, or its agent's window stopped waiting. The listing doesn't say
+ *  why, and a question also leaves when a task gates it or its agent withdraws it, so
+ *  this isn't an answer. */
+export function sweepStopLeft(stop: SweepStop, pages: readonly FleetPage[]): boolean {
   const page = pages.find((entry) => entry.page_key === stop.pageKey);
   if (!page) return false;
   if (stop.item === null) return !isTerminalBlocked(page);
@@ -1113,6 +1195,10 @@ export function pageAfterPark(
  *  put only its own origin in the address bar, and each framed page is an origin of
  *  its own, so the framed page's own address is the row menu's Open tab. */
 export const PAGE_PARAM = "page";
+
+/** What stands for the summary where a page's key would, in the Model, the rail's rows
+ *  and the address. No page's key starts so, since each is a hash. */
+export const SUMMARY = "summary";
 
 export function pageId(key: string): string {
   return key.slice(0, 12);

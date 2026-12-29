@@ -15,6 +15,7 @@ import {
   Ref,
   type Scope,
 } from "effect";
+import { excerptWords } from "../../browser/runtime/lib/words";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { type EventRecord, readEvents, readPageLog } from "../records/events";
@@ -34,6 +35,7 @@ import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import {
   Inference,
   type InferenceError,
+  type InferenceRequest,
   type InferenceResult,
   type RateLimitedError,
 } from "./inference/index";
@@ -64,18 +66,6 @@ const TITLE_RETRY_FOR: Duration.Duration = Duration.seconds(120);
 const TITLE_EXCERPT_LIMIT = 2000;
 const FALLBACK_TITLE_CHARS = 80;
 
-/** Fit `raw` onto one line up to `limit` characters, trimming at a word boundary. */
-const fittedExcerpt = (raw: string, limit: number): string | null => {
-  const collapsed = collapse(raw);
-  if (collapsed.length === 0) return null;
-  const characters = Array.from(collapsed);
-  if (characters.length <= limit) return collapsed;
-  const cut = characters.slice(0, limit).join("");
-  const lastSpace = cut.lastIndexOf(" ");
-  const prefix = lastSpace > Math.floor(limit / 2) ? cut.slice(0, lastSpace) : cut;
-  return `${prefix.replace(/[.,;:!?-]+$/, "").trim()}…`;
-};
-
 /** Build a `thread_title` event record. */
 export const titleEvent = (
   thread: string,
@@ -104,8 +94,8 @@ export const fallbackTitle = (thread: FoldedThread): string | null => {
 
   for (const raw of [firstWords(thread), anchorQuote]) {
     if (raw !== null) {
-      const fitted = fittedExcerpt(raw, FALLBACK_TITLE_CHARS);
-      if (fitted !== null) return fitted;
+      const title = excerptWords(raw, FALLBACK_TITLE_CHARS);
+      if (title.length > 0) return title;
     }
   }
   return null;
@@ -143,6 +133,31 @@ type TitleGenerate = (
   >,
   RateLimitedError | InferenceError
 >;
+
+/** Wrap an inference runner into a `TitleGenerate`, supplying the title prompt,
+ *  output schema, and result unwrapping across local harnesses and hosted Codex. */
+export const generatorForInference =
+  (
+    infer: (
+      request: InferenceRequest,
+    ) => Effect.Effect<InferenceResult, RateLimitedError | InferenceError>,
+  ): TitleGenerate =>
+  (request, pageDir) =>
+    infer({
+      input: request,
+      pageDir,
+      schema: TITLE_OUTPUT_SCHEMA,
+      instructions: TITLE_INSTRUCTIONS,
+    }).pipe(
+      Effect.map(({ value, usage, ...measured }) => {
+        const title = Predicate.isObject(value) ? value["title"] : undefined;
+        return {
+          title: typeof title === "string" ? title : "",
+          ...measured,
+          ...usage,
+        };
+      }),
+    );
 
 type TitleRecordSink = (
   event: string,
@@ -416,25 +431,9 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         );
       });
 
-      const generatorForHarness: ThreadTitlesService["generatorForHarness"] =
-        (harness) => (request, pageDir) =>
-          inference
-            .infer(harness, {
-              input: request,
-              pageDir,
-              schema: TITLE_OUTPUT_SCHEMA,
-              instructions: TITLE_INSTRUCTIONS,
-            })
-            .pipe(
-              Effect.map(({ value, usage, ...measured }) => {
-                const title = Predicate.isObject(value) ? value["title"] : undefined;
-                return {
-                  title: typeof title === "string" ? title : "",
-                  ...measured,
-                  ...usage,
-                };
-              }),
-            );
+      const generatorForHarness: ThreadTitlesService["generatorForHarness"] = (
+        harness,
+      ) => generatorForInference((request) => inference.infer(harness, request));
 
       const nameAdmittedThread: ThreadTitlesService["nameAdmittedThread"] = (
         generate,

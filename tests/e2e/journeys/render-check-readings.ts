@@ -1,10 +1,9 @@
 /** Whole-page journey readings: stillness at rest, scrolling, surface round-trips,
- *  resize continuity, typed boxes, unshown context keys, held scrollers, syntax contrast,
+ *  resize continuity, typed boxes, unshown digits, held scrollers, syntax contrast,
  *  axe accessibility, Tab stops and their rings, cascade order, coarse-pointer aims, print styling, arrival
  *  transitions, and reader state. */
 import fs from "node:fs";
 import path from "node:path";
-import axe from "axe-core";
 import { diffArrays } from "diff";
 import {
   type Browser,
@@ -15,7 +14,7 @@ import {
   type Locator,
   type Page,
 } from "playwright/test";
-import type * as FocusRings from "../../../dev/leaf_dev/in_page/focus_rings.ts";
+import type * as FocusRings from "../../../dev/in_page/focus_rings.ts";
 import type * as Aims from "../../in_page/aims.ts";
 import type * as Focus from "../../in_page/focus.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
@@ -43,16 +42,22 @@ import {
   waitUntilReady,
 } from "../harness/waits.ts";
 import {
+  type AxeNode,
+  type AxeViolation,
+  seriousAxeViolations,
+} from "../harness/axe.ts";
+import {
   clearResizeNotices,
   confirmingResizeNotices,
   ignoringResizeNotices,
+  scrollFollowers,
+  type ScrollWrite,
+  scrollWrites,
 } from "../harness/watches.ts";
 
 const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
-const focusRingsInPage = inPage<typeof FocusRings>(
-  "dev/leaf_dev/in_page/focus_rings.js",
-);
+const focusRingsInPage = inPage<typeof FocusRings>("dev/in_page/focus_rings.js");
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readerInPage = inPage<typeof Reader>("tests/in_page/reader.js");
 const renderCheckInPage = inPage<typeof RenderCheck>("tests/in_page/render_check.js");
@@ -190,14 +195,6 @@ async function leftAlone(page: Page): Promise<void> {
   await rendered(page);
 }
 
-interface WriteRecord {
-  readonly type: string;
-  readonly attribute?: string | null;
-  readonly target: readonly string[] | null;
-  readonly key?: string;
-  readonly step?: number | null;
-}
-
 /** Where a finding stands: nothing for the page's own document, else the frame's path.
  *  Firefox reports "" for a frame that has not yet committed a navigation. */
 function frameLabel(page: Page, frame: Frame): string {
@@ -220,7 +217,7 @@ export async function atRest(page: Page): Promise<string[]> {
     const reading = await restInPage.call("read", frame);
     const where = frameLabel(page, frame);
     const writes = Array.isArray(reading.writes)
-      ? (reading.writes as WriteRecord[])
+      ? (reading.writes as ScrollWrite[])
       : [];
     const places = new Set(
       writes.map((w) => `${w.type} ${w.attribute ?? ""} on ${placed(w.target)}`),
@@ -343,63 +340,6 @@ async function readingScroller(page: Page): Promise<ElementHandle<Element>> {
 
 const SCROLL_PASS = [...Array<number>(8).fill(30), ...Array<number>(8).fill(-30)];
 
-async function scrollWrites(
-  page: Page,
-  scroller: ElementHandle<Element>,
-  steps: readonly number[],
-): Promise<WriteRecord[]> {
-  await page.mouse.move(2, 300);
-  await rendered(page);
-  await page.evaluate(() => {
-    Object.assign(window, { lfWrites: [], lfWriteStep: null });
-  });
-  const start = await scroller.evaluate((el) => el.scrollTop);
-  for (let index = 0; index < steps.length; index += 1) {
-    const step = steps[index]!;
-    await scroller.evaluate(
-      (el, [idx, delta]) => {
-        Object.assign(window, { lfWriteStep: idx });
-        el.scrollBy(0, delta);
-      },
-      [index, step] as const,
-    );
-    await rendered(page);
-  }
-  const end = await scroller.evaluate((el) => el.scrollTop);
-  // Firefox keeps a scroll offset in 1/60 px, so a fractional start comes back off
-  // in the fifth decimal.
-  expect(end, "the scroll did not go where its steps lead").toBeCloseTo(
-    start + steps.reduce((a, b) => a + b, 0),
-    2,
-  );
-  return page.evaluate(() => {
-    const win = window as Window & { lfWrites?: WriteRecord[] | null };
-    const found = win.lfWrites ?? [];
-    win.lfWrites = null;
-    return found;
-  });
-}
-
-function scrollFollowers(writes: readonly WriteRecord[], frames: number): string[] {
-  const places = new Map<string, WriteRecord[]>();
-  for (const w of writes) {
-    const key = w.key ?? `${w.type}:${w.attribute ?? ""}:${placed(w.target)}`;
-    const group = places.get(key) ?? [];
-    group.push(w);
-    places.set(key, group);
-  }
-  const found: string[] = [];
-  for (const written of places.values()) {
-    const first = written[0]!;
-    const what = `${first.type} ${first.attribute ?? ""} on ${placed(first.target)}`;
-    const steps = new Set(written.map((w) => w.step));
-    if (steps.size > Math.max(2, frames / 3)) {
-      found.push(`${what} follows the scroll, written on ${steps.size} steps`);
-    }
-  }
-  return found;
-}
-
 /** Scrolling writes to the DOM only where the scroll crossed a state boundary. */
 export async function scrollFindings(page: Page): Promise<string[]> {
   const scroller = await readingScroller(page);
@@ -411,9 +351,9 @@ export async function scrollFindings(page: Page): Promise<string[]> {
       s.scrollTop = Math.round(total / 3);
     }, reach);
     await rendered(page);
-    await scrollWrites(page, scroller, SCROLL_PASS);
+    await scrollWrites(page, SCROLL_PASS, scroller);
     return scrollFollowers(
-      await scrollWrites(page, scroller, SCROLL_PASS),
+      await scrollWrites(page, SCROLL_PASS, scroller),
       SCROLL_PASS.length,
     );
   } finally {
@@ -801,14 +741,17 @@ async function forEachLeafFrame(
   return findings;
 }
 
-/** Commands in widgets declaring context keys that draw no key for them. */
-export function unshownKeyFindings(page: Page, sourcePath: string): Promise<string[]> {
+/** Answers of widgets that draw no key for the digit Leaf gives them. */
+export function unshownDigitFindings(
+  page: Page,
+  sourcePath: string,
+): Promise<string[]> {
   return forEachLeafFrame(page, sourcePath, async (frame, tags, where) => {
-    const missing = await widgetAudit.call("unshownContextKeys", frame, tags);
+    const missing = await widgetAudit.call("unshownDigits", frame, tags);
     return missing.map(
       (c) =>
-        `<${c.tag} id=${JSON.stringify(c.id)}> ${c.command} declares context keys and ` +
-        `draws no key for it${where}`,
+        `<${c.tag} id=${JSON.stringify(c.id)}> draws no key for its answer ` +
+        `${c.command}${where}`,
     );
   });
 }
@@ -854,25 +797,6 @@ export async function unreadSyntax(page: Page): Promise<string[]> {
     }
   });
   return findings;
-}
-
-interface AxeCheck {
-  readonly relatedNodes: Array<{ readonly target: Array<string | string[]> }>;
-}
-
-interface AxeNode {
-  readonly target: Array<string | string[]>;
-  readonly failureSummary?: string;
-  readonly any: AxeCheck[];
-  readonly all: AxeCheck[];
-  readonly none: AxeCheck[];
-}
-
-interface AxeViolation {
-  readonly id: string;
-  readonly impact?: string;
-  readonly help: string;
-  readonly nodes: AxeNode[];
 }
 
 function axeSelector(selector: string | string[]): string {
@@ -964,14 +888,6 @@ export async function axeFindings(
     await scroller.dispose();
   }
   await rendered(page);
-  // `scrollable-region-focusable` checks for static `tabindex` or focusable
-  // descendants (targeting Safari) rather than native keyboard-focusable scrollers
-  // under Leaf's Chrome 132 floor (`browser/browser-support.md`,
-  // `browser/runtime/dom/reach.ts`).
-  const disabled = new Set(["scrollable-region-focusable", ...skippedRules]);
-  const rules = Object.fromEntries(
-    [...disabled].map((rule) => [rule, { enabled: false }]),
-  );
   const findings: string[] = [];
   await forEachScheme(
     page,
@@ -980,33 +896,7 @@ export async function axeFindings(
         AxeViolation & { readonly document: string; readonly boxes: string[] }
       > = [];
       for (const frame of await accessibleDocuments(page)) {
-        await frame.evaluate((src) => {
-          if (!("axe" in window)) (0, eval)(src);
-        }, axe.source);
-        const result = await frame.evaluate(async (ruleConfig) => {
-          const { axe } = window as unknown as {
-            axe: { run: (options: unknown) => Promise<{ violations: AxeViolation[] }> };
-          };
-          return axe.run({
-            runOnly: {
-              type: "tag",
-              values: [
-                "wcag2a",
-                "wcag2aa",
-                "wcag21a",
-                "wcag21aa",
-                "wcag22a",
-                "wcag22aa",
-              ],
-            },
-            resultTypes: ["violations"],
-            iframes: false,
-            rules: ruleConfig,
-          });
-        }, rules);
-        for (const violation of result.violations) {
-          if (violation.impact !== "serious" && violation.impact !== "critical")
-            continue;
+        for (const violation of await seriousAxeViolations(frame, { skippedRules })) {
           const boxes: string[] = [];
           for (const node of violation.nodes) {
             boxes.push(await axeBoxes(frame, node));

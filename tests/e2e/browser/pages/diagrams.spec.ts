@@ -5,6 +5,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { TYPED_PARTS_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   holdRoutes,
   rendered,
   resized,
@@ -13,8 +14,8 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { askedAgain } from "../startup/helpers.ts";
-import { expectClose } from "../threads/support.ts";
-import { crop, FAN_OUT, PHONE, show, wideWidth } from "./helpers.ts";
+import { FAN_OUT, PHONE, show, wideWidth } from "./helpers.ts";
+import { sampleRect } from "../../harness/rings.ts";
 
 test.use({ watchShifts: false });
 
@@ -313,7 +314,7 @@ test("a drawing that will never draw claims no room", async ({ browser, serve })
     await expect(diagram).toHaveAttribute("data-lf-failed", "");
     await expect(diagram.locator("svg")).toHaveCount(0);
     expect((await diagram.boundingBox())!.width).toBeLessThanOrEqual(column.width + 1);
-    expectClose((await diagram.locator("pre").boundingBox())!.x, column.left, 1);
+    expectNear((await diagram.locator("pre").boundingBox())!.x, column.left, 1);
   }
   await consumeBrowserErrors(
     page,
@@ -336,20 +337,20 @@ test("a drawing stands on the wide band's axis until it needs the free margin", 
   );
   const small = await readDrawing(page, "small");
   expect(small.drawn).toBeLessThan(column.width);
-  expectClose(small.offAxis, 0, 1);
+  expectNear(small.offAxis, 0, 1);
 
   const flow = await readDrawing(page, "flow");
   expect(flow.drawn).toBeGreaterThan(column.width);
   expect(flow.box.left).toBeLessThan(column.left - 1);
   expect(flow.box.right).toBeGreaterThan(column.right + 1);
   expect(flow.cut).toBeLessThanOrEqual(0);
-  expectClose(flow.offAxis, 0, 1);
+  expectNear(flow.offAxis, 0, 1);
 
   // Where even the room is short, the overflow is laid out where the scroll reaches it.
   await resized(page, 1000, 900);
   const narrow = await readDrawing(page, "flow");
   expect(narrow.cut).toBeGreaterThan(0);
-  expectClose(narrow.left, narrow.box.left, 1);
+  expectNear(narrow.left, narrow.box.left, 1);
   expect(await rootOverflow(page)).toBe(0);
 });
 
@@ -415,9 +416,9 @@ async function readCutEdge(page: Page, side: "start" | "end") {
     };
   }, side);
   const shot = await page.screenshot({ clip: box.clip });
-  const { width } = await crop(page, shot, [0, 0, 1, 1]);
+  const { width } = await sampleRect(page, shot, [0, 0, 1, 1]);
   const mean = async (from: number, to: number, row: number) => {
-    const { pixels } = await crop(page, shot, [from, row, to, row + 4]);
+    const { pixels } = await sampleRect(page, shot, [from, row, to, row + 4]);
     const luminance = pixels.map(([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b);
     return luminance.reduce((sum, value) => sum + value, 0) / luminance.length;
   };
@@ -440,7 +441,7 @@ test("a drawing wider than its column is laid out for it or fades where cut", as
   await rendered(page);
   const drawings = async <Id extends string>(...ids: Id[]) => {
     const read = await Promise.all(ids.map((id) => readDrawing(page, id)));
-    for (const { drawn, natural } of read) expectClose(drawn, natural, 0.99);
+    for (const { drawn, natural } of read) expectNear(drawn, natural, 0.99);
     return Object.fromEntries(ids.map((id, n) => [id, read[n]!])) as Record<
       Id,
       (typeof read)[number]
@@ -481,7 +482,7 @@ test("a drawing wider than its column is laid out for it or fades where cut", as
     await expect(holder).toHaveAttribute("data-lf-more-after", "");
     await rendered(page);
     const end = await readCutEdge(page, "end");
-    expectClose(end.ground, end.groundInside, 1.99);
+    expectNear(end.ground, end.groundInside, 1.99);
     expectFaded(end);
 
     await centreAcross("start");

@@ -136,7 +136,10 @@ const actsOf = (
       if (group) openPanel({ view: "group", group });
     },
     PressedControl: ({ key, binding }) => {
-      if (key === "versions") return openPanel({ view: "versions" });
+      if (key === "versions") {
+        openPanel({ view: "versions" });
+        return;
+      }
       const entry = pageControls().find((candidate) => candidate.key === key);
       if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
     },
@@ -210,7 +213,7 @@ const actsOf = (
     // Open latest on `.lf-fp-peek`, which leaves the view standing in the panel and the
     // words in its field as they are.
     PressedReady: showLatest,
-    // A pip at the field's end jumps to its stop; the list may have moved since the frame
+    // A pip at the field's start jumps to its stop; the list may have moved since the frame
     // that drew the pip.
     PressedWalkStop: ({ destination }) => {
       const walk = fieldWalk(get, walkPosition);

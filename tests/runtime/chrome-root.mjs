@@ -1,10 +1,8 @@
 /* A view of the runtime's chrome drawn alone, as the runtime's tests draw one: on a root
    of its own, mounted with `mountRoot` (readings/effect-root.js) under a scope of its
-   own, driven by a props atom. The root hosts the keys the document's root hosts for
-   the views it draws (dom/keyboard/keyboard.js, `keyboardProviders`; dom/tooltip-keys.js,
-   `TooltipDismissal`), so a view in it reports its keys as it does on a page, and a view
-   drawn `withKeyboard` hears them, as the document's root draws the keyboard's listener. A
-   root that fails, or an owner's handling of its events that throws, is reported. */
+   own, driven by a props atom. The root hosts what the document's root hosts for the views
+   it draws (dom/tooltip-keys.js, `TooltipDismissal`), and a view drawn `withKeyboard` hears
+   the keys, as the document's root draws the keyboard's listener. A root that fails, or an owner's handling of its events that throws, is reported. */
 import {
   Cause,
   Component,
@@ -16,7 +14,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
@@ -65,7 +63,7 @@ export function mountChrome(component, container, props, { onFailure, onEmit } =
   };
   const { registry } = documentRuntimeFor(container.ownerDocument);
   const initial = registry.get(props);
-  const hosted = Component.provide(component, [...keyboardProviders, TooltipDismissal]);
+  const hosted = Component.provide(component, [TooltipDismissal]);
   const root = Effect.runSync(
     mountRoot(hosted, Effect.succeed(initial), container, {
       onEmit:

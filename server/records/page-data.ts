@@ -8,7 +8,6 @@ import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file
 import { RefusedError, formatQuoted, localNowIso } from "../platform/refusals";
 import { randomHex } from "../platform/util";
 import {
-  DATA_SOURCE_RE,
   DATA_SOURCE_RECORD,
   DataContractError,
   type DataDocumentReading,
@@ -20,14 +19,14 @@ import {
   mergeDataDocumentReadings,
   payloadError,
   readData,
-  readSource,
   sourceFilePath,
+  sourceReading,
   writeData,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
-import { readPageCandidate } from "../source/layer";
-import type { ComposedRegistry } from "../source/registry";
+import { requirePageCandidate } from "../source/layer";
+import { type ComposedRegistry, HTML_NAME_RE } from "../source/registry";
 import { RevisionCache, latestRevision, loadRevision } from "../source/revisions";
 import { isAbsentError } from "../storage/files";
 import type { EventRecord } from "./events";
@@ -232,7 +231,7 @@ const requirePublishableSource = Effect.fnUntraced(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  if (!DATA_SOURCE_RE.test(source)) {
+  if (!HTML_NAME_RE.test(source)) {
     return yield* new RefusedError({
       reason: `invalid source name ${formatQuoted(source)}: a name is a lowercase letter, then lowercase letters, digits or -`,
     });
@@ -277,12 +276,7 @@ export const cmdDataSet = Effect.fn("pageData.cmdDataSet")(function* (
   return yield* withPageTransaction(pageDir, {}, (tx) =>
     Effect.gen(function* () {
       yield* requirePublishableSource(tx.pageDir, source);
-      const candidate = yield* readPageCandidate(tx.pageDir);
-      if (candidate === null) {
-        return yield* new RefusedError({
-          reason: `no layer.json in ${tx.pageDir}; run \`leaf page init ${tx.pageDir}\` first`,
-        });
-      }
+      const candidate = yield* requirePageCandidate(tx.pageDir);
       const registry = candidate.registry;
       const { bindings, conflicts } = yield* workingDataBindings(
         tx.pageDir,
@@ -342,7 +336,7 @@ export const cmdDataSet = Effect.fn("pageData.cmdDataSet")(function* (
           value,
         },
       });
-      const reading = yield* readSource(tx.pageDir, source, registry);
+      const reading = yield* sourceReading(tx.pageDir, source, registry);
       if (reading === null) {
         return yield* new RefusedError({
           reason: `failed to read back published source ${formatQuoted(source)}`,

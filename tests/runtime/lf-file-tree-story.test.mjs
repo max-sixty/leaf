@@ -13,6 +13,7 @@ import { PageNavigation } from "/runtime/records/app-services.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
+import { settled as task } from "./timing.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
@@ -94,7 +95,6 @@ test("the folders the reader closed are kept for the tab, and none closed keeps 
   story({ kept: { closed: "src/" } }, (s) => assert.deepEqual(s.model.closed, []));
 });
 
-const task = () => new Promise((resolve) => setTimeout(resolve));
 const settle = async () => {
   await afterDraw(() => {});
   for (let turn = 0; turn < 5; turn++) await task();

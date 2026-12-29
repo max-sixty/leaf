@@ -49,6 +49,9 @@ import {
   parseAwareInstant,
 } from "../../../server/records/observations.ts";
 import { userError } from "./cli.ts";
+import type { ContentPart, PhaseRecord } from "./harnesses/child.ts";
+
+export type { ContentPart, PhaseRecord };
 
 const CD_PREFIX = /^cd \S+ && /;
 const SHOWN = 200;
@@ -75,25 +78,6 @@ const ORIGIN_CAUSES: Readonly<Record<string, (typeof WAIT_CAUSES)[number]>> = {
   leaf_nudge: "nudged",
   human: "prompted",
 };
-
-export interface ContentPart {
-  readonly type: string;
-  readonly id?: string | undefined;
-  readonly name?: string | undefined;
-  readonly input?: Readonly<Record<string, unknown>> | undefined;
-  readonly tool_use_id?: string | undefined;
-  readonly text?: string | undefined;
-}
-
-export interface PhaseRecord {
-  readonly type: string;
-  readonly received_at: string;
-  readonly origin?: string | undefined;
-  readonly outputTokens?: number | undefined;
-  readonly event?: string | undefined;
-  readonly ms?: number | undefined;
-  readonly message?: { readonly content: ReadonlyArray<ContentPart> } | undefined;
-}
 
 type Span = readonly [since: number, until: number];
 type RawPhase = readonly [string, number, number, ReadonlyArray<string>];
@@ -505,6 +489,14 @@ export const pickupWait = (
   return { ...base, cause, origin };
 };
 
+/** Parse complete JSON-object lines up to the last newline, ignoring any trailing partial line. */
+export const parseCompleteJsonl = (raw: Uint8Array): Array<Record<string, unknown>> => {
+  const lastNl = raw.lastIndexOf(0x0a);
+  return lastNl === -1
+    ? []
+    : parseJsonlObjects(raw.subarray(0, lastNl)).map(({ record }) => record);
+};
+
 export const transcriptRecords = Effect.fn("logs.transcriptRecords")(function* (
   filePath: string,
 ) {
@@ -512,10 +504,7 @@ export const transcriptRecords = Effect.fn("logs.transcriptRecords")(function* (
   const raw = yield* fs
     .readFile(filePath)
     .pipe(Effect.orElseSucceed(() => new Uint8Array(0)));
-  const lastNl = raw.lastIndexOf(0x0a);
-  return lastNl === -1
-    ? []
-    : parseJsonlObjects(raw.subarray(0, lastNl)).map(({ record }) => record);
+  return parseCompleteJsonl(raw);
 });
 
 const isContentPart = (value: unknown): value is ContentPart =>

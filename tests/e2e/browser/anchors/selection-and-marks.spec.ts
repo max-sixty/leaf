@@ -4,9 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import {
+  expectOpenThreads,
+  marginControl,
+  markPoint,
   openPanelThread,
   PANEL_THREAD,
   selectionField,
+  userComment,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -16,7 +20,6 @@ import {
   execLeaf,
   leafPage,
   LONG_PAGE,
-  patchManifest,
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
@@ -26,6 +29,7 @@ import {
   compareWith,
   dwelt,
   openPage,
+  PANEL,
   panelSettled,
   readTraffic,
   rendered,
@@ -33,6 +37,7 @@ import {
   select,
   sending,
   told,
+  waitForPendingMark,
   waitForRevision,
   waitUntilReady,
   wordBox,
@@ -43,20 +48,13 @@ import {
   CELLS_STYLE,
   commentIds,
   EDGE_PAGE,
-  expectOpenThreads,
   INLINE_PAGE,
   lateStageFiles,
-  markPoint,
   openSelectedComment,
-  PANEL,
   pendingText,
-  readExample,
   showOnPage,
   strandedQuotes,
-  suggestionControl,
   threadHead,
-  userComment,
-  waitForPendingMark,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -65,7 +63,7 @@ const SAID_PAGE = leafPage(
   "said",
   `<h1 id="h">This week</h1>
 <div class="cells" id="numbers">
-  <dl id="m-open" class="lf-metric"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
+  <dl id="m-open" class="lf-stat"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
 </div>
 <lf-board id="board">
   <lf-column id="col-now" label="In flight">
@@ -179,29 +177,6 @@ const MARK_SEAM_PAGE = leafPage(
 const MARKED_SENTENCE =
   "First pass: when the deploy fails again in the night, the run is retried until it lands.";
 
-async function serveLiveProgress(
-  serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
-  events?: readonly {
-    readonly kind: string;
-    readonly author: "user" | "agent" | "page";
-    readonly [key: string]: unknown;
-  }[],
-) {
-  const example = readExample("live-progress");
-  const served = await serve(example.html, {
-    packages: example.packages,
-    reading: example.packages.includes("reading"),
-    ...(events ? { events } : {}),
-  });
-  await served.setData("release-patch", await patchManifest(example.patch!, env));
-  await served.setData(
-    "release-log",
-    (example.data as { "release-log": string })["release-log"],
-  );
-  return served;
-}
-
 async function readMarkSeam(page: Page) {
   return page.evaluate(() => {
     const lines = document.getElementById("seam-lines")!;
@@ -240,11 +215,7 @@ test("a comment box follows its passage and resume returns the writer", async ({
   page,
   serve,
 }) => {
-  const example = readExample("triage-board");
-  const served = await serve(example.html, {
-    packages: example.packages,
-    reading: example.packages.includes("reading"),
-  });
+  const served = await serve.authored("triage-board");
   await openPage(page, served.url);
   await resized(page, 780, 400);
   const box = (await page.locator("#triage-lede").boundingBox())!;
@@ -661,14 +632,18 @@ test("quotes cross preserving containers and remain attached", async ({
 });
 
 test("monitoring regions share one collaboration layer and keep focused comments offscreen", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const quote = "1,999 rows";
-  const served = await serveLiveProgress(serve, isolatedSession.env, [
-    userComment("About finance check.", { element: "lp-check-finance", quote }),
-  ]);
+  const served = await serve.authored("live-progress");
+  served.appendEvent(
+    userComment(
+      "About finance check.",
+      { element: "lp-check-finance", quote },
+      { revision: served.version },
+    ),
+  );
 
   await test.step("returning to a check comment moves cleanly with zero events sent", async () => {
     await openPage(page, served.baseUrl);
@@ -1068,7 +1043,7 @@ test("a thread on words a decision retired stands on them again once undone", as
       let acceptedId = "";
       if (decided === "pressed") {
         await sending(page, "accept sug-refill", () =>
-          suggestionControl(page, "sug-refill", "accept").click(),
+          marginControl(page, "suggestion:sug-refill", "accept").click(),
         );
       } else if (decided === "told") {
         acceptedId = (await served.postEvent(acceptEvent)).id;
@@ -1086,7 +1061,7 @@ test("a thread on words a decision retired stands on them again once undone", as
 
       if (undone === "pressed") {
         await sending(page, "undo sug-refill", () =>
-          suggestionControl(page, "sug-refill", "undo").click(),
+          marginControl(page, "suggestion:sug-refill", "undo").click(),
         );
       } else {
         await served.postEvent({

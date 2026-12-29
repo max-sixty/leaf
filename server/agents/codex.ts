@@ -15,7 +15,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { isAbsentError } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
+import type { RecordCorruptError } from "../platform/refusals";
 import { Claims } from "./claims";
 import {
   Delivery,
@@ -38,11 +38,8 @@ export const needsTurn = (
 ): boolean => {
   const queued = new Set<string>();
   for (const pickup of selectPickups(events, { phase: "queued" })) {
-    if (pickup["session"] !== sessionId) continue;
-    const ids = Array.isArray(pickup["events"]) ? pickup["events"] : [];
-    for (const id of ids) {
-      if (typeof id === "string") queued.add(id);
-    }
+    if (pickup.session !== sessionId) continue;
+    for (const id of pickup.events) queued.add(id);
   }
   return wakeInputs(batch, work).some((ev) => !queued.has(ev.id));
 };

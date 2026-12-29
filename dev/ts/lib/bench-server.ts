@@ -146,29 +146,12 @@ const renamedValue = (
   return value;
 };
 
-const canonicalJson = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const entries = Object.keys(value as Record<string, unknown>)
-      .sort()
-      .map(
-        (key) =>
-          `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`,
-      );
-    return `{${entries.join(",")}}`;
-  }
-  return JSON.stringify(value);
-};
-
-const unstamped = (record: Readonly<Record<string, unknown>>): string => {
-  const copy: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(record)) {
-    if (key !== "id" && key !== "ts" && key !== "seq") {
-      copy[key] = value;
-    }
-  }
-  return canonicalJson(copy);
-};
+const unstamped = ({
+  id: _id,
+  ts: _ts,
+  seq: _seq,
+  ...rest
+}: Readonly<Record<string, unknown>>) => rest;
 
 const sourcesStartWith = (
   sources: ReadonlyArray<string>,
@@ -267,7 +250,7 @@ const writeLog = Effect.fn("benchServer.writeLog")(function* (
     }
     if (i === lastIndex.get(key)) {
       const made = yield* admit(command);
-      if (unstamped(made) !== unstamped(cloned)) {
+      if (!Bun.deepEquals(unstamped(made), unstamped(cloned))) {
         return yield* Effect.die(
           new Error(
             `admission made ${JSON.stringify(made)} of ${JSON.stringify(command)}, and its copy ${JSON.stringify(cloned)}`,

@@ -49,6 +49,7 @@
       "--lf-col-pad",
       "--lf-compose-action-foot",
       "--lf-compose-pad-block",
+      "--lf-compose-pad-inline-end",
       "--lf-compose-pad-inline-start",
       "--lf-danger",
       "--lf-danger-ink",
@@ -163,8 +164,10 @@
     ],
     "classes": [
       "lf-action-symbol",
+      "lf-badge-count",
       "lf-choice",
       "lf-chrome",
+      "lf-code-note",
       "lf-compose-error",
       "lf-compose-field",
       "lf-compose-placeholder",
@@ -178,6 +181,7 @@
       "lf-on-axis",
       "lf-popover",
       "lf-preview",
+      "lf-redline",
       "lf-resolved-summary",
       "lf-resolved-threads",
       "lf-row-end",
@@ -187,7 +191,8 @@
       "lf-rows-empty",
       "lf-rows-head",
       "lf-text-scroller",
-      "lf-ui"
+      "lf-ui",
+      "lf-unread-dot"
     ]
   },
   "$authored": {
@@ -225,7 +230,7 @@
       "role": { "pane": "region", "group": "group" }
     },
     "views": { "attribute": "data-lf-views", "message": true },
-    "awaits": { "attribute": "data-lf-awaits", "presence": true, "message": true }
+    "question": { "attribute": "data-lf-question", "presence": true, "message": true }
   },
   "$passages": {
     "description": "How the browser (`runtime/state/kernel-facts.js`) turns a page into text, which the server (`server/source/passages.ts`) reads the page's files by too, so the words Leaf tells the agent a page says read as the page shows them. Both read the serving Leaf's copy.",

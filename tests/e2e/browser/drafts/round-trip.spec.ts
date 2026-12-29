@@ -4,6 +4,7 @@ import {
   centre,
   expectCommentNotes,
   openPanelThread,
+  painted,
   selectionField,
   writeField,
 } from "../../harness/actions.ts";
@@ -24,7 +25,7 @@ import {
   roundTrip,
   told,
 } from "../../harness/waits.ts";
-import { anchoredEvents, painted, postDraftEdit } from "./helpers.ts";
+import { anchoredEvents, postDraftEdit } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

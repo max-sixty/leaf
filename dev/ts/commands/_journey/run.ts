@@ -10,29 +10,24 @@ import { Argument, type CliError, Command, Flag } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { localNowIso } from "../../../../server/platform/refusals.ts";
 import { launchHeadlessShell } from "../../lib/browser.ts";
-import { tryUser, userError } from "../../lib/cli.ts";
+import { tryUser, userError } from "../../lib/errors.ts";
+import { clockS, type JsonRecord } from "../../lib/harnesses/child.ts";
 import { answeringAntigravity } from "./antigravity.ts";
 import { answeringClaudeCode } from "./claude-code.ts";
 import { answeringCodex } from "./codex.ts";
 import { answeringPi } from "./pi.ts";
 import {
   CASES,
-  clockS,
   isHarnessTarget,
   type JourneyCase,
   type JourneyEffect,
   type JourneyServices,
-  type JsonRecord,
   makeUser,
   samplesPath,
   type User,
 } from "./shared.ts";
-import {
-  localAdapter,
-  localWorker,
-  makeBrowserEnd,
-  websiteSession,
-} from "./website.ts";
+import { localWorker } from "../../lib/website.ts";
+import { localAdapter, makeBrowserEnd, websiteSession } from "./website.ts";
 
 type OpenTarget = readonly [user: User, named: JsonRecord, steps: JourneyEffect<void>];
 

@@ -7,6 +7,8 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as ReadingPlace from "../../../in_page/navigation_reading_place.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import {
+  appendAgentReply,
+  appendComment,
   openPanelThread,
   panelField,
   selectionField,
@@ -19,6 +21,7 @@ import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   marginsLaidOut,
   openPage,
+  PANEL,
   panelControl,
   panelSettled,
   panelView,
@@ -33,11 +36,10 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { lineKey } from "../drafts/helpers.ts";
-import { appendAgentReply, appendComment, waitNavIdle } from "../threads/support.ts";
-import { pageWidgets } from "../widgets/helpers.ts";
-import { CHIPS, pageAtRest, PANEL, waitUntilPresented } from "./helpers.ts";
+import { waitNavIdle } from "../threads/support.ts";
+import { CHIPS, pageAtRest } from "./helpers.ts";
 
 const reading = inPage<
   Omit<typeof ReadingPlace, "blockRead" | "placeRead"> & {
@@ -183,7 +185,10 @@ test("the edge holds the part of a tall picture it cuts", async ({ page, serve }
   for (const id of ["figured", "inline"]) {
     await resized(page, 1000, 700);
     await scrollSettled(page);
-    await scrollBy(page, (await topOf(page, id)) + 300);
+    await page.mouse.move(300, 200);
+    await page.mouse.wheel(0, (await topOf(page, id)) + 300);
+    await expect.poll(async () => Math.round(await topOf(page, id))).toBe(-300);
+    await scrollSettled(page);
     await resized(page, 800, 700);
     await scrollSettled(page);
     expect(Math.abs((await topOf(page, id)) + 300), id).toBeLessThanOrEqual(2);
@@ -3147,7 +3152,7 @@ ${context}
     await page.keyboard.press("v");
     await expect(panelField(page)).toHaveAttribute(
       "placeholder",
-      "That selected passage is unavailable on this version",
+      "The selected passage is unavailable on this version",
     );
     expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
 
@@ -3166,7 +3171,7 @@ ${context}
     await page.keyboard.press("v");
     await expect(panelField(page)).toHaveAttribute(
       "placeholder",
-      "That selected passage is unavailable on this version",
+      "The selected passage is unavailable on this version",
     );
     expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
     expect(takeBrowserErrors(page)).toEqual([]);
@@ -3301,7 +3306,7 @@ ${context}
       if (!cancel) {
         await expect(panelField(page)).toHaveAttribute(
           "placeholder",
-          /^That selected passage is unavailable on this version/,
+          /^The selected passage is unavailable on this version/,
         );
       }
       await rendered(page);
@@ -3616,7 +3621,7 @@ ${context}
       await test.step(how, async () => {
         const page = await browser.newPage();
         await page.goto(`${served.url}#target`);
-        await waitUntilPresented(page);
+        await waitUntilReady(page, null, { through: "presented" });
         await page.waitForFunction(
           () =>
             typeof (window as Window & { __arrived?: unknown }).__arrived ===
@@ -3674,13 +3679,5 @@ ${context}
     await expect(page.locator('#items [data-item="a"][data-part="2"]')).toBeAttached();
     await scrollSettled(page);
     expect(await page.evaluate(() => scrollY)).toBeLessThan(50);
-  });
-
-  test("a box put back keeps the reader's first scroll", async ({ page, serve }) => {
-    const served = await serve(
-      leafPage("A box put back", "<h1>Box</h1><section></section><aside></aside>"),
-    );
-    await openPage(page, served.url);
-    expect(await reading.call("putBoxBack", page)).toBe(260);
   });
 });

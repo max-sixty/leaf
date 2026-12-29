@@ -45,7 +45,8 @@ import { renderedRevision } from "../../../../server/render/console.ts";
 import { waitUntilReady } from "../../../../server/render/probes.ts";
 import { type HeldServerState } from "../../../../server/render/readiness.ts";
 import { StateHome } from "../../../../server/storage/state-home.ts";
-import type * as QuotesMod from "../../../leaf_dev/in_page/quotes.ts";
+import type * as QuotesMod from "../../../in_page/quotes.ts";
+import { armEnvironment, armLeafRunner } from "../../lib/arms.ts";
 import {
   inPage,
   launchHeadlessShell,
@@ -55,12 +56,11 @@ import {
   type ViewportWindow,
 } from "../../lib/browser.ts";
 import { asUserError, decodeJson, tryAsync, userError } from "../../lib/cli.ts";
+import { openImageEditor } from "../../lib/images.ts";
 import { publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { packageSelectionArgs, sourcePackages } from "../../lib/page-fixtures.ts";
 import { collectText } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { cleanEnvironment, makeLeafRunner } from "./common.ts";
-import { decodeImage } from "./images.ts";
 
 const DEMO_SOURCE = path.join(REPO_ROOT, "examples", "review-a-plan.html");
 const DEMO_STEP = "#plan-billing";
@@ -107,7 +107,7 @@ const revisedDemoSource = (original: string): string => {
   return original.replace(pattern, DEMO_REVISED);
 };
 
-const quotesInPage = inPage<typeof QuotesMod>("dev/leaf_dev/in_page/quotes.js");
+const quotesInPage = inPage<typeof QuotesMod>("dev/in_page/quotes.js");
 
 const revisionEqualsFn = (expected: string): boolean =>
   document.querySelector<HTMLMetaElement>('meta[name="lf-revision"][data-lf-runtime]')
@@ -369,10 +369,8 @@ const encodeGif = Effect.fn("site.demo.encodeGif")(function* (
 ) {
   const stills = yield* Effect.scoped(
     Effect.gen(function* () {
-      const page = yield* openTab(browser, WINDOW);
-      return yield* tryAsync(() =>
-        Promise.all(frames.map(([png]) => decodeImage(page, png))),
-      );
+      const { decode } = yield* openImageEditor(browser);
+      return yield* Effect.forEach(frames, ([png]) => decode(png));
     }),
   );
   const { width, height } = stills[0]!;
@@ -558,7 +556,7 @@ export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
         .makeTempDirectoryScoped({ prefix: "leaf-demo-" })
         .pipe(Effect.mapError(asUserError));
       const sessionId = `leaf-demo-${randomHex(16)}`;
-      const demoEnv = cleanEnvironment({
+      const demoEnv = armEnvironment({
         XDG_STATE_HOME: path.join(scratch, "state"),
         CLAUDE_CODE_SESSION_ID: sessionId,
         CLAUDE_PID: String(process.pid),
@@ -573,7 +571,7 @@ export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
 
       return yield* Effect.scoped(
         Effect.gen(function* () {
-          const run = makeLeafRunner(REPO_ROOT, demoEnv);
+          const run = armLeafRunner(REPO_ROOT, null, { env: demoEnv });
           const pageDir = path.join(scratch, "page");
           const moduleFailure = yield* scopedClaudeCodeModule(
             sessionId,

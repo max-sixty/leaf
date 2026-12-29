@@ -1,9 +1,11 @@
 /** Writing and sending a comment or reply: the draft box as it grows and shrinks,
  *  the Send press, where a sent message lands, and its delivery receipt. */
 import type { Locator, Page, Request } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
+import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import {
+  appendComment,
+  appendUserReply,
   openDevtools,
   openPanelThread,
   openThreads,
@@ -26,6 +28,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   allowClipboard,
+  expectNear,
   holdMatching,
   oneFrame,
   openPage,
@@ -39,11 +42,8 @@ import {
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { landingInPage } from "../anchors/helpers.ts";
 import {
-  appendComment,
-  appendUserReply,
   byEvent,
   cardAtRest,
-  expectClose,
   longDiffThread,
   markerFor,
   PANEL_REPLY,
@@ -54,7 +54,7 @@ import {
 test.use({ watchShifts: false });
 
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
-const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
 
 const LEAD = Array.from(
   { length: 30 },
@@ -603,16 +603,16 @@ for (const touch of [false, true]) {
         }),
       );
     const gaps = await measure();
-    expectClose(gaps[0]![0], gaps[1]![0], 0.1);
-    expectClose(gaps[0]![1], gaps[1]![1], 0.1);
+    expectNear(gaps[0]![0], gaps[1]![0], 0.1);
+    expectNear(gaps[0]![1], gaps[1]![1], 0.1);
     await page.locator(".lf-margin-preview-close").click();
     await expect(preview).toBeHidden();
     await page.locator(".lf-margin-marker").click();
     await expect(preview).toBeVisible();
     const reopened = await measure();
     for (let i = 0; i < gaps.length; i += 1) {
-      expectClose(reopened[i]![0], gaps[i]![0], 0.1);
-      expectClose(reopened[i]![1], gaps[i]![1], 0.1);
+      expectNear(reopened[i]![0], gaps[i]![0], 0.1);
+      expectNear(reopened[i]![1], gaps[i]![1], 0.1);
     }
   });
 }
@@ -997,7 +997,7 @@ test("seated boxes at the window foot and in bounded blocks stay in view on send
         await rendered(page);
         await scrollSettled(page);
         await scrollSettled(page, "#hub");
-        expectClose(
+        expectNear(
           await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0),
           before,
           1,

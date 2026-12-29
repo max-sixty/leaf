@@ -1,11 +1,14 @@
 /** Responses to pictures and drawings: the parts a visual declares, the proxies that
  *  reach them from the keyboard, and where the box stands beside them. */
 import type { Locator, Page } from "playwright/test";
-import type * as LayoutPasses from "../../../../dev/leaf_dev/in_page/layout_passes.ts";
+import type * as LayoutPasses from "../../../../dev/in_page/layout_passes.ts";
 import type * as RenderReactions from "../../../in_page/render_reactions.ts";
 import {
   accessibleDetails,
+  boxOf,
+  commentOn,
   selectionField,
+  selectionText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -13,6 +16,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   heldFrames,
   openPage,
   rendered,
@@ -21,11 +25,8 @@ import {
   select,
   sending,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { widgetFiles, widgetFixture } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
-import { commentOn, expectNear } from "../margin/helpers.ts";
-import { widgetFiles } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   BAR,
   button,
@@ -38,9 +39,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const layoutPasses = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
+const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 const visuals = inPage<typeof RenderReactions>("tests/in_page/render_reactions.js");
 
 const PENDING = /\bpending\b/;
@@ -62,8 +61,7 @@ graph LR
 const altClick = (target: Locator) => target.click({ modifiers: ["Alt"] });
 const pendingIn = (part: Locator) => part.locator('[data-lf-mark~="pending"]');
 const respondTo = (page: Page, name: string) => button(page, `Respond to ${name}`);
-const selectedText = (page: Page) =>
-  page.evaluate(() => getSelection()!.toString().trim());
+const selectedText = async (page: Page) => (await selectionText(page)).trim();
 
 const circle = (attributes = "", radius = 8) =>
   `<svg viewBox="0 0 20 20" width="40" height="40" ${attributes}><circle cx="10" cy="10" r="${radius}" /></svg>`;
@@ -636,7 +634,7 @@ test("a visual proxy keeps the user's place across provider updates", async ({
           visual: { prefixes: ["out", "inn", "htm"] },
           example: '<lf-test-visual id="visual"></lf-test-visual>',
         },
-        "visual-fixture.js",
+        "visual-fixture",
       ),
     },
   );
@@ -773,7 +771,7 @@ test("visual proxies keep focus when one shadow host is repainted", async ({
           shadow: true,
           example: '<lf-staged id="example"><p>Words.</p></lf-staged>',
         },
-        "inner-shadow-staged.js",
+        "inner-shadow-staged",
       ),
     },
   );

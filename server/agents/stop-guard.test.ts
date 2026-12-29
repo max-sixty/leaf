@@ -12,7 +12,12 @@ import { cmdClose } from "../pages/hosting";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
-import { acknowledged, readEvents, unacknowledged } from "../records/events";
+import {
+  acknowledged,
+  newEventId,
+  readEvents,
+  unacknowledged,
+} from "../records/events";
 import { cmdStamp } from "../records/stamping";
 import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
@@ -20,6 +25,7 @@ import { PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { readPageCandidate } from "../source/layer";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import {
   appendComment,
   appendEvent,
@@ -35,16 +41,15 @@ import {
   holdLease,
   holdLock,
   hook,
+  hookContext,
   initPage,
   makeAgentTestLayer,
   makeSpyFileLock,
   startItem,
   withAgentEnv,
-  writeJsonFile,
 } from "./test-helpers";
 import { Delivery, inlineDelivery, presented } from "./delivery";
 import { ANSWER_INSTRUCTION } from "./harnesses/types";
-import { newEventId } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
@@ -128,14 +133,7 @@ const BASE_PAGE = `<!doctype html>
 
 const piStop = (sid = "s1") =>
   hook("pi", "Stop", sid).pipe(
-    Effect.map((out) =>
-      out === ""
-        ? null
-        : String(
-            (JSON.parse(out) as { hookSpecificOutput: { additionalContext: string } })
-              .hookSpecificOutput.additionalContext,
-          ),
-    ),
+    Effect.map((out) => (out === "" ? null : hookContext(out))),
   );
 
 const closeError = (pageDir: string) =>
@@ -180,7 +178,7 @@ const owedOf = (
 const userQs = (st: WholePageState) =>
   st.questions.filter((q) => q["next_actor"] === "user");
 const stateOf = (p: string) =>
-  cmdPageState(p) as Effect.Effect<WholePageState, unknown, never>;
+  cmdPageState(p).pipe(Effect.map((st) => st as WholePageState));
 
 const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   dir,
@@ -209,8 +207,7 @@ const testCommentAndTurnLifecycles = Effect.fnUntraced(function* ({
   assert.isNull(yield* piStop("s1"));
 
   const follow = yield* appendUserReply(p1, asked.id, "why not C?");
-  const pCtx = JSON.parse(yield* hook("pi", "UserPromptSubmit", "s1"))
-    .hookSpecificOutput.additionalContext as string;
+  const pCtx = hookContext(yield* hook("pi", "UserPromptSubmit", "s1"));
   const pEvs = (
     inlineDelivery(pCtx)![0]["batches"] as ReadonlyArray<{
       events: ReadonlyArray<{ id: string }>;
@@ -706,7 +703,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     yield* declareOnPage(
       pQ,
       "lf-board",
-      (decl) => void (decl["awaits"] = { value: "move" }),
+      (decl) => void (decl["question"] = { answer: "move" }),
     );
     if (where === "page") {
       yield* stampHtml(
@@ -882,8 +879,7 @@ describe("agents/stop-guard", () => {
 
           yield* claimSession(p, { id: "s-prev", harness: "pi" });
           yield* appendComment(p, "is this right?");
-          const ctx = JSON.parse(yield* hook("pi", "UserPromptSubmit", "s-prev"))
-            .hookSpecificOutput.additionalContext as string;
+          const ctx = hookContext(yield* hook("pi", "UserPromptSubmit", "s-prev"));
           assert.strictEqual(
             (inlineDelivery(ctx)![0]["batches"] as ReadonlyArray<{ page: string }>)[0]!
               .page,

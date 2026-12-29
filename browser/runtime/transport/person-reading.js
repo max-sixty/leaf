@@ -14,10 +14,10 @@
    trace (interaction-log.js) doesn't ask either: it records what each browser drew and
    was given, whoever was there.
 
-   A test or tool whose browser stands in for the user's says so with `stand_for_person`
-   (dev/leaf_dev/browser.py). */
+   A test or tool whose browser stands in for the user's says so with an init
+   script (dev/scripts/person.js). */
 import { getService } from "../base/document-context.js";
-import { frameVisibility } from "../base/frame-visibility.js";
+import { pageShows } from "../base/frame-visibility.js";
 import { ServerClient } from "./server-client.js";
 
 /** Whether a person's browser has the page on screen, perhaps beside the window they
@@ -25,8 +25,7 @@ import { ServerClient } from "./server-client.js";
 export const personSeesPage = () =>
   navigator.webdriver !== true &&
   getService(ServerClient).sessionIsActive() &&
-  document.visibilityState === "visible" &&
-  frameVisibility()?.visible !== false;
+  pageShows();
 
 /** Whether a person is in the page: it is on their screen and its window has focus. A
  *  browser standing beside the terminal they type into is seen but not read. */

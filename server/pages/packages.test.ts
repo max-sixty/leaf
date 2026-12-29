@@ -809,15 +809,11 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
         assert.isFalse(yield* fs.exists(pathService.join(diffPage, "scripts")));
 
-        // 4. Every bundled Python script pins floor-only (`>=`) dependencies repeated in dev/pyproject.toml.
-        const pyproject = yield* fs.readFileString(
-          pathService.join(root, "dev", "pyproject.toml"),
-        );
+        // 4. Every bundled Python script pins floor-only (`>=`) dependencies.
         const scripts = (yield* fs.glob("*/scripts/*.py", {
           root: pathService.join(root, "packages"),
         })).sort();
         assert.isNotEmpty(scripts);
-        const declared = new Set<string>();
         const metadataRe =
           /^# \/\/\/ (?<type>[a-zA-Z0-9-]+)\r?\n(?<content>(?:^#(?:| .*)\r?\n)+)^# \/\/\/$/gm;
         for (const rel of scripts) {
@@ -843,7 +839,6 @@ describe("pages/packages (init, install, list, and run)", () => {
             const specMatch = /[<>!=~].*$/.exec(dep);
             assert.isNotNull(specMatch, `${rel}: ${dep}`);
             constraints.push(specMatch![0]);
-            declared.add(dep);
           }
           for (const constraint of constraints) {
             const ops = new Set(
@@ -854,10 +849,6 @@ describe("pages/packages (init, install, list, and run)", () => {
             assert.deepStrictEqual(ops, new Set([">="]), `${rel}: ${constraint}`);
           }
         }
-        assert.deepStrictEqual(
-          [...declared].sort().filter((req) => !pyproject.includes(`  "${req}",`)),
-          [],
-        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

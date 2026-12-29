@@ -3,16 +3,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  marginControl,
   openPanelThread,
-  panelField,
-  postUserEvent,
   openQuestions,
   openThreads,
-  writeField,
+  panelField,
+  saveSource,
   undo,
+  writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -29,6 +30,7 @@ import {
   roundTrip,
   scrollSettled,
   sending,
+  tabOnto,
   told,
   waitForRevision,
   waitUntilReady,
@@ -38,9 +40,6 @@ import {
   expectPanelOffers,
   expectQuestionsAnswered,
   QUESTIONS_IN_ORDER,
-  saveSource,
-  suggestionControl,
-  tabOnto,
 } from "./helpers.ts";
 import {
   HELD_WIDGET,
@@ -51,9 +50,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 
 const LIVE_KEYS_ASKS =
@@ -573,7 +570,7 @@ test("question walk keeps its place across a stamped revision even after scrolli
 
   for (const item of QUESTIONS_IN_ORDER.slice(0, 3)) {
     await page.keyboard.press("q");
-    await expect(page.locator(`#${item}`)).toHaveAttribute("data-lf-question", "1");
+    await expect(page.locator(`#${item}`)).toHaveAttribute("data-lf-in-question", "1");
   }
   await scrollSettled(page);
 
@@ -589,10 +586,10 @@ test("question walk keeps its place across a stamped revision even after scrolli
   await waitForRevision(page, 2);
 
   await expect(page.locator("#t-baffles-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
-  await expect(page.locator("[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("[data-lf-in-question]")).toHaveCount(1);
 
   const position = await page.evaluate(() => ({
     earlierBottom: document.getElementById("refill-now")!.getBoundingClientRect()
@@ -605,7 +602,7 @@ test("question walk keeps its place across a stamped revision even after scrolli
 
   await page.keyboard.press("q");
   await expect(page.locator("#t-bath-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
 });
@@ -637,7 +634,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
 </lf-group>`,
     ),
   );
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "Should the heading say README?",
@@ -648,8 +645,11 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
   const choice = page.locator("#ship");
   await page.keyboard.press("q");
   await expect(choice).toBeFocused();
-  await expect(choice).toHaveAttribute("data-lf-question", "1");
-  await expect(page.locator("#release")).not.toHaveAttribute("data-lf-question", "1");
+  await expect(choice).toHaveAttribute("data-lf-in-question", "1");
+  await expect(page.locator("#release")).not.toHaveAttribute(
+    "data-lf-in-question",
+    "1",
+  );
   expect((await readRing(choice))[0]).toBe("solid");
 
   await page.keyboard.press("Tab");
@@ -665,21 +665,21 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
   await page.keyboard.press("Tab");
   await expect(link).toBeFocused();
   await rendered(page);
-  await expect(question).toHaveAttribute("data-lf-question", "1");
+  await expect(question).toHaveAttribute("data-lf-in-question", "1");
   expect((await readRing(question))[0]).toBe("none");
 
   await page.locator('#opening-draft [data-lf-draft-action="edit"]').click();
   const draft = page.locator("#opening-draft");
   await expect(draft.locator("leaf-text")).toBeFocused();
   await rendered(page);
-  await expect(question).toHaveAttribute("data-lf-question", "1");
+  await expect(question).toHaveAttribute("data-lf-in-question", "1");
   expect((await readRing(draft))[0]).toBe("solid");
   expect((await readRing(question))[0]).toBe("none");
 
   await page.locator(".lf-mark-note").focus();
   await expect(page.locator("#opening-h")).toHaveAttribute("data-lf-proxied", "");
   await rendered(page);
-  await expect(question).toHaveAttribute("data-lf-question", "1");
+  await expect(question).toHaveAttribute("data-lf-in-question", "1");
   expect((await readRing(question))[0]).toBe("none");
 });
 
@@ -696,7 +696,7 @@ test("focus ring tracks current location across questions, options, suggestion t
 
   await page.keyboard.press("q");
   await expect(question).toBeFocused();
-  await expect(question).toHaveAttribute("data-lf-question", "1");
+  await expect(question).toHaveAttribute("data-lf-in-question", "1");
   expect(await readRing(question)).toEqual(["solid", "2px", okColor]);
 
   await page.keyboard.press("Tab");
@@ -708,10 +708,10 @@ test("focus ring tracks current location across questions, options, suggestion t
   await page.keyboard.press("q");
   const suggestion = page.locator("#sug-refill");
   await expect(suggestion).toBeFocused();
-  await expect(suggestion).toHaveAttribute("data-lf-question", "1");
+  await expect(suggestion).toHaveAttribute("data-lf-in-question", "1");
   expect(await readRing(suggestion)).toEqual(rowRing);
 
-  const accept = suggestionControl(page, "sug-refill", "accept");
+  const accept = marginControl(page, "suggestion:sug-refill", "accept");
   await accept.focus();
   await page.keyboard.press("Tab");
   await rendered(page);
@@ -729,14 +729,14 @@ test("focus ring tracks current location across questions, options, suggestion t
   expect(await readRing(suggestion)).toEqual(trace);
 
   await page.locator("#h").click();
-  await expect(page.locator("[data-lf-question]")).toHaveCount(0);
+  await expect(page.locator("[data-lf-in-question]")).toHaveCount(0);
 
   await page.locator("#live-question .lf-options-write leaf-text").click();
-  await expect(question).toHaveAttribute("data-lf-question", "1");
+  await expect(question).toHaveAttribute("data-lf-in-question", "1");
 
   await page.locator("#lq-token .lf-pick").click();
   await expectQuestionsAnswered(page, "2/5");
-  await expect(page.locator("[data-lf-question]")).toHaveCount(0);
+  await expect(page.locator("[data-lf-in-question]")).toHaveCount(0);
   await expect(page.locator("#lq-token .lf-pick")).toBeFocused();
 
   const toggle = page.locator(".lf-fp-icon");
@@ -766,7 +766,7 @@ test("panel thread and Questions card represent their ask and answer it with dig
     await openQuestions(page);
     const workCard = page.locator(".lf-fp-work-item[data-lf-key='widget:store']");
     await workCard.focus();
-    await expect(ask).toHaveAttribute("data-lf-question", "1");
+    await expect(ask).toHaveAttribute("data-lf-in-question", "1");
     await page.keyboard.press("1");
     await expect(page.locator("#store-redis")).toHaveAttribute("selected", "");
     await undo(page);
@@ -784,7 +784,7 @@ test("panel thread and Questions card represent their ask and answer it with dig
     await page.keyboard.press("Enter");
     await panelSettled(page, true, "thread");
     await expect(page.locator(PANEL_REPLY)).toBeFocused();
-    await expect(ask).toHaveAttribute("data-lf-question", "1");
+    await expect(ask).toHaveAttribute("data-lf-in-question", "1");
 
     await page.keyboard.press("Escape");
     await expect(page.locator(`.lf-fp-view[data-lf-thread="${openId}"]`)).toBeFocused();
@@ -796,23 +796,23 @@ test("panel thread and Questions card represent their ask and answer it with dig
 
     const doneView = await openPanelThread(page, doneId);
     await expect(page.locator(PANEL_REPLY)).toBeFocused();
-    await expect(ask).toHaveAttribute("data-lf-question", "1");
+    await expect(ask).toHaveAttribute("data-lf-in-question", "1");
     await page.keyboard.press("Escape");
     await expect(doneView).toBeFocused();
-    await expect(ask).toHaveAttribute("data-lf-question", "1");
+    await expect(ask).toHaveAttribute("data-lf-in-question", "1");
     await page.keyboard.press("2");
     await expect(page.locator("#store-cookie")).toHaveAttribute("selected", "");
     // Once answered, the ask is no longer the thread's to ring or answer.
-    await expect(ask).not.toHaveAttribute("data-lf-question", "1");
+    await expect(ask).not.toHaveAttribute("data-lf-in-question", "1");
     await undo(page);
-    await expect(ask).toHaveAttribute("data-lf-question", "1");
+    await expect(ask).toHaveAttribute("data-lf-in-question", "1");
     await page.keyboard.press("Escape");
     await panelSettled(page, false);
 
     const openView = await openPanelThread(page, openId);
     const reply = page.locator(PANEL_REPLY);
     await expect(reply).toBeFocused();
-    await expect(ask).toHaveAttribute("data-lf-question", "1");
+    await expect(ask).toHaveAttribute("data-lf-in-question", "1");
     await page.keyboard.type("3");
     await expect(reply).toHaveJSProperty("value", "3");
     await expect(page.locator("#store-db")).not.toHaveAttribute("selected", "");
@@ -839,7 +839,7 @@ test("coarse pointer opening a thread about an ask stands in its view and rings 
 
   const view = await openPanelThread(page, "t-open");
   await expect(view).toBeFocused();
-  await expect(page.locator("#store-ask")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#store-ask")).toHaveAttribute("data-lf-in-question", "1");
 });
 
 test("Escape lets go of current location on scrolling, short, and Page Map-addressed pages", async ({
@@ -852,9 +852,9 @@ test("Escape lets go of current location on scrolling, short, and Page Map-addre
 
   await openPage(page, served.url);
   await page.keyboard.press("q");
-  await expect(page.locator("#live-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#live-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
 
   await page.keyboard.press("?");
   await expect(
@@ -864,13 +864,13 @@ test("Escape lets go of current location on scrolling, short, and Page Map-addre
   ).toContainText("Let go");
   await page.keyboard.press("Escape");
   await expect(page.locator(".lf-command-reference")).toHaveCount(0);
-  await expect(page.locator("#live-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#live-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
 
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
-  await expect(page.locator("[data-lf-question]")).toHaveCount(0);
+  await expect(page.locator("[data-lf-in-question]")).toHaveCount(0);
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
     true,
   );
@@ -878,7 +878,7 @@ test("Escape lets go of current location on scrolling, short, and Page Map-addre
   await page.keyboard.press("q");
   await expect(page.locator("#live-question-decision")).toBeFocused();
   await page.keyboard.press("q");
-  await expect(page.locator("#sug-refill[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-refill[data-lf-in-question]")).toHaveCount(1);
   const walkedItem = page.locator('[data-lf-margin-for="sug-refill"]');
   await expect(page.locator(".lf-margin-preview")).toContainText(
     "A question about sug-refill",
@@ -886,7 +886,7 @@ test("Escape lets go of current location on scrolling, short, and Page Map-addre
   await expect(walkedItem.locator(":scope > .lf-margin-options")).toBeVisible();
 
   await page.keyboard.press("q");
-  await expect(page.locator("#t-baffles-decision[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#t-baffles-decision[data-lf-in-question]")).toHaveCount(1);
   await expect(walkedItem.locator(":scope > .lf-margin-more")).toBeVisible();
   await expect(walkedItem.locator(":scope > .lf-margin-options")).toBeHidden();
 
@@ -921,7 +921,7 @@ test("Escape lets go of current location on scrolling, short, and Page Map-addre
   );
 });
 
-test("question walk follows registry declarations when awaits is removed", async ({
+test("question walk follows registry declarations when question is removed", async ({
   page,
   serve,
 }) => {
@@ -930,7 +930,7 @@ test("question walk follows registry declarations when awaits is removed", async
     fs.readFileSync(path.join(REPO_ROOT, "browser", "registry.json"), "utf8"),
   ) as Record<string, Record<string, unknown>>;
   const suggestion = structuredClone(registry["lf-suggestion"]!);
-  delete suggestion["awaits"];
+  delete suggestion["question"];
   delete (suggestion["attributes"] as { properties: Record<string, unknown> })
     .properties["resolves"];
 
@@ -957,6 +957,9 @@ test("question walk follows registry declarations when awaits is removed", async
     "t-bath-decision",
   ]) {
     await page.keyboard.press("q");
-    await expect(page.locator(`#${expected}`)).toHaveAttribute("data-lf-question", "1");
+    await expect(page.locator(`#${expected}`)).toHaveAttribute(
+      "data-lf-in-question",
+      "1",
+    );
   }
 });

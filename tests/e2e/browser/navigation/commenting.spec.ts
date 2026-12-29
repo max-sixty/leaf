@@ -1,15 +1,18 @@
 /** Commenting with `c`: what a comment lands on, where its box opens, and how its
  *  keys type and send. */
-import axe from "axe-core";
 import type { Locator, Page } from "playwright/test";
-import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
+import type * as RaisedErrors from "../../../../dev/in_page/raised_errors.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as NavigationCommenting from "../../../in_page/navigation_commenting.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  marginControl,
   openPanelThread,
   openQuestions,
   pageComment,
   panelField,
+  showDone,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -38,15 +41,16 @@ import {
   wordBox,
   wordPoint,
 } from "../../harness/waits.ts";
+import { seriousAxeViolations } from "../../harness/axe.ts";
+import { scrollFollowers, takeWrites } from "../../harness/watches.ts";
 import { fieldPress } from "../drafts/helpers.ts";
-import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
-import { appendAgentReply, appendComment, VERDICT_FILES } from "../threads/support.ts";
+import { expectQuestionsAnswered } from "../projection/helpers.ts";
+import { VERDICT_FILES } from "../threads/support.ts";
 import { nextControl } from "../widgets/helpers.ts";
 import {
   DISCLOSED_PAGE,
   holdSelection,
   INLINE_PAGE,
-  showDone,
   SQUEEZED_BOARD_PAGE,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
@@ -64,9 +68,7 @@ const scrollingInPage = inPage<{
     frames: number,
   ) => Promise<readonly { scrolled: number; read: null }[]>;
 }>("tests/in_page/scrolling.js");
-const raisedErrors = inPage<typeof RaisedErrors>(
-  "dev/leaf_dev/in_page/raised_errors.js",
-);
+const raisedErrors = inPage<typeof RaisedErrors>("dev/in_page/raised_errors.js");
 
 const GESTURE_FRAMES = 24;
 const ROOM_IN_THE_MARGIN = [1440, 900] as const;
@@ -134,36 +136,6 @@ async function expectStoredDrawing(page: Page, text: string): Promise<void> {
   ).toBe(true);
 }
 
-async function seriousAxeViolations(page: Page) {
-  await page.evaluate(axe.source);
-  return page.evaluate(async () => {
-    type AxeRun = (
-      d: Document,
-      o: Record<string, unknown>,
-    ) => Promise<{ violations: { id: string; impact: string }[] }>;
-    const { violations } = await (
-      window as unknown as { axe: { run: AxeRun } }
-    ).axe.run(document, {
-      runOnly: {
-        type: "tag",
-        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"],
-      },
-      resultTypes: ["violations"],
-      iframes: false,
-      rules: { "scrollable-region-focusable": { enabled: false } },
-    });
-    return violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  });
-}
-
-interface WriteRecord {
-  readonly key: string;
-  readonly type: string;
-  readonly attribute?: string | null;
-  readonly target: readonly string[];
-  readonly step: number;
-}
-
 async function gestureWrites<Read>(
   page: Page,
   by: number,
@@ -182,25 +154,7 @@ async function gestureWrites<Read>(
   expect(
     Math.abs((await box.evaluate((el) => el.scrollTop)) - (start + by)),
   ).toBeLessThanOrEqual(1);
-  const writes = await page.evaluate(() => {
-    const win = window as Window & { lfWrites?: WriteRecord[] | null };
-    const w = win.lfWrites ?? [];
-    win.lfWrites = null;
-    return w;
-  });
-  return { writes, frames: GESTURE_FRAMES, samples };
-}
-
-function scrollFollowers(writes: readonly WriteRecord[], frames: number): string[] {
-  const groups = Map.groupBy(writes, (w) => w.key);
-  return [...groups.values()].flatMap((list) => {
-    const steps = new Set(list.map((w) => w.step)).size;
-    return steps > Math.max(2, frames / 3)
-      ? [
-          `${list[0]!.type} ${list[0]!.attribute ?? ""} on ${list[0]!.target.join(" > ")} follows the scroll, written on ${steps} steps`,
-        ]
-      : [];
-  });
+  return { writes: await takeWrites(page), frames: GESTURE_FRAMES, samples };
 }
 
 test("reactionless other responses can turn the compact field into a suggestion", async ({
@@ -715,7 +669,7 @@ test("c comments on what the user is located in", async ({ page, serve }) => {
 
   await page.keyboard.press("q");
   await expect(page.locator("#shape-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
   await page.keyboard.press("c");
@@ -733,10 +687,10 @@ test("c comments on what the user is located in", async ({ page, serve }) => {
   await drop();
 
   await rendered(page);
-  const rewriteAction = suggestionControl(page, "sug-window", "accept");
+  const rewriteAction = marginControl(page, "suggestion:sug-window", "accept");
   await rewriteAction.focus();
   await expect(rewriteAction).toBeFocused();
-  await expect(page.locator("#sug-window")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#sug-window")).toHaveAttribute("data-lf-in-question", "1");
   await page.keyboard.press("c");
   await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
   await expect(page.locator(".lf-anchored-comment-box-draft")).toContainText("rewrite");
@@ -1167,7 +1121,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
 
   await page.locator("#shape .lf-settle").focus();
   await expect(page.locator("#shape-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
   await expectQuestionsAnswered(page, "1/3");
@@ -1177,7 +1131,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
   await expectQuestionsAnswered(page, "1/3");
   await expect(page.locator("#shape .lf-settle")).toBeFocused();
   await expect(page.locator("#shape-decision")).toHaveAttribute(
-    "data-lf-question",
+    "data-lf-in-question",
     "1",
   );
 
@@ -1195,7 +1149,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
 
   await page.locator("#picked .lf-pick").first().focus();
   await rendered(page);
-  expect(await page.locator("[data-lf-question]").count()).toBe(0);
+  expect(await page.locator("[data-lf-in-question]").count()).toBe(0);
 });
 
 test("c in a thread reaches that thread's own box", async ({ page, serve }) => {
@@ -1625,7 +1579,7 @@ test("g C focuses the comment field from every context", async ({ page, serve })
   };
 
   await page.keyboard.press("q");
-  await expect(page.locator("#pick-group")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#pick-group")).toHaveAttribute("data-lf-in-question", "1");
   await expect(
     page.locator(".lf-anchored-comment-box-rest"),
   ).toHaveAccessibleDescription("Comment on group · Direction");

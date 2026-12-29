@@ -5,6 +5,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert } from "@effect/vitest";
 import {
+  Cause,
   ConfigProvider,
   Duration,
   Effect,
@@ -163,25 +164,16 @@ export const openSseReader = Effect.fn("test.openSseReader")(function* (
   const res = yield* Effect.promise(() => fetch(url, { headers }));
   expect(res.status).toBe(200);
   expect(res.headers.get("content-type")).toContain("text/event-stream");
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const pending: Array<SseEventFrame> = [];
-  let closed = false;
 
-  const parseBuffer = () => {
-    for (let idx = buffer.indexOf("\n\n"); idx >= 0; idx = buffer.indexOf("\n\n")) {
-      const chunk = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      let event = "message";
-      const dataLines: Array<string> = [];
-      for (const line of chunk.split("\n")) {
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-      }
-      if (dataLines.length > 0) pending.push({ event, data: dataLines.join("\n") });
-    }
-  };
+  const queue = yield* Stream.fromReadableStream({
+    evaluate: () => res.body!,
+    onError: (cause) => cause,
+  }).pipe(
+    Stream.decodeText(),
+    Stream.pipeThroughChannel(Sse.decode()),
+    Stream.map((ev): SseEventFrame => ({ event: ev.event, data: ev.data })),
+    Stream.toQueue({ capacity: "unbounded" }),
+  );
 
   const nextEvent = (
     expectedEvent?: string,
@@ -189,16 +181,13 @@ export const openSseReader = Effect.fn("test.openSseReader")(function* (
   ): Effect.Effect<SseEventFrame> =>
     Effect.gen(function* () {
       while (true) {
-        while (pending.length === 0) {
-          const result = yield* Effect.promise(() => reader.read());
-          if (result.done) {
-            closed = true;
-            throw new Error("SSE stream closed before expected event");
-          }
-          buffer += decoder.decode(result.value, { stream: true });
-          parseBuffer();
-        }
-        const frame = pending.shift()!;
+        const frame = yield* Queue.take(queue).pipe(
+          Effect.catch((err) =>
+            Cause.isDone(err)
+              ? Effect.die(new Error("SSE stream closed before expected event"))
+              : Effect.die(err),
+          ),
+        );
         if (expectedEvent === undefined || frame.event === expectedEvent) return frame;
       }
     }).pipe(
@@ -215,19 +204,21 @@ export const openSseReader = Effect.fn("test.openSseReader")(function* (
 
   const waitClosed = (timeoutMs = 10_000): Effect.Effect<boolean> =>
     Effect.gen(function* () {
-      if (closed) return true;
-      while (!(yield* Effect.promise(() => reader.read())).done) {}
-      closed = true;
-      return true;
+      while (true) {
+        const done = yield* Queue.take(queue).pipe(
+          Effect.as(false),
+          Effect.catch((err) =>
+            Cause.isDone(err) ? Effect.succeed(true) : Effect.die(err),
+          ),
+        );
+        if (done) return true;
+      }
     }).pipe(
       Effect.timeoutOption(Duration.millis(timeoutMs)),
       Effect.map(Option.getOrElse(() => false)),
     );
 
-  const close = Effect.promise(() => reader.cancel()).pipe(Effect.ignore);
-  yield* Effect.addFinalizer(() => close);
-
-  return { headers: res.headers, nextEvent, close, waitClosed };
+  return { headers: res.headers, nextEvent, waitClosed };
 });
 
 export const readNewsSnapshot = (url: string, headers?: Record<string, string>) =>

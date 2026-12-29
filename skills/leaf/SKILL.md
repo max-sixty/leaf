@@ -36,6 +36,7 @@ allowed-tools:
   - Bash(leaf page report:*)
   - Bash(leaf page stamp:*)
   - Bash(leaf page state:*)
+  - Bash(leaf page try --help)
   - Bash(leaf server --help)
   - Bash(leaf server run:*)
   - Bash(leaf server start:*)
@@ -200,11 +201,10 @@ that answers a message, unless its `handling` asks for one: it would delay the u
 page state <page>` prints an error in it as `source.error`. Check again after a revision
 that adds what only a browser can fail to draw, such as a chart or a script.
 
-Leaf records what your own browser presses on the page as the user's, and pressing it
-back doesn't take it out. So try its controls on a copy of its directory: `leaf server
-start <copy> --lifetime persistent`, then `leaf server stop <copy>`. Once the user has the
-page, save a revision before trying its controls on a copy: they are waiting, and a fault
-takes one more save.
+To press or measure the page, run `leaf page try <page> <script>`, a file holding
+`export default async (page) => { … }` that gets a Playwright page. It runs on a copy,
+since Leaf records what your own browser presses on the page as the user's. Once the user
+has the page, they are waiting, so save a revision before trying its controls.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your
 own gets one review more, before its first handoff (`references/page-checkpoints.md`,
@@ -250,8 +250,8 @@ files it: `needs input: <what you want back>`, naming what Questions holds, or
 `result: <what you delivered>` once nothing waits on the user and no work is running.
 
 Then end your turn. Your harness watches every page this session holds and delivers
-input mid-turn or by waking an idle session, so don't run `leaf wait` or `leaf server
-run`, which would hold the turn. Once the user is done with the page, run
+input mid-turn or by waking an idle session, so hold the turn with `leaf wait` or `leaf
+server run` only if Leaf says to. Once the user is done with it, run
 `leaf page close <page>` (`references/page-checkpoints.md`, "Ending").
 
 ## Respond to input
@@ -304,8 +304,8 @@ it would help other pages.
 ## Conditional references
 
 Read each of these from this skill's directory when its condition arises. Skip one only
-while its text is still in your context: what you remember of it, or a summary from before
-a compaction, doesn't carry its rules.
+while its text is still in your context: a memory of it, or a compaction's summary, doesn't
+carry its rules.
 
 ### Author a revision
 
@@ -337,16 +337,17 @@ a compaction, doesn't carry its rules.
 - `references/conversation-loop.md`: when work that runs past the turn has several steps
   or waits on another session, before delegating work, asking permission or asking the
   user to do something no widget answers, or when showing several contributors' activity.
-- `references/harnesses.md`: when a sandbox blocks `leaf`, or before handing a thread
-  message or page work to a subagent.
+- `references/harnesses.md`: when a sandbox blocks `leaf`, or before a subagent takes a
+  message or page work.
 - `references/threads.md`: before opening, editing, summarizing or resolving a thread.
 - `references/page-checkpoints.md`: before a pre-handover review, stamping,
   or ending a page.
 
 ### Serve or extend a page
 
+- `references/codex-cloud.md`: before serving a page in Codex Cloud.
 - `references/serving-pages.md`: for a copy of a page, a link for a phone or another
-  computer, an unreachable URL, a persistent page, whether an operation changes a page's
-  URL, a page a Leaf update or protocol change broke, or taking up another session's page.
+  computer, an unreachable URL, a persistent page, what changes a page's URL, a page that a
+  Leaf update broke, or taking up another session's page.
 - `references/extending-leaf.md`: when writing a custom widget, page script helper,
   theme, or package.

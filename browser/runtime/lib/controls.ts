@@ -24,6 +24,7 @@
 import type { View } from "effect/ui";
 import { RadioGroup, type Html } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
+import { keepsFocus } from "./effect-helpers.js";
 import { composingKey } from "./keys.js";
 import { actionClass } from "./control-faces.js";
 import { actionSymbol, actionName, symbolSvg } from "./symbols.js";
@@ -86,9 +87,10 @@ export function offerActionElement(
   return button;
 }
 // Leaf's framed search field as the marks a view draws on a light-DOM wrapper and its
-// native `<input type="search">`. `asSearchField` keeps the keys typed into the input
-// with Leaf (dom/control-labels.js). Its prompt is Leaf's words, as an empty comment
-// box's are, so the input wears Leaf's face (`data-lf-voice`, base/voice.js).
+// native `<input type="search">`. The runtime keeps keys typed into `.lf-search-input`
+// with Leaf and lowers a phone's keyboard on Return (dom/keyboard/keyboard.js,
+// `searchFieldsLayer`). Its prompt is Leaf's words, as an empty comment box's are, so
+// the input wears Leaf's face (`data-lf-voice`, base/voice.js).
 export const searchFieldMarks = (
   cls: string,
   {
@@ -108,6 +110,7 @@ export const searchFieldMarks = (
     "data-lf-carry": name,
     "aria-label": label,
     placeholder,
+    enterkeyhint: "search",
     autocomplete: "off",
     spellcheck: "false",
     "data-lf-voice": "leaf",
@@ -145,7 +148,7 @@ export function searchFieldView<Msg, R = never>(
           .attr("tabindex", "-1")
           .attr("data-lf-focus-face", "control")
           .attr("hidden", value ? undefined : "")
-          .on("mousedown", () => undefined, { preventDefault: "always" })
+          .on("mousedown", () => undefined, keepsFocus)
           .on("click", onClear),
     ),
   );

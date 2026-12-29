@@ -1,47 +1,41 @@
 /* Scroll positions, and whose each one is.
 
    A box stands where the reader chose, or where layout put it. The reader chooses with
-   a wheel, a key or a scrollbar, through a Leaf landing (readings/landing-scroll.js), and through
-   the browser's own navigation, such as find-in-page opening a closed disclosure onto
-   its match. Layout puts a box where a clamp leaves it as content shrinks, where scroll
-   anchoring adjusts it, and at the offset it kept while it did not scroll. Continuity's
-   shift restore (features/version-continuity.js) undoes only layout's moves, so it asks which boxes the
-   reader has chosen for since its reading (`chosenSince`).
+   a wheel, a key or a scrollbar, through a Leaf landing (readings/landing-scroll.js),
+   and through the browser's own navigation, such as find-in-page. Continuity's shift
+   restore (features/version-continuity.js) undoes only layout's moves, so it asks which
+   boxes the reader has chosen for since its reading (`chosenSince`).
 
    A scroll sequence ends with `scrollend`, whoever started it, and Chromium, Firefox and
-   WebKit also end one at once where layout moves the box, by anchoring or a clamp, one
-   sequence for each move (measured in Chromium 156, Firefox 157 and WebKit 27). So a
-   sequence of several scroll events is a glide someone drove, and a single move is a
-   choice unless layout explains it: the box's extent changed while it moved
-   (`watchLayout`). A script's jump in the frame of a layout change therefore reads as
-   layout's, and the reader's input aimed at the box, which continuity records itself
-   (features/version-continuity.js, `inputSince`), settles those. The browser's travel into hidden content,
-   as find-in-page opening a fold onto its match, fires `beforematch` first, so its end
-   is a choice whatever the opening did to the layout. Opening a closed `<details>`
-   fires none, so a disclosure that opens without its summary's click marks the same
-   travel, for its own box and those inside it. An end that leaves the box where
-   its last one did, as Firefox sends after a layout move, chose nothing. A place
-   keeper's write returns the reader to a place they already had (readings/reading-place.js,
-   `restorePlace`; readings/user-place.js, `returnPlace`; continuity's move of the page with its
-   band), so it says where it left each box (`placeKept`), and a sequence ending there
-   is the keeper's. An explicit landing counts from its start (`startScroll`), even
-   when instant, since layout it caused can be announced before its sequence ends.
-   A sequence can end frames after its last `scroll` event, as WebKit's do, so
-   continuity takes a reading at the end too. As in arrivals.js, this
-   reads the document's own scrollers, not those inside a shadow root. */
+   WebKit also end one at once where layout moves the box, by anchoring or a clamp. An
+   end that moved the box is a choice unless it is one of three:
+   - a clamp, the only move up that leaves a box at its foot;
+   - a single move of a box whose width changed since its last end, which is
+     anchoring's, as its words rewrapped;
+   - a place keeper's write, which returns the reader to a place they had and says where
+     it left each box (`placeKept`).
+   So a single move that anchoring makes as the box's contents change height counts as a
+   choice, though it leaves the reader's words where they stood
+   (readings/reading-place.js, `leftPlace`).
+
+   A landing counts from its start (`startScroll`), even when instant, since layout it
+   caused can be announced before its sequence ends. A sequence can end frames after its
+   last `scroll` event, as WebKit's do, so continuity takes a reading at the end too. As
+   in arrivals.js, this reads the document's own scrollers, not those inside a shadow
+   root. */
 
 import { createStateAtom } from "../base/state-atom.js";
-import { nextFrame, sizeObserver } from "../lib/frame-pass.js";
+import { sizeObserver } from "../lib/frame-pass.js";
 import {
   browserScrolls,
   glideGoal,
   glideTo,
+  leaveReader,
   readerScrolls,
   scrollDrawn,
   setScroll,
   startReaderScroll,
   stopWhereItStands,
-  watchOwner,
   watchScrollEnds,
   wheelAxis,
 } from "./arrivals.js";
@@ -49,8 +43,9 @@ import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
-import { builtIn, skipped } from "../lib/shadow-tree.js";
-import { portHeight } from "../lib/scroll-range.js";
+import { builtIn, drawn, skipped } from "../lib/shadow-tree.js";
+import { clamp } from "../lib/rect.js";
+import { fromEnd, scrollLimit } from "../lib/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
 // scroller lets fragment links, history restoration, wheel/touch input, and browser UI
@@ -132,79 +127,11 @@ export function fingerWheel({ type, touches }: TouchEvent) {
   finger = at;
   return new WheelEvent("wheel", travel);
 }
-// Where each box's last sequence ended, the boxes layout has moved since, and each box's
-// extent where its layout last settled. A box is watched from its first scroll, through
-// its own size and its children's, where content grows, so content that grew between
-// sequences doesn't make the next one layout's. A box is watched while it stands in the
-// page (`extents` holds the boxes watched): one a render takes out and puts back is
-// watched afresh from its next scroll, so what its size did while it was away, and the
-// offset it lost, don't make the reader's first scroll in it layout's.
-const ended = new WeakMap<Element, number>();
+// Where each box's last sequence ended, how wide the box stood then, and the scroll
+// events of the one under way.
+const ended = new WeakMap<Element, number>([[pageScroller, pageScroller.scrollTop]]);
+const widths = new WeakMap<Element, number>([[pageScroller, pageScroller.clientWidth]]);
 const scrollSteps = new WeakMap<Element, number>();
-const layoutMoved = new WeakSet<Element>();
-const extents = new WeakMap<Element, number[]>();
-const extentOf = (box: Element) => [
-  box.scrollHeight,
-  box.clientWidth,
-  box.clientHeight,
-];
-const changedExtent = (before: number[] | undefined, after: number[]) =>
-  before?.some((value, index) => value !== after[index]);
-function watchLayout(box: Element) {
-  if (extents.has(box)) return;
-  extents.set(box, extentOf(box));
-  const root = box === pageScroller ? document.documentElement : box;
-  const sizes = new WeakMap<Element, number[] | null>();
-  // Observe skipped children too, so revealing them supplies their first reading.
-  const measure = (node: Element) =>
-    skipped(node) ? null : [node.clientWidth, node.clientHeight, node.scrollHeight];
-  const observer = sizeObserver(
-    (entries) => {
-      let changed = false;
-      for (const { target } of entries) {
-        const next = measure(target);
-        const before = sizes.get(target);
-        sizes.set(target, next);
-        if (next && (!before || before.some((value, index) => value !== next[index])))
-          changed = true;
-      }
-      if (changed) {
-        if (ended.has(box) && box.scrollTop !== ended.get(box)) layoutMoved.add(box);
-        else extents.set(box, extentOf(box));
-      }
-    },
-    { counted: false },
-  );
-  const observe = (node: Element) => {
-    sizes.set(node, measure(node));
-    observer.observe(node);
-  };
-  observe(root);
-  // The root's box can stand the window's height while the page's content grows past
-  // it, so the page's children are watched too, as a box's are.
-  for (const child of root.children) observe(child);
-  const mutation = new MutationObserver((entries) => {
-    for (const entry of entries) {
-      for (const node of entry.addedNodes) if (node instanceof Element) observe(node);
-      for (const node of entry.removedNodes)
-        if (node instanceof Element) observer.unobserve(node);
-    }
-  });
-  mutation.observe(root, { childList: true });
-  if (box === pageScroller) return;
-  // Each watch ends as its box leaves, so a box put back is watched afresh by one watch.
-  const stop = watchOwner(box, {
-    disconnect() {
-      observer.disconnect();
-      mutation.disconnect();
-      extents.delete(box);
-      stop();
-    },
-  });
-}
-// The page is watched from the start, so where it stands now counts as its last end.
-watchLayout(pageScroller);
-ended.set(pageScroller, pageScroller.scrollTop);
 
 // A new landing or return takes the boxes from a scroll the browser drives, such as a
 // wheel's or PageDown's, with the write that stops it (arrivals.js,
@@ -239,68 +166,12 @@ export const scrollStarts = (box: Element) => starts.get(box) ?? 0;
 // Record a landing before native scroll events, even if it coincides with layout. It
 // steers here and never as it ends, since the focus it lands is heard in between.
 export function startScroll(box: Element) {
+  leaveReader(box);
   started.add(box);
   starts.set(box, (starts.get(box) ?? 0) + 1);
   chooseScroll(box);
   steered.set(choices);
 }
-// The browser's travel into hidden content, until the sequence it starts has ended,
-// which is before the second frame after.
-let travel: object | null = null;
-document.addEventListener(
-  "beforematch",
-  () => {
-    const mark = (travel = {});
-    nextFrame(() =>
-      nextFrame(() => {
-        if (travel === mark) travel = null;
-      }),
-    );
-  },
-  { capture: true },
-);
-// Opening a closed `<details>` onto its match fires no `beforematch`. A disclosure the
-// reader opens activates its summary, which dispatches a click first; one that opens
-// without that, as find-in-page opens one, travels into it, until the sequence the
-// travel starts has ended. That travel counts only for the disclosure and the boxes
-// inside it, since Leaf itself opens disclosures too, carrying one open across a
-// revision (records/carry.js) while layout moves the page around it. The opening is read from
-// its `open` attribute, whose record arrives before the next rendering update, rather
-// than from `toggle`, which follows in a task of its own: on a busy main thread the
-// rendering update that ends the travel's sequence can run first, and that end would
-// read as layout's, so continuity would put back the place the travel left.
-let activated: Element | null = null;
-let opened: Element | null = null;
-document.addEventListener(
-  "click",
-  ({ target }) => {
-    const summary = target instanceof Element ? target.closest("summary") : null;
-    const disclosure = summary?.parentElement;
-    if (disclosure instanceof HTMLDetailsElement && !disclosure.open)
-      activated = disclosure;
-  },
-  { capture: true },
-);
-new MutationObserver((records) => {
-  for (const { target, oldValue } of records) {
-    if (!(target instanceof HTMLDetailsElement) || !target.open || oldValue !== null)
-      continue;
-    if (activated === target) {
-      activated = null;
-      continue;
-    }
-    opened = target;
-    nextFrame(() =>
-      nextFrame(() => {
-        if (opened === target) opened = null;
-      }),
-    );
-  }
-}).observe(document, {
-  subtree: true,
-  attributeFilter: ["open"],
-  attributeOldValue: true,
-});
 const eventScroller = (target: EventTarget | null) =>
   target === document ? pageScroller : target instanceof Element ? target : null;
 document.addEventListener(
@@ -309,7 +180,6 @@ document.addEventListener(
     const box = eventScroller(target);
     if (!box) return;
     if (skipped(box)) return;
-    watchLayout(box);
     scrollSteps.set(box, (scrollSteps.get(box) ?? 0) + 1);
     if (scrollKeyLast) keyScrolled.add(box);
     else keyScrolled.delete(box);
@@ -377,12 +247,12 @@ export function aimScroll(box: Element, event: Event) {
 export const readerScroll = (box: Element) =>
   (readerScrolls(box) && asked.get(box)) || null;
 // Whether `box` has moved toward its lower end (`down`) or its upper one since its last
-// scroll sequence ended, layout aside. A wheel's sequence ends only when its gesture
+// scroll sequence ended. A wheel's sequence ends only when its gesture
 // does, and the browser may scroll before the page hears the wheel, as it does for
 // macOS's precise wheels, so the event that takes a box to its end finds it there.
 export function carriedToward(box: Element, down: boolean) {
   const from = ended.get(box);
-  if (from === undefined || layoutMoved.has(box)) return false;
+  if (from === undefined) return false;
   return down
     ? box.scrollTop > from + SCROLL_SLACK
     : box.scrollTop < from - SCROLL_SLACK;
@@ -393,46 +263,35 @@ export function placeKept(...boxes: Element[]) {
 watchScrollEnds((box) => {
   if (box.getRootNode() !== document) return;
   const leafStarted = started.delete(box);
-  if (skipped(box)) {
-    scrollSteps.delete(box);
-    layoutMoved.delete(box);
-    return;
-  }
-  watchLayout(box);
-  const extent = extentOf(box);
-  const repeated = (scrollSteps.get(box) ?? 0) > 1;
+  const travelled = leafStarted || (scrollSteps.get(box) ?? 0) > 1;
   scrollSteps.delete(box);
-  const travelled = leafStarted || repeated || travel !== null || opened?.contains(box);
-  const chosenHere =
-    travelled ||
-    (ended.get(box) !== box.scrollTop &&
-      !layoutMoved.has(box) &&
-      !changedExtent(extents.get(box), extent));
-  if (chosenHere && kept.get(box) !== box.scrollTop) {
+  if (skipped(box)) return;
+  const top = box.scrollTop;
+  const from = ended.get(box);
+  // A single move is layout's where it is a clamp, or rewrapped the box's words.
+  const width = box.clientWidth;
+  const laidOut =
+    from !== undefined &&
+    ((top < from && top >= scrollLimit(box) - 1) || widths.get(box) !== width);
+  widths.set(box, width);
+  if ((travelled || (from !== top && !laidOut)) && kept.get(box) !== top) {
     chooseScroll(box);
     if (travelled && !leafStarted) steered.set(choices);
   }
-  ended.set(box, box.scrollTop);
-  layoutMoved.delete(box);
-  extents.set(box, extent);
+  ended.set(box, top);
   kept.delete(box);
 });
-
-// The furthest a box scrolls down: its scroll height less what its scrollport shows.
-export const scrollLimit = (box: Element) =>
-  Math.max(0, box.scrollHeight - portHeight(box));
 
 // How far short of a scroll edge a box still stands at it: fractional layout and scaled
 // displays leave the browser a pixel short of where a scroll was aimed.
 export const SCROLL_SLACK = 2;
-export const atScrollEnd = (box: Element) =>
-  scrollLimit(box) - box.scrollTop <= SCROLL_SLACK;
+export const atScrollEnd = (box: Element) => fromEnd(box) <= SCROLL_SLACK;
 export const scrollToEnd = (box: Element) => setScroll(box, { top: scrollLimit(box) });
 
 // A reading step or jump to an edge takes over native motion, at once or in a glide.
 export function stepTo(box: Element, top: number, { glides = false } = {}) {
   // Go-to requests the edges with ±Infinity. The browser treats either as zero.
-  const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
+  const goal = clamp(Math.round(top), 0, scrollLimit(box));
   if (browserScrolls(box)) stopWhereItStands(box);
   if (glides && motionPlays()) glideTo(box, goal);
   else if (!setScroll(box, { top: goal })) return;
@@ -469,7 +328,7 @@ export const aimedTop = (box: Element) => {
 // How much of a move a box can make from where it stands, or from `from`: a box at its
 // end moves no further, whatever it is asked.
 export const reachable = (box: Element, top: number, from: number = box.scrollTop) =>
-  Math.max(-from, Math.min(scrollLimit(box) - from, top));
+  clamp(top, -from, scrollLimit(box) - from);
 
 // Run `then` once the scroll a key has the browser drive in `box`, as Space's and
 // PageDown's are, has ended, and say whether it waits. A step pressed while others wait
@@ -686,10 +545,6 @@ export function followEnd(
     stood = { top, extent, limit, end: limit - top <= SCROLL_SLACK };
   };
   const extentNow = () => ({ extent: box.scrollHeight, limit: scrollLimit(box) });
-  // A box not drawn, as a closed tab's panel isn't, reads as empty, so a reading there
-  // would stand its reader at an end of zero and send them to the end when the panel
-  // shows again.
-  const drawn = () => box.checkVisibility({ contentVisibilityAuto: true });
   // The reader may have moved back before the next scroll event.
   const atStoodEnd = () => {
     if (!stood) return false;
@@ -715,13 +570,13 @@ export function followEnd(
     starts: since,
     heads,
     top,
-    fromEnd,
+    fromEnd: startFromEnd,
   }: ReaderScroll & { end: boolean }) =>
     end &&
     (starts.get(box) ?? 0) === since &&
     (heads === "across" ||
       box.scrollTop === top ||
-      Math.abs(scrollLimit(box) - box.scrollTop - fromEnd) < 1);
+      Math.abs(fromEnd(box) - startFromEnd) < 1);
   // Whether the reader's latest input, since the last reading, asked to open content in
   // the box, and whether content was shown there since the last reading (the header).
   let asked = false;
@@ -752,7 +607,10 @@ export function followEnd(
   const check = () => {
     const opened = asked && shown;
     asked = shown = false;
-    if (!drawn()) return;
+    // A box not drawn, as a closed tab's panel isn't, reads as empty, so a reading there
+    // would stand its reader at an end of zero and send them to the end when the panel
+    // shows again.
+    if (!drawn(box)) return;
     if (!holds()) {
       const scroll = held;
       held = null;
@@ -760,7 +618,7 @@ export function followEnd(
         if (stayed(scroll) && !opened && !yields(stood)) scrollToEnd(box);
       } else if (stood && scrollLimit(box) !== stood.limit) {
         const follows = !opened && atStoodEnd() && !yields(stood);
-        const by = follows ? scrollLimit(box) - box.scrollTop : 0;
+        const by = follows ? fromEnd(box) : 0;
         const room = stood.extent - stood.limit;
         const move =
           box.clientHeight < room ? leavingInSight(box, inUse(), by, room) : by;
@@ -771,7 +629,7 @@ export function followEnd(
   };
   const stopWatching = watchHeld(box, check);
   const scrolled = () => {
-    if (drawn()) stand(stood ?? extentNow());
+    if (drawn(box)) stand(stood ?? extentNow());
   };
   const stopEnds = watchScrollEnds((ended) => {
     if (ended === box) check();
@@ -779,7 +637,7 @@ export function followEnd(
   // Where the box stands as the keeper starts is its first reading. Left to the first
   // scroll event or size reading, it took in whatever changed before that: an entry
   // appended to a log just opened at its end left the reader short of it for good.
-  if (drawn()) stand(extentNow());
+  if (drawn(box)) stand(extentNow());
   box.addEventListener("scroll", scrolled, { passive: true });
   return {
     stop: () => {

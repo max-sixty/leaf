@@ -8,13 +8,12 @@ import { FileLock } from "../platform/file-lock";
 import { activateSource, withActivatedPage } from "../records/activation";
 import {
   TEST_ASKING,
-  TEST_PAGE,
-  TEST_PAGE_GROUP,
   TEST_SETTLED,
   makeServingTestLayer,
   makeTestAgentsLayer,
   makeTestPage,
 } from "../records/contract-test-helpers";
+import { TEST_PAGE, TEST_PAGE_GROUP } from "../records/test-helpers";
 import { readEvents } from "../records/events";
 import { pageDataBindingInventory } from "../records/page-data";
 import { checkSource } from "../records/source-checks";

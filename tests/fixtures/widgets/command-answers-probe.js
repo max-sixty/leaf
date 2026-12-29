@@ -42,17 +42,14 @@ const ContextCommandProbe = Html.component({
                   {
                     id: "probe.replacement",
                     title: "Replacement",
-                    decision: true,
-                    contextKeys: ["2"],
+                    answer: true,
                     message: Message.Applied({ action: "Replacement" }),
                   },
                 ]
               : ACTIONS.map((index)                => ({
                   id: `probe.action-${index}`,
                   title: `Action ${index}`,
-                  decision: true,
-                  contextKeys:
-                    index <= 9 ? [String(index)] : index === 10 ? ["F10"] : undefined,
+                  answer: true,
                   keys: index === 12 ? ["F12"] : undefined,
                   message: Message.Applied({ action: `Action ${index}` }),
                 })),

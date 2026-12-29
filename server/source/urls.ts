@@ -4,7 +4,7 @@
  */
 import { Option, Result } from "effect";
 import { Mime } from "effect/http";
-import type { SourceFinding, StructuredFinding } from "../platform/refusals";
+import type { StructuredFinding } from "../platform/refusals";
 import {
   type CaptureFindingCode,
   GUARANTEES,
@@ -15,7 +15,6 @@ import {
 import { extractJsImports } from "./scripts";
 
 export const CAPTURED_KEEPS = GUARANTEES.captured;
-export type { SourceFinding };
 
 export const MEDIA_DIR = "media";
 export const MEDIA_DIGEST = 16;
@@ -55,10 +54,14 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ...MEDIA_TYPES,
 };
 
-const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
+export const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
+
+export const MEDIA_EXT_PATTERN = Object.keys(MEDIA_TYPES)
+  .map((ext) => RegExp.escape(ext))
+  .join("|");
 
 export const SERVED_MEDIA_RE = new RegExp(
-  `^/${MEDIA_DIR}/[a-f0-9]{${MEDIA_DIGEST}}\\.(?:png|jpe?g|gif|webp|svg|mp4|webm|mp3|m4a|ogg|wav)$`,
+  `^/${MEDIA_DIR}/[a-f0-9]{${MEDIA_DIGEST}}(?:${MEDIA_EXT_PATTERN})$`,
 );
 
 // Preserve leading UTF-8 BOM (`ignoreBOM: true`) so decoded text, byte counts,
@@ -100,9 +103,6 @@ export const captureFinding = <C extends CaptureFindingCode>(
   code: C,
   values: RegistryFindingValues[C],
 ): RegistryFindingOf<C> => registryFinding(code, values);
-
-export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
-  findings.map((f) => f.text).join("\n");
 
 /**
  * Percent-decode UTF-8 byte runs in `value`, leaving invalid `%` sequences

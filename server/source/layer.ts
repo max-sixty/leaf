@@ -11,10 +11,8 @@
  * on demand via `readPackageFiles`.
  */
 import {
-  Config,
   Effect,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -24,6 +22,7 @@ import {
 import { Toml } from "effect/encoding";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
 import { RefusedError, formatLocalIsoFromMs } from "../platform/refusals";
+import { readEnv } from "../platform/util";
 import {
   atomicReplaceFiles,
   expandHome,
@@ -37,8 +36,9 @@ import { stateHomeRoot } from "../storage/state-home";
 import {
   composeRegistry,
   findingsToRefusedError,
-  formatFindingsRefusal,
+  formatFindingsMessage,
   HTML_NAME,
+  HTML_NAME_RE,
   KERNEL_PROTOCOL,
   MODULES,
   type PageRegistry,
@@ -53,7 +53,6 @@ export const LAYER_FILE = "layer.json";
 
 export const INSTRUCTIONS_DIR = "instructions";
 
-export const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
 const LAYER_WIDGET_ENTRY_RE = /^widgets\/lf-[^/]*\.js$/;
 const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.js$/;
@@ -205,6 +204,16 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
   return { packages: [...decoded.success.packages] };
 });
 
+const noLayerError = (pageDir: string): RefusedError =>
+  findingsToRefusedError([registryFinding("no-layer", { page: pageDir })]);
+
+/** The page's layer record, or a refusal that says what a check of the page says. */
+export const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
+  const layer = yield* readLayerRecord(pageDir);
+  if (layer === null) return yield* noLayerError(pageDir);
+  return layer;
+});
+
 /**
  * Read `<pageDir>/layer.json`'s `packages` field even when the page is at an
  * older protocol, or `null` when absent.
@@ -280,20 +289,16 @@ const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;
 const runGitStdout = (
   root: string,
   args: ReadonlyArray<string>,
-): { readonly ok: boolean; readonly stdout: string } => {
-  try {
-    const res = Bun.spawnSync(
+): Effect.Effect<{ readonly ok: boolean; readonly stdout: string }> =>
+  Effect.tryPromise(async (signal) => {
+    const proc = Bun.spawn(
       ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args],
-      { stdout: "pipe", stderr: "ignore" },
+      { stdout: "pipe", stderr: "ignore", signal },
     );
-    return {
-      ok: res.exitCode === 0,
-      stdout: new TextDecoder().decode(res.stdout),
-    };
-  } catch {
-    return { ok: false, stdout: "" };
-  }
-};
+    const stdout = await new Response(proc.stdout).text();
+    const exitCode = await proc.exited;
+    return { ok: exitCode === 0, stdout };
+  }).pipe(Effect.orElseSucceed(() => ({ ok: false, stdout: "" })));
 
 /**
  * Describe the Leaf payload running this command (`leaf-distribution.json`,
@@ -385,7 +390,7 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
       return out;
     }
 
-    const identity = runGitStdout(root, [
+    const identity = yield* runGitStdout(root, [
       "rev-parse",
       "--show-toplevel",
       "--short=12",
@@ -401,31 +406,33 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
     if (toplevel !== canonRoot) return out;
 
     out.commit = lines[1]!;
-    const committed = runGitStdout(root, [
-      "show",
-      "--no-patch",
-      "--format=%cI",
-      "HEAD",
-    ]);
-    if (committed.ok && committed.stdout.trim().length > 0) {
-      out.committed = committed.stdout.trim();
-    }
     const codexMarker = yield* statIfExists(
       pathService.join(root, ".codex-marketplace-install.json"),
     );
-    if (codexMarker?.type === "File") {
-      out.dirty = false;
-      return out;
+    const [committed, dirty] = yield* Effect.all(
+      [
+        runGitStdout(root, ["show", "--no-patch", "--format=%cI", "HEAD"]),
+        codexMarker?.type === "File"
+          ? Effect.succeed(false)
+          : runGitStdout(root, [
+              "status",
+              "--porcelain",
+              "--untracked-files=all",
+              "--",
+              ".",
+            ]).pipe(
+              Effect.map((status) =>
+                status.ok ? status.stdout.length > 0 : undefined,
+              ),
+            ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    if (committed.ok && committed.stdout.trim().length > 0) {
+      out.committed = committed.stdout.trim();
     }
-    const status = runGitStdout(root, [
-      "status",
-      "--porcelain",
-      "--untracked-files=all",
-      "--",
-      ".",
-    ]);
-    if (status.ok) {
-      out.dirty = status.stdout.length > 0;
+    if (dirty !== undefined) {
+      out.dirty = dirty;
     }
     return out;
   },
@@ -466,10 +473,10 @@ const sameCode = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   if (!(yield* fs.exists(pathService.join(root, ".git")))) return false;
-  return runGitStdout(root, [
+  return (yield* runGitStdout(root, [
     ...["diff", "--quiet", before, after, "--"],
     ...["server", "browser", "packages", ":(exclude,glob)**/*.test.ts"],
-  ]).ok;
+  ])).ok;
 });
 
 /**
@@ -517,13 +524,8 @@ export const settingsPath = Effect.fnUntraced(function* (): Effect.fn.Return<
   Path.Path
 > {
   const pathService = yield* Path.Path;
-  const configured = yield* Config.option(Config.String("XDG_CONFIG_HOME")).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-  );
   const baseDir =
-    Option.isSome(configured) && configured.value.length > 0
-      ? configured.value
-      : pathService.join(homeDir(), ".config");
+    (yield* readEnv("XDG_CONFIG_HOME")) ?? pathService.join(homeDir(), ".config");
   return pathService.join(baseDir, "leaf", "config.toml");
 });
 
@@ -1019,18 +1021,10 @@ export const readLayerPackages = Effect.fn("layer.readLayerPackages")(function* 
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const pathService = yield* Path.Path;
-  const root = yield* pluginRoot();
-  const assetsDir = pathService.join(root, "browser");
-  const defaultPackageDir = pathService.join(root, "packages", "default");
-
-  return yield* Effect.gen(function* () {
-    const extraRoots = yield* resolvePackages(record.packages, pageDir);
-    return yield* Effect.forEach(
-      [assetsDir, defaultPackageDir, ...extraRoots],
-      readPackage,
-    );
-  }).pipe(orLayerUnavailable);
+  return yield* layerRoots(record.packages, pageDir).pipe(
+    Effect.flatMap(Effect.forEach(readPackage)),
+    orLayerUnavailable,
+  );
 });
 
 /**
@@ -1109,7 +1103,7 @@ export const composePageFromSnapshots = (options: {
   Effect.gen(function* () {
     const parsedLayer = parsePackageDeclarations(options.packages);
     if (Result.isFailure(parsedLayer)) {
-      return yield* wrapLayerUnavailable(formatFindingsRefusal(parsedLayer.failure));
+      return yield* wrapLayerUnavailable(formatFindingsMessage(parsedLayer.failure));
     }
     const layerDeclarations = parsedLayer.success;
 
@@ -1205,6 +1199,13 @@ export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* 
   return composed;
 });
 
+/** The page's live candidate vocabulary, or the same `no-layer` refusal when absent. */
+export const requirePageCandidate = Effect.fnUntraced(function* (pageDir: string) {
+  const candidate = yield* readPageCandidate(pageDir);
+  if (candidate === null) return yield* noLayerError(pageDir);
+  return candidate;
+});
+
 /** The result printed by `leaf page reference`. */
 export const PageReferenceResult = Schema.StructWithRest(
   Schema.Struct({
@@ -1247,12 +1248,7 @@ export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const candidate = yield* readPageCandidate(pageDir);
-  if (candidate === null) {
-    return yield* new RefusedError({
-      reason: `no ${LAYER_FILE} in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
-    });
-  }
+  const candidate = yield* requirePageCandidate(pageDir);
   // composeRegistry stamps $layer, $modules, and $data onto candidate.registry.
   return {
     ...candidate.registry,

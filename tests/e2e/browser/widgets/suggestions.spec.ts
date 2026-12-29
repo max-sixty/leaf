@@ -2,7 +2,13 @@
  *  folding a decided change away, and recovering from a refused or ambiguous decision. */
 import type { Page, Route } from "playwright/test";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
-import { expectCommentNotes, panelField, undo } from "../../harness/actions.ts";
+import {
+  appendComment,
+  boxOf,
+  expectCommentNotes,
+  panelField,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -13,6 +19,9 @@ import {
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   compose,
+  expectNear,
+  type HeldMotionWindow,
+  HOLD_MOTION,
   holdMatching,
   holdRoutes,
   marginsLaidOut,
@@ -29,17 +38,16 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { expectNear, rowFor } from "../margin/helpers.ts";
+import { rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
-import { appendComment, openMarginCard } from "../threads/support.ts";
-import { boxOf, expectAcceptAll, HOLD_MOTION } from "./helpers.ts";
+import { openMarginCard } from "../threads/support.ts";
+import { expectAcceptAll } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
 const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 
-interface SugWindow extends Window {
-  __lfHeld?: Animation[];
+interface SugWindow extends HeldMotionWindow {
   __lfSugStates?: Array<string | null>;
 }
 
@@ -412,10 +420,10 @@ test("the question walk lands on a suggestion the reveal just opened", async ({
   const served = await serve(COLLAPSED_PAGE);
   await openPage(page, served.url);
   await page.keyboard.press("q");
-  await expect(page.locator("#sug-now[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-now[data-lf-in-question]")).toHaveCount(1);
   await page.keyboard.press("q");
   await expect(page.locator("#later")).toHaveAttribute("open", "");
-  await expect(page.locator("#sug-boxes[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-boxes[data-lf-in-question]")).toHaveCount(1);
   await expect(marginBtn(page, "sug-boxes", "accept")).toBeVisible();
 });
 
@@ -745,7 +753,7 @@ test("a refused Undo keeps the outcome and its Undo", async ({ page, serve }) =>
   ]);
   await expect(page.locator("#sug")).toHaveAttribute("data-lf-state", "reject");
   await expect(row.locator(".lf-margin-receipt")).toHaveCount(0);
-  await expect(panelField(page)).toHaveAttribute("placeholder", /Not undone/);
+  await expect(panelField(page)).toHaveAttribute("placeholder", /Undo failed/);
   await consumeBrowserErrors(page, httpErrorConsole(400));
 
   await sending(page, "the repeated withdrawal", () =>

@@ -821,7 +821,7 @@ export function createAnnotationInventory({
         ["sent", "pickup"].includes(face.kind) &&
         !receipt.unheld &&
         [answer?.value ?? []].flat().length > 0 &&
-        declarationFor(byId(entry.e.widget))?.awaits?.receipt;
+        declarationFor(byId(entry.e.widget))?.question?.receipt;
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,

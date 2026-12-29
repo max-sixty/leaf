@@ -26,6 +26,7 @@
 
 import { inBaseLayer } from "/runtime/lib/base-layer.js";
 import { keeps } from "/runtime/lib/keeps.js";
+import { labelWords } from "/runtime/lib/words.js";
 import {
   boxPoint,
   datumOf,
@@ -67,7 +68,7 @@ const said = (text         ) => {
     ? [...lines].map((line) => line.textContent).join(" ")
     : (text.textContent ?? "");
   const title = axisGroup(text)?.kind === "label";
-  return (title ? words.replace(/[←↑→↓]/g, "") : words).replace(/\s+/g, " ").trim();
+  return labelWords(title ? words.replace(/[←↑→↓]/g, "") : words);
 };
 
 // How far an axis's box stands from its tick labels, and from the drawing's edge so
@@ -445,7 +446,7 @@ export class ChartDrawing {
       if (beside === svg || beside.matches("style")) continue;
       const ramp = beside instanceof SVGSVGElement;
       if (!ramp && !beside.matches('[class*="-swatches"]')) {
-        const words = beside.textContent?.replace(/\s+/g, " ").trim();
+        const words = labelWords(beside.textContent);
         if (words)
           texts.push({ id: TEXT + written(words), element: beside, label: words });
         continue;
@@ -454,7 +455,7 @@ export class ChartDrawing {
         ? [beside]
         : beside.querySelectorAll('[class$="-swatch"]')) {
         const title = ramp ? entry.querySelector(":scope > text") : entry;
-        const words = title?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+        const words = labelWords(title?.textContent);
         entries.push({
           id: LEGEND + written(words || "ramp"),
           element: entry,

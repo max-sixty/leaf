@@ -13,10 +13,11 @@ import {
   Predicate,
   Result,
 } from "effect";
-import type * as parse5 from "parse5";
+import * as parse5 from "parse5";
 import { holdsFor } from "../../browser/runtime/lib/declared-fact";
 import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
 import { elementAt, formatQuoted } from "../platform/refusals";
+import { getOrInsert } from "../platform/util";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
@@ -27,6 +28,7 @@ import {
   type LfElementRecord,
   type SourceDocument,
   elementAttrs,
+  htmlElements,
   isHtmlElement,
   isHtmlText,
   isPlainTextScriptAttrs,
@@ -42,8 +44,8 @@ import {
   GOAL_ATTRIBUTE,
   INPUT_BINDINGS,
   bodyIsData,
-  composedElements,
   elementDeclaration,
+  elementMembers,
   isElementName,
   parseRegistryDeclarations,
   retirementSlots,
@@ -61,7 +63,6 @@ import {
   conflictToCheckFinding,
   makeCheckFinding,
 } from "./findings";
-import { getOrInsert } from "./events";
 import { recordedOwner } from "./projection";
 
 const DEFAULT_PACKAGE_NAME = "default";
@@ -75,8 +76,6 @@ const NATIVE_COMMANDS: ReadonlySet<string> = new Set([
   "show-popover",
   "toggle-popover",
 ]);
-
-const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
 // ============================================================================
 // Structural & authored-markup checks
@@ -388,53 +387,23 @@ export const fragmentStyleErrors = (document: SourceDocument): Array<CheckFindin
 // Message-HTML AST checks (`split_preformatted`, `message_script_bodies`)
 // ============================================================================
 
-export const walkParse5Elements = (
-  root: parse5.DefaultTreeAdapterTypes.ParentNode,
-  visit: (el: parse5.DefaultTreeAdapterTypes.Element) => void,
-): void => {
-  const stack: Array<parse5.DefaultTreeAdapterTypes.ChildNode> = [
-    ...root.childNodes,
-  ].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if ("tagName" in node) {
-      visit(node);
-    }
-    if ("childNodes" in node && node.childNodes.length > 0) {
-      for (let i = node.childNodes.length - 1; i >= 0; i--) {
-        stack.push(node.childNodes[i]!);
-      }
-    }
-  }
-};
-
 export const splitPreformatted = (frag: SourceDocument): Array<CheckFinding> => {
   const findings: Array<CheckFinding> = [];
-  walkParse5Elements(frag.tree, (pre) => {
-    if (pre.tagName !== "pre") return;
-    let foundBlock: parse5.DefaultTreeAdapterTypes.Element | null = null;
-    walkParse5Elements(pre, (inner) => {
-      if (foundBlock !== null) return;
+  for (const pre of htmlElements(frag.tree)) {
+    if (pre.tagName !== "pre") continue;
+    for (const inner of htmlElements(pre)) {
       const tag = inner.tagName;
       if (
-        inner.namespaceURI === HTML_NAMESPACE &&
+        inner.namespaceURI === parse5.html.NS.HTML &&
         !JOINS_WORDS_TAGS.has(tag) &&
         !tag.includes("-")
       ) {
-        foundBlock = inner;
+        const { line } = frag.positionOf(inner);
+        findings.push(makeCheckFinding("split-pre", "<pre>", { line, block: tag }));
+        break;
       }
-    });
-    if (foundBlock !== null) {
-      const blockEl: parse5.DefaultTreeAdapterTypes.Element = foundBlock;
-      const { line } = frag.positionOf(blockEl);
-      findings.push(
-        makeCheckFinding("split-pre", "<pre>", {
-          line,
-          block: blockEl.tagName,
-        }),
-      );
     }
-  });
+  }
   return findings;
 };
 
@@ -443,14 +412,12 @@ export const messageScriptBodies = (
   registry: ComposedRegistry,
 ): Array<CheckFinding> => {
   const findings: Array<CheckFinding> = [];
-  walkParse5Elements(frag.tree, (el) => {
-    if (el.tagName !== "script") return;
-    const attrs: Record<string, string> = {};
-    for (const a of el.attrs) attrs[a.name] = a.value;
-    if (!isPlainTextScriptAttrs(attrs)) return;
+  for (const el of htmlElements(frag.tree)) {
+    if (el.tagName !== "script") continue;
+    if (!isPlainTextScriptAttrs(elementAttrs(el))) continue;
     const parent = el.parentNode;
     if (parent === null || !("tagName" in parent)) {
-      return;
+      continue;
     }
     if (bodyIsData(elementDeclaration(registry, parent.tagName))) {
       const { line } = frag.positionOf(el);
@@ -458,7 +425,7 @@ export const messageScriptBodies = (
         makeCheckFinding("message-script-body", `<${parent.tagName}>`, { line }),
       );
     }
-  });
+  }
   return findings;
 };
 
@@ -516,14 +483,12 @@ const wrapOpening = (
   return `${opening}\u2026</${tag}>`;
 };
 
-const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 const conciseExample = (
   tag: string,
   entry: ElementDeclaration,
   registry: ComposedRegistry,
 ): string | null => {
-  const pattern = new RegExp(`<${escapeRegex(tag)}\\b[^>]*>`, "s");
+  const pattern = new RegExp(`<${RegExp.escape(tag)}\\b[^>]*>`, "s");
   if (entry.example !== undefined && entry.example.trim().length > 0) {
     const snippet = entry.example.trim();
     if (snippet.length <= EXAMPLE_LIMIT) return snippet;
@@ -603,12 +568,7 @@ const widgetErrors = (
   registry: ComposedRegistry,
 ): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
-  const membersOf = new Map<string, Set<string>>();
-  for (const [tag, entry] of composedElements(registry)) {
-    for (const owner of entry.owners ?? []) {
-      getOrInsert(membersOf, owner, () => new Set()).add(tag);
-    }
-  }
+  const membersOf = elementMembers(registry);
 
   const dataContracts = registry.$data.contracts;
 
@@ -814,7 +774,7 @@ export const referenceErrors = (
     }
     const goal = rec.attrs[GOAL_ATTRIBUTE];
     if (
-      entry.awaits !== undefined &&
+      entry.question !== undefined &&
       goal !== undefined &&
       !options.taskIds.has(goal)
     ) {

@@ -1,5 +1,8 @@
 /**
- * Detached child process spawning and starter/child FD handoff.
+ * Child-process helpers: detached spawning with starter/child FD handoff
+ * (`startDetached`, `withAnswering`), captured command execution
+ * (`runCommandCapture`), and fire-and-forget detached launches
+ * (`spawnDetachedQuiet`).
  *
  * Uses Effect's `ChildProcess` directly:
  * - `detached: true` puts the child in its own POSIX session/process group.
@@ -181,23 +184,6 @@ export const startDetached = <A>(
     );
   }).pipe(Effect.scoped);
 
-/** The one line that says why `cause` failed. */
-export const formatFailureReason = (cause: Cause.Cause<unknown>): string => {
-  const err = Cause.squash(cause);
-  if (
-    typeof err === "object" &&
-    err !== null &&
-    "reason" in err &&
-    typeof (err as { reason?: unknown }).reason === "string"
-  ) {
-    return (err as { reason: string }).reason;
-  }
-  if (err instanceof Error && err.message.length > 0) {
-    return errorMessage(err);
-  }
-  return Cause.pretty(cause);
-};
-
 /**
  * Child-side counterpart of `startDetached`.
  *
@@ -235,9 +221,10 @@ export const withAnswering = <A, E, R>(
         Effect.suspend(() => {
           if (answered) return Effect.void;
           answered = true;
-          return sandboxRefusal(Cause.squash(cause)).pipe(
+          const squashed = Cause.squash(cause);
+          return sandboxRefusal(squashed).pipe(
             Effect.flatMap((sandboxed) =>
-              tell({ error: sandboxed ?? formatFailureReason(cause) }),
+              tell({ error: sandboxed ?? errorMessage(squashed) }),
             ),
             Effect.andThen(closeFd(lockFd)),
           );
@@ -264,3 +251,75 @@ export const leafServerSpawnSpec = (
         ...subcommandArgs,
       ],
 });
+
+/** Run a command with piped stdout/stderr, returning both as UTF-8 text and its exit code. */
+export const runCommandCapture = (
+  command: string,
+  args: ReadonlyArray<string>,
+  options?: {
+    readonly cwd?: string | undefined;
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly stdin?: string | undefined;
+  },
+): Effect.Effect<
+  { readonly stdout: string; readonly stderr: string; readonly exitCode: number },
+  PlatformError.PlatformError,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(command, args, {
+          cwd: options?.cwd,
+          env: options?.env,
+          extendEnv: true,
+          stdin:
+            options?.stdin !== undefined
+              ? { stream: Stream.make(textEncoder.encode(options.stdin)) }
+              : "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
+      const [stdout, stderr, status] = yield* Effect.all(
+        [
+          Stream.mkString(Stream.decodeText(handle.stdout)),
+          Stream.mkString(Stream.decodeText(handle.stderr)),
+          handle.exitStatus,
+        ],
+        { concurrency: "unbounded" },
+      );
+      return {
+        stdout,
+        stderr,
+        exitCode: status._tag === "Exited" ? Number(status.code) : 1,
+      };
+    }),
+  );
+
+/** Spawn a detached fire-and-forget process with stdio ignored; returns whether spawn succeeded. */
+export const spawnDetachedQuiet = (
+  command: string,
+  args: ReadonlyArray<string>,
+  options?: {
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+  },
+): Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(command, args, {
+          env: options?.env,
+          extendEnv: true,
+          detached: true,
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+        }),
+      );
+      yield* Effect.asVoid(handle.unref);
+      return true;
+    }),
+  ).pipe(Effect.orElseSucceed(() => false));

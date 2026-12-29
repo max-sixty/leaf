@@ -33,7 +33,8 @@
    on its thread. The card shows the threads of the innermost target holding the user's
    place that has any (its own, else an enclosing one's), never those of a target inside
    it: a thread on a question's options shows from the options, not from the question
-   (`threadEntryAt`).
+   (`arrivedEntry`). No card accompanies a user in the widget that draws the page's
+   threads itself, who reads the thread there.
 
    The card stands on windows wider than a phone's 40rem breakpoint
    (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
@@ -88,7 +89,6 @@ import {
   readingId,
   rowFaces,
   threadControl,
-  controlId,
   type AskedRow,
   type Landing,
   type Place,
@@ -112,6 +112,7 @@ import {
   askedFocus,
   contributionEntryRecord,
   contributionEntrySource,
+  controlId,
   pressContributionControl,
 } from "../../features/contribution-controls.js";
 import {
@@ -161,7 +162,7 @@ import { outlineChange } from "../../features/margin-bars.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
-import { leaveMargin } from "../../records/thread/destination.js";
+import { leaveMargin, primaryOwner } from "../../records/thread/destination.js";
 import { currentLocationThreadId } from "../../records/thread/focus.js";
 import { questionNodeHere } from "../../features/question-view.js";
 import {
@@ -1453,13 +1454,15 @@ export function createMarginProjection({
   // or quoting one where it has none. A passage cannot receive focus, so the card's
   // row is what keeps returning to the target from switching which passage it shows.
   // Subject identity comes from the inventory even where a widget owns its seat.
-  const threadEntryAt = (node: Element | null) =>
-    pickThreadEntryForTarget(
-      pageInventory(),
-      threadIdsAt(readAtom, node),
-      previewOpen() ? (card.selection(readAtom)?.entry.key ?? null) : null,
-      seatedOnPage,
-    );
+  const arrivedEntry = (get: AtomRead, node: Element) =>
+    arrivalOf(get, node) && !under(node, primaryOwner(get))
+      ? pickThreadEntryForTarget(
+          pageInventory(),
+          threadIdsAt(get, node),
+          previewOpen() ? (card.selection(get)?.entry.key ?? null) : null,
+          seatedOnPage,
+        )
+      : null;
   // A folded cluster opens while the keyboard arrives at its target, as it does when
   // the keyboard arrives on its toggle: what the user is at offers its actions, and
   // a question's digits name them. It folds again when they move anywhere else but in the
@@ -1469,10 +1472,7 @@ export function createMarginProjection({
   // press (dom/focus.js, `pressLed`), since a press asks only for what it lands on. A Tab is
   // one, and so is any route a key began, or the runtime putting them back after one.
   const byKeyboard = () => !pressLed();
-  function unfoldCurrentLocation(
-    active: Element | null,
-    arrived: ReturnType<typeof arrivalOf>,
-  ) {
+  function unfoldCurrentLocation(active: Element | null) {
     const row = active && rowOf(active);
     if (row?.key === currentLocationUnfolded) {
       currentLocationUnfolded = null;
@@ -1482,7 +1482,7 @@ export function createMarginProjection({
       expandedKey: openKey(),
       expandedOwner: openOwner(),
     };
-    const place = !row && byKeyboard() ? arrived : null;
+    const place = !row && byKeyboard() ? arrivalOf(readAtom, active) : null;
     const entry = place
       ? pageInventory().find(
           (candidate) =>
@@ -1528,7 +1528,7 @@ export function createMarginProjection({
       designStands()
     )
       return;
-    const entry = arrivalOf(readAtom, node) && threadEntryAt(node);
+    const entry = arrivedEntry(readAtom, node);
     if (entry) accompany(node, entry);
   }
   // A control a draw took away while it held focus, as a card's Edit gives way to the
@@ -1545,8 +1545,7 @@ export function createMarginProjection({
     const owed = awaitingRow !== null;
     awaitingRow = null;
     const active = focused(readAtom);
-    const arrived = arrivalOf(readAtom, active);
-    unfoldCurrentLocation(active, arrived);
+    unfoldCurrentLocation(active);
     const selected = card.selection(readAtom);
     if (
       !active ||
@@ -1569,7 +1568,7 @@ export function createMarginProjection({
       if (previewOpen() && outlet !== openMark) closePreview();
       return;
     }
-    const entry = arrived && threadEntryAt(active);
+    const entry = arrivedEntry(readAtom, active);
     if (!entry) {
       if (previewOpen() && !inChrome(active)) closePreview();
       return;

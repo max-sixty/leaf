@@ -14,9 +14,8 @@ import {
 import type { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError } from "../../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
 import { isTurnOpen, type SessionsService } from "../sessions";
@@ -156,18 +155,29 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         : Effect.succeed(false);
     };
 
-    const processPid = (): Effect.Effect<number | undefined> =>
-      proc
-        .ancestry()
-        .pipe(Effect.map((chain) => chain.find((a) => a.name === "codex")?.pid));
+    /**
+     * The nearest `codex` above this command. On Linux, Codex's sandbox runs each command
+     * under a process that is named `codex` too and ends with the command.
+     */
+    const codexAbove = Effect.gen(function* () {
+      for (const { pid, name } of yield* proc.ancestry()) {
+        if (name !== "codex") continue;
+        const argv = (yield* proc.processArgv(pid)) ?? [];
+        if (pathService.basename(argv[0] ?? name) !== "codex-linux-sandbox") {
+          return { pid, argv };
+        }
+      }
+      return undefined;
+    });
+    const processPid = () => codexAbove.pipe(Effect.map((codex) => codex?.pid));
 
     const owner = Effect.fn("Codex.owner")(function* (
       harness: HarnessInstance,
     ): Effect.fn.Return<SessionOwner, RefusedError> {
       const sessionId = harness.session;
-      const pid = yield* processPid();
-      if (pid !== undefined) {
-        const argv = (yield* proc.processArgv(pid)) ?? [];
+      const codex = yield* codexAbove;
+      if (codex !== undefined) {
+        const { pid, argv } = codex;
         if (argv.includes("app-server") && !argv.includes("unix://")) {
           let record = yield* sessions
             .readLifecycle(sessionId)
@@ -222,13 +232,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
           fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
         ]);
         const dialogSince = state?.dialogSince;
-        if (
-          dialogSince === undefined ||
-          !isTurnOpen(record) ||
-          record === null ||
-          record.turn.kind !== "open" ||
-          !adapterLive
-        ) {
+        if (dialogSince === undefined || !isTurnOpen(record) || !adapterLive) {
           return null;
         }
         const since = DateTime.formatIso(
@@ -341,11 +345,13 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
           ? { decision: "block", reason: message }
           : defaultHookContext(event, message),
       runAck: (command) =>
-        `run \`${command}\` in unified exec and poll it with \`write_stdin\``,
+        `run \`${command}\` in unified exec as you did before and poll it with ` +
+        "`write_stdin`; if you end the turn instead, tell the user that you have " +
+        "stopped watching the page and that a message in this chat brings you back to it",
       inputUnpicked: (pageDir, listening) =>
         listening
           ? `Poll ${POLL_UNIFIED_EXEC}.`
-          : `Start \`leaf page claim ${pageDir}\` so later updates reach this task in new turns.`,
+          : `Run \`leaf page claim ${pageDir}\`, which hands them to this task in a new turn or says how else to get them.`,
       nothingListening: (pageDir, listening) =>
         listening
           ? `the Codex page is still live. Keep this turn active and poll ${POLL_UNIFIED_EXEC}.`

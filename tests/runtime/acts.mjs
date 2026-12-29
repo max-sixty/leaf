@@ -11,6 +11,8 @@ import {
 import { PageModes } from "/runtime/dom/page-modes.js";
 import { CommentBox } from "/runtime/annotations/composing/box.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
+import { ThreadWalk } from "/runtime/panel/thread-walk.js";
+import { Walks } from "/runtime/records/walks.js";
 
 /** Every such service, answering with `answers`. */
 export const acts = (/** @type {any} */ answers) =>
@@ -23,7 +25,9 @@ export const acts = (/** @type {any} */ answers) =>
       Sending,
       ThreadActions,
       ThreadDestinations,
+      ThreadWalk,
       Undo,
+      Walks,
       WritingResume,
     ]).map((service) => Layer.succeed(service, answers)),
   );

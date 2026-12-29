@@ -243,6 +243,16 @@ export function carriedBox(
   ]);
 }
 
+// `rect`, in this document's viewport coordinates, carried into `frame`'s own viewport
+// by the inverse of `frame`'s border frame (shifted past its borders).
+export function inFrameViewport(frame                   , rect     )      {
+  const { matrix } = elementBorderFrame(frame);
+  return carriedBox(
+    matrix.translate(frame.clientLeft, frame.clientTop).inverse(),
+    rect,
+  );
+}
+
 // One local scroll pixel's viewport displacement. The root's scroll is already
 // measured in viewport units, independently of transforms on its content.
 export function scrollAxes(source         ) {

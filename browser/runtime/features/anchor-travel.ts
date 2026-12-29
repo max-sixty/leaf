@@ -102,7 +102,7 @@ import {
   restrictUserIntent,
   retainUserIntent,
 } from "../dom/user-intent.js";
-import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
 import { returnThread, returnThreadNow } from "../records/thread/destination.js";
 import {
@@ -363,8 +363,10 @@ const arrive = Effect.fnUntraced(function* (
     ...(first.focus ? [focusElement(first.focus)] : []),
     ...(first.reveal ?? []),
   ];
-  yield* Effect.promise(() =>
-    Promise.all(targets.map((target) => reveal(target, intent).ready)),
+  yield* Effect.forEach(
+    targets,
+    (target) => Effect.promise(() => reveal(target, intent).ready),
+    { concurrency: "unbounded", discard: true },
   ).pipe(endUnless(intent));
   if (present) {
     if ((yield* present.pipe(endUnless(intent))) === false) return false;
@@ -885,6 +887,7 @@ function createAnchorTravel({
           // What the card's opening showed, as a tab or disclosure it opened, can hold
           // the place the arrival lands on.
           placeAgain();
+          return true;
         }),
       },
     );
@@ -969,10 +972,7 @@ export const ReturnToThreadKeys = pageCommand(
       title: "Back to last thread",
       keys: [],
       through: { command: GO_TO_OPEN, binding: "b" },
-      does:
-        name !== null && threadNamed(name, get(threadStateAtom)) !== null
-          ? "runs"
-          : "unavailable",
+      does: runsIf(name !== null && threadNamed(name, get(threadStateAtom)) !== null),
       travels: true,
     };
   },

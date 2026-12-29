@@ -23,6 +23,7 @@ import { getService } from "../base/document-context.js";
 import {
   PAGE_DRAFT,
   atEnd,
+  clearDraft,
   draftHoldsWork,
   dropWritingPlace,
   hasWritingPlaceAtom,
@@ -36,6 +37,7 @@ import {
   saveDraft,
   savedWritingSelection,
   standsInWidget,
+  undoneFrom,
   writingCaret,
 } from "./drafts.js";
 import {
@@ -45,9 +47,10 @@ import {
   firstEditorForContext,
   hasEditorsForContext,
 } from "./draft-editors.js";
+import { giveBackWords } from "./draft-delivery.js";
 import { readAtom } from "../base/state-atom.js";
 import { pagePresented } from "../base/page-paint.js";
-import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
 import { Command, Effect, Layer } from "/vendor/effect-ui.js";
 import type { Caret } from "../base/held-place.js";
@@ -138,7 +141,7 @@ export const ResumeWritingKeys = pageCommand(
     title: "Resume writing",
     keys: [],
     through: { command: GO_TO_OPEN, binding: "i" },
-    does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
+    does: runsIf(get(hasWritingPlaceAtom)),
     travels: true,
     touch: { words: "Resume writing", group: "navigate" },
   }),
@@ -176,6 +179,16 @@ export const makeWritingResume = Effect.gen(function* () {
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
   const resumeDraft = async (ctx: string, route: DraftRoute = {}): Promise<void> => {
+    const undone = loadDraft(ctx);
+    const box = undoneFrom(ctx);
+    if (undone && box) {
+      // Unsent words in the box come first, alone, and these go on waiting.
+      if (!loadDraft(box)?.text) {
+        giveBackWords(box, undone.text, undone.payload);
+        clearDraft(ctx);
+      }
+      return resumeDraft(box, route);
+    }
     const selection = route.caret ?? writingCaret(ctx);
     let target = ctx;
     if (isSavedPageDraft(ctx)) {
@@ -245,7 +258,7 @@ export const makeWritingResume = Effect.gen(function* () {
   // The thread walk's way onto a draft it names by context (panel/thread-walk.js): its
   // destination opens on its own record (its box on the page, or its row in Threads when
   // no box stands for it) and stands the user on its frame rather than in an editor
-  // (`standsOnDraft`), so a walk key goes on walking and `c` or Enter acts on the draft.
+  // (`standsAtDraft`), so a walk key goes on walking and `c` or Enter acts on the draft.
   // It answers whether the user arrived. Opening a draft is no content edit, so it
   // leaves the writing place where it was. Back to such a stop opens it where the user
   // stands (`travel: false`, history.js).

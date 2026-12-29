@@ -41,6 +41,7 @@ import {
 import { actionPress } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { plainClick } from "/runtime/lib/keys.js";
 import { codePieces } from "/runtime/lib/syntax-tokens.js";
 import { counted } from "/runtime/lib/words.js";
 import type {
@@ -207,14 +208,9 @@ function locationLink<Msg>(
   return h.a
     .class("lf-call-location")
     .attr("href", href)
-    .on(
-      "click",
-      (press) =>
-        press.button === 0 && !press.alt && !press.ctrl && !press.meta && !press.shift
-          ? clicked({ key, text })
-          : undefined,
-      { preventDefault: true },
-    )
+    .on("click", (press) => (plainClick(press) ? clicked({ key, text }) : undefined), {
+      preventDefault: true,
+    })
     .children(breakable(h, text, record.rail));
 }
 

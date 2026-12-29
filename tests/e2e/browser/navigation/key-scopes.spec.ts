@@ -1258,7 +1258,6 @@ test("scopes refuse duplicate live keys and shadow outer scopes binding by bindi
     await search.fill("work only the second");
     await expect(page.locator(".lf-command-reference .lf-rows-empty")).toBeVisible();
     await search.fill("work first");
-    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(first).toHaveAttribute("data-runs", "1");
     await expect(second).not.toHaveAttribute("data-runs", "1");

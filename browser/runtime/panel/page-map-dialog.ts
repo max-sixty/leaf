@@ -70,6 +70,7 @@ import {
 } from "../lib/controls.js";
 import { tooltip } from "../lib/tooltip.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { chosenMatch } from "./panel-helpers.js";
 import {
   AskedControlFocus,
   contributionControl,
@@ -483,9 +484,6 @@ const PresentRow = Mount.make(
     }),
 );
 
-// The first row the search shows, by its key, and whether it presses.
-type First = { readonly key: string; readonly available: boolean };
-
 // The search's saved caret on reopen (keys are wired by dom/keyboard/keyboard.js).
 const SearchField = Mount.make(
   "PageMap.search",
@@ -499,10 +497,10 @@ const SearchField = Mount.make(
 
 // The search's keys stand on its field, before its typing, which keeps Down and Enter
 // as caret and form keys that do nothing in a one-line box. Down steps into the first
-// row the search shows, and Enter presses it. The first row shows no Enter of its own
-// (`aria-keyshortcuts`), since Enter there is the search's.
+// row the search shows, and Enter presses the row it has chosen (`opens`), which shows no
+// Enter of its own (`aria-keyshortcuts`), since Enter there is the search's.
 const SEARCH_KEYS = "page-map-search";
-const searchKeys = (first: First | null): KeyScope => ({
+const searchKeys = (anyRow: boolean, opens: string | null): KeyScope => ({
   scope: SEARCH_KEYS,
   stands: "around",
   title: "In the Page Map's search",
@@ -511,22 +509,22 @@ const searchKeys = (first: First | null): KeyScope => ({
       command: "map.search.enter",
       keys: ["ArrowDown"],
       title: "to the entries",
-      does: runsIf(Boolean(first)),
+      does: runsIf(anyRow),
     },
     {
       command: "map.search.open",
       keys: ["Enter"],
       title: "open first",
-      does: runsIf(Boolean(first?.available)),
+      does: runsIf(opens !== null),
     },
   ],
 });
-const searchPressed = ({ command }: { command: string }, first: First | null) =>
+const searchPressed = ({ command }: { command: string }, opens: string | null) =>
   command === "map.search.enter"
     ? PageMapMessage.SteppedIntoRows()
-    : first
-      ? PageMapMessage.Pressed({ key: first.key })
-      : undefined;
+    : opens === null
+      ? undefined
+      : PageMapMessage.Pressed({ key: opens });
 
 // The map's own scope on the dialog, which answers wherever else the user is in it: the
 // walk over the rows, `/` to return to the search, and Escape, which clears the search's
@@ -546,16 +544,10 @@ const mapKeys = (query: string): KeyScope => ({
       does: "runs",
     },
     {
-      command: "map.search.clear",
+      command: query ? "map.search.clear" : "map.close",
       keys: ["Escape"],
-      title: "clear search",
-      does: runsIf(Boolean(query)),
-    },
-    {
-      command: "map.close",
-      keys: ["Escape"],
-      title: "close Page Map",
-      does: runsIf(!query),
+      title: query ? "clear search" : "close Page Map",
+      does: "runs",
     },
   ],
 });
@@ -750,12 +742,14 @@ const groupRows = (
 
 // A group's band cuts its location's name where the band ends (controls.css,
 // `.lf-rows-group`), in a part with no space around it, so the heading reads as the
-// name alone.
+// name alone. The row the search has chosen is its group's first, so the group wears
+// the mark.
 const groupView = (
   h: H,
   group: Group,
   { headings, agent }: { headings: ReadonlyMap<string, Heading>; agent: string },
   query: string,
+  chosen: string | null,
 ) =>
   h.div
     .key(group.key)
@@ -763,6 +757,10 @@ const groupView = (
     .class("lf-page-map-group lf-rows-group")
     .attr("data-lf-map-group", group.key)
     .attr("hidden", shows(group, query) ? undefined : "")
+    .attr(
+      "data-lf-chosen",
+      group.actions.some(({ key }) => key === chosen) ? "" : undefined,
+    )
     .children(
       h.h3
         .class("lf-rows-head")
@@ -793,14 +791,8 @@ const searchView = (h: H, value: string, caret: Caret | null) =>
       }),
   });
 
-// The first row the search shows, which its keys reach.
-const firstOf = (first: Action | undefined): First | null =>
-  first
-    ? {
-        key: first.key,
-        available: !(first.kind === "control" && first.record.disabled),
-      }
-    : null;
+const intoView = (key: string) =>
+  HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" });
 
 export const PageMap = Html.component({
   name: "PageMap",
@@ -840,17 +832,19 @@ export const PageMap = Html.component({
     );
   },
   update: {
-    Searched: ($, { query }) => $.evolve({ query }),
+    Searched: ($, { query }) => {
+      const [first] = stopKeys($.reads.sheet.groups, needle(query));
+      const searched = $.evolve({ query });
+      return first === undefined ? searched : searched.run(intoView(first));
+    },
     ClearedSearch: ($) =>
       $.evolve({ query: "" }).run(HtmlCommand.focus(SearchRef, noop)),
     FocusedSearch: ($) => $.run(HtmlCommand.focus(SearchRef, noop)),
     SteppedIntoRows: ($) => {
-      const key = stopsOf($.reads.sheet.groups, needle($.model.query))[0]?.key;
-      return key === undefined
+      const [first] = stopKeys($.reads.sheet.groups, needle($.model.query));
+      return first === undefined
         ? $.model
-        : $.run(HtmlCommand.focus(RowRef.at(key), noop)).run(
-            HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" }),
-          );
+        : $.run(HtmlCommand.focus(RowRef.at(first), noop)).run(intoView(first));
     },
     Walked: ($, { binding }) => {
       const from = $.reads.row;
@@ -913,8 +907,13 @@ export const PageMap = Html.component({
     const { groups } = sheet;
     const query = needle(model.query);
     const shown = groups.filter((group) => shows(group, query)).length;
-    const stops = stopsOf(groups, query);
-    const first = firstOf(stops[0]);
+    const [first] = stopsOf(groups, query);
+    const opens =
+      first && !(first.kind === "control" && first.record.disabled)
+        ? chosenMatch([first.key], null, query)
+        : null;
+    // Marked while the user isn't on a row, which Enter presses instead.
+    const chosen = h.reads.row === null ? opens : null;
     return modalDialog(h, {
       ref: DialogRef,
       className: "lf-page-map-dialog",
@@ -934,8 +933,8 @@ export const PageMap = Html.component({
         }),
         KeyScopeRows(h, {
           key: "search-keys",
-          props: { scope: searchKeys(first) },
-          onEmit: { Pressed: (pressed) => searchPressed(pressed, first) },
+          props: { scope: searchKeys(first !== undefined, opens) },
+          onEmit: { Pressed: (pressed) => searchPressed(pressed, opens) },
         }),
         h.div.class("lf-page-map-body").children(
           h.div.class("lf-dialog-head").children(
@@ -954,7 +953,7 @@ export const PageMap = Html.component({
           h.div
             .class("lf-page-map-list")
             .pipe(asReadingRegion({ name: "page-map" }))
-            .children(groups.map((group) => groupView(h, group, sheet, query))),
+            .children(groups.map((group) => groupView(h, group, sheet, query, chosen))),
           h.p
             .class("lf-rows-empty")
             .attr("role", "status")

@@ -595,9 +595,12 @@ test("g hints address the visible window while g Shift+P opens the complete map,
         await expect(groups).toHaveCount(count);
         if (query === "Map note 12") await expect(groups).toContainText("Map note 12");
         await rendered(page);
+        // Enter opens the row typing marks, and none before the user has typed.
         expect(await search.getAttribute("aria-keyshortcuts")).toBe(
-          count ? "ArrowDown Enter" : null,
+          count ? (query ? "ArrowDown Enter" : "ArrowDown") : null,
         );
+        const marked = dialog.locator(".lf-page-map-group[data-lf-chosen]");
+        await expect(marked).toHaveCount(count && query ? 1 : 0);
         expect(await readEdges(searchField)).toEqual(beforeSearch);
         expect(await readEdges(close)).toEqual(beforeClose);
         const dialogBox = await readEdges(dialog);
@@ -675,6 +678,7 @@ test("g hints address the visible window while g Shift+P opens the complete map,
   await expect(search).toBeFocused();
   await search.fill("Map note 12");
   await search.focus();
+  await expect(firstVisible).toHaveCSS("background-image", /gradient/);
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
   const threadId = String(

@@ -2419,7 +2419,7 @@ input[data-lf-voice="leaf"]::placeholder {
    recording's moments. Its words are what the reader scans, so they
    stand in the ink at the list's own type. Under a hovering pointer or the keys, the
    offer's wash (`--lf-offer-hover`) lies over whatever ground the row has, as an image,
-   so a list's own tint shows through it; a listbox's selected option is the keys'
+   so a list's own tint shows through it; the row a list's search has chosen is the keys'
    target, as in the command reference. The current item (`aria-current`) has a
    stripe and tint. A selected tab uses a stronger tint alone, so it stands out
    beside a hovered tab, and its muted words take the second ink to stay legible on it. In forced colours the tint disappears, so the stripe
@@ -2458,7 +2458,8 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-row:where(:not(:disabled, [aria-disabled="true"])):is(
     :focus-visible,
-    [role="option"][aria-selected="true"]
+    [role="option"][aria-selected="true"],
+    [data-lf-chosen] > .lf-rows > :nth-child(1 of .lf-row)
   ) {
   background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
 }

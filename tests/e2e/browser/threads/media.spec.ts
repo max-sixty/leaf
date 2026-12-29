@@ -2212,6 +2212,7 @@ for (const exported of [false, true])
         await expect(search).toHaveJSProperty("value", "z");
         await rendered(page);
         expect(await shown.boundingBox()).toEqual(zoomed);
+        await page.keyboard.press("Escape");
         await closeEsc(page, help);
       }
       await page.keyboard.press("ArrowRight");

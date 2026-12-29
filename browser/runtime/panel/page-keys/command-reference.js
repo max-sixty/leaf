@@ -27,22 +27,22 @@
    user types (`projectCommandReference`) and keys every row by its command, so
    filtering reorders the rows it drew.
 
-   ↑ and ↓ choose a command, from the search or from a command, and Enter in the search
-   presses the chosen one. In the search each is the field's own `keydown`, gated on the
-   commands the words show, and the search keeps a key its view prevented
-   (dom/keyboard/keyboard.js, `searchFieldsLayer`). On a command, ↑ and ↓ are rows of the
-   results' own scope (`RESULTS_SCOPE`), which say that each step travels, since it
-   scrolls the list to the command it lands on. Each step has the panel say where the
-   chosen command stands among the commands the search shows, and the panel goes on
-   saying it as the search narrows them (`SayPlace`). The search publishes that place as
+   Typing chooses the first match, ↑ and ↓ choose another, from the search or from a
+   command, and Enter in the search presses the chosen one. In the search each key is the
+   field's own `keydown`, gated on the commands the words show, and the search keeps a key
+   its view prevented (dom/keyboard/keyboard.js, `searchFieldsLayer`). On a command, ↑ and
+   ↓ are rows of the results' own scope (`RESULTS_SCOPE`), which say that each step
+   travels, since it scrolls the list to the command it lands on. Each step has the panel
+   say where the chosen command stands among the commands the search shows, and the panel
+   goes on saying it as typing chooses again (`SayPlace`). The search publishes that place as
    its draws commit (`WireSearch`, `referencePlace`), and a step begins its walk once the
    search has published the command it chose: Effect doesn't state whether a Mount hears
    a commit before a Command's lookups of it resolve. `?` and Escape are rows of the
-   dialog's own scope (`REFERENCE_SCOPE`), since `?` stands against the page's own `?`
+   dialog's own scope (`referenceKeys`), since `?` stands against the page's own `?`
    and Escape behind a tooltip over the reference: `?` puts the user back in the search,
-   as the quick shortcuts preference allows and wherever it isn't typing, and Escape and
-   a press on the backdrop close the reference and hand the user back
-   (`CloseReference`).
+   as the quick shortcuts preference allows and wherever it isn't typing, and Escape
+   clears the search's words, then closes the reference, as a press on the backdrop does,
+   and hands the user back (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
    is asked of its owner there by its address, once the owner offers it there; one the
    owner no longer offers opens the reference again, saying so. The
@@ -72,7 +72,6 @@ import {
   Html,
   Layer,
   HtmlCommand,
-  ListNavigation,
   Mount,
   Option,
   Renderer,
@@ -97,7 +96,7 @@ import { presented } from "../../dom/geometry.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 
-import { wireCombobox } from "../panel-helpers.js";
+import { chosenMatch, steppedMatch, wireCombobox } from "../panel-helpers.js";
 import {
   actionPress,
   offerAttributes,
@@ -386,18 +385,21 @@ export const referenceFinds = (commands                       , words        ) =
 
 // What the reference shows for what the user did in it: the ranking, the command chosen
 // among those it shows, the results' one Tab stop, and the meta line, which says the
-// chosen command, else the notice, else how many commands a search shows.
+// command an arrow chose, else the notice, else how many commands a search shows.
 function projectCommandReference(catalog                  , state       ) {
   const ranked = rankCatalog(catalog, state.query);
-  const selected =
-    ranked.visibleCommands.find(({ id }) => id === state.selectedCommandId) ?? null;
+  const { visibleCommands } = ranked;
+  const ids = visibleCommands.map(({ id }) => id);
+  const stepped = visibleCommands.find(({ id }) => id === state.steppedCommandId);
+  const selectedCommandId = chosenMatch(ids, state.steppedCommandId, state.query);
   return {
     ...ranked,
-    metadata: selected
-      ? selectionMeta(selected)
+    ids,
+    metadata: stepped
+      ? selectionMeta(stepped)
       : (state.notice ?? (ranked.query ? `${ranked.shown} of ${ranked.total}` : "")),
-    selectedCommandId: selected?.id ?? null,
-    tabStopCommandId: selected?.id ?? ranked.visibleCommands[0]?.id ?? null,
+    selectedCommandId,
+    tabStopCommandId: selectedCommandId ?? ids[0] ?? null,
   };
 }
 
@@ -486,7 +488,8 @@ const CommandReferenceModel = Schema.Struct({
   // dialog takes the user from it; null until then.
   standing: Schema.NullOr(Standing),
   query: Schema.String,
-  selectedCommandId: Schema.NullOr(Schema.String),
+  // The command an arrow chose, until the user types.
+  steppedCommandId: Schema.NullOr(Schema.String),
   // Why the reference opened again, said in place of the count.
   notice: Schema.NullOr(Schema.String),
   // Set once the reference closes, by a dismissal or a command, so the dialog leaves
@@ -509,7 +512,7 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
   // A command's press: a click on its row, or Enter in the search (null).
   PressedCommand: { id: Schema.NullOr(Schema.String) },
   ToggledQuickShortcuts: { checked: Schema.Boolean },
-  // Escape, Close or a press on the backdrop.
+  // Escape with no words typed, Close or a press on the backdrop.
   Dismissed: {},
   // The dialog closed: by the draw that closes it, or by the browser itself.
   Closed: {},
@@ -716,12 +719,10 @@ export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
 });
 
 // A step of ↑ or ↓ has the panel say where the chosen command stands among the
-// commands the search shows, and go on saying it as the search narrows them or a step
-// the panel declines to say moves it, until the search shows the command no more or the
-// reference closes (records/walk-position.js, `beginWalk`). Each step issues it, so ↓ on
-// the last command says its place again, and a newer step replaces one still waiting.
-// It begins the walk once the search has published the draw that chose `chosen` (the
-// header).
+// commands the search shows, and go on saying it as typing or a step the panel declines
+// to say moves it, until nothing is chosen or the reference closes
+// (records/walk-position.js, `beginWalk`). A newer step replaces one still waiting. It
+// begins the walk once the search has published the draw that chose `chosen` (the header).
 export const SayPlace = UiCommand.make(
   "CommandReference.walk",
   { args: { chosen: Schema.String }, mode: "switch" },
@@ -790,12 +791,13 @@ const resultsScope = (onCommand         )           => ({
 });
 
 // The reference's keys that stand against the page's. `?` puts the user back in the
-// search, in place of the page's `?`, and Escape closes the reference, as Close does,
-// which names it, behind a tooltip standing over the reference. The keyboard keeps `?`
-// to the quick shortcuts preference and leaves it to the search while the user types
-// there, and orders Escape's one step (dom/keyboard/key-reading.ts).
-const REFERENCE_SCOPE           = {
-  scope: "command-reference",
+// search, in place of the page's `?`, and Escape clears the search's words, then closes
+// the reference, as Close does, which names it, behind a tooltip standing over it. The
+// keyboard keeps `?` to the quick shortcuts preference and leaves it to the search while
+// the user types there, and orders Escape's one step (dom/keyboard/key-reading.ts).
+const REFERENCE_KEYS = "command-reference";
+const referenceKeys = (query        )           => ({
+  scope: REFERENCE_KEYS,
   title: "In Keyboard shortcuts",
   stands: "around",
   // A modal: no key reaches the page behind it.
@@ -809,14 +811,14 @@ const REFERENCE_SCOPE           = {
       listed: "never",
     },
     {
-      command: "command.reference.close",
-      title: "close Keyboard shortcuts",
+      command: query ? "command.reference.search.clear" : "command.reference.close",
+      title: query ? "clear search" : "close Keyboard shortcuts",
       keys: ["Escape"],
       does: "runs",
       listed: "never",
     },
   ],
-};
+});
 const handedBack = UiCommand.map((picked                   ) =>
   picked ? CommandReferenceMessage.HandedBack({ picked }) : Component.noop,
 );
@@ -945,7 +947,7 @@ export const CommandReference = Html.component({
     $.set({
       standing: null,
       query: $.props.opening.query,
-      selectedCommandId: null,
+      steppedCommandId: null,
       notice: $.props.opening.notice,
       closing: false,
       picked: null,
@@ -969,60 +971,39 @@ export const CommandReference = Html.component({
         close ? HtmlCommand.focus(CloseRef, noop) : HtmlCommand.focus(SearchRef, noop),
       );
     },
-    // Filtering a selected command away clears the selection rather than reviving it
-    // when a later query happens to include the command again.
-    Searched: ($, { query }) => {
-      const next = { ...$.model, query, notice: null };
-      const catalog = shownOf($.model, $.reads.quick);
-      const { selectedCommandId } = projectCommandReference(catalog, next);
-      return $.set({ ...next, selectedCommandId });
-    },
-    ClearedSearch: ($) => {
-      const next = { ...$.model, query: "", notice: null };
-      const catalog = shownOf($.model, $.reads.quick);
-      const { selectedCommandId } = projectCommandReference(catalog, next);
-      return $.set({ ...next, selectedCommandId }).run(
+    Searched: ($, { query }) =>
+      $.evolve({ query, notice: null, steppedCommandId: null }),
+    ClearedSearch: ($) =>
+      $.evolve({ query: "", notice: null, steppedCommandId: null }).run(
         HtmlCommand.focus(SearchRef, noop),
-      );
-    },
+      ),
     FocusedSearch: ($) => $.run(HtmlCommand.focus(SearchRef, noop)),
     Stepped: ($, { step }) => {
       const from = $.reads.row;
       const catalog = shownOf($.model, $.reads.quick);
-      const shown = projectCommandReference(catalog, $.model);
-      const records = shown.visibleCommands;
-      const selected = from ?? shown.selectedCommandId;
-      const at = records.findIndex(({ id }) => id === selected);
-      const next = records[ListNavigation.step(at, records.length - 1, step, "none")];
-      if (!next) return $.model;
-      const chosen = $.evolve({ selectedCommandId: next.id }).run(
-        SayPlace.make({ chosen: next.id }),
+      const { ids, selectedCommandId } = projectCommandReference(catalog, $.model);
+      const next = steppedMatch(ids, from ?? selectedCommandId, step);
+      if (next === undefined) return $.model;
+      const chosen = $.evolve({ steppedCommandId: next }).run(
+        SayPlace.make({ chosen: next }),
       );
-      return (
-        from ? chosen.run(HtmlCommand.focus(RowRef.at(next.id), noop)) : chosen
-      ).run(HtmlCommand.scrollIntoView(RowRef.at(next.id), noop, { block: "nearest" }));
+      return from ? chosen.run(HtmlCommand.focus(RowRef.at(next), noop)) : chosen;
     },
-    // The command pressed, else the one chosen, else the first the user's words match,
-    // runs from where the user stood. Enter with no words and nothing chosen presses
-    // nothing, since no row is the one the user meant.
+    // The command pressed, else the one the search has chosen, runs from where the user
+    // stood.
     PressedCommand: ($, { id }) => {
       const { captured } = $.props.opening;
       if ($.model.closing || !captured) return $.model;
       const catalog = shownOf($.model, $.reads.quick);
-      const { query, visibleCommands, selectedCommandId } = projectCommandReference(
-        catalog,
-        $.model,
-      );
-      const pressed =
-        id ?? selectedCommandId ?? (query ? visibleCommands[0]?.id : null);
-      const entry = visibleCommands.find((one) => one.id === pressed);
-      if (!entry) return $.model;
+      const { ids, selectedCommandId } = projectCommandReference(catalog, $.model);
+      const pressed = id ?? selectedCommandId;
+      if (pressed === null || !ids.includes(pressed)) return $.model;
       return $.evolve({ closing: true }).run(
         CloseReference.make({
           key: $.props.opening.key,
           land: captured.origin,
           picked:
-            listedOf($.model, $.reads.quick).find(({ at }) => at.command === entry.id)
+            listedOf($.model, $.reads.quick).find(({ at }) => at.command === pressed)
               ?.at ?? null,
         }).pipe(handedBack),
       );
@@ -1075,13 +1056,13 @@ export const CommandReference = Html.component({
     const shown = projectCommandReference(catalog, model);
     const closesNow =
       h.reads.keyboard.reading.closes?.command === "command.reference.close";
-    const anyShown = shown.visibleCommands.length > 0;
+    const anyShown = shown.ids.length > 0;
     return (
       modalDialog(h, {
         ref: DialogRef,
         className: "lf-command-reference",
         label: "Keyboard shortcuts",
-        scope: REFERENCE_SCOPE.scope,
+        scope: REFERENCE_KEYS,
         open: !model.closing,
         onCancel: CommandReferenceMessage.Dismissed(),
         onClose: CommandReferenceMessage.Closed(),
@@ -1093,12 +1074,14 @@ export const CommandReference = Html.component({
         .children(
           KeyScopeRows(h, {
             key: "keys",
-            props: { scope: REFERENCE_SCOPE },
+            props: { scope: referenceKeys(model.query) },
             onEmit: {
               Pressed: ({ command }) =>
-                command === "command.reference.close"
-                  ? CommandReferenceMessage.Dismissed()
-                  : CommandReferenceMessage.FocusedSearch(),
+                command === "command.reference.search"
+                  ? CommandReferenceMessage.FocusedSearch()
+                  : command === "command.reference.close"
+                    ? CommandReferenceMessage.Dismissed()
+                    : CommandReferenceMessage.ClearedSearch(),
             },
           }),
           KeyScopeRows(h, {
@@ -1173,7 +1156,7 @@ export const CommandReference = Html.component({
                   .onMount(
                     WireSearch({
                       selected: shown.selectedCommandId,
-                      shown: shown.visibleCommands.map(({ id }) => id),
+                      shown: shown.ids,
                       caret: h.props.opening.caret,
                     }),
                   ),

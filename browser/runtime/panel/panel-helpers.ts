@@ -16,6 +16,7 @@ import {
   Component,
   Effect,
   Html,
+  ListNavigation,
   Option,
   Renderer,
   Schema,
@@ -29,6 +30,7 @@ import {
 } from "../dom/keyboard/key-sequence.js";
 import { pressAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { Exposure, type ReadTracking } from "../records/thread/read.js";
 import { drawInline, InlineSchema, inlineText, type Inline } from "../lib/inline.js";
 import { clockWords } from "../state/clock-words.js";
@@ -45,8 +47,25 @@ export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 // the row keeps it itself.
 export const holdsSearch = (combobox: boolean) => (combobox ? keepsFocus : {});
 
+/** The row a list's search has chosen among its `matches`, which Enter there presses: the
+ *  one an arrow chose (`picked`) while it matches, else the first once the user has typed. */
+export const chosenMatch = (
+  matches: readonly string[],
+  picked: string | null,
+  words: string,
+) =>
+  matches.find((key) => key === picked) ?? (words.trim() ? matches[0] : null) ?? null;
+
+/** The row an arrow chooses from `chosen`, coming round at the ends. */
+export const steppedMatch = (
+  matches: readonly string[],
+  chosen: string | null,
+  step: 1 | -1,
+) =>
+  matches[ListNavigation.step(matches.indexOf(chosen ?? ""), matches.length - 1, step)];
+
 /** Makes `input` a combobox naming the list it controls and the chosen row, which
- *  `read` gives for each draw. */
+ *  `read` gives for each draw, and brings each newly chosen row into view. */
 export const wireCombobox = <A, C extends Element, R extends Element>(
   input: HTMLInputElement,
   changes: Stream.Stream<A>,
@@ -63,7 +82,10 @@ export const wireCombobox = <A, C extends Element, R extends Element>(
       Effect.gen(function* () {
         const { controls, active } = read(next);
         const row = active ? Option.getOrNull(yield* refs.lookup(active)) : null;
-        if (named !== row) input.ariaActiveDescendantElement = named = row;
+        if (named !== row) {
+          input.ariaActiveDescendantElement = named = row;
+          if (row) scrollIntoView(row, { block: "nearest" });
+        }
         const list = controls ? Option.getOrNull(yield* refs.lookup(controls)) : null;
         if ((input.ariaControlsElements?.[0] ?? null) !== list)
           input.ariaControlsElements = list ? [list] : null;

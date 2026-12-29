@@ -93,6 +93,7 @@ export {
   ReadingRegion,
 } from "./readings/reading-regions.js";
 export { carriersOf, scrollersOf } from "./readings/scroll-containers.js";
+export { readingLine } from "./readings/user-place.js";
 export {
   layoutBox,
   pageDocument,

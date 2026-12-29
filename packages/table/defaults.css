@@ -173,8 +173,9 @@ lf-table > table > tbody > tr,
   display: none;
 }
 @media (hover: hover) {
+  /* A ground, since WebKit paints no shadow (`--lf-offer-hover-shadow`) on a table row. */
   lf-table > table > tbody > tr[data-lf-row]:hover {
-    background: color-mix(in srgb, var(--lf-ink) 4%, transparent);
+    background: var(--lf-offer-hover);
   }
   /* Ink, as on an option's mark. A recommended answer keeps its blue, which says what it
    * is. */

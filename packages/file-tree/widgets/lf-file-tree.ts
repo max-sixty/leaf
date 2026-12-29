@@ -71,6 +71,7 @@ import {
 import { registered } from "/runtime/lib/effect-helpers.js";
 import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
 import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
+import { signedCount } from "/runtime/lib/words.js";
 import {
   defineWidget,
   type DrawnKeys,
@@ -145,24 +146,20 @@ const selectOnly = (tree: Trees, path: string) => {
     if (selected !== path) tree.getItem(selected)?.deselect();
   tree.getItem(path)?.select();
 };
-// What happened to a file, said where its counts leave it open.
-const SAID = {
-  added: "new",
-  modified: "changed",
-  deleted: "deleted",
-  renamed: "renamed",
-};
+// What happened to a file, its status said where its counts leave that open.
 const changeOf = ({ status, additions, deletions }: File) => {
   const parts = [
     {
       text:
-        status && !(status === "modified" && (additions || deletions))
-          ? SAID[status]
-          : "",
+        status === "modified"
+          ? additions || deletions
+            ? ""
+            : "changed"
+          : (status ?? ""),
       color: "var(--lf-muted)",
     },
-    { text: additions ? `+${additions}` : "", color: "var(--lf-ok-ink)" },
-    { text: deletions ? `−${deletions}` : "", color: "var(--lf-danger-ink)" },
+    { text: signedCount("+", additions), color: "var(--lf-ok-ink)" },
+    { text: signedCount("−", deletions), color: "var(--lf-danger-ink)" },
   ].filter(({ text }) => text);
   return { text: parts.map(({ text }) => text).join(" "), parts };
 };

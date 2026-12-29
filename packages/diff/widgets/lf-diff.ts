@@ -169,7 +169,7 @@ import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/words.js";
 import {
   applyPatch,
   hydratePartialDiff,
@@ -1825,8 +1825,7 @@ const runsPast = (part: Element) => {
 const PARTS = ".lf-diff-dir, .lf-diff-base";
 
 // Scrolls the file a press on its row is about to close to where the row is pinned, so
-// the row stays there. Leaf's `holdPlace` can't: it measures before the closing fold
-// (disclosure.css) shrinks, and lands a stand-in at the reading line.
+// the row stays there. Leaf's `holdPlace` can't: it lands a stand-in at the reading line.
 const meetRow = (event: Event) => {
   const row = event.target instanceof Element && event.target.closest(".lf-diff-head");
   const fold = row && row.parentElement;
@@ -2388,10 +2387,10 @@ function fileStat(h: H, summary: FileSummary) {
     .class("lf-diff-stat")
     .attr("data-lf-gen", "1")
     .children(
-      h.span.class("lf-diff-additions").children(`+${summary.additions ?? 0}`),
+      h.span.class("lf-diff-additions").children(signedCount("+", summary.additions)),
       " ",
-      h.span.class("lf-diff-deletions").children(`−${summary.deletions ?? 0}`),
-      h.span.class("lf-diff-metadata-words").children(word ? ` · ${word}` : ""),
+      h.span.class("lf-diff-deletions").children(signedCount("−", summary.deletions)),
+      word && (summary.additions || summary.deletions) ? ` · ${word}` : word,
     );
 }
 

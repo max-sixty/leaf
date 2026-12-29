@@ -858,6 +858,9 @@ const emptyComments = (css: string): string =>
     .map(([type, text]) => (type === TokenType.Comment ? "/**/" : text))
     .join("");
 
+/** Sheets that parsed cleanly, by source text; an error names its sheet, so it isn't kept. */
+const parsedSheets = new Map<string, ReturnType<typeof readPackageCss>>();
+
 /**
  * Parse a package stylesheet for composition: its syntax errors, and its top-level
  * `@import` rules among the source text between them. The text ends every rule it
@@ -870,6 +873,8 @@ export const readPackageCss = (
   readonly syntaxErrors: ReadonlyArray<CssFinding>;
   readonly parts: ReadonlyArray<string | CssAtRule>;
 } => {
+  const held = parsedSheets.get(css);
+  if (held !== undefined) return held;
   const { cvs, tokenizerErrors, closing } = tokenizeCss(css);
   const rules = parseRuleList(cvs);
   const parts: Array<string | CssAtRule> = [];
@@ -889,10 +894,9 @@ export const readPackageCss = (
   ) {
     parts.push(";");
   }
-  return {
-    syntaxErrors: collectSyntaxErrors(css, sheet, rules, tokenizerErrors),
-    parts,
-  };
+  const syntaxErrors = collectSyntaxErrors(css, sheet, rules, tokenizerErrors);
+  if (syntaxErrors.length === 0) parsedSheets.set(css, { syntaxErrors, parts });
+  return { syntaxErrors, parts };
 };
 
 /** Parse one package `@import` rule: relative target path and optional `layer(name)`. */

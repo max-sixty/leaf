@@ -50,7 +50,10 @@ import { withPageTransaction } from "../records/transaction";
 import { judgePage, startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import { NoopWakeLayer } from "../serving/serving-test-helpers";
+import {
+  NoopWakeLayer,
+  SharedServingRuntimeLayer,
+} from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import {
   LAYER_FILE,
@@ -92,7 +95,7 @@ const makePagesLayer = (env?: Readonly<Record<string, string>>) => {
       : agents.pipe(
           Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
         );
-  return Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+  return Layer.mergeAll(SharedServingRuntimeLayer, NoopWakeLayer).pipe(
     Layer.provideMerge(base),
   );
 };

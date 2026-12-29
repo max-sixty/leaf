@@ -78,7 +78,6 @@ for (const [width, height] of [
       page,
       serve,
       isolatedSession,
-      leafHost,
     }) => {
       // Sending reveals the new turn, including when its POST cannot complete.
       // The editor is outside the margin transcript's scrollport; reusing its former
@@ -89,16 +88,18 @@ for (const [width, height] of [
         "Numbers stay active while you read the question or operate the widget, " +
         "and disappear while typing or after moving outside that scope. ";
       const served = await serve(PANEL_PAGE);
-      await claimPage(served.pageDir, isolatedSession.env, leafHost);
-      const root = served.appendEvent({
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: `Opening turn. ${history}`,
-        anchor: { element: "how-store" },
-      }).id;
+      await claimPage(served, isolatedSession.env);
+      const root = (
+        await served.appendEvent({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: `Opening turn. ${history}`,
+          anchor: { element: "how-store" },
+        })
+      ).id;
       for (let turn = 0; turn < priorTurns; turn += 1) {
-        served.appendEvent({
+        await served.appendEvent({
           kind: "reply",
           author: "agent",
           parent: root,
@@ -138,7 +139,6 @@ for (const how of ["key", "pointer"] as const) {
     page,
     serve,
     isolatedSession,
-    leafHost,
   }) => {
     // A reply sent by key or by Send shows its words at the transcript's end while its
     // delivery is held, in the card of a page with no margin beside its words. Card
@@ -153,15 +153,17 @@ for (const how of ["key", "pointer"] as const) {
       { layout: null },
     );
     const served = await serve(source);
-    await claimPage(served.pageDir, isolatedSession.env, leafHost);
-    const root = served.appendEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "the keybinding hints look bad? and are always there even when not active?",
-      anchor: { element: "candidate" },
-    }).id;
-    served.appendEvent({
+    await claimPage(served, isolatedSession.env);
+    const root = (
+      await served.appendEvent({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "the keybinding hints look bad? and are always there even when not active?",
+        anchor: { element: "candidate" },
+      })
+    ).id;
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       parent: root,

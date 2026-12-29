@@ -589,7 +589,7 @@ async function expectAnswerGrowsCard(page: Page, served: ServedPage): Promise<vo
   const stood = await readEdges(card);
   const root = (await served.readEvents()).findLast(({ kind }) => kind === "comment")!;
   await holdMotion(page);
-  appendAgentReply(
+  await appendAgentReply(
     served,
     String(root["id"]),
     "Because each tenant restores alone. ".repeat(12),
@@ -702,7 +702,7 @@ test("a card on a log row stands beside the log and leaves with its row", async 
     ),
   );
   const { id } = await served.postEvent(commentOn("row-1", "Why did tenant 1 retry?"));
-  appendAgentReply(served, id, "Its first copy missed four rows. ".repeat(14));
+  await appendAgentReply(served, id, "Its first copy missed four rows. ".repeat(14));
   const page = await openNewPage(browser, served.url, {
     viewport: { width: 1440, height: 900 },
   });

@@ -798,7 +798,7 @@ const FILLER = Array.from(
 ).join("");
 
 const aboutElement = (id: string, element: string) => ({
-  kind: "comment",
+  kind: "comment" as const,
   author: "user" as const,
   revision: 1,
   id,

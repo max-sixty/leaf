@@ -108,19 +108,21 @@ async function selectNewRoute(page: Page): Promise<void> {
 
 test("read converges across two tabs", async ({ browser, page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
     text: "The earlier user thread.",
   });
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "agent",
-    agent: "Claude",
-    revision: 1,
-    text: "The shared user answer.",
-  }).id;
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text: "The shared user answer.",
+    })
+  ).id;
 
   const first = await openPage(page, served.url);
   const second = await openPage(await browser.newPage(), served.url);
@@ -212,7 +214,7 @@ for (const origin of ["page", "reference"] as const) {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       author: "user",
       revision: 1,
@@ -325,9 +327,7 @@ for (const opening of ["notice", "return"] as const) {
     expect(await previewParts(news)).toContain("1 new reply");
     await expect(thread.locator(".lf-msg")).toHaveCount(2);
     expect(Math.abs((await boxHeight(thread)) - height)).toBeLessThanOrEqual(0.5);
-    const existingReads = (await readEvents(served)).flatMap(
-      (event) => event["messages"] as Array<{ message: string }>,
-    );
+    const existingReads = (await readEvents(served)).flatMap((event) => event.messages);
     expect(existingReads.every((msg) => msg.message !== reply.id)).toBe(true);
 
     await sending(page, "opened diff reply read", async () => {

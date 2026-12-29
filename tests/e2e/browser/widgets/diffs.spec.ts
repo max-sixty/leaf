@@ -2012,10 +2012,10 @@ test(
       `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n${body}`;
     const first = patch("a.py", "@@ -1,3 +1,3 @@\n one\n-old\n+new\n three\n");
     const served = await serve(LONG_LINE_DIFF_PAGE);
-    const root = appendComment(served, "Why?", {
+    const root = await appendComment(served, "Why?", {
       anchor: { element: "patch", datum: lineKey("a.py", "new", "new") },
     });
-    appendAgentReply(served, root, "Here is the plan.", {
+    await appendAgentReply(served, root, "Here is the plan.", {
       markup:
         '<lf-sample id="plan" label="Plan"><template id="plan-page" data-sample><p>The plan</p></template></lf-sample>',
     });
@@ -3328,8 +3328,8 @@ test("a diff in a thread message is not commentable and reclaims gutter width", 
     ),
     { packages: ["ui", "diff"] },
   );
-  const root = appendComment(served, "Show the patch here.");
-  appendAgentReply(
+  const root = await appendComment(served, "Show the patch here.");
+  await appendAgentReply(
     served,
     root,
     `Patch:\n\n<lf-diff id="msg-patch">\n\n<pre>\n${patch}</pre>\n\n</lf-diff>`,
@@ -3511,16 +3511,16 @@ test("comments on code open with their starts beside the line numbers", async ({
         suffix: "",
       },
     });
-  const lines = on(
+  const lines = await on(
     `${first} release(connection, booking) failed += 1`,
     "failed += 1",
     first,
   );
-  const middle = on("its text was", first);
-  const end = on("booking)", first);
-  const short = on("failed += 1", "failed += 1");
+  const middle = await on("its text was", first);
+  const end = await on("booking)", first);
+  const short = await on("failed += 1", "failed += 1");
   // Narrower than the code's box, and wider than what the numbers leave of it.
-  const wide = on(first.slice(4, 44), first);
+  const wide = await on(first.slice(4, 44), first);
   await resized(page, 390, 700);
   await openPage(page, served.url);
   // Each opens from where the one before it left the code.
@@ -3680,16 +3680,20 @@ for (const source of ["push-1", "push-2"])
       );
     const served = await serve(review("push-1"));
     await served.setData("push-1", patch(first));
-    const [, ...gone] = [42, 41, 43, 44].map((n) =>
-      appendComment(served, `About ${n}`, {
-        anchor: {
-          element: "patch",
-          datum: lineKey(FILE, "new", first[n]!),
-          source: "push-1",
-          quote: first[n]!,
-        },
-      }),
-    );
+    const commentIds: string[] = [];
+    for (const n of [42, 41, 43, 44]) {
+      commentIds.push(
+        await appendComment(served, `About ${n}`, {
+          anchor: {
+            element: "patch",
+            datum: lineKey(FILE, "new", first[n]!),
+            source: "push-1",
+            quote: first[n]!,
+          },
+        }),
+      );
+    }
+    const [, ...gone] = commentIds;
     await openPage(page, served.baseUrl);
     const seats = page.locator("lf-diff .lf-diff-thread-outlet");
     await expect(seats).toHaveCount(4);
@@ -3916,7 +3920,7 @@ test("hidden lines expand, persist, and reveal in a hydrated diff", async ({
     .first()
     .getAttribute("data-lf-thread");
   expect(threadId).toBeTruthy();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Codex",

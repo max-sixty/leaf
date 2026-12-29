@@ -82,14 +82,12 @@ async function threadsPage(serve: ServeFixture) {
     (s) => `<section id=${s}><p>The question about the ${s} section.</p></section>`,
   ).join(FILLER)}${FILLER}`;
   const served = await serve(leafPage("Where threads open", html));
-  const roots = Object.fromEntries(
-    SECTIONS.map((s) => [
-      s,
-      appendComment(served, `About ${s}?`, {
-        anchor: { element: s, quote: `question about the ${s}` },
-      }),
-    ]),
-  ) as Record<Section, string>;
+  const roots = {} as Record<Section, string>;
+  for (const s of SECTIONS) {
+    roots[s] = await appendComment(served, `About ${s}?`, {
+      anchor: { element: s, quote: `question about the ${s}` },
+    });
+  }
   return { served, roots };
 }
 
@@ -260,7 +258,7 @@ test("a walk into the panel draws the widget part its thread is on", async ({
       ),
     },
   );
-  const root = appendComment(served, "About item b?", {
+  const root = await appendComment(served, "About item b?", {
     anchor: { element: "items", datum: "b/2" },
   });
   await openPage(page, served.url);
@@ -279,10 +277,10 @@ test("undo returns a seated thread where the user chose", async ({ page, serve }
   const served = await serve(
     SEATED_QUESTION_PAGE.replace("</main>", `${filler}</main>`),
   );
-  const seated = appendComment(served, "These jobs can share one visit.", {
+  const seated = await appendComment(served, "These jobs can share one visit.", {
     anchor: { element: "jobs" },
   });
-  appendComment(served, "Is the plan ready?");
+  await appendComment(served, "Is the plan ready?");
   await openPage(page, served.url);
   await resized(page, 1920, 900);
   const view = await openPanelThread(page, seated);
@@ -425,7 +423,7 @@ test("reopening a thread on the element read moves nothing", async ({
       `<h1>Tall section</h1>${FILLER}<section id='tall'>${paragraphs}</section>${FILLER}`,
     ),
   );
-  const root = appendComment(served, "About the tall section?", {
+  const root = await appendComment(served, "About the tall section?", {
     anchor: { element: "tall" },
   });
   await openPage(page, served.url);
@@ -458,7 +456,7 @@ test("t on a single panel thread stays put without remounting or pushing history
       `<h1>Single thread</h1>${FILLER}<section id='only'><p>The single discussed passage.</p></section>${FILLER}`,
     ),
   );
-  const root = appendComment(served, "Only question?", {
+  const root = await appendComment(served, "Only question?", {
     anchor: { element: "only", quote: "single discussed passage" },
   });
   await openPage(page, served.url);
@@ -595,18 +593,14 @@ for (const opened of [
     ).join(FILLER)}`;
     const served = await serve(leafPage("Resolving through the page", html));
     const names = ["near", "mid", "far", "near again"] as const;
-    const roots = Object.fromEntries(
-      names.map((name) => {
-        const sec = name.split(" ")[0]!;
-        return [
-          name,
-          appendComment(served, `About ${name}?`, {
-            anchor: { element: sec, quote: `question about the ${sec}` },
-            ...(name === "far" ? { author: "agent", question: true } : {}),
-          }),
-        ];
-      }),
-    ) as Record<(typeof names)[number], string>;
+    const roots = {} as Record<(typeof names)[number], string>;
+    for (const name of names) {
+      const sec = name.split(" ")[0]!;
+      roots[name] = await appendComment(served, `About ${name}?`, {
+        anchor: { element: sec, quote: `question about the ${sec}` },
+        ...(name === "far" ? { author: "agent", question: true } : {}),
+      });
+    }
     await openPage(page, served.url);
     await leaveHalfWritten(page);
     const view = (name: (typeof names)[number]) => panelThread(page, roots[name]);
@@ -670,7 +664,10 @@ test("general threads chain rapid t and resume after Escape", async ({
   const served = await serve(
     leafPage("General threads", `<h1>General threads</h1>${FILLER}`),
   );
-  const roots = [1, 2, 3].map((i) => appendComment(served, `General question ${i}?`));
+  const roots: string[] = [];
+  for (const i of [1, 2, 3]) {
+    roots.push(await appendComment(served, `General question ${i}?`));
+  }
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const view = (i: number) => panelThread(page, roots[i]!);
@@ -716,7 +713,7 @@ test("rapid q presses chain across panel threads on narrow viewport", async ({
 }) => {
   const { served, roots } = await threadsPage(serve);
   for (const s of SECTIONS) {
-    appendAgentReply(served, roots[s], `Follow-up question on ${s}?`, {
+    await appendAgentReply(served, roots[s], `Follow-up question on ${s}?`, {
       responds: roots[s],
       question: true,
     });
@@ -730,21 +727,19 @@ test("rapid q presses chain across panel threads on narrow viewport", async ({
   await expect(panelThread(page, roots.far)).toBeVisible();
 });
 
-test("a summary the user opened stays open across moves", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("a summary the user opened stays open across moves", async ({ page, serve }) => {
   const { served, roots } = await threadsPage(serve);
   const root = roots.near;
-  const folded = [0, 1, 2].map((n) => appendAgentReply(served, root, `Folded ${n}.`));
-  appendAgentReply(served, root, "Later.");
+  const folded = [];
+  for (const n of [0, 1, 2]) {
+    folded.push(await appendAgentReply(served, root, `Folded ${n}.`));
+  }
+  await appendAgentReply(served, root, "Later.");
   await summarizeThread(
-    served.pageDir,
+    served,
     folded[0]!.id,
     folded.at(-1)!.id,
     "The first three, in short.",
-    isolatedSession.env,
   );
   await openPage(page, served.url);
   await resized(page, 1440, 900);
@@ -771,10 +766,10 @@ for (const first of ["news", "scroll"] as const) {
     serve,
   }) => {
     const served = await seatedTaskPage(serve);
-    const root = appendComment(served, `Opening remark. ${SEAT_WORDS}`, {
+    const root = await appendComment(served, `Opening remark. ${SEAT_WORDS}`, {
       anchor: { element: "jobs" },
     });
-    const answer = appendAgentReply(served, root, "A short answer.");
+    const answer = await appendAgentReply(served, root, "A short answer.");
     await openPage(page, served.url);
     await resized(page, 1920, 900);
     const seat = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
@@ -795,7 +790,7 @@ for (const first of ["news", "scroll"] as const) {
       );
     };
     if (first === "scroll") await scrollSeatAway();
-    appendEdit(served, answer.id, "A much longer edited answer. ".repeat(25));
+    await appendEdit(served, answer.id, "A much longer edited answer. ".repeat(25));
     await told(page);
     if (first === "news") {
       await rendered(page);
@@ -816,11 +811,11 @@ test("an answer a seat draws out of sight leaves the panel's New reply", async (
   serve,
 }) => {
   const served = await seatedTaskPage(serve);
-  const root = appendComment(served, `Which job first? ${SEAT_WORDS}`, {
+  const root = await appendComment(served, `Which job first? ${SEAT_WORDS}`, {
     anchor: { element: "jobs" },
   });
   for (let step = 0; step < 6; step += 1) {
-    appendAgentReply(served, root, `Step ${step}. ${SEAT_WORDS.repeat(2)}`);
+    await appendAgentReply(served, root, `Step ${step}. ${SEAT_WORDS.repeat(2)}`);
   }
   await openPage(page, served.url);
   await resized(page, 1920, 900);
@@ -840,7 +835,7 @@ test("an answer a seat draws out of sight leaves the panel's New reply", async (
     r.scrollBy({ top: foot - (top + panel.top) / 2, behavior: "instant" });
   });
   await scrollSettled(page);
-  const answer = appendAgentReply(
+  const answer = await appendAgentReply(
     served,
     root,
     `The mounts come first. ${"They need the frost to lift. ".repeat(80)}`,
@@ -883,15 +878,15 @@ test(
           '<p id="solo">A separate note about the retry limit.</p>',
       ),
     );
-    const first = appendComment(served, "First thread.", {
+    const first = await appendComment(served, "First thread.", {
       title: "Spinner frequency",
       anchor: { element: "shared", quote: "one time in 40" },
     });
-    const second = appendComment(served, "Second thread.", {
+    const second = await appendComment(served, "Second thread.", {
       title: "Spinner timeout",
       anchor: { element: "shared", quote: "one time in 40" },
     });
-    const solo = appendComment(served, "Only thread here.", {
+    const solo = await appendComment(served, "Only thread here.", {
       title: "Retry limit",
       anchor: { element: "solo", quote: "retry limit" },
     });

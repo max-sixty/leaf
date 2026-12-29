@@ -35,14 +35,10 @@ import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { liveOtherPageOrigins, runBrowserPageCheck } from "../render/check";
 import { dedupeFindings, makeFinding, type RenderFinding } from "../render/findings";
-import {
-  formatRenderFinding,
-  formatScreensJson,
-  undrawnThreadFindings,
-} from "../render/format-finding";
+import { formatRenderFinding, undrawnThreadFindings } from "../render/format-finding";
 import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
-import type { SavedScreens } from "../render/screens";
+import { formatScreensJson, type SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
 import { DRAFTS_RECORD } from "../serving/drafts";
 import { type RenderPass, readAndTell } from "../serving/handover";

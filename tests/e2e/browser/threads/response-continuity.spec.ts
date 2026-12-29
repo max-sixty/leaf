@@ -64,7 +64,7 @@ async function seatedThread(serve: ServeFixture) {
       `<p>${"Further context. ".repeat(600)}</p></main>`,
     ),
   );
-  const root = appendComment(served, "Keep the review clear.", {
+  const root = await appendComment(served, "Keep the review clear.", {
     anchor: { element: "jobs" },
   });
   return { served, root };
@@ -137,7 +137,7 @@ for (const platform of ["desktop", "android"] as const)
         await resized(page, 560, 1100);
         await writeField(editor, draft);
         // News of the thread draws it again, holding the box at the height it has.
-        served.appendEvent({
+        await served.appendEvent({
           kind: "thread_title",
           author: "agent",
           thread: root,
@@ -184,7 +184,7 @@ for (const place of ["seat", "margin"] as const)
           '<h1 id="h">Review the release</h1><p id="plan">Keep the order visible.</p>',
         ),
       );
-      root = appendComment(served, "Keep the review clear.", {
+      root = await appendComment(served, "Keep the review clear.", {
         anchor: { element: "plan" },
       });
     }
@@ -198,9 +198,9 @@ for (const place of ["seat", "margin"] as const)
     );
     await writeField(editor, TALL);
     await rendered(page);
-    if (place === "seat") appendAgentReply(served, root, "The release is ready.");
+    if (place === "seat") await appendAgentReply(served, root, "The release is ready.");
     else
-      served.appendEvent({
+      await served.appendEvent({
         kind: "thread_title",
         author: "agent",
         thread: root,
@@ -233,7 +233,7 @@ for (const composing of [false, true])
     const { page, editor } = await openReply(context, served);
     await writeField(editor, TALL);
     await rendered(page);
-    appendAgentReply(served, root, "The release is ready.");
+    await appendAgentReply(served, root, "The release is ready.");
     await told(page);
     await rendered(page);
     await continuity.call("hearEditsAt", editor);
@@ -317,7 +317,7 @@ for (const place of ["a scroller at its end", "margin", "panel"] as const)
             : `<h1 id="h">Shipping order</h1><p id="plan">Keep the release order visible.</p>${tail}`,
         ),
       );
-      const root = appendComment(served, "Keep the shipping order visible.", {
+      const root = await appendComment(served, "Keep the shipping order visible.", {
         anchor: nested
           ? { element: "patch", datum: lineKey("app.py", "new", 'return "new"') }
           : { element: "plan" },

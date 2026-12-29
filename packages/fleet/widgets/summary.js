@@ -317,7 +317,11 @@ export const Summary = Html.component({
     ]);
 
     // A session's questions stand together, so its name stands once, by the first.
-    const question = (one                 , at        , all                            ) =>
+    const question = (
+      one                 ,
+      at        ,
+      all                            ,
+    ) =>
       h.li
         .key(one.key)
         .class("lf-fleet-asks")

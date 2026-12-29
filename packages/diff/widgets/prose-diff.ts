@@ -29,6 +29,7 @@ import {
 import { phrasing } from "/runtime/widget-api.js";
 import { hasFormulaClass, isFormula } from "/runtime/lib/formulas.js";
 import { escapeMarkup } from "/runtime/lib/markdown.js";
+import { isSourceElement, sourceElements } from "/runtime/lib/source-nodes.js";
 import {
   MAX_EDIT_LENGTH,
   alignInlineText,
@@ -87,10 +88,6 @@ const OBJECT_REPLACEMENT = "\uFFFC";
 const SENTINEL_BASE = 0xe000;
 const SENTINEL_END = 0xf8ff;
 
-const isElement = (node: SourceNode): node is SourceElement => typeof node !== "string";
-
-const elementsOf = (node: SourceElement) => node.children.filter(isElement);
-
 const element = (
   tag: string,
   key: string,
@@ -107,7 +104,7 @@ const isMathCode = ({ tag, attrs }: SourceElement) =>
  * code block's Source holds its markup whole, as the page draws code, so this reads the
  * text's markup, the diff's input. */
 function isMathPre(pre: SourceElement): boolean {
-  if (pre.markup === undefined) return elementsOf(pre).some(isMathCode);
+  if (pre.markup === undefined) return sourceElements(pre.children).some(isMathCode);
   const parsed = document.createElement("template");
   parsed.innerHTML = pre.markup;
   return [...parsed.content.children].some(isFormula);
@@ -470,8 +467,8 @@ const rebuiltAround = (
 /** Two rows, their cells matched by column where the rows hold as many, and otherwise
  * by their words, each other cell marked whole. */
 const diffRowPair = (before: SourceElement, after: SourceElement) => {
-  const bCells = elementsOf(before);
-  const aCells = elementsOf(after);
+  const bCells = sourceElements(before.children);
+  const aCells = sourceElements(after.children);
   return rebuiltAround(
     after,
     bCells.length === aCells.length
@@ -484,8 +481,10 @@ const diffRowPair = (before: SourceElement, after: SourceElement) => {
 const diffRowGroup = (before: SourceElement, after: SourceElement) =>
   rebuiltAround(
     after,
-    diffBlockList(elementsOf(before), elementsOf(after), (row) =>
-      normText(elementsOf(row)[0] ?? row),
+    diffBlockList(
+      sourceElements(before.children),
+      sourceElements(after.children),
+      (row) => normText(sourceElements(row.children)[0] ?? row),
     ),
   );
 
@@ -493,7 +492,8 @@ const diffRowGroup = (before: SourceElement, after: SourceElement) =>
  * order the tables hold them. The columns draw no words, so like the table's attributes
  * they are the later table's. */
 function diffTable(before: SourceElement, after: SourceElement): ProseDiffBlock {
-  const kindsIn = (table: SourceElement) => elementsOf(table).map((part) => part.tag);
+  const kindsIn = (table: SourceElement) =>
+    sourceElements(table.children).map((part) => part.tag);
   const kinds = new Set(
     diffArrays(kindsIn(before), kindsIn(after)).flatMap((run) => run.value),
   );
@@ -501,7 +501,7 @@ function diffTable(before: SourceElement, after: SourceElement): ProseDiffBlock 
     after,
     [...kinds].flatMap((kind) => {
       const held = (table: SourceElement) =>
-        elementsOf(table).filter((part) => part.tag === kind);
+        sourceElements(table.children).filter((part) => part.tag === kind);
       return kind === "colgroup"
         ? held(after).map((columns) => ({ changed: false, node: bare(columns) }))
         : diffBlockList(held(before), held(after));
@@ -517,7 +517,7 @@ function blocksIn(key: string, nodes: readonly SourceNode[]): SourceElement[] {
   const close = () => {
     if (run.some((node) => typeof node === "string" && node.trim()))
       out.push(element("div", `${key}/words${out.length}`, {}, run));
-    else out.push(...run.filter(isElement));
+    else out.push(...run.filter(isSourceElement));
     run = [];
   };
   for (const node of nodes) {
@@ -685,7 +685,7 @@ function diffChildren(before: SourceElement, after: SourceElement): ProseDiffBlo
 
 function firstImage(node: SourceElement): SourceElement | undefined {
   if (node.tag === "img") return node;
-  for (const child of elementsOf(node)) {
+  for (const child of sourceElements(node.children)) {
     const found = firstImage(child);
     if (found) return found;
   }
@@ -858,7 +858,8 @@ function foldUnits(blocks: readonly ProseDiffBlock[]): FoldUnit[] {
       continue;
     }
     const items =
-      block.items ?? elementsOf(list).map((node) => ({ changed: block.changed, node }));
+      block.items ??
+      sourceElements(list.children).map((node) => ({ changed: block.changed, node }));
     items.forEach(({ changed, node }, index) =>
       units.push({ changed, node, list: { element: list, index } }),
     );

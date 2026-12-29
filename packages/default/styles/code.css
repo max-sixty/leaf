@@ -267,39 +267,13 @@ lf-code lf-note code {
   background: var(--lf-pre-bg);
   color: var(--lf-code-ink);
 }
-/* A block draws Copy, and its notes mark where it has notes, on one toolbar
-   (integration.css, `.lf-mark-bar`) in the seat a lone Copy takes, inside the block's
-   top-right corner, taking no room, and shows it as Copy shows: while the pointer or
-   focus is on the block. Under a finger, which can't rest there, it always shows, in
-   room of its own under the last line, as tall as a finger's target. Hidden, the notes
-   leave the code whole and each annotated line keeps its number in the accent, so the
-   reader can see where they were. Paper shows the notes whatever the screen chose. */
+/* A block draws Copy, and its notes mark where it has notes, on one corner-seated
+   toolbar (defaults.css; integration.css, `.lf-mark-bar`), inset past the 1px frame
+   border. Hidden, the notes leave the code whole and each annotated line keeps its
+   number in the accent, so the reader can see where they were. Paper shows the notes
+   whatever the screen chose. */
 .lf-code-bar {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: calc(var(--lf-block-control-inset) - 1px);
-  inset-inline-end: calc(var(--lf-block-control-inset) - 1px);
-  opacity: 0;
-  pointer-events: none;
-}
-.lf-code-frame:is(:hover, :focus-within) > .lf-code-bar {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media screen and (hover: none) {
-  .lf-code-source {
-    padding-block-end: var(--lf-aim-floor);
-  }
-  .lf-code-bar {
-    inset-block: auto calc(var(--lf-aim-floor) / 2 - 1px);
-    translate: 0 50%;
-    opacity: 1;
-    pointer-events: auto;
-    &:has(> :only-child) {
-      inset-inline-end: calc(var(--lf-aim-floor) / 2 - 1px);
-      translate: 50% 50%;
-    }
-  }
+  --lf-corner-bar-border: 1px;
 }
 @media screen {
   .lf-code-source[data-lf-code-folded] > .lf-code-note,

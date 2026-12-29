@@ -43,7 +43,9 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
+import { isSourceElement, sourceElements } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
+import { labelWords } from "/runtime/lib/words.js";
 import {
   ANY,
   bare,
@@ -146,15 +148,13 @@ const Watch = Mount.makeStream(
     }),
 );
 
-const elements = (nodes: readonly SourceNode[]) =>
-  nodes.filter((node): node is SourceElement => typeof node !== "string");
-const oneLine = (node: SourceNode) => sourceText(node).replace(/\s+/gu, " ").trim();
+const oneLine = (node: SourceNode) => labelWords(sourceText(node));
 
 // A cell's value is the one its `<data>` states, or else its words.
 const stated = (node: SourceElement): string | undefined =>
   node.tag === "data" && node.attrs.value !== undefined
     ? node.attrs.value
-    : elements(node.children)
+    : sourceElements(node.children)
         .map(stated)
         .find((value) => value !== undefined);
 
@@ -191,16 +191,16 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
   // unless it gives a field.
   const boxes = ({ tag, attrs, children }: SourceElement) =>
     tag === "div" &&
-    elements(children).some((node) => node.tag === "table") &&
+    sourceElements(children).some((node) => node.tag === "table") &&
     children.every((node) =>
       typeof node === "string" ? !node.trim() : node.tag === "table",
     ) &&
     !slugs.some((slug) => slug in attrs);
 
   const table = (node: SourceElement, words: string) => {
-    const parts = elements(node.children);
+    const parts = sourceElements(node.children);
     const head = parts.find((part) => part.tag === "thead");
-    const names = elements(elements(head?.children ?? []).at(-1)?.children ?? []).map(
+    const names = sourceElements(sourceElements(head?.children).at(-1)?.children).map(
       oneLine,
     );
     const columns = fields.map((field) =>
@@ -214,13 +214,13 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
     for (const body of parts.filter((part) => part.tag === "tbody")) {
       holders.add(body);
       // A row that names the rows under it.
-      const bands = elements(body.children).filter((line) =>
-        elements(line.children).some((cell) => cell.attrs.scope === "rowgroup"),
+      const bands = sourceElements(body.children).filter((line) =>
+        sourceElements(line.children).some((cell) => cell.attrs.scope === "rowgroup"),
       );
       const heading = bands.map(oneLine).join(" ");
-      for (const line of elements(body.children)) {
+      for (const line of sourceElements(body.children)) {
         if (bands.includes(line)) continue;
-        const cells = elements(line.children);
+        const cells = sourceElements(line.children);
         rows.set(line, {
           group: body,
           values: columns.map((at) => {
@@ -233,7 +233,7 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
     }
   };
   const read = (children: readonly SourceNode[], group?: SourceElement, words = "") => {
-    for (const node of elements(children)) {
+    for (const node of sourceElements(children)) {
       if (node.tag === "table") {
         holders.add(node);
         table(node, words);
@@ -242,7 +242,7 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
         read(node.children, group, words);
       } else if (node.tag === "section" && !group) {
         holders.add(node);
-        const [first] = elements(node.children);
+        const [first] = sourceElements(node.children);
         const title = first && /^(h[1-6]|hgroup)$/u.test(first.tag) ? first : null;
         read(
           node.children.filter((child) => child !== title),
@@ -368,7 +368,7 @@ const keptCriteria = (
 ) => Kept.set({ id: props.id ?? "", name: "filter", scope: props.scope }, criteria);
 
 const isOptions = (node: SourceNode): node is SourceElement =>
-  typeof node !== "string" && node.tag === "lf-options";
+  isSourceElement(node) && node.tag === "lf-options";
 
 const nextHeldHidden = (
   children: readonly SourceNode[] | undefined,

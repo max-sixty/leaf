@@ -10,6 +10,7 @@ import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js
 import { nice, ticks } from "/vendor/ticks.esm.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { clamp } from "/runtime/lib/rect.js";
 import { hold } from "/runtime/lib/widget-events.js";
 
 export const Range = Schema.Struct({
@@ -208,7 +209,7 @@ const Drag = Mount.makeStream("FilterNumbers.Drag", {}, (plot: HTMLElement) =>
     };
     const at = ({ clientX }: PointerEvent) => {
       const { left, width } = plot.getBoundingClientRect();
-      return Math.min(1, Math.max(0, (clientX - left) / width));
+      return clamp((clientX - left) / width, 0, 1);
     };
     const on = (
       type: `pointer${"down" | "move" | "up" | "cancel" | "leave"}`,
@@ -310,7 +311,7 @@ export const NumberRange = Html.component({
       if (!held || at === null || bar === null) return $.evolve({ bar });
       const { part, bar: began, range } = held;
       const { from, to } = edgesOf(bars, range);
-      const by = Math.min(bars.length - to, Math.max(-from, bar - began));
+      const by = clamp(bar - began, -from, bars.length - to);
       const moved = held.moved || bar !== began;
       const set =
         part === "range"

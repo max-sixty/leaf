@@ -7,6 +7,7 @@
  * finds what distinguishes the options and shows that part of each, all at one scale: as
  * large as fits, and never larger than life. It shows nothing where they all look the same. */
 
+import { canvas2D } from "/runtime/lib/canvas.js";
 import { clamp, hasArea, shifted, union } from "/runtime/lib/rect.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
@@ -107,7 +108,7 @@ const thumb = (canvas                   ) => {
   if (!canvas.width || !canvas.height) return [];
   const small = document.createElement("canvas");
   small.width = small.height = 48;
-  small.getContext("2d") .drawImage(canvas, 0, 0, 48, 48);
+  canvas2D(small).drawImage(canvas, 0, 0, 48, 48);
   return small.toDataURL();
 };
 

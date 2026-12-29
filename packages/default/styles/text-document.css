@@ -284,37 +284,10 @@ lf-text-document .lf-text-document-listing > pre {
 lf-text-document .lf-text-document-listing::after {
   z-index: 1;
 }
-/* The listing's Copy, a toolbar of one mark just inside its top-right corner, over the
-   lines and the ring, which the listing shows while a pointer is over it or the user is
-   in it (integration.css seats the mark). Hidden, it takes no presses, so the words
-   beneath it take them. Under a finger it always shows, on a row under the listing as
-   tall as a finger's target, except beside a preview, whose height the Source tab takes
-   (`holdSource`) with no row to spare. */
+/* The listing's Copy sits on a corner-seated toolbar (defaults.css; integration.css,
+   `.lf-mark-bar`), stacked above the listing's focus-ring overlay (`::after`). */
 lf-text-document .lf-text-document-bar {
-  position: absolute;
-  z-index: 2;
-  inset-block-start: var(--lf-block-control-inset);
-  inset-inline-end: var(--lf-block-control-inset);
-  opacity: 0;
-  pointer-events: none;
-}
-lf-text-document
-  .lf-text-document-listing:is(:hover, :focus-within)
-  > .lf-text-document-bar {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media screen and (hover: none) {
-  lf-text-document:not([preview]) .lf-text-document-listing {
-    padding-block-end: var(--lf-aim-floor);
-  }
-  lf-text-document:not([preview]) .lf-text-document-bar {
-    inset-block: auto calc(var(--lf-aim-floor) / 2);
-    inset-inline-end: calc(var(--lf-aim-floor) / 2);
-    translate: 50% 50%;
-    opacity: 1;
-    pointer-events: auto;
-  }
+  --lf-corner-bar-z: 2;
 }
 
 /* Source and preview share one inspection viewport, whose height the preview sets

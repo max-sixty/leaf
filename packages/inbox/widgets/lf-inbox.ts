@@ -39,6 +39,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
+import { clamp } from "/runtime/lib/rect.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { asSearchField, focusDestination, readLivePages } from "/runtime/widget-api.js";
 import {
@@ -261,7 +262,7 @@ const Inbox = Html.component({
           ? delta > 0
             ? 0
             : walk.length - 1
-          : Math.max(0, Math.min(walk.length - 1, at + delta));
+          : clamp(at + delta, 0, walk.length - 1);
       const next = walk[to];
       if (!next || next.key === $.model.selectedKey) return $.model;
       return $.evolve({

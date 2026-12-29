@@ -155,6 +155,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
+import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import {
   contents,
@@ -163,6 +164,7 @@ import {
   strictRef,
 } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { clamp } from "/runtime/lib/rect.js";
 import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -303,11 +305,10 @@ function keyed(path: string, file: ParsedFile, shown: unknown): SourceFile {
 // both whole texts to `parseDiffFromFile` keeps `isPartial: false` so hidden lines can
 // expand between and around hunks.
 function comparedFiles({ before, after }: Comparison): SourceFile[] {
-  const oldText = typeof before === "string" ? before : before.text;
-  const newText = typeof after === "string" ? after : after.text;
+  const oldText = textDocumentText(before);
+  const newText = textDocumentText(after);
   if (oldText === newText) return [];
-  const named = [after, before].find((side) => typeof side === "object");
-  const name = (typeof named === "object" && named.name) || UNNAMED;
+  const name = textDocumentName(after) || textDocumentName(before) || UNNAMED;
   const file = parseDiffFromFile(
     { name, contents: oldText },
     { name, contents: newText },
@@ -1994,7 +1995,7 @@ const Search = Mount.makeStream("SearchDiffFiles", {}, (box: HTMLElement) =>
       let hold = "";
       if (body && needleOf(query)) {
         const { top, height } = body.getBoundingClientRect();
-        hold = layoutPx(Math.max(0, Math.min(height, innerHeight - top)));
+        hold = layoutPx(clamp(height, 0, innerHeight - top));
       }
       send(DiffMessage.Searched({ query, hold }));
     };

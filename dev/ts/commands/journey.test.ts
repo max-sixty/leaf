@@ -296,8 +296,19 @@ describe("release activation & board matching", () => {
     const held = '<body><span title="Release Nectar Harbor passed">ok</span></body>';
     expect(boardNamesRelease(held, marker)).toBe(false);
     const found = releaseWordsIn(held, marker);
-    expect(found.startsWith("its source holds the words 2 times: ")).toBe(true);
+    expect(
+      found.startsWith("its source holds the words 2 times, 2 in its markup"),
+    ).toBe(true);
     expect(found).toContain('title="Release Nectar Harbor passed"');
+    const logged =
+      '<head><script type="application/json">' +
+      '{"excerpt":"Nectar harbor recorded","a":"nectar","b":"harbor"}</script></head>' +
+      '<body><template id="lf-source"><p data-note="nectar-harbor">Board</p></template></body>';
+    const quoted = releaseWordsIn(logged, marker);
+    expect(quoted).toContain(
+      "6 times, 2 in its markup and 4 in head, scripts or styles",
+    );
+    expect(quoted.split(" | ")[0]).toContain('data-note="nectar-harbor"');
     expect(releaseWordsIn("<body>Board</body>", marker)).toBe(
       "its source holds no ‘nectar’ or ‘harbor’",
     );

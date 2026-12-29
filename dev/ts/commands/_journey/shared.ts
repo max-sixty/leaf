@@ -304,25 +304,48 @@ export const boardNamesRelease = (html: string, marker: string): boolean => {
   return [text.join(""), ...labels].some((words) => namesRelease(words, marker));
 };
 
-/** Where `marker`'s words stand in a revision's source, for missing-activation diagnostics. */
+/** Where `marker`'s words stand in a revision's source, for missing-activation
+ *  diagnostics. Quotes the markup's matches before those in `head`, scripts and styles,
+ *  since a served revision's embedded event log repeats the words in every reply. */
 export const releaseWordsIn = (html: string, marker: string): string => {
   const words = marker.split("-");
+  const skipped: Array<readonly [number, number]> = [];
+  const walk = (node: HtmlNode): void => {
+    if (isHtmlElement(node)) {
+      const loc = node.sourceCodeLocation;
+      if (SKIP_TAGS.has(node.tagName) && loc) {
+        skipped.push([loc.startOffset, loc.endOffset]);
+        return;
+      }
+      if (isHtmlTemplate(node)) walk(node.content);
+    }
+    if ("childNodes" in node) node.childNodes.forEach(walk);
+  };
+  walk(parseSourceDocument(html).tree);
   const re = new RegExp(words.map(RegExp.escape).join("|"), "gi");
-  const found = [...html.matchAll(re)].map((match) =>
+  const quote = (match: RegExpExecArray) =>
+    "…" +
     html
       .slice(Math.max(0, match.index - 80), match.index + match[0].length + 80)
       .trim()
-      .replace(/\s+/g, " "),
-  );
-  if (found.length === 0) {
+      .replace(/\s+/g, " ") +
+    "…";
+  const inMarkup: Array<RegExpExecArray> = [];
+  const elsewhere: Array<RegExpExecArray> = [];
+  for (const match of html.matchAll(re)) {
+    const hidden = skipped.some(
+      ([start, end]) => match.index >= start && match.index < end,
+    );
+    (hidden ? elsewhere : inMarkup).push(match);
+  }
+  const total = inMarkup.length + elsewhere.length;
+  if (total === 0) {
     return `its source holds no ‘${words.join("’ or ‘")}’`;
   }
   return (
-    `its source holds the words ${found.length} times: ` +
-    found
-      .slice(0, 3)
-      .map((quote) => `…${quote}…`)
-      .join(" | ")
+    `its source holds the words ${total} times, ${inMarkup.length} in its markup and ` +
+    `${elsewhere.length} in head, scripts or styles: ` +
+    [...inMarkup, ...elsewhere].slice(0, 3).map(quote).join(" | ")
   );
 };
 

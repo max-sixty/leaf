@@ -1152,7 +1152,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
                 approvalPolicy: "never",
                 sandbox: "danger-full-access",
                 baseInstructions: instructions,
-                config: { ...THREAD_CONFIG, model_reasoning_effort: "low" },
+                config: { ...THREAD_CONFIG, model_reasoning_effort: "medium" },
               },
               pending,
             );

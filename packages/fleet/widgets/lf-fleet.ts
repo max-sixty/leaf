@@ -23,7 +23,7 @@
  *
  * State boundaries:
  * - Each parked entry (session or page key -> park signature) records through the
- *   `unsent: true` `park` verb so parks survive tab closes, sync across browsers
+ *   quiet `park` verb so parks survive tab closes, sync across browsers
  *   reaching this machine's Fleet server, undo with ⌘Z, and never create agent
  *   attention when a session claims the page. Park parks a whole session. Parking the
  *   entry holding the page shown moves on (`parking`): to the Sweep's next stop on an
@@ -50,11 +50,12 @@
  * opening each page at its question, with a bar saying which stop of how many, and
  * whether that stop has left the queue since.
  *
- * A launch the user is writing in the New session dialog is Leaf's draft for the
- * `launch` verb, the prompt as its words and the other fields in its payload, so Escape,
- * closing the dialog, a reload and a revision all keep it. Sending records the `launch`
- * action as that draft's generation, which empties the dialog once the log takes it and
- * gives the words back if it refuses them. Images pasted into the prompt upload as the
+ * New session is one box for the user's words, with no field for a repository, harness,
+ * branch or model: Fleet's agent reads those from the words, and decides what they leave
+ * out. A launch the user is writing there is Leaf's draft for the `launch` verb, so
+ * Escape, a press outside the box, a reload and a revision all keep it. Sending records
+ * the `launch` action as that draft's generation, which empties the box once the log
+ * takes it and gives the words back if it refuses them. Images pasted into the prompt upload as the
  * page's media, as in a comment, and the launcher gives the session each file's path
  * (`scripts/launch.ts`). The verb asks for the agent's attention:
  * Fleet's agent starts the session and answers in a thread on the page
@@ -82,7 +83,7 @@
  * since the user may be working down it. The agent's answer shows there too, and the
  * row's `···` opens it. One that needs the user has a row of its own instead. A launch
  * has no such place, so its row draws at once, and the list clears its filter and
- * scrolls to it (`revealed`) as Start closes the dialog; a refusal opens the dialog
+ * scrolls to it (`revealed`) as Send closes the dialog; a refusal opens the dialog
  * again on the words. The agent
  * records which thread answers a request and the row's words in the `answers` input
  * (`fleet-answers` data, `scripts/answer.ts`), and the row then opens that thread. The
@@ -109,7 +110,6 @@ import {
   ListNavigation,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
   Stream,
@@ -135,7 +135,6 @@ import {
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   actionPress,
-  offerAttributes,
   type PressButton,
   pressAttributes,
   radioGroup,
@@ -143,6 +142,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
+import { onPressOutside } from "/runtime/lib/press-outside.js";
 import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
@@ -168,7 +168,6 @@ import {
   isHeld,
   isParked,
   type FleetSession,
-  HARNESS_NAMES,
   needsAttention,
   normalizePages,
   pageAfterPark,
@@ -394,10 +393,8 @@ const FleetMessage = UiSchema.TaggedEnum({
     attempt: Schema.String,
     asked: Schema.String,
     prompt: Schema.String,
-    fields: Schema.Record(Schema.String, Schema.String),
   },
   LaunchRefused: {},
-  PromptWanted: {},
   RequestShown: {},
   OpenAnswer: { thread: Schema.String },
 });
@@ -509,77 +506,30 @@ const InitialPages = Subscription.make("Fleet.initialPages", null, () =>
   Stream.make(FleetMessage.PagesChanged()),
 );
 
-/* The New session dialog's fields beside its prompt, each standing for one key of the
- * `launch` draft's payload. They hold what the user types as they type it, writing it to
- * the draft in the same task, and take the draft's reading wherever it differs from
- * theirs, as when a send empties the draft or a refusal gives it back, so the echo of
- * their own typing writes nothing. Resume writing reaches the draft's words with the
- * dialog shut, so it opens the dialog and lands in the prompt. */
-const LAUNCH_FIELDS = ["repo", "harness", "branch", "model"] as const;
-type LaunchFields = Partial<Record<(typeof LAUNCH_FIELDS)[number], string>>;
-
-const HARNESS_ITEMS: readonly { readonly id: string; readonly label: string }[] = [
-  { id: "", label: "Fleet’s agent picks" },
-  ...Object.entries(HARNESS_NAMES).map(([id, label]) => ({ id, label })),
-];
-
-const launchFields = (payload: unknown): LaunchFields =>
-  payload && typeof payload === "object" ? (payload as LaunchFields) : {};
-
-const LaunchFieldsMount = Mount.makeStream(
-  "Fleet.LaunchFields",
+/* The New session dialog while it can hold the user's words. Resume writing reaches the
+ * `launch` draft's words with the dialog shut, so it opens the dialog and lands in the
+ * prompt. A press outside the box closes it (lib/press-outside.js). */
+const ComposerMount = Mount.makeStream(
+  "Fleet.composer",
   { args: { widget: Schema.String } },
-  (fields: HTMLElement, { widget }: { readonly widget: string }) =>
-    Stream.callback<FleetMessage>((queue) =>
-      Effect.gen(function* () {
-        const kept = draft(widget, "launch");
-        const dialog = fields.closest("dialog");
-        const controls = () =>
-          fields.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[name]");
-        const show = (payload: unknown) => {
-          const values = launchFields(payload);
-          for (const control of controls()) {
-            const value = values[control.name as keyof LaunchFields] ?? "";
-            if (control.value !== value) control.value = value;
-          }
-        };
-        const write = (event: Event) => {
-          const control = event.target as HTMLInputElement | HTMLSelectElement;
-          if (!control.name) return;
-          const current = kept.read();
-          kept.save(current?.text ?? "", {
-            ...launchFields(current?.payload),
-            [control.name]: control.value,
-          });
-        };
-        show(kept.read()?.payload);
-        const stop = kept.watch((_text, payload) => show(payload), {
-          resume: () =>
-            dialog && {
-              where: dialog.open ? dialog : (fields.closest("lf-fleet") ?? dialog),
-              input: () =>
-                dialog.querySelector<HTMLElement & { value: string }>(
-                  '[name="prompt"]',
-                ),
-              open: () => {
-                Queue.offerUnsafe(queue, FleetMessage.OpenComposer());
-              },
-              present: () =>
-                dialog.open ||
-                new Promise<void>((shown) =>
-                  dialog.addEventListener("toggle", () => shown(), { once: true }),
-                ),
-            },
-        });
-        fields.addEventListener("input", write);
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            stop();
-            fields.removeEventListener("input", write);
-          }),
-        );
-      }),
-    ),
+  (dialog: HTMLDialogElement, { widget }: { readonly widget: string }) =>
+    listenEvents<FleetMessage>((send, signal) => {
+      const stopResume = draft(widget, "launch").watch(() => {}, {
+        resume: () => ({
+          where: dialog.open ? dialog : (dialog.closest("lf-fleet") ?? dialog),
+          input: () =>
+            dialog.querySelector<HTMLElement & { value: string }>('[name="prompt"]'),
+          open: () => send(FleetMessage.OpenComposer()),
+          present: () =>
+            dialog.open ||
+            new Promise<void>((shown) =>
+              dialog.addEventListener("toggle", () => shown(), { once: true }),
+            ),
+        }),
+      });
+      onPressOutside(dialog, () => send(FleetMessage.CloseComposer()), signal);
+      return stopResume;
+    }),
 );
 
 const SaveLaunchPrompt = Command.make(
@@ -588,8 +538,7 @@ const SaveLaunchPrompt = Command.make(
   ({ widget, text }) =>
     Effect.sync(() => {
       const kept = draft(widget, "launch");
-      const current = kept.read();
-      if (text || current) kept.save(text, current?.payload);
+      if (text || kept.read()) kept.save(text);
       return Component.noop;
     }),
 );
@@ -598,27 +547,18 @@ const isoNow = Effect.clockWith((clock) => clock.currentTimeMillis).pipe(
   Effect.map((ms) => new Date(ms).toISOString()),
 );
 
-/* Reads the launch the draft holds, to be sent as that generation of it. Empty fields are
- * left to the agent. A send from the fields with no prompt written takes the user to the
- * prompt. */
+/* Reads the launch the draft holds, to be sent as that generation of it. */
 const ReadLaunch = Command.make(
   "Fleet.readLaunch",
   { args: { widget: Schema.String } },
   ({ widget }) =>
     Effect.gen(function* () {
       const generation = draft(widget, "launch").read();
-      if (!generation?.text.trim()) return FleetMessage.PromptWanted();
-      const values = launchFields(generation.payload);
-      const fields = LAUNCH_FIELDS.flatMap((name) => {
-        const value = values[name]?.trim();
-        return value ? [[name, value] as const] : [];
-      });
-      const asked = yield* isoNow;
+      if (!generation) return Component.noop;
       return FleetMessage.LaunchReady({
         attempt: generation.attempt,
-        asked,
+        asked: yield* isoNow,
         prompt: generation.text,
-        fields: Object.fromEntries(fields),
       });
     }),
 );
@@ -633,18 +573,6 @@ const DateRequest = Command.make(
       const request = `${subject}@${asked}`;
       return FleetMessage.RequestReady({ request, asked, verb, detail, says });
     }),
-);
-
-const ComposerRef = Html.ref("Fleet.composer", "dialog");
-
-const FocusPromptCmd = Command.make("Fleet.focusPrompt", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const dialog = Option.getOrNull(yield* refs.lookup(ComposerRef));
-    const prompt = dialog?.querySelector<HTMLElement>('[name="prompt"]');
-    if (prompt) focusDestination(prompt, "move");
-    return Component.noop;
-  }),
 );
 
 // Brings a launch the user just made into the list's view as its row is drawn, with its
@@ -1752,38 +1680,9 @@ function renderSweep(
     );
 }
 
-/* The New session dialog: the prompt in Leaf's comment field on the `launch` draft, whose
- * Send records the launch, and the optional fields under it. */
+/* The New session dialog: Leaf's comment field on the `launch` draft, whose Send records
+ * the launch. */
 function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: string) {
-  // Return in a field sends, as it does in a form. Each field is its own key scope,
-  // since a text box keeps Return from the scopes around it.
-  const sends = (label: string) => ({
-    title: `In ${label}`,
-    rows: [
-      {
-        id: "fleet.composer.send",
-        title: "Start session",
-        keys: ["Enter"],
-        when: model.composerOpen,
-        message: FleetMessage.SendLaunch(),
-      },
-    ],
-  });
-  const field = (name: string, label: string, placeholder: string) =>
-    h.label.class("lf-fleet-composer-field").children(
-      h.span.children(label),
-      withKeys(h, sends(label), (keys) =>
-        keys
-          .scope(h.input)
-          .attrs(offerAttributes("input", "", { type: "text" }))
-          .attr("type", "text")
-          .attr("name", name)
-          .attr("placeholder", placeholder)
-          .attr("autocomplete", "off")
-          .attr("spellcheck", "false")
-          .attr("data-lf-voice", "leaf"),
-      ),
-    );
   return withKeys(
     h,
     {
@@ -1801,20 +1700,15 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
     (keys) =>
       keys
         .scope(h.dialog)
-        .ref(ComposerRef)
+        .onMount(ComposerMount({ widget }))
         .class("lf-ui lf-fleet-composer")
-        .attr("aria-labelledby", h.id("composer-title"))
+        .attr("aria-label", "New session")
         .modal(model.composerOpen)
         .on("cancel", FleetMessage.CloseComposer(), { preventDefault: "always" })
         .on("close", FleetMessage.CloseComposer())
+        // Closing the dialog puts the prompt's box away, and with it a Send still
+        // waiting for a picture.
         .children(
-          h.h2
-            .class("lf-fleet-composer-title")
-            .attr("id", h.id("composer-title"))
-            .attr("data-lf-said", "")
-            .children("New session"),
-          // Closing the dialog puts the prompt's box away, and with it a Send still
-          // waiting for a picture.
           model.composerOpen &&
             WidgetField(h, {
               key: "prompt",
@@ -1823,7 +1717,7 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
                 verb: "launch",
                 name: "prompt",
                 label: "Prompt",
-                hint: "Prompt…",
+                hint: "New session…",
                 sends: "start session",
               },
               onEmit: {
@@ -1831,35 +1725,6 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
                 RequestedSend: () => FleetMessage.SendLaunch(),
               },
             }),
-          h.div
-            .class("lf-fleet-composer-fields")
-            .onMount(LaunchFieldsMount({ widget }))
-            .children(
-              field("repo", "Repository", "From the prompt"),
-              field("branch", "Branch", "None"),
-              h.label.class("lf-fleet-composer-field").children(
-                h.span.children("Harness"),
-                h.select
-                  .attrs(offerAttributes("select"))
-                  .attr("name", "harness")
-                  .children(
-                    HARNESS_ITEMS.map((item) =>
-                      h.option.attr("value", item.id).children(item.label),
-                    ),
-                  ),
-              ),
-              field("model", "Model", "Harness default"),
-            ),
-          // Last, so opening the dialog lands the user in the prompt, its first stop;
-          // the sheet draws it in its top corner.
-          actionPress(
-            h,
-            "symbol",
-            "lf-fleet-composer-close",
-            "Close",
-            { action: "close", key: "composer-close" },
-            (press) => press.on("click", FleetMessage.CloseComposer()),
-          ),
         ),
   );
 }
@@ -2162,11 +2027,11 @@ const Fleet = Html.component({
       $.props.id && $.props.state?.launch?.available
         ? $.run(ReadLaunch.make({ widget: $.props.id }))
         : $.model,
-    LaunchReady: ($, { attempt, asked, prompt, fields }) =>
+    LaunchReady: ($, { attempt, asked, prompt }) =>
       $.evolve({ composerOpen: false, revealed: attempt, search: "" }).run(
         RecordAction.make({
           verb: "launch",
-          detail: { request: attempt, asked, prompt, ...fields },
+          detail: { request: attempt, asked, prompt },
           says: "Asked for a new session",
           attempt,
         }).pipe(
@@ -2177,7 +2042,6 @@ const Fleet = Html.component({
       ),
     // A refusal gives the draft its words back, so the dialog opens again on them.
     LaunchRefused: ($) => $.evolve({ composerOpen: true, revealed: null }),
-    PromptWanted: ($) => $.run(FocusPromptCmd.make({})),
     RequestShown: ($) => $.evolve({ revealed: null }),
     OpenAnswer: ($, { thread }) => $.run(OpenThread.make({ thread })),
     DismissOverlayOrSearch: ($) => {

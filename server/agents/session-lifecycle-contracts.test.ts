@@ -423,13 +423,14 @@ describe("agents/session-lifecycle contracts", () => {
                 text: "Ready?",
               });
               yield* txn.appendAdmitted({
-                kind: "start",
+                kind: "task_status",
                 author: "agent",
                 agent: "Claude",
                 session: "s1",
                 turn: turnId,
                 item: q.id,
-                text: "Looking",
+                state: "running",
+                detail: "Looking",
               });
             }),
           );

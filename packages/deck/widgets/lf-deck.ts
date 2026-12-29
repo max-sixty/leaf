@@ -75,7 +75,6 @@ import {
 } from "/runtime/lib/inline.js";
 import {
   agentName,
-  answerWords,
   focusDestination,
   nameOf,
   onUserInput,
@@ -184,18 +183,18 @@ function readCard(
     reading: {
       held: all,
       waitingIds: user.map((item) => item.id),
-      recap: recap && { ...recap, ...recapWords(get, all, waiting, agent) },
+      recap: recap && { ...recap, ...recapWords(all, waiting, agent) },
       mark: waiting ? "waiting" : !total ? "" : open ? "agent" : "done",
     },
   };
 }
 
-function recapWords(get: typeof readAtom, held: Held, waiting: boolean, agent: string) {
+function recapWords(held: Held, waiting: boolean, agent: string) {
   if (waiting) return { words: "Waiting on me", voice: "leaf" } as const;
   if (held.some((item) => item.state !== "ended"))
     return { words: `Waiting on ${agent}`, voice: "leaf" } as const;
   const words = joinInline(
-    held.map((item) => answerWords(get, item)),
+    held.map((item) => item.answer?.says ?? ""),
     "; ",
   );
   return words ? { words } : ({ words: "Answered", voice: "leaf" } as const);

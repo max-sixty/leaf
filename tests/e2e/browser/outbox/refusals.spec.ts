@@ -462,7 +462,6 @@ for (const first of ["refusal", "poll"] as const) {
     const other = await served.postEvent({
       kind: "undo",
       undoes: (await actions(served)).at(-1)!.id,
-      answered: true,
     });
     const { response, body: refusal } = await fetchWholeState<{
       findings: { code: string }[];

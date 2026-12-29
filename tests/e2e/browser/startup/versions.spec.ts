@@ -95,7 +95,6 @@ test("restating a widget is how a version takes the pen back", async ({
     widget: "draft-ops",
     verb: "edit",
     detail: { value: DRAFT_EDITED },
-    answered: true,
   });
   await openPage(page, served.baseUrl);
 
@@ -104,7 +103,7 @@ test("restating a widget is how a version takes the pen back", async ({
   await expect(page.locator("#draft-ops[data-lf-restated]")).toHaveCount(0);
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+p");
-  await expect(page.getByRole("button", { name: /^Show Queued for / })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Show My change/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Show Rewritten/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
@@ -123,7 +122,7 @@ test("restating a widget is how a version takes the pen back", async ({
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+p");
   await expect(page.getByRole("button", { name: /^Show Rewritten/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Show Queued for / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Show My change/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
   expect(
     await page
@@ -205,7 +204,6 @@ test("foreign state draws beside a live drag", async ({ page, serve }) => {
     widget: "draft-ops",
     verb: "edit",
     detail: { value: foreign },
-    answered: true,
   });
   await told(page);
   await expect(page.locator("#draft-ops .lf-draft-body")).toContainText(
@@ -350,7 +348,6 @@ test("the thread follows the decision that still stands", async ({ page, serve }
     widget: "sug-fix",
     verb: "decide",
     detail: { outcome: "reject" },
-    answered: true,
   });
   await told(page);
   await expect(page.locator("#sug-fix")).toHaveAttribute("data-lf-state", "reject");

@@ -21,7 +21,6 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
 // A registry with `$states` stamped from its declarations, each verb's writer as stated.
@@ -1764,33 +1763,121 @@ test("a revision changing a verb's writer retains delivery without drawing the o
   assert.equal(app.peek().unresolved.length, 1);
 });
 
-test("A question contains the local typed answer while completion waits for admission", () => {
+// The question of a widget that declares `decide` answers it, on a page holding `events`,
+// `item` as the server serves it.
+const askedPage = (item, events = []) => {
   const declared = {
     ...descriptor,
-    declaration: {
-      ...descriptor.declaration,
-      question: { answer: "decide" },
-    },
+    declaration: { ...descriptor.declaration, question: "decide" },
   };
   const app = capture([[declared.id, declared]]);
-  const reading = state(2);
-  const item = wireQuestion("choice-context", "lf-context", "choice", "lf-choice");
+  const reading = state(2, events);
   reading.browser.views[1].questions = [item];
   reading.browser.views[1].work_lists = questionWorkLists([item]);
-  app.adopt(reading);
-  assert.equal(app.peek().effective.work.all[0].answer, null);
-  app.enqueue(action("typed"), "now");
-  const pending = app.peek().effective.work;
-  assert.deepEqual(pending.all[0].answer, {
+  assert.equal(app.adopt(reading), true);
+  return app;
+};
+const theQuestion = (app) => {
+  const { all } = app.peek().effective.work;
+  assert.equal(all.length, 1);
+  return all[0];
+};
+const listedOf = (app) => {
+  const { questions, done } = app.peek().effective.work_lists;
+  return {
+    questions: questions.map(({ id }) => id),
+    done: done.map(({ id }) => id),
+  };
+};
+// An answer as the log holds it: admission says it gives one (`meaning.answer`).
+const answering = (attempt, outcome, id, seq) => ({
+  ...action(attempt, outcome),
+  id,
+  seq,
+  meaning: { answer: null },
+});
+
+test("a press answers its question in the publication that draws it, and clearing or undoing it asks again, before any POST answers", () => {
+  const app = askedPage(
+    wireQuestion("choice-context", "lf-context", "choice", "lf-choice"),
+  );
+  const open = { questions: ["widget:choice"], done: [] };
+  const done = { questions: [], done: ["widget:choice"] };
+  assert.deepEqual(listedOf(app), open);
+  // Every publication that holds the press, with what it says of the question.
+  const heard = [];
+  const stop = app
+    .select((root) => root)
+    .subscribe(() => {
+      if (app.entry("typed")) heard.push([theQuestion(app).state, listedOf(app)]);
+    });
+  const typed = app.enqueue({ ...action("typed"), says: "Accept" }, "now");
+  stop();
+  assert.ok(heard.length > 0);
+  for (const reading of heard) assert.deepEqual(reading, ["ended", done]);
+  assert.equal(theQuestion(app).answered, true);
+  assert.deepEqual(theQuestion(app).answer, {
     value: { outcome: "accept" },
     event: null,
+    says: "Accept",
   });
-  assert.equal(pending.all[0].state, "waiting");
-  assert.equal(pending.all[0], pending.user[0]);
-  assert.equal(pending.all[0], pending.unanswered[0]);
-  assert.equal(app.peek().effective.work_lists.questions[0].kind, "question");
+
+  const clear = app.enqueue(
+    { ...action("clear"), detail: { value: null }, says: "Cleared selection" },
+    "now",
+  );
+  assert.equal(theQuestion(app).state, "waiting");
+  assert.equal(theQuestion(app).next_actor, "user");
+  assert.equal(theQuestion(app).answer, null);
+  assert.deepEqual(listedOf(app), open);
+  // Taking the clear back brings the answer it cleared back.
+  app.enqueue({ kind: "undo", undoes: clear.localId, attempt: "undo-clear" }, "now");
+  assert.deepEqual(theQuestion(app).answer?.value, { outcome: "accept" });
+  assert.deepEqual(listedOf(app), done);
+  app.enqueue({ kind: "undo", undoes: typed.localId, attempt: "undo-typed" }, "now");
+  assert.equal(theQuestion(app).state, "waiting");
+  assert.equal(theQuestion(app).answer, null);
+  assert.deepEqual(listedOf(app), open);
+});
+
+test("clearing a logged answer asks again at once, and a refusal or an undo restores it", () => {
+  const accepted = answering("logged", "accept", "e1", 1);
+  const answer = {
+    value: { outcome: "accept" },
+    event: accepted,
+    says: "Accept",
+  };
+  const item = { ...wireQuestion("choice", "lf-choice"), ...ANSWERED, answer };
+  const app = askedPage(item, [accepted]);
+  const clear = (attempt) =>
+    app.enqueue({ ...action(attempt), detail: { value: null } }, "now");
+  clear("clear");
+  assert.equal(theQuestion(app).state, "waiting");
+  assert.equal(theQuestion(app).answer, null);
+  app.refuse("clear");
+  assert.equal(theQuestion(app).answer.event.id, "e1");
+  const again = clear("clear-again");
+  app.enqueue({ kind: "undo", undoes: again.localId, attempt: "undo" }, "now");
+  assert.equal(theQuestion(app).state, "ended");
+  assert.deepEqual(theQuestion(app).answer?.value, { outcome: "accept" });
+});
+
+test("a question the server withdrew stays withdrawn through a press on its widget", () => {
+  const app = askedPage({
+    ...wireQuestion("choice", "lf-choice"),
+    ...WITHDRAWN,
+  });
+  app.enqueue(action("late"), "now");
+  assert.equal(theQuestion(app).outcome, "dropped");
+  assert.equal(theQuestion(app).answered, false);
+});
+
+test("a refused press returns its question to the user", () => {
+  const app = askedPage(wireQuestion("choice", "lf-choice"));
+  app.enqueue(action("typed"), "now");
   app.refuse("typed");
-  assert.equal(app.peek().effective.work.all[0].answer, null);
+  assert.equal(theQuestion(app).state, "waiting");
+  assert.equal(theQuestion(app).answer, null);
 });
 
 test("empty completed answer and wrapper changes preserve question identity", () => {
@@ -1803,7 +1890,7 @@ test("empty completed answer and wrapper changes preserve question identity", ()
     ...descriptor,
     declaration: {
       verbs: { choose },
-      question: { answer: "choose" },
+      question: "choose",
     },
   };
   const app = capture(
@@ -1839,19 +1926,15 @@ test("empty completed answer and wrapper changes preserve question identity", ()
   assert.equal(app.peek().effective.work.all[0].prompt.target, "new-context");
 });
 
-test("a pending undo's word reopens a completed empty answer and refusal restores it", () => {
+test("a pending undo of an empty answer asks again, and its refusal restores the answer", () => {
   for (const [record, value] of [
     [{ kind: "attribute", attr: "selected" }, []],
     [{ kind: "body" }, ""],
   ]) {
     const choose = { unit: "widget", writer: "user", record };
-    const answer = { unit: "widget", writer: "user" };
     const declared = {
       ...descriptor,
-      declaration: {
-        verbs: { choose, answer },
-        question: { answer: "choose" },
-      },
+      declaration: { verbs: { choose }, question: "choose" },
     };
     const app = capture(
       [[declared.id, declared]],
@@ -1860,29 +1943,22 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
           declared.id,
           {
             tag: declared.tag,
-            specs: new Map([
-              ["choose", choose],
-              ["answer", answer],
-            ]),
-            state: {
-              choose: { action: null, value, detail: { value } },
-              answer: { action: null, value: null, detail: {} },
-            },
+            specs: new Map([["choose", choose]]),
+            state: { choose: { action: null, value, detail: { value } } },
           },
         ],
       ],
     );
     const accepted = {
-      ...action("empty-answer"),
-      verb: "answer",
-      detail: {},
-      id: "e1",
-      seq: 1,
+      ...answering("empty-answer", "", "e1", 1),
+      verb: "choose",
+      detail: { value },
     };
     const reading = state(2, [accepted]);
     const entry = reading.browser.views[1].document.projection.entries[0];
-    entry.spec = answer;
-    entry.event.meaning.state = definition(declared.tag, answer);
+    entry.spec = choose;
+    entry.value = value;
+    entry.event.meaning.state = definition(declared.tag, choose);
     const item = {
       ...wireQuestion("choice", "lf-choice"),
       ...ANSWERED,
@@ -1891,16 +1967,13 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     reading.browser.views[1].questions = [item];
     reading.browser.views[1].work_lists = questionWorkLists([item]);
     app.adopt(reading);
-    assert.deepEqual(app.peek().effective.work.all[0].answer.value, value);
-    // The widget says the undo leaves its question open, as the runtime asks it.
-    app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-empty" }, "now", {
-      answered: () => false,
-    });
-    assert.equal(app.peek().effective.work.all[0].state, "waiting");
-    assert.equal(app.peek().effective.work.all[0].answer, null);
+    assert.deepEqual(theQuestion(app).answer.value, value);
+    app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-empty" }, "now");
+    assert.equal(theQuestion(app).state, "waiting");
+    assert.equal(theQuestion(app).answer, null);
     assert.equal(app.peek().effective.work_lists.questions[0].record.answer, null);
     app.refuse("undo-empty");
-    assert.deepEqual(app.peek().effective.work.all[0].answer.value, value);
+    assert.deepEqual(theQuestion(app).answer.value, value);
   }
 });
 
@@ -1909,7 +1982,7 @@ test("pending undo withdraws a decision an earlier Leaf recorded with another fi
     ...descriptor,
     declaration: {
       ...descriptor.declaration,
-      question: { answer: "decide" },
+      question: "decide",
     },
   };
   const app = capture([[declared.id, declared]]);
@@ -1939,16 +2012,16 @@ test("pending undo withdraws a decision an earlier Leaf recorded with another fi
   assert.equal(app.peek().effective.work.all[0].answer, null);
 });
 
-test("pending undo removes a custom question answer before authoritative completion changes", () => {
+test("a pending undo of a logged answer asks its question again, and a new pick answers it", () => {
   const declared = {
     ...descriptor,
     declaration: {
       ...descriptor.declaration,
-      question: { answer: "decide" },
+      question: "decide",
     },
   };
   const app = capture([[declared.id, declared]]);
-  const accepted = { ...action("decided"), id: "e1", seq: 1 };
+  const accepted = answering("decided", "accept", "e1", 1);
   const reading = state(2, [accepted]);
   const item = {
     ...wireQuestion("choice", "lf-choice"),
@@ -1963,9 +2036,9 @@ test("pending undo removes a custom question answer before authoritative complet
   });
   app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-answer" }, "now");
   const pending = app.peek().effective.work.all[0];
-  assert.equal(pending.state, "ended");
+  assert.equal(pending.state, "waiting");
   assert.equal(pending.answer, null);
-  assert.equal(app.peek().effective.work_lists.done[0].record.answer, null);
+  assert.deepEqual(listedOf(app), { questions: ["widget:choice"], done: [] });
   app.refuse("undo-answer");
   assert.deepEqual(app.peek().effective.work.all[0].answer.value, {
     outcome: "accept",

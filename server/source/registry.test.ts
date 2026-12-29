@@ -244,78 +244,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
   });
 
   describe("defaults completion and composition stamps", () => {
-    it("stamps $decisions across layer and page declarations in either order", () => {
-      const base = expectOk(
-        composeRegistry({
-          layerDeclarations: BASE_LAYER_DECLARATIONS,
-          packageNames: [],
-          widgetPaths: DEFAULT_WIDGET_MODULES,
-          source: "layer.json",
-        }),
-      ).registry;
-      assert.deepStrictEqual(base["$decisions"], {
-        "lf-suggestion": {
-          verb: "decide",
-          retires: { accept: ["lf-old"], reject: ["lf-new"] },
-        },
-      });
-
-      const member = structuredClone(
-        (browserRegistryJson as RegistryObject)["lf-old"],
-      ) as RegistryObject;
-      member["retired-when"] = "reject";
-      const composed = expectOk(
-        composeRegistry({
-          layerDeclarations: BASE_LAYER_DECLARATIONS,
-          pageDeclarations: { "lf-gone": member },
-          packageNames: [],
-          widgetPaths: DEFAULT_WIDGET_MODULES,
-          source: "page/registry.json",
-        }),
-      );
-      assert.deepStrictEqual(
-        (composed.registry["$decisions"] as RegistryObject)["lf-suggestion"],
-        {
-          verb: "decide",
-          retires: { accept: ["lf-old"], reject: ["lf-new", "lf-gone"] },
-        },
-      );
-
-      for (const order of [
-        ["lf-moved", "lf-struck"],
-        ["lf-struck", "lf-moved"],
-      ] as const) {
-        const outcome: Record<string, string> = {
-          "lf-moved": "accept",
-          "lf-struck": "reject",
-        };
-        const extras: Array<RegistryObject> = order.map((tag) => {
-          const added = structuredClone(
-            (browserRegistryJson as RegistryObject)["lf-old"],
-          ) as RegistryObject;
-          added["retired-when"] = outcome[tag];
-          return { [tag]: added };
-        });
-        const reg = expectOk(
-          composeRegistry({
-            layerDeclarations: [...BASE_LAYER_DECLARATIONS, ...extras],
-            packageNames: [],
-            widgetPaths: DEFAULT_WIDGET_MODULES,
-            source: "two layers",
-          }),
-        ).registry;
-        assert.deepStrictEqual(
-          ((reg["$decisions"] as RegistryObject)["lf-suggestion"] as RegistryObject)[
-            "retires"
-          ],
-          {
-            accept: ["lf-old", "lf-moved"],
-            reject: ["lf-new", "lf-struck"],
-          },
-        );
-      }
-    });
-
     it("stamps $tones enum onto boolean and object tone schemas", () => {
       const base = makeBaseLayer();
       const tones = (base["$tones"] as RegistryObject)[
@@ -358,7 +286,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       props["restated"] = false;
       named["refers"] = { about: {} };
       named["inputs"] = { feed: { contract: "text-document", source: "source" } };
-      named["question"] = { answer: "submit" };
+      named["question"] = "submit";
       named["verbs"] = {
         submit: {
           unit: "widget",
@@ -401,6 +329,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       assert.deepStrictEqual(stampedProps["overruled"], { type: "boolean" });
       assert.deepStrictEqual(stampedProps["goal"], { type: "string" });
+      assert.deepStrictEqual(stampedProps["settled"], { type: "boolean" });
 
       const boardProps = (
         (composed["lf-board"] as RegistryObject)["attributes"] as RegistryObject
@@ -698,14 +627,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           expectedCode: "unit-undeclared",
         },
         {
-          label: "retired-when missing owners",
-          declaration: {
-            description: "Missing owners.",
-            "retired-when": "accept",
-          },
-          expectedCode: "invalid-declaration",
-        },
-        {
           label: "undeclared value record attr",
           declaration: {
             description: "Undeclared record attr.",
@@ -898,24 +819,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       const boundFinding = expectSingleFinding(validateRegistry(badBound, "r.json"));
       assert.include(boundFinding.text, "at `bound`");
 
-      const missingOwners = makeBaseLayer();
-      delete (missingOwners["lf-old"] as RegistryObject)["owners"];
-      assert.include(
-        expectFindingCode(
-          validateRegistry(missingOwners, "r.json"),
-          "invalid-declaration",
-        ).text,
-        "`retired-when` requires `owners`",
-      );
-
-      const badOutcome = makeBaseLayer();
-      (badOutcome["lf-old"] as RegistryObject)["retired-when"] = "approve";
-      assert.strictEqual(
-        expectFindingCode(validateRegistry(badOutcome, "r.json"), "retired-when").values
-          ?.owner,
-        "lf-suggestion",
-      );
-
       // Predicates check `id` against ELEMENT_ID grammar even when raw attributes omit `id`
       const badPred = makeBaseLayer();
       (badPred["lf-options"] as RegistryObject)["exhibit"] = {
@@ -1011,7 +914,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         severity: "error",
         at: "<lf-x>",
       });
-      assert.include(bareFinding.text, "`question.answer`");
+      assert.include(bareFinding.text, "`question`");
     });
 
     it("refuses non-empty or non-object refers entries, invalid record keys, and routes bad detail keywords to verb-detail-schema", () => {
@@ -1507,7 +1410,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
             if (!wholeDoc) recordDoc(doc);
           }
 
-          const exempt = new Set(["id", "restated", "overruled", "resolves", "goal"]);
+          const exempt = new Set([
+            "id",
+            "restated",
+            "overruled",
+            "resolves",
+            "goal",
+            "settled",
+          ]);
           const declaredWords = new Set(["tone"]);
           const missing: Array<string> = [];
           for (const tag of Object.keys(registry).sort()) {

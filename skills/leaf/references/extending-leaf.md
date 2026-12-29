@@ -6,7 +6,7 @@ the page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its C
 the page's own stylesheet. This guide holds what neither the starting widget nor a check
 tells you. The rest is in the code under `leaf --root`:
 
-- **What a declaration may hold**: `$keys`, `$verbs` and `$question` in
+- **What a declaration may hold**: `$keys`, `$attributes` and `$verbs` in
   `browser/registry.json`.
 - **Widgets** (`/runtime/effect-widget.js`): `browser/runtime/effect-widget.ts`, and
   `WidgetMeta` in `browser/runtime/state/widget-output.ts` for `defineWidget`'s options.
@@ -143,7 +143,6 @@ rest in the tab.
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it    |
-| A question that waits on the user        | `question`, without which the widget is never on their Questions list               |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
@@ -152,7 +151,7 @@ rest in the tab.
 | How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
 With no signal, an action waits in the open page until the signal is back. If the tab
-closes first, the page's next opening sends it where its verb is `unsent`, and otherwise
+closes first, the page's next opening sends it where its verb is quiet, and otherwise
 tells the user it wasn't sent. What a failed `SaveFile` would have written isn't kept.
 
 `Kept` needs four parts, and where one is missing the state is lost on reload, with no
@@ -173,12 +172,15 @@ a member's place have kinds of their own (`$verbs`). A `detail` schema holds the
 verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
 `units[id]`.
 
-**What an answer says.** Give a widget that asks `answerWords` in `defineWidget`'s
-options, or the lists say only "Answered".
+**Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
+of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a
+task on you. Leaf saves any other press and gives you the last with your next delivery.
+An answer must carry all it rests on, such as a slider's value: you never hear of earlier
+presses. To clear one, record `{ value: null }`, also before a pick after Done.
 
-**What Undo says.** Give `RecordAction` a `says`, such as `"asked the school about
-Friday"`, and Undo names the press by it in every tab. Without one, Undo says only
-`recorded “ask”`, with the verb's name.
+**What a press says.** Give `RecordAction` a `says`, such as `"asked the school about
+lunch"`, by which Undo names it. For an answer, give its words, as the picked
+names, which Questions shows after "Answered:".
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's draft, so half-typed words survive a reload and its keys, errors, Send, border
@@ -364,11 +366,9 @@ Those keys work while the user's last focus or click was in that part. Where the
 is the page's one tool, use `at: "host"` and write `<lf-name autofocus tabindex="-1">`,
 so that they work as the page opens and after a press on the widget's own words.
 
-In a widget that asks, mark each answer's row `answer: true`, with `recommended`,
-`chosen` and `commits` from the Model. Leaf numbers them 1 to 9 and offers them in
-Questions and the question's thread. Draw each digit with `keys.badge`. Give a recommended
-answer's name the class `lf-recommended`, which adds the “recommended” chip that Questions
-shows.
+In a widget that asks, mark each answer's row `answer: true`. Its digit, 1 to 9,
+works anywhere in the question. Draw it with `keys.badge`. Class a recommended
+answer's name `lf-recommended`.
 
 A click reaches only the innermost handler, a tooltip's included, so put a press on the
 control itself. For a part of a drawing, such as a chart's point, draw `placedTip` from

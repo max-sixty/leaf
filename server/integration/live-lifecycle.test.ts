@@ -34,7 +34,6 @@ import { Claims } from "../agents/claims";
 import { Delivery, inlineDelivery } from "../agents/delivery";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
-import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
@@ -878,11 +877,9 @@ describe("integration/live-lifecycle", () => {
             author: "agent",
             title: "measuring",
             subject: { kind: "page" },
+            state: "running",
+            detail: "measuring",
           });
-          yield* appendEvent(
-            neighbor,
-            startEvent(task.id, "measuring", undefined, null),
-          );
 
           const serverScope = yield* Scope.make();
           const managed = yield* startManagedPageServer(neighbor, {
@@ -1374,13 +1371,14 @@ describe("integration/live-lifecycle", () => {
           // Repair claim + declare running work -> SAME server incarnation recovers listing publication.
           yield* fs.remove(claimFile);
           yield* claimPage(neighbor, "repaired-sess");
-          const t = yield* appendEvent(neighbor, {
+          yield* appendEvent(neighbor, {
             kind: "task",
             author: "agent",
             title: "repaired",
             subject: { kind: "page" },
+            state: "running",
+            detail: "repaired",
           });
-          yield* appendEvent(neighbor, startEvent(t.id, "repaired", undefined, null));
           const [row] = yield* eventually(
             presence
               .otherPages(asking)
@@ -1754,7 +1752,7 @@ describe("integration/live-lifecycle", () => {
         yield* activateSource(canonPage);
 
         yield* Effect.acquireRelease(
-          startPage(canonPage, { persistent: true, claim: null }),
+          startPage(canonPage, { lifetime: "persistent", claim: null }),
           () => cmdStop(canonPage).pipe(Effect.ignore),
         );
 
@@ -1800,7 +1798,7 @@ describe("integration/live-lifecycle", () => {
         );
 
         const starting = yield* startPage(canonPage, {
-          persistent: true,
+          lifetime: "persistent",
           claim: null,
         }).pipe(Effect.provideService(Leases, observedLeases), Effect.forkScoped);
         const sawServingHeld = yield* Deferred.await(startReachedLock);

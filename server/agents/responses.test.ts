@@ -804,7 +804,7 @@ const testTaskRefsAndAtomicResolve = Effect.fnUntraced(function* ({
   const multiPage = yield* initTestPage(dir, "multi", {
     html: TEST_PAGE.replace(TEST_PAGE_GROUP, '<lf-options id="plan-choice" multiple>'),
   });
-  const action = yield* act(multiPage, "plan-choice", "answer", {});
+  const action = yield* act(multiPage, "plan-choice", "choose", { value: [] });
   const actRef = yield* refFor(multiPage, action.id);
   for (const ephemeral of [false, true] as const) {
     const before = yield* readEvents(multiPage);

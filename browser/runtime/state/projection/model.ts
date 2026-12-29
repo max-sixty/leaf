@@ -5,6 +5,7 @@
    state, or delivery state. Authored snapshots have the same shape captured by
    records/projection/authored.js: a map from widget id to `{state, specs}`. */
 
+import { givesAnswer } from "../../lib/question.js";
 import { byRank } from "../../lib/rank.js";
 import type {
   ActionSpec,
@@ -16,7 +17,6 @@ import type {
   ProjectionInput,
   StateRecord,
 } from "../../../types/domain.js";
-import type { Immutable } from "../../base/snapshot.js";
 
 // A state coordinate, `[owner, unit, verb]`, as the key the folds index it by. The
 // server sends the tuple (server/records/projection.ts); the browser keys it here.
@@ -240,63 +240,9 @@ function foldWidget(
   return { state, entries: [...entries], specs: authored.specs };
 }
 
-/* A question reads its value from the same complete fold as its widget. Completion
-   can make an empty recorded value an answer, but cannot invent custom state after
-   undo removes its action. `questionValue` in server/records/projection.ts is the
-   server's same reading; the shared question-value cases exercise both runtimes. */
-export function questionValue(
-  widget: Immutable<Pick<AuthoredWidget, "state" | "specs">>,
-  verb: string,
-  answered: boolean,
-) {
-  const state = widget.state[verb];
-  const spec = widget.specs.get(verb);
-  if (!state || !spec) throw new Error(`Missing question value definition for ${verb}`);
-  const recorded = (value: unknown) =>
-    spec.record?.kind === "attribute" && Array.isArray(value)
-      ? value.toSorted()
-      : value;
-  const value =
-    "units" in state
-      ? spec.record?.kind === "position"
-        ? state.value
-        : Object.fromEntries(
-            Object.entries(state.units)
-              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-              .map(([id, entry]) => [
-                id,
-                spec.record ? recorded(entry.value) : entry.detail,
-              ]),
-          )
-      : spec.record
-        ? recorded(state.value)
-        : state.action
-          ? state.detail
-          : null;
-  const hasInput =
-    "units" in state ? Object.keys(state.units).length > 0 : Boolean(state.action);
-  return {
-    value,
-    present: value !== null && (populated(value) || answered || hasInput),
-  };
-}
-
-// Whether a question's value says something: neither absent, empty words nor an
-// empty list or map.
-const populated = (value: unknown) =>
-  value !== null &&
-  value !== "" &&
-  (typeof value !== "object" || Object.keys(value).length > 0);
-
-/* Whether the user's acts hold a state at `verb` on `widget`: an action in force there,
-   one that records a non-empty value where the verb records one, or one at any of its
-   members. What the markup holds counts for nothing, since only a gesture says a
-   question is answered. It is what a widget that asks says of its question where its
-   class says nothing of its own (`question`). */
-export function holdsState(widget: Parameters<typeof questionValue>[0], verb: string) {
-  const state = widget.state[verb];
-  if (!state) return false;
-  if ("units" in state) return Object.values(state.units).some((at) => at.action);
-  if (!state.action) return false;
-  return !widget.specs.get(verb)?.record || populated(state.value);
-}
+/** Whether `entry`, the act in force on the verb that answers its widget's question,
+ *  answers it. The log says so of an act it holds (`meaning.answer`), which a revision
+ *  that asks again takes away, and a gesture on its way there by what it gives. */
+export const answers = ({ e }: Pick<ProjectionEntry, "e">) =>
+  e.kind === "action" &&
+  ("answer" in e.meaning || (!Number.isInteger(e.seq) && givesAnswer(e.detail)));

@@ -345,8 +345,8 @@ const WorkflowBase = {
   seq: Schema.Int,
   coordinate: Strings,
   task: doc(
-    NullableString,
-    "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
+    Schema.String,
+    "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's.",
   ),
   state: ServedWorkflowState,
   reason: ServedWorkReason,
@@ -378,7 +378,7 @@ const WorkflowBase = {
         turn: NullableString,
         seq: Schema.Int,
         ts: Schema.String,
-        text: Schema.String,
+        text: NullableString,
       }),
     ),
     "The starts that take the update in hand, each with its line, from which the hooks read whether one holds it now and what the agent has marked running (`activity.startHolds`).",
@@ -415,7 +415,7 @@ export const ServedStart = named(
   Schema.Struct({
     id: Schema.String,
     item: Schema.String,
-    text: Schema.String,
+    text: NullableString,
     seq: Schema.Int,
     ts: Schema.String,
     agent: NullableString,
@@ -461,11 +461,6 @@ export const ServedActionWords = named(
       ...ActionWordsOptional,
       form: Schema.Literal("set"),
       value: Schema.Unknown,
-    }),
-    Schema.Struct({
-      ...ActionWordsOptional,
-      form: Schema.Literal("answer"),
-      chosen: Strings,
     }),
     Schema.Struct({
       ...ActionWordsOptional,
@@ -607,6 +602,12 @@ const ServedAnswer = named(
       doc(
         Strings,
         "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
+      ),
+    ),
+    says: Schema.optionalKey(
+      doc(
+        Schema.String,
+        "The answer in the words the user saw as they gave it: a widget's own for its press (`says` on the action), or the words or emoji of a message.",
       ),
     ),
     event: Schema.NullOr(ServedEventReference),
@@ -772,9 +773,9 @@ export const ServedTask = named(
       source: ServedOwnTaskSource,
       message: Schema.Null,
       answer: Schema.Null,
-      waiting_on: doc(
+      detail: doc(
         NullableString,
-        "On an own task: what its work waits on, in the agent's words, while `on_hold` (`tasks`), or null.",
+        "On an own task: the note for its current open status (such as what an `on_hold` task waits on), in the agent's words, or null.",
       ),
       gates: doc(
         Strings,

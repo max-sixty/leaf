@@ -27,11 +27,13 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
           }),
         );
 
-        // Success via PAGE directory
+        // Success via PAGE directory (prunes internal $events and $keys)
         const okDir = yield* runMainCli(["page", "reference", pageDir]);
         assert.strictEqual(okDir.exitCode, 0, okDir.stderr);
         assert.strictEqual(okDir.stderr, "");
         const parsed = JSON.parse(okDir.stdout.trim()) as RegistryObject;
+        assert.isUndefined(parsed["$events"]);
+        assert.isUndefined(parsed["$keys"]);
         assert.isDefined(parsed["lf-diff"]);
         assert.isDefined(parsed["lf-options"]);
         assert.deepStrictEqual(parsed["$layer"], {
@@ -52,6 +54,85 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
           "diff",
           "monitoring",
         ]);
+
+        // Exact top-level key lookup via variadic [name...]
+        const scoped = yield* runMainCli([
+          "page",
+          "reference",
+          pageDir,
+          "lf-options",
+          "lf-option",
+          "$instructions",
+        ]);
+        assert.strictEqual(scoped.exitCode, 0, scoped.stderr);
+        assert.strictEqual(scoped.stderr, "");
+        const scopedJson = JSON.parse(scoped.stdout.trim()) as RegistryObject;
+        assert.deepStrictEqual(Object.keys(scopedJson), [
+          "lf-options",
+          "lf-option",
+          "$instructions",
+        ]);
+        assert.deepStrictEqual(scopedJson["lf-options"], parsed["lf-options"]);
+        assert.deepStrictEqual(scopedJson["lf-option"], parsed["lf-option"]);
+        assert.deepStrictEqual(scopedJson["$instructions"], parsed["$instructions"]);
+
+        const canonPageDir = yield* fs.realPath(pageDir);
+        // Unknown key from a bundled package refuses (exit 1) with exact `leaf page init --package` hint
+        const missingBundled = yield* runMainCli([
+          "page",
+          "reference",
+          pageDir,
+          "lf-diagram",
+        ]);
+        assert.strictEqual(missingBundled.exitCode, 1);
+        const missingBundledErr = String(
+          (JSON.parse(missingBundled.stdout.trim()) as Record<string, unknown>)[
+            "error"
+          ],
+        );
+        assert.include(missingBundledErr, "'lf-diagram'");
+        assert.include(
+          missingBundledErr,
+          `leaf page init --package reading --package diff --package monitoring --package diagram ${canonPageDir}`,
+        );
+
+        // Unknown key from an installed package also hints `leaf page init --package`
+        const xdgState = pathService.join(tmp, "xdg-state");
+        const installedSnap = pathService.join(tmp, "installed-kit");
+        yield* fs.makeDirectory(installedSnap, { recursive: true });
+        yield* fs.writeFileString(
+          pathService.join(installedSnap, "registry.json"),
+          JSON.stringify({
+            "lf-custom-widget": { description: "Custom installed widget." },
+          }),
+        );
+        const namesDir = pathService.join(xdgState, "leaf", "packages", "names");
+        yield* fs.makeDirectory(namesDir, { recursive: true });
+        yield* fs.symlink(installedSnap, pathService.join(namesDir, "custom-kit"));
+        const missingInstalled = yield* runMainCli(
+          ["page", "reference", pageDir, "lf-custom-widget"],
+          { env: { XDG_STATE_HOME: xdgState } },
+        );
+        assert.strictEqual(missingInstalled.exitCode, 1);
+        assert.include(
+          String(
+            (JSON.parse(missingInstalled.stdout.trim()) as Record<string, unknown>)[
+              "error"
+            ],
+          ),
+          `leaf page init --package reading --package diff --package monitoring --package custom-kit ${canonPageDir}`,
+        );
+
+        // Unknown keys with no package provider (including pruned $events/$keys & prototype keys) refuse cleanly
+        for (const bogus of ["lf-bogus", "$events", "$keys", "toString"]) {
+          const unknownRes = yield* runMainCli(["page", "reference", pageDir, bogus]);
+          assert.strictEqual(unknownRes.exitCode, 1, bogus);
+          const errMsg = String(
+            (JSON.parse(unknownRes.stdout.trim()) as Record<string, unknown>)["error"],
+          );
+          assert.include(errMsg, `'${bogus}'`);
+          assert.notInclude(errMsg, "leaf page init");
+        }
 
         // Success via PAGE/index.html
         const okHtml = yield* runMainCli([
@@ -74,10 +155,10 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         assert.strictEqual(help.exitCode, 0, help.stderr);
         assert.include(help.stdout, "Print the elements a page may use");
         assert.include(help.stdout, "\nRESULT\n");
-        assert.include(help.stdout, "  $layer: object");
-        assert.include(help.stdout, "  $instructions: {[key]: {[key]: string}}");
-        assert.include(help.stdout, "  $modules: {[key]: string}");
-        assert.include(help.stdout, "  $data: object");
+        assert.include(help.stdout, "  $layer?: object");
+        assert.include(help.stdout, "  $instructions?: {[key]: {[key]: string}}");
+        assert.include(help.stdout, "  $modules?: {[key]: string}");
+        assert.include(help.stdout, "  $data?: object");
 
         // Usage error -> exit 2, JSON refusal on stdout (silent stderr when merged via LEAF_STDERR_APART=0)
         const usageErr = yield* runMainCli(["page", "reference", "--bogus", pageDir], {

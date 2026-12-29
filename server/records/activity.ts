@@ -429,7 +429,7 @@ const standWorkflows = (
           rest.delivery_session === (present.claim_session ?? null) &&
           rest.delivery_turn === (present.turn ?? null);
         handling = inTurn && turn.running;
-        if (!handling && rest.task !== null && owed.has(rest.task)) {
+        if (!handling && owed.has(rest.task)) {
           state = "stalled";
           reason = inTurn && turn.ended !== null ? "stopped" : "quiet";
         }
@@ -469,7 +469,6 @@ const standWorkflows = (
       !(start !== null && held) &&
       pickup === "opened" &&
       !handling &&
-      rest.task !== null &&
       owed.has(rest.task)
     ) {
       left.push(item);
@@ -479,10 +478,10 @@ const standWorkflows = (
 
   const covered = new Set<string>();
   for (const item of result) {
-    if (starts.has(item.id) && item.task !== null) covered.add(item.task);
+    if (starts.has(item.id)) covered.add(item.task);
   }
   for (const item of left) {
-    if (item.task !== null && covered.has(item.task)) {
+    if (covered.has(item.task)) {
       item.state = "waiting";
       item.reason = null;
     }
@@ -540,7 +539,7 @@ const standRecords = (
 ): Array<UpdateTaskRecord> => {
   const serving = new Map<string, Array<ServedWorkflow>>();
   for (const item of workflows) {
-    if (item.task !== null) getOrInsert(serving, item.task, () => []).push(item);
+    getOrInsert(serving, item.task, () => []).push(item);
   }
   return updates.map((record) => {
     const held = serving.get(record.id);
@@ -706,7 +705,7 @@ export const canonicalActivity = (
       if (newestStart === null || s.seq > newestStart.seq) newestStart = s;
     }
     state = "running";
-    detail = newestStart!.text;
+    detail = newestStart!.text ?? "";
     ts = newestStart!.ts;
     detailSource = { event_id: newestStart!.id, item: newestStart!.item };
   } else if (attended && handling.length > 0) {
@@ -855,7 +854,7 @@ export const servedWorkflows = (
     thread: subjectThread(workflow.subject),
   }));
   const orderKey = (workflow: ServedWorkflow): ReadonlyArray<number> => {
-    const record = workflow.task !== null ? byId.get(workflow.task) : undefined;
+    const record = byId.get(workflow.task);
     const [stateRank, takenIn] = strength(workflow);
     return [
       record !== undefined && record.next_actor === "user" ? 1 : 0,
@@ -1109,7 +1108,7 @@ const questionRows = (
 };
 
 export const workLists = (
-  workflows: ReadonlyArray<Readonly<{ readonly task: string | null }>>,
+  workflows: ReadonlyArray<Readonly<{ readonly task: string }>>,
   records: ReadonlyArray<WorkRecord>,
   threads: ReadonlyMap<string, FoldedThread>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
@@ -1123,11 +1122,7 @@ export const workLists = (
   const servedOrder: Array<string> = [];
   const seenServed = new Set<string>();
   for (const workflow of workflows) {
-    if (
-      workflow.task !== null &&
-      owing.has(workflow.task) &&
-      !seenServed.has(workflow.task)
-    ) {
+    if (owing.has(workflow.task) && !seenServed.has(workflow.task)) {
       seenServed.add(workflow.task);
       servedOrder.push(workflow.task);
     }

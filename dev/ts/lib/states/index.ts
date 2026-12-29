@@ -973,7 +973,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("hub-choice", "command-hub", panel.questionsChoice),
   makeState("hub-choice-answered", "command-hub", panel.questionsChoiceAnswered),
   makeState("hub-tasks", "command-hub", panel.tasks),
-  makeState("questions-answer-held", "catch-up", panel.questionsLongAnswerHeld, {
+  makeState("questions-answer-long", "catch-up", panel.questionsLongAnswer, {
     window: WINDOWS.phone,
   }),
   makeState("hub-workers", "command-hub", diffCode.hubWorkers),

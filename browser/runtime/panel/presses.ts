@@ -7,11 +7,9 @@ import { pageControls } from "../base/page-controls.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { pressComparison, showLatest, showVersion } from "../features/version.js";
 import { PAGE_DRAFT, saveDraft } from "../records/drafts.js";
-import { choicesOf, pressAnswer } from "../records/questions/offered.js";
 import { PANEL_MESSAGES_SCOPE } from "../records/thread/landing.js";
 import { openRewrite } from "../records/thread/message-edit.js";
 import { walkPosition } from "../records/walk-position.js";
-import { readWork } from "../records/work/place.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
 import { noticeReadingAtom, peekPress } from "../transport/notifications.js";
 import { fitView } from "./box-motion.js";
@@ -190,13 +188,6 @@ const actsOf = (
     PressedComment: ({ key, target }) => workLists.comment(key, target),
     PressedShow: ({ key }) => workLists.show(key),
     PressedUndo: ({ key }) => workLists.undo(key),
-    // A choice of a card's question answers it, as the widget's own control would.
-    PressedChoice: ({ key, choiceKey }) => {
-      const record = readWork(get).byId.get(key);
-      const choice =
-        record && choicesOf(get, record)?.find(({ key: at }) => at === choiceKey);
-      if (choice) pressAnswer(choice.to);
-    },
 
     // ---------- the field ----------
     // The page's words, saved as they change; an empty field folds the room a long draft

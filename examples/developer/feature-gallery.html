@@ -141,15 +141,11 @@
     <script id="bg-margin-layer-status-history" type="application/json">
       [
         {
-          "kind": "action",
-          "author": "user",
-          "widget": "bg-margin-layer-packing",
-          "verb": "move",
-          "detail": {
-            "unit": "bg-margin-layer-map",
-            "value": "bg-margin-layer-ready",
-            "rank": "z"
-          }
+          "kind": "task",
+          "author": "agent",
+          "agent": "Codex",
+          "subject": { "kind": "element", "id": "bg-margin-layer-map" },
+          "title": "Print the workshop map"
         }
       ]
     </script>
@@ -487,10 +483,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
 > Doors open at nine.</pre>
             </lf-draft>
             <p id="bg-history-guide">
-              <strong>Delivered</strong> means the saved edit entered an agent turn. The
-              receipt follows that edit through delivery and response. The panel's
-              status describes the agent’s overall availability, including work on other
-              parts of the page.
+              A saved edit asks the agent for nothing, so it shows no mark of its own.
+              The agent reads the draft as it stands with the next comment or answer you
+              send. To ask for a change, comment on the draft: the label on your comment
+              says when the agent has it.
             </p>
             <lf-draft id="bg-history">
               <pre>The sample workshop is in the blue room.</pre>
@@ -2140,8 +2136,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               </template>
             </lf-sample>
             <p id="bg-margin-layer-status-guide">
-              <strong>Delivery status without a rail.</strong> This sample starts with a
-              recorded card move on a board with no right rail. Status-only markers
+              <strong>Delivery status without a rail.</strong> This sample starts with
+              an open task on a card, on a board with no right rail. Status-only markers
               (<code>Waiting on me</code>, <code>Queued</code>, <code>Delivered</code>,
               <code>Stale</code>, <code>Working</code>) draw in the open desktop right
               rail and stay omitted off-rail so cards and narrow viewports stay
@@ -3644,10 +3640,11 @@ switch --readers checkout-api,orders-api</code></pre>
                 <h3>Rendered documents</h3>
               </hgroup>
               <p>
-                Switch between the rendered release note and its exact source. Use the
-                arrow keys on the tabs, then Tab into Preview and scroll through the
-                code example: the focus border stays at the viewport's edges. Reloading
-                keeps your selected view; a new source value updates both views.
+                Switch between the rendered release note and its exact source. The YAML
+                that opens the file is a table in Preview. Use the arrow keys on the
+                tabs, then Tab into Preview and scroll through the code example: the
+                focus border stays at the viewport's edges. Reloading keeps your
+                selected view; a new source value updates both views.
               </p>
               <lf-text-document
                 id="bg-markdown-preview"
@@ -3727,14 +3724,16 @@ flag or command it touches, such as `--config`.
             <hgroup>
               <p class="bg-feature-elements">lf-board · lf-column · lf-card</p>
               <h2>
-                <strong>Board</strong> and <strong>delivery state</strong
-                ><span class="bg-feature-detail">: work and workflow state</span>
+                <strong>Board</strong
+                ><span class="bg-feature-detail">: work and where it stands</span>
               </h2>
             </hgroup>
             <p id="bg-delivery-guide">
               Drag the card to “Tried”, use its grip with <kbd>Enter</kbd> and the
-              arrows, or tap a destination on a phone. “Saved”, “Delivered”, and “On it”
-              report the agent workflow. A refused send offers “Retry” and “Cancel”.
+              arrows, or tap a destination on a phone. A move is saved as you make it
+              and shows no mark: the agent reads where the cards stand with the next
+              comment or answer you send. If Leaf refuses a move, the card goes back and
+              the panel says “Not saved”.
             </p>
             <p id="bg-cut-guide">
               This board has more columns than the page has room for, so it scrolls
@@ -3747,9 +3746,9 @@ flag or command it touches, such as `--config`.
             <lf-board id="bg-work-board">
               <lf-column id="bg-work-ready" label="Ready">
                 <lf-card id="bg-work" label="Check the sample route">
-                  <strong>Check the sample route</strong> An open task on this card puts
-                  a Working indicator here because the card has no other margin control
-                  to carry it.
+                  <strong>Check the sample route</strong> A task the agent opens on this
+                  card puts a Working indicator here, because the card has no other
+                  margin control to carry it.
                 </lf-card>
               </lf-column>
               <lf-column id="bg-work-tried" label="Tried"></lf-column>

@@ -199,13 +199,13 @@ waiting for the event that ends the other's work. Running it starved of CPU chec
   `Date.now()` stops no timer, frame, paint or observer.
 - Wait for the operation's own completion signal, never elapsed time, matching samples,
   a frame count or network quiet, which look the same before an effect starts as after
-  it ends: no assertion reads what a sleep left (`leaf-dev lint`,
-  `test-no-sleep-assertion`). Count frames (`oneFrame`) only where one rendering update
+  it ends: no assertion reads what a sleep left (`eslint`,
+  `architecture/no-sleep-assertions`). Count frames (`oneFrame`) only where one rendering update
   is the claim, check `getAnimations()` where the subject may be moving, and poll
   readiness stated in the page with `inPage`'s `waitFor`, since `page.evaluate` takes no
   timeout.
 - A wait takes the suite's deadline, `SERVED_TIMEOUT_MS` or `HANDOVER_DEADLINE_MS`,
-  never a literal (`leaf-dev lint`, `test-literal-timeout`).
+  never a literal (`eslint`, `architecture/no-literal-timeouts`).
 - Test a race by holding and releasing the request, callback, frame or lock explicitly,
   with completion delayed tenfold, and keep a control that still fails.
 

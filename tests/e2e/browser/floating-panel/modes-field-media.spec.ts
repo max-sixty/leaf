@@ -83,7 +83,7 @@ test("entering Draw closes a panel thread while Go-to keeps it open and read-onl
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Is the window long enough?");
+  await appendComment(served, "Is the window long enough?");
   await floating(page, served.url);
   const [thread, html, name] = [
     viewOf(page, "thread"),
@@ -227,7 +227,7 @@ for (const touch of [false, true] as const) {
     serve,
   }) => {
     const served = await serve(AGENDA_PAGE);
-    agendaThreads(served);
+    await agendaThreads(served);
     const page = touch
       ? await openTouchPage(browser, served.url, { width: 1280, height: 800 })
       : await floating(
@@ -311,7 +311,8 @@ for (const [destination, opening] of [
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    if (destination === "reply") appendComment(served, "Is the window long enough?");
+    if (destination === "reply")
+      await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     if (destination === "reply") await pressKeys(page, "t");
 
@@ -796,7 +797,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
 
   await test.step("c unfolds folded panel with flush ring and g i resumes closed thread reply", async () => {
     const served = await serve(LONG_PAGE);
-    appendComment(served, "Is the window long enough?");
+    await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     await panelMenu(page);
     await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
@@ -954,7 +955,7 @@ test("a long draft shares the window and leaves an open view its head", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  for (let n = 0; n < 30; n += 1) appendComment(served, `Page comment ${n}`);
+  for (let n = 0; n < 30; n += 1) await appendComment(served, `Page comment ${n}`);
   await floating(page, served.url);
   await resized(page, 1440, 900);
   await field(page).click();
@@ -1149,9 +1150,9 @@ for (const by of ["key", "menu", "menu-after-send"] as const) {
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Walk me through the whole rollout.");
+    const root = await appendComment(served, "Walk me through the whole rollout.");
     for (let step = 0; step < 8; step += 1) {
-      appendAgentReply(
+      await appendAgentReply(
         served,
         root,
         `Step ${step}. ${"The cohort widens once the alarms hold. ".repeat(4)}`,
@@ -1219,7 +1220,7 @@ test("picture upload into page field settles cleanly when a thread opens over it
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Is the window long enough?");
+  await appendComment(served, "Is the window long enough?");
   await floating(page, served.url);
   const hold = await holdMatching(page, () => true, "**/api/media");
   try {
@@ -1244,7 +1245,7 @@ async function dictatingUnderThread(
   serve: ServeFixture,
 ): Promise<Page> {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Is the window long enough?");
+  await appendComment(served, "Is the window long enough?");
   const page = await openWithScript(browser, served.url, FAKE_RECOGNITION);
   await field(page).click();
   await inField(page, ".lf-compose-dictate").click();

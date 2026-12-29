@@ -310,7 +310,7 @@ test("a pick runs nothing on a thread that changed under it", async ({
   await expect(gone).toBeFocused();
   await page.keyboard.press("?");
   await expect(resolve).toBeVisible();
-  served.appendEvent({ kind: "undo", author: "user", undoes: roots[1] });
+  await served.appendEvent({ kind: "undo", author: "user", undoes: roots[1] });
   await expect(gone).toHaveCount(0);
   await pickRunsNothing();
   expect(await resolutions()).toEqual([["resolve", roots[0]]]);

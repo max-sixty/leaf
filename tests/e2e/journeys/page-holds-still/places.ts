@@ -610,13 +610,14 @@ const putQuestions =
     }
     // The wheel goes where the view stands once its opening clip has finished.
     await panelSettled(page, true, "work-list");
+    for (const card of await cards.all()) await openLine(card);
     const view = page.locator(QUESTIONS_VIEW);
     const box = await boxOf(view);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.wheel(0, 3 * (await boxOf(cards.first())).height);
     await expect(view).not.toHaveJSProperty("scrollTop", 0);
     await scrollSettled(page, QUESTIONS_VIEW);
-    const card = await openLine(cards.filter({ hasText: "Ask 6:" }));
+    const card = cards.filter({ hasText: "Ask 6:" });
     const target = {
       card,
       North: card.getByRole("button", { name: "North" }),
@@ -659,6 +660,7 @@ async function liftFingerOver(
   page: Page,
   control: Locator,
   scroller: string,
+  from: number,
 ): Promise<void> {
   await page.evaluate(() => {
     for (const type of ["pointerdown", "pointermove"] as const)
@@ -675,7 +677,7 @@ async function liftFingerOver(
   const stood = await box.evaluate((box) => box.scrollTop);
   const at = await boxOf(control);
   const x = at.x + at.width / 2;
-  await swipe(page, [x, 650], [x, 450]);
+  await swipe(page, [x, from], [x, from - 200]);
   await expect(box).not.toHaveJSProperty("scrollTop", stood);
   await scrollSettled(page, scroller);
   await control.evaluate((control, scroller) => {
@@ -694,10 +696,11 @@ async function liftFingerOver(
  *  stands below the card anchoring keeps. */
 const putQuestionsSwiped: Put = async (page) => {
   const cards = await openCards(page);
+  for (const card of await cards.all()) await openLine(card);
   const north = cards
     .filter({ hasText: "Ask 6:" })
     .getByRole("button", { name: "North" });
-  await liftFingerOver(page, north, QUESTIONS_VIEW);
+  await liftFingerOver(page, north, QUESTIONS_VIEW, 450);
   await expect(cards.filter({ hasText: "Ask 4:" })).toBeInViewport({ ratio: 1 });
 };
 
@@ -706,7 +709,7 @@ const putQuestionsSwiped: Put = async (page) => {
  *  between the tenth, which the place reads, and that Comment. */
 const putDiffSwiped: Put = async (page) => {
   await toGutter(page, 500);
-  await liftFingerOver(page, page.locator(GUTTER_COMMENT), "html");
+  await liftFingerOver(page, page.locator(GUTTER_COMMENT), "html", 650);
 };
 
 interface InThread {

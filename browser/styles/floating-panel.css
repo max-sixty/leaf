@@ -1920,7 +1920,7 @@
     background: var(--lf-ground);
   }
   .lf-fp-work-body {
-    padding: 0 8px 4px;
+    padding: 0 8px max(4px, var(--lf-reach-room));
   }
   .lf-fp-work-item:has(> .lf-row > .lf-fp-work-mark) > .lf-fp-work-body {
     padding-inline-start: 32px;
@@ -1979,7 +1979,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: max(4px, 2 * var(--lf-reach-room)) 6px;
-    margin-top: 2px;
+    margin-top: max(2px, var(--lf-reach-room));
     min-height: var(--lf-fp-press);
   }
   /* Keep the result beside the question. The card itself retains the height

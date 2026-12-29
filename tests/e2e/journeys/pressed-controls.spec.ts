@@ -26,12 +26,13 @@ const PAGES = [
     controls: ["Resolve thread", "Reopen", "👍"],
     gestures: ["action", "undo", "reopen"],
   },
-  // A multiple choice with Done, and a suggestion's Accept.
+  // A multiple choice with Done, and a suggestion's Accept. Its Undo leaves no control
+  // under the pointer, which the sweep needs to read a gesture.
   {
     name: "deck",
     open: (serve: ServeFixture) => serve.authored("deck"),
-    controls: ["Accept", "Done"],
-    gestures: ["action", "undo"],
+    controls: ["Accept", "Done", "Undo"],
+    gestures: ["action"],
   },
   // A required draft's Edit.
   {

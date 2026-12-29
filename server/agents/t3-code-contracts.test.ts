@@ -255,7 +255,7 @@ describe("agents/t3-code contracts", () => {
                         ? { ppid: 7010, name: "bun" }
                         : undefined,
                   ),
-                processArgv: () => Effect.succeed(undefined),
+                processArgv: () => Effect.undefined,
                 ancestry: () =>
                   Effect.succeed([
                     { pid: process.pid, name: "bun" },
@@ -643,7 +643,7 @@ process.exit(0);
             assert.isFalse(activeNudge);
             assert.strictEqual((yield* readCalls).length, 0);
 
-            // Pending dialog with an unparseable timestamp STILL blocks nudge (B4).
+            // Pending dialog with an unparsable timestamp STILL blocks nudge (B4).
             t3.withDb((db) => {
               db.run(
                 "UPDATE orchestration_v2_projection_runs SET status = 'completed', completed_at = '2026-12-24T12:01:00.000Z' WHERE run_id = 'run-1'",

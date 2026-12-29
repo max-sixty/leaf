@@ -33,6 +33,7 @@ import {
   offersToFinger,
   selectedBox,
 } from "../annotations/composing/page-selection.js";
+import { heldTarget } from "../annotations/composing/held.js";
 import { pageSearchOpen } from "../annotations/composing/page-search.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { pageModesStand } from "../dom/page-modes.js";
@@ -508,7 +509,9 @@ export const keptRest = (get           = readAtom)             =>
 // The words that stand the row over a fold: the page's unsent ones, else those a finger
 // has selected.
 const wordsHeld = Atom.make((get) =>
-  holdsDraft(get, PAGE_DRAFT) ? PAGE_DRAFT : offersToFinger(get) && get(offeredWords),
+  holdsDraft(get, PAGE_DRAFT)
+    ? PAGE_DRAFT
+    : (get(heldTarget) ?? (offersToFinger(get) && get(offeredWords))),
 );
 // Whether the user folded the row over those words, until they give way to others or
 // go.
@@ -605,9 +608,10 @@ const SEATED_REACH = HANDLE_REACH + 62;
 // Threads. Read as words are offered rather than as they scroll, so the row doesn't
 // come and go under a scroll.
 const roomToOffer = Atom.make((get) => {
+  const target = get(heldTarget);
   get(offeredWords);
   const icon = drawnPanelIcon()?.getBoundingClientRect();
-  const words = selectedBox();
+  const words = target ? target.element.getBoundingClientRect() : selectedBox();
   if (!icon || !words) return true;
   const reach = get(panelAnchoredAtom) ? SEATED_REACH : HANDLE_REACH;
   return words.bottom <= icon.top - reach || words.top >= icon.bottom + reach;

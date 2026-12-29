@@ -18,6 +18,7 @@ import {
   offeredWords,
   offersToFinger,
 } from "../annotations/composing/page-selection.js";
+import { dropHeld, heldName, heldTarget } from "../annotations/composing/held.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
 import {
@@ -579,7 +580,11 @@ export const createField = Effect.fnUntraced(function* (
             ? pressReading(error.press, get)
             : null,
       },
-      selected: picked ? excerptWords(picked.quote, 60) : null,
+      selected: picked
+        ? `“${excerptWords(picked.quote, 60)}”`
+        : page
+          ? heldName(get)
+          : null,
       notice: notice && {
         message: notice.message,
         press:
@@ -821,7 +826,13 @@ export const createField = Effect.fnUntraced(function* (
       if (!pressedEditor(event)) return;
       const { says, opens } = readAtom(reading);
       const quoted = says === "selection" ? readAtom(offeredWords) : null;
+      const target = says === "selection" ? readAtom(heldTarget) : null;
       if (quoted) taken = () => commentOnWords(comment, quoted);
+      else if (target)
+        taken = () => {
+          dropHeld();
+          comment.commentOn(target);
+        };
       else if (says === "notice" && pressedEditor(event, PAGE_BOX)) taken = opens;
     };
     const holdWords = (event: MouseEvent) => {

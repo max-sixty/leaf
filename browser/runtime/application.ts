@@ -107,6 +107,7 @@ import {
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
+import { heldLayer } from "./annotations/composing/held.js";
 import { Draw } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
@@ -501,6 +502,7 @@ export function applicationLayer({
           : [
               holdFailedSave,
               selectionLayer,
+              heldLayer,
               pageGeometryLayer,
               overlay?.following ?? Layer.empty,
               pageMapRow,

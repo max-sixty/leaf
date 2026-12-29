@@ -1,0 +1,65 @@
+/* Compiled from held.ts by build/typescript.mjs; edit that file. */ /* What a finger last held, which the floating panel's field offers to comment on, as it
+ * offers words the finger selected (page-selection.ts, `offeredWords`).
+ *
+ * Where the hold selects words, they are what it offers. So this takes only what has no
+ * words under the finger, such as a picture or a chart's point. The next press on the page
+ * lets it go. Its box is the one a held Alt draws under a mouse (aim.ts). */
+import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
+import { eventSource } from "../../base/pointer.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
+import { inlineText } from "../../lib/inline.js";
+import {
+  aimTargetAt,
+
+  captured,
+} from "../../readings/anchor-resolution.js";
+import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
+import { anchorLabelWith } from "../../records/thread/messages.js";
+import { box } from "./box.js";
+import { selectsPageWords } from "./capture.js";
+
+const held = createStateAtom                  (null);
+export const heldTarget = Atom.make((get) =>
+  get(box.atom).on || selectsPageWords(get) ? null : get(held.atom),
+);
+/** The last part of its name, which says the most in a phone's one line. */
+export const heldName = (get          ) => {
+  const target = get(heldTarget);
+  return target
+    ? inlineText(anchorLabelWith(get, target.anchor)).split(" · ").at(-1)
+    : null;
+};
+export const dropHeld = () => held.set(null);
+
+// Sooner than a phone's own long press, so that its menu for a picture stays shut.
+const HOLD_MS = 450;
+const SLOP = 10;
+
+export const heldLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    let timer = 0;
+    let from = { x: 0, y: 0 };
+    const stop = () => clearTimeout(timer);
+    const listen =                                   (
+      type   ,
+      heard                                      ,
+    ) => document.addEventListener(type, heard, { capture: true, signal });
+    listen("pointerdown", (event) => {
+      stop();
+      if (leafSurface(eventSource(event))) return;
+      dropHeld();
+      if (event.pointerType !== "touch" || !event.isPrimary) return;
+      from = { x: event.clientX, y: event.clientY };
+      // Read before the page answers the finger, as a chart covers its bar with figures.
+      const under = captured(aimTargetAt(elementFromPointAcross(from.x, from.y)));
+      timer = window.setTimeout(() => held.set(under), HOLD_MS);
+    });
+    listen("pointermove", ({ clientX, clientY }) => {
+      if (Math.hypot(clientX - from.x, clientY - from.y) > SLOP) stop();
+    });
+    listen("pointerup", stop);
+    listen("pointercancel", stop);
+    listen("contextmenu", (event) => readAtom(heldTarget) && event.preventDefault());
+  }),
+);

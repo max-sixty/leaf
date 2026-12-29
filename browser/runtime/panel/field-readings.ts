@@ -223,7 +223,7 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
               [
                 f.goTo && `${f.goTo} · `,
                 !f.keys && "Comment on ",
-                [{ tag: "bdi", children: [`“${f.selected}”`] }],
+                [{ tag: "bdi", children: [f.selected] }],
               ],
               "",
             ),

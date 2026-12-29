@@ -56,18 +56,14 @@ import {
   CaretSchema,
   DialogEvents,
   EntryPlaceSchema,
+  dialogHead,
   dialogSlot,
   handOn,
   keepPlace,
   modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
-import {
-  actionPress,
-  pressAttributes,
-  searchFieldMarks,
-  searchFieldView,
-} from "../lib/controls.js";
+import { pressAttributes, searchFieldMarks, searchFieldView } from "../lib/controls.js";
 import { tooltip } from "../lib/tooltip.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { chosenMatch } from "./panel-helpers.js";
@@ -228,12 +224,12 @@ const shows = (group       , query        ) => !query || group.search.includes(q
 // not a stop among them.
 const pressable = (action        ) =>
   action.kind === "item" || action.record.behavior !== "status";
-const stopsOf = (groups                  , query        ) =>
-  groups.flatMap((group) =>
-    shows(group, query) ? group.actions.filter(pressable) : [],
-  );
+function* stopsOf(groups                  , query        ) {
+  for (const group of groups)
+    if (shows(group, query)) yield* group.actions.filter(pressable);
+}
 const stopKeys = (groups                  , query        ) =>
-  stopsOf(groups, query).map(({ key }) => key);
+  Array.from(stopsOf(groups, query), ({ key }) => key);
 
 /** Where an opening puts the user among `groups`: on the first option its cluster
  *  spilled, else on the first row of its entry's group, else, from a finger, on the
@@ -793,7 +789,7 @@ const searchView = (h   , value        , caret              ) =>
       }),
   });
 
-const intoView = (key        ) =>
+const intoView = ({ key }        ) =>
   HtmlCommand.scrollIntoView(RowRef.at(key), noop, { block: "nearest" });
 
 export const PageMap = Html.component({
@@ -835,18 +831,18 @@ export const PageMap = Html.component({
   },
   update: {
     Searched: ($, { query }) => {
-      const [first] = stopKeys($.reads.sheet.groups, needle(query));
+      const [first] = stopsOf($.reads.sheet.groups, needle(query));
       const searched = $.evolve({ query });
-      return first === undefined ? searched : searched.run(intoView(first));
+      return first ? searched.run(intoView(first)) : searched;
     },
     ClearedSearch: ($) =>
       $.evolve({ query: "" }).run(HtmlCommand.focus(SearchRef, noop)),
     FocusedSearch: ($) => $.run(HtmlCommand.focus(SearchRef, noop)),
     SteppedIntoRows: ($) => {
-      const [first] = stopKeys($.reads.sheet.groups, needle($.model.query));
-      return first === undefined
-        ? $.model
-        : $.run(HtmlCommand.focus(RowRef.at(first), noop)).run(intoView(first));
+      const [first] = stopsOf($.reads.sheet.groups, needle($.model.query));
+      return first
+        ? $.run(HtmlCommand.focus(RowRef.at(first.key), noop)).run(intoView(first))
+        : $.model;
     },
     Walked: ($, { binding }) => {
       const from = $.reads.row;
@@ -893,8 +889,7 @@ export const PageMap = Html.component({
     Refreshed: ($) => {
       const { row, sheet } = $.reads;
       const lost =
-        row !== null &&
-        !stopsOf(sheet.groups, needle($.model.query)).some(({ key }) => key === row);
+        row !== null && !stopKeys(sheet.groups, needle($.model.query)).includes(row);
       return lost && !$.model.closing
         ? $.run(HtmlCommand.focus(SearchRef, noop))
         : $.model;
@@ -912,7 +907,7 @@ export const PageMap = Html.component({
     const [first] = stopsOf(groups, query);
     const opens =
       first && !(first.kind === "control" && first.record.disabled)
-        ? chosenMatch([first.key], null, query)
+        ? chosenMatch(first.key, undefined, query)
         : null;
     // Marked while the user isn't on a row, which Enter presses instead.
     const chosen = h.reads.row === null ? opens : null;
@@ -939,16 +934,8 @@ export const PageMap = Html.component({
           onEmit: { Pressed: (pressed) => searchPressed(pressed, opens) },
         }),
         h.div.class("lf-page-map-body").children(
-          h.div.class("lf-dialog-head").children(
-            h.strong.class("lf-dialog-title").children("Page Map"),
-            actionPress(
-              h,
-              "symbol",
-              "",
-              "Close Page Map",
-              { key: "close", action: "close" },
-              (press) => press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
-            ),
+          dialogHead(h, "Page Map", (press) =>
+            press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
           ),
           searchView(h, model.query, h.props.opening.caret),
           // The list scrolls a reading region hosted by `dialog`.

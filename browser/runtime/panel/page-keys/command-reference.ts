@@ -98,12 +98,12 @@ import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.
 import type { Caret } from "../../base/held-place.js";
 import { chosenMatch, steppedMatch, wireCombobox } from "../panel-helpers.js";
 import {
-  actionPress,
   offerAttributes,
   pressAttributes,
   searchFieldMarks,
   searchFieldView,
 } from "../../lib/controls.js";
+import { plainKey } from "../../lib/keys.js";
 import { tooltip } from "../../lib/tooltip.js";
 import { actionClass } from "../../lib/control-faces.js";
 import {
@@ -135,6 +135,7 @@ import {
   CaretSchema,
   DialogEvents,
   EntryPlaceSchema,
+  dialogHead,
   dialogSlot,
   handOn,
   keepPlace,
@@ -391,7 +392,7 @@ function projectCommandReference(catalog: ReferenceCatalog, state: Model) {
   const { visibleCommands } = ranked;
   const ids = visibleCommands.map(({ id }) => id);
   const stepped = visibleCommands.find(({ id }) => id === state.steppedCommandId);
-  const selectedCommandId = chosenMatch(ids, state.steppedCommandId, state.query);
+  const selectedCommandId = chosenMatch(ids[0], stepped?.id, state.query);
   return {
     ...ranked,
     ids,
@@ -828,11 +829,9 @@ const offered = (reading: KeyReading, picked: KeyAddress) =>
   reading.commands.some(({ at, runs }) => runs && sameAddress(at, picked));
 const ask = (picked: KeyAddress) => AskKey.make({ to: picked, binding: null });
 
-const unmodified = (key: Html.KeyPayload) =>
-  !key.shift && !key.ctrl && !key.alt && !key.meta && !key.composing;
 // A step of ↑ or ↓ that `key` makes, or none.
 const stepOf = (key: Html.KeyPayload) =>
-  !unmodified(key)
+  !plainKey(key)
     ? null
     : key.key === "ArrowDown"
       ? 1
@@ -1095,20 +1094,11 @@ export const CommandReference = Html.component({
             },
           }),
           h.div.class("lf-command-reference-view").children(
-            h.div.class("lf-dialog-head lf-command-reference-head").children(
-              h.div.class("lf-dialog-title").children("Keyboard shortcuts"),
-              actionPress(
-                h,
-                "symbol",
-                "lf-command-reference-close",
-                "Close Keyboard shortcuts",
-                { key: "close", action: "close" },
-                (press) =>
-                  press
-                    .ref(CloseRef)
-                    .attr("aria-keyshortcuts", closesNow ? "Escape" : undefined)
-                    .on("click", CommandReferenceMessage.Dismissed()),
-              ),
+            dialogHead(h, "Keyboard shortcuts", (press) =>
+              press
+                .ref(CloseRef)
+                .attr("aria-keyshortcuts", closesNow ? "Escape" : undefined)
+                .on("click", CommandReferenceMessage.Dismissed()),
             ),
             h.label.class("lf-choice lf-command-reference-preference").children(
               h.input
@@ -1149,7 +1139,7 @@ export const CommandReference = Html.component({
                       if (!anyShown) return undefined;
                       const step = stepOf(key);
                       if (step) return CommandReferenceMessage.Stepped({ step });
-                      return key.key === "Enter" && unmodified(key) && !key.repeat
+                      return key.key === "Enter" && plainKey(key) && !key.repeat
                         ? CommandReferenceMessage.PressedCommand({ id: null })
                         : undefined;
                     },

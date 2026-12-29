@@ -63,6 +63,7 @@ import {
   RESOLVED,
   strongestWorkflow,
   threadLeading,
+  threadTurn,
   threadWord,
   workflowTitle,
   workflowWord,
@@ -481,7 +482,7 @@ export const threadRowWords = (get: AtomRead, thread: ThreadRecord) => ({
   key: thread.key,
   heading: threadHeadingWords(get, thread),
   unread: isNews(thread),
-  userTurn: threadLeading(thread, get(agentAtom))?.turn === "user",
+  userTurn: threadTurn(thread)?.turn === "user",
 });
 
 /** The parts of that row: the dot for news, green on the user's turn, which the row's

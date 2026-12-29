@@ -91,6 +91,7 @@ import {
   Press,
   registered,
 } from "../lib/effect-helpers.js";
+import { plainKey } from "../lib/keys.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -363,8 +364,9 @@ const activeSearchKey = (
   stops: readonly string[],
 ): string | null => {
   const picked = model.searchSelection;
-  const key = picked?.of === searchOf(props) ? picked.key : null;
-  return chosenMatch(stops, key, props.query);
+  const held = picked?.of === searchOf(props) ? picked.key : null;
+  const match = stops.find((key) => key === held);
+  return chosenMatch(stops[0], match, props.query);
 };
 
 // The open thread's commands, from what the panel draws of it: Enter goes to its reply,
@@ -1907,11 +1909,7 @@ export const FloatingPanelView = (
             listSearching &&
             activeKey !== null &&
             key.key === "Enter" &&
-            !key.shift &&
-            !key.ctrl &&
-            !key.alt &&
-            !key.meta &&
-            !key.composing &&
+            plainKey(key) &&
             !key.repeat
               ? FloatingPanelMessage.OpenedMatch({ binding: "Enter" })
               : undefined,

@@ -47,14 +47,13 @@ export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 // the row keeps it itself.
 export const holdsSearch = (combobox         ) => (combobox ? keepsFocus : {});
 
-/** The row a list's search has chosen among its `matches`, which Enter there presses: the
- *  one an arrow chose (`picked`) while it matches, else the first once the user has typed. */
+/** The match a list's search has chosen, which Enter there presses: the one an arrow chose
+ *  (`picked`), else the `first` once the user has typed. */
 export const chosenMatch = (
-  matches                   ,
-  picked               ,
+  first                    ,
+  picked                    ,
   words        ,
-) =>
-  matches.find((key) => key === picked) ?? (words.trim() ? matches[0] : null) ?? null;
+) => picked ?? (words.trim() ? first : null) ?? null;
 
 /** The row an arrow chooses from `chosen`, coming round at the ends. */
 export const steppedMatch = (

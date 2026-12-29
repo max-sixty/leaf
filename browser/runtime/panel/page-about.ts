@@ -32,6 +32,7 @@ import { counted } from "../lib/words.js";
 import {
   DialogEvents,
   EntryPlaceSchema,
+  dialogHead,
   dialogSlot,
   handOn,
   keepPlace,
@@ -341,16 +342,8 @@ export const AboutPage = Html.component({
         props: { scope: ABOUT_SCOPE },
         onEmit: { Pressed: () => AboutMessage.Dismissed() },
       }),
-      h.div.class("lf-dialog-head").children(
-        h.strong.class("lf-dialog-title").children("About this page"),
-        actionPress(
-          h,
-          "symbol",
-          "",
-          "Close About this page",
-          { key: "close", action: "close" },
-          (press) => press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
-        ),
+      dialogHead(h, "About this page", (press) =>
+        press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
       ),
       h.div.class("lf-about-body").children(
         h.pre.class("lf-about-report").children(h.props.opening.report),

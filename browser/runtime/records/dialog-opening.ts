@@ -64,6 +64,7 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { clearSelection } from "../dom/native-selection.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
+import { actionPress } from "../lib/controls.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import { onPressOutside } from "../lib/press-outside.js";
 import type { Caret } from "../base/held-place.js";
@@ -251,6 +252,26 @@ export function modalDialog<Msg, R = never>(
     .on("close", onClose)
     .onMount(place);
 }
+
+/** A dialog's head: its `name`, then its Close, which `close` gives a ref and a press. */
+export const dialogHead = <Msg>(
+  h: Html.H<Msg>,
+  name: string,
+  close: Parameters<typeof actionPress<Msg>>[5],
+) =>
+  h.div
+    .class("lf-dialog-head")
+    .children(
+      h.strong.class("lf-dialog-title").children(name),
+      actionPress(
+        h,
+        "symbol",
+        "",
+        `Close ${name}`,
+        { key: "close", action: "close" },
+        close,
+      ),
+    );
 
 const SlotMessage = UiSchema.TaggedEnum({
   Closed: { key: Schema.Number },

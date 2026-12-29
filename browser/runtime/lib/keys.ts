@@ -31,6 +31,10 @@ export const plainPress = (event: MouseEvent) =>
   !event.metaKey &&
   !event.shiftKey;
 
+// Whether a key is pressed with no modifier, for itself rather than an input method.
+export const plainKey = ({ shift, ctrl, alt, meta, composing }: Html.KeyPayload) =>
+  !shift && !ctrl && !alt && !meta && !composing;
+
 // The same plain primary press on an Effect UI pointer/click handler payload.
 export const plainClick = ({ button, alt, ctrl, meta, shift }: Html.PointerPayload) =>
   button === 0 && !alt && !ctrl && !meta && !shift;

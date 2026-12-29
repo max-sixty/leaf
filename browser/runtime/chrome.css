@@ -693,12 +693,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     --pswp-bg: var(--lf-paper);
     --pswp-root-z-index: 0;
   }
-  .lf-command-reference-head {
-    margin-bottom: 8px;
-  }
-  .lf-command-reference-close {
-    flex: none;
-  }
   .lf-command-reference-preference {
     display: grid;
     grid-template-columns: auto 1fr;
@@ -706,7 +700,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     column-gap: var(--lf-choice-gap);
     /* A choice (controls.css) pads its ring room; the margins take that padding
        back, so the checkbox stands on the search field's edge. */
-    margin: calc(4px - var(--lf-choice-pad)) 0 calc(12px - var(--lf-choice-pad))
+    margin: calc(12px - var(--lf-choice-pad)) 0 calc(12px - var(--lf-choice-pad))
       calc(-1 * var(--lf-choice-pad));
     flex: none;
   }
@@ -723,7 +717,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      flex item below its own line height, the line would let the results start on its
      last pixel, so a scrolled row would run into the words. One line is its floor, empty
      or not, and the results start a step below it. */
-  .lf-command-reference-head,
   .lf-command-reference-search,
   .lf-command-reference-meta {
     flex: none;
@@ -857,6 +850,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      600, as a list's group heading and the floating panel's view title are. Three
      dialogs set their titles in the browser's bold until they shared this. */
   .lf-dialog-head {
+    flex: none;
     display: flex;
     align-items: center;
     gap: 8px;

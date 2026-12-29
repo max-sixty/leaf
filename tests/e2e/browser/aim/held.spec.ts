@@ -46,7 +46,10 @@ test("a finger held on a picture or a bar offers it, and moving on or a tap lets
 
   const picture = await middleOf(plan);
   finger.press(picture);
-  await expect(offer).toHaveAttribute("placeholder", "Comment on image: The floor plan");
+  await expect(offer).toHaveAttribute(
+    "placeholder",
+    "Comment on image: The floor plan",
+  );
   await expect(plan).toHaveAttribute("data-lf-aimed");
   finger.lift(picture);
 

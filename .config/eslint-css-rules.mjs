@@ -1348,5 +1348,3 @@ export const cssRules = {
   "kernel-no-coined-class": kernelNoCoinedClassRule,
   "package-no-focus-outline": packageNoFocusOutlineRule,
 };
-
-export const cssPlugin = { rules: cssRules };

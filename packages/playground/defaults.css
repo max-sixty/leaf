@@ -70,6 +70,15 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
   max-inline-size: 100%;
 }
 
+/* A slider's number is as wide at each value (`say`, lf-playground.ts), and stands by the
+ * unit after it. It is a block on its line rather than the grid of controls.css
+ * (`data-lf-room`), where its words, in no element of their own, would take a second row. */
+:where(lf-playground output[data-lf-room]) {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
 /* ---------- Leaf's layout (`controls`) ----------
  *
  * The first form holds the choices: a bar over the preview (`top`) or a column beside it

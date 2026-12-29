@@ -1431,12 +1431,12 @@ test("a slider's number reads as the words around it do", async ({ page, serve }
 });
 
 test("a slider stays where it is as its number changes", async ({ page, serve }) => {
-  const label = `<label>The pair needs <output for="pair">992</output> px of your window
-<input type="range" name="pair" min="480" max="1672" step="8" value="992"></label>`;
   const scene = (id: string, controls = "") =>
     `<lf-playground id="${id}" label="Which?" ${controls}><form><label><input type="radio"
 name="place" value="edge" checked> Edge</label><button>Use it</button></form>
-<form class="scene">${label}</form><p>The preview</p></lf-playground>`;
+<form class="scene"><label>It needs <output for="pair">992</output> px of your window
+<input type="range" name="pair" min="480" max="1672" step="8" value="992"></label></form>
+<p>The preview</p></lf-playground>`;
   await openDoc(
     serve,
     page,
@@ -1448,20 +1448,24 @@ ${scene("rail", 'controls="rail"')}`,
     await test.step(id, async () => {
       const form = page.locator(`#${id} > .scene`);
       const slider = form.getByRole("slider");
-      const number = form.locator("output");
       const stood = await boxOf(slider);
-      const narrow = await boxOf(number);
-      // Under the label's words, which run on one line.
-      const under = stood.y - (await boxOf(form.locator("label"))).y;
-      expect(under).toBeGreaterThanOrEqual(narrow.height);
-      expect(under).toBeLessThan(2 * narrow.height);
       await slider.focus();
-      await page.keyboard.press("ArrowLeft");
-      await expect(number).toHaveText("984");
-      expect((await boxOf(number)).width).toBe(narrow.width);
-      await page.keyboard.press("End");
-      await expect(number).toHaveText("1672");
-      expect(await boxOf(slider)).toEqual(stood);
+      for (const [key, shows] of [
+        ["ArrowRight", "1000"],
+        ["End", "1672"],
+        ["Home", "480"],
+      ] as const) {
+        await page.keyboard.press(key);
+        await expect(form.locator("output")).toHaveText(shows);
+        expect(await boxOf(slider)).toEqual(stood);
+      }
+      // Leaf's layout stands it under its words, which run on one line.
+      if (id !== "own") {
+        const { height } = await boxOf(form.locator("output"));
+        const under = stood.y - (await boxOf(form.locator("label"))).y;
+        expect(under).toBeGreaterThanOrEqual(height);
+        expect(under).toBeLessThan(2 * height);
+      }
     });
 });
 

@@ -67,8 +67,9 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
     inline-size: 18px;
     block-size: 18px;
     pointer-events: none;
-    /* A forced palette would paint both in its one ground. */
+    /* A forced palette would paint both in its one ground, and paper neither. */
     forced-color-adjust: none;
+    print-color-adjust: exact;
   }
   &::before {
     border-radius: 50%;

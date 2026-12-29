@@ -1217,17 +1217,23 @@ test("a reply sent on goes on naming its thread, before and after a reading hold
   );
   const threadNamed = () => {
     const { named, collection } = app.peek().effective.thread;
-    return collection.threads[named.get(app.entry("reply").event.parent)]?.root.text;
+    return collection.threads[named.get(app.entry("reply").event.parent)];
   };
   const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
   app.accept("comment", accepted);
   assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
-  assert.equal(threadNamed(), "Note");
+  assert.deepEqual(
+    threadNamed()?.msgs.map(({ text }) => text),
+    ["Note", "More"],
+  );
   const read = state(2);
   read.events = [accepted];
   read.browser.views[1].thread.threads = [servedThread([accepted])];
   app.adopt(read);
-  assert.equal(threadNamed(), "Note");
+  assert.deepEqual(
+    threadNamed()?.msgs.map(({ text }) => text),
+    ["Note", "More"],
+  );
   assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
 });
 

@@ -15,9 +15,10 @@ dev = [
 
 [tool.typos.files]
 # Generated output retains its original text, a planet its catalogue's name, a paper its
-# title, and a wedding guest or a sung line its own language. Explicit filenames need
-# --force-exclude, which the pre-commit hook already supplies.
+# title, and a wedding guest or a sung line its own language.
+ignore-hidden = false
 extend-exclude = [
+  ".git",
   "browser/vendor/**",
   "packages/**/vendor/**",
   "server/vendor/**",

@@ -287,7 +287,7 @@ the widget whole, when the other came after the last `seq` its widget showed the
 (`through_seq`) and hasn't been taken back. That is the last its tab had read, but a
 widget shows the user's own unanswered act over anything the tab reads later, so another
 act of the same verb there meanwhile carries that one's. An `attempt` starts with its browser's id.
-Where one act is quiet, as a form's settings are, and the other is its answer, neither refuses the other at the same `unit`. What a later reader couldn't
+Where one act is quiet, as a form's settings are, and the other isn't, as its answer, neither refuses the other at the same `unit`. What a later reader couldn't
 recover without that vocabulary, admission records in the `meaning` of each `action` and
 `report`:
 

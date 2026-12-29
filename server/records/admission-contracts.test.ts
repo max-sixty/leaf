@@ -308,6 +308,24 @@ describe("Event admission contracts", () => {
       const last = servedReading(source, commands, reviewRegistry).events.at(-1)!;
       expect(last.kind === "action" && last.meaning.answer).toBe(closes);
     }
+
+    // A cleared decision decides nothing, so the suggestion is open again.
+    commands.push({
+      kind: "action",
+      widget: "proposal",
+      verb: "decide",
+      detail: { value: null },
+    });
+    const { events } = servedReading(source, commands, reviewRegistry);
+    const { actions } = pageReading(
+      createSourceReading(parseSourceDocument(source), reviewRegistry),
+      events,
+      1,
+    ).projection;
+    const decision = coordinateKey(["proposal", "proposal", "decide"]);
+    const cleared = actions.get(decision)!;
+    expect(cleared.event.detail).toEqual({ value: null });
+    expect(retirementOutcomes(new Map([[decision, cleared]])).size).toBe(0);
   });
 
   it("validates instance contracts at admission, rechecks across revisions, and follows thread markup", () => {

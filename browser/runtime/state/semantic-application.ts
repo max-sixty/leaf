@@ -517,15 +517,17 @@ const NO_ENTRIES: WidgetEntries = { actions: [], undo: [] };
 
 // The widgets whose answer in force a turn of the agent's took in and didn't give back. An
 // answer it has finished with has no workflow left.
-const deliveredAnswers = ({ effective }: SemanticRoot): readonly string[] => {
+const deliveredAnswers = ({ effective }: SemanticRoot): ReadonlySet<string> => {
   const byInput = new Map(effective.workflows.map((each) => [each.input, each]));
-  return effective.work.all.flatMap((item) => {
+  const delivered = new Set<string>();
+  for (const item of effective.work.all) {
     const event = item.answered && hasSource(item, "widget") && item.answer?.event;
-    if (!event) return [];
+    if (!event) continue;
     const workflow = byInput.get(event.id);
     const taken = workflow?.taken_in && workflow.reason !== "handed_back";
-    return !workflow || taken ? [item.source.id] : [];
-  });
+    if (!workflow || taken) delivered.add(item.source.id);
+  }
+  return delivered;
 };
 
 // The parts of the root any widget's reading draws from.
@@ -573,7 +575,7 @@ function widgetReading(
             .filter(({ e }) => e.verb === verb)
             .map(({ e, unit, value }) => ({ event: e, unit, value })),
           delivered:
-            verb === descriptor.declaration.question && parts.delivered.includes(id),
+            verb === descriptor.declaration.question && parts.delivered.has(id),
           undo: parts.hostAvailable
             ? [...localUndo, ...durableUndo].filter((event) => event.verb === verb)
             : [],

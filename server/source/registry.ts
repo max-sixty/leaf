@@ -13,7 +13,7 @@
  * derive states, retractions, and goals.
  */
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
-import { givesAnswer } from "../../browser/runtime/lib/question";
+import { givesAnswer, isQuiet } from "../../browser/runtime/lib/question";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { KERNEL_PROTOCOL } from "../platform/leases";
@@ -1680,7 +1680,7 @@ const validateWidgetRelationsEntry = (
   }
 
   // State slot uniqueness
-  const physicalSlots = new Map<string, string>();
+  const slots = new Map<string, Array<string>>();
   for (const [verb, spec] of stateSpecs(decl)) {
     if (spec.record === undefined) continue;
     const attr =
@@ -1688,18 +1688,23 @@ const validateWidgetRelationsEntry = (
         ? spec.record.attr
         : null;
     const slotKey = `${spec.unit}\0${spec.record.kind}\0${attr ?? ""}`;
-    const prev = physicalSlots.get(slotKey);
+    const held = slots.get(slotKey) ?? [];
     // A widget can keep the user's marks where their answer will stand, and answers with
     // them once the user sends it.
-    if (prev !== undefined && ![verb, prev].includes(decl.question ?? "")) {
+    const clash = held.find(
+      (other) =>
+        !(verb === decl.question && isQuiet(decl, other)) &&
+        !(other === decl.question && isQuiet(decl, verb)),
+    );
+    if (clash !== undefined) {
       return fail("shared-slot", {
-        verbs: [verb, prev],
+        verbs: [verb, clash],
         unit: spec.unit,
         kind: spec.record.kind,
         attr,
       });
     }
-    physicalSlots.set(slotKey, verb);
+    slots.set(slotKey, [...held, verb]);
   }
 
   // Record & custom detail contracts

@@ -193,6 +193,24 @@ describe("records/recorded-state declarations", () => {
       );
     }
 
+    // Only a quiet user verb may write where the answer stands, whatever order they come in.
+    const options = composeBase()["lf-options"] as Obj;
+    const { mark, choose } = options["verbs"] as { mark: Obj; choose: Obj };
+    for (const verbs of [
+      { mark, choose, parallel: mark },
+      { choose, mark, parallel: mark },
+      { choose, parallel: { unit: "widget", record: mark["record"], writer: "agent" } },
+    ]) {
+      refuseReg(
+        (r) => {
+          (r["lf-options"] as Obj)["verbs"] = structuredClone(verbs);
+        },
+        "shared-slot",
+        "lf-options",
+        { kind: "attribute", attr: "selected" },
+      );
+    }
+
     const written = composeBase();
     assert.strictEqual(
       elementDeclaration(written, "lf-suggestion")!.verbs!["decide"]!.unit,

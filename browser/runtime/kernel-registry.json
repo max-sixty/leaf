@@ -918,7 +918,7 @@
               "type": "object",
               "properties": {
                 "says": {
-                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Five are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one whose unsent work changes, and one whose own words the action sets.",
+                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Five are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one the user changes without sending it, and one whose own words the action sets.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },
@@ -933,7 +933,7 @@
                   "items": { "type": "string" }
                 },
                 "sent": {
-                  "description": "False on an action whose verb is quiet: the user hasn't sent it (`$verbs`).",
+                  "description": "False on an action the user hasn't sent, which is one whose verb is quiet (`$verbs`), unless it lists words it left out for the agent to put back (`unmerged`).",
                   "const": false
                 },
                 "element": {

@@ -6,6 +6,7 @@
  * Pure TypeScript functions with zero I/O, zero Effect, and zero global caches.
  */
 import { Equal, Predicate } from "effect";
+import { givesAnswer } from "../../browser/runtime/lib/question";
 import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
 import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
@@ -693,7 +694,7 @@ export const rewrittenBodies = (
 ): Map<string, readonly [string, string]> => {
   const out = new Map<string, readonly [string, string]>();
   for (const { coordinate, event, spec } of actions.values()) {
-    if (spec.record?.kind === "body") {
+    if (spec.record?.kind === "body" && givesAnswer(event.detail)) {
       out.set(coordinate[1], [event.verb, String(event.detail["value"])]);
     }
   }
@@ -705,7 +706,7 @@ export const retirementOutcomes = (
 ): Map<string, string> => {
   const out = new Map<string, string>();
   for (const { coordinate, event } of actions.values()) {
-    if (event.meaning.state?.origin === SUGGESTION) {
+    if (event.meaning.state?.origin === SUGGESTION && givesAnswer(event.detail)) {
       out.set(coordinate[0], String(event.detail["outcome"]));
     }
   }

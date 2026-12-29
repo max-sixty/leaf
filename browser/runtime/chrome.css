@@ -115,6 +115,18 @@
 body [data-lf-over-item] {
   cursor: pointer !important;
 }
+/* A finger held on a picture offers it to comment on (composing/held.ts). Safari would open
+   its menu for the picture, or select the words nearest it, which would be offered
+   instead. Leaf's picture viewer keeps what the phone does, such as saving the picture. */
+@media (pointer: coarse) {
+  :where(img:not(.lf-chrome *)),
+  :where(video:not(.lf-chrome *)),
+  :where(canvas:not(.lf-chrome *)) {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
 /* One finger's drag is the capture's, or the stroke's. Draw mode lasts while the user
    moves about the page, so two fingers still pan and zoom it there; a second finger
    landing takes back the stroke the first began (pointer-claim.js). Each mode

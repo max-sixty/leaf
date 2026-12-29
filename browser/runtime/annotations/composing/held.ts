@@ -2,17 +2,20 @@
  * offers words the finger selected (page-selection.ts, `offeredWords`).
  *
  * It takes pictures alone, a chart or a drawing among them, whole or by the part under the
- * finger. Anywhere else a hold is the phone's, which selects words or opens a link's menu.
- * The next press on the page lets it go. Its box is the one a held Alt draws under a mouse
- * (aim.ts).
+ * finger. Anywhere else, and on a drawing's words, a hold is the phone's, which selects
+ * words or opens a link's menu. The next press on the page lets it go. Its box is the one a
+ * held Alt draws under a mouse (aim.ts), whose way stands wherever a mouse is the main
+ * pointer.
  *
  * The user chose this over opening the comment box straight from the hold, which needs its
  * own way to raise a phone's keyboard, and over a button in the panel that starts Select
  * mode, which also reaches whole paragraphs and options. */
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
-import { eventSource } from "../../base/pointer.js";
+import { coarsePointer, eventSource } from "../../base/pointer.js";
 import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
-import { inlineText } from "../../lib/inline.js";
+import { clearSelection } from "../../dom/native-selection.js";
+import { claimReleaseClick } from "../../dom/press.js";
+import { FINGER_SLOP } from "../../dom/scrolling.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import {
   aimTargetAt,
@@ -20,20 +23,13 @@ import {
   captured,
 } from "../../readings/anchor-resolution.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
-import { anchorLabelWith } from "../../records/thread/messages.js";
 import { box } from "./box.js";
 
 const held = createStateAtom<AimTarget | null>(null);
 export const heldTarget = Atom.make((get) =>
   get(box.atom).on ? null : get(held.atom),
 );
-/** The last part of its name, which says the most in a phone's one line. */
-export const heldName = (get: AtomRead) => {
-  const target = get(heldTarget);
-  return target
-    ? inlineText(anchorLabelWith(get, target.anchor)).split(" · ").at(-1)!
-    : null;
-};
+export const heldName = (get: AtomRead) => get(heldTarget)?.label ?? null;
 /** Lets go of what the finger held, for the press that comments on it. */
 export const takeHeld = () => {
   const target = held.peek();
@@ -42,12 +38,13 @@ export const takeHeld = () => {
 };
 
 const HOLD_MS = 500;
-const SLOP = 10;
-// As element-marks.css has them, where a finger can't select them. An icon in a control is
-// how the control looks.
+// An icon in a control is how the control looks.
 const PICTURES = "img, video, canvas, svg:not(:is(a[href], button) *)";
-const onPicture = (event: Event) =>
-  closestAcross(eventSource(event), PICTURES) !== null;
+const DRAWN_WORDS = "svg :is(text, foreignObject)";
+const onPicture = (event: Event) => {
+  const source = eventSource(event);
+  return closestAcross(source, PICTURES) && !closestAcross(source, DRAWN_WORDS);
+};
 
 export const heldLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -71,30 +68,28 @@ export const heldLayer = Layer.effectDiscard(
       lift();
       if (leafSurface(eventSource(event))) return;
       held.set(null);
-      if (event.pointerType !== "touch" || !event.isPrimary || !onPicture(event))
+      if (!coarsePointer.matches || event.pointerType !== "touch" || !event.isPrimary)
         return;
+      if (!onPicture(event)) return;
       from = { x: event.clientX, y: event.clientY };
       // Read before the page answers the finger, as a chart covers its bar with figures.
       const under = captured(aimTargetAt(elementFromPointAcross(from.x, from.y)));
       timer = window.setTimeout(() => {
-        getSelection()?.removeAllRanges();
+        clearSelection(getSelection());
+        // Safari sends one as the finger lifts, which would do what a tap on it does.
+        claimReleaseClick();
         held.set(under);
       }, HOLD_MS);
     });
     listen("pointermove", ({ clientX, clientY }) => {
-      if (from && Math.hypot(clientX - from.x, clientY - from.y) > SLOP) movedOn();
+      if (from && Math.hypot(clientX - from.x, clientY - from.y) > FINGER_SLOP)
+        movedOn();
     });
     listen("pointerup", lift);
     listen("pointercancel", movedOn);
-    // A held picture opens neither the phone's menu for it (element-marks.css stops
-    // Safari's) nor, by the click Safari sends as the finger lifts, what a tap on it does.
+    // The phone's menu for a picture, which chrome.css stops in Safari.
     listen("contextmenu", (event) => {
-      if (from && onPicture(event)) event.preventDefault();
-    });
-    listen("click", (event) => {
-      if (!held.peek() || !onPicture(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (from) event.preventDefault();
     });
   }),
 );

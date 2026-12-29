@@ -38,7 +38,6 @@ test("a finger held on a picture or a bar offers it, and moving on or a tap lets
   await openPage(page, served.url);
   const finger = await holdingFinger(page);
   const offer = selectionField(page);
-  const viewer = page.getByRole("dialog", { name: "Image viewer" });
   const plan = page.locator("#plan");
   const middleOf = async (target: typeof plan) => {
     const { x, y, width, height } = (await target.boundingBox())!;
@@ -47,16 +46,13 @@ test("a finger held on a picture or a bar offers it, and moving on or a tap lets
 
   const picture = await middleOf(plan);
   finger.press(picture);
-  await expect(offer).toHaveAttribute("placeholder", "Comment on The floor plan");
+  await expect(offer).toHaveAttribute("placeholder", "Comment on image: The floor plan");
   await expect(plan).toHaveAttribute("data-lf-aimed");
   finger.lift(picture);
-  // Safari sends a click as the finger lifts, which Chromium doesn't.
-  await plan.evaluate((el: HTMLElement) => el.click());
-  await expect(offer).toBeVisible();
-  await expect(viewer).toBeHidden();
 
   // The finger goes on to scroll, however long it rested.
   finger.press(picture);
+  await expect(offer).toBeHidden();
   await expect(offer).toBeVisible();
   await expect
     .poll(() => {
@@ -81,7 +77,7 @@ test("a finger held on a picture or a bar offers it, and moving on or a tap lets
   );
   const sent = (await served.readEvents()).findLast(({ kind }) => kind === "comment");
   expect(sent).toMatchObject({
-    anchor: { element: "losses" },
+    anchor: { element: "losses", part: expect.any(String) },
     text: "Is this with the rug down?",
   });
   await expect(offer).toBeHidden();

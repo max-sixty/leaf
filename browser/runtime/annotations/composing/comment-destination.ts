@@ -151,13 +151,13 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
   const { here, threadId, reply } = focusedPlace(get, threads, now);
   // The thread drawn with the user's place, such as the card beside it, is one place with
   // it, so its reply box is where c writes, even where the thread is about a block
-  // enclosing what they stand on: a new thread there would close the card they are
-  // reading, and starts from `s`, which chooses an element. An undrawn thread continues
-  // only where it is about what they stand on: its target lies within the element they
-  // stand at, the question holding focus, answered or not, else the element itself, or it
-  // names the very target they stand on, as a thread on the point a chart's keys stand on
-  // does. So with no card shown, an element inside a commented block takes a thread of its
-  // own.
+  // enclosing a non-question control they stand on (for a question, `threadIdsAt` stops
+  // at `questionBound`): a new thread there would close the card they are reading, and
+  // starts from `s`, which chooses an element. An undrawn thread continues only where it
+  // is about what they stand on: its target lies within the element they stand at, the
+  // question holding focus, answered or not, else the element itself, or it names the
+  // very target they stand on, as a thread on the point a chart's keys stand on does. So
+  // with no card shown, an element inside a commented block takes a thread of its own.
   const target = threadId && placedThread(get, threadId)?.place;
   const continues =
     threadId &&

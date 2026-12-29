@@ -110,21 +110,26 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
     document.dispatchEvent(new Event("visibilitychange"));
   });
 
+  // The return reveals the held reply and posts its `read`, whose answer carries a
+  // reading. Holding that post keeps the nudge the newest change, so the return still
+  // asks for the state that brings the second reply.
   let second = "";
-  await holdRoutes(page, "**/api/state*", async (stateHeld) => {
-    served.nudge();
-    const newsReq = page.waitForRequest("**/api/news");
-    await page.evaluate(() => {
-      (window as ArrivalWin).__vis = "visible";
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await newsReq;
-    await stateHeld;
-    await expect(firstMsg).toBeVisible();
+  await holdRoutes(page, "**/api/event*", () =>
+    holdRoutes(page, "**/api/state*", async (stateHeld) => {
+      served.nudge();
+      const newsReq = page.waitForRequest("**/api/news");
+      await page.evaluate(() => {
+        (window as ArrivalWin).__vis = "visible";
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await newsReq;
+      await stateHeld;
+      await expect(firstMsg).toBeVisible();
 
-    second = appendAgentReply(served, root, "Another answer while away.").id;
-    await expect(byEvent(card, second)).toHaveCount(0);
-  });
+      second = appendAgentReply(served, root, "Another answer while away.").id;
+      await expect(byEvent(card, second)).toHaveCount(0);
+    }),
+  );
   await told(page);
   await rendered(page);
   await expect(byEvent(card, second)).toBeVisible();

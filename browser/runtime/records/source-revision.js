@@ -7,6 +7,7 @@
    (records/leaf-root.js) and a reading of Markdown that replaces another
    (records/page-markdown.js, `markdownSource`) match this way. */
 import { elementKind, matchSiblings,              } from "../lib/sibling-match.js";
+import { elementChildren } from "../lib/source-nodes.js";
 import { sealed,                                     } from "../state/page-source.js";
 import { upgrades } from "../state/registry.js";
 
@@ -208,25 +209,21 @@ function matchSourceElements(
     nodes                       ,
     assetRoots                                            ,
   )                           =>
-    nodes
-      .filter((node)                        => typeof node !== "string")
-      .map((node) => {
-        const signature = () => signatureOf(node, assetRoots, roots.pageRoot);
-        const kind = (named                    ) =>
-          elementKind(node.tag, (name) => (name === "id" ? named : node.attrs[name]));
-        return {
-          node,
-          key: node.attrs.id ? `${node.tag}#${node.attrs.id}` : signature(),
-          kind: kind(node.attrs.id),
-          // What an `id` already named is no other element, however alike the two read.
-          signs: () => [
-            ...(kind(undefined)
-              ? idsInside(node).map((id) => `${node.tag} ${id}`)
-              : []),
-            ...(node.attrs.id && nodes === before ? [] : [signature()]),
-          ],
-        };
-      });
+    elementChildren(nodes).map((node) => {
+      const signature = () => signatureOf(node, assetRoots, roots.pageRoot);
+      const kind = (named                    ) =>
+        elementKind(node.tag, (name) => (name === "id" ? named : node.attrs[name]));
+      return {
+        node,
+        key: node.attrs.id ? `${node.tag}#${node.attrs.id}` : signature(),
+        kind: kind(node.attrs.id),
+        // What an `id` already named is no other element, however alike the two read.
+        signs: () => [
+          ...(kind(undefined) ? idsInside(node).map((id) => `${node.tag} ${id}`) : []),
+          ...(node.attrs.id && nodes === before ? [] : [signature()]),
+        ],
+      };
+    });
   return matchSiblings(
     siblings(before, heldRoots(roots)),
     siblings(after, roots.arriving),

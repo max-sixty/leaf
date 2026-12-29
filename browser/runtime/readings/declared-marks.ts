@@ -121,8 +121,8 @@ const ownMarks = (
   return painted;
 };
 
-/** Compute declared registry marks (`$marks`, `data-lf-reach`, `data-lf-panes`,
- *  `data-lf-layout-box`, `data-lf-layout-shell`, and Layout scroll regions
+/** Compute declared registry marks (`$marks`, `data-lf-panes`, `data-lf-layout-box`,
+ *  `data-lf-layout-shell`, and Layout scroll regions
  *  `data-lf-scroll="layout"`) for every element in `nodes` (skipping inert
  *  `<template>` contents). */
 export function computeDeclaredMarks(
@@ -141,24 +141,6 @@ export function computeDeclaredMarks(
       if (typeof child === "string") continue;
       visit(child);
       childElements.push(child);
-    }
-    // Bottom-up reach on flows (`data-lf-reach`).
-    if (Object.hasOwn(painted, KERNEL_MARKS.flow.attribute)) {
-      const found = new Set<string>();
-      for (const child of childElements) {
-        const childMarks = result.get(child);
-        if (!childMarks) continue;
-        // A block sized by its content, as a code block or table that states no width
-        // is, grows up to the wide room (layouts.css).
-        const space =
-          childMarks[KERNEL_MARKS.space.attribute] ??
-          (child.tag === "pre" || child.tag === "table" ? "content" : undefined);
-        if (space) found.add(space);
-        else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
-          found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach]!);
-      }
-      if (found.has("available")) painted[PAGE_PAINT_ATTRIBUTE.reach] = "available";
-      else if (found.size > 0) painted[PAGE_PAINT_ATTRIBUTE.reach] = "wide";
     }
     // Bottom-up panes classification (`data-lf-panes`).
     if (surface === "page") {

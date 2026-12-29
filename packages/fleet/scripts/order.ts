@@ -74,6 +74,11 @@ Where most of the listed sessions belong to one piece of work, that is probably 
 user is on now, and a session on something else matters less unless its question is
 urgent or holds up that work.
 
+Rank each session by what the user's answer would set going now. One that has stopped
+until they answer needs them. One still working on what its questions turn on, or that
+has said it will come back with more, can wait until it does, unless other work waits on
+the answer.
+
 For each session write "why": at most 32 characters, which the sidebar shows on one line
 under the session's name, to the user, saying what waits across its pages or what
 answering unblocks, for example "merge #10230 is one click" or "FYI only; nothing to

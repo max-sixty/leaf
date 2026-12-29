@@ -826,9 +826,8 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-asks[data-lf-left] .lf-fleet-asks-open {
+  .lf-fleet-asks s {
     color: var(--lf-muted);
-    text-decoration: line-through;
   }
 
   @container lf-fleet-goals (width >= 40rem) {

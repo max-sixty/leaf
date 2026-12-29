@@ -698,7 +698,6 @@ test("a widget reaching round a wide block leaves the map its presses", async ({
   await resized(page, 1400, 900);
 
   const group = page.locator("#plan");
-  await expect(group).toHaveAttribute("data-lf-reach", "available");
   await scrolled(page, 420);
   expect((await boxOf(group)).x).toBeLessThan(
     (await boxOf(page.locator("#contents .lf-toc-rows"))).x,

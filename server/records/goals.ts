@@ -1,5 +1,5 @@
 /**
- * Goal hierarchy (`parent_task`, `goalSteps`, `goalLeads`, and `waitsOnStep`).
+ * Goal hierarchy (`parent_task`, `goalSteps`, and `goalLeads`).
  *
  * Pure TypeScript folds over event logs, questions, and task records.
  */
@@ -99,8 +99,3 @@ export const goalLeads = (
   for (const goal of steps.keys()) visit(goal);
   return leads;
 };
-
-export const waitsOnStep = (
-  record: Readonly<{ readonly state: string; readonly leading?: unknown }>,
-): boolean =>
-  record.state === "waiting" && record.leading !== undefined && record.leading !== null;

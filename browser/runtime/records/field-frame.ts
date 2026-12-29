@@ -50,8 +50,6 @@ const SendProps = Schema.Struct({
   label: Schema.String,
   action: Schema.String,
   className: Schema.String,
-  // Whose colour Send wears (lib/control-faces.js, `symbol`).
-  tone: Schema.Literals(["user", "accent"]),
   // Whether a press would send (`aria-disabled`), whether one waits for a picture to
   // land (`aria-busy`), and whether Send stands.
   disabled: Schema.Boolean,
@@ -199,7 +197,7 @@ const submitAttributes = (send: SendProps) =>
     "aria-label": send.label,
     "aria-disabled": send.disabled ? "true" : "false",
     "aria-busy": send.sending ? "true" : undefined,
-    "data-lf-tone": send.tone,
+    "data-lf-tone": "user",
     "data-lf-empty": send.empty ? "" : undefined,
     hidden: send.hidden ? "" : undefined,
     "aria-keyshortcuts": send.keys,

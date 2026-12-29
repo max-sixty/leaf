@@ -1052,6 +1052,7 @@ const viewerView = (
   return modalDialog(h, {
     ref: DialogRef,
     className: "lf-media-viewer",
+    fills: true,
     label: "Image viewer",
     scope: VIEWER_KEYS,
     open: !model.closing,

@@ -58,12 +58,7 @@ import { writeDraft } from "./drafts";
 import { acceptEvent, eventFault, eventRejection, withState } from "./event-endpoint";
 import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import { storeUploadedMedia } from "./media";
-import {
-  BROWSER_DIRS,
-  LAYER_TOP_FILES,
-  RENDER_PROBES_DIR,
-  escapeRegex,
-} from "./runtime";
+import { BROWSER_DIRS, LAYER_TOP_FILES, RENDER_PROBES_DIR } from "./runtime";
 import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
 import { buildNewsResponse } from "./sse";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
@@ -85,7 +80,7 @@ const BROWSER_FILE_PATTERN =
   "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
 export const SERVED_PATH_RE = new RegExp(
   `^/(?:${[
-    ...LAYER_TOP_FILES.map(escapeRegex),
+    ...LAYER_TOP_FILES.map(RegExp.escape),
     `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,
     `widgets/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs)`,
     `vendor/${BROWSER_FILE_PATTERN}`,
@@ -95,7 +90,7 @@ export const SERVED_PATH_RE = new RegExp(
   ].join("|")})$`,
 );
 export const PAGE_RESOURCE_RE = new RegExp(
-  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(escapeRegex).join("|")})$`,
+  `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(RegExp.escape).join("|")})$`,
 );
 
 const refuseEvent = (

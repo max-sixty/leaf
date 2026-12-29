@@ -22,7 +22,7 @@ const groups = [
   { key: "plan", search: "plan thread", actions: [item("thread")] },
 ];
 
-const sheet = (shown) => ({ targets: new Map(), groups: shown, headings: new Map() });
+const sheet = (shown) => ({ targets: new Map(), groups: shown, threads: new Map() });
 
 const opening = ({ entry = null, coarse = false, query = "" }) => ({
   key: 1,
@@ -81,7 +81,12 @@ test("Down in the search puts the user on the first row it shows", () =>
       ["HtmlCommand.focus", "PageMap.row[ask]"],
       ["HtmlCommand.scrollIntoView", "PageMap.row[ask]"],
     ]);
-    s.send({ _tag: "Searched", query: "plan" }).send({ _tag: "SteppedIntoRows" });
+    // The row typing chooses comes into view, and Down goes on to it.
+    s.send({ _tag: "Searched", query: "plan" });
+    assert.deepEqual(settleHtmlCommands(s), [
+      ["HtmlCommand.scrollIntoView", "PageMap.row[thread]"],
+    ]);
+    s.send({ _tag: "SteppedIntoRows" });
     assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "PageMap.row[thread]"],
       ["HtmlCommand.scrollIntoView", "PageMap.row[thread]"],
@@ -124,6 +129,7 @@ test("the walk steps over the rows the search shows, passing a status by", () =>
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
     // A step walks the rows under the search's words.
     s.send({ _tag: "Searched", query: " Plan " });
+    settleHtmlCommands(s);
     assert.deepEqual(walk("End", null), ["thread"]);
     assert.deepEqual(walk("ArrowUp", "thread"), []);
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
@@ -132,7 +138,9 @@ test("the walk steps over the rows the search shows, passing a status by", () =>
 test("clearing the search empties the query and returns focus to the search input", () =>
   story((s) => {
     settleHtmlCommands(s);
-    s.send({ _tag: "Searched", query: "plan" }).send({ _tag: "ClearedSearch" });
+    s.send({ _tag: "Searched", query: "plan" });
+    settleHtmlCommands(s);
+    s.send({ _tag: "ClearedSearch" });
     assert.equal(s.model.query, "");
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
   }));
@@ -150,6 +158,7 @@ test("a refresh that takes the row the user stands on hands them to the search",
     assert.deepEqual(settleHtmlCommands(s), search);
     // A row its group's new words hide is gone too.
     s.shared(PageMapSheet, sheet(groups)).send({ _tag: "Searched", query: "plan" });
+    settleHtmlCommands(s);
     assert.deepEqual([...s.pending], []);
     s.shared(PageMapSheet, sheet([intro, { ...plan, search: "renamed" }]));
     assert.deepEqual(settleHtmlCommands(s), search);

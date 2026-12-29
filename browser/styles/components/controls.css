@@ -1135,15 +1135,11 @@ input[data-lf-voice="leaf"]::placeholder {
   place-items: center;
   justify-content: normal;
 }
-/* A symbol that commits what it stands in wears its tone (`data-lf-tone`), under the
-   pointer too: the user's green for a comment's or a reply's Send, since a thread draws
-   the agent's name in the accent, and the accent for a rewrite's Save and a widget's
-   Send. Disabled, it takes the quiet ink. */
+/* A symbol that commits what it stands in, such as a text box's Send and a rewrite's
+   Save, wears the user's green (`data-lf-tone`), under the pointer too, since what it
+   sends is theirs. Disabled, it takes the quiet ink. */
 .lf-symbol-action[data-lf-tone="user"]:not(:disabled, [aria-disabled="true"]) {
   color: var(--lf-ok-ink);
-}
-.lf-symbol-action[data-lf-tone="accent"]:not(:disabled, [aria-disabled="true"]) {
-  color: var(--lf-accent);
 }
 /* A symbol whose menu, picker or popover is open (`aria-expanded`), such as a
    message's reaction picker, keeps the chip while it shows. */
@@ -2424,7 +2420,7 @@ input[data-lf-voice="leaf"]::placeholder {
    recording's moments. Its words are what the reader scans, so they
    stand in the ink at the list's own type. Under a hovering pointer or the keys, the
    offer's wash (`--lf-offer-hover`) lies over whatever ground the row has, as an image,
-   so a list's own tint shows through it; a listbox's selected option is the keys'
+   so a list's own tint shows through it; the row a list's search has chosen is the keys'
    target, as in the command reference. The current item (`aria-current`) has a
    stripe and tint. A selected tab uses a stronger tint alone, so it stands out
    beside a hovered tab, and its muted words take the second ink to stay legible on it. In forced colours the tint disappears, so the stripe
@@ -2464,7 +2460,8 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-row:where(:not(:disabled, [aria-disabled="true"])):is(
     :focus-visible,
     [role="option"][aria-selected="true"]
-  ) {
+  ),
+[data-lf-chosen] > * > .lf-row:nth-child(1 of .lf-row) {
   background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
 }
 @media (hover: hover) {
@@ -2607,6 +2604,10 @@ input[data-lf-voice="leaf"]::placeholder {
   margin-inline-end: 8px;
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
+}
+/* A thread's row keeps its dot's room whether or not it has news. */
+.lf-row:not([data-lf-unread]) > .lf-row-lead > .lf-unread-dot {
+  visibility: hidden;
 }
 .lf-row-main {
   grid-column: main;

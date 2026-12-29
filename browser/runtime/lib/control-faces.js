@@ -15,12 +15,11 @@
      a hovering pointer, and the chip while what it opens shows (`aria-expanded`). One
      that carries badges (`.lf-badges`), as the icon does, draws no ground in
      any state, since its badges stand over its top edge. One that commits what it stands
-     in wears the user's green (`data-lf-tone="user"`) where it sends a comment or a
-     reply, and the accent (`data-lf-tone="accent"`) as a rewrite's Save or a widget's
-     Send. A disc (`data-lf-disc`) is drawn in its action's own ink (`data-lf-tone`:
-     `user`, `accent`, `ink`, `positive` or `negative`) and shows its state on a disc
-     behind the glyph rather than a chip, as a text box's Send and Dictate and a
-     thread's Resolve and Reopen do. One seated inside a
+     in, as Send and a rewrite's Save do, wears the user's green (`data-lf-tone="user"`).
+     A disc (`data-lf-disc`) is drawn in its action's own ink (`data-lf-tone`: `user`,
+     `ink`, `positive` or `negative`) and shows its state on a disc behind the glyph
+     rather than a chip, as a text box's Send and Dictate and a thread's Resolve and
+     Reopen do. One seated inside a
      page-owned box (`data-lf-seated`), as the icon is inside
      `<lf-icon>`, inherits its seat's corner radius so its focus ring follows
      the seat's shape.

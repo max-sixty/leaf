@@ -67,7 +67,7 @@ test("the keyboard reference is a modal Tab loop and returns to its door", async
   const stops = reference.locator("input, button, [tabindex]:not([tabindex='-1'])");
   const stopCount = await stops.count();
   expect(stopCount).toBeGreaterThanOrEqual(2);
-  const close = reference.locator(".lf-command-reference-close");
+  const close = reference.getByRole("button", { name: "Close Keyboard shortcuts" });
 
   let returned = false;
   for (let i = 0; i < 2 * (stopCount + 2); i += 1) {

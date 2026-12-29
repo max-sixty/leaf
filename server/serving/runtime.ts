@@ -129,9 +129,6 @@ export interface ExecutingArtifact {
   readonly pageDir: string;
 }
 
-export const escapeRegex = (text: string): string =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 export const filesIdentity = (files: ReadonlyMap<string, Uint8Array>): string => {
   const entries = [...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const hasher = new Bun.CryptoHasher("sha256");

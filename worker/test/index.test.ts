@@ -28,8 +28,8 @@ vi.mock("cloudflare:workers", () => ({
 }));
 
 import { SAMPLE_POLICY } from "../../server/serving/http-policy";
+import { HOSTED_MODEL } from "../server/constants";
 import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
-import { HOSTED_MODEL } from "../src/model-proxy";
 import { COPY_KEPT, copyCookies, sessionReference } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 

@@ -10,7 +10,7 @@ import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
-import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
+import { SITE_MANIFEST } from "../../../../worker/server/constants.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import type { LeafRunner } from "../../lib/page-fixtures.ts";
 import { runChecked } from "../../lib/process.ts";

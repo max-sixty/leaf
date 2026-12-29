@@ -499,7 +499,9 @@ const peekContent = (h   , peek                            ) => {
               .on("mousedown", () => undefined, keepsFocus)
               .on("click", pressed)
               .onMount(StandsWhereTheUserIs({}))
-              .children(actionName(action)),
+              .children(
+                h.span.class("lf-compose-press-word").children(actionName(action)),
+              ),
         )
       : null,
   ];

@@ -2320,13 +2320,11 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(button).lf-inline-action[data-lf-tone="warn"] {
   color: var(--lf-warn-ink);
 }
-/* One standing among quieter words (`data-lf-hint`) wears their face: a passing
-   notice's Undo among a box's empty words at the floating panel field's end, as the
-   word and key that enter the box do, saying by its pointer alone that it takes a
-   press, since the user chose that the right side of a box holds its shortcut in one
-   format; a summary's count at its head; and a quote's label where it opens the
-   whole quote (surfaces.css), which a hovering pointer underlines as it does any
-   inline press. */
+/* One standing among quieter words (`data-lf-hint`) wears their face: a mode's Close at
+   the floating panel field's end, as the word and key that enter the box do, saying by
+   its pointer alone that it takes a press; a summary's count at its head; and a quote's
+   label where it opens the whole quote (surfaces.css), which a hovering pointer
+   underlines as it does any inline press. */
 .lf-inline-action[data-lf-hint] {
   color: inherit;
   font: inherit;
@@ -2343,37 +2341,32 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Trial (pointer-control field end): an external action at the floating panel field's end
    that has no adjacent control in the row (`data-lf-control`) wears a compact framed
    button face within one line height so swapping with placeholder text never shifts row
-   height. Tones distinguish Questions (`user`) and Threads (`thread`) from neutral
-   actions, each setting its role's ink on its role's tint (tokens.css). */
+   height. The frame is its word's. Its key takes the press too, and wears the box every
+   key badge wears, since the user chose that the right side of a box holds its shortcut
+   in one format. It stands beside the frame, whose top and bottom edges that box would
+   crowd from inside. Tones distinguish Questions (`user`) and Threads (`thread`) from
+   neutral actions, each setting its role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
+  font: var(--lf-font-status);
+}
+.lf-inline-action[data-lf-control] > .lf-compose-press-word {
+  align-content: center;
   min-height: 24px;
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
   border-radius: var(--lf-r-s);
   background-color: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   color: var(--lf-ink);
-  font: var(--lf-font-status);
-  text-decoration: none;
-  cursor: pointer;
 }
-.lf-inline-action[data-lf-control][data-lf-tone="user"] {
+.lf-inline-action[data-lf-control][data-lf-tone="user"] > .lf-compose-press-word {
   color: var(--lf-ok-ink);
   background-color: var(--lf-ok-tint);
   border-color: color-mix(in srgb, var(--lf-ok) 35%, transparent);
 }
-.lf-inline-action[data-lf-control][data-lf-tone="thread"] {
+.lf-inline-action[data-lf-control][data-lf-tone="thread"] > .lf-compose-press-word {
   color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   border-color: color-mix(in srgb, var(--lf-accent) 30%, transparent);
-}
-/* Inside a framed field-end control, the key badge drops its own box so it never crowds
-   the control's top and bottom edges while keeping its monospace key ink (`--lf-ink-2`). */
-.lf-inline-action[data-lf-control] .lf-key-badge {
-  min-width: 0;
-  height: auto;
-  padding: 0 1px;
-  border: 0;
-  background: none;
 }
 /* A transparent target whose look is drawn by what it holds, as a walk pip's `.lf-stop`
    bar is, or by the box it fills, as the notice at the folded icon is
@@ -2402,18 +2395,20 @@ input[data-lf-voice="leaf"]::placeholder {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .lf-inline-action[data-lf-control]:hover {
+  .lf-inline-action[data-lf-control]:hover > .lf-compose-press-word {
     background-color: color-mix(in srgb, var(--lf-ink) 9%, transparent);
     border-color: color-mix(in srgb, var(--lf-ink) 26%, transparent);
   }
-  .lf-inline-action[data-lf-control][data-lf-tone="user"]:hover {
+  .lf-inline-action[data-lf-control][data-lf-tone="user"]:hover
+    > .lf-compose-press-word {
     background-color: color-mix(in srgb, var(--lf-ok) 18%, transparent);
     border-color: var(--lf-ok);
   }
   /* The Threads tone's words wear the page's accent, which a fill stronger than the
      tint can leave under 4.5:1. Under the pointer the press keeps the tint, and the
      hover shows in its border turning to the accent. */
-  .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover {
+  .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover
+    > .lf-compose-press-word {
     background-color: var(--lf-accent-tint);
     border-color: var(--lf-accent);
   }

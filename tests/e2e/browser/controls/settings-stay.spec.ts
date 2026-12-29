@@ -167,13 +167,15 @@ test(
         `<h1>Replayed</h1><lf-playground id="which" label="Which part?"><form>
 <label id="two"><input type="checkbox" name="two"> Two</label>
 <footer><button>Use it</button><button id="reset" type="reset">Reset</button></footer>
-</form><p>The part.</p></lf-playground>${paragraphs(60)}<h2 id="far">Far away</h2>${paragraphs(20)}
+</form><p>The part.</p></lf-playground>${paragraphs(40)}
+<div id="clip">${paragraphs(40)}<h2 id="far">Far away</h2>${paragraphs(40)}</div>${paragraphs(40)}
 <script type="module">
   document.body.addEventListener("input", () => {
     document.body.dataset.heard = Number(document.body.dataset.heard ?? 0) + 1;
     document.getElementById("far").scrollIntoView();
   });
 </script>`,
+        { head: "<style>#clip { block-size: 600px; overflow: hidden }</style>" },
       ),
       { packages: ["playground"] },
     );
@@ -196,5 +198,20 @@ test(
     await heard(page, 4);
     await scrollSettled(page);
     expect(await pageAt(page), "a reset").toBe(0);
+
+    // The script scrolls the clipped box too, which stays where it stands on the page.
+    const clip = other.locator("#clip");
+    await other.keyboard.press("Shift");
+    await clip.evaluate((node) => {
+      node.scrollTop = 0;
+      node.scrollIntoView();
+      scrollBy({ top: -50, behavior: "instant" });
+    });
+    await scrollSettled(other);
+    const [read, before] = [await pageAt(other), await topOf(clip)];
+    await page.locator("#two").click();
+    await expect.poll(() => clip.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    await scrollSettled(other);
+    expect([await pageAt(other), await topOf(clip)]).toEqual([read, before]);
   },
 );

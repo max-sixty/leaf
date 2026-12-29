@@ -98,6 +98,7 @@ import {
   layoutWindow,
   placeBox,
   placeHolder,
+  scrollsContent,
   seenRect,
   showsContents,
   shownWindow,
@@ -652,9 +653,9 @@ function holdSetting(control                , ended            ) {
   let place = rides ?? readingAt(document.body);
   const boxes = [...scrollersOf(place)];
   if (!place || boxes.some(browserScrolls)) return null;
-  // A box the page's CSS makes scroll goes where the page's code scrolls it, so the box
-  // is what stays (reading-regions.js).
-  for (const box of scrollChainOf(placeHolder(place))) {
+  // A box the page's CSS makes scroll, or clips so that only code scrolls it, goes where
+  // the page's code scrolls it, so the box is what stays (reading-regions.js).
+  for (const box of scrollChainOf(placeHolder(place), scrollsContent)) {
     if (box === boxes[0]) break;
     place = box;
   }

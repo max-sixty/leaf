@@ -74,7 +74,12 @@ import {
   deliveryFor,
   questionFor,
 } from "../records/work-list-work.js";
-import { arrivesAtWith, heldQuestions, placeOf, questionStop } from "./question-stops.js";
+import {
+  arrivesAtWith,
+  heldQuestions,
+  placeOf,
+  questionStop,
+} from "./question-stops.js";
 import { CommentBox } from "../annotations/composing/box.js";
 import { PageNavigation, Undo } from "../records/app-services.js";
 
@@ -644,7 +649,11 @@ export const createWorkLists = Effect.gen(function* () {
         goal.steps.some(({ record }) => ids.includes(record.id)),
       );
     const lines = [...held].flatMap(([id, line]) => {
-      const record = standing.get(id)?.item.record ?? steps.get(id)?.record;
+      // A question the agent holds back since is on no list, and keeps its line.
+      const record =
+        standing.get(id)?.item.record ??
+        steps.get(id)?.record ??
+        get(workAtom).byId.get(id);
       if (!record) return [];
       if (owner === "agent")
         return [lineOf(get, steps.get(id) ?? leaf(record), drawing, line)];

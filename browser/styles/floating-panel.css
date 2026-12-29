@@ -1861,7 +1861,12 @@
     inset-inline-start: calc(16px - var(--lf-symbol-action-hit) / 2);
     color: var(--lf-ok);
   }
-  :is([data-lf-state="later"], [data-lf-state="done"], [data-lf-state="dropped"])
+  :is(
+      [data-lf-state="agent"],
+      [data-lf-state="later"],
+      [data-lf-state="done"],
+      [data-lf-state="dropped"]
+    )
     > .lf-row {
     color: var(--lf-muted);
   }

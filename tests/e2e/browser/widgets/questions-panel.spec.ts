@@ -703,6 +703,54 @@ test("an answer in Questions keeps its line and the q walk in order", async ({
   await expectWalkPosition(page, "Question 1 of 2");
 });
 
+test("questions the agent holds back keep their lines while Questions stands open", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(WALKED_PAGE);
+  const asked = await served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Claude",
+    revision: 1,
+    text: "Friday or Monday?",
+    question: true,
+  });
+  await openPage(page, served.url);
+  const view = await openQuestions(page);
+  const lines = view.locator(".lf-fp-work-item");
+  const tops = () =>
+    lines.evaluateAll((all) =>
+      all.map((line) => [
+        (line as HTMLElement).dataset["lfKey"],
+        line.getBoundingClientRect().top,
+      ]),
+    );
+  await expect(lines).toHaveCount(9);
+  const before = await tops();
+  await served.run([
+    "task",
+    "create",
+    served.pageDir,
+    "page",
+    "--title",
+    "Redraw the options",
+    "--gates",
+    "widget:pick-2",
+    "--gates",
+    `message:${asked.id}`,
+  ]);
+  await told(page);
+  await expect(page.locator(".lf-fp-filters button").nth(1)).toHaveText("Questions 7");
+  await rendered(page);
+  expect(await tops()).toEqual(before);
+
+  await page.keyboard.press("Escape");
+  await panelSettled(page, false);
+  await openQuestions(page);
+  await expect(lines).toHaveCount(7);
+});
+
 for (const [name, first] of [
   ["a question", false],
   ["the agent's first goal", true],

@@ -314,8 +314,10 @@ export const Summary = Html.component({
       $.evolve({
         given: ({ [key]: _, ...given }) => given,
       }).run(Announce.make({ words: `Not answered: ${why}`, shown: true })),
-    Listed: ($) =>
-      $.evolve({ given: (given) => stillGiven(given, $.props.goals ?? []) }),
+    Listed: ($) => {
+      const { goals } = $.props;
+      return goals ? $.evolve({ given: (given) => stillGiven(given, goals) }) : $.model;
+    },
     PickedShows: ($, { shows }) => $.emit(Events.Shows({ shows })),
     Narrowed: ($, { narrow }) => $.evolve({ narrow }),
     Wrote: ($, { text }) => $.run(KeepWords.make({ widget: $.props.widget, text })),

@@ -11,7 +11,7 @@ import {
   SETTLED_QUESTION_PAGE,
 } from "../harness/pages.ts";
 import { tokenColour } from "../harness/rings.ts";
-import { leafPage, runLeaf } from "../harness/serve.ts";
+import { leafPage } from "../harness/serve.ts";
 import {
   compareWith,
   openPage,
@@ -327,30 +327,24 @@ test("a printed page says which option carries the pick", async ({ page, serve }
 });
 
 test("a settled question keeps its heading above the answer", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(QUESTION_SHAPES_PAGE);
-  const created = JSON.parse(
-    await runLeaf(
-      [
-        "thread",
-        "create",
-        served.pageDir,
-        "--title",
-        "Settled in thread",
-        "--text",
-        "And settled in here.\n\n" +
-          '<section id="th-done-decision"><h3>Where, again?</h3>' +
-          '<lf-options id="th-done" settled>' +
-          '<lf-option id="th-redis" label="Redis" selected><strong>Redis</strong></lf-option>' +
-          '<lf-option id="th-pg" label="Postgres"><strong>Postgres</strong></lf-option>' +
-          "</lf-options></section>",
-      ],
-      isolatedSession.env,
-    ),
-  ) as { id: string };
+  const created = await served.leafJson<{ id: string }>([
+    "thread",
+    "create",
+    served.pageDir,
+    "--title",
+    "Settled in thread",
+    "--text",
+    "And settled in here.\n\n" +
+      '<section id="th-done-decision"><h3>Where, again?</h3>' +
+      '<lf-options id="th-done" settled>' +
+      '<lf-option id="th-redis" label="Redis" selected><strong>Redis</strong></lf-option>' +
+      '<lf-option id="th-pg" label="Postgres"><strong>Postgres</strong></lf-option>' +
+      "</lf-options></section>",
+  ]);
   await openPage(page, served.baseUrl);
   await openPanelThread(page, created.id);
 
@@ -396,20 +390,14 @@ test("a settled pick reads from the log, at its version's address and in an expo
     "Applied the backfill",
   );
   await waitForRevision(page, 2);
-  await runLeaf(
-    ["task", "status", served.pageDir, String(pick.id), "done"],
-    isolatedSession.env,
-  );
+  await served.run(["task", "status", served.pageDir, String(pick.id), "done"]);
   await told(page);
   const said = "Settled: Backfill first";
   const row = page.locator("#rollout .lf-settled");
   await expect(row).toHaveText(said);
 
   const exported = path.join(isolatedSession.dir, "rollout.html");
-  await runLeaf(
-    ["page", "export", served.pageDir, "--runtime", "--out", exported],
-    isolatedSession.env,
-  );
+  await served.run(["page", "export", served.pageDir, "--runtime", "--out", exported]);
   for (const url of [served.versionUrl(2), pathToFileURL(exported).href]) {
     const copy = await browser.newPage();
     await copy.goto(url);

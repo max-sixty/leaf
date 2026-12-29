@@ -79,6 +79,7 @@ import {
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { fallbackTitle, titleEvent } from "./thread-titles";
+import type { ReplyAddress, ReplyOptions, VoiceIdentity } from "./thread-types";
 
 const REFS_HINT =
   "; `leaf page state <page>` lists, under `activity.answers`, the `answer.ref` of each " +
@@ -96,36 +97,6 @@ export class OwedAnswerError extends Schema.TaggedError<
   override get message(): string {
     return this.reason;
   }
-}
-
-type VoiceIdentity = Readonly<{
-  readonly agent: string;
-  readonly session?: string;
-}>;
-
-interface ReplyAddress {
-  readonly parent?: string | undefined;
-  readonly responds?: string | undefined;
-  readonly ref?: string | undefined;
-}
-
-interface ReplyOptions {
-  readonly text?: string | undefined;
-  readonly emoji?: string | undefined;
-  readonly noReply?: boolean | undefined;
-  readonly done?: boolean | undefined;
-  readonly ephemeral?: boolean | undefined;
-  readonly question?: boolean | ReadonlyArray<string> | undefined;
-  readonly task?: Readonly<Record<string, unknown>> | undefined;
-  readonly running?: string | undefined;
-  readonly parentTask?: string | undefined;
-  readonly resolve?: boolean | undefined;
-  readonly quote?: string | undefined;
-  readonly element?: string | undefined;
-  readonly part?: string | undefined;
-  readonly detach?: boolean | undefined;
-  readonly attempt?: string | undefined;
-  readonly identity?: VoiceIdentity | undefined;
 }
 
 /**

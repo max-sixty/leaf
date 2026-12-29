@@ -948,7 +948,7 @@ test("Draw mode leaves an inline thread's reply usable, and writing in it ends t
   serve,
 }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1243,7 +1243,7 @@ test("a drawing can be sent without words", async ({ page, serve }) => {
 
 test("an inline thread keeps drawing context on the page", async ({ page, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1382,7 +1382,7 @@ test("a resolved thread's link opens the version with its drawing on it", async 
   await modeExit(page).click();
   const drawn = await markRelation(page, POSTED, "#plinth");
   const thread = String((await lastEvent(served))["id"]);
-  served.appendEvent({ kind: "resolve", author: "agent", thread, revision: 1 });
+  await served.appendEvent({ kind: "resolve", author: "agent", thread, revision: 1 });
   await told(page);
   await expect(page.locator(POSTED)).toHaveCount(0);
 
@@ -1483,7 +1483,7 @@ test("a drawing stays on its element when a reply moves its thread to another", 
   await modeExit(page).click();
   const before = await markBox(page, POSTED);
   const id = String((await lastEvent(served))["id"]);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: id,

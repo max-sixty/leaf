@@ -177,7 +177,7 @@ test("the icon flips below wrapped header and clamps height", async ({
 }) => {
   const served = await serve(TOP_PAGE);
   for (let i = 0; i < 25; i += 1)
-    appendComment(served, `Long thread item number ${i}`, { author: "agent" });
+    await appendComment(served, `Long thread item number ${i}`, { author: "agent" });
   await openPage(page, served.url);
   await page.setViewportSize({ width: 560, height: 760 });
   const { panel, leaf, seat, card, editor } = chrome(page);
@@ -267,7 +267,7 @@ test("an answer leaves a reply the user is in where it stands", async ({
   serve,
 }) => {
   const served = await serve(TOP_PAGE);
-  const root = appendComment(served, "Which job comes first?");
+  const root = await appendComment(served, "Which job comes first?");
   await openPage(page, served.url);
   await page.setViewportSize({ width: 900, height: 760 });
   await page.locator("#intro").click();
@@ -279,7 +279,7 @@ test("an answer leaves a reply the user is in where it stands", async ({
   await page.keyboard.type("And after");
   await settled(page);
   const written = await boxOf(reply);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -443,7 +443,7 @@ test("a user on the icon stays on it wherever it goes", async ({ page, serve }) 
 
 test("the icon ignores one rendered in a reply", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: "c-reply-icon",
     author: "agent",
@@ -516,7 +516,7 @@ test("the icon inherits styles, tab order, stacking, and hands off", async ({
 <script>const c=document.getElementById("cover");document.getElementById("show-cover").onclick=()=>{c.hidden=false};c.onclick=()=>{c.hidden=true};</script>`,
   );
   const served = await serve(html);
-  appendComment(served, "Unread message for dot check", { author: "agent" });
+  await appendComment(served, "Unread message for dot check", { author: "agent" });
   await openPage(page, served.url);
   const panel = page.locator(".lf-floating-panel");
   const [seatA, seatB] = [page.locator("#seat-a"), page.locator("#seat-b")];
@@ -656,7 +656,10 @@ for (const phone of [false, true] as const) {
       await expect(panel).toHaveAttribute("data-lf-rest", "mark");
       await withThreads();
 
-      appendComment(served, "Ready to ship?", { author: "agent", question: true });
+      await appendComment(served, "Ready to ship?", {
+        author: "agent",
+        question: true,
+      });
       await told(page);
       await expect(leaf).toHaveAccessibleName(/^Threads · 1 question/);
       await withThreads();
@@ -706,7 +709,7 @@ for (const phone of [false, true] as const) {
 
 test("the icon ends a mode that takes letters", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Restoring the feeders");
+  await appendComment(served, "Restoring the feeders");
   await openPage(page, served.url);
   const chip = page.locator(".lf-fp-mode");
   for (const [key, mode] of [
@@ -859,7 +862,7 @@ test("the seated Leaf says only what the page and Leaf do not show", async ({
         '<lf-option id="finish-wax">Wax</lf-option></lf-options></lf-group></main>',
     ),
   );
-  appendComment(served, "Is the rail wide enough?");
+  await appendComment(served, "Is the rail wide enough?");
   const page = await openPage(
     await watchedBrowser.newPage({ nativeFrames: true }),
     served.url,

@@ -220,7 +220,7 @@ interface LateWindow extends Window {
 const longThread = (root: Omit<typeof LONG_THREAD_ROOT, "anchor">, turns: number) => [
   root,
   ...Array.from({ length: turns }, (_, turn) => ({
-    kind: "reply",
+    kind: "reply" as const,
     author: turn % 2 === 0 ? ("agent" as const) : ("user" as const),
     ...(turn % 2 === 0 ? { agent: "Claude" } : {}),
     parent: root.id,
@@ -1232,11 +1232,11 @@ test("panel height motion keeps row, controls, reply outlet, and header unclippe
 
   await test.step("sending into a capped full thread view keeps box top and title steady", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Is the window long enough?");
+    const root = await appendComment(served, "Is the window long enough?");
     for (let turn = 0; turn < 8; turn += 1) {
       const text = `Turn ${turn}. ${"Forty-eight hours covers the first cohort. ".repeat(6)}`;
-      if (turn % 2 === 0) appendAgentReply(served, root, text);
-      else appendUserReply(served, root, text);
+      if (turn % 2 === 0) await appendAgentReply(served, root, text);
+      else await appendUserReply(served, root, text);
     }
     await floating(page, served.url);
     await fromBody(page, "t");
@@ -1593,10 +1593,10 @@ test("a long draft offers more room at a press, and a view open over it takes th
 /** Open the first of two threads in the panel, with what a test of its width reads. */
 async function openWidening(page: Page, serve: ServeFixture) {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "First thread with a table to read.", {
+  await appendComment(served, "First thread with a table to read.", {
     anchor: { element: "p0" },
   });
-  appendComment(served, "Second thread in the queue.");
+  await appendComment(served, "Second thread in the queue.");
   await floating(page, served.url);
   await resized(page, 1280, 800);
   await threadsInPanel.call("choose", page);

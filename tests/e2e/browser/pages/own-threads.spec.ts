@@ -40,7 +40,7 @@ test("the lunch chat keeps its box as a comment is taken back, and shows what is
     await expect(stream.getByRole("listitem").first()).toBeInViewport();
   };
   await scrollUp();
-  appendAgentReply(served, "lc-main", "The butcher rang.");
+  await appendAgentReply(served, "lc-main", "The butcher rang.");
   await chat.getByRole("button", { name: "New message below" }).click();
   await expect(chat.getByText("The butcher rang.")).toBeInViewport({ ratio: 1 });
   await expect(chat.getByRole("button", { name: "New message below" })).toBeHidden();
@@ -66,7 +66,7 @@ test("the lunch chat carries a comment on a passage to its answer", async ({
     (event) => event["text"] === "salted water?",
   ) as unknown as { readonly id: string };
 
-  appendAgentReply(served, comment.id, "Yes, and keep the lid off.");
+  await appendAgentReply(served, comment.id, "Yes, and keep the lid off.");
   const answer = chat.getByText("Yes, and keep the lid off.");
   await expect(answer).toBeInViewport({ ratio: 1 });
 

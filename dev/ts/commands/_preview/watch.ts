@@ -20,7 +20,7 @@ import {
   KERNEL_ASSET_FILES,
   readPackageBytes,
 } from "../../../../server/source/layer-sheets.ts";
-import { STAGED_NAME_RE } from "../../../../server/storage/files.ts";
+import { isWithinDir, STAGED_NAME_RE } from "../../../../server/storage/files.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { ASSETS_LOCK, assetsCacheDir, assetsCheckout } from "../../lib/leaf-assets.ts";
 import {
@@ -34,20 +34,15 @@ import {
   mediaManifest,
   mediaSource,
   pageFiles,
-  safeRealPath,
   sourceManifest,
   sourceManifestCandidates,
   walkFiles,
   withSuffix,
 } from "../../lib/page-fixtures.ts";
+import { resolvePath, toPosix } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
 const SKIP_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);
-
-const isInside = (child: string, parent: string): boolean => {
-  const rel = path.relative(parent, child);
-  return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
-};
 
 // --- TypeScript compilation (`build/typescript.mjs`) ---
 
@@ -93,7 +88,7 @@ const typescriptModules = (
     const mod = yield* loadTypescriptBuild;
     return yield* tryAsync(async () =>
       (await mod.typescriptModules(runtime)).map((rel) =>
-        safeRealPath(path.join(runtime, rel)),
+        resolvePath(path.join(runtime, rel)),
       ),
     );
   });
@@ -103,11 +98,11 @@ const typescriptModules = (
  * server restart alone cannot refresh.
  */
 export const workerInputs = (runtime: string): Array<string> => {
-  const resolved = safeRealPath(runtime);
+  const resolved = resolvePath(runtime);
   const probesDir = path.join(resolved, "server", "render", "render-probes");
   const vendorDir = path.join(resolved, "server", "vendor");
   const serverFiles = walkFiles(path.join(resolved, "server")).filter((file) => {
-    if (isInside(file, probesDir) || isInside(file, vendorDir)) return false;
+    if (isWithinDir(file, probesDir) || isWithinDir(file, vendorDir)) return false;
     if (file.endsWith(".test.ts")) return false;
     return file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".json");
   });
@@ -125,10 +120,10 @@ export const workerInputs = (runtime: string): Array<string> => {
 };
 
 export const workerIdentity = (runtime: string): string => {
-  const resolved = safeRealPath(runtime);
+  const resolved = resolvePath(runtime);
   const files = new Map<string, Uint8Array>();
   for (const full of workerInputs(resolved)) {
-    const rel = path.relative(resolved, full).split(path.sep).join("/");
+    const rel = toPosix(path.relative(resolved, full));
     files.set(rel, readFileSync(full));
   }
   return filesIdentity(files);
@@ -141,7 +136,7 @@ const readTreePaths = (
 ): Effect.Effect<Array<string>, never, FileSystem.FileSystem | Path.Path> =>
   isDir(root)
     ? readPackageFiles(root, names, dirs).pipe(
-        Effect.map((rels) => rels.map((rel) => safeRealPath(path.join(root, rel)))),
+        Effect.map((rels) => rels.map((rel) => resolvePath(path.join(root, rel)))),
         Effect.orElseSucceed(() => [] as Array<string>),
       )
     : Effect.succeed([]);
@@ -151,7 +146,7 @@ const payloadServerInputs = (
   runtime: string,
 ): Effect.Effect<Array<string>, never, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const resolved = safeRealPath(runtime);
+    const resolved = resolvePath(runtime);
     const browserSource = yield* readTreePaths(
       path.join(resolved, "browser"),
       ["leaf.js"],
@@ -186,7 +181,7 @@ const readKernelAssetPaths = (
       if (isFile(full)) files.set(rel, readFileSync(full));
     }
     yield* collectImportedSheets(browserDir, files).pipe(Effect.ignore);
-    return [...files.keys()].map((rel) => safeRealPath(path.join(browserDir, rel)));
+    return [...files.keys()].map((rel) => resolvePath(path.join(browserDir, rel)));
   });
 
 const readPackageInputPaths = (
@@ -194,7 +189,7 @@ const readPackageInputPaths = (
 ): Effect.Effect<Array<string>, never, FileSystem.FileSystem | Path.Path> =>
   readPackageBytes(pkgRoot).pipe(
     Effect.map(({ bytes }) =>
-      [...bytes.keys()].map((rel) => safeRealPath(path.join(pkgRoot, rel))),
+      [...bytes.keys()].map((rel) => resolvePath(path.join(pkgRoot, rel))),
     ),
     Effect.orElseSucceed(() => [] as Array<string>),
   );
@@ -218,13 +213,13 @@ export const watchPaths = (
   FileSystem.FileSystem | Path.Path | FileLock | ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
-    const resolvedRuntime = safeRealPath(runtime);
-    const runtimeBrowser = safeRealPath(path.join(resolvedRuntime, "browser"));
-    const resolvedRoots = new Set(roots.map(safeRealPath));
+    const resolvedRuntime = resolvePath(runtime);
+    const runtimeBrowser = resolvePath(path.join(resolvedRuntime, "browser"));
+    const resolvedRoots = new Set(roots.map(resolvePath));
 
     const pkgPaths: Array<string> = [...(yield* readKernelAssetPaths(runtimeBrowser))];
     for (const root of roots) {
-      if (safeRealPath(root) === runtimeBrowser) continue;
+      if (resolvePath(root) === runtimeBrowser) continue;
       pkgPaths.push(...(yield* readPackageInputPaths(root)));
     }
 
@@ -241,7 +236,7 @@ export const watchPaths = (
     const companions = pageFiles(source);
     const media = yield* mediaSource(source);
     const checkout = assetsCheckout(source);
-    const cacheDir = safeRealPath(yield* assetsCacheDir());
+    const cacheDir = resolvePath(yield* assetsCacheDir());
     const [composed, composedTrees] = yield* compositionInputs(source);
     const sharedMedia =
       sharedMediaManifest !== null && isFile(sharedMediaManifest)
@@ -255,8 +250,7 @@ export const watchPaths = (
       }
     }
 
-    const mediaInsideCache =
-      safeRealPath(media) === cacheDir || isInside(safeRealPath(media), cacheDir);
+    const mediaInsideCache = isWithinDir(resolvePath(media), cacheDir);
     const pageCandidates: Array<string> = [
       source,
       dataFile(source),
@@ -272,7 +266,7 @@ export const watchPaths = (
       path.join(path.dirname(source), "media"),
       ...sharedMedia,
     ];
-    const page = new Set(pageCandidates.map(safeRealPath));
+    const page = new Set(pageCandidates.map(resolvePath));
 
     const discovering = new Set(
       [
@@ -280,7 +274,7 @@ export const watchPaths = (
         companions,
         path.join(path.dirname(source), "media"),
         ...sharedMedia,
-      ].map(safeRealPath),
+      ].map(resolvePath),
     );
 
     const trees = new Set<string>([
@@ -293,7 +287,7 @@ export const watchPaths = (
 
     return {
       paths: new Set<string>([...layer, ...page]),
-      trees: new Set<string>([...trees].map(safeRealPath)),
+      trees: new Set<string>([...trees].map(resolvePath)),
     };
   });
 
@@ -342,7 +336,7 @@ export const diffSnapshots = (
 const isWatched = (file: string, watched: Watched): boolean => {
   if (watched.paths.has(file)) return true;
   for (const tree of watched.trees) {
-    if (isInside(file, tree)) return true;
+    if (isWithinDir(file, tree)) return true;
   }
   return false;
 };

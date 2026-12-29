@@ -47,9 +47,9 @@ import {
   readFixture,
   refreshData,
   refreshMedia,
-  safeRealPath,
   sourcePackages,
 } from "../lib/page-fixtures.ts";
+import { resolvePath } from "../lib/paths.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { useTempDirs } from "../test-helpers.ts";
 import {
@@ -202,7 +202,7 @@ describe("preview fixtures, media, data, and export", () => {
     const pkgs = await runLive(sourcePackages(source, REPO_ROOT));
     expect(pkgs).toHaveLength(1);
     const roots = await runLive(sourceRoots(source, REPO_ROOT));
-    expect(roots.map(safeRealPath)).toContain(safeRealPath(pkgCopy));
+    expect(roots.map(resolvePath)).toContain(resolvePath(pkgCopy));
 
     const exported = await runLive(
       exportPreview(REPO_ROOT, LEAF_BIN, source, "held-copy", tmp),

@@ -16,9 +16,10 @@ import { inChrome } from "../base/ui-marks.js";
 import { reveal } from "../dom/widget-elements.js";
 import { keeps, keepsOnEach, keepsOnOne } from "../lib/keeps.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
+import { threadList } from "../records/thread/state.js";
+import { workAtom } from "../records/work/place.js";
 import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
-import { selectPart } from "../state/semantic-state.js";
 import { isTask, type Question } from "../state/work/source.js";
 
 const GROUP = '[data-lf-reading-role="group"]';
@@ -27,11 +28,6 @@ const STRUCTURE =
 
 type Focus = Readonly<{ target: string | null; expanded: boolean }>;
 const UNFOCUSED: Focus = { target: null, expanded: false };
-
-const questionsPart = selectPart((root) =>
-  root.effective.work.all.filter((item): item is Question => !isTask(item)),
-);
-const threadsPart = selectPart((root) => root.effective.thread.collection.threads);
 
 /** The authored container to isolate for a focused element, from declared HTML structure:
  *  its asking group, or the section, article or pane directly around the group where the
@@ -49,9 +45,9 @@ function sliceAround(element: Element): Element {
 /** What `target` names, a question, a thread or an element: its slice, null where the page
  *  draws none, and its thread. A question about no element is the whole page's. */
 function resolveFocus(target: string, get: AtomRead) {
-  const questions = get(questionsPart.atom);
+  const questions = get(workAtom).all.filter((item): item is Question => !isTask(item));
   const placeOf = (id: string | null) =>
-    get(threadsPart.atom).find((thread) => thread.id === id)?.anchor?.element;
+    threadList(get).find((thread) => thread.id === id)?.anchor?.element;
   const named = target.startsWith("thread:") ? target.slice("thread:".length) : null;
   const question =
     questions.find(

@@ -22,6 +22,7 @@ import { runDirectory, userError } from "../lib/cli.ts";
 import type * as KeyRoutesMod from "../../in_page/key_routes.ts";
 import type * as WordsSurveyMod from "../../in_page/words_survey.ts";
 import { namedSource } from "../lib/page-fixtures.ts";
+import { toPosix } from "../lib/paths.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { makeState } from "../lib/states/index.ts";
 import {
@@ -255,7 +256,7 @@ const runPageSurvey = async (
       later: later.seat,
       later_says: later.says,
       heard_later: later.heard,
-      shot: path.relative(outDir, shotPath).split(path.sep).join("/"),
+      shot: toPosix(path.relative(outDir, shotPath)),
     };
     rows.push(row);
     return row;

@@ -23,6 +23,7 @@ import { activeDraftRecord, draftAtom, replyContext, saveDraft } from "../drafts
 import { sendMessage } from "../draft-delivery.js";
 import { readSendFoot, SendFootSchema } from "./reply-landing.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
+import { runsIf } from "../../dom/keyboard/key-reading.js";
 import { createHeightTransition, type HeightTransition } from "../../dom/motion.js";
 import { editable } from "../../state/thread/model.js";
 import { EditorSessions, sessionAtom } from "../editor-sessions.js";
@@ -260,7 +261,7 @@ const ReplyBoxNoDeps = Html.component({
           command: "message.edit.last",
           title: "edit last message",
           keys: ["ArrowUp"],
-          does: empty && h.reads.last ? "runs" : "unavailable",
+          does: runsIf(Boolean(empty && h.reads.last)),
         },
       ],
     };

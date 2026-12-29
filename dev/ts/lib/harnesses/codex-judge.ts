@@ -11,8 +11,9 @@ import { Effect } from "effect";
 import type { ApiProvider, ProviderResponse } from "promptfoo";
 import { stringify } from "smol-toml";
 import { tryAsync } from "../errors.ts";
+import { resolvePath } from "../paths.ts";
 import type { JsonRecord } from "./child.ts";
-import { childHome, codexHome, codexProgram, resolvePath, scratch } from "./sandbox.ts";
+import { childHome, codexHome, codexProgram, scratch } from "./sandbox.ts";
 
 export interface CodexJudgeConfig {
   readonly model: string;

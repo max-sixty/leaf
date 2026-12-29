@@ -74,6 +74,7 @@ import {
   targetSegments,
 } from "../../readings/resolved-target.js";
 import { holdsDraft } from "../../records/comment-field.js";
+import { alike } from "../../base/snapshot.js";
 
 import { sendMessage } from "../../records/draft-delivery.js";
 import {
@@ -85,7 +86,6 @@ import {
 } from "../../records/draft-editors.js";
 import {
   activeDraft,
-  alike,
   anchoredCommentBoxCtx,
 
   anchoredCommentBoxPayload,

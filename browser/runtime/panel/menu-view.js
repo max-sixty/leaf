@@ -11,6 +11,7 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
+import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionSvg, symbolSvg } from "../lib/symbols.js";
 import { drawInline,             } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
@@ -21,7 +22,6 @@ import { menuRow } from "./menu-row.js";
 import { PanelEvents } from "./panel-events.js";
 import {
   holdsSearch,
-  keepsFocus,
   ListboxRef,
   optionAttrs,
   PanelRowRef,

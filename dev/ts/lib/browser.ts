@@ -168,7 +168,7 @@ const FIREFOX_PREFS = {
 } as const;
 
 const POINTER_INIT = `for (const t of ["pointermove","pointerdown","pointerup","dragend"]) addEventListener(t, (e) => { if ((e.pointerType ?? "mouse") === "mouse") globalThis.__lfPointer = { x: e.clientX, y: e.clientY, buttons: e.buttons }; }, { capture: true, passive: true });`;
-const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "person.js");
+const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "person.js");
 const BROWSER_PROBES = "dev/in_page/browser_probes.js";
 
 const importPlaywright = tryAsync(() => import("playwright-core"));

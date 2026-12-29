@@ -1,11 +1,42 @@
 #!/bin/sh
-# Runs `leaf-dev` from this checkout: a command with a module in `dev/ts/commands/` on
-# Bun, and any other in Python (`dev/leaf_dev/cli.py`), which also prints the whole list.
+# Runs `leaf-dev` from this checkout on Bun (>= 1.5.0, chosen by `bin/leaf _bun`):
+# each command is a module in `dev/ts/commands/`.
+#
+# `setup` is what installs `node_modules` and may run beside another setup writing it, so
+# it reads Leaf's dependencies from the bundles in `server/vendor/`, as `bin/leaf` does.
+# When `bin/leaf _bun` finds no acceptable Bun (missing or older than Leaf needs), `setup`
+# installs or updates Bun under `bun.lock` before launching TypeScript.
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 PATH="$PATH:$HOME/.bun/bin:$HOME/.local/bin"
-bun=bun
-[ -x "$HOME/.bun/bin/bun" ] && bun="$HOME/.bun/bin/bun"
-if [ -n "${1:-}" ] && [ -f "$root/dev/ts/commands/$1.ts" ]; then
-    exec "$bun" --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/dev/tsconfig.json" "$root/dev/ts/main.ts" "$@"
+
+tsconfig="$root/dev/tsconfig.json"
+if [ "${1:-}" = setup ]; then
+    tsconfig="$root/server/vendor/tsconfig.json"
+    if ! bun=$("$root/bin/leaf" _bun 2>/dev/null); then
+        case " $* " in
+        *" --help "* | *" -h "*) ;;
+        *)
+            state="${XDG_STATE_HOME:-$HOME/.local/state}/leaf"
+            lock="$state/bun.lock"
+            mkdir -p "$state"
+            # shellcheck disable=SC2016
+            install_bun='
+                "$1/bin/leaf" _bun >/dev/null 2>&1 && exit 0
+                echo "$ curl -fsSL https://bun.sh/install | bash"
+                curl -fsSL https://bun.sh/install | bash >&2
+            '
+            if command -v flock >/dev/null; then
+                flock -n "$lock" true 2>/dev/null || echo "Waiting for the setup that holds $lock"
+                flock "$lock" sh -c "$install_bun" _ "$root"
+            else
+                lockf -k -t 0 "$lock" true 2>/dev/null || echo "Waiting for the setup that holds $lock"
+                lockf -k "$lock" sh -c "$install_bun" _ "$root"
+            fi
+            ;;
+        esac
+        bun=$("$root/bin/leaf" _bun) || exit $?
+    fi
+else
+    bun=$("$root/bin/leaf" _bun) || exit $?
 fi
-exec uv run --frozen --project "$root" python -m leaf_dev "$@"
+exec "$bun" --no-install --no-env-file --config=/dev/null --tsconfig-override="$tsconfig" "$root/dev/ts/main.ts" "$@"

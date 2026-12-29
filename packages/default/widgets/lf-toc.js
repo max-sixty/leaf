@@ -44,10 +44,13 @@ import {
 
   widgetProps,
 } from "/runtime/effect-widget.js";
+import { SECTION_TAGS } from "/runtime/lib/element-title.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { drawInline,             } from "/runtime/lib/inline.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
+import { clamp } from "/runtime/lib/rect.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
+import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
 import { searchCounts } from "./search-counts.js";
@@ -64,16 +67,10 @@ import { searchCounts } from "./search-counts.js";
 const levelOf = (node               ) => Number(/^h([1-6])$/.exec(node.tag)?.[1] ?? 0);
 const idOf = (node               ) =>
   node.attrs.id?.startsWith("lf-") ? undefined : node.attrs.id;
-const within = (node               ) =>
-  node.tag === "template" || node.opaque
-    ? []
-    : node.children.filter((child) => typeof child !== "string");
 const opens = (holder               , node               ) =>
   holder.children.find((child) => typeof child !== "string" || child.trim()) === node;
 const takesTitle = (node               ) =>
-  node.tag === "section" ||
-  node.tag === "article" ||
-  node.marks?.["data-lf-reading-role"] === "group";
+  SECTION_TAGS.has(node.tag) || node.marks?.["data-lf-reading-role"] === "group";
 
 /** The view or `main` around the contents `id`, null outside both. */
 function scopeOf(
@@ -85,7 +82,7 @@ function scopeOf(
     if (typeof node === "string") continue;
     if (node.tag === "lf-toc" && node.attrs.id === id) return around;
     const holder = node.view || node.tag === "main" ? node : around;
-    const found = scopeOf(within(node), id, holder);
+    const found = scopeOf(childElements(node), id, holder);
     if (found !== undefined) return found;
   }
   return undefined;
@@ -98,7 +95,7 @@ function destinationOf(heading               , holders                          
   let outer = holders;
   if (outer[0]?.tag === "hgroup") {
     [titled = heading, ...outer] = outer;
-    if (within(titled).find(levelOf) !== heading) return titled;
+    if (childElements(titled).find(levelOf) !== heading) return titled;
   }
   let destination = titled;
   for (const holder of outer) {
@@ -115,12 +112,11 @@ export function readOutline(
   { id, maxLevel }     ,
 )                                                                {
   const scope =
-    scopeOf(page, id) ??
-    page.find((node) => typeof node !== "string" && node.tag === "main");
-  if (!scope || typeof scope === "string") return { scope: null, sections: [] };
+    scopeOf(page, id) ?? elementChildren(page).find(({ tag }) => tag === "main");
+  if (!scope) return { scope: null, sections: [] };
   const headings                                                           = [];
   const walk = (node               , holders                          ) => {
-    for (const child of within(node))
+    for (const child of childElements(node))
       if (levelOf(child))
         headings.push({ heading: child, destination: destinationOf(child, holders) });
       // A Markdown body's headings are its widget's words, not the page's sections.
@@ -320,7 +316,7 @@ function fit(box             , links               , shown         , end        
     if (needs(kept, full, line / 2) <= track) sizes = heights(false);
   }
   const spare = (track - needs(kept, sizes)) / Math.max(1, kept.length - 1);
-  const gap = Math.max(0, Math.min(line / 2, spare));
+  const gap = clamp(spare, 0, line / 2);
   const first = kept[0] .top;
   let next = 0;
   for (const stand of kept) {
@@ -329,7 +325,7 @@ function fit(box             , links               , shown         , end        
   }
   next = track + gap;
   for (const stand of kept.toReversed()) {
-    stand.at = Math.max(0, Math.min(stand.at, next - sizes[stand.row]  - gap));
+    stand.at = clamp(stand.at, 0, next - sizes[stand.row]  - gap);
     next = stand.at;
   }
   return kept;

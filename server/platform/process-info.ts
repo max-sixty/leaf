@@ -7,6 +7,7 @@
  * readings are needed (avoiding setuid `/bin/ps`, which macOS Seatbelt refuses).
  */
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import { errorCode } from "./fs-ops";
 import {
   CTL_KERN,
   KERN_ARGMAX,
@@ -49,12 +50,7 @@ const signalProbe = (pid: number): "alive" | "dead" | "eperm" => {
     process.kill(pid, 0);
     return "alive";
   } catch (cause) {
-    const code =
-      typeof cause === "object" && cause !== null && "code" in cause
-        ? String((cause as { code?: unknown }).code)
-        : undefined;
-    if (code === "EPERM") return "eperm";
-    return "dead";
+    return errorCode(cause) === "EPERM" ? "eperm" : "dead";
   }
 };
 

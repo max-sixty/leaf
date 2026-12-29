@@ -2,7 +2,7 @@
  * Sample the floating panel icon's mark and focus outline from each frame Chromium's
  * screencast delivers while the panel folds and unfolds by keyboard and folds by pointer:
  *
- *     uv run leaf-dev probe SOURCE --journey dev/ts/panel-paint.ts [--base]
+ *     dev/leaf-dev probe SOURCE --journey dev/ts/panel-paint.ts [--base]
  *
  * Returns, for each route, the frames swapped between its input and the end of its
  * motion, how many distinct mark positions fell between the two resting places, the

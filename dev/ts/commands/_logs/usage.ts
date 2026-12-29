@@ -12,14 +12,18 @@ import * as parse5 from "parse5";
 import { LiveAgentsLayer } from "../../../../server/agents/live-layer.ts";
 import { subcommandLoaders } from "../../../../server/commands/loaders.ts";
 import { knownPages } from "../../../../server/pages/hosting.ts";
-import { getOrInsert } from "../../../../server/records/events.ts";
-import { walkParse5Elements } from "../../../../server/records/markup-checks.ts";
+import { getOrInsert } from "../../../../server/platform/util.ts";
 import {
   type ObservationInstant,
   type ObservationRecord,
   readObservations,
 } from "../../../../server/records/observations.ts";
 import { PageServices } from "../../../../server/serving/service-record.ts";
+import {
+  type HtmlNode,
+  htmlElements,
+  isHtmlTemplate,
+} from "../../../../server/source/html.ts";
 import { readLayerPackagesRaw } from "../../../../server/source/layer.ts";
 import { isElementName } from "../../../../server/source/registry.ts";
 import { statIfExists } from "../../../../server/storage/files.ts";
@@ -136,18 +140,16 @@ const surveyUsage = Effect.fn("logs.surveyUsage")(function* (
     Effect.fnUntraced(function* (page) {
       const html = yield* readText(pathService.join(page, "index.html"));
       if (html !== undefined) {
-        const count = (element: parse5.DefaultTreeAdapterTypes.Element): void => {
-          if (widgets.has(element.tagName)) {
-            getOrInsert(held, element.tagName, () => new Set()).add(page);
-            uses.set(element.tagName, (uses.get(element.tagName) ?? 0) + 1);
+        const count = (root: HtmlNode): void => {
+          for (const element of htmlElements(root)) {
+            if (widgets.has(element.tagName)) {
+              getOrInsert(held, element.tagName, () => new Set()).add(page);
+              uses.set(element.tagName, (uses.get(element.tagName) ?? 0) + 1);
+            }
+            if (isHtmlTemplate(element)) count(element.content);
           }
-          if ("content" in element)
-            walkParse5Elements(
-              element.content as parse5.DefaultTreeAdapterTypes.DocumentFragment,
-              count,
-            );
         };
-        walkParse5Elements(parse5.parse(html), count);
+        count(parse5.parse(html));
       }
 
       const packages = yield* readLayerPackagesRaw(page);

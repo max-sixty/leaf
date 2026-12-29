@@ -7,6 +7,7 @@
  * its parsed fragment is kept for as long as the log's reading keeps the event.
  */
 import { Equal, Predicate } from "effect";
+import { getOrInsert } from "../platform/util";
 import {
   type LfElementRecord,
   type SourceDocument,
@@ -20,7 +21,7 @@ import {
   type FoldedEdit,
   type FoldedMessage,
   type ServedAnchor,
-  getOrInsert,
+  withdrawnIds,
 } from "./events";
 import { type AdmissionFinding, makeFinding } from "./findings";
 
@@ -28,16 +29,6 @@ export type Coordinate = readonly [widget: string, unit: string, verb: string];
 
 export const coordinateKey = (coordinate: Coordinate): string =>
   `${coordinate[0]}\0${coordinate[1]}\0${coordinate[2]}`;
-
-export const withdrawnIds = (events: ReadonlyArray<EventRecord>): Set<string> => {
-  const ids = new Set<string>();
-  for (const event of events) {
-    if (event.kind === "undo" && event.undoes.length > 0) {
-      ids.add(event.undoes);
-    }
-  }
-  return ids;
-};
 
 export const eventCoordinate = (
   event: EventMap["action"] | EventMap["report"],

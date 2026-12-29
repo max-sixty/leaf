@@ -98,6 +98,10 @@ if [ -n "$why" ]; then
     exit 127
 fi
 case "${1:-}" in
+_bun)
+    printf '%s\n' "$bun"
+    exit 0
+    ;;
 _watch-rewake)
     shift
     exec "$bun" --no-install --no-env-file --config=/dev/null "$root/hooks/scripts/background-watch.ts" "$@"

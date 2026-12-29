@@ -4,7 +4,7 @@
  * observed.
  */
 import path from "node:path";
-import { getOrInsert } from "../../../../server/records/events.ts";
+import { getOrInsert } from "../../../../server/platform/util.ts";
 import {
   authorLabel,
   checkSummary,

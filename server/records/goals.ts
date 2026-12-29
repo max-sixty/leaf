@@ -3,9 +3,10 @@
  *
  * Pure TypeScript folds over event logs, questions, and task records.
  */
+import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import { GOAL_ATTRIBUTE } from "../source/registry";
-import { type EventRecord, getOrInsert } from "./events";
+import type { EventRecord } from "./events";
 import { type AdmissionFinding, makeFinding } from "./findings";
 import type { QuestionRecord } from "./questions";
 import { type WorkRecord, leading } from "./standing";

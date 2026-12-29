@@ -30,7 +30,7 @@ import {
   answerCommand,
   workState,
 } from "../records/activity";
-import { type EventMap, type EventRecord, loggedIds } from "../records/events";
+import type { EventMap, EventRecord } from "../records/events";
 import { PLACEMENTS, makeCheckFinding } from "../records/findings";
 import { noteObservation } from "../records/observations";
 import { type DrawnVisual, drawnVisuals } from "../records/render-reading";
@@ -114,15 +114,6 @@ export const parseAnswerRef = (
     };
   } catch {
     return undefined;
-  }
-};
-
-/** Mint a unique 8-hex event id not present in `events`. */
-export const newEventId = (events: ReadonlyArray<EventRecord>): string => {
-  const used = loggedIds(events);
-  while (true) {
-    const candidate = randomHex(4);
-    if (!used.has(candidate)) return candidate;
   }
 };
 

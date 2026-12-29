@@ -1,7 +1,7 @@
 # Testing leaf
 
 This suite protects shipped Leaf behavior. It is TypeScript and JavaScript, run by
-Playwright, Bun and Vitest; developer-tool tests, the Python ones included, belong in
+Playwright, Bun and Vitest; developer-tool tests belong in
 `dev/` (`dev/AGENTS.md`, "Tests").
 
 Agents wrote most of this suite, and many of its tests assert the shape the code had

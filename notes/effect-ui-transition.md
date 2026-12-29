@@ -1,7 +1,8 @@
 # Effect UI transition
 
-The move of Leaf's browser runtime onto Effect UI. This file holds the goal, where the
-move stands, the maintainer's decisions and how a change is judged. No rebuild is planned.
+The move of Leaf's browser runtime onto Effect UI, which the maintainer counts as
+finished. This file holds the goal, where the code stands, the maintainer's decisions and
+how a change is judged.
 `browser/AGENTS.md`, "Renderers", says how the code is written.
 
 ## Goal
@@ -67,8 +68,6 @@ holds (`records/history.ts`).
 ## Judging a change
 
 - Judge a change by the owner, writer or round trip it takes out.
-- Answer for growth with `leaf-dev bench`, base beside head. Don't compare designs by
-  timings.
 - Ask the maintainer before a change that would reopen a decision above, patch or work
   around Effect, edit the census, or leave two owners for one job. When a change that
   retires old forms would still raise the census's total, show the maintainer the counts

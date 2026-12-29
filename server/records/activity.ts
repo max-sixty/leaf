@@ -6,14 +6,10 @@
  * zero `Date.now()`, zero global caches or hidden I/O).
  */
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
+import { getOrInsert } from "../platform/util";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
-import {
-  type EventRecord,
-  type FoldedMessage,
-  acknowledged,
-  getOrInsert,
-} from "./events";
+import { type EventRecord, type FoldedMessage, acknowledged } from "./events";
 import { type DescribedElement, aboutElement, threadElement } from "./facts";
 import { answeredInWords, discussedBy, threadTopics } from "./questions";
 import type {

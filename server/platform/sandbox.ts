@@ -7,26 +7,15 @@
  * variable and how to run Leaf outside it, instead of surfacing a raw stack
  * trace.
  */
-import {
-  Config,
-  Effect,
-  type FileSystem,
-  Path,
-  PlatformError,
-  Predicate,
-} from "effect";
+import { Effect, type FileSystem, Path, PlatformError, Predicate } from "effect";
 import * as net from "node:net";
 import { pluginRoot } from "../storage/files";
+import { SANDBOX_ENV_VARS } from "./env";
 import { FileLockError } from "./file-lock";
 import { RefusedError, errorMessage } from "./refusals";
+import { readEnv } from "./util";
 
 const SANDBOX_CODES: ReadonlySet<unknown> = new Set(["EPERM", "EROFS"]);
-
-const readEnv = (name: string): Effect.Effect<string> =>
-  Config.String(name).pipe(
-    Config.withDefault(""),
-    Effect.orElseSucceed(() => ""),
-  );
 
 const probeTcpConnect = (
   host: string,
@@ -51,6 +40,7 @@ const antigravitySandboxRemedy = (
   Effect.gen(function* () {
     if (!(yield* readEnv("ANTIGRAVITY_AGENT"))) return undefined;
     const address = yield* readEnv("ANTIGRAVITY_LS_ADDRESS");
+    if (address === undefined) return undefined;
     const endpoint = URL.parse(`http://${address}`);
     if (!endpoint?.port) return undefined;
     const host =
@@ -85,19 +75,17 @@ export const sandboxRemedy: Effect.Effect<
     "rerun it with the `run` tool of the `leaf` MCP server, which runs leaf outside " +
     "the sandbox; if Codex refuses that call for want of approval, ask the user to " +
     `allow the tool ("Sandboxes" in ${docsPath})`;
-  const remedies: ReadonlyArray<readonly [string, string]> = [
-    [
-      "SANDBOX_RUNTIME",
+  const remedies: Readonly<Record<(typeof SANDBOX_ENV_VARS)[number], string>> = {
+    SANDBOX_RUNTIME:
       `rerun it outside the sandbox; "Sandboxes" in ${docsPath} says how leaf runs ` +
-        "from that sandbox without asking",
-    ],
-    ["CODEX_SANDBOX", codexRemedy],
-    ["CODEX_SANDBOX_NETWORK_DISABLED", codexRemedy],
-  ];
-  for (const [name, remedy] of remedies) {
+      "from that sandbox without asking",
+    CODEX_SANDBOX: codexRemedy,
+    CODEX_SANDBOX_NETWORK_DISABLED: codexRemedy,
+  };
+  for (const name of SANDBOX_ENV_VARS) {
     const value = yield* readEnv(name);
-    if (value) {
-      return `this command runs in an agent's sandbox (${name}=${value}), so ${remedy}`;
+    if (value !== undefined) {
+      return `this command runs in an agent's sandbox (${name}=${value}), so ${remedies[name]}`;
     }
   }
   return yield* antigravitySandboxRemedy(docsPath);

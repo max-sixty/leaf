@@ -31,8 +31,10 @@ if ! pgrep -x tailscaled >/dev/null; then
 fi
 timeout 15 sh -c 'until tailscale status --json; do sleep 0.2; done' >/dev/null 2>&1 ||
   stop "tailscaled doesn't answer. See /var/log/tailscaled.log."
+# Tailscale forgets a machine about an hour after it stops, and frees its name. A name
+# from the session's id is the same when the session resumes, so its pages' links still work.
 said=$(tailscale up --auth-key="$TS_AUTHKEY" --advertise-tags=tag:leaf \
-  --hostname=leaf-cloud --timeout=30s 2>&1) || stop "$said"
+  --hostname="leaf-${CLAUDE_CODE_REMOTE_SESSION_ID: -8}" --timeout=30s 2>&1) || stop "$said"
 mkdir -p ~/.config/leaf
 cat >~/.config/leaf/config.toml <<TOML
 host = "$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')"

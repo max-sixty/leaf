@@ -8,7 +8,7 @@ import {
   listProcesses,
   parseDarwinProcArgs2,
   parseLinuxCmdline,
-  parseLinuxEnviron,
+  parseEnviron,
   parseLinuxProcStat,
   parseLinuxRealUid,
   ProcessInfo,
@@ -264,10 +264,10 @@ describe("ProcessInfo", () => {
       assert.deepStrictEqual(parseLinuxCmdline(new Uint8Array([0])), [""]);
       assert.deepStrictEqual(parseLinuxCmdline(new Uint8Array([])), []);
       assert.deepStrictEqual(
-        parseLinuxEnviron(enc.encode("HOME=/tmp/a\0EQ=x=y\0EMPTY=\0")),
+        parseEnviron(enc.encode("HOME=/tmp/a\0EQ=x=y\0EMPTY=\0")),
         { HOME: "/tmp/a", EQ: "x=y", EMPTY: "" },
       );
-      assert.deepStrictEqual(parseLinuxEnviron(new Uint8Array([])), {});
+      assert.deepStrictEqual(parseEnviron(new Uint8Array([])), {});
     }),
   );
 

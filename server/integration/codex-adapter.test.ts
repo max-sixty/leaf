@@ -787,10 +787,9 @@ describe.concurrent("integration/codex-adapter", () => {
       Effect.gen(function* () {
         const task = yield* codexTask();
         const original = yield* eventually(task.server);
-        const killServer = killServerProcs(task.page);
 
         // Between turns, the adapter starts a dead server again at its address.
-        yield* killServer;
+        yield* killServerProcs(task.page);
         const again = yield* eventually(
           task.server.pipe(
             Effect.map((server) =>

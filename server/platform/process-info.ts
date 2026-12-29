@@ -66,7 +66,7 @@ const signalProbe = (pid: number): "alive" | "dead" | "eperm" => {
 };
 
 /** Pure parser for NUL-delimited `KEY=VALUE` environment blocks (`/proc/<pid>/environ` and Darwin `KERN_PROCARGS2`). */
-export const parseLinuxEnviron = (
+export const parseEnviron = (
   bytes: Uint8Array,
 ): Readonly<Record<string, string>> => {
   const entries: Array<readonly [string, string]> = [];
@@ -117,7 +117,7 @@ export const parseDarwinProcArgs2 = (
     while (offset < buffer.byteLength && buffer[offset] !== 0) offset++;
     offset++;
   }
-  return { argv, env: parseLinuxEnviron(buffer.subarray(envStart, offset)) };
+  return { argv, env: parseEnviron(buffer.subarray(envStart, offset)) };
 };
 
 /** Pure parser for Linux `/proc/<pid>/stat`, handling spaces and `)` in `comm`. */
@@ -445,7 +445,7 @@ export class ProcessInfo extends Context.Service<
           .readFile(`/proc/${pid}/environ`)
           .pipe(Effect.option);
         if (bytes._tag === "None") return undefined;
-        return parseLinuxEnviron(bytes.value);
+        return parseEnviron(bytes.value);
       });
 
       const processCwd = Effect.fn("ProcessInfo.processCwd")(function* (

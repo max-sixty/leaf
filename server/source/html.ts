@@ -1,5 +1,5 @@
 /**
- * Pure-JS HTML source reader built on `parse5`.
+ * HTML source reader built on `parse5`, plus strict UTF-8 `index.html` reading.
  *
  * Extracts the document digest, title, `lf-*` element index, holder chains,
  * form-submission ownership (`sendsForm`), exhibit checks (`shownIn`, `quotedIn`),
@@ -239,15 +239,9 @@ export const elementAttrs = (
 /** Yield every descendant element under `root` in document (pre-order) order. */
 export function* htmlElements(root: HtmlNode): Generator<HtmlElement> {
   if (!("childNodes" in root)) return;
-  const stack: Array<HtmlNode> = [...root.childNodes].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if (isHtmlElement(node)) yield node;
-    if ("childNodes" in node && node.childNodes.length > 0) {
-      for (let i = node.childNodes.length - 1; i >= 0; i--) {
-        stack.push(node.childNodes[i]!);
-      }
-    }
+  for (const child of root.childNodes) {
+    if (isHtmlElement(child)) yield child;
+    yield* htmlElements(child);
   }
 }
 
@@ -702,7 +696,7 @@ export type IndexHtmlRead =
   | { readonly _tag: "missing"; readonly path: string }
   | { readonly _tag: "not-utf8"; readonly path: string; readonly error: string };
 
-/** Read `<pageDir>/index.html` as strict UTF-8 (preserving any leading BOM). */
+/** Read `<pageDir>/index.html` as strict UTF-8, stripping any leading BOM. */
 export const readIndexHtml = Effect.fn("html.readIndexHtml")(function* (
   pageDir: string,
 ): Effect.fn.Return<
@@ -721,17 +715,16 @@ export const readIndexHtml = Effect.fn("html.readIndexHtml")(function* (
   if (Result.isFailure(decoded)) {
     return { _tag: "not-utf8", path: indexPath, error: decoded.failure };
   }
-  return { _tag: "ok", path: indexPath, html: decoded.success };
+  return {
+    _tag: "ok",
+    path: indexPath,
+    html: decoded.success.replace(/^\ufeff/, ""),
+  };
 });
-
-// Browsers strip a leading UTF-8 BOM before HTML tokenization, while Leaf preserves
-// raw bytes for exact digests. Substituting one space keeps every source offset identical.
-const documentSourceForParse = (source: string): string =>
-  source.startsWith("\ufeff") ? ` ${source.slice(1)}` : source;
 
 /** A page's title, for a reader that needs nothing else of its document. */
 export const htmlTitle = (html: string): string =>
-  extractDocumentTitle(parse5.parse(documentSourceForParse(html)));
+  extractDocumentTitle(parse5.parse(html));
 
 const TEMPLATE_CONTEXT = parse5.defaultTreeAdapter.createElement(
   "template",
@@ -885,7 +878,7 @@ export const parseSourceDocument = (
         scriptingEnabled: true,
         onParseError,
       })
-    : parse5.parse(documentSourceForParse(source), {
+    : parse5.parse(source, {
         sourceCodeLocationInfo: true,
         scriptingEnabled: true,
         onParseError,

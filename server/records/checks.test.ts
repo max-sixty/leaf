@@ -1144,18 +1144,18 @@ describe("records/markup-checks & records/source-checks", () => {
     );
   });
 
-  it("preserves a leading UTF-8 BOM in index.html without breaking HTML parsing or inspection digests", async () => {
+  it("strips a leading UTF-8 BOM in index.html so checkSource and inspectPage agree", async () => {
     await runScoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const html =
-          "\ufeff<!doctype html><html><head><title>BOM</title>" +
-          "<script>window.__bom = 1;</script></head>" +
-          '<body><section id="s1"><p>Hello</p></section></body></html>';
-        const rawBytes = new TextEncoder().encode(html);
+        const body =
+          '<!doctype html><html><head><title>BOM</title></head><body><section id="s1"><p>Hello</p></section></body></html>';
         const pageDir = yield* makeTempPage("");
-        yield* fs.writeFile(pathService.join(pageDir, "index.html"), rawBytes);
+        yield* fs.writeFile(
+          pathService.join(pageDir, "index.html"),
+          new TextEncoder().encode(`\ufeff${body}`),
+        );
 
         const checked = yield* checkSource(pageDir, []);
         const inspected = yield* inspectPage(pageDir).pipe(
@@ -1163,22 +1163,13 @@ describe("records/markup-checks & records/source-checks", () => {
         );
 
         expect(checked.errors).toEqual([]);
-        expect(checked.reading.document.html.startsWith("\ufeff")).toBe(true);
-        expect(checked.reading.document.digest).toBe(sha256Digest(rawBytes));
+        expect(checked.reading.document.html).toBe(body);
+        expect(checked.reading.document.title).toBe("BOM");
+        expect(checked.reading.document.digest).toBe(
+          sha256Digest(new TextEncoder().encode(body)),
+        );
         expect(checked.reading.document.digest).toBe(inspected.basis.source_digest);
         expect(checked.artifact?.digest).toBe(inspected.basis.artifact_digest);
-        expect([...(checked.artifact?.html.slice(0, 3) ?? [])]).toEqual([
-          0xef, 0xbb, 0xbf,
-        ]);
-        expect(
-          "mode" in checked.reading.document.tree
-            ? checked.reading.document.tree.mode
-            : null,
-        ).toBe("no-quirks");
-        expect(checked.reading.document.inlineScripts[0]?.patchRegion).toBe("head");
-        expect(pagePassages(checked.reading.document, checked.registry!).text).toBe(
-          "Hello",
-        );
       }),
     );
   });

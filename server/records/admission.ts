@@ -11,7 +11,6 @@ import {
   Effect,
   Equal,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -23,9 +22,8 @@ import {
   dataBindings,
   judgeDataReading,
   rawSourceReading,
-  sourceNames,
+  suppliedSources,
 } from "../source/data";
-import { boundPaths } from "../source/file-bindings";
 import {
   type LfElementRecord,
   type SourceDocument,
@@ -87,7 +85,6 @@ import {
   withFindingValues,
 } from "./findings";
 import { attributeSlotErrors } from "./markup-checks";
-import { parseAwareInstant } from "./observations";
 import {
   AuthoredOrders,
   type PageReading,
@@ -351,16 +348,14 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       for (const source of drawn) read.add(source);
     }
 
-    const published = yield* sourceNames(resolvedPageDir);
-    const bound = yield* boundPaths(resolvedPageDir);
-    const supplied = new Set([...published, ...bound.keys()]);
+    const supplied = yield* suppliedSources(resolvedPageDir);
     const sources = new Map<
       string,
       (registry: ComposedRegistry) => DataSourceReading | null
     >();
     for (const sourceName of read) {
       if (!supplied.has(sourceName)) continue;
-      const raw = yield* rawSourceReading(resolvedPageDir, sourceName, bound);
+      const raw = yield* rawSourceReading(resolvedPageDir, sourceName);
       if (raw !== null) {
         sources.set(sourceName, (reg) => judgeDataReading(sourceName, raw, reg));
       }
@@ -1655,15 +1650,15 @@ const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean
     const changed = !Equal.equals(now, then);
     if (spec && changed && Equal.equals(held, foldedValue(action, spec))) return true;
   }
-  const actionAt = parseAwareInstant(action.ts);
-  if (Option.isNone(actionAt)) return false;
   const structure = () => readings.thread.structure;
   const drawn = drawnSources(action, registry, page?.document, structure);
   return drawn.some((source) => {
     const reading = view.source(source, registry);
-    if (reading === null || reading.error !== undefined) return false;
-    const updatedAt = parseAwareInstant(reading.updated);
-    return Option.isSome(updatedAt) && updatedAt.value > actionAt.value;
+    return (
+      reading !== null &&
+      reading.error === undefined &&
+      Date.parse(reading.updated) > Date.parse(action.ts)
+    );
   });
 };
 

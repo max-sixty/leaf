@@ -19,8 +19,8 @@ import {
   mergeDataDocumentReadings,
   payloadError,
   readData,
-  readSource,
   sourceFilePath,
+  sourceReading,
   writeData,
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
@@ -341,7 +341,7 @@ export const cmdDataSet = Effect.fn("pageData.cmdDataSet")(function* (
           value,
         },
       });
-      const reading = yield* readSource(tx.pageDir, source, registry);
+      const reading = yield* sourceReading(tx.pageDir, source, registry);
       if (reading === null) {
         return yield* new RefusedError({
           reason: `failed to read back published source ${formatQuoted(source)}`,

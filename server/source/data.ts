@@ -450,18 +450,6 @@ export const judgeDataReading = <
   return { ...rest, error: err } as T;
 };
 
-export const sourceNames = Effect.fn("data.sourceNames")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  ReadonlyArray<string>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
-  const paths = yield* DATA_SOURCE_RECORD.glob(pathService.join(pageDir, DATA_DIR));
-  return paths.map((p) => pathService.parse(p).name).sort();
-});
-
 /**
  * The names of the sources the page has, stored or bound to a file, without reading
  * any. One whose file can't be read just now counts, since it is still the page's.
@@ -473,44 +461,11 @@ export const suppliedSources = Effect.fn("data.suppliedSources")(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const names = yield* sourceNames(pageDir);
+  const pathService = yield* Path.Path;
+  const paths = yield* DATA_SOURCE_RECORD.glob(pathService.join(pageDir, DATA_DIR));
+  const names = paths.map((p) => pathService.parse(p).name).sort();
   const bound = yield* boundPaths(pageDir);
   return new Set([...names, ...bound.keys()]);
-});
-
-const readRawSource = Effect.fn("data.readRawSource")(function* (
-  pageDir: string,
-  source: string,
-): Effect.fn.Return<
-  DataSourceEntry | null,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
-  const pub = yield* DATA_SOURCE_RECORD.read(
-    sourceFilePath(pageDir, source, pathService),
-  ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
-  if (pub === undefined) return null;
-  return {
-    contract: pub.contract,
-    revision: valueRevision(pub.value),
-    run: pub.run,
-    updated: pub.updated,
-    value: pub.value,
-  };
-});
-
-export const readSource = Effect.fn("data.readSource")(function* (
-  pageDir: string,
-  source: string,
-  registry: ComposedRegistry,
-): Effect.fn.Return<
-  DataSourceEntry | null,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const reading = yield* readRawSource(pageDir, source);
-  return reading === null ? null : judgeDataReading(source, reading, registry);
 });
 
 const readFileAsSource = Effect.fnUntraced(function* (
@@ -551,45 +506,34 @@ const readFileAsSource = Effect.fnUntraced(function* (
   };
 });
 
-const fileSources = Effect.fn("data.fileSources")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  Map<string, DataSourceEntry>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const paths = yield* boundPaths(pageDir);
-  const out = new Map<string, DataSourceEntry>();
-  if (paths.size === 0) return out;
-  const shown = labels(paths);
-  const now = yield* localNowIso;
-  for (const [binding, filePath] of paths) {
-    out.set(
-      binding,
-      yield* readFileAsSource(pageDir, binding, filePath, shown.get(binding)!, now),
-    );
-  }
-  return out;
-});
-
 /** Read one raw source (bound file overriding publication) without contract judgment. */
 export const rawSourceReading = Effect.fn("data.rawSourceReading")(function* (
   pageDir: string,
   source: string,
-  preloadedBound?: ReadonlyMap<string, string>,
 ): Effect.fn.Return<
   DataSourceEntry | null,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const paths = preloadedBound ?? (yield* boundPaths(pageDir));
+  const paths = yield* boundPaths(pageDir);
   const boundPath = paths.get(source);
   if (boundPath !== undefined) {
     const shown = labels(paths);
     const now = yield* localNowIso;
     return yield* readFileAsSource(pageDir, source, boundPath, shown.get(source)!, now);
   }
-  return yield* readRawSource(pageDir, source);
+  const pathService = yield* Path.Path;
+  const pub = yield* DATA_SOURCE_RECORD.read(
+    sourceFilePath(pageDir, source, pathService),
+  ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
+  if (pub === undefined) return null;
+  return {
+    contract: pub.contract,
+    revision: valueRevision(pub.value),
+    run: pub.run,
+    updated: pub.updated,
+    value: pub.value,
+  };
 });
 
 /** Read one source (bound file overriding publication). */
@@ -655,15 +599,10 @@ export const readData = Effect.fn("data.readData")(function* (
   if (registry === null) {
     return { version: dataVersion({}), sources: {} };
   }
-  const names = yield* sourceNames(pageDir);
   const sources: Record<string, DataSourceEntry> = {};
-  for (const name of names) {
-    const entry = yield* readSource(pageDir, name, registry);
+  for (const name of yield* suppliedSources(pageDir)) {
+    const entry = yield* sourceReading(pageDir, name, registry);
     if (entry !== null) sources[name] = entry;
-  }
-  const files = yield* fileSources(pageDir);
-  for (const [binding, entry] of files) {
-    sources[binding] = judgeDataReading(binding, entry, registry);
   }
   return { version: dataVersion(sources), sources };
 });

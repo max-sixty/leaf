@@ -1025,25 +1025,13 @@ export const revisionDescriptor = (
 });
 
 /** Build a `LoadedRevision` from an already-parsed `SourceReading` and `RevisionArtifact`. */
-export const buildLoadedRevision = (params: {
-  readonly revision: number;
-  readonly name: string;
-  readonly activatedAt: string;
-  readonly artifact: RevisionArtifact;
-  readonly reading: SourceReading;
-}): LoadedRevision => {
-  const { revision, name, activatedAt, artifact, reading } = params;
-  const htmlHex = reading.document.digest.slice("sha256:".length);
-  return {
-    revision,
-    name,
-    activatedAt,
-    htmlRelPath: `${REVISIONS_DIR}/${htmlHex}.html`,
-    executable: executableIdentity(reading.document, artifact),
-    artifact,
-    reading,
-  };
-};
+export const buildLoadedRevision = (
+  params: Omit<LoadedRevision, "htmlRelPath" | "executable">,
+): LoadedRevision => ({
+  ...params,
+  htmlRelPath: `${REVISIONS_DIR}/${params.reading.document.digest.slice("sha256:".length)}.html`,
+  executable: executableIdentity(params.reading.document, params.artifact),
+});
 
 const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")(
   function* (

@@ -534,16 +534,8 @@ interface WalkContext {
  * Count prose words (`shown` on arrival, `collapsed` in closed `<details>`,
  * `[hidden]`, or `[popover]`) and `scanned` words in shorter blocks.
  */
-export const countPageWords = (
-  source: SourceDocument | string,
-  registry: PageRegistryMap,
-) => {
-  const tree =
-    typeof source === "string"
-      ? parse5.parse(source.startsWith("\ufeff") ? source.slice(1) : source, {
-          scriptingEnabled: true,
-        })
-      : source.tree;
+export const countPageWords = (document: SourceDocument, registry: PageRegistryMap) => {
+  const { tree } = document;
 
   const read = (arrival: boolean): readonly [number, number] => {
     const blocks: Array<string> = [""];

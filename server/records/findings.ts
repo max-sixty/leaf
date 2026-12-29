@@ -17,7 +17,11 @@ import {
   formatQuoted,
 } from "../platform/refusals";
 import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
-import { GUARANTEES as REGISTRY_GUARANTEES, admittedParts } from "../source/registry";
+import {
+  GUARANTEES as REGISTRY_GUARANTEES,
+  admittedParts,
+  formatFindingsMessage,
+} from "../source/registry";
 
 export { elementAt, findingToJson, type StructuredFinding as CheckFinding };
 
@@ -1024,6 +1028,6 @@ export class CheckRejectedError extends Schema.TaggedError<
   findings: Schema.Array(StructuredFindingSchema),
 }) {
   override get message(): string {
-    return this.findings.map((f) => f.text).join("\n");
+    return formatFindingsMessage(this.findings);
   }
 }

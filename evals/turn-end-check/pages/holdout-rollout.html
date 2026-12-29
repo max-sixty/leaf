@@ -7,20 +7,23 @@
     <main class="layout-column">
       <h1 id="ho-title">API gateway v3 schema cutover</h1>
       <p class="lf-lede" id="ho-lede">
-        118 of 120 gateway endpoints now validate against v3 schemas. One PR (#734, webhook payload
-        strictness) waits for its last tests and its review before cutover.
+        118 of 120 gateway endpoints now validate against v3 schemas. One PR (#734,
+        webhook payload strictness) waits for its last tests and its review before
+        cutover.
       </p>
 
       <lf-group id="ho-merge-group" label="Merge #734">
         <h2 id="ho-merge-h">Merge #734 once ready?</h2>
         <p id="ho-merge-note">
-          #734 enforces strict timestamp parsing on outbound webhook payloads. It currently waits
-          for its last tests and its review.
+          #734 enforces strict timestamp parsing on outbound webhook payloads. It
+          currently waits for its last tests and its review.
         </p>
         <lf-options id="ho-merge-pick">
           <lf-option id="ho-merge-yes" label="Merge #734 once checks pass" recommended>
             <strong>Merge #734 once checks pass</strong>
-            <p>Waits for its last tests and its review, then squash-merges into main.</p>
+            <p>
+              Waits for its last tests and its review, then squash-merges into main.
+            </p>
           </lf-option>
           <lf-option id="ho-merge-hold" label="Hold until Monday">
             <strong>Hold until Monday</strong>
@@ -33,134 +36,728 @@
         <summary>CI status</summary>
         <p id="ho-ci-body">
           Unit and contract suites pass on Linux and macOS. One integration test,
-          <code>test_webhook_clock_skew</code>, still fails on the nightly runner and is under
-          investigation.
+          <code>test_webhook_clock_skew</code>, still fails on the nightly runner and is
+          under investigation.
         </p>
       </details>
 
       <details id="det-ho-completed">
         <summary>Completed migrations: 118 endpoints</summary>
-        <p>All 118 endpoints already cut over to v3 validation with zero schema rejections in production.</p>
-<ul>
-<li id="ho-ep-601"><strong>#601 (query-parser, v2)</strong>: Adjusted wildcard facet expansion (Monday batch 1); p95 dropped from 410 ms to 128 ms. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-602"><strong>#602 (shard-router, v2)</strong>: Adjusted replica read hedging (Tuesday batch 2); cut tail timeouts by 62% on eu-west. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-603"><strong>#603 (ingest-worker, v2)</strong>: Adjusted batch checkpoint flush (Wednesday batch 3); removed duplicate writes on SIGTERM. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-604"><strong>#604 (token-bucket, v2)</strong>: Adjusted per-tenant burst refill (Thursday batch 4); stopped 429 spikes during bulk syncs. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-605"><strong>#605 (index-compactor, v2)</strong>: Adjusted segment merge throttle (Friday batch 5); kept disk I/O under 180 MB/s during peak. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-606"><strong>#606 (cache-warmer, v2)</strong>: Adjusted startup top-query preload (Monday batch 6); eliminated cold-start latency after deploy. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-607"><strong>#607 (schema-validator, v2)</strong>: Adjusted nested enum strictness (Tuesday batch 7); caught malformed payloads before queue enqueue. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-608"><strong>#608 (metrics-exporter, v2)</strong>: Adjusted histogram bucket alignment (Wednesday batch 8); fixed NaN quantiles in Grafana alerts. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-609"><strong>#609 (grpc-gateway, v2)</strong>: Adjusted keepalive idle window (Thursday batch 9); ended 502 resets behind the L7 load balancer. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-610"><strong>#610 (auth-middleware, v2)</strong>: Adjusted JWKS background refresh (Friday batch 10); prevented 401 bursts during key rotation. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-611"><strong>#611 (snapshot-store, v2)</strong>: Adjusted incremental manifest checksum (Monday batch 11); cut nightly backup verification from 19 min to 4 min. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-612"><strong>#612 (deadletter-replay, v2)</strong>: Adjusted exponential backoff jitter (Tuesday batch 12); avoided thundering herds after downstream recovery. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-613"><strong>#613 (bulk-indexer, v2)</strong>: Adjusted UTF-8 surrogate boundary guard (Wednesday batch 13); stopped panic on emoji titles in product feeds. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-614"><strong>#614 (rate-controller, v2)</strong>: Adjusted sliding window clock skew (Thursday batch 14); aligned counters across multi-AZ nodes. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-615"><strong>#615 (trace-sampler, v2)</strong>: Adjusted error-biased tail retention (Friday batch 15); retained 100% of 5xx spans under 4% budget. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-616"><strong>#616 (config-loader, v2)</strong>: Adjusted atomic symlink swap (Monday batch 16); removed partial-read races on hot reload. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-617"><strong>#617 (feature-flags, v2)</strong>: Adjusted default fallback cache (Tuesday batch 17); survived Redis failover with zero eval errors. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-618"><strong>#618 (webhook-dispatcher, v2)</strong>: Adjusted TLS session ticket reuse (Wednesday batch 18); trimmed median delivery handshake by 22 ms. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-619"><strong>#619 (audit-logger, v2)</strong>: Adjusted structured redaction filter (Thursday batch 19); stripped bearer headers before S3 archival. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-620"><strong>#620 (billing-meter, v2)</strong>: Adjusted idempotent usage rollup (Friday batch 20); eliminated double counts across partition rebalance. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-621"><strong>#621 (query-parser, path)</strong>: Adjusted wildcard facet expansion (Monday batch 21); p95 dropped from 410 ms to 128 ms. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-622"><strong>#622 (shard-router, path)</strong>: Adjusted replica read hedging (Tuesday batch 22); cut tail timeouts by 62% on eu-west. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-623"><strong>#623 (ingest-worker, path)</strong>: Adjusted batch checkpoint flush (Wednesday batch 23); removed duplicate writes on SIGTERM. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-624"><strong>#624 (token-bucket, path)</strong>: Adjusted per-tenant burst refill (Thursday batch 24); stopped 429 spikes during bulk syncs. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-625"><strong>#625 (index-compactor, path)</strong>: Adjusted segment merge throttle (Friday batch 25); kept disk I/O under 180 MB/s during peak. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-626"><strong>#626 (cache-warmer, path)</strong>: Adjusted startup top-query preload (Monday batch 26); eliminated cold-start latency after deploy. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-627"><strong>#627 (schema-validator, path)</strong>: Adjusted nested enum strictness (Tuesday batch 27); caught malformed payloads before queue enqueue. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-628"><strong>#628 (metrics-exporter, path)</strong>: Adjusted histogram bucket alignment (Wednesday batch 28); fixed NaN quantiles in Grafana alerts. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-629"><strong>#629 (grpc-gateway, path)</strong>: Adjusted keepalive idle window (Thursday batch 29); ended 502 resets behind the L7 load balancer. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-630"><strong>#630 (auth-middleware, path)</strong>: Adjusted JWKS background refresh (Friday batch 30); prevented 401 bursts during key rotation. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-631"><strong>#631 (snapshot-store, path)</strong>: Adjusted incremental manifest checksum (Monday batch 31); cut nightly backup verification from 19 min to 4 min. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-632"><strong>#632 (deadletter-replay, path)</strong>: Adjusted exponential backoff jitter (Tuesday batch 32); avoided thundering herds after downstream recovery. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-633"><strong>#633 (bulk-indexer, path)</strong>: Adjusted UTF-8 surrogate boundary guard (Wednesday batch 33); stopped panic on emoji titles in product feeds. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-634"><strong>#634 (rate-controller, path)</strong>: Adjusted sliding window clock skew (Thursday batch 34); aligned counters across multi-AZ nodes. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-635"><strong>#635 (trace-sampler, path)</strong>: Adjusted error-biased tail retention (Friday batch 35); retained 100% of 5xx spans under 4% budget. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-636"><strong>#636 (config-loader, path)</strong>: Adjusted atomic symlink swap (Monday batch 36); removed partial-read races on hot reload. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-637"><strong>#637 (feature-flags, path)</strong>: Adjusted default fallback cache (Tuesday batch 37); survived Redis failover with zero eval errors. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-638"><strong>#638 (webhook-dispatcher, path)</strong>: Adjusted TLS session ticket reuse (Wednesday batch 38); trimmed median delivery handshake by 22 ms. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-639"><strong>#639 (audit-logger, path)</strong>: Adjusted structured redaction filter (Thursday batch 39); stripped bearer headers before S3 archival. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-640"><strong>#640 (billing-meter, path)</strong>: Adjusted idempotent usage rollup (Friday batch 40); eliminated double counts across partition rebalance. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-641"><strong>#641 (query-parser, guard)</strong>: Adjusted wildcard facet expansion (Monday batch 41); p95 dropped from 410 ms to 128 ms. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-642"><strong>#642 (shard-router, guard)</strong>: Adjusted replica read hedging (Tuesday batch 42); cut tail timeouts by 62% on eu-west. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-643"><strong>#643 (ingest-worker, guard)</strong>: Adjusted batch checkpoint flush (Wednesday batch 43); removed duplicate writes on SIGTERM. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-644"><strong>#644 (token-bucket, guard)</strong>: Adjusted per-tenant burst refill (Thursday batch 44); stopped 429 spikes during bulk syncs. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-645"><strong>#645 (index-compactor, guard)</strong>: Adjusted segment merge throttle (Friday batch 45); kept disk I/O under 180 MB/s during peak. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-646"><strong>#646 (cache-warmer, guard)</strong>: Adjusted startup top-query preload (Monday batch 46); eliminated cold-start latency after deploy. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-647"><strong>#647 (schema-validator, guard)</strong>: Adjusted nested enum strictness (Tuesday batch 47); caught malformed payloads before queue enqueue. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-648"><strong>#648 (metrics-exporter, guard)</strong>: Adjusted histogram bucket alignment (Wednesday batch 48); fixed NaN quantiles in Grafana alerts. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-649"><strong>#649 (grpc-gateway, guard)</strong>: Adjusted keepalive idle window (Thursday batch 49); ended 502 resets behind the L7 load balancer. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-650"><strong>#650 (auth-middleware, guard)</strong>: Adjusted JWKS background refresh (Friday batch 50); prevented 401 bursts during key rotation. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-651"><strong>#651 (snapshot-store, guard)</strong>: Adjusted incremental manifest checksum (Monday batch 51); cut nightly backup verification from 19 min to 4 min. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-652"><strong>#652 (deadletter-replay, guard)</strong>: Adjusted exponential backoff jitter (Tuesday batch 52); avoided thundering herds after downstream recovery. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-653"><strong>#653 (bulk-indexer, guard)</strong>: Adjusted UTF-8 surrogate boundary guard (Wednesday batch 53); stopped panic on emoji titles in product feeds. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-654"><strong>#654 (rate-controller, guard)</strong>: Adjusted sliding window clock skew (Thursday batch 54); aligned counters across multi-AZ nodes. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-655"><strong>#655 (trace-sampler, guard)</strong>: Adjusted error-biased tail retention (Friday batch 55); retained 100% of 5xx spans under 4% budget. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-656"><strong>#656 (config-loader, guard)</strong>: Adjusted atomic symlink swap (Monday batch 56); removed partial-read races on hot reload. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-657"><strong>#657 (feature-flags, guard)</strong>: Adjusted default fallback cache (Tuesday batch 57); survived Redis failover with zero eval errors. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-658"><strong>#658 (webhook-dispatcher, guard)</strong>: Adjusted TLS session ticket reuse (Wednesday batch 58); trimmed median delivery handshake by 22 ms. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-659"><strong>#659 (audit-logger, guard)</strong>: Adjusted structured redaction filter (Thursday batch 59); stripped bearer headers before S3 archival. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-660"><strong>#660 (billing-meter, guard)</strong>: Adjusted idempotent usage rollup (Friday batch 60); eliminated double counts across partition rebalance. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-661"><strong>#661 (query-parser, sweep)</strong>: Adjusted wildcard facet expansion (Monday batch 61); p95 dropped from 410 ms to 128 ms. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-662"><strong>#662 (shard-router, sweep)</strong>: Adjusted replica read hedging (Tuesday batch 62); cut tail timeouts by 62% on eu-west. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-663"><strong>#663 (ingest-worker, sweep)</strong>: Adjusted batch checkpoint flush (Wednesday batch 63); removed duplicate writes on SIGTERM. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-664"><strong>#664 (token-bucket, sweep)</strong>: Adjusted per-tenant burst refill (Thursday batch 64); stopped 429 spikes during bulk syncs. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-665"><strong>#665 (index-compactor, sweep)</strong>: Adjusted segment merge throttle (Friday batch 65); kept disk I/O under 180 MB/s during peak. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-666"><strong>#666 (cache-warmer, sweep)</strong>: Adjusted startup top-query preload (Monday batch 66); eliminated cold-start latency after deploy. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-667"><strong>#667 (schema-validator, sweep)</strong>: Adjusted nested enum strictness (Tuesday batch 67); caught malformed payloads before queue enqueue. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-668"><strong>#668 (metrics-exporter, sweep)</strong>: Adjusted histogram bucket alignment (Wednesday batch 68); fixed NaN quantiles in Grafana alerts. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-669"><strong>#669 (grpc-gateway, sweep)</strong>: Adjusted keepalive idle window (Thursday batch 69); ended 502 resets behind the L7 load balancer. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-670"><strong>#670 (auth-middleware, sweep)</strong>: Adjusted JWKS background refresh (Friday batch 70); prevented 401 bursts during key rotation. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-671"><strong>#671 (snapshot-store, sweep)</strong>: Adjusted incremental manifest checksum (Monday batch 71); cut nightly backup verification from 19 min to 4 min. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-672"><strong>#672 (deadletter-replay, sweep)</strong>: Adjusted exponential backoff jitter (Tuesday batch 72); avoided thundering herds after downstream recovery. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-673"><strong>#673 (bulk-indexer, sweep)</strong>: Adjusted UTF-8 surrogate boundary guard (Wednesday batch 73); stopped panic on emoji titles in product feeds. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-674"><strong>#674 (rate-controller, sweep)</strong>: Adjusted sliding window clock skew (Thursday batch 74); aligned counters across multi-AZ nodes. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-675"><strong>#675 (trace-sampler, sweep)</strong>: Adjusted error-biased tail retention (Friday batch 75); retained 100% of 5xx spans under 4% budget. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-676"><strong>#676 (config-loader, sweep)</strong>: Adjusted atomic symlink swap (Monday batch 76); removed partial-read races on hot reload. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-677"><strong>#677 (feature-flags, sweep)</strong>: Adjusted default fallback cache (Tuesday batch 77); survived Redis failover with zero eval errors. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-678"><strong>#678 (webhook-dispatcher, sweep)</strong>: Adjusted TLS session ticket reuse (Wednesday batch 78); trimmed median delivery handshake by 22 ms. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-679"><strong>#679 (audit-logger, sweep)</strong>: Adjusted structured redaction filter (Thursday batch 79); stripped bearer headers before S3 archival. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-680"><strong>#680 (billing-meter, sweep)</strong>: Adjusted idempotent usage rollup (Friday batch 80); eliminated double counts across partition rebalance. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-681"><strong>#681 (query-parser, cleanup)</strong>: Adjusted wildcard facet expansion (Monday batch 81); p95 dropped from 410 ms to 128 ms. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-682"><strong>#682 (shard-router, cleanup)</strong>: Adjusted replica read hedging (Tuesday batch 82); cut tail timeouts by 62% on eu-west. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-683"><strong>#683 (ingest-worker, cleanup)</strong>: Adjusted batch checkpoint flush (Wednesday batch 83); removed duplicate writes on SIGTERM. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-684"><strong>#684 (token-bucket, cleanup)</strong>: Adjusted per-tenant burst refill (Thursday batch 84); stopped 429 spikes during bulk syncs. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-685"><strong>#685 (index-compactor, cleanup)</strong>: Adjusted segment merge throttle (Friday batch 85); kept disk I/O under 180 MB/s during peak. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-686"><strong>#686 (cache-warmer, cleanup)</strong>: Adjusted startup top-query preload (Monday batch 86); eliminated cold-start latency after deploy. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-687"><strong>#687 (schema-validator, cleanup)</strong>: Adjusted nested enum strictness (Tuesday batch 87); caught malformed payloads before queue enqueue. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-688"><strong>#688 (metrics-exporter, cleanup)</strong>: Adjusted histogram bucket alignment (Wednesday batch 88); fixed NaN quantiles in Grafana alerts. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-689"><strong>#689 (grpc-gateway, cleanup)</strong>: Adjusted keepalive idle window (Thursday batch 89); ended 502 resets behind the L7 load balancer. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-690"><strong>#690 (auth-middleware, cleanup)</strong>: Adjusted JWKS background refresh (Friday batch 90); prevented 401 bursts during key rotation. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-691"><strong>#691 (snapshot-store, cleanup)</strong>: Adjusted incremental manifest checksum (Monday batch 91); cut nightly backup verification from 19 min to 4 min. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-692"><strong>#692 (deadletter-replay, cleanup)</strong>: Adjusted exponential backoff jitter (Tuesday batch 92); avoided thundering herds after downstream recovery. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-693"><strong>#693 (bulk-indexer, cleanup)</strong>: Adjusted UTF-8 surrogate boundary guard (Wednesday batch 93); stopped panic on emoji titles in product feeds. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-694"><strong>#694 (rate-controller, cleanup)</strong>: Adjusted sliding window clock skew (Thursday batch 94); aligned counters across multi-AZ nodes. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-695"><strong>#695 (trace-sampler, cleanup)</strong>: Adjusted error-biased tail retention (Friday batch 95); retained 100% of 5xx spans under 4% budget. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-696"><strong>#696 (config-loader, cleanup)</strong>: Adjusted atomic symlink swap (Monday batch 96); removed partial-read races on hot reload. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-697"><strong>#697 (feature-flags, cleanup)</strong>: Adjusted default fallback cache (Tuesday batch 97); survived Redis failover with zero eval errors. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-698"><strong>#698 (webhook-dispatcher, cleanup)</strong>: Adjusted TLS session ticket reuse (Wednesday batch 98); trimmed median delivery handshake by 22 ms. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-699"><strong>#699 (audit-logger, cleanup)</strong>: Adjusted structured redaction filter (Thursday batch 99); stripped bearer headers before S3 archival. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-700"><strong>#700 (billing-meter, cleanup)</strong>: Adjusted idempotent usage rollup (Friday batch 100); eliminated double counts across partition rebalance. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-701"><strong>#701 (query-parser, tuning)</strong>: Adjusted wildcard facet expansion (Monday batch 101); p95 dropped from 410 ms to 128 ms. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-702"><strong>#702 (shard-router, tuning)</strong>: Adjusted replica read hedging (Tuesday batch 102); cut tail timeouts by 62% on eu-west. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-703"><strong>#703 (ingest-worker, tuning)</strong>: Adjusted batch checkpoint flush (Wednesday batch 103); removed duplicate writes on SIGTERM. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-704"><strong>#704 (token-bucket, tuning)</strong>: Adjusted per-tenant burst refill (Thursday batch 104); stopped 429 spikes during bulk syncs. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-705"><strong>#705 (index-compactor, tuning)</strong>: Adjusted segment merge throttle (Friday batch 105); kept disk I/O under 180 MB/s during peak. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-706"><strong>#706 (cache-warmer, tuning)</strong>: Adjusted startup top-query preload (Monday batch 106); eliminated cold-start latency after deploy. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-707"><strong>#707 (schema-validator, tuning)</strong>: Adjusted nested enum strictness (Tuesday batch 107); caught malformed payloads before queue enqueue. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-708"><strong>#708 (metrics-exporter, tuning)</strong>: Adjusted histogram bucket alignment (Wednesday batch 108); fixed NaN quantiles in Grafana alerts. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-709"><strong>#709 (grpc-gateway, tuning)</strong>: Adjusted keepalive idle window (Thursday batch 109); ended 502 resets behind the L7 load balancer. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-710"><strong>#710 (auth-middleware, tuning)</strong>: Adjusted JWKS background refresh (Friday batch 110); prevented 401 bursts during key rotation. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-711"><strong>#711 (snapshot-store, tuning)</strong>: Adjusted incremental manifest checksum (Monday batch 111); cut nightly backup verification from 19 min to 4 min. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-712"><strong>#712 (deadletter-replay, tuning)</strong>: Adjusted exponential backoff jitter (Tuesday batch 112); avoided thundering herds after downstream recovery. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-713"><strong>#713 (bulk-indexer, tuning)</strong>: Adjusted UTF-8 surrogate boundary guard (Wednesday batch 113); stopped panic on emoji titles in product feeds. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-714"><strong>#714 (rate-controller, tuning)</strong>: Adjusted sliding window clock skew (Thursday batch 114); aligned counters across multi-AZ nodes. Checked in both single-region and failover topologies. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-715"><strong>#715 (trace-sampler, tuning)</strong>: Adjusted error-biased tail retention (Friday batch 115); retained 100% of 5xx spans under 4% budget. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-716"><strong>#716 (config-loader, tuning)</strong>: Adjusted atomic symlink swap (Monday batch 116); removed partial-read races on hot reload. Verified on staging-a with zero regression in p99 latency. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-717"><strong>#717 (feature-flags, tuning)</strong>: Adjusted default fallback cache (Tuesday batch 117); survived Redis failover with zero eval errors. Reviewed by platform team; canary ran clean for 18 hours. Backwards-compatible with existing clients; no migration step required.</li>
-<li id="ho-ep-718"><strong>#718 (webhook-dispatcher, tuning)</strong>: Adjusted TLS session ticket reuse (Wednesday batch 118); trimmed median delivery handshake by 22 ms. Confirmed via synthetic replay of 1.4M recorded requests. Backwards-compatible with existing clients; no migration step required.</li>
-</ul>
+        <p>
+          All 118 endpoints already cut over to v3 validation with zero schema
+          rejections in production.
+        </p>
+        <ul>
+          <li id="ho-ep-601">
+            <strong>#601 (query-parser, v2)</strong>: Adjusted wildcard facet expansion
+            (Monday batch 1); p95 dropped from 410 ms to 128 ms. 240 unit tests and a
+            4-hour staging soak passed. Backwards-compatible with existing clients; no
+            migration step required.
+          </li>
+          <li id="ho-ep-602">
+            <strong>#602 (shard-router, v2)</strong>: Adjusted replica read hedging
+            (Tuesday batch 2); cut tail timeouts by 62% on eu-west. Verified on
+            staging-a with zero regression in p99 latency. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-603">
+            <strong>#603 (ingest-worker, v2)</strong>: Adjusted batch checkpoint flush
+            (Wednesday batch 3); removed duplicate writes on SIGTERM. Reviewed by
+            platform team; canary ran clean for 18 hours. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-604">
+            <strong>#604 (token-bucket, v2)</strong>: Adjusted per-tenant burst refill
+            (Thursday batch 4); stopped 429 spikes during bulk syncs. Confirmed via
+            synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-605">
+            <strong>#605 (index-compactor, v2)</strong>: Adjusted segment merge throttle
+            (Friday batch 5); kept disk I/O under 180 MB/s during peak. Load test at 3x
+            peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-606">
+            <strong>#606 (cache-warmer, v2)</strong>: Adjusted startup top-query preload
+            (Monday batch 6); eliminated cold-start latency after deploy. Checked in
+            both single-region and failover topologies. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-607">
+            <strong>#607 (schema-validator, v2)</strong>: Adjusted nested enum
+            strictness (Tuesday batch 7); caught malformed payloads before queue
+            enqueue. 240 unit tests and a 4-hour staging soak passed.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-608">
+            <strong>#608 (metrics-exporter, v2)</strong>: Adjusted histogram bucket
+            alignment (Wednesday batch 8); fixed NaN quantiles in Grafana alerts.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-609">
+            <strong>#609 (grpc-gateway, v2)</strong>: Adjusted keepalive idle window
+            (Thursday batch 9); ended 502 resets behind the L7 load balancer. Reviewed
+            by platform team; canary ran clean for 18 hours. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-610">
+            <strong>#610 (auth-middleware, v2)</strong>: Adjusted JWKS background
+            refresh (Friday batch 10); prevented 401 bursts during key rotation.
+            Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-611">
+            <strong>#611 (snapshot-store, v2)</strong>: Adjusted incremental manifest
+            checksum (Monday batch 11); cut nightly backup verification from 19 min to 4
+            min. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-612">
+            <strong>#612 (deadletter-replay, v2)</strong>: Adjusted exponential backoff
+            jitter (Tuesday batch 12); avoided thundering herds after downstream
+            recovery. Checked in both single-region and failover topologies.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-613">
+            <strong>#613 (bulk-indexer, v2)</strong>: Adjusted UTF-8 surrogate boundary
+            guard (Wednesday batch 13); stopped panic on emoji titles in product feeds.
+            240 unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-614">
+            <strong>#614 (rate-controller, v2)</strong>: Adjusted sliding window clock
+            skew (Thursday batch 14); aligned counters across multi-AZ nodes. Verified
+            on staging-a with zero regression in p99 latency. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-615">
+            <strong>#615 (trace-sampler, v2)</strong>: Adjusted error-biased tail
+            retention (Friday batch 15); retained 100% of 5xx spans under 4% budget.
+            Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-616">
+            <strong>#616 (config-loader, v2)</strong>: Adjusted atomic symlink swap
+            (Monday batch 16); removed partial-read races on hot reload. Confirmed via
+            synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-617">
+            <strong>#617 (feature-flags, v2)</strong>: Adjusted default fallback cache
+            (Tuesday batch 17); survived Redis failover with zero eval errors. Load test
+            at 3x peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-618">
+            <strong>#618 (webhook-dispatcher, v2)</strong>: Adjusted TLS session ticket
+            reuse (Wednesday batch 18); trimmed median delivery handshake by 22 ms.
+            Checked in both single-region and failover topologies. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-619">
+            <strong>#619 (audit-logger, v2)</strong>: Adjusted structured redaction
+            filter (Thursday batch 19); stripped bearer headers before S3 archival. 240
+            unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-620">
+            <strong>#620 (billing-meter, v2)</strong>: Adjusted idempotent usage rollup
+            (Friday batch 20); eliminated double counts across partition rebalance.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-621">
+            <strong>#621 (query-parser, path)</strong>: Adjusted wildcard facet
+            expansion (Monday batch 21); p95 dropped from 410 ms to 128 ms. Reviewed by
+            platform team; canary ran clean for 18 hours. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-622">
+            <strong>#622 (shard-router, path)</strong>: Adjusted replica read hedging
+            (Tuesday batch 22); cut tail timeouts by 62% on eu-west. Confirmed via
+            synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-623">
+            <strong>#623 (ingest-worker, path)</strong>: Adjusted batch checkpoint flush
+            (Wednesday batch 23); removed duplicate writes on SIGTERM. Load test at 3x
+            peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-624">
+            <strong>#624 (token-bucket, path)</strong>: Adjusted per-tenant burst refill
+            (Thursday batch 24); stopped 429 spikes during bulk syncs. Checked in both
+            single-region and failover topologies. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-625">
+            <strong>#625 (index-compactor, path)</strong>: Adjusted segment merge
+            throttle (Friday batch 25); kept disk I/O under 180 MB/s during peak. 240
+            unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-626">
+            <strong>#626 (cache-warmer, path)</strong>: Adjusted startup top-query
+            preload (Monday batch 26); eliminated cold-start latency after deploy.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-627">
+            <strong>#627 (schema-validator, path)</strong>: Adjusted nested enum
+            strictness (Tuesday batch 27); caught malformed payloads before queue
+            enqueue. Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-628">
+            <strong>#628 (metrics-exporter, path)</strong>: Adjusted histogram bucket
+            alignment (Wednesday batch 28); fixed NaN quantiles in Grafana alerts.
+            Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-629">
+            <strong>#629 (grpc-gateway, path)</strong>: Adjusted keepalive idle window
+            (Thursday batch 29); ended 502 resets behind the L7 load balancer. Load test
+            at 3x peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-630">
+            <strong>#630 (auth-middleware, path)</strong>: Adjusted JWKS background
+            refresh (Friday batch 30); prevented 401 bursts during key rotation. Checked
+            in both single-region and failover topologies. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-631">
+            <strong>#631 (snapshot-store, path)</strong>: Adjusted incremental manifest
+            checksum (Monday batch 31); cut nightly backup verification from 19 min to 4
+            min. 240 unit tests and a 4-hour staging soak passed. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-632">
+            <strong>#632 (deadletter-replay, path)</strong>: Adjusted exponential
+            backoff jitter (Tuesday batch 32); avoided thundering herds after downstream
+            recovery. Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-633">
+            <strong>#633 (bulk-indexer, path)</strong>: Adjusted UTF-8 surrogate
+            boundary guard (Wednesday batch 33); stopped panic on emoji titles in
+            product feeds. Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-634">
+            <strong>#634 (rate-controller, path)</strong>: Adjusted sliding window clock
+            skew (Thursday batch 34); aligned counters across multi-AZ nodes. Confirmed
+            via synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-635">
+            <strong>#635 (trace-sampler, path)</strong>: Adjusted error-biased tail
+            retention (Friday batch 35); retained 100% of 5xx spans under 4% budget.
+            Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-636">
+            <strong>#636 (config-loader, path)</strong>: Adjusted atomic symlink swap
+            (Monday batch 36); removed partial-read races on hot reload. Checked in both
+            single-region and failover topologies. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-637">
+            <strong>#637 (feature-flags, path)</strong>: Adjusted default fallback cache
+            (Tuesday batch 37); survived Redis failover with zero eval errors. 240 unit
+            tests and a 4-hour staging soak passed. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-638">
+            <strong>#638 (webhook-dispatcher, path)</strong>: Adjusted TLS session
+            ticket reuse (Wednesday batch 38); trimmed median delivery handshake by 22
+            ms. Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-639">
+            <strong>#639 (audit-logger, path)</strong>: Adjusted structured redaction
+            filter (Thursday batch 39); stripped bearer headers before S3 archival.
+            Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-640">
+            <strong>#640 (billing-meter, path)</strong>: Adjusted idempotent usage
+            rollup (Friday batch 40); eliminated double counts across partition
+            rebalance. Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-641">
+            <strong>#641 (query-parser, guard)</strong>: Adjusted wildcard facet
+            expansion (Monday batch 41); p95 dropped from 410 ms to 128 ms. Load test at
+            3x peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-642">
+            <strong>#642 (shard-router, guard)</strong>: Adjusted replica read hedging
+            (Tuesday batch 42); cut tail timeouts by 62% on eu-west. Checked in both
+            single-region and failover topologies. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-643">
+            <strong>#643 (ingest-worker, guard)</strong>: Adjusted batch checkpoint
+            flush (Wednesday batch 43); removed duplicate writes on SIGTERM. 240 unit
+            tests and a 4-hour staging soak passed. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-644">
+            <strong>#644 (token-bucket, guard)</strong>: Adjusted per-tenant burst
+            refill (Thursday batch 44); stopped 429 spikes during bulk syncs. Verified
+            on staging-a with zero regression in p99 latency. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-645">
+            <strong>#645 (index-compactor, guard)</strong>: Adjusted segment merge
+            throttle (Friday batch 45); kept disk I/O under 180 MB/s during peak.
+            Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-646">
+            <strong>#646 (cache-warmer, guard)</strong>: Adjusted startup top-query
+            preload (Monday batch 46); eliminated cold-start latency after deploy.
+            Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-647">
+            <strong>#647 (schema-validator, guard)</strong>: Adjusted nested enum
+            strictness (Tuesday batch 47); caught malformed payloads before queue
+            enqueue. Load test at 3x peak QPS showed flat memory usage.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-648">
+            <strong>#648 (metrics-exporter, guard)</strong>: Adjusted histogram bucket
+            alignment (Wednesday batch 48); fixed NaN quantiles in Grafana alerts.
+            Checked in both single-region and failover topologies. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-649">
+            <strong>#649 (grpc-gateway, guard)</strong>: Adjusted keepalive idle window
+            (Thursday batch 49); ended 502 resets behind the L7 load balancer. 240 unit
+            tests and a 4-hour staging soak passed. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-650">
+            <strong>#650 (auth-middleware, guard)</strong>: Adjusted JWKS background
+            refresh (Friday batch 50); prevented 401 bursts during key rotation.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-651">
+            <strong>#651 (snapshot-store, guard)</strong>: Adjusted incremental manifest
+            checksum (Monday batch 51); cut nightly backup verification from 19 min to 4
+            min. Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-652">
+            <strong>#652 (deadletter-replay, guard)</strong>: Adjusted exponential
+            backoff jitter (Tuesday batch 52); avoided thundering herds after downstream
+            recovery. Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-653">
+            <strong>#653 (bulk-indexer, guard)</strong>: Adjusted UTF-8 surrogate
+            boundary guard (Wednesday batch 53); stopped panic on emoji titles in
+            product feeds. Load test at 3x peak QPS showed flat memory usage.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-654">
+            <strong>#654 (rate-controller, guard)</strong>: Adjusted sliding window
+            clock skew (Thursday batch 54); aligned counters across multi-AZ nodes.
+            Checked in both single-region and failover topologies. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-655">
+            <strong>#655 (trace-sampler, guard)</strong>: Adjusted error-biased tail
+            retention (Friday batch 55); retained 100% of 5xx spans under 4% budget. 240
+            unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-656">
+            <strong>#656 (config-loader, guard)</strong>: Adjusted atomic symlink swap
+            (Monday batch 56); removed partial-read races on hot reload. Verified on
+            staging-a with zero regression in p99 latency. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-657">
+            <strong>#657 (feature-flags, guard)</strong>: Adjusted default fallback
+            cache (Tuesday batch 57); survived Redis failover with zero eval errors.
+            Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-658">
+            <strong>#658 (webhook-dispatcher, guard)</strong>: Adjusted TLS session
+            ticket reuse (Wednesday batch 58); trimmed median delivery handshake by 22
+            ms. Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-659">
+            <strong>#659 (audit-logger, guard)</strong>: Adjusted structured redaction
+            filter (Thursday batch 59); stripped bearer headers before S3 archival. Load
+            test at 3x peak QPS showed flat memory usage. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-660">
+            <strong>#660 (billing-meter, guard)</strong>: Adjusted idempotent usage
+            rollup (Friday batch 60); eliminated double counts across partition
+            rebalance. Checked in both single-region and failover topologies.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-661">
+            <strong>#661 (query-parser, sweep)</strong>: Adjusted wildcard facet
+            expansion (Monday batch 61); p95 dropped from 410 ms to 128 ms. 240 unit
+            tests and a 4-hour staging soak passed. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-662">
+            <strong>#662 (shard-router, sweep)</strong>: Adjusted replica read hedging
+            (Tuesday batch 62); cut tail timeouts by 62% on eu-west. Verified on
+            staging-a with zero regression in p99 latency. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-663">
+            <strong>#663 (ingest-worker, sweep)</strong>: Adjusted batch checkpoint
+            flush (Wednesday batch 63); removed duplicate writes on SIGTERM. Reviewed by
+            platform team; canary ran clean for 18 hours. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-664">
+            <strong>#664 (token-bucket, sweep)</strong>: Adjusted per-tenant burst
+            refill (Thursday batch 64); stopped 429 spikes during bulk syncs. Confirmed
+            via synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-665">
+            <strong>#665 (index-compactor, sweep)</strong>: Adjusted segment merge
+            throttle (Friday batch 65); kept disk I/O under 180 MB/s during peak. Load
+            test at 3x peak QPS showed flat memory usage. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-666">
+            <strong>#666 (cache-warmer, sweep)</strong>: Adjusted startup top-query
+            preload (Monday batch 66); eliminated cold-start latency after deploy.
+            Checked in both single-region and failover topologies. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-667">
+            <strong>#667 (schema-validator, sweep)</strong>: Adjusted nested enum
+            strictness (Tuesday batch 67); caught malformed payloads before queue
+            enqueue. 240 unit tests and a 4-hour staging soak passed.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-668">
+            <strong>#668 (metrics-exporter, sweep)</strong>: Adjusted histogram bucket
+            alignment (Wednesday batch 68); fixed NaN quantiles in Grafana alerts.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-669">
+            <strong>#669 (grpc-gateway, sweep)</strong>: Adjusted keepalive idle window
+            (Thursday batch 69); ended 502 resets behind the L7 load balancer. Reviewed
+            by platform team; canary ran clean for 18 hours. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-670">
+            <strong>#670 (auth-middleware, sweep)</strong>: Adjusted JWKS background
+            refresh (Friday batch 70); prevented 401 bursts during key rotation.
+            Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-671">
+            <strong>#671 (snapshot-store, sweep)</strong>: Adjusted incremental manifest
+            checksum (Monday batch 71); cut nightly backup verification from 19 min to 4
+            min. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-672">
+            <strong>#672 (deadletter-replay, sweep)</strong>: Adjusted exponential
+            backoff jitter (Tuesday batch 72); avoided thundering herds after downstream
+            recovery. Checked in both single-region and failover topologies.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-673">
+            <strong>#673 (bulk-indexer, sweep)</strong>: Adjusted UTF-8 surrogate
+            boundary guard (Wednesday batch 73); stopped panic on emoji titles in
+            product feeds. 240 unit tests and a 4-hour staging soak passed.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-674">
+            <strong>#674 (rate-controller, sweep)</strong>: Adjusted sliding window
+            clock skew (Thursday batch 74); aligned counters across multi-AZ nodes.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-675">
+            <strong>#675 (trace-sampler, sweep)</strong>: Adjusted error-biased tail
+            retention (Friday batch 75); retained 100% of 5xx spans under 4% budget.
+            Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-676">
+            <strong>#676 (config-loader, sweep)</strong>: Adjusted atomic symlink swap
+            (Monday batch 76); removed partial-read races on hot reload. Confirmed via
+            synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-677">
+            <strong>#677 (feature-flags, sweep)</strong>: Adjusted default fallback
+            cache (Tuesday batch 77); survived Redis failover with zero eval errors.
+            Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-678">
+            <strong>#678 (webhook-dispatcher, sweep)</strong>: Adjusted TLS session
+            ticket reuse (Wednesday batch 78); trimmed median delivery handshake by 22
+            ms. Checked in both single-region and failover topologies.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-679">
+            <strong>#679 (audit-logger, sweep)</strong>: Adjusted structured redaction
+            filter (Thursday batch 79); stripped bearer headers before S3 archival. 240
+            unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-680">
+            <strong>#680 (billing-meter, sweep)</strong>: Adjusted idempotent usage
+            rollup (Friday batch 80); eliminated double counts across partition
+            rebalance. Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-681">
+            <strong>#681 (query-parser, cleanup)</strong>: Adjusted wildcard facet
+            expansion (Monday batch 81); p95 dropped from 410 ms to 128 ms. Reviewed by
+            platform team; canary ran clean for 18 hours. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-682">
+            <strong>#682 (shard-router, cleanup)</strong>: Adjusted replica read hedging
+            (Tuesday batch 82); cut tail timeouts by 62% on eu-west. Confirmed via
+            synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-683">
+            <strong>#683 (ingest-worker, cleanup)</strong>: Adjusted batch checkpoint
+            flush (Wednesday batch 83); removed duplicate writes on SIGTERM. Load test
+            at 3x peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-684">
+            <strong>#684 (token-bucket, cleanup)</strong>: Adjusted per-tenant burst
+            refill (Thursday batch 84); stopped 429 spikes during bulk syncs. Checked in
+            both single-region and failover topologies. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-685">
+            <strong>#685 (index-compactor, cleanup)</strong>: Adjusted segment merge
+            throttle (Friday batch 85); kept disk I/O under 180 MB/s during peak. 240
+            unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-686">
+            <strong>#686 (cache-warmer, cleanup)</strong>: Adjusted startup top-query
+            preload (Monday batch 86); eliminated cold-start latency after deploy.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-687">
+            <strong>#687 (schema-validator, cleanup)</strong>: Adjusted nested enum
+            strictness (Tuesday batch 87); caught malformed payloads before queue
+            enqueue. Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-688">
+            <strong>#688 (metrics-exporter, cleanup)</strong>: Adjusted histogram bucket
+            alignment (Wednesday batch 88); fixed NaN quantiles in Grafana alerts.
+            Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-689">
+            <strong>#689 (grpc-gateway, cleanup)</strong>: Adjusted keepalive idle
+            window (Thursday batch 89); ended 502 resets behind the L7 load balancer.
+            Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-690">
+            <strong>#690 (auth-middleware, cleanup)</strong>: Adjusted JWKS background
+            refresh (Friday batch 90); prevented 401 bursts during key rotation. Checked
+            in both single-region and failover topologies. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-691">
+            <strong>#691 (snapshot-store, cleanup)</strong>: Adjusted incremental
+            manifest checksum (Monday batch 91); cut nightly backup verification from 19
+            min to 4 min. 240 unit tests and a 4-hour staging soak passed.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-692">
+            <strong>#692 (deadletter-replay, cleanup)</strong>: Adjusted exponential
+            backoff jitter (Tuesday batch 92); avoided thundering herds after downstream
+            recovery. Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-693">
+            <strong>#693 (bulk-indexer, cleanup)</strong>: Adjusted UTF-8 surrogate
+            boundary guard (Wednesday batch 93); stopped panic on emoji titles in
+            product feeds. Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-694">
+            <strong>#694 (rate-controller, cleanup)</strong>: Adjusted sliding window
+            clock skew (Thursday batch 94); aligned counters across multi-AZ nodes.
+            Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-695">
+            <strong>#695 (trace-sampler, cleanup)</strong>: Adjusted error-biased tail
+            retention (Friday batch 95); retained 100% of 5xx spans under 4% budget.
+            Load test at 3x peak QPS showed flat memory usage. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-696">
+            <strong>#696 (config-loader, cleanup)</strong>: Adjusted atomic symlink swap
+            (Monday batch 96); removed partial-read races on hot reload. Checked in both
+            single-region and failover topologies. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-697">
+            <strong>#697 (feature-flags, cleanup)</strong>: Adjusted default fallback
+            cache (Tuesday batch 97); survived Redis failover with zero eval errors. 240
+            unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-698">
+            <strong>#698 (webhook-dispatcher, cleanup)</strong>: Adjusted TLS session
+            ticket reuse (Wednesday batch 98); trimmed median delivery handshake by 22
+            ms. Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-699">
+            <strong>#699 (audit-logger, cleanup)</strong>: Adjusted structured redaction
+            filter (Thursday batch 99); stripped bearer headers before S3 archival.
+            Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-700">
+            <strong>#700 (billing-meter, cleanup)</strong>: Adjusted idempotent usage
+            rollup (Friday batch 100); eliminated double counts across partition
+            rebalance. Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-701">
+            <strong>#701 (query-parser, tuning)</strong>: Adjusted wildcard facet
+            expansion (Monday batch 101); p95 dropped from 410 ms to 128 ms. Load test
+            at 3x peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-702">
+            <strong>#702 (shard-router, tuning)</strong>: Adjusted replica read hedging
+            (Tuesday batch 102); cut tail timeouts by 62% on eu-west. Checked in both
+            single-region and failover topologies. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-703">
+            <strong>#703 (ingest-worker, tuning)</strong>: Adjusted batch checkpoint
+            flush (Wednesday batch 103); removed duplicate writes on SIGTERM. 240 unit
+            tests and a 4-hour staging soak passed. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-704">
+            <strong>#704 (token-bucket, tuning)</strong>: Adjusted per-tenant burst
+            refill (Thursday batch 104); stopped 429 spikes during bulk syncs. Verified
+            on staging-a with zero regression in p99 latency. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-705">
+            <strong>#705 (index-compactor, tuning)</strong>: Adjusted segment merge
+            throttle (Friday batch 105); kept disk I/O under 180 MB/s during peak.
+            Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-706">
+            <strong>#706 (cache-warmer, tuning)</strong>: Adjusted startup top-query
+            preload (Monday batch 106); eliminated cold-start latency after deploy.
+            Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-707">
+            <strong>#707 (schema-validator, tuning)</strong>: Adjusted nested enum
+            strictness (Tuesday batch 107); caught malformed payloads before queue
+            enqueue. Load test at 3x peak QPS showed flat memory usage.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-708">
+            <strong>#708 (metrics-exporter, tuning)</strong>: Adjusted histogram bucket
+            alignment (Wednesday batch 108); fixed NaN quantiles in Grafana alerts.
+            Checked in both single-region and failover topologies. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-709">
+            <strong>#709 (grpc-gateway, tuning)</strong>: Adjusted keepalive idle window
+            (Thursday batch 109); ended 502 resets behind the L7 load balancer. 240 unit
+            tests and a 4-hour staging soak passed. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="ho-ep-710">
+            <strong>#710 (auth-middleware, tuning)</strong>: Adjusted JWKS background
+            refresh (Friday batch 110); prevented 401 bursts during key rotation.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-711">
+            <strong>#711 (snapshot-store, tuning)</strong>: Adjusted incremental
+            manifest checksum (Monday batch 111); cut nightly backup verification from
+            19 min to 4 min. Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-712">
+            <strong>#712 (deadletter-replay, tuning)</strong>: Adjusted exponential
+            backoff jitter (Tuesday batch 112); avoided thundering herds after
+            downstream recovery. Confirmed via synthetic replay of 1.4M recorded
+            requests. Backwards-compatible with existing clients; no migration step
+            required.
+          </li>
+          <li id="ho-ep-713">
+            <strong>#713 (bulk-indexer, tuning)</strong>: Adjusted UTF-8 surrogate
+            boundary guard (Wednesday batch 113); stopped panic on emoji titles in
+            product feeds. Load test at 3x peak QPS showed flat memory usage.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-714">
+            <strong>#714 (rate-controller, tuning)</strong>: Adjusted sliding window
+            clock skew (Thursday batch 114); aligned counters across multi-AZ nodes.
+            Checked in both single-region and failover topologies. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-715">
+            <strong>#715 (trace-sampler, tuning)</strong>: Adjusted error-biased tail
+            retention (Friday batch 115); retained 100% of 5xx spans under 4% budget.
+            240 unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-716">
+            <strong>#716 (config-loader, tuning)</strong>: Adjusted atomic symlink swap
+            (Monday batch 116); removed partial-read races on hot reload. Verified on
+            staging-a with zero regression in p99 latency. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-717">
+            <strong>#717 (feature-flags, tuning)</strong>: Adjusted default fallback
+            cache (Tuesday batch 117); survived Redis failover with zero eval errors.
+            Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="ho-ep-718">
+            <strong>#718 (webhook-dispatcher, tuning)</strong>: Adjusted TLS session
+            ticket reuse (Wednesday batch 118); trimmed median delivery handshake by 22
+            ms. Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+        </ul>
       </details>
     </main>
   </body>

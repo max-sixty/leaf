@@ -19,7 +19,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "line_fork_idle": 998,
       "line_fork_running": 1059,
       "summary_fork": 2291,
-      "turn_end_check_static_without_page_text": 4981,
+      "turn_end_check_static_without_page_text": 7986,
     },
     "lifecycle_notices_chars": {
       "session_start_compact": 358,
@@ -843,8 +843,8 @@ The range runs forward from one spoken message of the thread through another and
 
 Reply with this JSON alone: {"from": "<the range's first message id>", "through": "<its last message id>", "text": "<the summary's Markdown>"}, or {"fold": false} where nothing in the thread compresses without losing wording the current exchange still turns on.
 </leaf-summary-fork>",
-    "turn_end_check_answer_form": "Reply with only this JSON object, no code fence, empty lists where nothing applies, each title short plain text:
-{"asks": [{"page": "<path>", "title": "<title>", "text": "<notes>", "passage": "<exact page words or empty>", "again": "<closed question id or empty>", "quote": "<agent words>"}], "findings": [{"kind": "stale" or "task" or "settled" or "unshown" or "overtaken", "page": "<path>", "summary": "<summary>", "quote": "<words rested on>", "edit": {"words": "<exact page words>", "replacement": "<new words>"} or null}]}",
+    "turn_end_check_answer_form": "Reply with only this JSON object, no code fence, with empty lists where there is nothing, and each title short plain text:
+{"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "task" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}",
     "turn_end_check_found_kinds": {
       "overtaken": "a thread of yours the user would misread",
       "settled": "a question already settled",
@@ -853,21 +853,21 @@ Reply with this JSON alone: {"from": "<the range's first message id>", "through"
       "unshown": "work no page shows",
     },
     "turn_end_check_page_block_sample": "Page "Rollout plan" (<page>)
-Questions (waiting on user):
+Questions, what the page lists as waiting on the user:
 - decision: Ship Tuesday or Wednesday?
-Started items (shown as under way):
+Started items, which the page shows as under way, each with its line:
 - u1, the user's message in thread "Rollout": "checking the tests"
-Page text (one block per line):
+What the page says now, as the user reads it, one block per line:
 Rollout plan
 The backfill moves to Tuesdays.",
     "turn_end_check_static_overhead_chars": {
-      "answer_form": 527,
+      "answer_form": 583,
       "guidance_paragraphs": {
         "conversation-loop.md: For an action you take once the user agrees": 660,
         "conversation-loop.md: The user's **Questions** list holds": 621,
       },
-      "total_static_chars": 4981,
-      "turn_end_check_md": 3173,
+      "total_static_chars": 7986,
+      "turn_end_check_md": 6122,
       "writer_system": 6641,
     },
   },

@@ -30,7 +30,7 @@ import {
   withCheckedSource,
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
-import { type EventRecord, newEventId, withdrawnIds } from "../records/events";
+import { type EventRecord, withdrawnIds } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
@@ -72,7 +72,6 @@ import {
   pageSubject,
   parseAnswerRef,
   refusedFromFindings,
-  startEvent,
   threadMessage,
   widgetAsks,
 } from "./page-ops";
@@ -788,12 +787,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               }
 
               const follow: Array<Readonly<Record<string, unknown>>> = [];
-              if (options?.running !== undefined) {
-                const replyId = newEventId(txn.events);
-                eventFields["id"] = replyId;
-                const turn = yield* sessions.actingTurn(identity?.session);
-                follow.push(startEvent(replyId, options.running, identity, turn));
-              }
               if (options?.resolve) {
                 follow.push({
                   kind: "resolve",

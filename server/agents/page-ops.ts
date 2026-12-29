@@ -117,21 +117,6 @@ export const parseAnswerRef = (
   }
 };
 
-/** The event that starts `item`, in the turn its session acts in. */
-export const startEvent = (
-  item: string,
-  text: string,
-  identity: Readonly<{ readonly agent: string; readonly session?: string }> | undefined,
-  turn: string | null,
-): Readonly<Record<string, unknown>> => ({
-  kind: "start",
-  author: "agent",
-  ...(identity ?? {}),
-  ...(turn !== null ? { turn } : {}),
-  item,
-  text: collapse(text),
-});
-
 /** Build shared `task` / `task_status` / `reply.task` fields. */
 export const taskFields = (
   state: string | undefined,
@@ -140,13 +125,7 @@ export const taskFields = (
 ): Readonly<Record<string, unknown>> => {
   const fields: Record<string, unknown> = {};
   if (state !== undefined) fields["state"] = state;
-  if (text !== undefined) {
-    if (state === "on_hold") {
-      fields["waiting_on"] = collapse(text);
-    } else {
-      fields["detail"] = text;
-    }
-  }
+  if (text !== undefined) fields["detail"] = collapse(text);
   if (gates !== undefined && gates.length > 0) {
     fields["gates"] = [...gates];
   }
@@ -1350,7 +1329,7 @@ export const formatOwnTaskChoices = (
 
 export interface RunningItem {
   readonly item: string;
-  readonly text: string;
+  readonly text: string | null;
   readonly ts: string;
 }
 
@@ -1363,7 +1342,9 @@ export const formatRunningList = (
   const named = items
     .map(({ item, text, ts }) => {
       const minutes = Math.floor((nowMs - Date.parse(ts)) / 60_000);
-      return `${item} (“${text}”, for ${minutes} min)`;
+      return text
+        ? `${item} (“${text}”, for ${minutes} min)`
+        : `${item} (for ${minutes} min)`;
     })
     .join("; ");
   return (

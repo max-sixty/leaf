@@ -24,7 +24,7 @@ const Work = UiAtom.share(
       const { state, outcome, reason } = item;
       const title = nameOf(get, item);
       const running = state === "running" && reason === null;
-      const summary = taskSummary(item, row);
+      const summary = taskSummary(row);
       return {
         id,
         title,

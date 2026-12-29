@@ -21,17 +21,17 @@ export const promptAction = (source                           ) =>
 export const isWaitingWidget = (item      ) =>
   item.source.kind === "widget" && item.next_actor === "agent";
 
-/** Status and detail for a task row: an `on_hold` task leads with `"On hold"`,
- *  moving any status text into detail only when the task itself carries one. */
-export const taskSummary = (item      , row                     ) =>
-  item.state === "on_hold"
+/** Status and detail for a task row; an `on_hold` task leads with `"On hold"` and
+ *  keeps its status text in `detail` only when the task carries a detail of its own. */
+export const taskSummary = (row         ) =>
+  row.record.state === "on_hold"
     ? {
         status: "On hold",
-        detail: "detail" in item && item.detail ? row?.status?.text : null,
+        detail: "detail" in row.record && row.record.detail ? row.status?.text : null,
       }
     : {
-        status: row?.status?.text,
-        detail: row?.detail,
+        status: row.status?.text,
+        detail: row.detail,
       };
 
 // Each record in the plan, by its id, and the name of its goal, which a queue shows

@@ -44,7 +44,7 @@ const WorkPlanReading = UiAtom.share(
       ),
     );
     const describe = (item      , step       ) => {
-      const { id, source, state, outcome } = item;
+      const { id, source, outcome } = item;
       const task = tasks.get(id);
       const next = updates.get(id);
       const name = nameOf(get, item);
@@ -75,8 +75,8 @@ const WorkPlanReading = UiAtom.share(
               "",
             )
           : null;
-      } else if (state === "on_hold" || task) {
-        ({ status, detail } = taskSummary(item, task));
+      } else if (task) {
+        ({ status, detail } = taskSummary(task));
       } else {
         status =
           outcome === "dropped" ? "Dropped" : item.answered ? "Answered" : "Done";

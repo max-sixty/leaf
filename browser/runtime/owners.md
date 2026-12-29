@@ -171,7 +171,7 @@ where a package answers with the browser's own call instead.
 | The order a position container lists its units in, and the rank that puts a unit at an index               | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether a thread is news, how many threads are open or news, and the message a turn shows on               | `lib/thread-readings.js` `announces`, `isNews`, `threadCounts`, `turnMessage`          |
 | Which widget outlet holds a thread or comment, and whether a turn is a user reaction chip                  | `lib/thread-readings.js` `outletOf`, `isReactionChip`                                  |
-| Work standing: task vs question, open/ended state, goal waiting on a step, and work-list membership        | `lib/work-standing.js` `isTask`, `on`, `ended`, `waitsOnStep`, `rowList`               |
+| Work standing: task vs question, open/ended state, collections, goals, and work lists                      | `lib/work-standing.js` `isTask`, `on`, `ended`, `collection`, `waitsOnStep`, `rowList` |
 | Whether a declared fact holds for an element with given attributes                                         | `lib/declared-fact.js` `holdsFor`                                                      |
 | The caption that titles an element, over any form of markup                                                | `lib/element-title.js` `openingTitle`, `titleWords`                                    |
 | Whether the page can copy here, with or without the Clipboard API                                          | `transport/copy-control.js` `canCopy`                                                  |

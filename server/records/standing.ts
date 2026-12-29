@@ -103,14 +103,6 @@ export const eventReference = (
         author: event.author,
       };
 
-export const collection = <T extends WorkRecord>(
-  records: ReadonlyArray<T>,
-): RecordCollection<T> => ({
-  all: records,
-  user: records.filter((record) => record.next_actor === "user"),
-  unanswered: records.filter((record) => isOpen(record)),
-});
-
 export const answered = (
   record: Readonly<{
     readonly state: string;

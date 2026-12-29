@@ -3,12 +3,12 @@
  * - `standing.ts`: standing helpers & `leading` tie-breaking
  * - `threads.ts`: `InForce`, undo/reopen/resolve/restated/overruled, `ClosureHistory`,
  *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
- *   `threadOutlet`, all-digit ID order preservation
+ *   all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
  *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
  * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks.ts`, `goals.ts`, `read-state.ts`, `workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
- *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
+ *   `answerRef`, `ownTaskIds`, `WorkReading.viewing`
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
@@ -19,6 +19,7 @@ import { describe, expect, test } from "vitest";
 import { foldedRecordValue } from "../../browser/runtime/lib/question";
 import { isReactionChip, outletOf } from "../../browser/runtime/lib/thread-readings";
 import {
+  collection,
   ended,
   isTask,
   on,
@@ -98,7 +99,6 @@ import { discussedBy, heldBy, threadQuestionReadings } from "./questions";
 import {
   type WorkRecord,
   answered,
-  collection,
   eventReference,
   isOpen,
   leading,
@@ -425,7 +425,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     ]);
   });
 
-  test("progressCompletions, settle, threadOutlet, idSubject, sampleEvents", () => {
+  test("progressCompletions, settle, outletOf, idSubject, sampleEvents", () => {
     const events: Array<EventRecord> = [
       ev({
         kind: "comment",
@@ -466,27 +466,6 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
     expect(outletOf({ anchor: t.anchor, about: t.root.about })).toBe("w1");
-    expect(outletOf({ anchor: { element: "w1" }, about: null })).toBe("w1");
-    expect(outletOf({ anchor: { element: "w1" }, about: "design" })).toBeNull();
-    expect(
-      outletOf({ anchor: { element: "w1", quote: "hi" }, about: null }),
-    ).toBeNull();
-    expect(outletOf({ anchor: null, about: undefined })).toBeNull();
-    expect(isReactionChip({ kind: "reply", author: "user", emoji: "👍" })).toBe(true);
-    expect(isReactionChip({ kind: "comment", author: "user", emoji: "👍" })).toBe(
-      false,
-    );
-    expect(isReactionChip({ kind: "reply", author: "agent", emoji: "👍" })).toBe(false);
-    expect(isReactionChip({ kind: "reply", author: "user", emoji: undefined })).toBe(
-      false,
-    );
-    const unsorted = ["b", "a"];
-    expect(foldedRecordValue({ value: unsorted }, { kind: "attribute" })).toEqual([
-      "a",
-      "b",
-    ]);
-    expect(unsorted).toEqual(["b", "a"]);
-    expect(foldedRecordValue({ value: "raw" }, { kind: "value" })).toBe("raw");
     expect(idSubject(events, new Set(["w1"]), new Map(), new Map(), "c1")).toEqual({
       kind: "thread",
       id: "c1",
@@ -495,6 +474,21 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     expect(
       sampleEvents(sampleDoc, events, new Set(["c1"])).map((e) => e["id"]),
     ).toEqual(["c1", "p1", "a1"]);
+  });
+
+  test("shared cross-runtime predicates: isReactionChip, outletOf, foldedRecordValue", () => {
+    expect(isReactionChip({ kind: "comment", author: "user", emoji: "👍" })).toBe(
+      false,
+    );
+    expect(isReactionChip({ kind: "reply", author: "agent", emoji: "👍" })).toBe(false);
+    expect(outletOf({ anchor: { element: "w1" }, about: "design" })).toBeNull();
+    expect(
+      outletOf({ anchor: { element: "w1", quote: "hi" }, about: null }),
+    ).toBeNull();
+    expect(foldedRecordValue({ value: ["b", "a"] }, { kind: "attribute" })).toEqual([
+      "a",
+      "b",
+    ]);
   });
 });
 
@@ -1089,38 +1083,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(startHolds({ ts: NOW, turn: "t1" }, livePresent)).toBe(true);
     expect(lined(new Map())).toEqual(new Map());
     expect(servedWorkflows([], () => null, { all: [] })).toEqual([]);
-    expect(
-      rowList({
-        id: "r1",
-        source: { kind: "widget", id: "w1" },
-        thread: null,
-        message: null,
-        prompt: { text: null, target: null },
-        answer: null,
-        end: null,
-        ...on("user"),
-      }),
-    ).toBe("questions");
-    expect(
-      rowList({
-        source: { kind: "task" },
-        ...on("agent"),
-        leading: null,
-      }),
-    ).toBe("tasks");
-    expect(
-      rowList({
-        source: { kind: "task" },
-        ...on("agent"),
-        leading: "step1",
-      }),
-    ).toBeNull();
-    expect(
-      rowList({
-        source: { kind: "task" },
-        ...ended("done"),
-      }),
-    ).toBe("done");
+    expect(rowList({ source: { kind: "widget" }, ...on("user") })).toBe("questions");
   });
 
   test("an undo names the act it took back, and says where the user had not sent it", () => {

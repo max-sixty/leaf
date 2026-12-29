@@ -7,6 +7,7 @@
 
 
 
+
 /** Whether a thread announces the words that reach it: only while it stands open. A
  * resolved thread's unread words are no news, so the news the panel counts never
  * outnumbers the open threads; the user's reply reopens its thread, and the user chose
@@ -35,21 +36,16 @@ export const turnMessage = (turn
 
 /** The widget whose outlet holds a thread or pending comment: an element anchor naming
  *  that widget and carrying nothing else, unless the comment is `about` something else. */
-export const outletOf =
-
- ({
+export const outletOf = ({
   anchor,
   about,
 }
 
 
- )                => {
-  if (about !== undefined && about !== null && about !== "") return null;
-  if (!anchor) return null;
-  const keys = Object.keys(anchor);
-  if (keys.length !== 1 || keys[0] !== "element") return null;
-  return typeof anchor.element === "string" ? anchor.element : null;
-};
+ )                =>
+  about || !anchor || Object.keys(anchor).length !== 1
+    ? null
+    : (anchor.element ?? null);
 
 /** Whether a turn is the user's reaction on a message (a reply with an emoji), which
  *  stands as a chip on its target rather than as a conversation turn of its own. A

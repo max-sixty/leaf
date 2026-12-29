@@ -1,6 +1,7 @@
 /* What a thread's record says of its news and its turns, read alike by the browser over
    its reading of a thread and by the server over the thread it folds. The browser lists
    a thread's unread messages, and the server maps each to its version. */
+import type { ServedAnchor } from "../../types/contract.js";
 
 type NewsThread = {
   readonly resolved?: unknown;
@@ -35,21 +36,16 @@ export const turnMessage = (turn: {
 
 /** The widget whose outlet holds a thread or pending comment: an element anchor naming
  *  that widget and carrying nothing else, unless the comment is `about` something else. */
-export const outletOf = <
-  A extends { readonly element?: unknown } = { readonly element?: unknown },
->({
+export const outletOf = ({
   anchor,
   about,
 }: {
-  readonly anchor?: A | null | undefined;
+  readonly anchor?: ServedAnchor | undefined;
   readonly about?: unknown;
-}): string | null => {
-  if (about !== undefined && about !== null && about !== "") return null;
-  if (!anchor) return null;
-  const keys = Object.keys(anchor);
-  if (keys.length !== 1 || keys[0] !== "element") return null;
-  return typeof anchor.element === "string" ? anchor.element : null;
-};
+}): string | null =>
+  about || !anchor || Object.keys(anchor).length !== 1
+    ? null
+    : (anchor.element ?? null);
 
 /** Whether a turn is the user's reaction on a message (a reply with an emoji), which
  *  stands as a chip on its target rather than as a conversation turn of its own. A

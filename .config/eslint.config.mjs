@@ -1893,9 +1893,8 @@ export default [
   {
     // Thread folding accepts values; it must not obtain them from browser
     // stores or painters. The current derived reading has the same dependency floor.
-    // Of the library, a fold reaches only pure cross-runtime helpers (`lib/question.js`,
-    // `lib/rank.js`, `lib/thread-readings.js`), which take values too. Type-only imports
-    // erase at compile time and add no runtime edge.
+    // Of the library, a fold reaches only modules both runtimes share, which take
+    // values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
       "browser/runtime/state/projection/model.ts",
       "browser/runtime/records/projection/state.ts",

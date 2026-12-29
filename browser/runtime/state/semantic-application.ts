@@ -17,7 +17,7 @@ import {
 } from "./work/source.js";
 import { foldedRecordValue } from "../lib/question.js";
 import { turnMessage } from "../lib/thread-readings.js";
-import { ended, on, rowList } from "../lib/work-standing.js";
+import { collection, ended, on, rowList } from "../lib/work-standing.js";
 import { isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
@@ -171,13 +171,6 @@ type AuthoritativeState = ServedState & {
 /** A server view with its basis, the transport identity, left off. */
 type PageView = Omit<ServedView, "basis">;
 export type { Question, Task };
-/** The selections `readWork` publishes from a view's questions and tasks
- * (`standing.collection`). */
-type WorkLists = {
-  all: readonly (Question | Task)[];
-  user: readonly (Question | Task)[];
-  unanswered: readonly (Question | Task)[];
-};
 
 /** One row of Questions, Tasks or Done, as the server's `workLists`
  * (server/records/activity.ts) serves it or this tab places it: `owner` names the list
@@ -312,13 +305,6 @@ function normalizedQuestions(
     };
   });
 }
-
-// The selections a list of records publishes (`standing.collection`).
-const collection = (all: readonly (Question | Task)[]): WorkLists => ({
-  all,
-  user: all.filter((item) => item.next_actor === "user"),
-  unanswered: all.filter((item) => item.state !== "ended"),
-});
 
 const NO_WORK_LISTS: WireWorkLists = { questions: [], tasks: [], done: [] };
 
@@ -1206,7 +1192,7 @@ export function createSemanticApplication({
                 },
               },
               value: spec.record
-                ? (foldedRecordValue(event.detail, spec.record) ?? null)
+                ? foldedRecordValue(event.detail, spec.record)
                 : event.verb,
             }
           : null;

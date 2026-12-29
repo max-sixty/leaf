@@ -22,6 +22,8 @@ import {
 } from "effect";
 import type { ServedActivity, ServedCompactActivity } from "../records/served-readings";
 import { isNews } from "../../browser/runtime/lib/thread-readings";
+import { type Choice, askedAs, choicesOf, readingOf } from "../records/choices";
+import type { WorkReading } from "../records/workflows";
 import { Claims } from "../agents/claims";
 import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
@@ -47,6 +49,8 @@ export interface PageListingQuestionRow {
   readonly title: string | null;
   readonly target: string | null;
   readonly thread: string | null;
+  readonly choices: ReadonlyArray<Choice>;
+  readonly reading: string | null;
 }
 
 export interface PageListingUnreadThread {
@@ -76,6 +80,7 @@ export const compactActivity = (activity: ServedActivity): CompactActivity => {
 /** Questions rows in panel order. */
 export const questionRows = (
   view: ServedView,
+  work: WorkReading,
 ): ReadonlyArray<PageListingQuestionRow> => {
   const records = new Map<
     string,
@@ -92,18 +97,26 @@ export const questionRows = (
   const titles = new Map<string, string | null>();
   for (const thread of view.thread.threads) titles.set(thread.id, thread.title);
 
+  const asked = new Map(work.questions.all.map((item) => [item.id, item]));
+
   const out: Array<PageListingQuestionRow> = [];
   for (const row of view.work_lists.questions) {
     const rec = records.get(row.id);
     if (rec === undefined) continue;
+    const question = asked.get(row.id);
     const rawName =
-      rec.thread === null ? rec.prompt.text : (titles.get(rec.thread) ?? null);
+      rec.thread === null
+        ? rec.prompt.text
+        : ((question && askedAs(work, question)) ?? titles.get(rec.thread) ?? null);
+    const choices = question ? choicesOf(work, question) : [];
     out.push({
       id: rec.id,
       kind: rec.source.kind,
       title: rawName !== null && rawName.length > 0 ? collapse(rawName) : null,
       target: rec.prompt.target,
       thread: rec.thread,
+      choices,
+      reading: question && choices.length ? readingOf(work, question, choices) : null,
     });
   }
   return out;

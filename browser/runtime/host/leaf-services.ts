@@ -191,6 +191,24 @@ export class FetchFromConnection extends Command.Service<FetchFromConnection>()(
   },
 ) {}
 
+/** Answer a question that another live page lists with `choices` (`readLivePages`), as a
+ *  press there does: that page records it, its agent hears of it, and Undo there takes it
+ *  back. `question` and `reading` are the listed question's own, and `choice` the id of the
+ *  one picked, or null to take its answer back. It fails with words to show where the
+ *  page refused, as it does once the question or its choices read otherwise. */
+export class AnswerQuestion extends Command.Service<AnswerQuestion>()(
+  "leaf/AnswerQuestion",
+  {
+    args: {
+      page: Schema.String,
+      question: Schema.String,
+      choice: Schema.NullOr(Schema.String),
+      reading: Schema.String,
+    },
+    error: Failure,
+  },
+) {}
+
 export class ReadFile extends Command.Service<ReadFile>()("leaf/ReadFile", {
   args: { binding: Schema.String },
   success: BoundFile,
@@ -217,6 +235,7 @@ export type LeafServices =
   | ThreadAction
   | Generate
   | FetchFromConnection
+  | AnswerQuestion
   | ReadFile
   | SaveFile;
 
@@ -310,6 +329,18 @@ const hostRequestLayers = Layer.unwrap(
           "HTTP connection",
           "HTTP connections are available in live pages.",
         ),
+      ),
+      AnswerQuestion.toLayer(({ page, ...answer }) =>
+        liveRequest<{ ok: true }>(
+          `api/pages/${encodeURIComponent(page)}/answer`,
+          postJson(answer),
+          "answer",
+          "Another page can be answered from a live page.",
+          (error) =>
+            error instanceof RequestError && error.said !== undefined
+              ? error
+              : new HostRequestError({ message: "Leaf’s server did not answer" }),
+        ).pipe(Effect.asVoid),
       ),
       // The server answers a binding the page lacks as no file, keeping the console clean
       // for a designed state; the editor still shows it as unavailable.

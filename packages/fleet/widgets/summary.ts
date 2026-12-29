@@ -7,6 +7,12 @@
  * so the two agree. A goal and a question are each a row of data, so the user can comment
  * on one.
  *
+ * Under a question stand its choices, where its page lists any, and a press on one answers
+ * it there (`AnswerQuestion`). Its name opens its page, which is where a question with none
+ * is answered. The answered question holds its place with the pick marked, as every row here
+ * holds while the user is among them, so a press moves nothing and a second one on the pick
+ * takes the answer back, as on a list on a page. It goes as they leave.
+ *
  * The chat is the Fleet page's own threads, every message in the order it was said, as
  * the maintainer picked over a list of threads (29 Dec 2026). A message that goes on with a
  * thread further up names it, and one written on a goal or a question names it. What the user
@@ -30,7 +36,13 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { asReadingRegion, datumMarks, withKeys } from "/runtime/effect-widget.js";
+import {
+  Announce,
+  AnswerQuestion,
+  asReadingRegion,
+  datumMarks,
+  withKeys,
+} from "/runtime/effect-widget.js";
 import {
   OpenThread,
   PrimaryReader,
@@ -42,6 +54,7 @@ import { pressAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { inlineText, quotedInline } from "/runtime/lib/inline.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/words.js";
 import {
   draft,
@@ -50,7 +63,8 @@ import {
   scrollIntoView,
   WidgetField,
 } from "/runtime/widget-api.js";
-import type { SummaryGoal, SummaryQuestion } from "./model.js";
+import { GlideRows } from "./glide.js";
+import { stillGiven, type SummaryGoal, type SummaryQuestion } from "./model.js";
 
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
 type SummaryShows = typeof SummaryShows.Type;
@@ -64,10 +78,19 @@ export const SummaryGoals = Schema.Array(
       Schema.Struct({
         key: Schema.String,
         pageKey: Schema.String,
+        item: Schema.NullOr(Schema.String),
         session: Schema.String,
         label: Schema.String,
         target: Schema.NullOr(Schema.String),
         thread: Schema.NullOr(Schema.String),
+        choices: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            name: Schema.String,
+            recommended: Schema.Boolean,
+          }),
+        ),
+        reading: Schema.NullOr(Schema.String),
         left: Schema.Boolean,
       }),
     ),
@@ -93,6 +116,9 @@ const Message = UiSchema.TaggedEnum({
     target: Schema.NullOr(Schema.String),
     thread: Schema.NullOr(Schema.String),
   },
+  Answered: { key: Schema.String, choice: Schema.String },
+  NotAnswered: { key: Schema.String, why: Schema.String },
+  Listed: {},
   PickedShows: { shows: SummaryShows },
   Narrowed: { narrow: Schema.Boolean },
   Wrote: { text: Schema.String },
@@ -206,6 +232,9 @@ const ReplyHere = Command.make(
     }),
 );
 
+const questionsOf = (goals: readonly SummaryGoal[] | null) =>
+  (goals ?? []).flatMap(({ questions }) => questions);
+
 const SHOWS: readonly { readonly id: SummaryShows; readonly label: string }[] = [
   { id: "goals", label: "Goals" },
   { id: "both", label: "Both" },
@@ -226,8 +255,14 @@ export const Summary = Html.component({
     shows: SummaryShows,
     // How far the goals are scrolled.
     at: Schema.Number,
+    // Counts each time the rows held under the reader settle (`GlideRows`).
+    glide: Schema.Number,
   }),
   model: Schema.Struct({
+    given: Schema.Record(
+      Schema.String,
+      Schema.Struct({ choice: Schema.NullOr(Schema.String), heard: Schema.Boolean }),
+    ),
     chat: Schema.Array(Said),
     narrow: Schema.Boolean,
     replying: Schema.NullOr(Schema.String),
@@ -241,7 +276,10 @@ export const Summary = Html.component({
     standing: { provider: Standing, onChange: () => Message.Arrived() },
   },
 }).make({
+  onPropsChange: (props, previous) =>
+    props.goals === previous.goals ? undefined : Message.Listed(),
   init: () => ({
+    given: {},
     chat: [],
     narrow: false,
     replying: null,
@@ -251,6 +289,33 @@ export const Summary = Html.component({
   }),
   update: {
     OpenedQuestion: ($, question) => $.emit(Events.Opened(question)),
+    Answered: ($, { key, choice }) => {
+      const asked = questionsOf($.props.goals).find((one) => one.key === key);
+      if (!asked?.item || !asked.reading) return $.model;
+      const taken = $.model.given[key]?.choice === choice ? null : choice;
+      return $.evolve({
+        given: (given) => ({ ...given, [key]: { choice: taken, heard: false } }),
+      }).run(
+        Command.match(
+          AnswerQuestion.make({
+            page: asked.pageKey,
+            question: asked.item,
+            choice: taken,
+            reading: asked.reading,
+          }),
+          {
+            onSuccess: () => Component.noop,
+            onFailure: ({ message }) => Message.NotAnswered({ key, why: message }),
+          },
+        ),
+      );
+    },
+    NotAnswered: ($, { key, why }) =>
+      $.evolve({
+        given: ({ [key]: _, ...given }) => given,
+      }).run(Announce.make({ words: `Not answered: ${why}`, shown: true })),
+    Listed: ($) =>
+      $.evolve({ given: (given) => stillGiven(given, $.props.goals ?? []) }),
     PickedShows: ($, { shows }) => $.emit(Events.Shows({ shows })),
     Narrowed: ($, { narrow }) => $.evolve({ narrow }),
     Wrote: ($, { text }) => $.run(KeepWords.make({ widget: $.props.widget, text })),
@@ -323,9 +388,14 @@ export const Summary = Html.component({
     const shows = drawnOf(h.props.shows, narrow);
     const word = (name: string, message: Message) =>
       h.button.attrs(pressAttributes("word", name)).on("click", message);
-    const asked = goals.flatMap(({ questions }) => questions);
+    const asked = questionsOf(goals);
+    // A press here stands over the list until the list has it.
+    const has = ({ key, left }: SummaryQuestion) => {
+      const given = model.given[key];
+      return given ? given.choice === null : !left;
+    };
     const waiting = (questions: readonly SummaryQuestion[]) =>
-      questions.filter(({ left }) => !left).length;
+      questions.filter(has).length;
     const names = new Map<string, string>([
       ...goals.map(({ id, title }) => [id, title] as const),
       ...asked.map(({ key, label }) => [key, label] as const),
@@ -336,16 +406,19 @@ export const Summary = Html.component({
       one: SummaryQuestion,
       at: number,
       all: readonly SummaryQuestion[],
-    ) =>
-      h.li
+    ) => {
+      const picked = model.given[one.key]?.choice ?? null;
+      const gone = !has(one) && picked === null;
+      return h.li
         .key(one.key)
         .class("lf-fleet-asks")
         .attrs(datumMarks(one.key, null, { label: one.label, identity: one.key }))
+        .attr("data-lf-glide", one.key)
         .attr("tabindex", "-1")
         .children(
           h.button
             .attrs(pressAttributes("inline", "lf-fleet-asks-open"))
-            .attr("aria-description", one.left ? "Off your list" : undefined)
+            .attr("aria-description", gone ? "Off your list" : undefined)
             .attr("data-lf-hint", "")
             .on(
               "click",
@@ -355,9 +428,37 @@ export const Summary = Html.component({
                 thread: one.thread,
               }),
             )
-            .children(one.left ? h.s.children(one.label) : one.label),
+            .children(gone ? h.s.children(one.label) : one.label),
           one.session === all[at - 1]?.session ? null : h.small.children(one.session),
+          one.choices.length
+            ? h.div
+                .class("lf-fleet-choices")
+                .attr("role", "group")
+                .attr("aria-label", one.label)
+                .children(
+                  one.choices.map(({ id, name, recommended }) =>
+                    h.button
+                      .key(id)
+                      .attrs(pressAttributes("answer"))
+                      .attr("aria-pressed", id === picked ? "true" : "false")
+                      .attr("disabled", gone ? "" : undefined)
+                      // The second click of a double one would take the answer back.
+                      .on("click", ({ clickCount }) =>
+                        clickCount > 1
+                          ? undefined
+                          : Message.Answered({ key: one.key, choice: id }),
+                      )
+                      .children(
+                        id === picked ? symbolSvg(h, "check", "lf-picked") : null,
+                        recommended
+                          ? h.span.class("lf-recommended").children(name)
+                          : name,
+                      ),
+                  ),
+                )
+            : null,
         );
+    };
 
     const goal = ({ id, title, says, questions }: SummaryGoal) => {
       const count = waiting(questions);
@@ -373,6 +474,7 @@ export const Summary = Html.component({
                 identity: id,
               }),
             )
+            .attr("data-lf-glide", id)
             .attr("tabindex", "-1")
             .children(
               h.h2.children(
@@ -524,7 +626,21 @@ export const Summary = Html.component({
               .class("lf-fleet-goals")
               .pipe(asReadingRegion({ name: "fleet-goals" }))
               .children(
-                h.div.onMount(KeepsPlace({ at: h.props.at })).children(goals.map(goal)),
+                h.div.onMount(KeepsPlace({ at: h.props.at })).children(
+                  h.div
+                    .onMount(
+                      GlideRows({
+                        order: goals
+                          .flatMap(({ id, questions }) => [
+                            id,
+                            ...questions.map(({ key }) => key),
+                          ])
+                          .join(" "),
+                        glide: h.props.glide,
+                      }),
+                    )
+                    .children(goals.map(goal)),
+                ),
               ),
             withKeys(
               h,

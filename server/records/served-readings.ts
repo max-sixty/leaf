@@ -36,6 +36,12 @@ export const UnreadThreadSchema = Schema.Struct({
   last_unread: Schema.String,
 });
 
+export const ChoiceSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  recommended: Schema.Boolean,
+});
+
 export const doc = <S extends Schema.Top>(schema: S, description: string) =>
   schema.annotate({ description });
 

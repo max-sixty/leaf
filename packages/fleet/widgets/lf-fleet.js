@@ -2709,6 +2709,7 @@ const Fleet = Html.component({
                                   goals: loading ? null : summary(),
                                   shows: model.summaryShows,
                                   at: model.summaryAt,
+                                  glide: model.glide,
                                 },
                                 onEmit: {
                                   Opened: (question) =>

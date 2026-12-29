@@ -37,6 +37,7 @@ import {
 import {
   ActivityCounts,
   ServedStallReason,
+  ChoiceSchema,
   ServedStep,
   ThreadsCountSchema,
   UnreadThreadSchema,
@@ -141,6 +142,8 @@ const QuestionRowSchema = Schema.Struct({
   title: defaultKey(Schema.NullOr(Schema.String), null),
   target: defaultKey(Schema.NullOr(Schema.String), null),
   thread: defaultKey(Schema.NullOr(Schema.String), null),
+  choices: defaultKey(Schema.Array(ChoiceSchema), []),
+  reading: defaultKey(Schema.NullOr(Schema.String), null),
 });
 
 const StoredPageListingSchema = Schema.fromJsonString(

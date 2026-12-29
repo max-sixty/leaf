@@ -993,14 +993,16 @@ export function waitingTitle(pages: readonly FleetPage[]): string | null {
 }
 
 /** A question as the summary shows it (`summary.ts`): where a Sweep would stop for it,
- *  with its session's name. */
+ *  with its session's name, and the choices that answer it there. */
 export type SummaryQuestion = Pick<
   SweepStop,
-  "pageKey" | "label" | "target" | "thread"
+  "pageKey" | "item" | "label" | "target" | "thread"
 > &
   Readonly<{
     key: string;
     session: string;
+    choices: ServedLivePage["questions"][number]["choices"];
+    reading: string | null;
     /** Whether it has left the list since the reader came among the questions. */
     left: boolean;
   }>;
@@ -1027,29 +1029,34 @@ export const summaryGoals = (
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap((entry) =>
-        sweepStops([entry], {}).map(({ pageKey, item, label, target, thread }) => ({
-          key: `${pageKey}:${item ?? "terminal"}`,
-          pageKey,
-          label,
-          target,
-          thread,
-          session: entry.title,
-          left: false,
-        })),
+        sweepStops([entry], {}).map(({ pageTitle: _, ...stop }) => {
+          const listed = entry.pages
+            .find(({ page_key }) => page_key === stop.pageKey)
+            ?.questions.find(({ id }) => id === stop.item);
+          return {
+            ...stop,
+            key: `${stop.pageKey}:${stop.item ?? "terminal"}`,
+            session: entry.title,
+            choices: listed?.choices ?? [],
+            reading: listed?.reading ?? null,
+            left: false,
+          };
+        }),
       ),
     }))
     .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);
 
 /** The goals as the reader has seen them since coming among the questions (`seen`), so
  *  nothing moves under them: a question that has left the list stands marked in its
- *  place, and those asked since come below every goal, in the order they came. */
+ *  place, one still there reads as it now does, and those asked since come below every
+ *  goal, in the order they came. */
 export function heldGoals(
   seen: readonly SummaryGoal[],
   now: readonly SummaryGoal[],
 ): readonly SummaryGoal[] {
   const asked = (goals: readonly SummaryGoal[]) =>
     goals.flatMap(({ questions }) => questions);
-  const standing = new Set(asked(now).map(({ key }) => key));
+  const standing = new Map(asked(now).map((one) => [one.key, one]));
   const known = new Set(asked(seen).map(({ key }) => key));
   const since = [
     ...asked(seen.filter(({ id }) => id === SINCE)),
@@ -1062,8 +1069,34 @@ export function heldGoals(
       : []),
   ].map((goal) => ({
     ...goal,
-    questions: goal.questions.map((one) => ({ ...one, left: !standing.has(one.key) })),
+    questions: goal.questions.map(
+      (one) => standing.get(one.key) ?? { ...one, left: true },
+    ),
   }));
+}
+
+/** What the reader answered in the summary, by question: the choice they pressed, or null
+ *  where they took it back, and whether the listing has since dropped the question. */
+export type Given = Readonly<
+  Record<string, Readonly<{ choice: string | null; heard: boolean }>>
+>;
+
+/** What still stands of `given` once the list reads `goals`. The list catches up with a
+ *  press a moment later, so until then the press stands over it. A question that is back
+ *  on the list after leaving it is asked again, with nothing picked. */
+export function stillGiven(given: Given, goals: readonly SummaryGoal[]): Given {
+  const asked = new Set(
+    goals.flatMap(({ questions }) =>
+      questions.filter(({ left }) => !left).map(({ key }) => key),
+    ),
+  );
+  return Object.fromEntries(
+    Object.entries(given).flatMap(([key, { choice, heard }]) =>
+      asked.has(key) && (choice === null || heard)
+        ? []
+        : [[key, { choice, heard: heard || !asked.has(key) }]],
+    ),
+  );
 }
 
 /** An entry's second line. `reason` says why the row needs the user, where it does

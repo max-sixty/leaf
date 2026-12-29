@@ -15,7 +15,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { samplePng } from "../harness/rings.ts";
-import { leafPage, type ServedPage } from "../harness/serve.ts";
+import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   holdFetches,
   openPage,
@@ -2022,6 +2022,69 @@ test.describe("the summary", () => {
 
     await page.getByRole("radio", { name: "Attention" }).click();
     await expect(heads).toHaveText(["Needs attention"]);
+  });
+
+  test("a choice answers its question on its own page, and a second press takes it back", async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const asking = await serve(
+      leafPage(
+        "Sunday’s boat",
+        '<lf-group id="boat"><h2>Which boat home on Sunday?</h2><lf-options id="sail">' +
+          '<lf-option id="two" label="The 2 pm"><strong>The 2 pm</strong></lf-option>' +
+          '<lf-option id="late" label="The 5:30"><strong class="lf-recommended">The 5:30</strong></lf-option>' +
+          "</lf-options></lf-group>" +
+          '<lf-group id="bags"><h2>Which bags are coming?</h2><lf-options id="bag" multiple>' +
+          '<lf-option id="blue">Blue</lf-option><lf-option id="red">Red</lf-option>' +
+          "</lf-options></lf-group>",
+      ),
+    );
+    // Only a live page's own server lists it, and Fleet reads that list as it stands.
+    const live = await startServer(asking.pageDir, isolatedSession.env, "persistent");
+    await asking.claimForCodex();
+    const served = await serve(ORDERED, ON_FLEET);
+    await openPage(page, withPage(served.baseUrl, "summary"));
+    const { view } = summaryOf(page);
+    const choices = view.getByRole("group", { name: "Which boat home on Sunday?" });
+    const choice = (name: string) => choices.getByRole("button", { name });
+    await expect(choices.getByRole("button")).toHaveText(["The 2 pm", "The 5:30"]);
+    await expect(view).toContainText("2 things to decide");
+    // One that takes several is answered on its page.
+    await expect(view.getByRole("group", { name: "Which bags are coming?" })).toHaveCount(
+      0,
+    );
+    const answers = async () =>
+      (await asking.readEvents()).flatMap((event) =>
+        event.kind === "action" ? [[event.widget, event.detail, event.says]] : [],
+      );
+    const parts = view.locator(".lf-fleet-asks, .lf-answer");
+    const stood = await boxes(parts);
+    // The second click of a double one takes nothing back.
+    await choice("The 5:30").dblclick();
+    await expect(choice("The 5:30")).toHaveAttribute("aria-pressed", "true");
+    await expect(view).toContainText("1 thing to decide");
+    const given = ["sail", { value: ["late"] }, "The 5:30"];
+    await expect.poll(answers).toEqual([given]);
+    // Fleet's list has dropped the question too, and the reader is still among them.
+    const listed = page.locator(".lf-fleet-row", { hasText: "Sunday’s boat" });
+    await expect(listed.locator(".lf-badge-count")).toHaveText("1");
+    expect(await boxes(parts)).toEqual(stood);
+
+    await choice("The 5:30").click();
+    await expect(view).toContainText("2 things to decide");
+    const back = ["sail", { value: null }, "Took back the answer"];
+    await expect.poll(answers).toEqual([given, back]);
+
+    // Answered, it goes as the reader leaves.
+    await choice("The 2 pm").click();
+    await expect.poll(answers).toHaveLength(3);
+    await expect(listed.locator(".lf-badge-count")).toHaveText("1");
+    await page.mouse.move(5, 5);
+    await page.keyboard.press("Escape");
+    await expect(choices).toHaveCount(0);
+    await live.stop();
   });
 
   test("the chat holds what each side says, and a reply answers its thread", async ({

@@ -23,12 +23,14 @@ import {
 import { type ComposedRegistry } from "../source/registry";
 import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
+import { answerAction, choicesOf, readingOf } from "./choices";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
 import { collection } from "../../browser/runtime/lib/work-standing";
 import { answered } from "./standing";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
+import { pageWork } from "./workflows";
 
 type Command = Readonly<Record<string, unknown>>;
 
@@ -148,6 +150,19 @@ const foldEvents = (
     sortedRevs.map((rev) => [rev, createSourceReading(parsed.get(rev)!, fullRegistry)]),
   );
   return { events: log, readings, activeRevision };
+};
+
+const workOf = (
+  documents: string | Readonly<Record<number, string>>,
+  commands: ReadonlyArray<Command> = [],
+  registry?: ComposedRegistry,
+) => {
+  const { events, readings, activeRevision } = foldEvents(
+    documents,
+    commands,
+    registry,
+  );
+  return pageWork(events, readings.get(activeRevision)!, activeRevision);
 };
 
 const foldReading = (
@@ -982,7 +997,9 @@ describe("records/questions", () => {
     const listingFor = (doc: string, events: ReadonlyArray<Command>) => {
       const view = viewOf(foldReading(doc, events));
       return {
-        questions: listingQuestionRows(view),
+        questions: listingQuestionRows(view, workOf(doc, events)).map(
+          ({ reading: _, ...row }) => row,
+        ),
         unread: unreadThreadHeaders(view.thread.threads),
       };
     };
@@ -1001,8 +1018,19 @@ describe("records/questions", () => {
               title: "Which route?",
               target: "route",
               thread: null,
+              choices: [
+                { id: "a", name: "A", recommended: false },
+                { id: "b", name: "B", recommended: false },
+              ],
             },
-            { id: "message:r1", kind: "message", title, target: null, thread: "t" },
+            {
+              id: "message:r1",
+              kind: "message",
+              title,
+              target: null,
+              thread: "t",
+              choices: [],
+            },
           ],
           unread: [{ id: "t", title, last_unread: "r1" }],
         },
@@ -1046,6 +1074,112 @@ describe("records/questions", () => {
       [longTitle],
     );
     assert.deepStrictEqual(longListing.unread, []);
+  });
+
+  const offered = (
+    documents: string | Readonly<Record<number, string>>,
+    commands: ReadonlyArray<Command> = [],
+    registry?: ComposedRegistry,
+  ) => {
+    const work = workOf(documents, commands, registry);
+    return Object.fromEntries(
+      work.questions.all.map((question) => [
+        question.id,
+        choicesOf(work, question).map(({ name, recommended }) =>
+          recommended ? `${name}*` : name,
+        ),
+      ]),
+    );
+  };
+
+  test("a question offers the answers one press gives whole", () => {
+    const cards =
+      '<lf-options id="choice">' +
+      '<lf-option id="a" label="Take  the 2 pm"><strong class="lf-recommended">The 2 pm</strong><p id="why">Calm.</p></lf-option>' +
+      '<lf-option id="b"><em>The 5:30</em> boat</lf-option></lf-options>';
+    const group = (inside: string) =>
+      leafPage(
+        "Boats",
+        `<lf-group id="boat"><h2 id="h">Which boat?</h2>${inside}</lf-group>`,
+      );
+    assert.deepStrictEqual(offered(group(cards)), {
+      "widget:choice": ["Take the 2 pm*", "The 5:30 boat"],
+    });
+    assert.deepStrictEqual(offered(optionsPage("multiple", "boat")), {
+      "widget:choice": [],
+    });
+    const form =
+      '<lf-playground id="lamp" label="Lamp"><form><fieldset><input name="drop" type="range"></fieldset>' +
+      '<footer><button id="hang">Hang it</button></footer></form></lf-playground>';
+    assert.deepStrictEqual(offered(group(form), [], playgroundLayer), {
+      "widget:lamp": [],
+    });
+  });
+
+  test("a question asked in a thread offers its answers only under a name of its own", () => {
+    const opens = (text: string): Command => ({
+      kind: "comment",
+      id: "t",
+      author: "agent",
+      title: "Send the reply?",
+      text,
+    });
+    const then = (text: string): Command => ({
+      kind: "reply",
+      id: "r",
+      author: "agent",
+      parent: "t",
+      text,
+    });
+    const page = leafPage("Mail", '<p id="intro">Context.</p>');
+    const asked = `It is ready.\n\n${optionsMarkup()}`;
+    const named = `<lf-group id="g" label="Send it now?">${optionsMarkup()}</lf-group>`;
+    assert.deepStrictEqual(offered(page, [opens(asked)]), {
+      "widget:choice": ["A", "B"],
+    });
+    assert.deepStrictEqual(offered(page, [opens("Ready."), then(asked)]), {
+      "widget:choice": [],
+    });
+    const events = [opens("Ready."), then(named)];
+    assert.deepStrictEqual(offered(page, events), { "widget:choice": ["A", "B"] });
+    const [row] = listingQuestionRows(
+      viewOf(foldReading(page, events)),
+      workOf(page, events),
+    );
+    assert.strictEqual(row!.title, "Send it now?");
+  });
+
+  test("an answer from another page is the act its widget would send", () => {
+    const page = optionsPage("", "route");
+    /** The act that answers the question as `listed` lists it, on the page as `asks`. */
+    const answer = (choice: string | null, listed = workOf(page), asks = listed) => {
+      const question = listed.questions.all[0]!;
+      return answerAction(asks, {
+        question: question.id,
+        choice,
+        reading: readingOf(listed, question, choicesOf(listed, question)),
+      });
+    };
+    assert.deepStrictEqual<unknown>(answer("b"), { ...choose(["b"]), says: "B" });
+
+    const picked = workOf(page, [answer("b")!]);
+    assert.strictEqual(picked.questions.all[0]!.answer?.says, "B");
+    const changed = workOf(page, [answer("b")!, answer("a", picked)!]);
+    assert.strictEqual(changed.questions.all[0]!.answer?.says, "A");
+    const cleared = workOf(page, [answer("b")!, answer(null, picked)!]);
+    assert.isNull(cleared.questions.all[0]!.answer);
+
+    // Refused: what the list never offered, and a question the page has since reworded,
+    // ended or given to its agent.
+    const refused = (asks: string, commands: ReadonlyArray<Command> = []) =>
+      assert.isUndefined(answer("b", workOf(page), workOf(asks, commands)), asks);
+    assert.isUndefined(answer("c"));
+    assert.isUndefined(answer(null));
+    refused(page.replace(">B<", ">C<"));
+    refused(page.replaceAll("Which route?", "Which road?"));
+    refused(optionsPage("multiple", "route"));
+    refused(optionsPage("settled", "route"));
+    refused(page, [{ kind: "comment", text: "Why?", anchor: { element: "choice" } }]);
   });
 
   test("a comment on a question hands it to the agent by anchor specificity until reply or gate end", () => {

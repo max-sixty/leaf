@@ -16,8 +16,8 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { boxOf, pageWidgets } from "./helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { boxOf } from "../../harness/actions.ts";
 
 interface MotionWindow extends Window {
   detachedStudy?: Element;

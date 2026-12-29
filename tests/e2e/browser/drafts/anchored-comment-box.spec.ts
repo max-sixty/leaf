@@ -5,13 +5,21 @@ import { type Browser, devices, type Locator, type Page } from "playwright/test"
 import type * as DraftsAnchoredCommentBox from "../../../in_page/drafts_anchored_comment_box.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
+  anchoredComment,
+  dispatchPaste,
+  draftsOnServer,
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
   openDevtools,
   openThreads,
   pageComment,
   panelField,
+  pasteImage,
+  pressKeys,
   selectionField,
   selectWords,
   storedDrafts,
+  storedDraftText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -24,8 +32,11 @@ import {
   availableCommands,
   compose,
   draftControl,
+  expectPanelSays,
   holdMatching,
   openPage,
+  PANEL,
+  panelMenuAt,
   panelSettled,
   pressDraftControl,
   refuse,
@@ -36,7 +47,6 @@ import {
   sending,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { anchoredComment } from "../navigation/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
@@ -44,21 +54,13 @@ import {
   chooseCommentTarget,
   clearOfThePanel,
   composeWith,
-  dispatchPaste,
-  draftsOnServer,
-  expectPanelSays,
   fieldPress,
-  MARGIN_EDITOR_ROOTS,
-  openNavigateMenu,
   openSeatBox,
-  pasteImage,
   pendingText,
-  press,
   readCaret,
   SAMPLE_PNG,
   setCaret,
   solidPng,
-  storedDraftText,
   writeDraftElsewhere,
 } from "./helpers.ts";
 
@@ -69,7 +71,6 @@ const draftsAnchoredCommentBox = inPage<typeof DraftsAnchoredCommentBox>(
   "tests/in_page/drafts_anchored_comment_box.js",
 );
 
-const PANEL = ".lf-floating-panel";
 const DESKTOP_CONTEXT = { viewport: { width: 1280, height: 720 } } as const;
 const SAMPLE_PNG_HASH = crypto
   .createHash("sha256")
@@ -77,12 +78,11 @@ const SAMPLE_PNG_HASH = crypto
   .digest("hex")
   .slice(0, 16);
 
-interface UploadFocusWindow extends Window {
+interface UploadFocusWindow extends EditorRootsWindow {
   uploadFocus?: Element | null;
   __said?: string[];
   clipboardBeforePasteTest?: ClipboardItems;
   pasteTestPicture?: Blob;
-  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
 }
 
 function glyphActionFace(control: Locator) {
@@ -231,7 +231,7 @@ test(
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(LONG_PAGE);
-    await page.addInitScript(MARGIN_EDITOR_ROOTS);
+    await page.addInitScript(EDITOR_ROOTS);
     await openPage(page, served.url);
     const box = await pageComment(page);
     await page.keyboard.type("aa **bold** zz");
@@ -240,7 +240,7 @@ test(
       await page.waitForFunction(
         (el) =>
           Boolean(
-            (window as UploadFocusWindow).marginEditorRoots
+            (window as UploadFocusWindow).editorRoots
               ?.get(el!)
               ?.querySelector(".cm-content strong"),
           ),
@@ -259,7 +259,7 @@ test(
     ];
     for (const put of puts) {
       for (const keys of selections) {
-        await press(page, ...keys);
+        await pressKeys(page, ...keys);
         await put("Q");
         await expect(box).toHaveJSProperty(
           "value",
@@ -307,7 +307,7 @@ test("a draft the chrome stands down says so and keeps an address", async ({
   await (await putAway(() => openThreads(page))).click();
   await cameBack();
   await putAway(() => page.keyboard.press("Escape"));
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await cameBack();
   // Sent, the words are no longer kept, though the new thread's reply box is a place
   // to write in.
@@ -387,7 +387,7 @@ test("picture paste belongs to the anchored comment box, not the shared text fie
     await page.getByRole("button", { name: "Remove image", exact: true }).click();
     await expect(page.locator(".lf-compose-media img")).toHaveCount(0);
     await page.locator("h1").click();
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     await expect(anchoredBox).toBeFocused();
     await expect(anchoredBox).toHaveJSProperty("value", "Keep WORD tail");
   } finally {
@@ -596,7 +596,7 @@ test("a picture landing in a closed box is a draft that opens again", async ({
   await expect(box).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(shelf).toHaveCount(0);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(shelf).toHaveCount(1);
   await storedDrafts(page);
   await page.reload();
@@ -613,11 +613,11 @@ test("a new comment on a passage undoes nothing of the one sent", async ({
   const box = page.locator(BOX);
   await chooseCommentTarget(page, "#p3");
   await writeField(box, "Taken out");
-  await press(page, "ControlOrMeta+a", "Backspace");
+  await pressKeys(page, "ControlOrMeta+a", "Backspace");
   await pasteImage(box, SAMPLE_PNG);
   await sending(page, "the comment", () => page.keyboard.press("Enter"));
   await chooseCommentTarget(page, "#p3");
-  await press(page, "ControlOrMeta+z", "ControlOrMeta+z", "End");
+  await pressKeys(page, "ControlOrMeta+z", "ControlOrMeta+z", "End");
   await page.keyboard.type("x");
   await expect(box).toHaveJSProperty("value", "x");
   await expect(page.locator(".lf-compose-media img")).toHaveCount(0);
@@ -639,7 +639,7 @@ test("a pasted image is a whole draft and leaves with the send that took it", as
   await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
   await expectPanelSays(page, "Draft kept");
   expect("writing.resume" in (await availableCommands(page))).toBe(true);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
   await expect(page.locator(BOX)).toHaveJSProperty("value", "");
   await expect(shelf.locator("img")).toBeVisible();
@@ -789,24 +789,24 @@ test("resume writing returns to half a comment put away before another was sent"
   await openPage(page, served.url);
   const field = page.locator(BOX);
   await composeWith(page, "#p3", "The caption runs");
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await expectPanelSays(page, "Draft kept");
 
   await composeWith(page, "#p5", "This line is good.");
   const held = await holdMatching(page, () => true);
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
   await expect(field).toHaveCount(0);
   for (const answered of [false, true]) {
     if (answered) {
       await held.release();
       await roundTrip(page);
     }
-    await press(page, "Escape", "Escape", "g", "i");
+    await pressKeys(page, "Escape", "Escape", "g", "i");
     await expect(field).toBeFocused();
     await expect(field).toHaveJSProperty("value", "The caption runs");
   }
   await page.keyboard.type(" too long.");
-  await sending(page, "the comment", () => press(page, "Enter"));
+  await sending(page, "the comment", () => pressKeys(page, "Enter"));
   expect(
     (await served.readEvents())
       .filter(({ kind }) => kind === "comment" || kind === "reply")
@@ -829,8 +829,8 @@ test("resume writing keeps to the comment on its way while no other words wait",
   await openPage(page, served.url);
   await composeWith(page, "#p5", "This line is good.");
   const held = await holdMatching(page, () => true);
-  await press(page, "Enter");
-  await press(page, "Escape", "Escape", "g", "i");
+  await pressKeys(page, "Enter");
+  await pressKeys(page, "Escape", "Escape", "g", "i");
   const reply = page.locator("leaf-text:focus");
   await expect(reply).toHaveAttribute("aria-label", /Reply/);
   await expect(reply).toHaveJSProperty("value", "");
@@ -857,7 +857,7 @@ test("resume writing is available as a touch action under Navigate", async ({
   await writeField(general, "A touch draft");
   await touch.keyboard.press("Escape");
   await expect(general).not.toBeFocused();
-  const nav = await openNavigateMenu(touch);
+  const nav = await panelMenuAt(touch, "navigate");
   await nav.locator('.lf-fp-item[data-lf-row="command:writing.resume"]').click();
   await expect(general).toBeFocused();
   await expect(general).toHaveJSProperty("value", "A touch draft");
@@ -985,7 +985,7 @@ for (const hiddenTab of [false, true] as const) {
     await page.locator('#editable [data-lf-draft-action="edit"]').click();
     const edit = page.locator("#editable .lf-draft-edit");
     await writeField(edit, "Last edit");
-    await press(page, "Home", "ArrowRight");
+    await pressKeys(page, "Home", "ArrowRight");
     await page.locator("#fold > summary").focus();
     await page.keyboard.press("Enter");
     if (hiddenTab) {
@@ -1000,9 +1000,9 @@ for (const hiddenTab of [false, true] as const) {
       () => window.navigation?.currentEntry?.key ?? null,
     );
     expect(sourceEntry).toBeTruthy();
-    await press(page, "g", "Shift+t");
+    await pressKeys(page, "g", "Shift+t");
     await expect(page.locator(PANEL)).toHaveAttribute("data-lf-open", "threads");
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     if (hiddenTab) {
       await expect(page.locator("#writing-view")).toBeVisible();
       const firstView = await draftsAnchoredCommentBox.call(
@@ -1025,7 +1025,7 @@ for (const hiddenTab of [false, true] as const) {
     expect(returnedEntry).toBeTruthy();
     expect(returnedEntry).toBe(sourceEntry);
 
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     await expect(edit).toBeFocused();
     await edit.press("ControlOrMeta+a");
     await edit.press("Backspace");
@@ -1035,7 +1035,7 @@ for (const hiddenTab of [false, true] as const) {
       await page.keyboard.press("Enter");
     }
     await page.locator("#elsewhere").scrollIntoViewIfNeeded();
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     await expect(edit).toBeFocused();
     await expect(edit).toHaveJSProperty("value", "");
   });
@@ -1081,7 +1081,7 @@ test("resume writing beside the window's side leaves the page still", async ({
   await expect(field).toBeHidden();
   await rendered(page);
   const before = await page.evaluate(() => scrollY);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(field).toBeFocused();
   await rendered(page);
   const reading = await page.evaluate(() => {
@@ -1106,7 +1106,7 @@ test("resume writing opens words whose box is gone as a comment on the page", as
 }) => {
   const next = await serveRemovedBox(browser, serve);
   await next.locator("body").focus();
-  await press(next, "g", "i");
+  await pressKeys(next, "g", "i");
   const box = next.locator('.lf-fp-field leaf-text[name="comment"]');
   const joined = "A page-wide thought.\n\nAn unsent edit.";
   await expect(box).toBeFocused();
@@ -1129,7 +1129,7 @@ test("words whose box is gone join what another device wrote on the page", async
   await writeDraftElsewhere(next, "general", elsewhere);
 
   await next.locator("body").focus();
-  await press(next, "g", "i");
+  await pressKeys(next, "g", "i");
   const box = next.locator('.lf-fp-field leaf-text[name="comment"]');
   const joined = `${elsewhere}\n\nA page-wide thought.\n\nAn unsent edit.`;
   await expect(box).toHaveJSProperty("value", joined);
@@ -1143,7 +1143,7 @@ test("resume writing returns to an answer being written", async ({ page, serve }
   const field = page.locator("#jobs .lf-options-write leaf-text");
   await writeField(field, "An answer of mine.");
   await focusInPage.call("releaseFocus", page);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "An answer of mine.");
   expect(await storedDraftText(page, "general")).toBeNull();
@@ -1165,7 +1165,7 @@ test("an older version leaves words whose box is missing where they are", async 
   await expect(pinned.locator("#editable")).toHaveCount(0);
 
   await pinned.locator("body").focus();
-  await press(pinned, "g", "i");
+  await pressKeys(pinned, "g", "i");
   await expectPanelSays(pinned, "Draft kept; can't be edited on this version");
   expect(await storedDraftText(pinned, "widget:edit:editable")).toBe("An unsent edit.");
   expect(await storedDraftText(pinned, "general")).toBeNull();
@@ -1196,7 +1196,7 @@ test("a kept comment opens from a pin below another in its place", async ({
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await composeWith(page, "#everyday", "Which days?");
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await page.reload();
   await waitUntilReady(page);
   const pin = page.locator('[data-lf-margin-for="everyday"] .lf-margin-marker');
@@ -1372,7 +1372,7 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
     expect(lines[5]!.syntax).toEqual(["````"]);
     expect(lines.at(-1)!.strong).toBe("**end**");
 
-    await press(page, "ControlOrMeta+Home", "ArrowRight");
+    await pressKeys(page, "ControlOrMeta+Home", "ArrowRight");
     await page.keyboard.insertText("x");
     await page.keyboard.press("ControlOrMeta+z");
     await expect(field).toHaveJSProperty("value", source);
@@ -1425,7 +1425,7 @@ test("a long draft reopens where the user was in it", async ({ page, serve }) =>
   await page.keyboard.insertText(
     Array.from({ length: 60 }, (_, n) => `Line ${n} of the draft.`).join("\n"),
   );
-  await press(page, "ArrowUp", "ArrowUp", "ArrowUp");
+  await pressKeys(page, "ArrowUp", "ArrowUp", "ArrowUp");
   await scrollSettled(page);
   await rendered(page);
   const readStands = () =>
@@ -1438,7 +1438,7 @@ test("a long draft reopens where the user was in it", async ({ page, serve }) =>
 
   await page.keyboard.press("Escape");
   await expect(field).toHaveCount(0);
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(field).toBeFocused();
   await scrollSettled(page);
   await rendered(page);

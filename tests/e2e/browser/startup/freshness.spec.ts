@@ -4,7 +4,12 @@ import crypto from "node:crypto";
 import type { Page, Route } from "playwright/test";
 import type * as StartupFreshness from "../../../in_page/startup_freshness.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
-import { openThreads, panelField, writeField } from "../../harness/actions.ts";
+import {
+  openThreads,
+  panelField,
+  setVisibility,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
@@ -23,12 +28,7 @@ import {
   httpErrorConsole,
 } from "../../harness/watches.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
-import {
-  expectPreviewWords,
-  pagePath,
-  readFirstNews,
-  setVisibility,
-} from "./helpers.ts";
+import { expectPreviewWords, pagePath, readFirstNews } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

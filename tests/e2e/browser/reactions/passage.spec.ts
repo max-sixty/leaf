@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import {
+  boxOf,
   expectOpenThreads,
   openThreads,
   pageComment,
@@ -20,6 +21,7 @@ import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   availableCommands,
+  expectNear,
   expectPanelSays,
   holdMatching,
   openPage,
@@ -33,8 +35,7 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { expectNear, readMainColumn } from "../margin/helpers.ts";
-import { boxOf } from "../widgets/helpers.ts";
+import { readMainColumn } from "../margin/helpers.ts";
 import {
   BAR,
   button,

@@ -3,8 +3,7 @@
 import type { Page } from "playwright/test";
 import type * as DiffHolds from "../../../in_page/diff_holds.ts";
 import type * as PageHoldsStill from "../../../in_page/page_holds_still.ts";
-import { appendAgentReply } from "../../browser/threads/support.ts";
-import { centre } from "../../harness/actions.ts";
+import { appendAgentReply, boxOf, centre } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { solidSvg } from "../../harness/pages.ts";
@@ -23,7 +22,6 @@ import {
   WORDS,
 } from "./pages.ts";
 import {
-  boxOf,
   DECK_BACK,
   deckShows,
   mapRow,

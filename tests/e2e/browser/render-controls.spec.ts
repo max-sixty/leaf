@@ -1,15 +1,13 @@
 /** Control badge geometry and turn colours, merge film play-from-displayed-moment, and
  *  Safari search-input clear mark. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator } from "playwright/test";
 import type * as RaisedErrors from "../../../dev/in_page/raised_errors.ts";
 import type * as RenderControls from "../../in_page/render_controls.ts";
+import { serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { tokenColour } from "../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../harness/serve.ts";
-import { REPO_ROOT } from "../harness/session.ts";
 import {
   openPage,
   panelSettled,
@@ -24,15 +22,6 @@ const raisedErrors = inPage<typeof RaisedErrors>("dev/in_page/raised_errors.js")
 const renderControls = inPage<typeof RenderControls>(
   "tests/in_page/render_controls.js",
 );
-
-const WT_MERGE_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "examples", "wt-merge.html"),
-  "utf8",
-);
-const WT_MERGE_PACKAGES = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "examples", "wt-merge.layer.json"), "utf8"),
-) as readonly string[];
-const WT_MERGE_PAGE_DIR = path.join(REPO_ROOT, "examples", "wt-merge.page");
 
 type SeedEvents = NonNullable<NonNullable<Parameters<ServeFixture>[1]>["events"]>;
 const agentNote = (element: string, text: string) => ({
@@ -363,11 +352,7 @@ test("thread count badges wear their turn colour on the same corner", async ({
 });
 
 test("merge film play continues from the displayed moment", async ({ page, serve }) => {
-  const served = await serve(WT_MERGE_HTML, {
-    packages: WT_MERGE_PACKAGES,
-    reading: false,
-    pageFilesDir: WT_MERGE_PAGE_DIR,
-  });
+  const served = await serveExample(serve, "wt-merge");
   await openPage(page, served.url);
   await resized(page, 390, 900);
   const play = page.locator(".film-play");

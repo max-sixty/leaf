@@ -19,6 +19,7 @@ import {
   contentFrameOf,
   oneFrame,
   openPage,
+  PANEL,
   scrollSettled,
   waitForRevision,
 } from "../harness/waits.ts";
@@ -29,8 +30,6 @@ import {
   takeBrowserErrors,
 } from "../harness/watches.ts";
 import { failedLoad } from "../journeys/site-helpers.ts";
-
-const PANEL = ".lf-floating-panel";
 
 const frameVisibility = inPage<typeof FrameVisibility>(
   "tests/in_page/frame_visibility.js",

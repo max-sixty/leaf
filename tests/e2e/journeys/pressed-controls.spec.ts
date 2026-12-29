@@ -1,7 +1,6 @@
 /** The press check over the floating panel's views: every control in Questions and
  *  every listed thread keeps its face while its gesture travels and takes the next
  *  press without swallowing it (`AGENTS.md`, "Responsiveness"). */
-import { serveShipReview } from "../browser/navigation/helpers.ts";
 import {
   expandResolvedThreads,
   openPanelThread,
@@ -24,7 +23,7 @@ const PAGES = [
   // A single choice in Questions, and threads with Resolve, Reopen and reactions.
   {
     name: "ship-review",
-    open: serveShipReview,
+    open: (serve: ServeFixture) => serve.authored("ship-review"),
     controls: ["Resolve thread", "Reopen", "👍"],
     gestures: ["action", "undo", "reopen"],
   },

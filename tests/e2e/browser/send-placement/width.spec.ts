@@ -2,19 +2,24 @@
  *  stands taller than it is wide, widening away from the edge they stand by, and keeping
  *  one width through Send. */
 import type { Locator, Page } from "playwright/test";
-import { writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  type Edges,
+  readEdges,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  expectNear,
+  openNewPage,
   paneScrollBehavior,
   rendered,
   resized,
   sending,
   told,
 } from "../../harness/waits.ts";
-import { type Edges, expectNear, openNewPage, readEdges } from "../margin/helpers.ts";
-import { appendAgentReply } from "../threads/support.ts";
 import {
   BOX,
   boxEdges,

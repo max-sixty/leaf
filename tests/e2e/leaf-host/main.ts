@@ -20,7 +20,6 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import {
   Cause,
-  Clock,
   ConfigProvider,
   DateTime,
   Effect,
@@ -84,15 +83,6 @@ const shared = await Effect.runPromise(
   ),
 );
 
-const liveClock = Clock.Clock.defaultValue();
-let fixedClockMs: number | null = null;
-const hostClock: Clock.Clock = Object.assign(Object.create(liveClock) as Clock.Clock, {
-  currentTimeMillisUnsafe: () => fixedClockMs ?? liveClock.currentTimeMillisUnsafe(),
-  currentTimeMillis: Effect.sync(
-    () => fixedClockMs ?? liveClock.currentTimeMillisUnsafe(),
-  ),
-});
-
 /** Runs `effect` as a `leaf` process with `env` would, over the shared copy of Leaf. */
 const inSession = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
@@ -103,7 +93,6 @@ const inSession = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>)
       ConfigProvider.ConfigProvider,
       ConfigProvider.fromEnvRecord(env),
     ),
-    Effect.provideService(Clock.Clock, hostClock),
     Effect.provideContext(shared),
   );
 
@@ -181,11 +170,6 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
       );
     case "stop":
       return closing(servers, request.url);
-    case "setClock":
-      return Effect.sync(() => {
-        fixedClockMs = request.timeMs;
-        return "";
-      });
     case "postReply":
       return withLive(
         request.env,
@@ -225,6 +209,9 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
             delivery.recordPickup(
               txn,
               request.eventIds.map((id) => txn.events.find((e) => e.id === id)!),
+              request.failure
+                ? { phase: "failed", failure: request.failure }
+                : undefined,
             ),
           ),
         ),

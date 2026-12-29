@@ -5,11 +5,12 @@ import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
-import type { Frame, Page, Route } from "playwright/test";
+import type { Route } from "playwright/test";
 import type * as CopyOutcomes from "../../../in_page/copy_outcomes.ts";
 import type * as StartupHosting from "../../../in_page/startup_hosting.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { liveSample } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -20,6 +21,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { readiness } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -30,9 +32,6 @@ const copyOutcomes = inPage<typeof CopyOutcomes>("tests/in_page/copy_outcomes.js
 const startupHosting = inPage<typeof StartupHosting>(
   "tests/in_page/startup_hosting.js",
 );
-
-const liveSample = (id: string, attrs = "", content = "<p>Practice</p>") =>
-  `<lf-sample id="${id}"${attrs}><template id="${id}-source" data-sample>${content}</template></lf-sample>`;
 
 const NESTED =
   '<h1>Containing page</h1><lf-sample id="outer" window>' +
@@ -45,14 +44,6 @@ const CHART =
   '<lf-chart id="line" data-height="120"><pre>' +
   '{ariaLabel: "A rising line", marks: [Plot.lineY([1, 3, 2, 4])]}' +
   "</pre></lf-chart>";
-
-const readiness = (target: Page | Frame): Promise<string | null> =>
-  target.evaluate(() => {
-    const entry = document.querySelector<HTMLScriptElement>("script[data-lf-entry]");
-    return entry?.lfReadiness
-      ? (entry.lfReadiness(null, undefined) ?? null)
-      : "started";
-  });
 
 test("a sample counts each document its frame loads", async ({ page, serve }) => {
   const served = await serve(leafPage("Sample arrival", NESTED));

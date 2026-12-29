@@ -10,12 +10,11 @@ import { clearTimeout, setTimeout } from "node:timers";
 import type { HostReplyAddress, HostReplyOptions } from "../leaf-host/messages.ts";
 import type { LeafHost, PostedReply } from "./leaf-host.ts";
 import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
+import { WIDGET_FIXTURES } from "./widget-fixture.ts";
 
 export const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
 ) as string[];
-
-const WIDGET_FIXTURES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
 
 export interface TestWidgetPackageOptions {
   readonly moduleFixture: string;
@@ -51,7 +50,7 @@ export function addTestWidgetPackage(
     "utf8",
   );
   fs.copyFileSync(
-    path.join(WIDGET_FIXTURES_DIR, options.moduleFixture),
+    path.join(WIDGET_FIXTURES, options.moduleFixture),
     path.join(widgetsDir, `${tag}.js`),
   );
 }
@@ -132,6 +131,44 @@ export async function runLeaf(
     );
   }
   return result.stdout;
+}
+
+/** Run `leaf` and parse the trailing JSON line from stdout. */
+export async function leafJson<T = Record<string, unknown>>(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Promise<T> {
+  return JSON.parse((await runLeaf(args, env)).trim().split("\n").at(-1)!) as T;
+}
+
+/** Take `task` in hand with `line` as its status, opening one on `subject` (`"page"` by
+ *  default) where no task is named, and return its id. */
+export async function startWork(
+  pageDir: string,
+  line: string,
+  env: NodeJS.ProcessEnv,
+  options?: {
+    readonly task?: string | undefined;
+    readonly subject?: string | undefined;
+  },
+): Promise<string> {
+  const id =
+    options?.task ??
+    (
+      await leafJson<{ readonly id: string }>(
+        [
+          "task",
+          "create",
+          pageDir,
+          options?.subject ?? "page",
+          "--title",
+          line.slice(0, 80),
+        ],
+        env,
+      )
+    ).id;
+  await runLeaf(["task", "status", pageDir, id, "running", "--text", line], env);
+  return id;
 }
 
 export interface PatchManifest {
@@ -347,6 +384,9 @@ export interface ServedPage {
   failAnswer(responds: string): Promise<PostedReply>;
   /** Freeze one logged event into a delivery batch JSON string. */
   freezeEvent(eventId: string): Promise<string>;
+  /** Record that the claiming session took `eventIds` in (or failed to) through
+   *  `Delivery.recordPickup`. */
+  pickUp(eventIds: readonly string[], failure?: string): Promise<void>;
   takeWaitLease(): Promise<() => Promise<void>>;
   /** Hold a live Codex claim and wait lease for this server's lifetime, returning a
    *  `postReply` helper voiced as Codex. */
@@ -387,12 +427,35 @@ function appendToLog(pageDir: string, lines: string): void {
   );
 }
 
-function authenticatedUrl(baseUrl: string, relativePath: string): string {
+export function authenticatedUrl(baseUrl: string, relativePath: string): string {
   const parsed = new URL(baseUrl);
   const token = parsed.searchParams.get("t");
   const target = new URL(relativePath, parsed);
   if (token !== null) target.searchParams.set("t", token);
   return target.href;
+}
+
+/** Admit a user event through the served page's `/api/event` endpoint without going
+ *  through browser page routes or the traffic watcher. */
+export async function postUserEvent(
+  baseUrl: string,
+  event: Readonly<Record<string, unknown>>,
+): Promise<LeafEvent & { readonly id: string }> {
+  const response = await fetch(authenticatedUrl(baseUrl, "/api/event"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(event),
+  });
+  const body = (await response.json()) as {
+    ok?: boolean;
+    event?: LeafEvent & { readonly id: string };
+  };
+  if (!response.ok || !body.ok || !body.event) {
+    throw new Error(
+      `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
+    );
+  }
+  return body.event;
 }
 
 export async function startServer(
@@ -546,22 +609,8 @@ export function createServeFixture(
           fs.rmSync(candidateDir, { recursive: true, force: true });
         }
       },
-      async postEvent(event: Readonly<Record<string, unknown>>) {
-        const response = await fetch(authenticatedUrl(running.baseUrl, "api/event"), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(event),
-        });
-        const body = (await response.json()) as {
-          ok?: boolean;
-          event?: LeafEvent & { readonly id: string };
-        };
-        if (!response.ok || !body.ok || !body.event) {
-          throw new Error(
-            `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
-          );
-        }
-        return body.event;
+      postEvent(event: Readonly<Record<string, unknown>>) {
+        return postUserEvent(running.baseUrl, event);
       },
       appendEvent(event: SeedEvent) {
         const record = carriedRecord(event);
@@ -588,6 +637,7 @@ export function createServeFixture(
         host.postReply(pageDir, address, text, env, replyOptions),
       failAnswer: (responds) => host.failAnswer(pageDir, responds, env),
       freezeEvent: (eventId) => host.freezeEvent(pageDir, eventId, env),
+      pickUp: (eventIds, failure) => host.pickUp(pageDir, eventIds, env, failure),
       takeWaitLease: () => host.takeWaitLease(pageDir, env),
       async claimForCodex() {
         await host.claimCodex(running.baseUrl, pageDir, env);

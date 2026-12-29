@@ -8,7 +8,6 @@ import { CELLS_STYLE } from "../browser/anchors/helpers.ts";
 import { renderRevision } from "../browser/check/helpers.ts";
 import { KEPT_IN_VIEW } from "../browser/navigation/helpers.ts";
 import { REPLY_HOST_PAGE } from "../browser/projection/helpers.ts";
-import { appendAgentReply, appendComment } from "../browser/threads/support.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { SAMPLE_MARKUP, SAMPLE_TEXT } from "../harness/pages.ts";
@@ -21,6 +20,7 @@ import {
   type ServedPage,
 } from "../harness/serve.ts";
 import { openPage } from "../harness/waits.ts";
+import { appendAgentReply, appendComment } from "../harness/actions.ts";
 
 test.use({ watchShifts: false });
 

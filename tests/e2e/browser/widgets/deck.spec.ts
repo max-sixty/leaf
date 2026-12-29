@@ -1,12 +1,13 @@
 /** A deck of cards: pass progression, recap and review, URL/reload/revision continuity,
  *  cross-window updates, draft saving, keyboard navigation, progress pips, height and
  *  workspace layout, and screen-reader activation under the sticky bar. */
-import { textField, undo, writeField } from "../../harness/actions.ts";
+import { boxOf, textField, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
   contentFrameOf,
+  expectKeyFaces,
   openPage,
   rendered,
   roundTrip,
@@ -29,7 +30,7 @@ import {
   TALL_CARD,
   waitForLanded,
 } from "./deck-helpers.ts";
-import { boxOf, expectKeyFaces, rep } from "./helpers.ts";
+import { rep } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

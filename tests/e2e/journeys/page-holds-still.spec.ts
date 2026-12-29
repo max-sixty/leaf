@@ -24,6 +24,7 @@
  *  The shift watch is off here: these cases measure the guarantee it watches directly. */
 import { type Browser, chromium, type Locator, type Page } from "playwright/test";
 import { swipe } from "../browser/controls/touch.ts";
+import { boxOf } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import type { ServedPage } from "../harness/serve.ts";
 import { openPage, rendered, resized, scrollSettled } from "../harness/waits.ts";
@@ -48,7 +49,6 @@ import {
 } from "./page-holds-still/pages.ts";
 import {
   ASIDE,
-  boxOf,
   type Place,
   PLACES,
   putField,

@@ -5,10 +5,11 @@ import type * as WidgetPreparation from "../../in_page/widget_preparation.ts";
 import { PANEL_THREAD } from "../harness/actions.ts";
 import { expect } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { leafPage, type ServeFixture } from "../harness/serve.ts";
+import { leafPage, type ServedPage, type ServeFixture } from "../harness/serve.ts";
 import { PROBE_POLL_MS } from "../harness/session.ts";
 import {
   contentFrameOf,
+  expectNews,
   openPage,
   panelView,
   readTraffic,
@@ -28,15 +29,16 @@ export function leafIcon(target: Page | Frame): Locator {
   return target.locator(".lf-fp-icon");
 }
 
-/** The page's one standing sign of unread messages: a dot on the icon. */
-export async function expectNews(target: Page | Frame, news = true): Promise<void> {
-  const dot = target.locator(".lf-fp-news-dot");
-  if (news) {
-    await expect(dot).toHaveAttribute("data-lf-shown", "");
-  } else {
-    await expect(dot).not.toHaveAttribute("data-lf-shown", "");
-  }
-}
+export const childOf = (sample: Locator): Promise<Frame> =>
+  contentFrameOf(sample.locator("iframe"));
+export const sampleControl = (sample: Locator, name: string): Locator =>
+  sample.getByRole("button", { name, exact: true });
+export const sampleReady = (sample: Locator) =>
+  expect(sample).toHaveAttribute("data-lf-load-state", "ready");
+export const scrolledTo = (target: Page | Frame): Promise<number> =>
+  target.evaluate(() => window.scrollY);
+export const readEvents = async (served: ServedPage) =>
+  (await served.readEvents()).filter((event) => event.kind === "read");
 
 async function hasNews(target: Page | Frame): Promise<boolean> {
   return (

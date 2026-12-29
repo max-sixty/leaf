@@ -10,6 +10,7 @@ import {
   overPlainHttp,
   pageComment,
   panelField,
+  setVisibility,
   writeField,
 } from "../harness/actions.ts";
 import { expect, test as base } from "../harness/fixtures.ts";
@@ -22,6 +23,7 @@ import {
 } from "../harness/serve.ts";
 import {
   compareWith,
+  expectPanelSays,
   openPage,
   panelView,
   refuse,
@@ -31,8 +33,7 @@ import {
 } from "../harness/waits.ts";
 import { consumeBrowserErrors, drainBrowserErrors } from "../harness/watches.ts";
 import { claimPage } from "./margin/helpers.ts";
-import { expectPanelSays } from "./projection/helpers.ts";
-import { pagePath, setVisibility } from "./startup/helpers.ts";
+import { pagePath } from "./startup/helpers.ts";
 
 type RestartableServe = ServeFixture & {
   restartAt(

@@ -2,7 +2,12 @@
  *  page assets, media, data captures, and seeded event logs. */
 import fs from "node:fs";
 import path from "node:path";
-import { patchManifest, type ServedPage, type ServeFixture } from "./serve.ts";
+import {
+  EXAMPLE_PACKAGES,
+  patchManifest,
+  type ServedPage,
+  type ServeFixture,
+} from "./serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "./session.ts";
 
 type ServeOptions = NonNullable<Parameters<ServeFixture>[1]>;
@@ -12,6 +17,7 @@ export interface ExampleOptions {
   readonly edit?: (html: string) => string;
   readonly events?: SeedEvents;
   readonly log?: false;
+  readonly packages?: readonly string[];
 }
 
 export interface ReadExampleResult {
@@ -31,11 +37,12 @@ export function readExample(name: string, options?: ExampleOptions): ReadExample
   const rawHtml = fs.readFileSync(companion(".html"), "utf8");
   const html = options?.edit?.(rawHtml) ?? rawHtml;
   const log = options?.log === false ? "" : readOptional(".jsonl");
-  const packages = JSON.parse(
-    readOptional(".layer.json") ||
-      fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
-  ) as string[];
-  const media = new Set((html + log).match(/\/media\/[\w.-]+/g) ?? []);
+  const rawData = readOptional(".data.json");
+  const rawLayer = readOptional(".layer.json");
+  const packages =
+    options?.packages ??
+    (rawLayer ? (JSON.parse(rawLayer) as string[]) : EXAMPLE_PACKAGES);
+  const media = new Set((html + log + rawData).match(/\/media\/[\w.-]+/g) ?? []);
   const events = [
     ...log
       .split("\n")
@@ -43,9 +50,7 @@ export function readExample(name: string, options?: ExampleOptions): ReadExample
       .map((line) => JSON.parse(line) as SeedEvents[number]),
     ...(options?.events ?? []),
   ];
-  const { $captures: captures = {}, ...data } = JSON.parse(
-    readOptional(".data.json") || "{}",
-  ) as {
+  const { $captures: captures = {}, ...data } = JSON.parse(rawData || "{}") as {
     $captures?: Record<string, { file: string }>;
     [source: string]: unknown;
   };

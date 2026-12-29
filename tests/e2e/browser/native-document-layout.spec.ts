@@ -7,6 +7,7 @@ import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
 import {
   evaluateProbe,
+  expectNear,
   openPage,
   rendered,
   resized,
@@ -14,8 +15,8 @@ import {
   scrollSettled,
   waitUntilReady,
 } from "../harness/waits.ts";
-import { commentOn, expectNear } from "./margin/helpers.ts";
 import { pagePath } from "./startup/helpers.ts";
+import { commentOn } from "../harness/actions.ts";
 
 const nativeDocumentLayout = inPage<typeof NativeDocumentLayout>(
   "tests/in_page/native_document_layout.js",

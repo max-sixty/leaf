@@ -4,6 +4,9 @@
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as ThreadsAgentReplies from "../../../in_page/threads_agent_replies.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
   openPanelThread,
   openQuestions,
   threadRow,
@@ -15,6 +18,7 @@ import { interactionLogged, readObservations } from "../../harness/interaction-l
 import type { PostedReply } from "../../harness/leaf-host.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import {
+  leafJson,
   leafPage,
   LONG_PAGE,
   runLeaf,
@@ -23,6 +27,7 @@ import {
 import type { HostReplyOptions } from "../../leaf-host/messages.ts";
 import {
   holdMatching,
+  holdMotion,
   openPage,
   panelSettled,
   panelView,
@@ -36,13 +41,9 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import {
-  appendAgentReply,
-  appendComment,
   appendEdit,
-  appendUserReply,
   byEvent,
   hasBlockAnim,
-  holdMotion,
   marginCard,
   markerFor,
   openMarginCard,
@@ -69,11 +70,6 @@ const REHEARSAL_PAGE = leafPage(
 
 const expectQuestions = (p: Page, count: number) =>
   expect(p.locator(".lf-fp-badge")).toHaveText(count ? String(count) : "");
-
-const leafJson = async <T>(
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-): Promise<T> => JSON.parse(await runLeaf(args, env)) as T;
 
 async function openSeatedJobs(
   page: Page,

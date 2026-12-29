@@ -166,8 +166,8 @@ type CarriedAnswer = {
 const AUTHORED_ANSWER =
   '<script type="application/json" data-lf-first-answer data-lf-runtime>{ mine</script>';
 
-// A document as Python composes it, carrying `answer` as the tab's first state answer
-// (`Delivery.answer`, `json_script`).
+// A document as the container composes it, carrying `answer` as the tab's first state
+// answer.
 function servedDocument(answer: unknown, headers: Record<string, string> = {}) {
   const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
   return new Response(
@@ -453,7 +453,8 @@ describe("product-site delivery", () => {
 
   it("lets an opaque sample frame read the container's own failure", async () => {
     // A container that exits or drops its connection answers from the session object
-    // (`lostAttempt`), not from Python, so its answer carries no CORS headers of its own.
+    // (`lostAttempt`), not from the container's server, so its answer carries no CORS
+    // headers of its own.
     const pages = {
       idFromString: vi.fn(() => ({})),
       get: vi.fn(() => ({
@@ -1351,7 +1352,8 @@ describe("product-site delivery", () => {
     ["bytes=2-6", 206, "23456", "bytes 2-6/10"],
     ["bytes=4-", 206, "456789", "bytes 4-9/10"],
     ["bytes=8-99", 206, "89", "bytes 8-9/10"],
-    ["bytes=10-", 200, "0123456789", null],
+    ["bytes=-4", 206, "6789", "bytes 6-9/10"],
+    ["bytes=10-", 416, "", "bytes */10"],
   ])(
     "sends the part of the film that %s asks for",
     async (range, status, body, part) => {
@@ -1376,9 +1378,32 @@ describe("product-site delivery", () => {
       expect(response.status).toBe(status);
       expect(await response.text()).toBe(body);
       expect(response.headers.get("Content-Range")).toBe(part);
-      expect(response.headers.get("Content-Type")).toBe("video/mp4");
+      expect(response.headers.get("Content-Type")).toBe(
+        status === 416 ? null : "video/mp4",
+      );
     },
   );
+
+  it("passes through full 200 on assets without Leaf-File-Size", async () => {
+    const env = environment({
+      ASSETS: {
+        fetch: async () =>
+          new Response("0123456789", {
+            headers: { "Content-Type": "application/octet-stream" },
+          }),
+      } as unknown as Fetcher,
+    });
+    const response = await worker.fetch(
+      new Request("https://leaf.page/uncut.mp4", {
+        headers: { Range: "bytes=0-1" },
+      }),
+      env,
+      executionContext(),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("0123456789");
+    expect(response.headers.get("Content-Range")).toBeNull();
+  });
 
   it("answers a released file with the build's compressed copy where the browser reads one", async () => {
     const held: Record<string, string> = {
@@ -2049,7 +2074,7 @@ describe("product-site delivery", () => {
   it("leaves the reader passive when their container never answered", async () => {
     const sessionId = "1c".repeat(16);
     // The Containers SDK's own failure, as for a container that exited while starting:
-    // no answer from Python, so nothing in the container holds the page.
+    // no answer from its server, so nothing in the container holds the page.
     const containerFetch = vi.fn(
       async (_request: Request) =>
         new Response("Failed to start container", { status: 500 }),
@@ -3224,8 +3249,8 @@ describe("website page agent", () => {
       getByName.mockReturnValue({
         fetch: (request: Request) => session.fetch(request),
       } as never);
-      // What the container's Python names on its answers, and in the answer each
-      // document it serves carries (`WebsitePageEndpoint._delivery_headers`).
+      // What the container's server names on its answers, and in the answer each
+      // document it serves carries.
       const named = {
         "Leaf-Session": "active",
         "Leaf-Release": RELEASE,

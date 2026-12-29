@@ -5,6 +5,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as ControlsPreviews from "../../../in_page/controls_previews.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
+  appendComment,
   openPanelThread,
   openQuestions,
   PANEL_THREAD,
@@ -28,7 +29,6 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { CHIPS } from "../navigation/helpers.ts";
-import { appendComment } from "../threads/support.ts";
 
 const controlsPreviews = inPage<typeof ControlsPreviews>(
   "tests/in_page/controls_previews.js",

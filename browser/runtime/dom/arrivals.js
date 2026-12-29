@@ -88,9 +88,10 @@ import { fromEnd, scrollMoves } from "../lib/scroll-range.js";
 import { HOLD, LAYOUT } from "../lib/widget-events.js";
 import { reportFailure } from "../lib/failure.js";
 
-/** The elements a watch holds: whether `is` one, every one `within` a tree, whether one
- * `stands` in the page, and whether a shadow tree the walk down from a record reaches
- * `holds` any. */
+/** The elements a watch holds: whether `is` one, every one `within` a tree, the ones a
+ * tree holds as the watch starts hearing it (`enrolled`), whether one `stands` in the
+ * page, and whether a shadow tree the walk down from a record reaches `holds` any. */
+
 
 
 
@@ -278,12 +279,16 @@ const staged = (el         ) => {
 
 // An owner (`watchOwner`) can be any element, so finding the owners in what a mutation
 // added visits every element there, and offers only the owners. It stands wherever it
-// is connected, so every tree the walk reaches holds owners.
+// is connected, so every tree the walk reaches holds owners. A tree the watch starts
+// hearing holds no owner it must find: each owner is offered as it registers, after
+// enrolling the trees around it, so the first owner's registration, often the first
+// input on a page, doesn't walk every element of the page.
 const ownerKind       = {
   is: (el) => owners.has(el),
   *within(root) {
     for (const el of root.querySelectorAll("*")) if (owners.has(el)) yield el;
   },
+  enrolled: () => [],
   stands: (el) => el.isConnected,
   holds: () => true,
 };
@@ -317,6 +322,7 @@ export function watchArrivals(
       {
         is: (el) => el.matches(selector),
         within: (root) => root.querySelectorAll(selector),
+        enrolled: (root) => root.querySelectorAll(selector),
         stands: staged,
         holds: isStage,
       },
@@ -404,7 +410,7 @@ function enroll(
     attributes: true,
     attributeFilter: attributes,
   });
-  offerMany(kind.within(root));
+  offerMany(kind.enrolled(root));
 }
 
 export function watchArrivalsIn(stage            ) {

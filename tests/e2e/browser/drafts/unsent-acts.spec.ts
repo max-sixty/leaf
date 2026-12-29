@@ -1,7 +1,11 @@
 /** Acts on threads that the server never took: the page next opened in the browser names
  *  each by what it acted on, however alike two of them read. */
 import type { BrowserContext, Locator, Page } from "playwright/test";
-import { openPanelThread } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  openPanelThread,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -13,7 +17,6 @@ import {
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 import { reactionOn } from "../reactions/helpers.ts";
-import { appendAgentReply, appendComment } from "../threads/support.ts";
 import { lostError, restarting, withContext } from "./helpers.ts";
 
 test.use({ watchShifts: false });

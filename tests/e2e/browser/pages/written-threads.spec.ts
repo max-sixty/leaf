@@ -1,10 +1,14 @@
 /** What an agent writes from the command line keeps: the passage its anchor was made
  *  on, the agent that said it, and markup laid out for the message that holds it. */
-import { openPanelThread, panelField, writeField } from "../../harness/actions.ts";
+import {
+  expectOpenThreads,
+  openPanelThread,
+  panelField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { runLeaf } from "../../harness/serve.ts";
 import { openPage, sending, waitForRevision } from "../../harness/waits.ts";
-import { expectOpenThreads } from "../anchors/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
 import { REPLY_HOST_PAGE } from "../projection/helpers.ts";
 import { TWIN_V1, TWIN_V2 } from "./helpers.ts";

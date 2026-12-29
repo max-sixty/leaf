@@ -31,7 +31,6 @@ import {
   collapse,
   drawnMarkup,
   elementName,
-  fitted,
   messageMarkup,
   pagePassages,
   renderMarkdownBody as markdownMarkup,
@@ -152,12 +151,6 @@ describe("tests/quote_cases.json (server passage parity)", () => {
     expect(passages.said("constructor")).toBe("First Second Third");
     expect(passages.said("toString")).toBe("");
     expect([...passages.enclosing.keys()]).toEqual(["constructor", "25", "7", "18"]);
-    expect(fitted("one\x1ctwo\x1dthree\x1efour\x1ffive", 100)).toBe(
-      "one two three four five",
-    );
-    // A cut counts and keeps whole characters.
-    expect(fitted("😀".repeat(8), 8)).toBe("😀".repeat(8));
-    expect(fitted("😀".repeat(9), 8)).toBe(`${"😀".repeat(7)}…`);
   });
 });
 

@@ -756,3 +756,33 @@ test(
     await context.close();
   },
 );
+
+test("a link into the orders log keeps the filters it showed across a reload", async ({
+  page,
+  serve,
+}) => {
+  await openOrders(page, serve);
+  const log = page.locator("#log-table");
+  const clients = log.getByRole("group", { name: "Client" });
+  await clients.getByRole("button", { name: /^checkout-api/ }).click();
+  // A link to another client's query clears the filters on screen and opens its row.
+  await page.evaluate(() => {
+    location.hash = "#log-table:q-1995";
+  });
+  const row = log.locator("#q-1995");
+  const opened = row.getByRole("button", { name: /^Show the query/ });
+  await expect(opened).toHaveAttribute("aria-expanded", "true");
+  await log.getByRole("combobox", { name: "Shard" }).selectOption("s0");
+  // Reload without the link, which would travel to the row again.
+  await page.evaluate(() => {
+    history.replaceState(null, "", location.pathname + location.search);
+  });
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(clients.getByRole("button", { name: /^All clients/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(log.getByRole("combobox", { name: "Shard" })).toHaveValue("s0");
+  await expect(opened).toHaveAttribute("aria-expanded", "true");
+});

@@ -6,7 +6,7 @@ import type { Locator, Page } from "playwright/test";
 import { openPanelThread } from "../../harness/actions.ts";
 import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { readMark, type Rgb, ringsDrawn } from "../../harness/rings.ts";
+import { readMark, type Rgb, ringsDrawn, sampleRect } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -17,7 +17,7 @@ import {
   resized,
 } from "../../harness/waits.ts";
 import { showOnPage } from "../anchors/helpers.ts";
-import { crop, FAN_OUT, pagesInPage } from "./helpers.ts";
+import { FAN_OUT, pagesInPage } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -148,8 +148,8 @@ async function bracketInk(shot: Locator, mark: () => Promise<void>) {
   const shares: Record<string, number> = {};
   for (const [side, edge] of Object.entries(sides)) {
     const [before, after] = [
-      (await crop(page, quiet, edge)).pixels,
-      (await crop(page, painted, edge)).pixels,
+      (await sampleRect(page, quiet, edge)).pixels,
+      (await sampleRect(page, painted, edge)).pixels,
     ];
     const inked = after.filter(
       (pixel, n) =>

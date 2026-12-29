@@ -2,7 +2,7 @@
    A captured document or export never gains write access to a live file. The state
    answer names each binding (server/source/file-bindings.ts, `grantedFiles`), so
    `label` names a file before it is read, and holds the file as the source under the
-   binding's id (server/source/data.ts, `fileSources`), whose run moves with each write,
+   binding's id (server/source/data.ts, `sourceReading`), whose run moves with each write,
    so a reader of `run` hears a file move on the page's own news rather than by reading
    it on a timer.
 

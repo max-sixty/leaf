@@ -10,7 +10,7 @@ import {
   openDevtools,
   openQuestions,
   panelField,
-  postUserEvent,
+  saveSource,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -21,6 +21,7 @@ import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
+  panelMenuAt,
   panelSettled,
   panelView,
   paneScrollBehavior,
@@ -35,15 +36,8 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { waitUntilPresented } from "../navigation/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
-import {
-  LIVE_READING,
-  LIVE_V1,
-  LIVE_V2,
-  openVersionsMenu,
-  saveSource,
-} from "./helpers.ts";
+import { LIVE_READING, LIVE_V1, LIVE_V2 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -439,7 +433,7 @@ for (const [label, head, carded] of [
       };
       const served = await serve(source("Report", said), { files });
       if (carded) {
-        await postUserEvent(served.baseUrl, {
+        await served.postEvent({
           kind: "comment",
           revision: 1,
           text: "When will Dana know?",
@@ -770,7 +764,7 @@ test("a heading scrolled partly past stays put across revisions and version trav
 
   clipped = await clipHeading();
   await (
-    await openVersionsMenu(page)
+    await panelMenuAt(page, "versions")
   )
     .locator(".lf-fp-version")
     .filter({ hasText: /^\s*v1(?!\d)/ })
@@ -1403,7 +1397,7 @@ ${above}
     await holdRoutes(page, routePattern, async (firstHeld) => {
       await page.goto(`${served.baseUrl}#arrival`, { waitUntil: "commit" });
       await firstHeld;
-      await waitUntilPresented(page);
+      await waitUntilReady(page, null, { through: "presented" });
     });
 
     await waitUntilReady(page);

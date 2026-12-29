@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { centre } from "../../harness/actions.ts";
+import { boxOf, centre } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -23,7 +23,6 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { KEPT_IN_VIEW } from "../navigation/helpers.ts";
-import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

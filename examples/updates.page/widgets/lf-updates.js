@@ -69,7 +69,12 @@ const Msg = UiSchema.TaggedEnum({
   Reasoned: { id: Schema.String, value: Schema.String },
   Dated: { id: Schema.String, value: Schema.String },
   ReasonDone: { id: Schema.String },
-  Reread: { entry: Schema.String, counts: Schema.Boolean, words: Schema.String },
+  Reread: {
+    entry: Schema.String,
+    name: Schema.String,
+    counts: Schema.Boolean,
+    words: Schema.String,
+  },
   ToggledLast: {},
   ClosedLast: {},
   ShowedOrder: {},
@@ -380,7 +385,7 @@ const Updates = Html.component({
           : `No day to look at ${group.name} again`,
       );
     },
-    Reread: ($, { entry, counts, words }) => {
+    Reread: ($, { entry, name, counts, words }) => {
       if (!live($.props)) return $;
       const entries = { ...settledOf($.props).entries, [entry]: counts };
       const plain = words.replaceAll("`", "");
@@ -388,7 +393,7 @@ const Updates = Html.component({
       return $.run(
         record("read", {
           entries,
-          says: `${counts ? "This does touch our code" : "This doesn’t touch our code"}: ${entry.split("/")[0]}, “${short}”`,
+          says: `${counts ? "This does touch our code" : "This doesn’t touch our code"}: ${name}, “${short}”`,
         }),
       );
     },
@@ -1308,7 +1313,12 @@ function matter(h, r, g, m, fresh) {
                   : "Cross it out: it doesn’t touch our code",
               )
               .on("click", () =>
-                Msg.Reread({ entry: m.id, counts: m.off, words: m.quote ?? m.says }),
+                Msg.Reread({
+                  entry: m.id,
+                  name: m.pack.name,
+                  counts: m.off,
+                  words: m.quote ?? m.says,
+                }),
               )
               .children(m.off ? "Put it back" : "Cross out"),
           ),
@@ -1489,7 +1499,12 @@ function rest(h, r, p) {
               .class("word")
               .attr("type", "button")
               .on("click", () =>
-                Msg.Reread({ entry: `${p.id}/${i}`, counts: true, words: e.quote }),
+                Msg.Reread({
+                  entry: `${p.id}/${i}`,
+                  name: p.name,
+                  counts: true,
+                  words: e.quote,
+                }),
               )
               .children("Touches us"),
           ),

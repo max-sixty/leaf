@@ -6,31 +6,25 @@ import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as Focus from "../../in_page/focus.ts";
 import type * as RenderMargin from "../../in_page/render_margin.ts";
-import { textField, writeField } from "../harness/actions.ts";
+import { commentNote, type Edges, textField, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../harness/serve.ts";
 import { exampleMediaDir } from "../harness/session.ts";
 import {
   addressCode,
+  expectNear,
   marginsLaidOut,
   openPage,
   panelSettled,
   rendered,
   resized,
   sending,
-  waitForRevision,
   told,
+  waitForRevision,
   waitUntilReady,
 } from "../harness/waits.ts";
-import {
-  type Edges,
-  expectNear,
-  MARGIN_ACTIONS_PAGE,
-  scrollInstant,
-  unfold,
-} from "./margin/helpers.ts";
-import { pressCommentNote } from "./startup/helpers.ts";
+import { MARGIN_ACTIONS_PAGE, scrollInstant, unfold } from "./margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -135,7 +129,7 @@ async function serveLongThreadOnP2(serve: ServeFixture, source: string) {
 
 async function openThreadOnTarget(page: Page, target: string, threadId: string) {
   await page.locator(`#${target}`).scrollIntoViewIfNeeded();
-  await pressCommentNote(page, `#${target}`);
+  await (await commentNote(page, `#${target}`)).press("Enter");
   const walked = page.locator(".lf-margin-preview .lf-page-thread");
   await expect(walked).toHaveAttribute("data-lf-thread", threadId);
   await expect(walked).toBeFocused();

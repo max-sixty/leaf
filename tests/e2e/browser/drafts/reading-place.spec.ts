@@ -13,6 +13,7 @@ import { currentLocationRing, ringFaults } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   oneFrame,
   openPage,
   rendered,
@@ -48,8 +49,6 @@ const pWords = (n: number, p: string, w: number) =>
   rep(n, (i) => `<p>${wordSeq(`${p}${i}w`, w)}</p>`);
 const scrollTop = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollTop);
-const expectNear = (a: number, b: number, tol: number, msg?: string) =>
-  expect(Math.abs(a - b), msg).toBeLessThanOrEqual(tol);
 
 async function setSize(page: Page, w: number, h = 800) {
   await resized(page, w, h);

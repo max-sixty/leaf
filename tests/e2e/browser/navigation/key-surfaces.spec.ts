@@ -8,10 +8,9 @@ import type * as Notices from "../../../in_page/notices.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
   openPanelThread,
+  pageComment,
   PANEL_THREAD,
   panelField,
-  postUserEvent,
-  pageComment,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -27,6 +26,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { expectWalkPosition } from "./helpers.ts";
+import { postUserEvent } from "../../harness/serve.ts";
 
 test.use({ watchShifts: false });
 
@@ -336,7 +336,7 @@ test("a key on screen is a key that works", async ({ page, serve }) => {
 
   // Threads arrive, giving the walk somewhere to go and the page a thread scope.
   for (const text of ["A thread.", "Another."]) {
-    await postUserEvent(served.baseUrl, { kind: "comment", revision: 1, text });
+    await served.postEvent({ kind: "comment", revision: 1, text });
   }
   await told(page);
   await threadReading.waitFor("holdsOpenThreads", page, [2]);

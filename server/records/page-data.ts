@@ -25,7 +25,7 @@ import {
 } from "../source/data";
 import { boundPaths } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
-import { readPageCandidate } from "../source/layer";
+import { requirePageCandidate } from "../source/layer";
 import { type ComposedRegistry, HTML_NAME_RE } from "../source/registry";
 import { RevisionCache, latestRevision, loadRevision } from "../source/revisions";
 import { isAbsentError } from "../storage/files";
@@ -276,12 +276,7 @@ export const cmdDataSet = Effect.fn("pageData.cmdDataSet")(function* (
   return yield* withPageTransaction(pageDir, {}, (tx) =>
     Effect.gen(function* () {
       yield* requirePublishableSource(tx.pageDir, source);
-      const candidate = yield* readPageCandidate(tx.pageDir);
-      if (candidate === null) {
-        return yield* new RefusedError({
-          reason: `no layer.json in ${tx.pageDir}; run \`leaf page init ${tx.pageDir}\` first`,
-        });
-      }
+      const candidate = yield* requirePageCandidate(tx.pageDir);
       const registry = candidate.registry;
       const { bindings, conflicts } = yield* workingDataBindings(
         tx.pageDir,

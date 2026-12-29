@@ -29,7 +29,7 @@
  *
  * An entry in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
- * (`agentReason`): a question asked or answered, or a thread gaining unread messages
+ * (`agentSays`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
@@ -70,6 +70,7 @@
  * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
  * the sidebar, those there are the ones that stood there as they entered
  * (`requestJoins`). */
+
 import { counted } from "/runtime/lib/words.js";
 import {
   buildPageTargetUrl,
@@ -164,9 +165,6 @@ export { buildPageTargetUrl,               };
 
 
 
-
-
-/** The signature each entry was parked at, or null once unparked. */
 
 
 

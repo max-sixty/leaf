@@ -279,9 +279,14 @@ function kitchenSheet(h, Msg, { scene, model }) {
                   list_.held.map((rule) =>
                     h.li.key(rule.id).children(
                       `One private note, to tell ${wedding.kitchen} yourselves. `,
-                      press(h, "link")
-                        .on("click", Msg.Seen({ guest: rule.who[0], rule: rule.id }))
-                        .children("See it"),
+                      rule.who?.length
+                        ? press(h, "link")
+                            .on(
+                              "click",
+                              Msg.Seen({ guest: rule.who[0], rule: rule.id }),
+                            )
+                            .children("See it")
+                        : null,
                     ),
                   ),
                 ),

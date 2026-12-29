@@ -9,6 +9,7 @@ import { inPage } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, type ServedPage } from "../harness/serve.ts";
 import {
+  expectNews,
   openPage,
   panelSettled,
   previewParts,
@@ -19,13 +20,13 @@ import {
   told,
 } from "../harness/waits.ts";
 import {
-  expectNews,
   expectReadBySample,
   expectStillUnread,
   leafIcon,
   messageBody,
   openFirstUnread,
   openSampleReadingPage,
+  readEvents,
   scrollToMessage,
 } from "./sample-reading-helpers.ts";
 
@@ -58,9 +59,6 @@ const DIFF_PAGE = leafPage(
     '<lf-diff id="patch" source="review-patch"></lf-diff>' +
     fillerParagraphs("tail", 30),
 );
-
-const readEvents = async (served: ServedPage) =>
-  (await served.readEvents()).filter((event) => event.kind === "read");
 
 const latestReadMessages = async (served: ServedPage) =>
   (await readEvents(served)).at(-1)?.["messages"];

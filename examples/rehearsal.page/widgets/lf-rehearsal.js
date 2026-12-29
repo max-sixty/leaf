@@ -44,6 +44,7 @@ import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
+import { counted } from "/runtime/lib/words.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import { draft } from "/runtime/widget-api.js";
 import {
@@ -1345,7 +1346,15 @@ const Rehearsal = Html.component({
       if (!words) return $;
       const { chosen, whose, book } = $.model;
       const reading = readingOf($.props, $.model);
-      const serial = Object.keys(eachOf($.props.state?.mark)).length + 1;
+      // Past the largest number among marks in force: their count drops after an Undo.
+      const serial =
+        1 +
+        Math.max(
+          0,
+          ...Object.keys($.props.state?.mark?.units ?? {}).map((id) =>
+            Number(/-own(\d+)$/.exec(id)?.[1] ?? 0),
+          ),
+        );
       const voices = [...book[chosen.piece].voices]
         .filter((v) => whose.includes(v))
         .join("");
@@ -1678,7 +1687,7 @@ const Rehearsal = Html.component({
       if (kind === "bar") {
         const [, piece, bar] = /^(.+)-(\d+)$/.exec(name) ?? [];
         const score = $.model.book[piece];
-        if (!score || bar > lastBar(score)) return nowhere;
+        if (!score?.bars.some(([one]) => one === Number(bar))) return nowhere;
         const stretch = { piece, from: Number(bar), to: Number(bar) };
         return there(chooseBars($, stretch, { mark: null })).run(
           Show.make({ id: barId(piece, bar) }),
@@ -3675,7 +3684,7 @@ function post(h, model, reading) {
                   stands ? `Handed over at ${sent.at}` : "What goes out",
                   h.small.children(
                     unsureCount
-                      ? `${unsureCount} unsure mark still open in tonight’s pieces. Click any letter to edit before handing over.`
+                      ? `${counted(unsureCount, "unsure mark")} still open in tonight’s pieces. Click any letter to edit before handing over.`
                       : "Click any letter to edit before handing over. Your agent sends these; this page sends nothing itself.",
                   ),
                 ),

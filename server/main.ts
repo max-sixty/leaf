@@ -22,7 +22,7 @@ const main = async () => {
     const [
       { BunServices },
       { Effect },
-      { writeFdLine },
+      { writeFdLineQuiet },
       { payloadProvenance, provenanceLabel },
     ] = await Promise.all([
       import("@effect/platform-bun"),
@@ -32,11 +32,7 @@ const main = async () => {
     ]);
     await Effect.runPromise(
       payloadProvenance().pipe(
-        Effect.flatMap((prov) =>
-          writeFdLine(1, `leaf ${provenanceLabel(prov)}`).pipe(
-            Effect.catchTag("BrokenPipeError", () => Effect.void),
-          ),
-        ),
+        Effect.flatMap((prov) => writeFdLineQuiet(1, `leaf ${provenanceLabel(prov)}`)),
         Effect.orDie,
         Effect.provide(BunServices.layer),
       ),

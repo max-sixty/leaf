@@ -9,7 +9,7 @@ import { Clock, Effect, Layer, Scope } from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
-import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
+import { SITE_MANIFEST } from "../../../../worker/server/constants.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import { withoutHarnessIdentity } from "../../lib/harnesses/environment.ts";
 import type { LeafRunner } from "../../lib/page-fixtures.ts";

@@ -272,6 +272,22 @@ svg[data-lf-symbol] {
   inline-size: 16px;
   block-size: 16px;
 }
+/* A symbol that marks where work stands wears its tone (runtime/lib/standing-mark.js). */
+svg[data-lf-symbol][data-lf-tone="ok"] {
+  color: var(--lf-ok);
+}
+svg[data-lf-symbol][data-lf-tone="accent"] {
+  color: var(--lf-accent);
+}
+svg[data-lf-symbol][data-lf-tone="warn"] {
+  color: var(--lf-warn);
+}
+svg[data-lf-symbol][data-lf-tone="danger"] {
+  color: var(--lf-danger);
+}
+svg[data-lf-symbol][data-lf-tone="muted"] {
+  color: var(--lf-muted);
+}
 /* A message offers its controls while the pointer is over it, the keyboard's cue is
    on it or inside it, a rewrite's field included, or one of its pickers is open, and
    not for a press's focus alone: a pressed Copy keeps focus, and its message's controls

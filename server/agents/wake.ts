@@ -266,7 +266,7 @@ const withUpdatedBackoff = (
   };
 };
 
-const withCountedInputWake = (
+export const withCountedInputWake = (
   state: SessionState,
   pageDir: string,
   newestInputId: string,

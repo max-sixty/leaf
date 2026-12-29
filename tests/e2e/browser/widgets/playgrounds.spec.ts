@@ -6037,6 +6037,29 @@ test("Escape puts the pictures away before it closes the panel", async ({
   await expect(questions).toBeHidden();
 });
 
+test("pictures hang under the settings with a thread open on one of them", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD), {
+    events: [commentOn("loud")],
+  });
+  await openPage(page, served.url);
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-page-thread")).toBeVisible();
+  await page.locator("#loud").hover();
+  const shown = page.locator(".lf-playground-pictures");
+  await expect(shown).toBeVisible();
+  const [pictures, form, setting] = [
+    await boxOf(shown),
+    await boxOf(page.locator("#look form")),
+    await boxOf(page.locator("#look fieldset")),
+  ];
+  // Under the form by the gap between them.
+  expectNear(pictures.y, form.y + form.height, 8);
+  expectNear(pictures.x, setting.x, 1);
+});
+
 test("pictures beside a rail stand level with their setting, inside the window", async ({
   page,
   serve,

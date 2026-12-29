@@ -24,10 +24,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { Effect, Equal, type FileSystem, type Path, Predicate } from "effect";
+import { Effect, Equal, type FileSystem, type Path, Predicate, Schema } from "effect";
 import type { CliError } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";
 import type { FileLock } from "../../../server/platform/file-lock.ts";
+import { interactionBatch } from "../../../server/records/interaction-batch.ts";
 import { spliceText } from "../../../server/serving/delivery.ts";
 import { mediaName } from "../../../server/serving/media.ts";
 import {
@@ -61,11 +62,11 @@ const SERVED_SCHEMA_SOURCES = [
   path.join(REPO_ROOT, "server", "serving", "served-state.ts"),
   path.join(REPO_ROOT, "server", "records", "served-readings.ts"),
 ];
-const INTERACTION_SCHEMA_PATH = path.join(
+const INTERACTION_BATCH_SOURCE = path.join(
   REPO_ROOT,
   "server",
   "records",
-  "interaction-batch.schema.json",
+  "interaction-batch.ts",
 );
 const SERVER_SCHEMAS_MODULE = path.join(
   REPO_ROOT,
@@ -807,7 +808,9 @@ const interactionEntries = (): Array<string> => [
   schemaEntry(
     "interaction-batch",
     "<code>POST /api/interaction</code>",
-    readJsonObject(INTERACTION_SCHEMA_PATH),
+    Schema.toJsonSchemaDocument(interactionBatch, {
+      onExcessProperty: "error",
+    }).schema as JsonObject,
     [],
     { collapsed: false },
   ),
@@ -872,7 +875,7 @@ export const productDocInputs = (source: string): Array<string> => {
     ...examples,
     ...(hasComposed || hasPackaged ? registries() : []),
     ...(hasSchemas
-      ? [...SERVED_SCHEMA_SOURCES, INTERACTION_SCHEMA_PATH, KERNEL_REGISTRY_PATH]
+      ? [...SERVED_SCHEMA_SOURCES, INTERACTION_BATCH_SOURCE, KERNEL_REGISTRY_PATH]
       : []),
     ...(hasQuoted ? promptReferences() : []),
   ];

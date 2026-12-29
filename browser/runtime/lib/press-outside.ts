@@ -19,11 +19,16 @@ export function onPressOutside(
     if (target !== dialog) return false;
     const box = dialog.getBoundingClientRect();
     return (
-      clientX < box.left || clientX >= box.right || clientY < box.top || clientY >= box.bottom
+      clientX < box.left ||
+      clientX >= box.right ||
+      clientY < box.top ||
+      clientY >= box.bottom
     );
   };
   let began = false;
-  dialog.addEventListener("pointerdown", (event) => (began = outside(event)), { signal });
+  dialog.addEventListener("pointerdown", (event) => (began = outside(event)), {
+    signal,
+  });
   dialog.addEventListener(
     "click",
     (event) => {

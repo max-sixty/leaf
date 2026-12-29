@@ -296,6 +296,8 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
       h.button
         .attrs(pressAttributes("word", "lf-filter-trigger"))
         .attr("popovertarget", popId)
+        // Leaf keeps this current as the popover toggles (dom/layer-stack.js).
+        .attr("aria-expanded", "false")
         .attr("aria-pressed", count > 0 ? "true" : "false")
         .attr(
           "aria-label",
@@ -316,7 +318,7 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
         .attr("role", "group")
         .attr("aria-label", `Filter by ${facet.label}`)
         .children([
-          h.div.class("lf-filter-menu-head").children([
+          h.div.class("lf-rows-head lf-filter-menu-head").children([
             h.span.class("lf-filter-menu-title").children(facet.label),
             h.button
               .attrs(pressAttributes("word", "lf-filter-menu-clear"))

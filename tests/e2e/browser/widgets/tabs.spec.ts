@@ -3363,7 +3363,7 @@ test("a queue stands its items under their groups", async ({
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(bar.locator(".lf-tabbar-group")).toHaveText("Merge");
   await expect(bar.locator(".lf-tabbar-label")).toHaveText("Item a with a long name");
-  await expect(bar.locator(".lf-tabbar-count")).toHaveText("1 / 6");
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("1/6");
 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -3389,7 +3389,7 @@ test("a queue stands its items under their groups", async ({
   await thin.keyboard.press("Enter");
   await expect(thinStrip).toBeHidden();
   await expect(toggle).toBeFocused();
-  await expect(bar.locator(".lf-tabbar-count")).toHaveText("2 / 6");
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("2/6");
 
   await toggle.click();
   await expect(thinStrip).toBeVisible();
@@ -3408,7 +3408,7 @@ test("a queue stands its items under their groups", async ({
   await thinTabs.nth(4).click();
   await expect(thinStrip).toBeHidden();
   await expect(bar.locator(".lf-tabbar-group")).toHaveText("FYI");
-  await expect(bar.locator(".lf-tabbar-count")).toHaveText("5 / 6");
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("5/6");
 
   await toggle.click();
   await expect(thinStrip).toBeVisible();
@@ -3416,11 +3416,11 @@ test("a queue stands its items under their groups", async ({
   await expect(thinStrip).toBeHidden();
 
   await bar.getByRole("button", { name: "Next tab" }).click();
-  await expect(bar.locator(".lf-tabbar-count")).toHaveText("6 / 6");
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("6/6");
   await bar.getByRole("button", { name: "Next tab" }).click();
-  await expect(bar.locator(".lf-tabbar-count")).toHaveText("1 / 6");
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("1/6");
   await bar.getByRole("button", { name: "Previous tab" }).click();
-  await expect(bar.locator(".lf-tabbar-count")).toHaveText("6 / 6");
+  await expect(bar.locator(".lf-tabbar-count")).toHaveText("6/6");
 
   await toggle.click();
   await expect(thinStrip).toBeVisible();

@@ -1,5 +1,6 @@
 /** A table whose rows each take an answer: Done sends answered and left rows and
- *  closes the question until another answer arrives; Undo takes each back; revisions
+ *  closes the question until another answer arrives; Undo takes each back; a row says
+ *  whether the agent has its answer; revisions
  *  preserve answers on their rows while `restated` rows ask again; filtered rows count
  *  as they stand; and every answer stays in the window at any width. */
 import type { Page } from "playwright/test";
@@ -16,6 +17,7 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
+import { claimPage, takeIn } from "../margin/helpers.ts";
 import { cardAtRest, marginCard } from "../threads/support.ts";
 import { nextControl } from "./helpers.ts";
 
@@ -144,6 +146,50 @@ test("Done sends the rows answered and closes the question", async ({
   await undo(page);
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestions(page, 0);
+});
+
+test("a row's second tick says the agent has its answer", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(branches(...FOUR), { packages: ["table"] });
+  await claimPage(served, isolatedSession.env);
+  await openPage(page, served.baseUrl);
+  const ONE = { drawn: "check", title: null, row: "answered" };
+  const TWO = { drawn: "pickup", title: "Delivered", row: "answered, delivered" };
+  const ticks = (row: string) =>
+    page.locator(`#${row}`).evaluate((el) => {
+      const mark = el.querySelector("[aria-checked=true]")!;
+      return {
+        drawn: mark.querySelector(".lf-picked")!.getAttribute("data-lf-symbol"),
+        title: mark.getAttribute("title"),
+        row: el.getAttribute("aria-description")!.replace(/ (Delete|Keep)/, ""),
+      };
+    });
+  const give = (row: string, value: string) =>
+    sending(page, `${row}'s answer`, () => answer(page, row, value).click());
+  const done = () =>
+    sending(page, "Done", () => page.getByRole("button", { name: "Done" }).click());
+
+  await give("csv", "Delete");
+  await give("nav", "Keep");
+  await takeIn(page, served);
+  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
+  await done();
+  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
+  await takeIn(page, served);
+  expect([await ticks("csv"), await ticks("nav")]).toEqual([TWO, TWO]);
+
+  // A row changed after Done takes every answer back, which the agent hears.
+  await give("nav", "Delete");
+  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
+  await takeIn(page, served);
+  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
+  await done();
+  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
+  await takeIn(page, served);
+  expect([await ticks("csv"), await ticks("nav")]).toEqual([TWO, TWO]);
 });
 
 test(

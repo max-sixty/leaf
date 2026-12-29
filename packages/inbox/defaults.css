@@ -190,7 +190,6 @@ lf-inbox {
   .lf-inbox-group-toggle {
     padding: var(--lf-sp-1) var(--lf-sp-2);
     font: var(--lf-font-fine);
-    color: var(--lf-muted);
     text-align: start;
   }
 

@@ -1655,6 +1655,7 @@ function bandToggle(
 ) {
   return h.button
     .attrs(pressAttributes("fold", "lf-fleet-band-toggle"))
+    .attr("data-lf-band", "")
     .attr("data-lf-glide", `band:${band.id}`)
     .attr("aria-expanded", band.open ? "true" : "false")
     .attr("disabled", exhibit ? "" : undefined)

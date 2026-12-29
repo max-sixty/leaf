@@ -1442,6 +1442,9 @@ input[data-lf-voice="leaf"]::placeholder {
   align-self: start;
   margin-inline-end: 0;
 }
+.lf-fold[data-lf-band] {
+  color: var(--lf-muted);
+}
 @media (hover: hover) {
   .lf-fold:hover {
     border-color: var(--lf-border);

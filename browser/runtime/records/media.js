@@ -135,7 +135,6 @@ import {
 } from "../lib/effect-helpers.js";
 import {
   Atom,
-  AtomRegistry,
   Command as UiCommand,
   Component,
   Effect,
@@ -1365,12 +1364,8 @@ const OpenPressed = UiCommand.make(
   "MediaKeys.openPressed",
   { args: { image: ImageSchema } },
   ({ image }) =>
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      openViewer(
-        image,
-        focused((atom) => registry.get(atom)),
-      );
+    Effect.sync(() => {
+      openViewer(image, focused(readAtom));
       return Component.noop;
     }),
 );

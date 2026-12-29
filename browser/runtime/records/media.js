@@ -41,8 +41,8 @@
 
    Every way out closes the dialog by its draw. Escape, Close, a press outside the image
    and the platform's close request, such as Android's back, then return the user to
-   where they stood as it opened, or to the image on screen once they have stepped to
-   another (`DismissViewer`). A press on a draft's picture keeps the user in its field,
+   where they stood as it opened, or, if they stood on the image it opened on and have
+   stepped to another, to the image on screen (`DismissViewer`). A press on a draft's picture keeps the user in its field,
    as the box's other presses do, so the close returns them to their words, while a key
    that opened the picture stood on it and comes back to it. `c`, or Comment, closes it
    the same way, brings that image into view and runs the page's own `c` there. The viewer belongs to the place it opened
@@ -1023,16 +1023,17 @@ const MediaViewer = Html.component({
       $.model.zoom.zoomable
         ? $.evolve({ zoom: { ...$.model.zoom, asked: $.model.zoom.asked + 1 } })
         : $.model,
-    Dismissed: ($, { comments }) =>
-      $.model.closing
-        ? $.model
-        : $.evolve({ closing: true }).run(
-            DismissViewer.make({
-              stood: $.model.shown.step || comments ? null : $.props.opening.stood,
-              land: $.model.shown.image.from,
-              comments,
-            }),
-          ),
+    Dismissed: ($, { comments }) => {
+      if ($.model.closing) return $.model;
+      const { stood, image } = $.props.opening;
+      const land = $.model.shown.image.from;
+      // Only a user who stood on the image the viewer opened on, and has stepped to
+      // another, goes to the one on screen instead.
+      const left = stood === image.from && land !== image.from;
+      return $.evolve({ closing: true }).run(
+        DismissViewer.make({ stood: comments || left ? null : stood, land, comments }),
+      );
+    },
     // The dialog's `close`, which the viewer's own close brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),

@@ -249,6 +249,16 @@ for (const editor of ["comment", "reply"] as const) {
     await page.keyboard.press("Escape");
     await expect(viewer).toBeHidden();
     await expect(thumb).toBeFocused();
+    // A step to another picture still closes back to the words the press left them in.
+    await box.focus();
+    await pasteImage(box, examplePng(OTHER_PNG));
+    await btn(page, "View image, 1 of 2", true).click();
+    await expect(viewer.locator("img.pswp__img")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(viewer.locator(".lf-media-viewer-place")).toHaveText("2/2");
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
+    await expect(box).toBeFocused();
   });
 }
 

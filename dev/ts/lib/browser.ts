@@ -220,16 +220,24 @@ export const launchHeadlessShell = ({
 /** Launch Chromium (with visible steady scrollbars), Firefox, or WebKit inside `Scope`. */
 export const launchEngine = (
   engine: Engine,
+  { env }: { readonly env?: Readonly<Record<string, string>> } = {},
 ): Effect.Effect<Playwright.Browser, CliError.UserError, Scope.Scope> =>
   Effect.gen(function* () {
     const pw = yield* importPlaywright;
+    const launchEnv = env !== undefined ? { env: { ...Bun.env, ...env } } : {};
     if (engine === "firefox") {
       return yield* scopedBrowser(() =>
-        pw.firefox.launch({ ...NO_SIGNALS, firefoxUserPrefs: { ...FIREFOX_PREFS } }),
+        pw.firefox.launch({
+          ...NO_SIGNALS,
+          firefoxUserPrefs: { ...FIREFOX_PREFS },
+          ...launchEnv,
+        }),
       );
     }
     if (engine === "webkit") {
-      return yield* scopedBrowser(() => pw.webkit.launch(NO_SIGNALS));
+      return yield* scopedBrowser(() =>
+        pw.webkit.launch({ ...NO_SIGNALS, ...launchEnv }),
+      );
     }
     const features = yield* Effect.scoped(
       Effect.gen(function* () {

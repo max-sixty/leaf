@@ -24,6 +24,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { tabBtn } from "../floating-panel/helpers.ts";
 import { claimPage, expectNear } from "../margin/helpers.ts";
 import { expectWalkPosition, PANEL, showDone } from "../navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
@@ -1582,6 +1583,30 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   await expect(waiting.locator(".lf-plan-status")).toHaveCount(0);
   const launch = plan.getByRole("button", { name: /Start the pilot/ });
   await expect(launch).toHaveCount(0);
+
+  const view = await openQuestions(page);
+  await tabBtn(page, "Tasks").click();
+  await view.locator(".lf-fp-settled", { hasText: "Plan" }).click();
+  // The page's plan and the panel's mark a step alike.
+  for (const steps of [checks!, view.locator(".lf-fp-plan").first()]) {
+    const marks = steps.locator("svg[data-lf-symbol]");
+    await expect(marks).toHaveCount(6);
+    expect(
+      await marks.evaluateAll((all) =>
+        all.map((mark) =>
+          ["data-lf-symbol", "data-lf-tone"].map((name) => mark.getAttribute(name)),
+        ),
+      ),
+    ).toEqual([
+      ["check", "muted"],
+      ["waiting", "warn"],
+      ["pause", "warn"],
+      ["inbox", "ok"],
+      ["inbox", "ok"],
+      ["waiting", "accent"],
+    ]);
+  }
+  await page.keyboard.press("Escape");
 
   await runLeaf(
     ["task", "status", served.pageDir, "wr-access", "done", "--text", "Access revoked"],

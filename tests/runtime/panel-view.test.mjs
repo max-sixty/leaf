@@ -389,11 +389,9 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
                     steps: [
                       {
                         key: "goal:0.0",
-                        face: "waiting",
-                        word: "Waiting",
-                        mark: null,
+                        standing: "user",
+                        word: "Waiting on me",
                         title: "Approve",
-                        onUser: true,
                         runningAge: null,
                         runningText: null,
                         detail: null,

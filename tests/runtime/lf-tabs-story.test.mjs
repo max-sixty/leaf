@@ -121,44 +121,44 @@ const asked = (counts) => ({
 test("a tab says whose turn its panel is, and what it shows only as a mark", () => {
   /** @param {object} given @param {boolean} [side] */
   const row = (given, side = true) => {
-    const { answer, symbol, description } = rowFacts(
+    const { answer, standing, description } = rowFacts(
       { id: "item", label: "item", ...given },
       {
         side,
         agent: "Claude",
       },
     );
-    return [symbol, answer, description];
+    return [standing, answer, description];
   };
   const cases = [
     [{}, null, "", ""],
-    [{ asked: asked({ onUser: 1, open: 1 }) }, "inbox", "", "To answer"],
-    [{ asked: asked({ onAgent: 1, open: 1 }) }, "waiting", "", "Waiting on Claude"],
-    [{ asked: asked({ words: "Alpha" }) }, "check", "Alpha", "Answered"],
+    [{ asked: asked({ onUser: 1, open: 1 }) }, "user", "", "Waiting on me"],
+    [{ asked: asked({ onAgent: 1, open: 1 }) }, "agent", "", "Waiting on Claude"],
+    [{ asked: asked({ words: "Alpha" }) }, "done", "Alpha", "Answered"],
     [
       { asked: asked({ total: 3, open: 2, onUser: 2 }) },
-      "inbox",
+      "user",
       "",
-      "To answer. 1 of 3 answered",
+      "Waiting on me. 1 of 3 answered",
     ],
-    [{ asked: asked({ total: 2 }) }, "check", "", "All 2 answered"],
+    [{ asked: asked({ total: 2 }) }, "done", "", "All 2 answered"],
     // A thread can need the user after every question has its answer.
     [
       { asked: asked({ words: "Alpha" }), questions: true },
-      "inbox",
+      "user",
       "Alpha",
-      "To answer",
+      "Waiting on me",
     ],
     [
       { asked: asked({ total: 2, open: 1, onAgent: 1 }), questions: true },
-      "inbox",
+      "user",
       "",
-      "To answer. Waiting on Claude. 1 of 2 answered",
+      "Waiting on me. Waiting on Claude. 1 of 2 answered",
     ],
     // A face leaves out the answer's words, which the description then says.
     [
       { face: "<b>a.py</b>", summary: "+1", asked: asked({ words: "Alpha" }) },
-      "check",
+      "done",
       "Alpha",
       "+1. Answered. Alpha",
     ],
@@ -173,7 +173,7 @@ test("a tab says whose turn its panel is, and what it shows only as a mark", () 
     assert.deepEqual(row(/** @type {object} */ (given)), says);
   assert.deepEqual(
     row({ summary: "Latency", group: "Canary", questions: true }, false),
-    ["inbox", "", "Latency. To answer"],
+    ["user", "", "Latency. Waiting on me"],
   );
 });
 

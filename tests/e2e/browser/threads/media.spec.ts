@@ -230,14 +230,25 @@ for (const editor of ["comment", "reply"] as const) {
       () => btn(viewer, "Close image viewer").click(),
       () => page.mouse.click(8, 400),
     ]) {
+      // A pointer's press leaves the user writing: the close puts them back in the
+      // words, where the next letters go.
       await thumb.click();
       await expect(viewer.locator("img.pswp__img")).toBeVisible();
       await dismiss();
       await expect(viewer).toBeHidden();
-      await expect(thumb).toBeFocused();
-      await expect(box).toBeVisible();
+      await expect(box).toBeFocused();
+      await page.keyboard.type(" here");
+      await expect(box).toHaveJSProperty("value", "See the fault here");
+      for (let i = 0; i < " here".length; i++) await page.keyboard.press("Backspace");
       await expect(box).toHaveJSProperty("value", "See the fault");
     }
+    // A keyboard's press stood on the picture, and the close comes back to it.
+    await thumb.focus();
+    await page.keyboard.press("Enter");
+    await expect(viewer.locator("img.pswp__img")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
+    await expect(thumb).toBeFocused();
   });
 }
 

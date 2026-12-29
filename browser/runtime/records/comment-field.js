@@ -1107,6 +1107,7 @@ const mediaItem = (
       press
         .attr("data-lf-frame", sent ? undefined : "")
         .attr("data-lf-media-url", url)
+        .on("mousedown", () => undefined, keepsFocus)
         .attr(
           "aria-label",
           numbered ? `View image, ${index + 1} of ${total}` : "View image",

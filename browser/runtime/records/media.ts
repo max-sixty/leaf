@@ -40,9 +40,12 @@
    popover closes that popover, as any modal dialog's opening does.
 
    Every way out closes the dialog by its draw. Escape, Close, a press outside the image
-   and the platform's close request, such as Android's back, then return the user to the
-   image on screen (`DismissViewer`). `c`, or Comment, closes it the same way, brings that
-   image into view and runs the page's own `c` there. The viewer belongs to the place it opened
+   and the platform's close request, such as Android's back, then return the user to
+   where they stood as it opened, or to the image on screen once they have stepped to
+   another (`DismissViewer`). A press on a draft's picture keeps the user in its field,
+   as the box's other presses do, so the close returns them to their words, while a key
+   that opened the picture stood on it and comes back to it. `c`, or Comment, closes it
+   the same way, brings that image into view and runs the page's own `c` there. The viewer belongs to the place it opened
    on, so a navigation that moves the user elsewhere, as the browser's Back, ends the
    opening as it commits and leaves the user to the navigation (records/dialog-opening.js).
    The dialog's `close` event, whether the viewer closed it or the browser did, ends the
@@ -132,6 +135,7 @@ import {
 } from "../lib/effect-helpers.js";
 import {
   Atom,
+  AtomRegistry,
   Command as UiCommand,
   Component,
   Effect,
@@ -445,18 +449,23 @@ const ViewerOpeningSchema = Schema.Struct({
   key: Schema.Number,
   image: ImageSchema,
   place: EntryPlaceSchema,
+  // Where the user stood as the viewer opened: the image a key opened, or the field a
+  // draft's picture keeps them in under a pointer's press.
+  stood: Schema.NullOr(ElementRefSchema),
 });
 type ViewerOpening = typeof ViewerOpeningSchema.Type;
 
 /** The viewer's opening while it stands open, null while it doesn't. */
 export const viewerOpening = Atom.make<ViewerOpening | null>(null).pipe(Atom.keepAlive);
 
-// Open the viewer on what a press on `from` shows, each opening a viewer of its own.
-const openViewer = (image: Image) =>
+// Open the viewer on `image`, the user standing on `stood`, each opening a viewer of its
+// own.
+const openViewer = (image: Image, stood: Element | null) =>
   documentRuntime.registry.update(viewerOpening, (current) => ({
     key: (current?.key ?? 0) + 1,
     image,
     place: placeHere(),
+    stood,
   }));
 
 // ---------------------------------------------------------------------------
@@ -561,15 +570,22 @@ const ReadImage = UiCommand.make(
     }),
 );
 
-/** Return the user to `land` as the viewer closes (records/dialog-opening.js,
- *  `handOn`), then, if `comments`, run the page's `comment.create` there, with `land` in
- *  view, since the page comments on nothing out of sight. */
+/** Return the user to `stood`, else to `land`, as the viewer closes
+ *  (records/dialog-opening.js, `handOn`), then, if `comments`, run the page's
+ *  `comment.create` at `land`, with it in view, since the page comments on nothing out
+ *  of sight. */
 const DismissViewer = UiCommand.make(
   "MediaViewer.dismiss",
-  { args: { land: ElementRefSchema, comments: Schema.Boolean } },
-  ({ land, comments }) =>
+  {
+    args: {
+      stood: Schema.NullOr(ElementRefSchema),
+      land: ElementRefSchema,
+      comments: Schema.Boolean,
+    },
+  },
+  ({ stood, land, comments }) =>
     handOn(readAtom, DialogRef, () => {
-      handBack(land);
+      handBack(stood, land);
       if (!comments) return;
       scrollIntoView(land, { block: "nearest" });
       askKey({ scope: "page", command: "comment.create" });
@@ -1011,7 +1027,11 @@ const MediaViewer = Html.component({
       $.model.closing
         ? $.model
         : $.evolve({ closing: true }).run(
-            DismissViewer.make({ land: $.model.shown.image.from, comments }),
+            DismissViewer.make({
+              stood: $.model.shown.step || comments ? null : $.props.opening.stood,
+              land: $.model.shown.image.from,
+              comments,
+            }),
           ),
     // The dialog's `close`, which the viewer's own close brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
@@ -1300,7 +1320,7 @@ export const MediaViewerDialog = dialogSlot(
 
 const open = (from: Element) => {
   const image = imageOf(from);
-  if (image) openViewer(image);
+  if (image) openViewer(image, from);
 };
 
 // The images the viewer opens, as their arrivals mark them (`watchMediaImages`), which a
@@ -1344,8 +1364,12 @@ const OpenPressed = UiCommand.make(
   "MediaKeys.openPressed",
   { args: { image: ImageSchema } },
   ({ image }) =>
-    Effect.sync(() => {
-      openViewer(image);
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      openViewer(
+        image,
+        focused((atom) => registry.get(atom)),
+      );
       return Component.noop;
     }),
 );

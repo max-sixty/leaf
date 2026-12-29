@@ -8,6 +8,7 @@ import type * as NavigationCommandReference from "../../../in_page/navigation_co
 import type * as RenderNavigation from "../../../in_page/render_navigation.ts";
 import {
   appendComment,
+  centre,
   openPanelThread,
   openQuestions,
   openThreads,
@@ -1678,6 +1679,39 @@ test("the reference walks, ranks and runs the commands that work where it opened
     await sending(page, "the resolve", () => page.keyboard.press("Enter"));
     await expect(reference).toBeHidden();
   });
+});
+
+test.describe("under a finger", () => {
+  test.use({ viewport: { width: 393, height: 659 }, hasTouch: true });
+
+  test(
+    "a tap outside the reference closes it and presses nothing beneath",
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage(
+          "Bakery",
+          "<details><summary>Rye</summary><p>A rye loaf is £4.</p></details>" +
+            "<p>The week’s bakes.</p>".repeat(40),
+        ),
+      );
+      await openPage(page, served.url);
+      const details = page.locator("main details");
+      const summary = details.locator("summary");
+      const reference = page.locator(".lf-command-reference");
+      await page.keyboard.press("?");
+      await expect(reference).toBeVisible();
+      const [x, y] = await centre(summary);
+      const box = (await reference.boundingBox())!;
+      expect(
+        y < box.y || y > box.y + box.height || x < box.x || x > box.x + box.width,
+      ).toBe(true);
+
+      await page.touchscreen.tap(x, y);
+      await expect(reference).toBeHidden();
+      await expect(details).not.toHaveAttribute("open");
+    },
+  );
 });
 
 test("a phone's reference keeps each binding and command whole", async ({

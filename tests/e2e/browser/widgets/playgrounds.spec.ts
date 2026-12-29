@@ -18,7 +18,7 @@ import {
   textField,
   undo,
   writeField,
-  showDone,
+  showTasks,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -873,7 +873,7 @@ test("a playground keeps one typed working state until the user chooses", async 
   // The choice made before reload is theirs to take back from Questions.
   await sending(page, "Questions undo", async () => {
     const view = await openQuestions(page);
-    await showDone(page);
+    await showTasks(page);
     const row = view.locator('.lf-fp-work-item[data-lf-key="widget:card-playground"]');
     await btn(row, "Undo").click();
   });

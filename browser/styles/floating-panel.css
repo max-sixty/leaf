@@ -1739,12 +1739,9 @@
   .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
     margin-block-end: 10px;
   }
-  /* A list of groups that opens the view stands its bands over the whole view, so the
-     view states the band in its landing band (`--lf-top-covered`, tokens.css) and its
-     `scroll-padding`. That padding also bounds where the browser's scroll anchoring
-     picks the box it keeps still, so a card ending under the stuck band is no anchor,
-     and a card arriving between it and the card read moves nothing in sight. */
-  .lf-fp-view:has(> .lf-fp-work > .lf-fp-work-list:first-child) {
+  /* Done's band sticks over the rows under it, so a view that has one states the band in
+     its landing band (`--lf-top-covered`, tokens.css) and its `scroll-padding`. */
+  .lf-fp-view:has(.lf-fp-work-list > .lf-rows-head) {
     --lf-top-covered: var(--lf-rows-band);
     scroll-padding-top: var(--lf-top-covered);
   }
@@ -1824,15 +1821,30 @@
       margin-inline-start: 0;
     }
   }
-  /* A line standing open reads whole, and so does a step, with what came of it. */
-  [data-lf-open] > .lf-row .lf-fp-work-name,
-  .lf-fp-work-steps .lf-fp-work-main > * {
-    max-width: none;
-    overflow-wrap: anywhere;
-    white-space: normal;
+  /* A line standing open reads whole, beside the room an age arriving takes. */
+  [data-lf-open] > .lf-row {
+    grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] minmax(2.2em, auto);
+    .lf-fp-work-name {
+      max-width: none;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
   }
-  .lf-fp-work-steps .lf-fp-work-main {
+  /* The words a line keeps the room of, and over them, on one line, what it says now. */
+  .lf-fp-work-room {
     display: grid;
+    > * {
+      grid-area: 1 / 1;
+      min-width: 0;
+    }
+    > :first-child {
+      visibility: hidden;
+    }
+    > :last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
   /* What went wrong says why whole, under its title. */
   @media not (pointer: coarse) {
@@ -1851,15 +1863,25 @@
     place-items: center;
     inline-size: 16px;
   }
-  /* The mark of a goal that waits on a question is the way to it. */
+  /* The mark of a goal that waits on a question is the way to it, by a press over it. */
   .lf-fp-work-item:has(> .lf-fp-work-waits) {
-    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    > :is(.lf-fp-work-waits, .lf-row) {
+      grid-area: 1 / 1;
+    }
+    .lf-fp-work-mark {
+      z-index: 2;
+      pointer-events: none;
+    }
   }
   .lf-fp-work-waits {
-    position: absolute;
     z-index: 1;
-    inset-inline-start: calc(16px - var(--lf-symbol-action-hit) / 2);
-    color: var(--lf-ok);
+    height: auto;
+    margin-inline-start: calc(16px - var(--lf-symbol-action-hit) / 2);
+    > svg {
+      visibility: hidden;
+    }
   }
   :is(
       [data-lf-state="agent"],

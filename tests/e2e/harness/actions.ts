@@ -809,6 +809,12 @@ export async function markPoint(page: Page, name: string, index = 0): Promise<Po
   return [box.x, box.y];
 }
 
+/** Turn the open work lists to Tasks, where an answer the agent owes work on stands. */
+export async function showTasks(page: Page): Promise<void> {
+  await panelTabButton(page, "Tasks").click();
+  await panelSettled(page, true, "work-list");
+}
+
 /** Turn the open work lists to Tasks, unfold its Done, and return the lines there. */
 export async function showDone(page: Page): Promise<Locator> {
   const view = page.locator(panelView("work-list"));

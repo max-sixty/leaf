@@ -28,6 +28,7 @@ import {
 
   Component,
   Effect,
+  Equal,
 
   Mount,
 
@@ -35,6 +36,7 @@ import {
 import { voicedNodes } from "../base/voice.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { drawInline, inlineText } from "../lib/inline.js";
+import { clockTime } from "../lib/clock-time.js";
 import { tooltip } from "../lib/tooltip.js";
 import { standingSvg } from "../lib/standing-mark.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
@@ -76,10 +78,13 @@ const commentPress =      (
   );
 
 // What an answered question was answered with, and what became of the answer.
-const answeredWords =      (h                           , { answers }          ) =>
+const answeredWords =      (
+  h                           ,
+  { answers, said }          ,
+) =>
   answers.kind === "answered"
     ? [
-        h.span.key("said").class("lf-fp-said").children(voicedNodes(h, answers.ending)),
+        h.span.key("said").class("lf-fp-said").children(voicedNodes(h, said)),
         answers.handoff &&
           h.span
             .key("handoff")
@@ -88,31 +93,33 @@ const answeredWords =      (h                           , { answers }          )
       ]
     : [];
 
+// What was last said of a line, in the room of what it said as its place was taken: on
+// one line where that was something else, over those words unseen.
+const saidInRoom =      (h                           , { said, held }          ) =>
+  Equal.equals(said, held)
+    ? voicedNodes(h, said)
+    : h.span
+        .class("lf-fp-work-room")
+        .children(
+          h.span.attr("aria-hidden", "true").children(voicedNodes(h, held)),
+          h.span.children(voicedNodes(h, said)),
+        );
+
 // How the line's question was answered, and the presses that follow from that
 // (work-lists.js, `Answers`).
-const answersNodes =      (h                           , item          ) => {
-  const { key, answers } = item;
-  switch (answers.kind) {
-    case "none":
-    case "reply":
-      return [];
-    case "answered": {
-      const { waitingThread } = answers;
-      return [
-        ...answeredWords(h, item),
-        undoPress(h, item),
-        waitingThread &&
-          itemPress(
-            h,
-            "lf-fp-reply",
-            { key: `reply:${key}` },
-            PanelEvents.PressedReply({ key: waitingThread }),
-            "Reply",
-          ),
-      ].filter((node) => node !== null && node !== false);
-    }
-  }
-};
+const answersNodes =      (h                           , item          ) => [
+  ...answeredWords(h, item),
+  undoPress(h, item),
+  item.answers.kind === "answered" &&
+    item.answers.waitingThread &&
+    itemPress(
+      h,
+      "lf-fp-reply",
+      { key: `reply:${item.key}` },
+      PanelEvents.PressedReply({ key: item.answers.waitingThread }),
+      "Reply",
+    ),
+];
 
 // Brings the card of the stop the `q` walk reached into sight in the list.
 export const WalkedCard = Mount.make(
@@ -173,18 +180,19 @@ const bodyView =      (
   line          ,
   parts              ,
 ) => {
-  const { key, message, prompt, answers, discussThread } = line;
-  const words = (
-    text                                                            ,
-    at        ,
-  ) => h.p.key(at).class("lf-fp-work-words").children(text);
+  const { key, message, answers, discussThread } = line;
+  const words = (text                                             , at        ) =>
+    h.p.key(at).class("lf-fp-work-words").children(text);
   return h.div
     .key("body")
     .class("lf-fp-work-body")
     .children(
       message
         ? askedMessage(h, message.threadKey, message.messageKey, parts)
-        : prompt && words(prompt, "prompt"),
+        : answers.kind !== "answered" &&
+            line.questionId !== null &&
+            line.said.length > 0 &&
+            words(voicedNodes(h, line.said), "prompt"),
       line.carried.map(({ threadKey, messageKey, text }, index) =>
         text === null
           ? askedMessage(h, threadKey, messageKey, parts, "carried")
@@ -195,7 +203,7 @@ const bodyView =      (
         .class("lf-fp-answers")
         .children(
           line.questionId === null
-            ? words(voicedNodes(h, line.said), "said")
+            ? words(saidInRoom(h, line), "said")
             : answersNodes(h, line),
           discussThread &&
             itemPress(
@@ -249,9 +257,11 @@ const lineView =      (
       ? h.span
           .class("lf-fp-work-said")
           .children(
-            word === null && line.answers.kind === "answered"
+            line.answers.kind === "answered"
               ? answeredWords(h, line)
-              : voicedNodes(h, said),
+              : line.whole
+                ? saidInRoom(h, line)
+                : voicedNodes(h, said),
           )
       : null,
     // An answer takes the place of the goal, so the line stays as tall.
@@ -284,7 +294,7 @@ const lineView =      (
           "lf-fp-work-waits",
           `Question: ${inlineText(waits.title)}`,
           { action: "question", key: `waits:${key}` },
-          (press) => press.on("click", PanelEvents.PressedQuestion({ key: waits.key })),
+          (press) => press.on("click", PanelEvents.PressedShow({ key: waits.key })),
         ),
       tooltip(
         h,
@@ -307,17 +317,18 @@ const lineView =      (
                   .class("lf-row-lead lf-fp-work-mark")
                   .attr("role", "img")
                   .attr("aria-label", word)
-                  .children(waits ? null : standingSvg(h, line.standing)),
+                  .children(standingSvg(h, line.standing)),
             line.walked ? main.onMount(WalkedCard()) : main,
             end ? h.span.class("lf-row-end").children(end) : null,
           ),
         {
           key: `line:${key}`,
           side: "inline-end",
-          ...(!opened && {
-            name: h.span.children(named()),
-            detail: said.length ? [h.span.children(voicedNodes(h, said))] : [],
-          }),
+          name: h.span.children(named()),
+          detail: [
+            !opened && said.length ? h.span.children(voicedNodes(h, said)) : null,
+            age && clockTime(age.datetime),
+          ].filter((part) => part),
         },
       ),
       steps.length

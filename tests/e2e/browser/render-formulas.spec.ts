@@ -7,7 +7,7 @@ import {
   openQuestions,
   openThreads,
   PANEL_THREAD,
-  showDone,
+  showTasks,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
@@ -245,8 +245,8 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
   await card.locator(".lf-fp-work-line").press("Enter");
   await page.keyboard.press("1");
   await openQuestions(page);
-  await showDone(page);
-  await expect(card.locator(".lf-fp-work-said")).toHaveText("Answered: Use x^2");
+  await showTasks(page);
+  await expect(card.locator(".lf-fp-said")).toHaveText("Answered: Use x^2");
   await page.locator(".lf-fp-exit").click();
 
   // 5. Live revisions on a trailing heading (`x^2` → `\frac{a}{b}` → plain

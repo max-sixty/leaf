@@ -557,7 +557,7 @@ const panelCore = Effect.gen(function* () {
   // over a menu of its own standing over the icon, which reaches neither list nor
   // Threads.
   function tabsProps(current            , get          ) {
-    const lists = get(workLists.lists);
+    const counts = get(workLists.counts);
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
     const counted = get(workListsAtom).phase === "ready";
@@ -571,7 +571,7 @@ const panelCore = Effect.gen(function* () {
           : tab === "threads"
             ? openCount(get)
             : counted
-              ? lists[tab].length
+              ? counts[tab]
               : null,
       command: current === tab || tab === "menu" ? null : TAB_DOORS[tab],
       // The icon's error dot, which leads on to the menu's Errors.
@@ -588,13 +588,10 @@ const panelCore = Effect.gen(function* () {
         : top.view === "threads"
           ? "threads"
           : "menu";
-    const aux =
-      top.view === "threads"
-        ? { kind: "find"         , pressed: state.searching }
-        : null;
     return {
       tabs: tabsProps(current, get),
-      aux,
+      // Whether Threads' search stands open, or null where Threads doesn't stand.
+      finding: top.view === "threads" ? state.searching : null,
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }

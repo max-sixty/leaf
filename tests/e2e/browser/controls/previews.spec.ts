@@ -732,38 +732,21 @@ test("Go-to hints reach page and message times while activity rows show time on 
   expect(targetParts.at(-1)).toBe("Sat, Nov 21, 2026, 9:05 AM PT");
 });
 
-test("section link previews name the section while Questions groups whole-section threads under its parent part", async ({
-  page,
-  serve,
-}) => {
+test("a section link's preview names the section", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
-      "A thread on a section",
+      "A link to a section",
       `<h2>Link previews</h2>
 <p><a id="to-stall" href="#stall">the reconnect stall</a></p>
 <section id="stall"><h3>iOS reconnect stall</h3>
-<p>One reconnect in about 40 stalls until the app is backgrounded.</p></section>
-${"<p>More of the page.</p>".repeat(20)}`,
+<p>One reconnect in about 40 stalls until the app is backgrounded.</p></section>`,
     ),
   );
-  await served.run([
-    "thread",
-    "create",
-    served.pageDir,
-    "--element",
-    "stall",
-    "--title",
-    "Wait for vendor?",
-    "--text",
-    "Should this wait for the vendor's release?",
-    "--question",
-  ]);
   await openPage(page, served.url);
   await page.locator("#to-stall").hover();
   await expect(page.locator(`${PREVIEW} .lf-preview-name`)).toHaveText(
     "iOS reconnect stall",
   );
-  await page.mouse.move(1, 1);
 });
 
 test("an incoming edit held behind card news updates the message outline once shown", async ({

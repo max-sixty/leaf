@@ -33,9 +33,7 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { Exposure, type ReadTracking } from "../records/thread/read.js";
 import { drawInline, InlineSchema, inlineText, type Inline } from "../lib/inline.js";
 
-const ROW_REF_NAME = "FloatingPanel.row";
-export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
-export const PanelRowAnyRef = Renderer.ref<HTMLElement>(ROW_REF_NAME);
+export const PanelRowRef = Html.ref("FloatingPanel.row", "button");
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 // What a press on a row of a list its search field drives (`combobox`) keeps: the caret
 // in the field. The row's tooltip hears the press before the list round it could, so

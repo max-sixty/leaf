@@ -8,7 +8,7 @@ import type * as Revealing from "../../../in_page/revealing.ts";
 import {
   openQuestions,
   saveSource,
-  showDone,
+  showTasks,
   userComment,
   writeField,
 } from "../../harness/actions.ts";
@@ -1307,7 +1307,7 @@ test("going to a question by name says its place in Questions", async ({
   await expectWalkPosition(page, null);
 });
 
-test("going to an answered question from Done leaves the walk standing", async ({
+test("going to an answered question from Tasks leaves the walk standing", async ({
   page,
   serve,
 }) => {
@@ -1330,8 +1330,10 @@ test("going to an answered question from Done leaves the walk standing", async (
   await expectWalkPosition(page, "Question 1 of 2");
 
   await openQuestions(page);
-  const done = await showDone(page);
-  await done.locator(".lf-fp-work-line").click();
+  await showTasks(page);
+  await page
+    .locator('.lf-fp-work-item[data-lf-key="widget:pick-1"] .lf-fp-work-line')
+    .click();
   await expect(page.locator("#ask-1")).toBeFocused();
   await expectWalkPosition(page, "2 questions");
 });

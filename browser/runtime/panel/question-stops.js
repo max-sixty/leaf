@@ -14,6 +14,7 @@ import { resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { questionPlace, subjectPlace, workAtom } from "../records/work/place.js";
 import {
+  unlistedItem,
   workListsAtom,
 
 } from "../state/work-list-api.js";
@@ -118,19 +119,7 @@ export function heldQuestions(get          )                 {
   const items = get(workAtom).all.flatMap((record)                 => {
     const row = rows.get(record.id);
     if (row || isTask(record) || joined.has(record.id)) return row ? [row] : [];
-    const { id, thread } = record;
-    return [
-      {
-        kind: "question",
-        id,
-        owner: "user",
-        subject: { kind: "page" },
-        thread,
-        also: [],
-        workflow: null,
-        record,
-      },
-    ];
+    return [unlistedItem(record)];
   });
   // Moves as an element bearing an id comes or goes (passages.js, `followFiling`).
   followFiling(get);

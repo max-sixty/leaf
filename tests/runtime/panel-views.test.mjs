@@ -363,7 +363,7 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
     opened: true,
     walked: true,
     name: "Pick a caching strategy",
-    prompt: "Which layer should own invalidation?",
+    said: ["Which layer should own invalidation?"],
     under: "Ship migration",
     carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }],
     canShow: true,
@@ -378,7 +378,6 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
     message: { threadKey: "t-2", messageKey: "m-1" },
     answers: {
       kind: "answered",
-      ending: [{ text: "Picked REST", voice: "leaf" }],
       handoff: null,
       canUndo: true,
       waitingThread: "t-wait",
@@ -418,7 +417,6 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
     said: [{ text: "Answered: edge", voice: "leaf" }],
     answers: {
       kind: "answered",
-      ending: [{ text: "Answered: edge", voice: "leaf" }],
       handoff: { text: "Queued for Claude", voice: "leaf" },
       canUndo: true,
       waitingThread: null,
@@ -486,7 +484,7 @@ test("WorkListView draws a goal over its steps, the question it waits on, and fo
     assert.ok(Locator.get(stalled, Locator.attr("data-lf-symbol", "waiting")));
 
     s.click(HtmlLocator.role("button", { name: "Question: Approve rollout" }));
-    s.emitted({ _tag: "PressedQuestion", key: "widget:rollout" });
+    s.emitted({ _tag: "PressedShow", key: "widget:rollout" });
     s.click(Locator.attr("data-lf-walk-key", "line:task-1"));
     s.emitted({ _tag: "ToggledItem", key: "task-1" });
     s.click(Locator.attr("data-lf-band", ""));
@@ -494,12 +492,9 @@ test("WorkListView draws a goal over its steps, the question it waits on, and fo
   });
 });
 
-test("WorkListView keeps Done connected when items arrive", async (t) => {
+test("WorkListView keeps Done connected as an answer's line arrives over it", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
-
-  // Start with empty notice + folded Done, then let an open question arrive:
-  // the Done disclosure button stays the exact same connected DOM node.
   const props = createStateAtom(workListOf([], { empty: "No tasks.", done: 1 }));
   const root = mountChrome(WorkListView, host, props.atom);
   t.after(() => {
@@ -507,19 +502,10 @@ test("WorkListView keeps Done connected when items arrive", async (t) => {
     props.dispose();
     host.remove();
   });
-  const doneBefore = host.querySelector(".lf-fp-settled");
-  const listBefore = host.querySelector(".lf-fp-work-list");
-  assert.ok(doneBefore);
-  assert.ok(listBefore);
-
-  // Switching to another empty list keeps the .lf-fp-work-list container in place
-  // instead of replacing an empty wrapper with an identical one.
-  props.set(workListOf([], { empty: "No questions." }));
+  const done = host.querySelector(".lf-fp-settled");
+  assert.ok(done);
+  props.set(workListOf([workLine("answer")], { done: 1 }));
   await root.committed();
-  assert.equal(host.querySelector(".lf-fp-work-list"), listBefore);
-
-  props.set(workListOf([], { empty: "No tasks.", done: 1 }));
-  await root.committed();
-  const doneRestored = host.querySelector(".lf-fp-settled");
-  assert.ok(doneRestored);
+  assert.ok(host.querySelector('[data-lf-key="answer"]'));
+  assert.equal(host.querySelector(".lf-fp-settled"), done);
 });

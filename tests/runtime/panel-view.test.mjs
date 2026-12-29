@@ -394,16 +394,14 @@ test("emits dock, tab, search, work list, and thread head events", () => {
             command: "navigation.panel.threads",
           },
         ],
-        aux: null,
+        finding: null,
         closeUnoffered: false,
       },
     }),
     (s) => {
       s.expectMount(PresentView({ opening: "3", route: "work-list" }));
       s.click(HtmlLocator.role("button", { name: "Question: Approve" }));
-      assert.deepEqual(settlePresses(s), [
-        ["PressedQuestion", { key: "widget:rollout" }],
-      ]);
+      assert.deepEqual(settlePresses(s), [["PressedShow", { key: "widget:rollout" }]]);
       s.click(Locator.attr("data-lf-walk-key", "group:done"));
       assert.deepEqual(settlePresses(s), [["ToggledGroup", { key: "done" }]]);
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
@@ -997,7 +995,7 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
             command: null,
           },
         ],
-        aux: null,
+        finding: null,
         closeUnoffered: false,
       },
     }),
@@ -1122,7 +1120,7 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
 test("story: Threads' search lands in its field as it opens where Threads stands", () => {
   const find = (pressed) => ({
     tabs: [],
-    aux: { kind: "find", pressed },
+    finding: pressed,
     closeUnoffered: false,
   });
   const threads = threadsStage("t-find", [["t-first", "First"]]);

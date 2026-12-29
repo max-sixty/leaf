@@ -3885,9 +3885,9 @@ flowchart TD
                     <td>Done</td>
                     <td>
                       Finished records, folded at the foot of Tasks: answered questions,
-                      a widget’s withdrawn ones and ended tasks. An answer on a page
-                      widget is listed once, as its question; the task it opened leaves
-                      no record.
+                      a widget’s withdrawn ones and ended tasks. An answer is listed
+                      once, as its question: in Tasks while the agent still owes work on
+                      it, then in Done.
                     </td>
                   </tr>
                 </tbody>
@@ -4106,10 +4106,10 @@ flowchart TD
                 to the user. The plan shows each goal with its steps, the one under way,
                 the finished ones and where their results are, and the ones ahead,
                 including those waiting on the user. In Tasks, each open goal is a line
-                that opens to its steps. A question under a goal stands only in
-                Questions, where its line names the goal, and the goal's mark in Tasks
-                leads to it. The plan is read from the tasks and questions themselves,
-                so it never runs ahead of the work.
+                that opens to the steps it counts. A question the goal waits on is one
+                of them, and its line goes to the question, as the goal's own mark does.
+                In Questions, that question's line names the goal. The plan is read from
+                the tasks and questions themselves, so it never runs ahead of the work.
               </p>
               <details id="progress-plan-contract">
                 <summary>Goal commands and lifetime</summary>

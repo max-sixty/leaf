@@ -1171,7 +1171,7 @@ export const PLACES: readonly Place[] = [
     engines: BOTH,
   },
   {
-    name: "question-show",
+    name: "question-comment",
     page: "decisions",
     put: putQuestions("Comment"),
     mark: questionsComment(6),
@@ -1179,7 +1179,7 @@ export const PLACES: readonly Place[] = [
     engines: BOTH,
   },
   {
-    name: "question-show-finger-cancelled",
+    name: "question-comment-finger-cancelled",
     page: "decisions",
     put: putQuestions("Comment", { finger: true }),
     mark: questionsComment(6),

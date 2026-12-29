@@ -1,5 +1,6 @@
 /** Leaf menu, submenus, combobox search, copy link, Versions travel, failed-save reporting, and tabbed Questions/Tasks views in the floating panel. */
 import type { Locator, Page } from "playwright/test";
+import { openLine } from "../../harness/panel.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -962,30 +963,36 @@ test("Questions names a question's goal, and the goal in Tasks opens to its step
   await expect(line.locator(":scope > .lf-row")).toBeFocused();
   await pressKeys(page, "Enter");
 
-  // The question stands in Questions alone, and the goal's line leads to it.
+  // Its steps are the ones it counts, the question it waits on among them.
   const steps = line.locator(":scope > .lf-fp-work-steps > .lf-fp-work-item");
   await expect(steps.locator(".lf-fp-work-name")).toHaveText([
     "Read the old schema",
-    "Ask the DBA",
+    "Downtime",
     "Write the note",
   ]);
-  await expect(steps.nth(0).getByRole("img")).toHaveAccessibleName("Done");
-  const detail = steps.nth(0).locator(".lf-fp-work-said");
+  const read = steps.nth(0);
+  await expect(read.getByRole("img")).toHaveAccessibleName("Done");
+  await expect(steps.nth(1).getByRole("link")).toBeVisible();
+  // A step says what came of it on one line, and whole once opened.
+  await expect(read.locator(".lf-fp-work-said")).toHaveText(noted);
+  await openLine(read);
+  const detail = read.locator(".lf-fp-work-body .lf-fp-work-words");
   await expect(detail).toHaveText(noted);
   expect(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await line
     .getByRole("button", { name: "Question: How long may writes stop?" })
     .click();
-  await expect(title).toHaveText("Questions");
-  await expect(asks).toHaveAttribute("data-lf-open", "");
-  await expect(asks.locator(":scope > .lf-row")).toBeFocused();
+  const thread = page.getByRole("group", { name: "Thread, Downtime" });
+  await expect(thread.locator(":focus")).toHaveCount(1);
+  await openQuestions(page);
 
-  await panelTabButton(page, "Tasks").click();
-  // What finished in an open goal stands in the goal, and the rest in Done.
+  // What finished in an open goal stands in the goal, and the rest in Done, a step
+  // dropped, which the goal doesn't count, among them.
   const done = await showDone(page);
   await expect(done.locator(".lf-fp-work-name")).toHaveText([
     "Tidy the changelog",
     "Sort the entries",
+    "Ask the DBA",
   ]);
   await expect(done.first()).toContainText("In the changelog");
 });

@@ -122,37 +122,116 @@ test("Tasks lists what stopped, what failed and why, what runs, then what is ahe
   assert.equal(done?.count, 1);
 });
 
-test("a goal in Tasks holds its own steps and leads to the question it waits on", async (t) => {
+test("a goal in Tasks counts the steps it opens to, the question it waits on among them", async (t) => {
   const goal = task("goal", {
-    steps: ["widget:ask", "step", "broke"],
+    steps: ["widget:ask", "step", "broke", "dropped"],
     leading: "widget:ask",
   });
   const tasks = [
     goal,
     task("step", { state: "running", text: "Reading" }),
     task("broke", { outcome: "failed", detail: "No key" }),
+    task("dropped", { outcome: "dropped" }),
   ];
   serve({ tasks, questions: [question("ask")] });
   const { workLists, read } = await listsOver(t, "agent");
-  // What failed in it stands on a line of its own until the goal opens.
-  assert.deepEqual(keys(read().lines), ["broke", "goal"]);
-  const [, shut] = read().lines;
+  // One line, which what failed in it speaks for.
+  assert.deepEqual(keys(read().lines), ["goal"]);
+  const [shut] = read().lines;
   assert.equal(shut.standing, "user");
   assert.equal(shut.waits?.key, "widget:ask");
+  assert.match(JSON.stringify(shut.said), /Failed.*Task broke/);
   assert.equal(shut.count, "0 of 3");
+  assert.equal(registry.get(workLists.counts).agent, 1);
   workLists.toggleItem("goal");
-  const [open] = read().lines;
-  assert.deepEqual(keys(read().lines), ["goal"]);
-  assert.deepEqual(keys(open.steps), ["step", "broke"]);
+  const open = () => read().lines[0];
+  assert.deepEqual(keys(open().steps), ["widget:ask", "step", "broke"]);
+  assert.equal(open().steps[0].goes, true);
+  assert.equal(open().count, "0 of 3");
 
-  // Answered, the question is a row of Done and no step of the goal's.
+  // Answered, the question keeps its place in the goal, ticked.
   serve({
     tasks: [{ ...goal, leading: "step" }, ...tasks.slice(1)],
     questions: [question("ask", true)],
   });
-  assert.deepEqual(keys(read().lines[0].steps), ["step", "broke"]);
-  assert.equal(read().lines[0].waits, null);
-  assert.equal(read().done?.count, 1);
+  assert.deepEqual(keys(open().steps), ["widget:ask", "step", "broke"]);
+  assert.equal(open().count, "1 of 3");
+  assert.equal(open().waits, null);
+  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
+  toggleUnfolded("done");
+  assert.deepEqual(keys(read().done?.items ?? []), ["dropped"]);
+});
+
+test("a goal left open keeps its steps as they and it finish, and a new one waits until it opens again", async (t) => {
+  const goal = (/** @type {string[]} */ steps, facts = {}) =>
+    task("goal", { steps, ...facts });
+  serve({ tasks: [goal(["one", "two"]), task("one"), task("two")] });
+  const { workLists, read } = await listsOver(t, "agent");
+  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
+  workLists.toggleItem("goal");
+  serve({
+    tasks: [
+      goal(["new", "one", "two"]),
+      task("new"),
+      task("one", { outcome: "done", detail: "Long words that came of it" }),
+      task("two"),
+    ],
+  });
+  const steps = () => read().lines[0].steps;
+  assert.deepEqual(keys(steps()), ["one", "two"]);
+  assert.deepEqual(steps()[0].held, []);
+  assert.equal(read().lines[0].count, "1 of 2");
+  workLists.toggleItem("goal");
+  workLists.toggleItem("goal");
+  assert.deepEqual(keys(steps()), ["new", "one", "two"]);
+
+  const done = { outcome: "done" };
+  serve({
+    tasks: [
+      goal(["new", "one", "two"], done),
+      ...["new", "one", "two"].map((id) => task(id, done)),
+    ],
+  });
+  toggleUnfolded("done");
+  assert.deepEqual(keys(read().lines), ["goal"]);
+  assert.deepEqual(keys(steps()), ["new", "one", "two"]);
+  assert.equal(read().done, null);
+});
+
+test("an answer stands once in Tasks, open while the agent owes work on it, and through an undo to an earlier one", async (t) => {
+  const answered = (/** @type {string} */ event) => ({
+    ...question("ask", true),
+    answer: { event: { id: event }, says: event },
+  });
+  const owed = (/** @type {string} */ event) =>
+    task(event, {
+      source: { kind: "update", id: event, subject: { kind: "widget", id: "ask" } },
+      workflow: null,
+    });
+  serve({ questions: [answered("second")], tasks: [owed("second"), task("other")] });
+  const { workLists, read } = await listsOver(t, "agent");
+  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
+  toggleUnfolded("done");
+  assert.deepEqual(keys(read().lines), ["widget:ask", "other"]);
+  assert.equal(registry.get(workLists.counts).agent, 2);
+  assert.equal(read().lines[0].standing, "waiting");
+  assert.match(JSON.stringify(read().lines[0].said), /second/);
+  assert.equal(read().done, null);
+
+  // The undo of the second pick restores the first, whose work the agent owes again.
+  serve({ questions: [answered("first")], tasks: [owed("first"), task("other")] });
+  assert.deepEqual(keys(read().lines), ["widget:ask", "other"]);
+  assert.match(JSON.stringify(read().lines[0].said), /first/);
+
+  serve({ questions: [answered("first")], tasks: [task("other")] });
+  assert.equal(read().lines[0].standing, "done");
+  assert.equal(read().done, null);
+  const { closeRoutes, pushRoute } = await import("/runtime/panel/panel-state.js");
+  closeRoutes();
+  pushRoute({ view: "work-list" });
+  toggleUnfolded("done");
+  assert.deepEqual(keys(read().lines), ["other"]);
+  assert.deepEqual(keys(read().done?.items ?? []), ["widget:ask"]);
 });
 
 test("Tasks' lines keep their places as work ends and arrives, and Done keeps what the user opened", async (t) => {

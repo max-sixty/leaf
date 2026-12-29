@@ -9,7 +9,7 @@
    and expanded state, and derives one reactive reading the view draws (`panelProps`).
    Each press in a view is a message of this component's, which does what presses.js says
    (`PRESSED`), but for those `update` decides itself. This component owns the view-local key scopes (on host,
-   search input and editor seat): the list walk over the drawn rows (`PanelRowAnyRef`,
+   search input and editor seat): the list walk over the drawn rows (`PanelRowRef`,
    `walkTarget`, `landOn`), Versions' keys and column stepping, the views' own `/`,
    combobox selection for Menu and Threads search (`ariaActiveDescendantElement`,
    `aria-selected`), and tab focus (`TabRef`, `HtmlCommand.focus`). Each step of the
@@ -145,7 +145,7 @@ import type { PartCommands } from "../records/thread/message-part.js";
 import {
   chosenMatch,
   ListboxRef,
-  PanelRowAnyRef,
+  PanelRowRef,
   statusNodes,
   StatusWord,
   steppedMatch,
@@ -753,7 +753,7 @@ const LandOnStop = Command.make(
   ({ key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const stop = Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(key)));
+      const stop = Option.getOrNull(yield* refs.lookup(PanelRowRef.at(key)));
       if (stop)
         landOn(stop, { id: "panel.floating.rows", noun: "Row", position: () => null });
       return Component.noop;
@@ -780,7 +780,7 @@ export const PanelSearchField = Mount.make(
       controls: isListSearch(searchMode) ? ListboxRef : null,
       active:
         isListSearch(searchMode) && activeKey !== null
-          ? PanelRowAnyRef.at(activeKey)
+          ? PanelRowRef.at(activeKey)
           : null,
     })),
 );
@@ -1026,7 +1026,7 @@ const stageView = (
 };
 
 const controlsView = (h: H, controls: NonNullable<FloatingPanelProps["controls"]>) => {
-  const { aux } = controls;
+  const { finding } = controls;
   return [
     h.div
       .key("crumb")
@@ -1082,7 +1082,7 @@ const controlsView = (h: H, controls: NonNullable<FloatingPanelProps["controls"]
       .key("aux")
       .class("lf-fp-aux")
       .children(
-        aux === null
+        finding === null
           ? null
           : actionPress(
               h,
@@ -1092,10 +1092,10 @@ const controlsView = (h: H, controls: NonNullable<FloatingPanelProps["controls"]
               { action: "find", key: "find" },
               (press) =>
                 press
-                  .attr("aria-pressed", aux.pressed ? "true" : "false")
+                  .attr("aria-pressed", finding ? "true" : "false")
                   .attr(
                     "data-lf-command",
-                    aux.pressed ? undefined : "panel.floating.threads.find",
+                    finding ? undefined : "panel.floating.threads.find",
                   )
                   .on("click", FloatingPanelMessage.ToggledFind()),
             ),
@@ -1272,11 +1272,11 @@ const ReturnTo = Command.make(
       const found = <N extends Element>(ref: Renderer.Ref<N>) =>
         Effect.map(refs.lookup(ref), Option.getOrNull);
       const view = yield* found(ViewRef);
-      const row = rowKey === null ? null : yield* found(PanelRowAnyRef.at(rowKey));
+      const row = rowKey === null ? null : yield* found(PanelRowRef.at(rowKey));
       const at = to === "search" ? yield* found(SearchRef) : to === "view" ? view : row;
       if (at) focusDestination(at, "return");
       if (!view) return Component.noop;
-      const stoodRow = stood === null ? null : yield* found(PanelRowAnyRef.at(stood));
+      const stoodRow = stood === null ? null : yield* found(PanelRowRef.at(stood));
       const moved =
         stoodRow?.isConnected && rowTop !== null
           ? contentTop(stoodRow, view) - rowTop
@@ -1311,9 +1311,7 @@ const LandOnLine = Command.make(
   ({ key }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const line = Option.getOrNull(
-        yield* refs.lookup(PanelRowAnyRef.at(`line:${key}`)),
-      );
+      const line = Option.getOrNull(yield* refs.lookup(PanelRowRef.at(`line:${key}`)));
       if (line) focusDestination(line, "return");
       return Component.noop;
     }),
@@ -1418,7 +1416,7 @@ const LandInListSearch = Command.make("FloatingPanel.landInListSearch", {}, () =
 // the view's own `/` or press; Threads arriving with its search open lands as a list
 // entered does (`entered`), or nowhere, as for a live sample's host.
 const threadsSearching = ({ controls }: FloatingPanelProps) =>
-  controls?.aux?.kind === "find" ? controls.aux.pressed : null;
+  controls?.finding ?? null;
 const currentTab = ({ controls }: FloatingPanelProps) =>
   controls?.tabs.find((tab) => tab.current)?.id ?? null;
 const revealTab = (tab: PanelTabId) =>
@@ -1608,14 +1606,11 @@ export const FloatingPanelView = (
               : $.run(LandInPageField.make({}));
           case "ItemFolded":
             return $.run(LandOnLine.make({ key: act.key }));
-          // On its line, where a digit answers it.
-          case "QuestionShown":
-            return $.run(HtmlCommand.focus(PanelRowAnyRef.at(`line:${act.key}`), noop));
           case "TaskShown":
             return $.run(
               act.press
                 ? HtmlCommand.focus(ViewRef, noop)
-                : HtmlCommand.focus(PanelRowAnyRef.at(`line:${act.key}`), ({ found }) =>
+                : HtmlCommand.focus(PanelRowRef.at(`line:${act.key}`), ({ found }) =>
                     found ? Component.noop : FloatingPanelMessage.Missed(),
                   ),
             );
@@ -1685,14 +1680,14 @@ export const FloatingPanelView = (
         const { stops } = threadsWalkStops(stage.body.props);
         const first = stops.find((key) => named.has(key));
         if (first === undefined) return $.model;
-        const seen = HtmlCommand.scrollIntoView(PanelRowAnyRef.at(first), noop, {
+        const seen = HtmlCommand.scrollIntoView(PanelRowRef.at(first), noop, {
           block: "nearest",
         });
         if (!carried) return $.evolve({ stop: first }).run(seen);
         return $.run(seen).run(
           isListSearch($.reads.panel.searchMode)
             ? LandInListSearch.make({})
-            : HtmlCommand.focus(PanelRowAnyRef.at(first), noop),
+            : HtmlCommand.focus(PanelRowRef.at(first), noop),
         );
       },
       Entered: ($) => {
@@ -1717,21 +1712,17 @@ export const FloatingPanelView = (
             ? HtmlCommand.focus(SearchRef, noop)
             : landing.at === "view"
               ? HtmlCommand.focus(ViewRef, noop)
-              : HtmlCommand.focus(PanelRowAnyRef.at(landing.at), noop);
+              : HtmlCommand.focus(PanelRowRef.at(landing.at), noop);
         const step =
           landing.reveal === null
             ? $.run(focus)
             : $.run(focus).run(
-                HtmlCommand.scrollIntoView(PanelRowAnyRef.at(landing.reveal), noop, {
+                HtmlCommand.scrollIntoView(PanelRowRef.at(landing.reveal), noop, {
                   block: "nearest",
                 }),
               );
         return after ? step.run(after) : step;
       },
-      // A turn from a step of the plan that waits on the user keeps them on the tab it
-      // turns to.
-      TurnedTab: ($, press) =>
-        doPress($, press).run(HtmlCommand.focus(TabRef.at(press.tab), noop)),
       // The field is a controlled input bound to `props.query`. Typing changes the
       // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
       // writes no Model: a render here would write the props' earlier words over the
@@ -1752,7 +1743,7 @@ export const FloatingPanelView = (
         const { rovingKeys } = panelWalkModel($.reads.panel.stage);
         const target = direction === "forward" ? compareKey(from) : versionOf(from);
         if (target === from || !rovingKeys.includes(target)) return $.model;
-        return $.run(HtmlCommand.focus(PanelRowAnyRef.at(target), noop));
+        return $.run(HtmlCommand.focus(PanelRowRef.at(target), noop));
       },
       SteppedTab: ($, { direction, fromTab }) => {
         const tabs = $.reads.panel.controls?.tabs;
@@ -1799,7 +1790,7 @@ export const FloatingPanelView = (
         // click runs no command.
         return press?._tag === "PressedControl"
           ? doPress($, PanelEvents.PressedControl({ key: press.key, binding }))
-          : $.run(Press.make({ ref: PanelRowAnyRef.at(active) }));
+          : $.run(Press.make({ ref: PanelRowRef.at(active) }));
       },
       AskedOfThread: ($, { command }) => {
         const { thread } = $.reads.panel;

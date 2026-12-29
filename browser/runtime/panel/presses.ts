@@ -44,7 +44,7 @@ import {
 } from "./panel-state.js";
 import type { createPanelThread } from "./thread.js";
 import type { createThreads } from "./threads.js";
-import { goToQuestion, type createWorkLists } from "./work-lists.js";
+import type { createWorkLists } from "./work-lists.js";
 
 /** Does what a press or an edit in one of the panel's views asks. */
 export class DoPress extends Command.Service<DoPress>()("FloatingPanel.press", {
@@ -102,7 +102,6 @@ const actsOf = (
         .find((entry) => entry.key === `command:${FOLD}`)
         ?.press?.(null),
     PressedTab: ({ tab }) => turnTab(tab, false),
-    TurnedTab: ({ tab }) => turnTab(tab, false),
     EnteredTab: ({ tab }) => turnTab(tab, true),
     // `/` in Threads finds a thread; Menu's search stands already.
     AskedFind: () => {
@@ -174,7 +173,6 @@ const actsOf = (
     // A press on a line opens its card, or folds it; the view keeps its height where the
     // list allows (work-lists.js, `fitter`).
     ToggledItem: ({ key }) => workLists.toggleItem(key),
-    PressedQuestion: ({ key }) => goToQuestion(key),
     PressedComment: ({ key, target }) => workLists.comment(key, target),
     PressedShow: ({ key }) => workLists.show(key),
     PressedUndo: ({ key }) => workLists.undo(key),

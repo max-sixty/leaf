@@ -1,22 +1,67 @@
 /** Cross-file `$public-styling` boundary, stale-doc, alias, and `--lf-paper` contracts. */
+import { isFunctionNode } from "@csstools/css-parser-algorithms";
+import { TokenType, tokenize } from "@csstools/css-tokenizer";
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
+import { parseSync } from "oxc-parser";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { pluginRoot } from "../storage/files";
-import { cssDeclarations, parseStylesheet, serializeComponentValues } from "./css";
+import {
+  cssDeclarations,
+  cssSelectorClasses,
+  isIdent,
+  meaningfulValues,
+  parseStylesheet,
+  serializeComponentValues,
+} from "./css";
+import { parseSourceDocument } from "./html";
 import { leafIdioms } from "./registry";
+import { extractCssSetProperties, extractJsSetProperties } from "./styles";
 
 const NAME_RE = /(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\w-])/g;
 const CLASS_SOURCE = "(?<![\\w/-])lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\\w-])";
 const CLASS_RE = new RegExp(CLASS_SOURCE, "g");
-const SHEET_CLASS_RE = new RegExp(`\\.(${CLASS_SOURCE})`, "g");
-const CODE_COMMENT_RE = /\/\*[\s\S]*?\*\/|(?<![:"'`])\/\/[^\n]*/g;
-const COMMENT_RE = /\/\*[\s\S]*?\*\//g;
-const DECLARED_RE = /(?<![\w-])(--[A-Za-z0-9_-]+)\s*:|@property\s+(--[A-Za-z0-9_-]+)/g;
+const LF_CLASS_NAME_RE = /^lf-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PAPER_TOKEN_RE = /(?<![\w-])--lf-paper(?![\w-])/g;
 const GROUND_PAPER_JS_RE =
   /["']--lf-ground["']\s*:\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|\.setProperty\(\s*["']--lf-ground["']\s*,\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|(?<![\w-])--lf-ground\s*:\s*[^;{}"'`]*--lf-paper/g;
+
+const stripCssComments = (text: string): string =>
+  tokenize({ css: text })
+    .map(([type, raw]) =>
+      type === TokenType.Comment ? raw.replace(/[^\n]/g, " ") : raw,
+    )
+    .join("");
+
+const stripJsComments = (filePath: string, text: string): string => {
+  const { comments } = parseSync(filePath, text);
+  if (comments.length === 0) return text;
+  let out = "";
+  let cursor = 0;
+  for (const comment of comments) {
+    out += text.slice(cursor, comment.start);
+    out += text.slice(comment.start, comment.end).replace(/[^\n]/g, " ");
+    cursor = comment.end;
+  }
+  return out + text.slice(cursor);
+};
+
+const stripCodeComments = (filePath: string, text: string): string => {
+  if (filePath.endsWith(".py")) return text;
+  if (filePath.endsWith(".css")) return stripCssComments(text);
+  return stripJsComments(filePath, text);
+};
+
+const cssLeafProperties = (css: string): Set<string> => {
+  const props = new Set<string>();
+  for (const token of tokenize({ css })) {
+    if (token[0] === TokenType.Ident && token[4].value.startsWith("--lf-")) {
+      props.add(token[4].value);
+    }
+  }
+  return props;
+};
 
 const globFiles = Effect.fnUntraced(function* (
   roots: ReadonlyArray<string>,
@@ -39,20 +84,24 @@ const globFiles = Effect.fnUntraced(function* (
 
 const readCode = Effect.fnUntraced(function* (filePath: string) {
   const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
   const text = yield* fs.readFileString(filePath);
-  return pathService.extname(filePath) === ".py"
-    ? text
-    : text.replace(CODE_COMMENT_RE, "");
+  return stripCodeComments(filePath, text);
 });
 
-const declaredNames = (text: string): Set<string> => {
-  const names = new Set<string>();
-  for (const match of text.replace(COMMENT_RE, "").matchAll(DECLARED_RE)) {
-    const name = match[1] ?? match[2];
-    if (name !== undefined) names.add(name);
+const declaredNames = (where: string, text: string): Set<string> => {
+  if (where.endsWith(".css")) return new Set(extractCssSetProperties(text));
+  if (where.endsWith(".html")) {
+    const names = new Set<string>();
+    for (const sheet of parseSourceDocument(text).deliveredSheets()) {
+      const css = sheet.declarations ? `:root{${sheet.css}}` : sheet.css;
+      for (const name of extractCssSetProperties(css)) names.add(name);
+    }
+    return names;
   }
-  return names;
+  if (where.endsWith(".js") || where.endsWith(".ts")) {
+    return new Set(extractJsSetProperties(text).names);
+  }
+  return new Set();
 };
 
 const matchAllStrings = (text: string, re: RegExp, group = 0): Set<string> => {
@@ -76,15 +125,19 @@ const leafNames = Effect.fnUntraced(function* (rootDir: string) {
   );
   const properties = new Set<string>();
   const classes = new Set<string>();
+  const fs = yield* FileSystem.FileSystem;
   for (const source of kernel) {
+    if (pathService.extname(source) === ".css") {
+      const css = yield* fs.readFileString(source);
+      for (const name of cssLeafProperties(css)) properties.add(name);
+      for (const name of cssSelectorClasses(css)) {
+        if (LF_CLASS_NAME_RE.test(name)) classes.add(name);
+      }
+      continue;
+    }
     const stripped = yield* readCode(source);
     for (const name of matchAllStrings(stripped, NAME_RE)) {
       if (name.startsWith("--lf-")) properties.add(name);
-    }
-    if (pathService.extname(source) === ".css") {
-      for (const name of matchAllStrings(stripped, SHEET_CLASS_RE, 1)) {
-        classes.add(name);
-      }
     }
   }
   return { properties, classes };
@@ -120,7 +173,7 @@ const directPaperReads = (text: string, suffix: string): Array<string> => {
     return reads;
   }
 
-  const stripped = suffix === ".py" ? text : text.replace(CODE_COMMENT_RE, "");
+  const stripped = stripCodeComments(`probe${suffix}`, text);
   const allowed: Array<readonly [number, number]> = [];
   for (const match of stripped.matchAll(GROUND_PAPER_JS_RE)) {
     if (match.index !== undefined) {
@@ -214,7 +267,7 @@ describe("server/source/theme-tokens", () => {
 
         const privateTokens: Array<string> = [];
         for (const [where, text] of taught) {
-          const own = declaredNames(text);
+          const own = declaredNames(where, text);
           const parts = where.split("/");
           if (parts[0] === "packages" && parts[1] !== undefined) {
             for (const src of yield* globFiles(
@@ -394,35 +447,55 @@ describe("server/source/theme-tokens", () => {
       const assetsDir = pathService.join(rootDir, "browser");
       const packagesDir = pathService.join(rootDir, "packages");
 
-      const tokensText = (yield* fs.readFileString(
+      const tokensText = yield* fs.readFileString(
         pathService.join(assetsDir, "styles", "tokens.css"),
-      )).replace(COMMENT_RE, "");
+      );
       const aliases: Array<readonly [string, string]> = [];
-      for (const match of tokensText.matchAll(
-        /(?<![\w-])(--lf-[\w-]+)\s*:\s*var\((--lf-[\w-]+)\)\s*;/g,
-      )) {
-        aliases.push([match[1]!, match[2]!]);
+      for (const decl of cssDeclarations(parseStylesheet(tokensText))) {
+        if (!decl.name.startsWith("--lf-")) continue;
+        const values = meaningfulValues(decl.value);
+        const only = values.length === 1 ? values[0] : undefined;
+        if (
+          only !== undefined &&
+          isFunctionNode(only) &&
+          only.getName().toLowerCase() === "var"
+        ) {
+          const args = meaningfulValues(only.value);
+          const target = args.length === 1 ? args[0] : undefined;
+          if (
+            target !== undefined &&
+            isIdent(target) &&
+            target.value[4].value.startsWith("--lf-")
+          ) {
+            aliases.push([decl.name, target.value[4].value]);
+          }
+        }
       }
       expect(
         aliases.length,
         "this reading has stopped finding tokens.css's declarations",
       ).toBeGreaterThan(0);
 
-      const shippedSheets: Array<string> = [];
+      const declarationCounts = new Map<string, number>();
       for (const full of yield* globFiles([assetsDir, packagesDir], "**/*.css", {
         excludeVendorAndDts: true,
       })) {
-        shippedSheets.push((yield* fs.readFileString(full)).replace(COMMENT_RE, ""));
+        const sheet = yield* fs.readFileString(full);
+        for (const decl of cssDeclarations(parseStylesheet(sheet))) {
+          if (decl.name.startsWith("--lf-")) {
+            declarationCounts.set(
+              decl.name,
+              (declarationCounts.get(decl.name) ?? 0) + 1,
+            );
+          }
+        }
       }
 
       const onlyNames: Array<string> = [];
       for (const [name, target] of aliases) {
-        const re = new RegExp(`(?<![\\w-])${name}\\s*:`, "g");
-        let count = 0;
-        for (const sheet of shippedSheets) {
-          count += [...sheet.matchAll(re)].length;
+        if (declarationCounts.get(name) === 1) {
+          onlyNames.push(`${name}: var(${target})`);
         }
-        if (count === 1) onlyNames.push(`${name}: var(${target})`);
       }
       onlyNames.sort();
       expect(
@@ -480,8 +553,9 @@ describe("server/source/theme-tokens", () => {
     const theme = { ".cm-gutters": { backgroundColor: "var(--lf-paper)" } };
     el.style.setProperty("--lf-bg", "var(--lf-paper)");
     const sheet = \`.x { --lf-ground: var(--lf-card); background: var(--lf-paper); }\`;
+    const withSlashes = "foo // bar var(--lf-paper)";
     `;
-    expect(directPaperReads(badTs, ".ts")).toHaveLength(3);
+    expect(directPaperReads(badTs, ".ts")).toHaveLength(4);
   });
 
   it.live(

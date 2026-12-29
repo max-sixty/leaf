@@ -22,7 +22,7 @@ import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import {               } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { capitalized } from "../lib/words.js";
-import { LIVE_ROOT, runtime, runtimeAtoms, shownActive } from "../state/context.js";
+import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import {
   comparisonSelectionAtom,
@@ -96,7 +96,7 @@ export const comparable = (get          , revision        ) =>
 const draftRevisionsFor = (
   currentStamp               ,
   currentRevision               ,
-  active                       ,
+  active                                       ,
 ) => {
   const revisions = new Set        ();
   if (currentStamp === null && currentRevision !== null) revisions.add(currentRevision);
@@ -115,7 +115,7 @@ export const versionsOffered = (get          ) =>
 // field says before the status: the version and the latest one's number, as in
 // "v2 of 3", or a draft the agent has since revised.
 const shownBehind = (
-  active                                    ,
+  active                                                    ,
   currentStamp               ,
 ) =>
   currentStamp === null
@@ -151,7 +151,7 @@ const parenthesized = (roles                    ) => {
 function menuRows(
   state             ,
   notes                                  ,
-  active                                    ,
+  active                                                    ,
   {
     currentRevision,
     currentStamp,
@@ -222,7 +222,7 @@ function menuRows(
 const offeredRevision = (
   base                       ,
   seen                     ,
-  versions                         ,
+  versions                                         ,
   revision               ,
 ) =>
   (
@@ -303,7 +303,7 @@ function pickerModel(inputs              ) {
 // older than the one being read; null where none is older.
 export const offeredVersion = (get          ) => get(versionsAtom).selection.offered;
 
-// The page before its first accepted state has a null `runtime.state`. Version controls
+// The page before its first accepted state has a null `runtimeAtoms.state`. Version controls
 // read the immutable document revision and the accepted root.
 // The agent's latest save failing its check is an error the user should see wherever
 // they are (transport/errors.js), held while the page shows the last one that passed and

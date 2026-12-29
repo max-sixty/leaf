@@ -89,7 +89,8 @@ import { elementById, inPage, pageDocument, says } from "../readings/passages.js
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { controlName, namedUnder, sameControl } from "../readings/control-name.js";
 
-import { runtime } from "../state/context.js";
+import { readAtom } from "../base/state-atom.js";
+import { runtimeAtoms } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
 
@@ -235,7 +236,9 @@ export function focusKey(active                )                  {
   if (!inPage(active)) return null;
   const key = nameIn(pageDocument(), active);
   if (typesText(active) && key.id !== active.id && key.part === undefined) return null;
-  return withCaret(key.at ? { ...key, revision: runtime.currentRevision } : key);
+  return withCaret(
+    key.at ? { ...key, revision: readAtom(runtimeAtoms.revision) } : key,
+  );
 }
 
 // The element a focus key names now, or null: a thread's part in the drawing of the
@@ -283,7 +286,7 @@ export function focusedBy(
   if (!owner || (key.name && owner.localName !== key.name)) return null;
   if (key.part !== undefined) return namedUnder(owner, key);
   if (!key.at) return owner === page ? null : owner;
-  if (key.revision !== runtime.currentRevision) return null;
+  if (key.revision !== readAtom(runtimeAtoms.revision)) return null;
   return placesIn(owner, key.at[0])[key.at[1]] ?? null;
 }
 

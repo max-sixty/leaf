@@ -39,7 +39,7 @@ import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { growthMovesReading } from "./records/thread/held-news.js";
 import { growthIsSeen, whenChanges } from "./dom/geometry.js";
-import { runtime } from "./state/context.js";
+import { runtimeAtoms } from "./state/context.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -638,6 +638,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
     (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
       Stream.callback<HeldReadingState<T>, never, AtomRegistry.AtomRegistry>((queue) =>
         Effect.gen(function* () {
+          const registry = yield* AtomRegistry.AtomRegistry;
           const owner = drawerOf(node) ?? node;
           let latest = initial;
           let told: (HeldReadingState<T> & { readonly value: T }) | null = null;
@@ -656,7 +657,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             const value = current(next);
             const was = drawn(next);
             // A page that holds no reading yet draws its first one whole.
-            const ready = runtime.statePhase === "ready";
+            const ready = registry.get(runtimeAtoms.phase) === "ready";
             let pending = false;
             if (ready && was && !released && moves(was.value, value, next)) {
               const nodes = regions ? regions(node, next) : [node];

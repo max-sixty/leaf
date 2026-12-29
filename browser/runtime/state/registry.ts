@@ -6,8 +6,8 @@
    follow the same rule: a list of framed widget tags is still a closed consumer. */
 
 import { elementsIn } from "../base/elements-in.js";
-import { runtime } from "./context.js";
 import { isElementName } from "./registry-contract.js";
+import type { SemanticDocument } from "./semantic-application.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import type { ActionSpec, StateRecord } from "../../types/domain.js";
 import type { WidgetMeta } from "./widget-output.js";
@@ -18,7 +18,7 @@ import type { WidgetMeta } from "./widget-output.js";
 // startup rather than becoming an empty vocabulary.
 /** A deciding verb and the member tags each outcome retires, stamped by registry.contract.stamp_decisions. */
 export type Decision = { verb: string; retires: Record<string, readonly string[]> };
-export const registry = runtime.registry;
+export const registry = {} as SemanticDocument["registry"] & Record<string, any>;
 
 // Ordinary keys are the authoring vocabulary: exact custom-element names and CSS
 // selectors. Only exact names are widget declarations; `lf-options.selected` is

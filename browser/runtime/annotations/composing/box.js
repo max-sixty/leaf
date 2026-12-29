@@ -114,7 +114,7 @@ import {
 
 } from "../../records/thread/outlets.js";
 import { THREAD } from "../../records/thread/selectors.js";
-import { annotationMode, offlineInteractive } from "../../state/context.js";
+import { annotationMode, runtimeAtoms } from "../../state/context.js";
 import { reactionEmoji } from "../../state/registry.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
@@ -295,14 +295,17 @@ export const commentSeatAtom = Atom.make((get) => {
 export const boxOnWidget = (get          , widget        ) =>
   get(box.atom).on?.draft === anchoredCommentBoxCtx({ element: widget });
 /** The box's home, where it stands while no outlet takes it. A page offline has none. */
-export const HOME = offlineInteractive
-  ? null
-  : annotationMode === "overlay"
-    ? "floating"
-    : "panel";
+export const commentHome = (get          )                              =>
+  get(runtimeAtoms.hostAvailable)
+    ? annotationMode === "overlay"
+      ? "floating"
+      : "panel"
+    : null;
 /** Where the box stands: in the outlet whose element wears this id, else at its home,
  *  `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"` (panel/panel-view.ts). */
-export const commentSeat = Atom.make((get) => get(commentSeatAtom)?.outlet ?? HOME);
+export const commentSeat = Atom.make(
+  (get) => get(commentSeatAtom)?.outlet ?? commentHome(get),
+);
 export const CommentSeat = UiAtom.share(commentSeat, { name: "CommentSeat" });
 
 /** The open box's field, from when it registers as its draft's editor until it goes. */
@@ -347,7 +350,8 @@ export const boxStands = Atom.make((get) => {
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
   const placedFor = placed && get(placed.atom)?.by;
-  if (outlet === null && HOME === "floating" && placedFor !== on.draft) return false;
+  if (outlet === null && commentHome(get) === "floating" && placedFor !== on.draft)
+    return false;
   return fieldShows(field, get);
 });
 const inField = Atom.make((get) => {
@@ -371,7 +375,8 @@ export const takingFocus = Atom.make((get) => get(arriving) || get(inField));
 /** Whether the box is taking the user into the floating panel's row, read through `get`,
  *  which the panel clears for it (panel/panel.js). */
 export const entersPanel = Atom.make(
-  (get) => HOME === "panel" && get(takingFocus) && get(commentSeatAtom) === null,
+  (get) =>
+    commentHome(get) === "panel" && get(takingFocus) && get(commentSeatAtom) === null,
 );
 
 // ---------------------------------------------------------------------------
@@ -451,7 +456,8 @@ const offerNow = (get          ) => {
     !draft.drawing &&
     !pageModeStands(get, "design"),
   );
-  const stands = suggest || (!offlineInteractive && reactionEmoji().length > 0);
+  const stands =
+    suggest || (get(runtimeAtoms.hostAvailable) && reactionEmoji().length > 0);
   return { suggest, stands, opens: stands && draft !== null };
 };
 const offers = Atom.make((get) => offerNow(get).opens);
@@ -548,7 +554,7 @@ const make = Effect.gen(function* () {
       if (stands && field && kept)
         intent.handoff(() => {
           const landed = focusDestination(field, "move");
-          if (landed && (HOME === "panel" || get(commentSeatAtom)))
+          if (landed && (commentHome(get) === "panel" || get(commentSeatAtom)))
             scrollIntoView(field, { block: "nearest" });
         });
       // A user left elsewhere is done writing, so a later box takes no focus from there.

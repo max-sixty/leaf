@@ -69,7 +69,7 @@ import {
   boxElement,
   boxHoldsWork,
   CommentBox,
-  HOME,
+  commentHome,
   passedOver,
   responseOffer,
   takingFocus,
@@ -211,7 +211,7 @@ export function raiseSelection(comment: Comment) {
   const words = selectedWords(readAtom);
   const beside = words !== null && sameAnchor(words, at);
   const holdsUser = boxHoldsUser(readAtom);
-  const offers = coarsePointer.matches || HOME === "panel";
+  const offers = coarsePointer.matches || commentHome(readAtom) === "panel";
   if (beside || (words && offers)) return;
   if (words) comment.open(words, { focus: false });
   else if (!anchoringIsReady() || (at?.quote && !holdsUser)) comment.putAway();

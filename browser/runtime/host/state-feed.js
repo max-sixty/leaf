@@ -37,7 +37,7 @@ import { inSample } from "../base/sample-port.js";
 import { eventInvalidation, firstReading } from "../base/state-atom.js";
 import { Traffic } from "../transport/traffic.js";
 import { ServerClock } from "../state/clock.js";
-import { DocumentConfig, runtime } from "../state/context.js";
+import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import {
   applicationState,
   reachAtom,
@@ -105,13 +105,14 @@ export const readState
 
 
   = Effect.gen(function* () {
+  const registry = yield* AtomRegistry.AtomRegistry;
   const config = yield* DocumentConfig;
   const serverClient = yield* ServerClient;
   const traffic = yield* Traffic;
   return yield* Effect.sync(() => traffic.count("asked")).pipe(
     Effect.andThen(
       Effect.gen(function* () {
-        const held = heldReading();
+        const held = heldReading((atom) => registry.get(atom));
         // Coalescing bounds concurrency; this bounds its other dimension. A server that
         // stops answering cannot own the page's single read slot. Network absence is a
         // completed answer so the offline authored page stays honest; malformed JSON or
@@ -132,7 +133,7 @@ export const readState
               // A refusal is not state: the server answers a missing key with error-shaped JSON
               // at 401. A live server refusing the key and a dead one both leave the page
               // unreachable from here; the page status says which, since only the refused key has a
-              // recourse the user takes (`runtime.keyRefused`). A gateway answering for a server
+              // recourse the user takes (`serverClient.keyRefused()`). A gateway answering for a server
               // behind it that isn't there, such as the website's edge while a container starts,
               // is no answer either. Any other failure is the live server's own, which names
               // itself (server/serving/page-server.ts): the page says that fault rather
@@ -194,6 +195,7 @@ export const documentRead
 
 
   = Effect.gen(function* () {
+  const registry = yield* AtomRegistry.AtomRegistry;
   const config = yield* DocumentConfig;
   if (config.offlineInteractive) return { state: config.offlineState, fault: null };
   const carried = document.querySelector                   (
@@ -215,7 +217,10 @@ export const documentRead
   if (!serverClient.admitResponse(answer)) return NOTHING;
   if (!answer.ok) return { state: null, fault: body.error };
   return {
-    state: completeState(body                 , heldReading()),
+    state: completeState(
+      body                 ,
+      heldReading((atom) => registry.get(atom)),
+    ),
     fault: null,
   };
 });
@@ -233,7 +238,9 @@ export class StateFeed extends Context.Service                             ()(
       const registry = yield* AtomRegistry.AtomRegistry;
       const serverClock = yield* ServerClock;
       const serverClient = yield* ServerClient;
-      const services = yield* Effect.context                                         ();
+      const services = yield* Effect.context
+
+       ();
       const drafts = yield* Drafts;
       const stateApplication = yield* StateApplication;
       const versions = yield* Versions;
@@ -311,7 +318,7 @@ export class StateFeed extends Context.Service                             ()(
         if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
         else
           applicationState.setReach({
-            reach: runtime.keyRefused ? "refused" : "unreachable",
+            reach: serverClient.keyRefused() ? "refused" : "unreachable",
           });
         tick();
       }
@@ -425,7 +432,7 @@ export class StateFeed extends Context.Service                             ()(
             if (isNew && named !== held) ask(named);
             // There is no newer state to ask for: what this tab held before the
             // absence is the page's latest, and its new baseline is protected again.
-            else if (named === runtime.reading && feedQuiet())
+            else if (named === registry.get(runtimeAtoms.reading) && feedQuiet())
               completeReadingReturn(readingReturn());
           },
           catch: (cause) => new NewsError({ message: describeFailure(cause) }),
@@ -497,7 +504,7 @@ export class StateFeed extends Context.Service                             ()(
         // A return the news found current while a read was still out, which
         // dropped the read the news asked for, closes here, since no later news
         // may come to close it.
-        if (news && news.named === runtime.reading && feedQuiet())
+        if (news && news.named === registry.get(runtimeAtoms.reading) && feedQuiet())
           completeReadingReturn(readingReturn());
       }).pipe(
         Effect.catchCause((cause) =>

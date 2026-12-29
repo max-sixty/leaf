@@ -8,7 +8,7 @@
  * own served identity through the same document delivery as an ordinary page.
  */
 import { applicationState } from "./semantic-state.js";
-import { LIVE_ROOT } from "./context.js";
+
 
 const servedRevisionText = document.querySelector                 (
   'meta[name="lf-revision"][data-lf-runtime]',
@@ -24,11 +24,14 @@ export const servedExecutable = document.querySelector                 (
   'meta[name="lf-executable"][data-lf-runtime]',
 )?.content;
 
-export function initializeServedDocument() {
+export function initializeServedDocument(
+  config                                                              ,
+) {
   applicationState.identify(
     servedRevision,
     servedStampMarker ? parseInt(servedStampMarker.content, 10) : null,
-    LIVE_ROOT,
+    config.liveRoot,
   );
+  if (config.offlineInteractive) applicationState.setHostAvailable(false);
   servedStampMarker?.remove();
 }

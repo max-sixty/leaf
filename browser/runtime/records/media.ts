@@ -68,13 +68,7 @@
    as revisions change it. */
 
 import { describeFailure } from "../lib/exception.js";
-import {
-  PAGE_ROOT,
-  isOfflineMediaUrl,
-  offlineInteractive,
-  pageUrl,
-  runtimeResource,
-} from "../state/context.js";
+import { HostAvailable, isPageMediaUrl, mediaUrl } from "../state/context.js";
 import { inBaseLayer } from "../lib/base-layer.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
@@ -167,29 +161,9 @@ const MEDIA_SUFFIX = new RegExp(
 export const isCanonicalMediaUrl = (href: string) =>
   href.startsWith(CANONICAL_MEDIA_ROOT);
 
-export const scopedMediaUrl = (href: string) =>
-  offlineInteractive ? runtimeResource(href) : new URL(pageUrl(href.slice(1))).pathname;
+export const scopedMediaUrl = mediaUrl;
 
 const MEDIA_ZOOM = RUNTIME_PAINT_ATTRIBUTE.mediaZoom;
-
-const pageMediaOrigin = () =>
-  PAGE_ROOT
-    ? new URL("media/", PAGE_ROOT).href
-    : new URL(CANONICAL_MEDIA_ROOT, document.baseURI).href;
-
-/** Whether `url` addresses a file in this page's `/media/` directory across served,
- * subpath-hosted, and offline interactive deliveries. */
-const isPageMediaUrl = (url: string): boolean => {
-  if (!url) return false;
-  if (offlineInteractive) return isOfflineMediaUrl(url);
-  try {
-    const resolved = new URL(url, document.baseURI).href;
-    const prefix = pageMediaOrigin();
-    return resolved.startsWith(prefix) && resolved.length > prefix.length;
-  } catch {
-    return false;
-  }
-};
 
 /** Whether `node` is a standalone authored `/media/…` image that opens the media viewer
  * directly: not inside or acting as a press (`PRESSES`, which includes `img[usemap]`),
@@ -369,8 +343,7 @@ const imageOf = (from: Element) => {
     from,
     ...opening,
     ...caption,
-    commentable:
-      !offlineInteractive && !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
+    commentable: !closestAcross(from, `dialog:modal, ${DRAFT_MEDIA}`),
   };
 };
 
@@ -897,7 +870,11 @@ const KeepPlace = keepPlace("MediaViewer.place", viewerOpening);
 // image on screen, `z` zooms, and Left and Right step while the image stands at its fit
 // and pan it once enlarged, which PhotoSwipe does with the native key.
 const VIEWER_KEYS = "image-viewer";
-const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
+const viewerKeys = (
+  model: Model,
+  steps: boolean,
+  hostAvailable: boolean,
+): KeyScope => ({
   scope: VIEWER_KEYS,
   stands: "around",
   title: "Image viewer",
@@ -907,7 +884,7 @@ const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
       command: "image.comment",
       keys: ["c"],
       title: "comment on the image",
-      does: runsIf(model.shown.image.commentable),
+      does: runsIf(hostAvailable && model.shown.image.commentable),
     },
     {
       command: "image.zoom",
@@ -961,6 +938,7 @@ const MediaViewer = Html.component({
       provider: Gallery,
       select: (model: Model) => model.shown.image.from,
     },
+    hostAvailable: HostAvailable,
   },
 }).make({
   // An opening shows its image's head at once, the user on Close.
@@ -1026,7 +1004,12 @@ const MediaViewer = Html.component({
       key: "keyed",
       props: { scope: VIEWER_KEYS },
       view: (keys) =>
-        viewerView(h, keys, model, h.props.opening.key, { at, of, steps }),
+        viewerView(h, keys, model, h.props.opening.key, {
+          at,
+          of,
+          steps,
+          hostAvailable: h.reads.hostAvailable,
+        }),
     });
   },
 });
@@ -1048,7 +1031,12 @@ const viewerView = (
   keys: ScopeKeysParts,
   model: Model,
   key: number,
-  { at, of, steps }: { at: number; of: number; steps: boolean },
+  {
+    at,
+    of,
+    steps,
+    hostAvailable,
+  }: { at: number; of: number; steps: boolean; hostAvailable: boolean },
 ) => {
   const { shown, zoom } = model;
   const { title, detail } = shown.image;
@@ -1069,7 +1057,7 @@ const viewerView = (
     .children(
       KeyScopeRows(h, {
         key: "keys",
-        props: { scope: viewerKeys(model, steps && !zoom.pannable) },
+        props: { scope: viewerKeys(model, steps && !zoom.pannable, hostAvailable) },
         onEmit: { Pressed: viewerPressed },
       }),
       h.div.class("lf-media-viewer-head").children(
@@ -1156,7 +1144,7 @@ const viewerView = (
                 "image.zoom",
               ),
           ),
-          shown.image.commentable
+          hostAvailable && shown.image.commentable
             ? actionPress(
                 h,
                 "symbol",

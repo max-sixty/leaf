@@ -41,7 +41,7 @@ import {
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { ownTaskWord, workflowStep } from "../records/thread/workflow.js";
-import { offlineInteractive, runtimeAtoms } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { shortAgo } from "../state/clock.js";
 import { clockTime } from "../lib/clock-time.js";
 import { packageReads } from "../records/thread/destination.js";
@@ -406,7 +406,7 @@ export const createWorkLists = Effect.gen(function* () {
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = arrivesAtWith(get, item);
     const commentPlace =
-      !offlineInteractive &&
+      get(runtimeAtoms.hostAvailable) &&
       card &&
       list === "user" &&
       canShow &&

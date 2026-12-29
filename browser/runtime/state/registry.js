@@ -6,8 +6,8 @@
    follow the same rule: a list of framed widget tags is still a closed consumer. */
 
 import { elementsIn } from "../base/elements-in.js";
-import { runtime } from "./context.js";
 import { isElementName } from "./registry-contract.js";
+
 
 
 
@@ -18,7 +18,7 @@ import { isElementName } from "./registry-contract.js";
 // startup rather than becoming an empty vocabulary.
 /** A deciding verb and the member tags each outcome retires, stamped by registry.contract.stamp_decisions. */
 
-export const registry = runtime.registry;
+export const registry = {}                                                      ;
 
 // Ordinary keys are the authoring vocabulary: exact custom-element names and CSS
 // selectors. Only exact names are widget declarations; `lf-options.selected` is

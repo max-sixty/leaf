@@ -64,9 +64,7 @@ export const runCodexHookWithOverrides = (options: {
             ),
           );
 
-    const hooksLayer = Layer.fresh(Hooks.layer).pipe(
-      Layer.provide(transportLayer),
-    ) as Layer.Layer<Hooks>;
+    const hooksLayer = Layer.fresh(Hooks.layer).pipe(Layer.provide(transportLayer));
 
     const out: Array<string> = [];
     yield* Effect.gen(function* () {

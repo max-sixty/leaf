@@ -163,9 +163,12 @@ export const launchIosSafari = Effect.fn("iosSafari.launch")(function* (
 
   const readyDeadline = (yield* Clock.currentTimeMillis) + 30_000;
   while (true) {
-    const ok = yield* Effect.tryPromise(() =>
-      fetch(`${baseUrl}/status`).then((r) => r.ok),
-    ).pipe(Effect.orElseSucceed(() => false));
+    const ok = yield* Effect.promise(() =>
+      fetch(`${baseUrl}/status`).then(
+        (r) => r.ok,
+        () => false,
+      ),
+    );
     if (ok) break;
     if ((yield* Clock.currentTimeMillis) >= readyDeadline) {
       return yield* userError("safaridriver did not start in time");

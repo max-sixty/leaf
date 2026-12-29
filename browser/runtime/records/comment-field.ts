@@ -689,8 +689,7 @@ const AttachEditor = Mount.makeStream(
           Effect.gen(function* () {
             const send = (message: Msg) => Queue.offerUnsafe(queue, message);
             let current = args;
-            const listening = new AbortController();
-            const { signal } = listening;
+            const signal = yield* Effect.abortSignal;
             const options = { signal };
             const reading = draftAtom(args.draft);
             editor.value = shownDraft(args, registry.get(reading)).text;
@@ -799,7 +798,6 @@ const AttachEditor = Mount.makeStream(
             });
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
-                listening.abort();
                 delete (editor as WithMedia)[PUT_MEDIA];
                 if (current.releases) sessions.release(current.draft, editor);
                 unregister();
@@ -993,8 +991,7 @@ const PaintDrawing = Mount.make(
         ctx.stroke();
         ctx.restore();
       };
-      const listening = new AbortController();
-      yield* Effect.addFinalizer(() => Effect.sync(() => listening.abort()));
+      const signal = yield* Effect.abortSignal;
       yield* Stream.runForEach(changes, ({ picture: next }) =>
         Effect.sync(() => {
           picture = next;
@@ -1004,7 +1001,7 @@ const PaintDrawing = Mount.make(
             if (!crop.complete)
               crop.addEventListener("load", paint, {
                 once: true,
-                signal: listening.signal,
+                signal,
               });
           }
           paint();

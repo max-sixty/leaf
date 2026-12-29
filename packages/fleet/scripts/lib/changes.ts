@@ -30,8 +30,10 @@ export const placeKey = ({ directory, branch }: Place): string =>
 
 /** A Git command that failed, or Git missing, where `status` is undefined. */
 class GitError extends Error {
-  constructor(readonly status?: number | null) {
+  readonly status: number | null | undefined;
+  constructor(status?: number | null) {
     super("git failed");
+    this.status = status;
   }
 }
 

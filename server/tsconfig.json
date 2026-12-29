@@ -25,6 +25,7 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        "ignoreEffectSuggestionsInTscExitCode": false,
         "diagnosticSeverity": {
           "unstableApiUsage": "off",
           "experimentalApiUsage": "off",
@@ -35,7 +36,14 @@
           "nodeBuiltinImport": "error",
           "processEnv": "error",
           "processEnvInEffect": "error",
-          "runEffectInsideEffect": "error"
+          "runEffectInsideEffect": "error",
+          "unsafeEffectTypeAssertion": "error",
+          "effectTryWithoutCatch": "error",
+          "promiseRaceInEffect": "error",
+          "promiseAllInEffect": "error",
+          "globalConsoleInEffect": "error",
+          "globalRandomInEffect": "error",
+          "cryptoRandomUUIDInEffect": "error"
         },
         "overrides": [
           {

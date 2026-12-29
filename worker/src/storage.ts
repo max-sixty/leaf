@@ -187,8 +187,10 @@ export const STORE_TABLES = `CREATE TABLE IF NOT EXISTS leaf_pages (
 
 export class PageStore {
   private deliveries = new Set<string[]>();
+  private storage: DurableObjectStorage;
 
-  constructor(private storage: DurableObjectStorage) {
+  constructor(storage: DurableObjectStorage) {
+    this.storage = storage;
     storage.sql.exec(STORE_TABLES);
   }
 
@@ -367,14 +369,14 @@ export class PageStore {
   }
 
   private drafts(root: string, manifest: WebsitePages): DraftsStore | null {
-    const rows = this.storage.sql
+    const [row] = this.storage.sql
       .exec<{ drafts: string }>(
         "SELECT drafts FROM leaf_drafts WHERE root = ? AND format = ?",
         root,
         manifest.drafts_format,
       )
       .toArray();
-    return rows.length ? (JSON.parse(rows[0].drafts) as DraftsStore) : null;
+    return row ? (JSON.parse(row.drafts) as DraftsStore) : null;
   }
 
   records(manifest: WebsitePages): Response {
@@ -396,7 +398,7 @@ export class PageStore {
         "SELECT root, path, chunks, modified FROM leaf_files WHERE staged = 0 ORDER BY root, path",
       )
       .toArray()) {
-      records[root][path] = { chunks: JSON.parse(chunks), modified };
+      records[root]![path] = { chunks: JSON.parse(chunks), modified };
     }
     const drafts = Object.fromEntries(
       this.storage.sql
@@ -459,9 +461,10 @@ export class PageStore {
       new ReadableStream(
         {
           pull: (controller) => {
-            if (part === names.length) controller.close();
+            const name = names[part++];
+            if (name === undefined) controller.close();
             else {
-              const bytes = this.blob(names[part++]);
+              const bytes = this.blob(name);
               if (bytes === null)
                 throw new Error("published page storage chunk disappeared");
               controller.enqueue(new Uint8Array(bytes));
@@ -481,7 +484,7 @@ export class PageStore {
     request: Request,
     manifest: WebsitePages,
   ): Promise<Response | null> {
-    const rows = this.storage.sql
+    const [response] = this.storage.sql
       .exec<{
         headers: string;
         chunks: string;
@@ -493,8 +496,7 @@ export class PageStore {
         manifest.release,
       )
       .toArray();
-    if (rows.length === 0) return null;
-    const response = rows[0];
+    if (!response) return null;
     const headers = new Headers(JSON.parse(response.headers));
     // Served while the container is stopped, so the tab reads that its next write
     // waits for the container to launch (`writeLaunchesAgent` in `transport/server-client.js`).

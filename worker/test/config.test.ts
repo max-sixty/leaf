@@ -37,7 +37,7 @@ interface DeploymentConfig {
 const config = parse(
   readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8"),
 ) as unknown as DeploymentConfig;
-const [container] = config.containers;
+const container = config.containers[0]!;
 const dockerfile = readFileSync(new URL("../Dockerfile", import.meta.url), "utf8");
 const codexConfig = parse(
   readFileSync(new URL("../codex-config.toml", import.meta.url), "utf8"),
@@ -49,7 +49,7 @@ const packageManifest = JSON.parse(
 
 describe("deployment configuration", () => {
   it("lets each session object start its container from the image its code names", () => {
-    const [binding] = config.durable_objects.bindings;
+    const binding = config.durable_objects.bindings[0]!;
     const live = config.migrations.reduce((classes, migration) => {
       for (const created of migration.new_sqlite_classes ?? []) classes.add(created);
       for (const renamed of migration.renamed_classes ?? []) {
@@ -66,12 +66,12 @@ describe("deployment configuration", () => {
     expect(binding.class_name).toBe(container.class_name);
     expect(container.scheduling_policy).toBe("durable_object");
     expect(Object.keys(container.images)).toEqual(["leaf"]);
-    expect(workerSource).toContain("image: container.images.leaf,");
+    expect(workerSource).toContain("image: container.images.leaf!,");
   });
 
   it("keeps one bounded remote development environment away from leaf.page", () => {
     const dev = config.env.dev;
-    const [devContainer] = dev.containers;
+    const devContainer = dev.containers[0]!;
 
     expect(dev.name).toBe("leaf-website-dev");
     expect(dev.workers_dev).toBe(true);

@@ -762,7 +762,9 @@ export interface UserEnd {
   readonly opening: JourneyEffect<JsonRecord>;
   readonly closing: (revision: number, marker: string) => JourneyEffect<JsonRecord>;
   /** Write the step's comment, and return the effect that sends it. */
-  readonly write: (name: string) => JourneyEffect<JourneyEffect<AgentProfile>>;
+  readonly write: (
+    name: string,
+  ) => JourneyEffect<{ readonly send: JourneyEffect<AgentProfile> }>;
   readonly wait: (comment: string) => JourneyEffect<void>;
   readonly timings: (
     records?: SessionRecordsLoader,
@@ -809,13 +811,13 @@ export const makeHttpEnd = (
     opening: Effect.succeed({}),
     closing: () => Effect.succeed({}),
     write: (name) =>
-      Effect.succeed(
-        Effect.gen(function* () {
+      Effect.succeed({
+        send: Effect.gen(function* () {
           const profile = new AgentProfile(yield* clockS);
           profile.eventId = yield* postComment(client, name);
           return profile;
         }),
-      ),
+      }),
     wait: () => Effect.void,
     timings: (records) => localRows(pageDir, records),
     reading: (profile, milestones) => Effect.succeed(agentProfile(profile, milestones)),
@@ -968,15 +970,17 @@ export const makeUser = (
   });
 
   const write = Effect.fnUntraced(function* (name: string) {
-    const send = yield* end.write(name);
-    return send.pipe(
-      Effect.map((profile) => {
-        ids[name] = profile.eventId;
-        profiles[name] = profile;
-        sent.push(name);
-        return profile.eventId;
-      }),
-    );
+    const { send } = yield* end.write(name);
+    return {
+      send: send.pipe(
+        Effect.map((profile) => {
+          ids[name] = profile.eventId;
+          profiles[name] = profile;
+          sent.push(name);
+          return profile.eventId;
+        }),
+      ),
+    };
   });
 
   /** Record the step that began when the last one passed. */
@@ -1020,7 +1024,7 @@ export const makeUser = (
       ids["release"] = reading.comment.eventId;
     }),
     write,
-    comment: (name: string) => write(name).pipe(Effect.flatten),
+    comment: (name: string) => write(name).pipe(Effect.flatMap(({ send }) => send)),
     answered: Effect.fnUntraced(function* (name: string) {
       yield* end.wait(ids[name]!);
       return deploymentAnswer(yield* end.events, ids[name]!) !== null;
@@ -1112,7 +1116,9 @@ export interface TerminalDriver {
   ) => Effect.Effect<CliError.UserError, never, JourneyServices>;
   readonly pressEscape?: JourneyEffect<void>;
   /** Start compacting, and return what the session has read since it did. */
-  readonly compact?: JourneyEffect<JourneyEffect<ReadonlyArray<ContextRecord>>>;
+  readonly compact?: JourneyEffect<{
+    readonly read: JourneyEffect<ReadonlyArray<ContextRecord>>;
+  }>;
   readonly leave?: JourneyEffect<void>;
   /** The harness's own checks between steps, and the lines to print for them. */
   readonly afterBetween?: (name: string) => JourneyEffect<ReadonlyArray<string>>;
@@ -1441,7 +1447,7 @@ export const makeTerminal = (driver: TerminalDriver) => {
         attempt: attempt("edited-again"),
         text: nameManager(second),
       });
-      const readSince = yield* driver.compact!;
+      const { read: readSince } = yield* driver.compact!;
       fsSync.writeFileSync(release, "");
       yield* settle(
         leaf.answersFor(edit).pipe(Effect.map((replies) => replies.length > 0)),

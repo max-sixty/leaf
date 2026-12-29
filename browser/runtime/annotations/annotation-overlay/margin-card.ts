@@ -1437,16 +1437,20 @@ export function createMarginCard({
   function actOn(event: ThreadCardEvents) {
     switch (event._tag) {
       case "Stepped":
-        return stepPreviewThread(event.delta);
+        stepPreviewThread(event.delta);
+        break;
       case "Dismissed":
-        return dismiss();
+        dismiss();
+        break;
       // The panel takes the thread, and the card goes as the reading moves it.
       case "OpenedInPanel":
-        return openInPanel(event.id);
+        openInPanel(event.id);
+        break;
       // The line the card keeps still may follow what the reply box holds (`keptLine`),
       // so the card places again in the next frame (`CardMount`).
       case "ReplyChanged":
-        return invalidate(roomMoved);
+        invalidate(roomMoved);
+        break;
     }
   }
   // The reading moved the card's thread elsewhere (`close`); a place the margin has yet

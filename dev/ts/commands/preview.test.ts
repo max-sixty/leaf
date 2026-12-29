@@ -474,8 +474,8 @@ describe("PreviewService and --user lifecycle", () => {
           yield* Effect.scoped(
             Effect.gen(function* () {
               yield* Effect.acquireRelease(
-                Effect.tryPromise(
-                  () =>
+                Effect.tryPromise({
+                  try: () =>
                     new Promise<net.Server>((resolve, reject) => {
                       const server = net.createServer();
                       server.once("error", reject);
@@ -483,7 +483,8 @@ describe("PreviewService and --user lifecycle", () => {
                         resolve(server),
                       );
                     }),
-                ),
+                  catch: (cause) => `listen failed: ${String(cause)}`,
+                }),
                 (server) =>
                   Effect.promise(
                     () => new Promise<void>((resolve) => server.close(() => resolve())),

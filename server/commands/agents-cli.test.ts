@@ -86,9 +86,10 @@ const servedPage = Effect.fnUntraced(function* (
 });
 
 const untilAnswers = Effect.fnUntraced(function* (url: string, wanted: boolean) {
-  const answers = Effect.tryPromise(() => fetch(url)).pipe(
-    Effect.match({ onFailure: () => false, onSuccess: (got) => got.ok }),
-  );
+  const answers = Effect.tryPromise({
+    try: () => fetch(url),
+    catch: () => "fetch-failed" as const,
+  }).pipe(Effect.match({ onFailure: () => false, onSuccess: (got) => got.ok }));
   while ((yield* answers) !== wanted) yield* Effect.sleep(Duration.millis(20));
 });
 
@@ -2376,13 +2377,15 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         signal("STOP", ` wait ${page}`);
         signal("KILL", `_serve.*${page}`);
         yield* Effect.acquireRelease(
-          Effect.try(() =>
-            Bun.serve({
-              hostname: "127.0.0.1",
-              port: Number(new URL(url).port),
-              fetch: () => new Response("another program"),
-            }),
-          ).pipe(Effect.retry(Schedule.spaced("20 millis"))),
+          Effect.try({
+            try: () =>
+              Bun.serve({
+                hostname: "127.0.0.1",
+                port: Number(new URL(url).port),
+                fetch: () => new Response("another program"),
+              }),
+            catch: () => "bind-failed" as const,
+          }).pipe(Effect.retry(Schedule.spaced("20 millis"))),
           (other) => Effect.promise(() => other.stop(true)),
         );
         signal("CONT", ` wait ${page}`);

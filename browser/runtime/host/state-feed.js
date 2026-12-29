@@ -46,6 +46,7 @@ import {
 } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
 import { executeHttp, received, streamHttp } from "../transport/http.js";
+import { describeFailure } from "../lib/exception.js";
 import { Drafts } from "../records/drafts.js";
 import {
   completeState,
@@ -140,8 +141,8 @@ export const readState
               if (!res.ok) {
                 if (res.status === 401 || NO_SERVER_BEHIND.has(res.status))
                   return { kind: "done", value: NOTHING }         ;
-                const answer = yield* Effect.tryPromise(() => res.json()).pipe(
-                  Effect.orElseSucceed(() => null),
+                const answer = yield* Effect.promise(() =>
+                  res.json().catch(() => null),
                 );
                 return {
                   kind: "done",
@@ -158,13 +159,8 @@ export const readState
           Effect.orElseSucceed(() => ({ kind: "done", value: NOTHING })         ),
         );
         if (fetched.kind === "done") return fetched.value;
-        return yield* Effect.try({
-          try: () => {
-            const state                = JSON.parse(fetched.text);
-            return { state: completeState(state, held), fault: null };
-          },
-          catch: (error) => error,
-        });
+        const state                = JSON.parse(fetched.text);
+        return { state: completeState(state, held), fault: null };
       }),
     ),
     // Heard once the read has ended whichever way: the body in hand, or nothing.
@@ -200,18 +196,13 @@ export const documentRead
   = Effect.gen(function* () {
   const config = yield* DocumentConfig;
   if (config.offlineInteractive) return { state: config.offlineState, fault: null };
-  const { answer, body } = yield* Effect.try({
-    try: () => {
-      const carried = document.querySelector                   (
-        'script[type="application/json"][data-lf-runtime][data-lf-first-answer]',
-      );
-      if (!carried) throw new Error("the page's document carries no state answer");
-      carried.remove();
-      const { status, headers, body } = JSON.parse(carried.textContent ?? "");
-      return { answer: new Response(null, { status, headers }), body };
-    },
-    catch: (error) => error,
-  });
+  const carried = document.querySelector                   (
+    'script[type="application/json"][data-lf-runtime][data-lf-first-answer]',
+  );
+  if (!carried) throw new Error("the page's document carries no state answer");
+  carried.remove();
+  const { status, headers, body } = JSON.parse(carried.textContent ?? "");
+  const answer = new Response(null, { status, headers });
   const [load] = performance.getEntriesByType(
     "navigation",
   )                                 ;
@@ -221,17 +212,12 @@ export const documentRead
   )
     return yield* readState;
   const serverClient = yield* ServerClient;
-  return yield* Effect.try({
-    try: () => {
-      if (!serverClient.admitResponse(answer)) return NOTHING;
-      if (!answer.ok) return { state: null, fault: body.error };
-      return {
-        state: completeState(body                 , heldReading()),
-        fault: null,
-      };
-    },
-    catch: (error) => error,
-  });
+  if (!serverClient.admitResponse(answer)) return NOTHING;
+  if (!answer.ok) return { state: null, fault: body.error };
+  return {
+    state: completeState(body                 , heldReading()),
+    fault: null,
+  };
 });
 
 const visibilityMoved = eventInvalidation(document, "visibilitychange");
@@ -405,9 +391,10 @@ export class StateFeed extends Context.Service                             ()(
       });
       const admit = (response          ) =>
         Effect.gen(function* () {
-          const admitted = yield* Effect.try(() =>
-            serverClient.admitResponse(response),
-          );
+          const admitted = yield* Effect.try({
+            try: () => serverClient.admitResponse(response),
+            catch: (cause) => new NewsError({ message: describeFailure(cause) }),
+          });
           if (!admitted)
             return yield* new LayerRefused({
               message: "news belongs to another delivery",
@@ -420,25 +407,28 @@ export class StateFeed extends Context.Service                             ()(
       // What the page does with the news its stream brings: the page's own reading
       // and the user's drafts, or the machine's other live pages.
       const hear = (event           ) =>
-        Effect.try(() => {
-          if (event.event === "pages") {
-            const pages                   = JSON.parse(event.data);
-            hearPages(pages);
-            return;
-          }
-          const { reading: named, drafts: draftsNews }                  = JSON.parse(
-            event.data,
-          );
-          // The user's drafts, followed on their own.
-          drafts.hearDrafts(draftsNews);
-          const held = readingInHand();
-          const isNew = named !== registry.get(heard)?.named;
-          registry.set(heard, { named, held });
-          if (isNew && named !== held) ask(named);
-          // There is no newer state to ask for: what this tab held before the
-          // absence is the page's latest, and its new baseline is protected again.
-          else if (named === runtime.reading && feedQuiet())
-            completeReadingReturn(readingReturn());
+        Effect.try({
+          try: () => {
+            if (event.event === "pages") {
+              const pages                   = JSON.parse(event.data);
+              hearPages(pages);
+              return;
+            }
+            const { reading: named, drafts: draftsNews }                  = JSON.parse(
+              event.data,
+            );
+            // The user's drafts, followed on their own.
+            drafts.hearDrafts(draftsNews);
+            const held = readingInHand();
+            const isNew = named !== registry.get(heard)?.named;
+            registry.set(heard, { named, held });
+            if (isNew && named !== held) ask(named);
+            // There is no newer state to ask for: what this tab held before the
+            // absence is the page's latest, and its new baseline is protected again.
+            else if (named === runtime.reading && feedQuiet())
+              completeReadingReturn(readingReturn());
+          },
+          catch: (cause) => new NewsError({ message: describeFailure(cause) }),
         });
       // A stream that ends, as a capture's does after its one reading, is asked for
       // again after a tick. One that fails, or says nothing for `SILENCE_MS`, is the

@@ -20,7 +20,8 @@ import { sessionReference } from "./routing";
 export function sampleInteractionReference(page: unknown): string | null {
   if (typeof page !== "string" || page.length > 4096 || !SAMPLE_ADDRESS_RE.test(page))
     return null;
-  return sessionReference(page.split("/").at(-1)!.split("~")[0]);
+  const segment = page.split("/").at(-1)?.split("~")[0];
+  return segment ? sessionReference(segment) : null;
 }
 
 export type InteractionProjection = {

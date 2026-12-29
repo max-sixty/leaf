@@ -1153,7 +1153,8 @@ export function createHintSession<C extends { code: string }>(
       candidate && current.find((one) => identity(one) === identity(candidate));
     if (found) {
       flashChip(candidate);
-      return takeCandidate(found);
+      takeCandidate(found);
+      return;
     }
     hold(current);
     say.announce("That target is no longer visible. The hints are reset.");
@@ -1184,7 +1185,10 @@ export function createHintSession<C extends { code: string }>(
     typed.set(next);
     walkAt.set(-1);
     const complete = hinted().find(({ code }) => code === next);
-    if (complete) return take(complete, say);
+    if (complete) {
+      take(complete, say);
+      return;
+    }
     say.announce(`${counted(hinted().length, "target")} left.`);
   }
 

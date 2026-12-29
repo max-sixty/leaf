@@ -120,8 +120,7 @@ const FocusEntry = Command.make(
 const DragEntries = Mount.makeStream("DragTestListEntries", {}, (host: HTMLElement) =>
   Stream.callback<Msg>((queue) =>
     Effect.gen(function* () {
-      const controller = new AbortController();
-      yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+      const mountSignal = yield* Effect.abortSignal;
       const entriesIn = () =>
         [...host.querySelectorAll(ENTRY)].filter(
           (el) => el.closest("lf-test-list") === host,
@@ -178,7 +177,7 @@ const DragEntries = Mount.makeStream("DragTestListEntries", {}, (host: HTMLEleme
           entry.addEventListener("pointerup", finish, { signal });
           entry.addEventListener("pointercancel", finish, { signal });
         },
-        { signal: controller.signal },
+        { signal: mountSignal },
       );
     }),
   ),

@@ -77,9 +77,13 @@ export type Landing = () => boolean | void | Promise<boolean | void>;
 // A landing step, which says whether it landed; one that throws lands nothing, and
 // what failed reports itself.
 const step = (work: (() => unknown) | null | undefined) =>
-  Effect.tryPromise(async () => Boolean(await work?.())).pipe(
-    Effect.orElseSucceed(() => false),
-  );
+  Effect.promise(async () => {
+    try {
+      return Boolean(await work?.());
+    } catch {
+      return false;
+    }
+  });
 
 /** Resolves or reopens the thread `key` names, as a press of its resolution means, and
  *  carries the user where it leaves them: the walk's next stop, else the surface's

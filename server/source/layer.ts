@@ -231,9 +231,10 @@ export const readLayerPackagesRaw = Effect.fn("layer.readLayerPackagesRaw")(func
     .readFileString(pathService.join(pageDir, LAYER_FILE))
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
   if (text === undefined) return null;
-  const parsed = yield* Effect.try(() => JSON.parse(text) as unknown).pipe(
-    Effect.orElseSucceed(() => null),
-  );
+  const parsed = yield* Effect.try({
+    try: () => JSON.parse(text) as unknown,
+    catch: () => "parse-failed" as const,
+  }).pipe(Effect.orElseSucceed(() => null));
   if (!Predicate.isObject(parsed)) return null;
   const pkgs = parsed["packages"];
   if (Array.isArray(pkgs) && pkgs.every(Predicate.isString)) {
@@ -341,9 +342,10 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
         .readFileString(distPath)
         .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
       if (distText !== undefined) {
-        const parsed = yield* Effect.try(() => JSON.parse(distText) as unknown).pipe(
-          Effect.orElseSucceed(() => null),
-        );
+        const parsed = yield* Effect.try({
+          try: () => JSON.parse(distText) as unknown,
+          catch: () => "parse-failed" as const,
+        }).pipe(Effect.orElseSucceed(() => null));
         if (Predicate.isObject(parsed) && Predicate.isObject(parsed["producer"])) {
           const producer = parsed["producer"];
           if (Predicate.isString(producer["commit"])) out.commit = producer["commit"];

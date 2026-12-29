@@ -238,12 +238,18 @@ const withScriptResponseCapture = <A, E, R>(
     page.on("requestfinished", onFinished);
     return body.pipe(
       Effect.tapError(() =>
-        Effect.promise(async () => {
-          const scriptResponses = (await Promise.all(scripts)).filter(
-            (item): item is JsonRecord => item !== undefined,
-          );
-          process.stderr.write(`${JSON.stringify({ scriptResponses }, null, 2)}\n`);
-        }),
+        Effect.forEach(scripts, (script) => Effect.promise(() => script), {
+          concurrency: "unbounded",
+        }).pipe(
+          Effect.tap((resolved) =>
+            Effect.sync(() => {
+              const scriptResponses = resolved.filter(
+                (item): item is JsonRecord => item !== undefined,
+              );
+              process.stderr.write(`${JSON.stringify({ scriptResponses }, null, 2)}\n`);
+            }),
+          ),
+        ),
       ),
       Effect.ensuring(Effect.sync(() => page.off("requestfinished", onFinished))),
     );
@@ -477,11 +483,13 @@ export const makeBrowserEnd = (
     write: Effect.fnUntraced(function* (name) {
       const [section, text] = COMMENTS[name]!;
       const box = yield* tryAsync(() => draftComment(page, text, section));
-      return Effect.gen(function* () {
-        const profile = new AgentProfile();
-        yield* sendWritten(session, box, profile, "Date.now()");
-        return profile;
-      });
+      return {
+        send: Effect.gen(function* () {
+          const profile = new AgentProfile();
+          yield* sendWritten(session, box, profile, "Date.now()");
+          return profile;
+        }),
+      };
     }),
     wait: (comment) => tryAsync(() => openNews(page, comment)),
     timings: (records) =>

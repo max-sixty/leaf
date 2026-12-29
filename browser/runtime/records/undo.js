@@ -1183,6 +1183,7 @@ export const makeUndo = Effect.gen(function* () {
         travel,
         history: false,
       });
+    return undefined;
   }
 
   // Tint what taking `event` back changed, as the page draws it now (the header): the
@@ -1207,12 +1208,14 @@ export const makeUndo = Effect.gen(function* () {
     const intent = retainUserIntent();
     void withdraw(event, null);
     yield* nextDraw;
-    yield* Effect.tryPromise(async () => {
-      // An action's undo may move its place, as a board's card goes back to its column.
-      const away = !inSight || (event.kind === "action" && outOfView(event));
-      if (resolved || away) await show(event, intent, away);
-      tint(event);
-    }).pipe(Effect.ignore);
+    yield* Effect.promise(() =>
+      (async () => {
+        // An action's undo may move its place, as a board's card goes back to its column.
+        const away = !inSight || (event.kind === "action" && outOfView(event));
+        if (resolved || away) await show(event, intent, away);
+        tint(event);
+      })().catch(() => undefined),
+    );
   });
   // Take a discard back: its words go back to their draft as a withdrawn message's do
   // (records/draft-delivery.js, `giveBackWords`), and the user is put in their box where Resume writing

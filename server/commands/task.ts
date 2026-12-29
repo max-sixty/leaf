@@ -13,15 +13,17 @@ import {
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { writablePageDir } from "../pages/renewal";
-import { resultCommand } from "../platform/command-result";
+import { noteFindings, resultCommand } from "../platform/command-result";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
+import { namedQuestion } from "../records/questions";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
 
@@ -86,19 +88,15 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
 
   return yield* withActivatedPage(pageDir, ({ tx, activeReading }) =>
     Effect.gen(function* () {
-      let named: Readonly<{ readonly kind: string; readonly id?: string }> | undefined;
-      if (subject === PAGE_SUBJECT) {
-        named = { kind: "page" };
-      } else {
-        const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
-          preloaded: activeReading,
-        });
-        named = pageSubject(work, subject);
-        if (named === undefined) {
-          return yield* refusedFromFindings([
-            agentFindings.unknownSubject(subject, PAGE_SUBJECT),
-          ]);
-        }
+      const { work } = yield* presence.readWork(tx.pageDir, tx.events, {
+        preloaded: activeReading,
+      });
+      const named =
+        subject === PAGE_SUBJECT ? { kind: "page" } : pageSubject(work, subject);
+      if (named === undefined) {
+        return yield* refusedFromFindings([
+          agentFindings.unknownSubject(subject, PAGE_SUBJECT),
+        ]);
       }
 
       const { record } = yield* tx.appendAdmitted({
@@ -115,6 +113,21 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
         ),
         ...(options?.parent !== undefined ? { parent_task: options.parent } : {}),
       });
+
+      const standing = work.durable.questions.all.filter(
+        (question) =>
+          question.next_actor === "user" && !options?.gates?.includes(question.id),
+      );
+      if (standing.length > 0) {
+        const line =
+          options?.text === undefined ? "" : ` --text ${shellQuote(options.text)}`;
+        yield* noteFindings(
+          agentFindings.openQuestions(
+            `leaf task status ${tx.pageDir} ${record.id} ${status}${line}`,
+            standing.map(namedQuestion),
+          ),
+        );
+      }
       return record;
     }),
   );

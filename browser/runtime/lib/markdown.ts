@@ -388,9 +388,9 @@ export function placedMarkdownTokens(source: string, file?: YamlParser): PlacedT
 // the end of a long formatted document. Token placement gives an ordered source span;
 // the local exact alignment handles omitted delimiters, entities and escapes. `body`
 // holds the rendering of `source`: a body's (`renderMarkdown`), or with `file`, the YAML
-// parser it was read with, a Markdown file's (`markdownFileFragment`). Placement parses the source
-// as that rendering did, so a file's HTML's words, and the Markdown it wraps, stand in
-// the order drawn.
+// parser it was read with, a Markdown file's (`markdownFileFragment`). Placement parses
+// the source as that rendering did, so a file's HTML's words, and the Markdown it wraps,
+// stand in the order drawn.
 export function markdownSourceOffset(
   body: HTMLElement,
   source: string,
@@ -547,7 +547,7 @@ const positioned: Map<YamlParser | undefined, MarkdownIt> = new Map();
 function markdownTokens(text: string, file: YamlParser | undefined) {
   let parser = positioned.get(file);
   if (!parser) {
-    parser = makeMarkdown({ file, html: Boolean(file) });
+    parser = makeMarkdown({ file });
     // The field reads the lines a link's definition stands on from the block the
     // parser reads it as, before it drops the definitions from its tokens.
     parser.core.ruler.disable("strip_references");
@@ -811,7 +811,7 @@ const linksOf = (env: unknown): MarkdownLinks | undefined =>
 // `file`'s, `markdownFileFragment`), configured by the shared dialect (`markdown-dialect.js`).
 export function makeMarkdown({
   file,
-  html = false,
+  html,
 }: { file?: YamlParser | undefined; html?: boolean } = {}) {
   return createMarkdownDialect({
     Parser,

@@ -102,7 +102,6 @@ const fileMd = createMarkdownDialect({
   Parser: MarkdownIt,
   taskLists,
   file: { FAILSAFE_SCHEMA, load },
-  html: true,
   baseUrl: "https://page.invalid/",
   renderedWords,
 });

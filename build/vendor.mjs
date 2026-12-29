@@ -854,18 +854,11 @@ const bundles = {
     },
   }),
 
-  // DOMPurify for the HTML a Markdown file's preview draws (`markdownFileFragment` in
-  // the default package's widgets/markdown-file.js).
-  "html-purify": () => ({
-    out: `${packageVendor("default")}/html-purify.esm.js`,
-    entryPoints: [input("entries/html-purify/entry.mjs")],
-  }),
-
-  // js-yaml for the front matter of a Markdown file's preview (`frontMatter` in
-  // browser/runtime/lib/markdown-dialect.ts).
-  yaml: () => ({
-    out: `${packageVendor("default")}/yaml.esm.js`,
-    entryPoints: [input("entries/yaml/entry.mjs")],
+  // What reading a Markdown file takes (the default package's widgets/markdown-file.js):
+  // DOMPurify for its HTML and js-yaml for its front matter.
+  "markdown-file": () => ({
+    out: `${packageVendor("default")}/markdown-file.esm.js`,
+    entryPoints: [input("entries/markdown-file/entry.mjs")],
   }),
 
   // The round numbers d3 cuts a scale at, for the bars of lf-filter's fields of numbers.

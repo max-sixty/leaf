@@ -3,15 +3,14 @@
    dresses in place. The module stands among the widgets that read a file, which import
    it at `/widgets/markdown-file.js`. */
 import { makeMarkdown, type MarkdownLinks } from "/runtime/lib/markdown.js";
-import { DOMPurify } from "/vendor/html-purify.esm.js";
-import { FAILSAFE_SCHEMA, load } from "/vendor/yaml.esm.js";
+import { DOMPurify, FAILSAFE_SCHEMA, load } from "/vendor/markdown-file.esm.js";
 import type { Token } from "markdown-it";
 
 /** The parser of a file's front matter, which `markdownSourceOffset` also takes to place
  * a caret in the rendering. */
 export const yaml = { FAILSAFE_SCHEMA, load };
 
-const parser = makeMarkdown({ file: yaml, html: true });
+const parser = makeMarkdown({ file: yaml });
 
 const holdsHtml = (token: Token): boolean =>
   token.type === "html_block" ||

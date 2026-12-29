@@ -88,7 +88,7 @@ test("a rule at the top of a file stays a rule", () => {
 
 test("a caret in front matter stands on its word in the file", () => {
   for (const [value, cell] of [
-    ["Reads a change", "td"],
+    ["Reads <a> change", "td"],
     ["Reads: a: change", "pre code"],
   ]) {
     const source = `---\ndescription: ${value}\n---\n\n# Title\n`;

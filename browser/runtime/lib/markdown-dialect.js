@@ -61,6 +61,7 @@ const WEB_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
 
 
+
 /** Native parser offsets become editor coordinates only through this boundary. An
  * invalid offset must fail here rather than reach a caret as undefined or NaN. */
 export function parserItem   (values              , index        )    {
@@ -132,7 +133,11 @@ function inlineFormulas(state           ) {
 // rule: a blank line under the `---`, or lines that hold no keys, leave it one.
 const FRONT_MATTER = /^---[ \t]*\n(\S[^]*?\n)---[ \t]*(?:\n|$)/;
 
-function frontMatter(markdown            , { load, FAILSAFE_SCHEMA }            ) {
+function frontMatter(
+  markdown            ,
+  { load, FAILSAFE_SCHEMA }            ,
+  renderedWords                          ,
+) {
   const escape = markdown.utils.escapeHtml;
   const draw = (value         )         => {
     if (Array.isArray(value))
@@ -152,8 +157,10 @@ function frontMatter(markdown            , { load, FAILSAFE_SCHEMA }            
     try {
       const keys = load(yaml, { schema: FAILSAFE_SCHEMA, maxAliases: 0 });
       if (typeof keys !== "object" || Array.isArray(keys)) return false;
-      token = state.push("html_block", "", 0);
-      token.content = `${draw(keys)}\n`;
+      const markup = draw(keys);
+      token = state.push("front_matter", "", 0);
+      token.meta = { markup };
+      token.content = renderedWords(markup);
     } catch {
       token = state.push("fence", "code", 0);
       token.info = "yaml";
@@ -164,6 +171,8 @@ function frontMatter(markdown            , { load, FAILSAFE_SCHEMA }            
     token.map = [0, state.line];
     return true;
   });
+  markdown.renderer.rules.front_matter = (tokens, at) =>
+    `${parserItem(tokens, at).meta?.markup}\n`;
 }
 
 export function createMarkdownDialect                                     ({
@@ -173,14 +182,14 @@ export function createMarkdownDialect                                     ({
   renderedWords,
   wrapPicture,
   file,
-  html = false,
+  html = file !== undefined,
 }                             )             {
   const markdown = new Parser({
     html,
     breaks: !file,
     linkify: true,
   }).use(taskLists, { enabled: false });
-  if (file) frontMatter(markdown, file);
+  if (file) frontMatter(markdown, file, renderedWords);
   else {
     markdown.disable(["lheading", "code"]);
     // Each line reads by how it starts, where CommonMark surprises a person typing one,

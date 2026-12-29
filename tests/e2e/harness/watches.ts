@@ -839,35 +839,31 @@ export async function scrollWrites(
     win.lfWrites = [];
     win.lfWriteStep = null;
   });
-  const owned = typeof scroller !== "object" || scroller === null;
-  const target = owned
-    ? await page.evaluateHandle(
-        (id) => (id ? document.getElementById(id)! : document.scrollingElement!),
-        scroller,
-      )
-    : scroller;
-  try {
-    const start = await target.evaluate((el) => el.scrollTop);
-    for (const [index, step] of steps.entries()) {
-      await target.evaluate(
-        (el, [i, dy]: readonly [number, number]) => {
-          (window as WriteWatchWindow).lfWriteStep = i;
-          el.scrollBy(0, dy);
-        },
-        [index, step] as const,
-      );
-      await rendered(page);
-    }
-    // Firefox keeps a scroll offset in 1/60 px, so a fractional start comes back off
-    // in the fifth decimal.
-    expect(
-      await target.evaluate((el) => el.scrollTop),
-      "the scroll did not go where its steps lead",
-    ).toBeCloseTo(start + steps.reduce((a, b) => a + b, 0), 2);
-    return await takeWrites(page);
-  } finally {
-    if (owned) await target.dispose();
+  const target =
+    typeof scroller === "object"
+      ? scroller
+      : await page.evaluateHandle(
+          (id) => (id ? document.getElementById(id)! : document.scrollingElement!),
+          scroller,
+        );
+  const start = await target.evaluate((el) => el.scrollTop);
+  for (const [index, step] of steps.entries()) {
+    await target.evaluate(
+      (el, [i, dy]: readonly [number, number]) => {
+        (window as WriteWatchWindow).lfWriteStep = i;
+        el.scrollBy(0, dy);
+      },
+      [index, step] as const,
+    );
+    await rendered(page);
   }
+  // Firefox keeps a scroll offset in 1/60 px, so a fractional start comes back off
+  // in the fifth decimal.
+  expect(
+    await target.evaluate((el) => el.scrollTop),
+    "the scroll did not go where its steps lead",
+  ).toBeCloseTo(start + steps.reduce((a, b) => a + b, 0), 2);
+  return await takeWrites(page);
 }
 
 /** Report any target whose writes recur on more than a third of `frames` scroll steps. */

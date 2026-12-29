@@ -123,12 +123,12 @@ body [data-lf-over-item] {
   :where(img:not(.lf-chrome *)),
   :where(video:not(.lf-chrome *)),
   :where(canvas:not(.lf-chrome *)),
-  :where(svg:not(.lf-chrome *)) {
+  :where(svg:not(:is(.lf-chrome, a[href], button) *)) {
     -webkit-touch-callout: none;
     user-select: none;
     -webkit-user-select: none;
   }
-  :where(svg:not(.lf-chrome *)) :where(text, foreignObject) {
+  :where(svg:not(:is(.lf-chrome, a[href], button) *)) :where(text, foreignObject) {
     user-select: text;
     -webkit-user-select: text;
   }

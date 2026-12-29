@@ -8,10 +8,9 @@ before a new version arrives.
 ## Share out the work
 
 Divide what changed among the agents, such as unsent words, threads, keys and phones, so
-that each can play whole tasks. Give each the commits that touched its part and the
-faults already known there. While many changes land each day, a comparison across one day
-takes fewer agents than one across a week, and leaves fewer changes to search for the
-cause.
+that each can play whole tasks. While many changes land each day, a comparison across
+one day takes fewer agents than one across a week, and leaves fewer changes to search
+for the cause.
 
 ## Play both
 
@@ -25,10 +24,6 @@ Play whole tasks, above all where the person changes their mind, acts again befo
 first act has finished, or is interrupted by something arriving. A script that plays the
 same acts in random orders on both reaches combinations you wouldn't think to try.
 
-Compare what the person would notice: whether their words and answers are kept, where
-their caret and the passage they were reading are, what a press did, and whether what
-the page says is true. A few pixels or a shade isn't a fault.
-
 ## Settle each fault
 
 Many of these faults depend on timing and show in only some tries, so repeat each one in
@@ -36,9 +31,6 @@ both versions and report the counts, as in "0 of 3 before, 3 of 3 now". Rule out
 script, which may press too early or use a name that has changed.
 
 Trace the difference to the change that brought it, and tell what that change meant to do
-from what it broke. Trying the likeliest commit and its parent is usually quicker than
-bisecting.
-
-For each fault, report what a person sees and the steps, the counts, the change, the
-cause in the code, and the earlier repairs to that code. Say how likely an ordinary user
-is to meet it and what a repair would cost.
+from what it broke. Report that change with the fault, the earlier repairs to the same
+code, and how likely an ordinary user is to meet it, which decide whether it gets a
+repair, an owner or neither.

@@ -474,7 +474,8 @@ for (const direction of ["ltr", "rtl"] as const) {
       await expect(toc.locator("[aria-current]")).toHaveText("Closed");
       await page.locator("#fold summary").click();
       await expect(hidden).toBeVisible();
-      await scrolled(page, 300);
+      await page.mouse.wheel(0, 300);
+      await scrollSettled(page);
       await expect(hidden).toHaveAttribute("aria-current", "location");
       expect(await stands("closed")).toEqual(placed);
     },

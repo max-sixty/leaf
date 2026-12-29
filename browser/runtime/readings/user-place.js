@@ -129,7 +129,7 @@ import {
   under,
   upFrom,
 } from "../lib/shadow-tree.js";
-import { inChrome } from "../base/ui-marks.js";
+import { authorWrote, inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
@@ -241,7 +241,7 @@ export const placeInputLayer = Layer.effectDiscard(
     // section closing above the control carries it up with nothing scrolled at all. The
     // user's click decides, so a radio the page's code picks for a Next button holds
     // nothing, though its `input` is trusted; a range or a select, which a key turns with
-    // no click, is heard by its `input`.
+    // no click, is heard by its `input`. A widget keeps the place of what it draws.
     let endHold                      = null;
     const set = (event       ) => {
       const at = event.composedPath()[0];
@@ -249,7 +249,7 @@ export const placeInputLayer = Layer.effectDiscard(
       const settings =
         event.type === "click" ? SETTINGS : "input[type='range'], select";
       const press = pressAt(at);
-      if (!press?.control?.matches(settings) || inChrome(press.box)) return;
+      if (!press?.control?.matches(settings) || !authorWrote(press.box)) return;
       endHold = holdSetting(focusBox(press.box) ?? press.box, () => {
         endHold = null;
       });

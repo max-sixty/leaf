@@ -6299,6 +6299,88 @@ test("a preset shows alone up to the preview's width, and a non-standing option 
   await expect(visible).toHaveCount(1);
 });
 
+test("when no preset stands, each preset frames against live settings, and a Scene option sizes to its own width", async ({
+  page,
+  serve,
+}) => {
+  const html = leafPage(
+    "Live compare",
+    `<style>
+  #p .stage { inline-size: 900px; display: grid; gap: 16px; }
+  #p[data-lf-playground-field-view="phone"] .stage { inline-size: 360px; }
+  #p #first-row { block-size: 80px; background: #eee; }
+  #p #spacer { block-size: 1700px; background: #f8f8f8; }
+  #p #last-row { block-size: 80px; background: #eee; }
+  #p[data-lf-playground-field-top="gold"] #first-row { background: gold; }
+  #p[data-lf-playground-field-tail="navy"] #last-row { background: navy; color: white; }
+</style>
+<lf-playground id="p" label="Which layout?" controls="rail">
+  <form>
+    <fieldset>
+      <button id="p-top" commandfor="p" command="--set" value="top=gold">Gold top</button>
+      <button id="p-tail" commandfor="p" command="--set" value="tail=navy">Navy last</button>
+      <button id="p-noop" commandfor="p" command="--set" value="top=other">Same look</button>
+    </fieldset>
+    <fieldset>
+      <fieldset><legend>Top</legend>
+        <label><input type="radio" name="top" value="plain" checked> Plain</label>
+        <label><input type="radio" name="top" value="gold"> Gold</label>
+        <label><input type="radio" name="top" value="other"> Other</label>
+      </fieldset>
+      <fieldset><legend>Tail</legend>
+        <label><input type="radio" name="tail" value="plain" checked> Plain</label>
+        <label><input type="radio" name="tail" value="navy"> Navy</label>
+      </fieldset>
+    </fieldset>
+    <footer><button>Use</button></footer>
+  </form>
+  <form>
+    <fieldset>
+      <fieldset id="sc-view"><legend>View</legend>
+        <label id="v-wide"><input type="radio" name="view" value="wide" checked> Wide</label>
+        <label id="v-phone"><input type="radio" name="view" value="phone"> Phone</label>
+      </fieldset>
+    </fieldset>
+  </form>
+  <div class="stage"><div id="first-row">First</div><div id="spacer"></div><div id="last-row">Last</div></div>
+</lf-playground>`,
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const served = await serve(html);
+  await openPage(page, served.url);
+  const visible = page.locator(PICTURES).filter({ visible: true });
+
+  // No preset stands initially; Navy last compares against live settings and scrolls to #last-row.
+  await page.locator("#p-tail").hover();
+  await expect(visible).toHaveCount(1);
+  const tailView = await visible.first().evaluate((el) => {
+    const frame = el.querySelector("iframe")!;
+    const rect = frame
+      .contentDocument!.getElementById("last-row")!
+      .getBoundingClientRect();
+    const m = new DOMMatrixReadOnly(getComputedStyle(frame).transform);
+    const topInFrame = m.a * rect.top + m.f;
+    const botInFrame = m.a * rect.bottom + m.f;
+    return {
+      scrollY: frame.contentWindow!.scrollY,
+      inView: topInFrame >= 0 && botInFrame <= el.clientHeight + 2,
+    };
+  });
+  expect(tailView.scrollY).toBeGreaterThan(1000);
+  expect(tailView.inView).toBe(true);
+
+  // A preset that changes nothing visible against live settings shows no picture.
+  await page.locator("#p-noop").hover();
+  await expect(visible).toHaveCount(0);
+
+  // Scene -> Phone sizes to Phone's 360 px width rather than Wide's 900 px width.
+  await page.locator("#v-phone").hover();
+  await expect(visible).toHaveCount(1);
+  const phoneBox = (await visible.first().boundingBox())!;
+  expect(phoneBox.width).toBeGreaterThan(340);
+  expect(phoneBox.width).toBeLessThan(460);
+});
+
 test("the pictures follow the page as its agent revises it", async ({
   page,
   serve,

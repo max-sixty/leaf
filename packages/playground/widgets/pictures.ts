@@ -156,7 +156,7 @@ function changesIn(
   copies: readonly Element[],
   corners: readonly DOMRect[],
   parts: boolean,
-): { looks: Change[]; words: Change[] } {
+): Change[] {
   const looks: Change[] = [];
   const words: Change[] = [];
   const visit = (each: readonly Element[], before: readonly Box[]): readonly Box[] => {
@@ -228,47 +228,43 @@ function changesIn(
     copies,
     copies.map(() => corner),
   );
-  return { looks, words };
+  return looks.length ? looks : words;
 }
 
 // The tallest a picture stands in the all-options strip, and the room it leaves round
-// what it shows. A single picture uses whatever space stands free beside the rail or
-// above or below the form.
+// what it shows. A single picture lets CSS `position-area` and `max-block-size` supply
+// the space free on the taller side of the form or setting.
 const TALL = 220;
 const ROOM = 14;
 
-/** Show in `frames` what differs between `copies` of a playground, each in its own frame's
- *  page, and say whether anything does. When `pointed` is given, only that option shows,
- *  sized to the preview and available room (never above life size), framed on what it
- *  changes against the option that stands (or nothing if it changes nothing visible). */
+/** Whether any of `copies` visibly differs from the others. */
+export function differs(copies: readonly HTMLElement[]): boolean {
+  const corners = copies.map((copy) => copy.getBoundingClientRect());
+  return (
+    changesIn(copies, corners, false).length > 0 ||
+    changesIn(copies, corners, true).length > 0
+  );
+}
+
+/** Show in `frames` what differs across `compare` (defaulting to `copies`), framing and
+ *  sizing to `copies` alone, and say whether anything differs. When `room` holds a
+ *  popover's inner height already measured from CSS `max-block-size`, reuses it without
+ *  re-stretching the popover. */
 export function hang(
   frames: readonly HTMLElement[],
   copies: readonly HTMLElement[],
-  pointed: number | null = null,
+  compare: readonly HTMLElement[] = copies,
+  room?: { inner: number | null },
 ): boolean {
-  const one = pointed !== null;
-  const stands = one
-    ? frames.findIndex((frame) =>
-        frame
-          .closest(".lf-playground-outcome")
-          ?.hasAttribute("data-lf-playground-stands"),
-      )
-    : -1;
-  const mine = (all: Change[]) =>
-    one && stands >= 0 && pointed !== stands
-      ? all.filter(({ as }) => as[pointed] !== as[stands])
-      : all;
-  const pick = (parts: boolean) => {
-    const { looks, words } = changesIn(copies, corners, parts);
-    const ownLooks = mine(looks);
-    return ownLooks.length ? ownLooks : mine(words);
-  };
+  const compareCorners = compare.map((copy) => copy.getBoundingClientRect());
+  let changes = changesIn(compare, compareCorners, false);
+  if (!changes.length) changes = changesIn(compare, compareCorners, true);
 
-  const corners = copies.map((copy) => copy.getBoundingClientRect());
-  let changes = pick(false);
-  if (!changes.length) changes = pick(true);
-
-  // The preview, and the room that keeps what stands at its edge clear of the frame.
+  const corners =
+    compare === copies
+      ? compareCorners
+      : copies.map((copy) => copy.getBoundingClientRect());
+  // The preview of `copies`, and the room that keeps what stands at its edge clear.
   const all = union(
     copies.flatMap((copy, at) =>
       boxesOf(
@@ -285,15 +281,8 @@ export function hang(
     bottom: all.bottom + ROOM,
   };
 
-  // Let a single picture grow to the preview's width and the space free beside the rail
-  // or above/below the form, without stretching a small preview or cropping a tall one.
+  const one = frames.length === 1;
   const pop = frames[0]!.closest<HTMLElement>(".lf-playground-pictures");
-  const host = pop?.closest("lf-playground");
-  const form = host?.querySelector<HTMLElement>(
-    "form:has([data-lf-playground-aimed-at])",
-  );
-  const setting =
-    form?.querySelector<HTMLElement>("[data-lf-playground-aimed-at]") ?? null;
   const popStyle = pop ? getComputedStyle(pop) : null;
   if (pop && popStyle) {
     if (one) {
@@ -301,34 +290,39 @@ export function hang(
         parseFloat(popStyle.paddingInlineStart) +
         parseFloat(popStyle.paddingInlineEnd) +
         (frames[0]!.offsetWidth - frames[0]!.clientWidth);
-      pop.style.setProperty(
-        "--lf-playground-fit",
-        `${Math.ceil(wideOf(whole) + edges)}px`,
-      );
-    } else pop.style.removeProperty("--lf-playground-fit");
+      const fit = `${Math.ceil(wideOf(whole) + edges)}px`;
+      if (pop.style.getPropertyValue("--lf-playground-fit") !== fit)
+        pop.style.setProperty("--lf-playground-fit", fit);
+    } else if (pop.style.getPropertyValue("--lf-playground-fit"))
+      pop.style.removeProperty("--lf-playground-fit");
   }
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-  const besideRail =
-    host?.getAttribute("controls") === "rail" &&
-    host.clientWidth >= 44 * rem &&
-    Boolean(form?.matches(":first-of-type") && setting);
-  const bound = (besideRail ? setting : form)?.getBoundingClientRect();
-  const availTall = bound
-    ? besideRail
-      ? Math.max(bound.bottom, innerHeight - bound.top)
-      : Math.max(bound.top, innerHeight - bound.bottom)
-    : innerHeight;
-  const margin = popStyle
-    ? parseFloat(popStyle.marginTop) + parseFloat(popStyle.marginBottom)
-    : 0;
-  const chrome = pop
-    ? Math.max(0, pop.offsetHeight - frames[0]!.offsetHeight) + margin + 4
-    : 80;
-  const roomTall = Math.max(120, availTall - chrome);
-  const capTall = one ? roomTall : Math.min(TALL, roomTall);
-
-  // As large as holds `part`, though a tall one is cut before it is a sliver, and none is
-  // so small that the preview leaves the frame's sides bare.
+  let capTall = TALL;
+  if (one && pop && popStyle) {
+    if (room?.inner == null) {
+      const stretch = pop.hasAttribute("data-lf-playground-drawn");
+      if (stretch) pop.style.blockSize = "100dvh";
+      const pad =
+        parseFloat(popStyle.paddingBlockStart) + parseFloat(popStyle.paddingBlockEnd);
+      const inner = Math.max(0, pop.clientHeight - pad);
+      if (room) room.inner = inner;
+      if (stretch) pop.style.blockSize = "";
+      capTall =
+        (stretch
+          ? inner -
+            Math.max(
+              0,
+              (frames[0]!.closest<HTMLElement>(".lf-playground-outcome")
+                ?.offsetHeight ?? 0) - frames[0]!.clientHeight,
+            )
+          : frames[0]!.clientHeight) || TALL;
+    } else {
+      const outcome = frames[0]!.closest<HTMLElement>(".lf-playground-outcome");
+      const chrome = outcome
+        ? Math.max(0, outcome.offsetHeight - frames[0]!.clientHeight)
+        : 0;
+      capTall = Math.max(0, room.inner - chrome) || TALL;
+    }
+  }
   const wide = frames[0]!.clientWidth;
   const scaleOf = (part: Box) => {
     const across = wide / (wideOf(part) + 2 * ROOM);
@@ -371,7 +365,7 @@ export function hang(
   // frame; then bring in nearby changes, most-distinguishing first, that keep every chosen
   // change visible in the frame and the anchor at least half as large.
   const tells = (some: readonly Change[]) =>
-    new Set(copies.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
+    new Set(compare.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
   const ordered = [...changes].sort((a, b) => tells([b]) - tells([a]));
   let taken = ordered.slice(0, 1);
   let part = taken[0]!.box;
@@ -400,9 +394,11 @@ export function hang(
     ];
     if (scrollMoves(page.document.documentElement, { left, top }))
       page.scrollTo({ left, top, behavior: "instant" });
-    frames[at]!.style.blockSize = `${tall}px`;
-    (page.frameElement as HTMLElement).style.transform =
-      `scale(${scale}) translate(${page.scrollX - left}px, ${page.scrollY - top}px)`;
+    const size = `${tall}px`;
+    if (frames[at]!.style.blockSize !== size) frames[at]!.style.blockSize = size;
+    const shift = `scale(${scale}) translate(${page.scrollX - left}px, ${page.scrollY - top}px)`;
+    const view = page.frameElement as HTMLElement;
+    if (view.style.transform !== shift) view.style.transform = shift;
   }
   return true;
 }

@@ -46,7 +46,11 @@ import {
   SERVER_LOCK,
   ServerChangingError,
 } from "../platform/leases";
-import { RefusedError, errorMessage } from "../platform/refusals";
+import {
+  RefusedError,
+  errorMessage,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
 import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
@@ -91,7 +95,7 @@ import {
   lstatIfExists,
   pluginRoot,
 } from "../storage/files";
-import type { LockedRecordError, RecordCorruptError } from "../storage/records";
+import type { LockedRecordError } from "../storage/records";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
 
 const SpawnAnswerSchema = Schema.Struct({

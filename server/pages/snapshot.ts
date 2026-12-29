@@ -18,7 +18,12 @@ import {
   Stream,
 } from "effect";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { RefusedError, localNowIso, asRefusal } from "../platform/refusals";
+import {
+  RefusedError,
+  localNowIso,
+  asRefusal,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { type EventRecord, readEvents } from "../records/events";
 import {
   type PageTransactionHandle,
@@ -60,7 +65,6 @@ import {
   versionRevisions,
 } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 
 const textEncoder = new TextEncoder();

@@ -77,15 +77,12 @@ import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   assetSite,
-  FILM,
   HOSTED_PACKAGE,
   installTree,
-  makeLeafRunner,
   SITE,
   siteLock,
-  SiteServingLayer,
-  SOCIAL_CARD,
-} from "./common.ts";
+} from "../../lib/website.ts";
+import { FILM, makeLeafRunner, SiteServingLayer, SOCIAL_CARD } from "./common.ts";
 import { prepareDistribution } from "./distribution.ts";
 
 const BUNDLE_RUNTIME = path.join(REPO_ROOT, "worker", "bundle-runtime.mjs");

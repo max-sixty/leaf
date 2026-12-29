@@ -21,6 +21,7 @@ import {
   type StructuredFinding,
   formatFindingText,
   formatQuoted,
+  type RecordCorruptError,
 } from "../platform/refusals";
 import {
   type PresenceReading,
@@ -77,7 +78,6 @@ import {
   isAbsentError,
   statIfExists,
 } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { sessionContext } from "./session-context";

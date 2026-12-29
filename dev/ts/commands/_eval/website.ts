@@ -33,7 +33,7 @@ import { makePageClient } from "../../lib/page-client.ts";
 import { copyPageLogs, successfulReplies } from "../../lib/page-logs.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
-import { HOSTED_PACKAGE, scopedServer, serveSite } from "../_site/common.ts";
+import { HOSTED_PACKAGE, scopedServer, serveSite } from "../../lib/website.ts";
 import { definition } from "./eval-cases.ts";
 import { readArmEvents, readArmObservations, TURN_LIMIT } from "./executor.ts";
 import { buildSource } from "./live-copies.ts";

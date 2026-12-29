@@ -29,14 +29,9 @@ import { wholeDocument } from "../../lib/corpus.ts";
 import { catalogSources } from "../../lib/docs.ts";
 import { pinnedAssets, publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { scopedServer, serveSite, SITE } from "../../lib/website.ts";
 import { buildSite, publishPages } from "./build.ts";
-import {
-  makeLeafRunner,
-  scopedServer,
-  serveSite,
-  SITE,
-  SiteServingLayer,
-} from "./common.ts";
+import { makeLeafRunner, SiteServingLayer } from "./common.ts";
 import { captureDemo } from "./demo.ts";
 import { resizeToJpeg } from "./images.ts";
 

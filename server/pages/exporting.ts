@@ -18,7 +18,11 @@ import { Base64 } from "effect/encoding";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
-import { RefusedError, type StructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -70,7 +74,6 @@ import {
   safeUnquote,
 } from "../source/urls";
 import { canonicalPath, pluginRoot, statIfExists } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { capturePageSnapshot } from "./snapshot";
 import { versionDocument } from "../source/page-paths";
 

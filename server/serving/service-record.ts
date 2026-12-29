@@ -35,10 +35,10 @@ import {
   shellQuote,
 } from "../platform/util";
 import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { readMachineSettings, settingsPath } from "../source/layer";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import { defineRecord, type RecordCorruptError } from "../storage/records";
+import { defineRecord } from "../storage/records";
 import {
   hmacSha256Hex,
   holdMode,

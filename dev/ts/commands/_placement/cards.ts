@@ -25,13 +25,8 @@ import {
   type ViewportWindow,
   WINDOWS,
 } from "../../lib/browser.ts";
-import {
-  decodeDeliveryJson,
-  decodeJson,
-  runDirectory,
-  tryAsync,
-  userError,
-} from "../../lib/cli.ts";
+import { decodeJson, runDirectory, tryAsync, userError } from "../../lib/cli.ts";
+import { decodeDeliveryJson } from "../../lib/delivery-json.ts";
 import type * as CardPlacementMod from "../../../in_page/card_placement.ts";
 import { galleryPage, media, shot } from "../../lib/gallery.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";

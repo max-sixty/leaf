@@ -14,9 +14,8 @@ import {
 import type { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError } from "../../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import type { RecordCorruptError } from "../../storage/records";
 import type { StateHomeService } from "../../storage/state-home";
 import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
 import { isTurnOpen, type SessionsService } from "../sessions";

@@ -3,24 +3,9 @@ import { Effect, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Delivery } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
+import { DeliveryReadResultSchema } from "../agents/schemas";
 import { resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
-
-export const DeliveryReadResultSchema = Schema.Struct({
-  id: Schema.String.annotateKey({ description: "delivery id" }),
-  ack: Schema.Literals(["confirmed", "required"]).annotateKey({
-    description: "whether Leaf recorded the ack or the reader still must",
-  }),
-  acknowledge: Schema.NullOr(Schema.String).annotateKey({
-    description: "acknowledgement instruction when ack is required",
-  }),
-  cut_short: Schema.optional(Schema.String).annotateKey({
-    description: "recovery command when a harness truncates long output",
-  }),
-  batches: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
-    description: "per-page delivery batches as they now stand",
-  }),
-});
 
 const DeliveryAckResultSchema = Schema.Struct({
   id: Schema.String.annotateKey({ description: "acknowledged delivery id" }),

@@ -11,7 +11,6 @@ import {
   panelField,
   writeField,
 } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { TYPED_PARTS_PAGE } from "../../harness/pages.ts";
@@ -167,7 +166,7 @@ test("a page loads only the widget modules its markup uses, and loads a reply's 
   isolatedSession,
   serve,
 }) => {
-  const served = await serveExample(serve, "triage-board");
+  const served = await serve.authored("triage-board");
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const asked = trackAsked(context);
   const page = await context.newPage();

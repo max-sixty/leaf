@@ -210,17 +210,14 @@ export interface PageTemplateCache {
   shareInstalled(env: NodeJS.ProcessEnv): void;
 }
 
-/** Worker-scoped cache of `leaf page init` templates, keyed by package selection, so
- *  vendoring runs once per worker instead of once per test. It also installs the work
- *  fixture, as a person installs a package: Leaf keeps one layer for every page that
- *  selects its packages by name, but composes one again for each page that has a package
- *  chosen by path. */
+/** Worker-scoped installation of the `test-work` fixture and handle to the host's
+ *  `leaf page init` template cache, so vendoring runs once per worker instead of once
+ *  per test. Leaf keeps one layer for every page that selects its packages by name, but
+ *  composes one again for each page that has a package chosen by path. */
 export function createPageTemplateCache(
   host: LeafHost,
   session: IsolatedSession,
 ): PageTemplateCache {
-  const templatesDir = path.join(session.dir, "templates");
-  fs.mkdirSync(templatesDir);
   const workFixture = path.join(session.dir, WORK_FIXTURE);
   fs.cpSync(
     path.join(REPO_ROOT, "tests", "fixtures", "packages", "work"),
@@ -231,26 +228,14 @@ export function createPageTemplateCache(
   );
   execFileSync(LEAF, ["package", "install", workFixture], { env: session.env });
   const installed = fs.realpathSync(installedPackage(session.env, WORK_FIXTURE));
-  const templates = new Map<string, Promise<string>>();
-  let counter = 0;
 
   return {
     async copyTo(destination, options) {
       const selected = normalizePackages(options?.packages, options?.reading ?? true);
-      const key = JSON.stringify(selected);
-      let pending = templates.get(key);
-      if (!pending) {
-        const templateDir = path.join(templatesDir, `tpl-${counter++}`);
-        pending = host
-          .run(
-            ["page", "init", ...packageSelectionArgs(selected), templateDir],
-            session.env,
-          )
-          .then(() => templateDir);
-        templates.set(key, pending);
-      }
-      const templateDir = await pending;
-      fs.cpSync(templateDir, destination, { recursive: true });
+      await host.run(
+        ["page", "init", ...packageSelectionArgs(selected), destination],
+        session.env,
+      );
       return destination;
     },
     shareInstalled(env) {
@@ -359,11 +344,13 @@ interface ServeOptions {
 }
 
 export interface ServedPage {
-  /** Handover URL for version 1 (`versions/v1.html?t=...`). */
+  /** Handover URL for the latest stamped version (`versions/v<version>.html?t=...`). */
   readonly url: string;
   /** Root handover URL printed by `leaf server run --lifetime temporary`. */
   readonly baseUrl: string;
   readonly pageDir: string;
+  /** Number of stamped versions (1 for `serve()`, or total versions for `serve.authored()`). */
+  readonly version: number;
   versionUrl(version: number): string;
   publish(version: number, html: string, note: string): Promise<StampResult>;
   postEvent(
@@ -552,9 +539,14 @@ export async function startServer(
   }
 }
 
+interface AuthoredOptions {
+  /** Omit the fixture's companion `.jsonl` seed log. */
+  readonly log?: false;
+}
+
 export interface ServeFixture {
   (html: string, options?: ServeOptions): Promise<ServedPage>;
-  authored(sourceOrName: string): Promise<ServedPage>;
+  authored(sourceOrName: string, options?: AuthoredOptions): Promise<ServedPage>;
   readonly servers: readonly ServedPage[];
   stopAll(): Promise<void>;
 }
@@ -578,6 +570,7 @@ export function createServeFixture(
       url: authenticatedUrl(running.baseUrl, `versions/v${version}.html`),
       baseUrl: running.baseUrl,
       pageDir,
+      version,
       versionUrl(v: number) {
         return authenticatedUrl(running.baseUrl, `versions/v${v}.html`);
       },
@@ -709,9 +702,17 @@ export function createServeFixture(
 
   return Object.assign(serveFn, {
     servers,
-    async authored(sourceOrName: string): Promise<ServedPage> {
+    async authored(
+      sourceOrName: string,
+      options?: AuthoredOptions,
+    ): Promise<ServedPage> {
       const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-      const versions = await host.prepareAuthored(sourceOrName, pageDir, env);
+      const versions = await host.prepareAuthored(
+        sourceOrName,
+        pageDir,
+        env,
+        options?.log,
+      );
       const running = await host.serve(pageDir, env);
       return wrapRunning(pageDir, running, versions);
     },

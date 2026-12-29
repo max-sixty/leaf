@@ -19,7 +19,6 @@ import {
   undo,
   writeField,
 } from "../../harness/actions.ts";
-import { readExample, serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
@@ -180,7 +179,7 @@ const openLiveDoc = (
   options?: OpenDocOptions,
 ) => openLive(serve, page, leafPage(title, body, options), options);
 const openExample = async (serve: ServeFixture, page: Page, name: string) => {
-  const served = await serveExample(serve, name);
+  const served = await serve.authored(name);
   await openPage(page, served.url);
   return served;
 };
@@ -2507,8 +2506,9 @@ test("built code reader design comment keeps its identity after revision", async
   page,
   serve,
 }) => {
-  const { html, options } = readExample("code-comparison");
-  const served = await openLive(serve, page, html, options);
+  const served = await serve.authored("code-comparison");
+  const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+  await openPage(page, served.baseUrl);
   await page.getByRole("tab", { name: "Comment on the code" }).click();
   await page.locator("#target-reader-heading").scrollIntoViewIfNeeded();
   await page.keyboard.press("l");
@@ -2908,8 +2908,9 @@ for (const saved of [true, false])
     page,
     serve,
   }) => {
-    const { html, options } = readExample("shadow-scale");
-    const served = await openLive(serve, page, html, options);
+    const served = await serve.authored("shadow-scale");
+    const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+    await openPage(page, served.baseUrl);
     const playground = page.locator("#shadow-playground");
     const card = (name: string) =>
       btn(playground, name)
@@ -6780,11 +6781,14 @@ test("a short workspace shows more below its playground regions", async ({
     return a.filter((p, i) => p.some((v, c) => Math.abs(v - b[i]![c]!) > 24)).length;
   };
 
-  const { html, options } = readExample("notification-playground", {
-    edit: (source) =>
-      source.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
-  });
-  await openServed(serve, page, html, options);
+  const served = await serve.authored("notification-playground");
+  const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+  await served.publish(
+    served.version + 1,
+    html.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
+    "No footer",
+  );
+  await openPage(page, served.baseUrl);
   await resized(page, 1100, 530);
   const playground = page.locator("#notification-playground");
   const controls = playground.locator("> form");

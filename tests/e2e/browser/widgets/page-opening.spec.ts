@@ -1,12 +1,9 @@
 /** What a widget shows while its page is still opening, read with one of its files
  *  held: the words the author wrote stand, and what follows the widget is where it
  *  will stay. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { leafPage } from "../../harness/serve.ts";
 import { holdRoutes, waitUntilReady } from "../../harness/waits.ts";
 import { displayed } from "./helpers.ts";
 
@@ -160,33 +157,10 @@ test("an open worktree shows its evidence where it will stay", async ({
 });
 
 test("a file tree claims nothing about files it is still waiting for", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const examplesDir = path.join(REPO_ROOT, "examples");
-  const html = fs.readFileSync(path.join(examplesDir, "deploy-config.html"), "utf8");
-  const packages = JSON.parse(
-    fs.readFileSync(path.join(examplesDir, "deploy-config.layer.json"), "utf8"),
-  ) as string[];
-  const bindings = JSON.parse(
-    fs.readFileSync(path.join(examplesDir, "deploy-config.files.json"), "utf8"),
-  ) as Record<string, string>;
-
-  const served = await serve(html, {
-    packages,
-    reading: packages.includes("reading"),
-  });
-  const filesDir = path.join(served.pageDir, "files");
-  fs.cpSync(path.join(examplesDir, "deploy-config.files"), filesDir, {
-    recursive: true,
-  });
-  for (const [binding, relPath] of Object.entries(bindings)) {
-    await runLeaf(
-      ["file", "bind", served.pageDir, binding, path.join(filesDir, relPath)],
-      isolatedSession.env,
-    );
-  }
+  const served = await serve.authored("deploy-config");
 
   const tree = page.locator("#dc-files");
   await opening(page, served.url, "/widgets/lf-file-editor.js", async () => {

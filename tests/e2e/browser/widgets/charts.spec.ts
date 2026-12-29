@@ -12,7 +12,6 @@ import {
   openPanelThread,
   selectionText,
 } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { escapeHtml } from "../../harness/pages.ts";
@@ -2563,7 +2562,7 @@ test(
   "alert-review charts keep hour ticks clear of each other under zoom",
   { tag: "@webkit" },
   async ({ page, serve }) => {
-    const served = await serveExample(serve, "alert-review");
+    const served = await serve.authored("alert-review");
 
     await page.setViewportSize({ width: 274, height: 538 });
     await openPage(page, served.url);
@@ -2632,7 +2631,7 @@ test.describe("merge film inspection", () => {
     browser,
     serve,
   }) => {
-    const served = await serveExample(serve, "wt-merge");
+    const served = await serve.authored("wt-merge");
     const context = await browser.newContext({
       viewport: { width: 320, height: 844 },
       hasTouch: true,

@@ -514,6 +514,8 @@ name the widget's tag and its own parts, or it restyles what the author wrote th
 - `--lf-block-frame: 1` on a box with a border or a ground drops the outer margins of
   the first and last blocks in it. The author's first block keeps its top margin where a
   part of yours stands above it, so drop that one yourself.
+- A box that shows an edit in `del` and `ins` wears `lf-redline`, which marks them as a
+  suggestion's words are marked.
 - Leaf draws focus rings. To put one round a frame instead of the field in it, set
   `data-lf-focus-face=""` on the frame, or `"over"` where its content would cover the
   ring, and `data-lf-focus-face="control"` on the field.

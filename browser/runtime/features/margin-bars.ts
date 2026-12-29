@@ -610,7 +610,7 @@ const ChangeCard = Html.component({
     return h.div
       .attrs({
         id: CHANGE_CARD,
-        class: "lf-ui lf-change-card",
+        class: "lf-ui lf-change-card lf-redline",
         role: "group",
         "aria-label": account,
       })

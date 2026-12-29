@@ -90,7 +90,7 @@ import {
   shadowHost,
   under,
 } from "../lib/shadow-tree.js";
-import { placeOf } from "../records/current-target.js";
+import { placeOf, questionBound } from "../records/current-target.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
 import { isTask } from "../state/work/source.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
@@ -551,17 +551,20 @@ export function createAnnotationInventory({
     return byPlace;
   }).pipe(Atom.keepAlive);
   // `chrome` is whether the reader is Leaf's own, as a node of its chrome is, or the card
-  // asking what else stands on the target it hangs from.
+  // asking what else stands on the target it hangs from. Stops at `questionBound`
+  // (records/current-target.js).
   function threadIdsAt(get: AtomRead, node: Node | null, chrome = inChrome(node)) {
     const place = placeOf(get, node);
     // A node at no place on the page, as a field in the chrome, has no thread there.
     if (!place) return [];
+    const bound = questionBound(get, place);
     const byPlace = get(threadsByPlace);
     for (let at: Node | null = place; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const filed = byPlace.get(at);
       const ids = filed ? threadsAt(place, at, filed, chrome) : [];
       if (ids.length) return ids;
+      if (at === bound) break;
     }
     return [];
   }

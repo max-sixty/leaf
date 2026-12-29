@@ -890,15 +890,20 @@ test("floating comment box keeps one compact face, retains passage on focus, and
     await expect(page.locator(".lf-fp-field .lf-compose-press kbd")).toBeVisible();
     const resting = await page.evaluate(() => {
       const ink = (sel: string) => getComputedStyle(document.querySelector(sel)!).color;
+      const keyFace = (sel: string) => {
+        const key = document.querySelector<HTMLElement>(sel)!;
+        const { color, backgroundColor, border, font } = getComputedStyle(key);
+        return { color, backgroundColor, border, font, height: key.offsetHeight };
+      };
       return {
         hint: ink(".lf-response-control .lf-compose-placeholder"),
-        key: ink(".lf-response-control .lf-compose-placeholder > kbd"),
+        key: keyFace(".lf-response-control .lf-compose-placeholder > kbd"),
         placeholder: ink(".lf-fp-field .lf-compose-placeholder"),
-        keycap: ink(".lf-fp-field .lf-compose-press kbd"),
+        pressKey: keyFace(".lf-fp-field .lf-compose-press kbd"),
       };
     });
     expect(resting.hint).toBe(resting.placeholder);
-    expect(resting.key).toBe(resting.keycap);
+    expect(resting.key).toEqual(resting.pressKey);
 
     const readFamily = (locator: ReturnType<Page["locator"]>) =>
       locator.evaluate((el) => {
@@ -936,7 +941,7 @@ test("floating comment box keeps one compact face, retains passage on focus, and
       hint: getComputedStyle(el).color,
       key: getComputedStyle(el.querySelector("kbd")!).color,
     }));
-    expect(focused).toEqual({ hint: resting.hint, key: resting.key });
+    expect(focused).toEqual({ hint: resting.hint, key: resting.key.color });
     await page.keyboard.press("Escape");
     await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
   });

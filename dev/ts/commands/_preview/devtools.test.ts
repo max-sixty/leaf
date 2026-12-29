@@ -8,12 +8,8 @@ import { Effect, Exit, Layer, Scope } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { startTemporaryPageServer } from "../../../../server/pages/hosting.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
-import {
-  namedSource,
-  preparePage,
-  readFixture,
-  safeRealPath,
-} from "../../lib/page-fixtures.ts";
+import { namedSource, preparePage, readFixture } from "../../lib/page-fixtures.ts";
+import { resolvePath } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { DEVTOOLS_CLIENT_PATH, startDevTools } from "./devtools.ts";
 import { runLeaf } from "./service.ts";
@@ -23,7 +19,7 @@ const temps: Array<string> = [];
 const makeTemp = (): string => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "leaf-preview-devtools-"));
   temps.push(dir);
-  return safeRealPath(dir);
+  return resolvePath(dir);
 };
 
 afterEach(() => {

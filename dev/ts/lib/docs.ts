@@ -48,6 +48,7 @@ import {
 import { MEDIA_DIR } from "../../../server/source/urls.ts";
 import { tryAsync, tryUser, userError } from "./cli.ts";
 import { assetsCheckout, pinnedAssets } from "./leaf-assets.ts";
+import { fileStem } from "./paths.ts";
 import { type PromptName, promptReferences, renderPrompts } from "./prompts.ts";
 import { REPO_ROOT } from "./repo.ts";
 
@@ -141,12 +142,9 @@ export const hasClass = (
   cls: string,
 ): boolean => (attrs["class"] ?? "").split(/\s+/).includes(cls);
 
-const stemOf = (filePath: string): string =>
-  path.basename(filePath, path.extname(filePath));
-
 /** The site's index is `/`; every other document uses `/<stem>/`. */
 export const productRoute = (source: string): string => {
-  const stem = stemOf(source);
+  const stem = fileStem(source);
   return stem === "index" ? "/" : `/${stem}/`;
 };
 

@@ -13,7 +13,7 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { SHARE_ROOT, runtime, runtimeAtoms, shareUrl } from "../state/context.js";
+import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -42,6 +42,7 @@ import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { errorsAtom,                  } from "../transport/errors.js";
+import { sessionReferenceAtom } from "../transport/server-client.js";
 
 const NEW_ISSUE = "https://github.com/max-sixty/leaf/issues/new";
 // GitHub refuses an address past 8 KB. Five errors of 150 characters stay inside it
@@ -186,10 +187,11 @@ const aboutRows = (get          ) => {
     const { example, checkout, interaction } = state.preview;
     rows.push({ label: "Preview", value: said(example, checkout, interaction) });
   }
-  if (runtime.sessionReference)
+  const sessionReference = get(sessionReferenceAtom);
+  if (sessionReference)
     rows.push({
       label: "Session reference",
-      value: runtime.sessionReference,
+      value: sessionReference,
       copies: true,
     });
   return rows;

@@ -107,6 +107,9 @@ they are in and the secondary controls named below.
   shown as busy, and a second press does what the control then says, such as Undo. A
   Send that waits for the user's own picture to upload has sent nothing yet, so it does
   show as busy.
+- **A widget's Undo takes back only the act it stands beside** (the maintainer's choice),
+  as a decided suggestion's does. ⌘Z and the Leaf menu take back everything else, so no
+  other control, such as Reset, turns into an Undo.
 - **A refused or withdrawn gesture gives back what it took**: its words return to their
   box, a refusal says why, and undoing a gesture that moved the user takes them back to
   where they were.

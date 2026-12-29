@@ -61,9 +61,9 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
   the session's adapter last heard), which adds what no hook sees: an interrupt on
   Claude Code, a dialog open in the agent's terminal, and a session still busy after its
-  turn closed. No harness says which input a step was for, so its word that the session
-  is busy counts for the page and never for a message. An interrupt or a dialog does
-  reach messages: an unanswered update that the interrupted turn took in and hadn't
+  turn closed. No harness says which page or input a step was for, so its word that the
+  session is busy stays the session's (`step`), and never puts a page or a message at
+  work. An interrupt or a dialog does reach messages: an unanswered update that the interrupted turn took in and hadn't
   started reads `stopped`, and work the turn has in hand reads as waiting on the dialog,
   as does each update the agent hasn't started, since nothing reaches the agent before
   the user answers.
@@ -75,19 +75,25 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 
 The page reads one of four states, the first that holds:
 
-- `running`: a session holds the page, and it has an item in hand, is busy or at a
-  dialog, or has taken an update into its running turn.
+- `running`: a session holds the page, and has an item of it in hand or has taken an
+  update into its running turn.
 - `stalled`: an update's turn has gone silent, or an update is stopped or undelivered
-  and nothing takes input.
+  and nothing takes input, with the session taking no step.
 - `waiting`: an update is owed an answer, or one of the agent's own tasks is open and is
   neither set for later nor waiting on a step.
 - `idle`: none of these.
 
-Beside that, `presence` says
-whether anyone would take input (`here`, `away` between turns, or `gone` when no session
-holds the page), and `intervention` names what only the user can do: answer a dialog in
-the agent's terminal (`terminal`), prompt an idle session (`nudge`), or ask a session to
-claim the page (`reclaim`). Another page learns this page's activity only from the
+Those are the page's own. `step` says what its session is doing now, whichever page that
+is for: `working`, at work in the `background` after its turn closed, or at a dialog in
+its own window (`terminal`), which only the user can answer. Every page the session
+holds serves the same one. So a view that lists pages by session, as Fleet does, says it
+once, on the session, and a finished page of a busy session reads `idle`. The panel on a
+page reads both, since its status is the agent's.
+
+Beside those, `presence` says whether anyone would take input (`here`, `away` between
+turns, or `gone` when no session holds the page), and `intervention` names what else
+only the user can do: prompt an idle session (`nudge`), or ask a session to claim the
+page (`reclaim`). Another page learns this page's activity only from the
 listing that this page's own server publishes (`serving/listing-publisher.ts`).
 
 ### Workflows and tasks

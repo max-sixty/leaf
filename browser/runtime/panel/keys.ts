@@ -54,7 +54,7 @@ import { under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
-import { offlineInteractive } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
 import type { createIcon } from "./icon-press.js";
 import type { createWorkLists } from "./work-lists.js";
@@ -247,7 +247,7 @@ export function createPanelKeys(
   }
   // The scopes as the view reports them; an exported page offers no page controls.
   const scopes = Atom.make((get): readonly KeyScope[] => {
-    if (offlineInteractive) return [];
+    if (!get(runtimeAtoms.hostAvailable)) return [];
     const step = escape(get);
     return [
       {

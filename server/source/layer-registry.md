@@ -175,14 +175,12 @@ the user did has an answer and they have stopped typing.
 ## Composition stamps
 
 Composition adds these facts to the vocabulary, so that validation and every later
-reader see one complete version instead of each deriving them. The first three replace
+reader see one complete version instead of each deriving them. The first two replace
 anything a package declared under those names:
 
 - `$modules`: the module that draws each element. Having one is what makes a tag a
   widget that its module draws, rather than one drawn by CSS alone. A page's own
   `page/widgets/<tag>.js` comes before a package's.
-- `$decisions`: for each widget that asks for a decision, the verb that records it, and
-  the tags inside the widget that each outcome takes off the page.
 - `$states`: for each verb, whether the user or the agent writes it, and the operation
   that an admitted event records in `meaning.state`.
 - The parts of an element's schema that a declaration may leave out: its defaults, the

@@ -523,12 +523,7 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
   };
 
   const { animated, gaps } = uncoveredMotionPseudos(shippedSheets, shippedGates);
-  assert.deepEqual(animated, [
-    "::after",
-    "::backdrop",
-    "::before",
-    "::details-content",
-  ]);
+  assert.deepEqual(animated, ["::after", "::backdrop", "::before"]);
   assert.deepEqual(gaps, []);
 
   // Fault controls: a new animated pseudo-element (including under
@@ -547,17 +542,17 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
   assert.equal(synthetic.gaps.length, 4);
   assert.ok(synthetic.gaps.every((gap) => gap.includes("missing ::marker")));
 
-  const missingDetails = uncoveredMotionPseudos(shippedSheets, {
+  const missingBackdrop = uncoveredMotionPseudos(shippedSheets, {
     ...shippedGates,
     state: {
       ...shippedGates.state,
-      code: shippedGates.state.code.replaceAll("details::details-content", "details"),
+      code: shippedGates.state.code.replaceAll("*::backdrop", "*"),
     },
   });
-  assert.equal(missingDetails.gaps.length, 1);
+  assert.equal(missingBackdrop.gaps.length, 1);
   assert.match(
-    missingDetails.gaps[0],
-    /^browser\/state\.css \(reduced-motion document\) missing ::details-content\b/,
+    missingBackdrop.gaps[0],
+    /^browser\/state\.css \(reduced-motion document\) missing ::backdrop\b/,
   );
 
   const separateRule = uncoveredMotionPseudos(shippedSheets, {
@@ -565,8 +560,8 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
     shadow: {
       ...shippedGates.shadow,
       code: shippedGates.shadow.code.replace(
-        "details::details-content {",
-        "details { animation: none !important; transition: none !important; }\n      details::details-content {",
+        "*::after,",
+        "*::after { animation: none !important; transition: none !important; }",
       ),
     },
   });

@@ -2,7 +2,7 @@
  * HTML source reader built on `parse5`, plus strict UTF-8 `index.html` reading.
  *
  * Extracts the document digest, title, `lf-*` element index, holder chains,
- * form-submission ownership (`sendsForm`), exhibit checks (`shownIn`, `quotedIn`),
+ * exhibit checks (`shownIn`, `quotedIn`),
  * lazy `authoring` content tree, inline/external scripts, stylesheets, inline
  * styles, resource references, `<template data-sample>` child documents, and
  * delivered stylesheet views.
@@ -517,7 +517,6 @@ export interface LfElementRecord {
   readonly text: boolean;
   readonly body: string;
   readonly holder: LfElementRecord | null;
-  readonly sends: ReadonlyArray<readonly [LfElementRecord, LfElementRecord]>;
 }
 
 interface MutableLfElementRecord {
@@ -531,7 +530,6 @@ interface MutableLfElementRecord {
   text: boolean;
   body: string;
   readonly holder: LfElementRecord | null;
-  readonly sends: Array<readonly [LfElementRecord, LfElementRecord]>;
 }
 
 export interface AuthoringElement {
@@ -691,31 +689,6 @@ export const quotedIn = (
   enclosingWidgets(rec).some((node) =>
     holdsFor(node.attrs, elementDeclaration(registry, node.tag)?.exhibit),
   );
-
-/**
- * Whether the user can send a form from inside `rec` by its own submit button.
- */
-export const sendsForm = (
-  rec: LfElementRecord,
-  registry: ComposedRegistry | RegistryObject,
-): boolean => {
-  const owns = (holder: LfElementRecord): boolean => {
-    let cur: LfElementRecord | null = holder;
-    while (cur !== null && cur !== rec) {
-      if (
-        cur.tag === rec.tag ||
-        elementDeclaration(registry, cur.tag)?.exhibit !== undefined
-      ) {
-        return false;
-      }
-      cur = cur.holder;
-    }
-    return cur === rec;
-  };
-  return rec.sends.some(
-    ([formHolder, controlHolder]) => owns(formHolder) && owns(controlHolder),
-  );
-};
 
 const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string => {
   const findTitle = (nodes: ReadonlyArray<HtmlNode>): HtmlElement | undefined => {
@@ -939,8 +912,6 @@ export const parseSourceDocument = (
   const holders = new Map<string, LfElementRecord | null>();
   const elements = new Map<string, HtmlElement>();
   const recordByElement = new Map<HtmlElement, MutableLfElementRecord>();
-  const controls: Array<HtmlElement> = [];
-  const forms = new Map<string, HtmlElement>();
 
   const inlineScripts: Array<InlineScriptRecord> = [];
   const externalScripts: Array<ScriptRecord> = [];
@@ -1043,7 +1014,6 @@ export const parseSourceDocument = (
             text: false,
             body: "",
             holder,
-            sends: [],
           };
           lfElements.push(record);
           recordByElement.set(element, record);
@@ -1054,15 +1024,6 @@ export const parseSourceDocument = (
               overruled.add(identity);
             }
           }
-        }
-      }
-
-      if (tag === "button" || tag === "input") {
-        controls.push(element);
-      }
-      if (tag === "form" && attrs.id !== undefined && attrs.id.length > 0) {
-        if (!forms.has(attrs.id)) {
-          forms.set(attrs.id, element);
         }
       }
 
@@ -1125,61 +1086,6 @@ export const parseSourceDocument = (
   for (const child of tree.childNodes) {
     if (isHtmlElement(child)) {
       visit(child, null, false, []);
-    }
-  }
-
-  // Link submit buttons to their enclosing lf-* holders (`SourceDocument._sends`).
-  if (lfElements.length > 0) {
-    for (const control of controls) {
-      const attrs = elementAttrs(control);
-      const kind = (attrs.type ?? "").toLowerCase();
-      const invokes = "command" in attrs || "commandfor" in attrs;
-      if (
-        kind === "button" ||
-        kind === "reset" ||
-        (control.tagName === "input" && kind !== "submit") ||
-        (kind !== "submit" && invokes)
-      ) {
-        continue;
-      }
-      const around = ancestorElements(control);
-      const form =
-        "form" in attrs
-          ? forms.get(attrs.form ?? "")
-          : around.find((at) => at.tagName === "form");
-      if (form === undefined) continue;
-      const formAttrs = elementAttrs(form);
-      const method = (attrs.formmethod ?? formAttrs.method ?? "").toLowerCase();
-      if (method === "dialog") continue;
-      const within = ancestorElements(form);
-      if (
-        [...within, ...around].some(
-          (at) => at.tagName === "template" && isSourceElement(at),
-        )
-      ) {
-        continue;
-      }
-      const findHolder = (
-        ancestors: ReadonlyArray<HtmlElement>,
-      ): MutableLfElementRecord | undefined => {
-        for (const at of ancestors) {
-          if (!isSourceElement(at)) continue;
-          const rec = recordByElement.get(at);
-          if (rec !== undefined) return rec;
-        }
-        return undefined;
-      };
-      const formHolder = findHolder(within);
-      const controlHolder = findHolder(around);
-      if (formHolder === undefined || controlHolder === undefined) continue;
-      const controlAncestors = new Set(holderChain(controlHolder));
-      let cur: LfElementRecord | null = formHolder;
-      while (cur !== null) {
-        if (controlAncestors.has(cur)) {
-          (cur as MutableLfElementRecord).sends.push([formHolder, controlHolder]);
-        }
-        cur = cur.holder;
-      }
     }
   }
 

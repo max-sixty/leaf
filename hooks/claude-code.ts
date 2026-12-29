@@ -275,9 +275,9 @@ type Answer = { do?: Instruction[]; log?: string } | undefined;
 type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
-// (server/records/activity.ts), in Claude Code's theme: the tone the page's floating
-// panel paints the icon (`.lf-dot` in chrome.css, `toneOf` in
-// state/activity-words.js), warning when the agent is away or updates wait on an unheld
+// (server/records/activity.ts), in Claude Code's theme. The band stands in the session's
+// own window, which shows whether the session works, so it says of each page only where
+// the page's own work stands: at work on it, warning when the agent is away or updates wait on an unheld
 // page (`reclaim`), and muted otherwise where no session holds the page.
 function toneOf({ presence, state, intervention }: Leaf["activity"]) {
   if (state === "running") return "suggestion";

@@ -82,7 +82,7 @@ const TEST_REGISTRY: ComposedRegistry = {
   "lf-options": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },
-    question: { answer: "choose" },
+    question: "choose",
     verbs: {
       choose: {
         unit: "widget",
@@ -144,7 +144,6 @@ const TEST_REGISTRY: ComposedRegistry = {
     verbs: {
       tune: {
         unit: "widget",
-        unsent: true,
         detail: {
           type: "object",
           properties: { value: { type: "number" } },
@@ -428,7 +427,7 @@ describe("Event admission refusal classes & enrichment", () => {
     );
   });
 
-  test("widget action/report gates: sender, verb, detail, exhibit, answered, members, positions, slots", () => {
+  test("widget action/report gates: sender, verb, detail, exhibit, members, positions, slots", () => {
     const view = makeView();
     expectRefused(
       admit(view, [], {
@@ -470,7 +469,6 @@ describe("Event admission refusal classes & enrichment", () => {
       widget: "pick",
       verb: "choose",
       detail: { value: "not-an-array" },
-      answered: true,
     });
     expectRefused(badDetail, "invalid-detail");
     if (Result.isFailure(badDetail)) {
@@ -484,7 +482,6 @@ describe("Event admission refusal classes & enrichment", () => {
         widget: "quoted-pick",
         verb: "choose",
         detail: { value: ["q-opt"] },
-        answered: true,
       }),
       "quoted-widget",
     );
@@ -495,31 +492,7 @@ describe("Event admission refusal classes & enrichment", () => {
         revision: 1,
         widget: "pick",
         verb: "choose",
-        detail: { value: ["opt-a"] },
-      }),
-      "answered-missing",
-    );
-    expectRefused(
-      admit(view, [], {
-        kind: "action",
-        author: "user",
-        revision: 1,
-        widget: "draft1",
-        verb: "edit",
-        detail: { value: "New" },
-        answered: true,
-      }),
-      "answered-unasked",
-    );
-    expectRefused(
-      admit(view, [], {
-        kind: "action",
-        author: "user",
-        revision: 1,
-        widget: "pick",
-        verb: "choose",
         detail: { value: ["opt-a", "stranger"] },
-        answered: true,
       }),
       "unknown-members",
     );
@@ -740,7 +713,6 @@ describe("Event admission refusal classes & enrichment", () => {
       revision: 1,
       widget: "roof",
       verb: "choose",
-      answered: true,
     } as const;
     const rewritten = ev({
       kind: "activation",
@@ -781,49 +753,6 @@ describe("Event admission refusal classes & enrichment", () => {
       admit(view, [rewritten], { ...pick, detail: { value: ["felt"] } }),
       "stale-decision",
     );
-  });
-
-  test("Done records none of the picked options a revision removed", () => {
-    const registry = composeDefaultLayer();
-    const page = (options: string) =>
-      createSourceReading(
-        parseSourceDocument(
-          `<main><lf-options id="roof" multiple>${options}</lf-options></main>`,
-        ),
-        registry,
-      );
-    const felt = '<lf-option id="felt">Felt</lf-option>';
-    const steel = '<lf-option id="steel">Steel</lf-option>';
-    const view = createMemoryPageView({
-      revisions: new Map([
-        [1, page(felt + steel)],
-        [2, page(steel)],
-      ]),
-    });
-    const act = { kind: "action", author: "user", widget: "roof" } as const;
-    const pick = Result.getOrThrow(
-      admit(view, [], {
-        ...act,
-        revision: 1,
-        verb: "choose",
-        detail: { value: ["felt", "steel"] },
-        answered: false,
-      }),
-    );
-    const sent = Result.getOrThrow(
-      admit(view, [pick], {
-        ...act,
-        revision: 2,
-        verb: "answer",
-        detail: { value: ["steel"], words: [] },
-        answered: true,
-      }),
-    );
-    expect(sent["facts"]).toEqual({
-      says: { steel: "Steel" },
-      names: {},
-      picked: ["steel"],
-    });
   });
 
   test("unread-action: only over another's later action on the same thing", () => {
@@ -906,18 +835,13 @@ describe("Event admission refusal classes & enrichment", () => {
       "t",
       "done",
       { answered: {}, changed: [], left: { "row-1": "No" } },
-      { ...by("a", "1"), answered: true },
+      by("a", "1"),
     );
     expectRefused(
       admit(
         table,
         [logged(admit(table, [], done))],
-        act(
-          "t",
-          "answer",
-          { row: "row-1", answer: "Yes" },
-          { ...phone, answered: false },
-        ),
+        act("t", "mark", { row: "row-1", answer: "Yes" }, phone),
       ),
       "unread-action",
     );
@@ -929,15 +853,9 @@ describe("Event admission refusal classes & enrichment", () => {
       ),
       registry: composeDefaultLayer([playgroundRegistry], ["widgets/lf-playground.js"]),
     });
-    const tune = (more: object) =>
-      act("p", "tune", { values: { note: "x" } }, { answered: false, ...more });
+    const tune = (more: object) => act("p", "tune", { values: { note: "x" } }, more);
     const send = (more: object) =>
-      act(
-        "p",
-        "choose",
-        { values: { note: "x" }, changed: ["note"] },
-        { answered: true, ...more },
-      );
+      act("p", "choose", { values: { note: "x" }, changed: ["note"] }, more);
     for (const first of [tune, send])
       for (const late of [tune, send]) {
         const result = admit(
@@ -1066,7 +984,7 @@ describe("Event admission refusal classes & enrichment", () => {
     ).toBe(true);
   });
 
-  test("threads, parents, edits, summaries, read, undo, tasks, goals, and unsent facts", () => {
+  test("threads, parents, edits, summaries, read, undo, tasks, and goals", () => {
     const view = makeView();
     const batch = admitEvents(
       view,
@@ -1105,19 +1023,6 @@ describe("Event admission refusal classes & enrichment", () => {
     );
     expect(Result.isSuccess(batch)).toBe(true);
     const log = Result.isSuccess(batch) ? [...batch.success] : [];
-
-    const withUnsent = admit(view, log, {
-      kind: "comment",
-      id: "c-unsent",
-      author: "user",
-      revision: 1,
-      text: "Check slider",
-      anchor: { element: "slider1" },
-    });
-    expect(Result.isSuccess(withUnsent)).toBe(true);
-    if (Result.isSuccess(withUnsent)) {
-      expect(withUnsent.success.facts?.unsent?.[0]?.["id"]).toBe("tune1");
-    }
 
     expectRefused(
       admit(view, log, {
@@ -1741,8 +1646,8 @@ describe("Event admission refusal classes & enrichment", () => {
 void stateDefinition;
 
 // Data written since the action may hold what it said, which only the agent can take
-// back. Data written before it, a source in error and work never sent leave the undo as
-// quiet as the action was.
+// back. Data written before it, a source in error and an act that records nothing leave
+// the undo as quiet as the action was.
 describe("an undo of an action the agent wasn't told of", () => {
   const before = "2026-09-19T12:00:00+00:00";
   const during = "2026-09-19T12:01:00+00:00";
@@ -1762,7 +1667,6 @@ describe("an undo of an action the agent wasn't told of", () => {
       inputs: { days: { source: "source", contract: "metrics" } },
       verbs: {
         move: { unit: "lesson", detail },
-        plan: { unit: "lesson", detail, unsent: true },
         set: { unit: "widget", record: { kind: "value", attr: "day" } },
       },
     },
@@ -1774,11 +1678,22 @@ describe("an undo of an action the agent wasn't told of", () => {
     { data: "written since, in a message", updated: after, said: true, told: true },
     { data: "written before", updated: before, told: false },
     { data: "in error", updated: after, value: { count: "gone" }, told: false },
-    { data: "written since work not sent", updated: after, verb: "plan", told: false },
+    {
+      data: "written since an act that records nothing",
+      updated: after,
+      act: { verb: "move", detail: { lesson: "1" } },
+      told: false,
+    },
     { data: "never written", told: false },
   ])(
     "tells the agent ($told) with the widget's data $data",
-    ({ updated, value = { count: 1 }, verb = "move", said = false, told }) =>
+    ({
+      updated,
+      value = { count: 1 },
+      act = { verb: "set", detail: { value: "Tue" } },
+      said = false,
+      told,
+    }) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -1827,8 +1742,7 @@ describe("an undo of an action the agent wasn't told of", () => {
           author: "user",
           revision: 1,
           widget: "lessons",
-          verb,
-          detail: { lesson: "1" },
+          ...act,
         });
         expect(move.attention).toBe(false);
         const undo = { kind: "undo", author: "user", undoes: move.id };
@@ -1866,11 +1780,6 @@ describe("an undo of an action the agent wasn't told of", () => {
       act: { verb: "edit", detail: { value: "Hi." } },
       holding: '<lf-draft id="w" label="Beta"><pre>Hi.</pre></lf-draft>',
     },
-    "detail of its own": {
-      authored: '<lf-lessons id="w" label="Beta"><pre>Mon</pre></lf-lessons>',
-      act: { verb: "move", detail: { lesson: "1" } },
-      holding: '<lf-lessons id="w" label="Beta"><pre>Tue</pre></lf-lessons>',
-    },
   };
   type Written = (
     widget: Readonly<{ authored: string; holding: string }>,
@@ -1887,19 +1796,15 @@ describe("an undo of an action the agent wasn't told of", () => {
       ({ authored }) => [`<p>New</p>${authored}`],
       false,
     ],
+    "changed only in a label": [({ authored }) => [relabelled(authored)], false],
   };
 
   test.each(
-    Object.entries(widgets).flatMap(([kind, widget]) => [
-      ...Object.entries(versions).map(([markup, [written, told]]) => ({
+    Object.entries(widgets).flatMap(([kind, widget]) =>
+      Object.entries(versions).map(([markup, [written, told]]) => ({
         ...{ kind, widget, markup, told, later: written(widget) },
       })),
-      // Only the agent knows what a detail of the widget's own looks like in markup.
-      {
-        ...{ kind, widget, markup: "changed only in a label" },
-        ...{ later: [relabelled(widget.authored)], told: kind === "detail of its own" },
-      },
-    ]),
+    ),
   )("tells the agent ($told) of a $kind where the markup $markup", (written) => {
     const { widget, later, told } = written;
     const after = (html: ReadonlyArray<string>) =>

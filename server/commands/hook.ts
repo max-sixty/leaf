@@ -19,12 +19,7 @@ import { ExitStatusError, RefusedError, asRefusal } from "../platform/refusals";
 import { readStdin } from "../platform/util";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
 
-const ENVIRONMENT_HARNESS_NAMES = [
-  "claude-code",
-  "codex",
-  "pi",
-  "antigravity",
-] as const;
+const HOOK_HARNESS_NAMES = ["claude-code", "codex", "pi", "antigravity"] as const;
 
 /** For a process that may outlive its copy of Leaf. */
 const OutlivingLayer = LiveLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
@@ -41,7 +36,7 @@ const loadHosting = Effect.promise(() => import("../pages/hosting"));
 export const hookCommand = Command.make(
   "hook",
   {
-    harness: Flag.Literals("harness", ENVIRONMENT_HARNESS_NAMES).pipe(
+    harness: Flag.Literals("harness", HOOK_HARNESS_NAMES).pipe(
       Flag.withDescription("Harness name (claude-code, codex, pi, antigravity)."),
     ),
     ifClaimed: Flag.Boolean("if-claimed").pipe(

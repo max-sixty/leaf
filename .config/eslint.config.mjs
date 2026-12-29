@@ -1893,7 +1893,7 @@ export default [
   {
     // Thread folding accepts values; it must not obtain them from browser
     // stores or painters. The current derived reading has the same dependency floor.
-    // Of the library, a fold reaches only the rank keys (lib/rank.js), which take
+    // Of the library, a fold reaches only modules both runtimes share, which take
     // values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
       "browser/runtime/state/projection/model.ts",
@@ -1907,7 +1907,7 @@ export default [
         "error",
         {
           selector:
-            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
+            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
           message: "Thread readings depend only on pure record operations.",
         },
         {
@@ -2049,6 +2049,21 @@ export default [
             '[data-lf-playground-changed]:not( [type="hidden"], [type="radio"]:not(:checked), :focus-visible )',
             'fieldset > label:has( > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible) )',
           ],
+        },
+      ],
+    },
+  },
+  {
+    // The layered sheets that dress what Leaf draws, under `chrome-guard.css`.
+    files: ["browser/styles/components/*.css"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'Declaration[property=/^(?:padding|margin|inset|border)-(?:inline|block)$|^border-(?:inline|block)-(?:start|end|color|style|width)$/]:has(Function[name="var"])',
+          message:
+            "Safari 26 loses a logical shorthand holding a `var()` where the chrome's guard rolls back to it (browser/browser-support.md, “Style rules Safari 26 loses”). Write the longhands, such as `padding-inline-start` and `-end`.",
         },
       ],
     },

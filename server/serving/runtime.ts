@@ -91,7 +91,6 @@ export const LAYER_TOP_FILES = [
 const KERNEL_BROWSER_FILES = [...KERNEL_ASSET_FILES, "registry.json"] as const;
 
 const BROWSER_FACTS: ReadonlySet<string> = new Set([
-  "$decisions",
   "$languages",
   "$layer",
   "$modules",
@@ -129,9 +128,6 @@ export interface ExecutingArtifact {
   readonly marks: Readonly<Record<string, string>>;
   readonly pageDir: string;
 }
-
-export const escapeRegex = (text: string): string =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const filesIdentity = (files: ReadonlyMap<string, Uint8Array>): string => {
   const entries = [...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));

@@ -197,7 +197,7 @@ const submitAttributes = (send           ) =>
     "aria-label": send.label,
     "aria-disabled": send.disabled ? "true" : "false",
     "aria-busy": send.sending ? "true" : undefined,
-    "data-lf-tone": "accent",
+    "data-lf-tone": "user",
     "data-lf-empty": send.empty ? "" : undefined,
     hidden: send.hidden ? "" : undefined,
     "aria-keyshortcuts": send.keys,

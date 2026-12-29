@@ -28,7 +28,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
-import { runtime, runtimeAtoms } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { applicationState, sendingAtom } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
 import { isReaction, turns } from "../state/thread/model.js";
@@ -50,7 +50,6 @@ import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
 import type { Answer, Sent } from "../records/pending/dispatch.js";
 import { notSent } from "../records/undo.js";
-import { widgetAnswered } from "../records/questions/answer.js";
 import { messageText } from "../records/thread/messages.js";
 import type { Command, Event, PendingCommand } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
@@ -165,7 +164,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                 ? messageText(event)
                 : undefined,
             launching: serverClient.writeLaunchesAgent(),
-            answered: widgetAnswered,
           });
           const sent = { event: taken?.event ?? event, answer, resolve };
           waiting.set(attempt, sent);
@@ -210,7 +208,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   // than promising a retry that cannot succeed on its own. While the server
                   // can't be reached, the status and the gesture itself say when it goes.
                   retrying(
-                    runtime.keyRefused
+                    serverClient.keyRefused()
                       ? "Lost access — open the agent's link in a new tab"
                       : unreachable()
                         ? null

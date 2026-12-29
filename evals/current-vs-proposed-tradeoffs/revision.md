@@ -111,10 +111,11 @@ both comments cleanly and save it.
           <lf-option
             id="opt-cards-css"
             label="Cap preview height (50dvh) and bound 3-column row width in shared CSS"
-            recommended
           >
             <small class="lf-tag ok">+4 CSS lines</small>
-            <strong>Cap preview height and bound row width in shared CSS</strong>
+            <strong class="lf-recommended"
+              >Cap preview height and bound row width in shared CSS</strong
+            >
             Fixes wide-monitor clipping automatically on every page; intentionally tall
             visuals in 3-column cards cap at <code>50dvh</code> unless overridden.
           </lf-option>
@@ -161,10 +162,9 @@ both comments cleanly and save it.
           <lf-option
             id="opt-grid-fix"
             label="Move justify-self: start off themed page labels onto .app-choice only"
-            recommended
           >
             <small class="lf-tag ok">standard grid stretch</small>
-            <strong
+            <strong class="lf-recommended"
               >Move <code>justify-self: start</code> onto
               <code>.app-choice</code> only</strong
             >

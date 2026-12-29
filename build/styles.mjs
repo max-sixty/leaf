@@ -19,13 +19,15 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE_CONTROL = ":not([data-lf-offer], .lf-chrome *)";
 
 /** Leaf's control faces, as a page's own controls wear them: a word is a button, the
- * commit a submit button, HTML's word for the action that commits a form, a choice a
+ * commit a submit button (explicit or HTML's implicit default in a form), a choice a
  * label holding a radio or checkbox, and a field a text field, text box or select. A
  * symbol has no page twin. */
+const SUBMIT_BUTTON =
+  ':is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))';
 const LEAF_ONTO_PAGE = {
   ".lf-btn": `button${PAGE_CONTROL}`,
   ".lf-symbol-action": null,
-  ".lf-commit": '[type="submit"]',
+  ".lf-commit": SUBMIT_BUTTON,
   ".lf-choice": `label${PAGE_CONTROL}:has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))`,
   ".lf-ui": PAGE_CONTROL,
   input: "input",

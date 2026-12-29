@@ -7,6 +7,7 @@
  * servers mount directly on `neededRevisions`, `buildServedReading`, and
  * `servedView` without duplicating any domain fold.
  */
+import { outletOf } from "../../browser/runtime/lib/thread-readings";
 import type { EventMap } from "../../browser/types/kernel";
 import type { PagePresence } from "../agents/presence";
 import {
@@ -44,7 +45,6 @@ import {
   contents,
   eventCoordinate,
   restatedUnder,
-  threadOutlet,
   updatesToAnswer,
 } from "../records/threads";
 import type { StoredData } from "../source/data";
@@ -126,7 +126,12 @@ const browserProjection = (
     const standing = projection.inForce.get(event.id) ?? event;
     const entryEvent: EventMap["action"] | EventMap["report"] =
       event.kind === "action"
-        ? servedEvent({ ...event, detail: standing.detail })
+        ? servedEvent({
+            ...event,
+            detail: standing.detail,
+            // Whether it still answers its question, which a revision that asks again ends.
+            meaning: (standing as EventMap["action"]).meaning,
+          })
         : servedEvent({ ...event, detail: standing.detail });
     entries.push({
       event: entryEvent,
@@ -326,7 +331,7 @@ const browserThreads = (
           ? namedEvent(resolved)
           : null,
       gone_element: goneElement(thread, work.within),
-      outlet: threadOutlet(thread),
+      outlet: outletOf({ anchor: thread.anchor, about: thread.root.about }),
       summaries: (summariesFor.get(threadId) ?? []).map((s) => ({ ...s })),
       unread: Object.fromEntries(unread.get(threadId) ?? []),
     });

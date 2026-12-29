@@ -20,7 +20,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { answerWords, nameOf, readWork } from "/runtime/widget-api.js";
+import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
   OpenThread,
   PrimaryReader,
@@ -408,7 +408,7 @@ function indexReading(get) {
   const answered = all.filter((item) => item.answered);
   const labels = answered
     .filter((item) => item.source.kind === "widget")
-    .map((item) => answerWords(get, item))
+    .map((item) => item.answer?.says ?? "")
     .filter(Boolean);
   const counts = [
     counted(user.length, "question"),

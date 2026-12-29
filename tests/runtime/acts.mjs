@@ -1,5 +1,7 @@
 /* An owner of the user's acts made alone, over a stand-in for every owner it may ask. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { DocumentConfig } from "/runtime/state/context.js";
 import {
   AnchorTravel,
   PageNavigation,
@@ -17,6 +19,8 @@ import { Walks } from "/runtime/records/walks.js";
 /** Every such service, answering with `answers`. */
 export const acts = (/** @type {any} */ answers) =>
   Layer.mergeAll(
+    DocumentConfig.layer,
+    documentRuntime.layer,
     .../** @type {any} */ ([
       AnchorTravel,
       CommentBox,

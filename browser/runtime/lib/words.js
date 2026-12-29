@@ -54,6 +54,11 @@ export const lastWords = (value         , cap        ) =>
 export const counted = (count        , one        , many         = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
+// How many lines or calls a change adds ("+") or takes away ("−"): "+1,240". A side of
+// none says nothing.
+export const signedCount = (sign           , count = 0) =>
+  count ? sign + count.toLocaleString("en") : "";
+
 // Words with their first letter capitalized, as a label opens a sentence or a title.
 export const capitalized = (words        ) =>
   words.charAt(0).toUpperCase() + words.slice(1);

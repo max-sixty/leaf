@@ -7,6 +7,33 @@ import { nameOf, readWork } from "/runtime/widget-api.js";
 
 
 
+
+
+/** Action label for a prompt waiting on the user. */
+export const promptAction = (source                           ) =>
+  source.kind === "message"
+    ? "Reply"
+    : source.kind === "update"
+      ? "Send it again"
+      : "Answer";
+
+/** Whether an unanswered record is a widget question waiting on the agent. */
+export const isWaitingWidget = (item      ) =>
+  item.source.kind === "widget" && item.next_actor === "agent";
+
+/** Status and detail for a task row; an `on_hold` task leads with `"On hold"` and
+ *  keeps its status text in `detail` only when the task carries a detail of its own. */
+export const taskSummary = (row         ) =>
+  row.record.state === "on_hold"
+    ? {
+        status: "On hold",
+        detail: "detail" in row.record && row.record.detail ? row.status?.text : null,
+      }
+    : {
+        status: row.status?.text,
+        detail: row.detail,
+      };
+
 // Each record in the plan, by its id, and the name of its goal, which a queue shows
 // beside a prompt. A goal's own is empty.
 export const goalNames = Atom.make((get) => {

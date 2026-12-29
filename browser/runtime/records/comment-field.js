@@ -1107,6 +1107,7 @@ const mediaItem = (
       press
         .attr("data-lf-frame", sent ? undefined : "")
         .attr("data-lf-media-url", url)
+        .on("mousedown", () => undefined, keepsFocus)
         .attr(
           "aria-label",
           numbered ? `View image, ${index + 1} of ${total}` : "View image",
@@ -1541,7 +1542,7 @@ const SeatedSendNoDeps = Html.component({
           .attr("aria-label", label)
           .attr("aria-disabled", takesSend(props, h.reads) ? "false" : "true")
           .attr("aria-busy", h.reads.session.send === null ? undefined : "true")
-          .attr("data-lf-tone", "accent")
+          .attr("data-lf-tone", "user")
           .attr("aria-keyshortcuts", ariaKeys(bindings) ?? "")
           .attr(SESSION, props.draft)
           .on("click", SeatedMessage.Pressed()),

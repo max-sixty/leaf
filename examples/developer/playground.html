@@ -724,12 +724,17 @@
       <section id="explore-section">
         <h2>Explore responsive states without a question</h2>
         <p>
-          A playground whose forms have no submit button asks nothing, so readers can
-          inspect states and smooth CSS transitions without adding a question. What they
-          set stays set, on their other devices too, and the agent can read it.
+          A playground marked <code>settled</code> asks nothing, so readers can inspect
+          states and smooth CSS transitions without adding a question. What they set
+          stays set, on their other devices too, and the agent can read it.
         </p>
 
-        <lf-playground id="explore-layout" data-width="available" controls="top">
+        <lf-playground
+          id="explore-layout"
+          settled
+          data-width="available"
+          controls="top"
+        >
           <form>
             <fieldset id="explore-outline">
               <legend>Outline style</legend>

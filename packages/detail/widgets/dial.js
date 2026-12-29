@@ -64,6 +64,7 @@ import {
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { drawInline,             } from "/runtime/lib/inline.js";
+import { plainClick } from "/runtime/lib/keys.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
@@ -770,8 +771,6 @@ const DialPage = Mount.makeStream(
 // View helpers
 // ---------------------------------------------------------------------------
 
-const plainClick = ({ button, alt, ctrl, meta, shift }                     ) =>
-  button === 0 && !alt && !ctrl && !meta && !shift;
 const sizeHang = (h             , sizes       , depth       , preview       ) => {
   const sheet = rowsOf(sizes.bars[depth]) * ROW + 10;
   return h.span

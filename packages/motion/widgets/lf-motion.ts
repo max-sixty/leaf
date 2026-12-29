@@ -66,6 +66,8 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { failureView, reportFailure } from "/runtime/lib/failure.js";
 import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
+import { clamp } from "/runtime/lib/rect.js";
+import { walkSourceElements } from "/runtime/lib/source-nodes.js";
 
 const RATES = [1, 0.5, 0.25];
 // The input that pauses playback is the user's own, inside the previews. Scrolling
@@ -194,22 +196,17 @@ const durationOf = (
 ): number => explicitDurationOf(props) ?? model.inferredDuration;
 
 const hasVideoInSource = (children: readonly SourceNode[] | undefined): boolean => {
-  if (!children) return false;
-  for (const child of children) {
-    if (typeof child === "string") continue;
-    if (child.tag === "video") return true;
-    if (child.tag === "lf-motion" || child.tag === "template" || child.opaque) continue;
-    if (hasVideoInSource(child.children)) return true;
-  }
+  for (const node of walkSourceElements(children, ({ tag }) => tag === "lf-motion"))
+    if (node.tag === "video") return true;
   return false;
 };
 
 const playable = (model: { readonly videos: boolean; readonly subscribers: boolean }) =>
   model.videos || model.subscribers;
 
-// `time` within a study `duration` long, or 0 while nothing says how long it is.
-const clamp = (time: number, duration: number) =>
-  Math.max(0, duration > 0 ? Math.min(duration, time) : time);
+// `time` within a study `duration` long, or non-negative while nothing says how long it is.
+const clampTime = (time: number, duration: number) =>
+  clamp(time, 0, duration > 0 ? duration : Infinity);
 
 // The study's own element, `<lf-motion>`, which its failures reach Leaf from.
 const MotionRoot = Renderer.ref<HTMLElement>("Motion.root");
@@ -444,7 +441,7 @@ export const Motion = Html.component({
     const explicit = explicitDurationOf(props);
     const kept = Option.getOrUndefined(decodeClock(props.kept?.clock));
     return {
-      time: clamp(kept?.time ?? 0, explicit ?? 0),
+      time: clampTime(kept?.time ?? 0, explicit ?? 0),
       rate: kept?.rate ?? 1,
       playing: false,
       reduced: false,
@@ -464,7 +461,7 @@ export const Motion = Html.component({
       !playable($.model) || $.model.playing ? $ : startPlayback($),
     Sought: ($, { time }) =>
       setClock($, {
-        time: clamp(time, durationOf($.props, $.model)),
+        time: clampTime(time, durationOf($.props, $.model)),
         playing: false,
         failure: null,
       }),
@@ -480,7 +477,7 @@ export const Motion = Html.component({
     },
     ReadVideos: ($, { time, ended }) => {
       const duration = durationOf($.props, $.model);
-      const at = ended && duration > 0 ? duration : clamp(time, duration);
+      const at = ended && duration > 0 ? duration : clampTime(time, duration);
       const over = ended || (duration > 0 && at >= duration);
       return setClock($, { time: at, playing: $.model.playing && !over });
     },

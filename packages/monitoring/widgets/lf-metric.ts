@@ -42,6 +42,7 @@ import {
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import { clamp } from "/runtime/lib/rect.js";
 
 type Tone = "warn" | "danger" | undefined;
 
@@ -238,7 +239,7 @@ export const Metric = Html.component({
 
     if (attrs.view === "bar") {
       const max = Number(attrs.max);
-      const filled = value === null ? 0 : Math.min(max, Math.max(0, value));
+      const filled = value === null ? 0 : clamp(value, 0, max);
       return drawRoot(h, (root) =>
         root.children(
           h.span

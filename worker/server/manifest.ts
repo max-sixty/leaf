@@ -5,7 +5,11 @@
  */
 import { Context, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { writeFdLine } from "../../server/platform/fs-ops";
-import { RefusedError } from "../../server/platform/refusals";
+import {
+  RefusedError,
+  errorClassName,
+  errorMessage,
+} from "../../server/platform/refusals";
 import type { PageRequestContext } from "../../server/serving/context";
 import { runtimeElement } from "../../server/serving/delivery";
 import type { PageSource } from "../../server/serving/page-source";
@@ -203,28 +207,12 @@ export const boundedDetail = (message: string): string =>
     ? message
     : `…${message.slice(-FAULT_DETAIL_LIMIT)}`;
 
-export const errorClassName = (error: unknown): string => {
-  if (Predicate.isObject(error) && typeof error["_tag"] === "string" && error["_tag"]) {
-    return error["_tag"];
-  }
-  return error instanceof Error && error.name ? error.name : "Error";
-};
-
-export const errorDetailMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  if (Predicate.isObject(error)) {
-    if (typeof error["reason"] === "string") return error["reason"];
-    if (typeof error["message"] === "string") return error["message"];
-  }
-  return String(error);
-};
-
 export const faultFields = (
   error: unknown,
-): { readonly error: string; readonly detail?: string } => {
-  const detail = boundedDetail(errorDetailMessage(error));
-  return { error: errorClassName(error), ...(detail ? { detail } : {}) };
-};
+): { readonly error: string; readonly detail: string } => ({
+  error: errorClassName(error),
+  detail: boundedDetail(errorMessage(error)),
+});
 
 export const terminalFault = (
   terminal: Readonly<Record<string, unknown>>,

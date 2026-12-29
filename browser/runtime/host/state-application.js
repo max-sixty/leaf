@@ -23,7 +23,7 @@ import {
   Semaphore,
 } from "/vendor/effect-ui.js";
 import { applicationState, stateApplying } from "../state/semantic-state.js";
-import { runtime } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { ServerClient,                     } from "../transport/server-client.js";
 import { afterOwedFrame } from "../base/rendering.js";
 import { Traffic } from "../transport/traffic.js";
@@ -95,7 +95,7 @@ export class StateApplication extends Context.Service
         const admission = yield* Semaphore.make(1);
         // Every answer handed in through any door, a state read or a gesture's POST, while
         // it is still being prepared or applied. Until one is adopted or dropped,
-        // `runtime.state` is the state before it, so whoever asks what the page already
+        // `runtimeAtoms.state` is the state before it, so whoever asks what the page already
         // has asks `stateInHand`.
         const inHand = new Set                ();
 
@@ -105,7 +105,7 @@ export class StateApplication extends Context.Service
         // The newest state, by when the server took it, of those the page has adopted or
         // has in hand.
         function stateInHand() {
-          let newest = runtime.state;
+          let newest = registry.get(runtimeAtoms.state);
           for (const state of inHand)
             if (!newest || state.taken > newest.taken) newest = state;
           return newest;

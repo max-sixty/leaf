@@ -1416,10 +1416,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ).pipe(Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)));
 
         const delivered = yield* leafJson(env, "wait", pageDir);
-        const [reply] = delivered.batches[0].events;
+        const [{ events, questions }] = delivered.batches;
         const question = { id: "widget:feeder", text: "Which feeder first?" };
-        assert.deepStrictEqual(reply.waiting, [question]);
-        assert.deepStrictEqual(reply.discussed, [question]);
+        assert.deepStrictEqual(events[0].waiting, [question]);
+        assert.deepStrictEqual(questions, [question]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

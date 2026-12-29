@@ -118,7 +118,7 @@ import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { SourceDrawn } from "./records/leaf-root.js";
 import { KeepTypedWords } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
-import { DocumentConfig, offlineInteractive } from "./state/context.js";
+import { DocumentConfig, HostAvailable, runtimeAtoms } from "./state/context.js";
 import {
   AnchoredCommentBox,
   BoxStands,
@@ -163,7 +163,7 @@ import { Traffic } from "./transport/traffic.js";
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
 const waitingAtom = Atom.make((get) =>
-  offlineInteractive ? 0 : get(questionsCountAtom),
+  get(runtimeAtoms.hostAvailable) ? get(questionsCountAtom) : 0,
 );
 const Waiting = UiAtom.share(waitingAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
@@ -181,6 +181,7 @@ const ChromeRoot = Html.component({
   model: Schema.Null,
   message: ChromeMessage,
   reads: {
+    hostAvailable: HostAvailable,
     hidden: AnnotationsHidden,
     pressesMark: PressesMark,
     comment: CommentSeat,
@@ -232,8 +233,8 @@ const ChromeRoot = Html.component({
         // A live page's status, which paints the tab (panel/page-status.js), and the
         // page's jumps to its top and bottom, ahead of Go-to's chips, which name them
         // (panel/page-keys/go-to-jumps.js). An export has neither.
-        offlineInteractive ? null : PageStatus(h, {}),
-        offlineInteractive ? null : GoToJumps(h, {}),
+        h.reads.hostAvailable ? PageStatus(h, {}) : null,
+        h.reads.hostAvailable ? GoToJumps(h, {}) : null,
         // Capture area's way in and the capture standing
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),

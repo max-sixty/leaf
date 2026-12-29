@@ -1,6 +1,6 @@
 // Records where a floating box's painted parts stand at every frame, for a test that
 // judges how they move (e2e/browser/floating-panel/motion.ts). A test installs it as an init
-// script after dev/leaf_dev/frames.js, which reads the page once each frame has drawn, so
+// script after dev/scripts/frames.js, which reads the page once each frame has drawn, so
 // CSS container transitions and message entries stand as their animations sample them.
 // The test brackets its inputs with `lfMotionFrames.begin({box, ring})`, the selectors
 // of the box and of its visible frame, and `lfMotionFrames.end()`, which returns the

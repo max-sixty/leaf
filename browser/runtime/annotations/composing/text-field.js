@@ -194,7 +194,7 @@ import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
 import { holdPage } from "../../dom/on-screen-keyboard.js";
 import { marksSheet } from "../../base/stylesheets.js";
-import { overlapsAcross } from "../../lib/rect.js";
+import { clamp, overlapsAcross } from "../../lib/rect.js";
 
 
 
@@ -1090,12 +1090,10 @@ class LeafText extends HTMLElement {
     const { clientX: x, clientY: y } = event;
     if (x >= area.left && x < area.right && y >= area.top && y < area.bottom) return;
     event.preventDefault();
-    const clamp = (value        , low        , high        ) =>
-      Math.min(Math.max(value, low), high - 1);
     const at = this.#view.posAtCoords(
       {
-        x: clamp(x, area.left, area.right),
-        y: clamp(y, area.top, area.bottom),
+        x: clamp(x, area.left, area.right - 1),
+        y: clamp(y, area.top, area.bottom - 1),
       },
       false,
     );
@@ -1354,8 +1352,8 @@ class LeafText extends HTMLElement {
     direction                                  = "none",
   ) {
     const length = this.#length;
-    const to = Math.min(Math.max(Number(end) || 0, 0), length);
-    const from = Math.min(Math.max(Number(start) || 0, 0), to);
+    const to = clamp(Number(end) || 0, 0, length);
+    const from = clamp(Number(start) || 0, 0, to);
     const [anchor, head] = direction === "backward" ? [to, from] : [from, to];
     // A draft's caret also stands in its place, where typing lands until the editor
     // builds and which the editor builds from (`#readRest`).

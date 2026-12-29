@@ -47,7 +47,7 @@ import {
 } from "./shared.ts";
 import { withUserAt } from "./website.ts";
 
-const PI_OBSERVER = path.join(REPO_ROOT, "dev", "leaf_dev", "pi_watch_observer.mjs");
+const PI_OBSERVER = path.join(REPO_ROOT, "dev", "scripts", "pi_watch_observer.mjs");
 
 /** Fold one Pi RPC event into a reply-phase trace and command state. */
 export const makePiEventFold = () => {

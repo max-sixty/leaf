@@ -20,6 +20,7 @@ import {
 } from "../../../../server/platform/refusals.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
 import { checkFlag, requireValue } from "../errors.ts";
+import { resolvePath } from "../paths.ts";
 import {
   asRecord,
   type ChildOptions,
@@ -39,7 +40,6 @@ import {
   keychainHome,
   privateProgram,
   privateTemporary,
-  resolvePath,
 } from "./sandbox.ts";
 import type { Trace, TraceRecord } from "./traces.ts";
 

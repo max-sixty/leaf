@@ -80,6 +80,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { offerAttributes, pressAttributes } from "../lib/controls.js";
 import { actionClass } from "../lib/control-faces.js";
+import { objectSchema } from "../lib/effect-helpers.js";
 
 
 
@@ -535,9 +536,19 @@ function untrackContributionControl(
 
 /** What a control's Mount takes a contribution's offer, entry or receipt as: the value
  *  itself, as the view's reading holds it. */
-export const ContributionValue = Schema.declare(
-  (value         )                  => typeof value === "object" && value !== null,
-);
+export const ContributionValue = objectSchema();
+
+/** DOM id of a contributed control on `surface`, referenced by `aria-controls`. */
+export const controlDomId = (
+  surface                     ,
+  seat        ,
+  record                                ,
+) =>
+  `lf-${surface}-control-${encodeURIComponent(JSON.stringify([seat, record.owner, record.key]))}`;
+
+/** Stable key of a contributed control within a surface's view and landings. */
+export const controlId = (record                                ) =>
+  `control:${JSON.stringify([record.owner, record.key])}`;
 
 /** The life of a control a surface's view draws for an entry, run by the Mount on the
  *  control from its draws' args (`changes`): `present` keeps what the Mount keeps for

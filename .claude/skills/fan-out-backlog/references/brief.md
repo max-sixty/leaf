@@ -10,7 +10,7 @@ paragraph says what to do; these rules say how.
 
 - Your cwd is an isolated git worktree branched from `main`. Run `git fetch -q origin`, then
   `git merge -q --ff-only origin/main`, so you start from current main.
-- Run `uv run --frozen leaf-dev setup` in the foreground before any test: a fresh
+- Run `dev/leaf-dev setup` in the foreground before any test: a fresh
   worktree may not have finished (or started) its background install, and without it
   `node_modules` and the browser bundles are missing.
 - Your Bash calls run under a worktree-isolation guard that refuses compound

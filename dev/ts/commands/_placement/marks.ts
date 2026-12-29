@@ -193,7 +193,7 @@ export const CASES: ReadonlyArray<MarkCase> = [
     "bounded-code",
     "bounded",
     "A code block",
-    "<pre{id}><code>uv run leaf-dev placement marks --base</code></pre>",
+    "<pre{id}><code>dev/leaf-dev placement marks --base</code></pre>",
   ),
   mc(
     "bounded-button",
@@ -639,9 +639,7 @@ export const marksCommand = Command.make(
       editPng,
     );
     yield* Console.log(pagePath);
-    yield* Console.log(
-      `uv run leaf-dev preview --source ${pagePath} --slot marks --user`,
-    );
+    yield* Console.log(`dev/leaf-dev preview --source ${pagePath} --slot marks --user`);
     if (records.some((r) => r.failed !== undefined))
       return yield* userError("a mark failed; see its line in readings.jsonl");
   }, Effect.scoped),

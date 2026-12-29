@@ -50,7 +50,7 @@ import {
 import { giveBackWords } from "./draft-delivery.js";
 import { readAtom } from "../base/state-atom.js";
 import { pagePresented } from "../base/page-paint.js";
-import { GO_TO_OPEN } from "../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf } from "../dom/keyboard/key-reading.js";
 import { pageCommand } from "../dom/keyboard/key-scopes.js";
 import { Command, Effect, Layer } from "/vendor/effect-ui.js";
 import type { Caret } from "../base/held-place.js";
@@ -141,7 +141,7 @@ export const ResumeWritingKeys = pageCommand(
     title: "Resume writing",
     keys: [],
     through: { command: GO_TO_OPEN, binding: "i" },
-    does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
+    does: runsIf(get(hasWritingPlaceAtom)),
     travels: true,
     touch: { words: "Resume writing", group: "navigate" },
   }),

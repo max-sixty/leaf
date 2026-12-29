@@ -107,6 +107,7 @@
    withdraws the message the user sent last instead, and the empty save deletes an
    older one (the user's decision). */
 import { Atom, UiAtom } from "/vendor/effect-ui.js";
+import { runsIf } from "../../dom/keyboard/key-reading.js";
 import {
   clearDraft,
   draftHasContent,
@@ -396,7 +397,7 @@ export function rewriteField(
         title: "edit previous message",
         description: "When the box is unchanged and the caret is at its start",
         keys: ["ArrowUp"],
-        does: unchanged && hasPrevious ? ("runs" as const) : ("unavailable" as const),
+        does: runsIf(unchanged && hasPrevious),
       },
     ],
     rows: [

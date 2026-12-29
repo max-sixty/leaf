@@ -74,6 +74,7 @@ import {
   withLockInterceptProbe,
   writeLayer,
 } from "./journeys-test-helpers";
+import { writeRollout } from "./claims-wait-test-helpers";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
 import {
@@ -365,8 +366,10 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             ...env,
             ...SCRUBBED_ENV,
             CODEX_THREAD_ID: "cx-fail",
+            CODEX_HOME: p.join(root, "codex-home"),
             PATH: emptyBin,
           };
+          yield* writeRollout(badEnv.CODEX_HOME, "sessions/2026/12/03", "cx-fail");
           const badLayer = makeRealLiveLayer(badEnv);
           const cx = { name: "codex" as const, session: "cx-fail", agent: "Codex" };
           const take = {

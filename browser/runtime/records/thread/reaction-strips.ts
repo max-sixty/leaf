@@ -33,12 +33,12 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, keepsFocus, registered } from "../../lib/effect-helpers.js";
 import { shownRect, whenNone } from "../../dom/geometry.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import type { MessageReading } from "./messages.js";
 import type { ThreadActs } from "./actions.js";
 
@@ -98,13 +98,10 @@ const Departs = Mount.makeStream(
         const trigger = Option.getOrNull(yield* refs.lookup(TriggerRef.at(palette)));
         return Stream.callback<"departed">((queue) =>
           trigger
-            ? Effect.acquireRelease(
-                Effect.sync(() =>
-                  whenNone([trigger], shownRect, () =>
-                    Queue.offerUnsafe(queue, "departed"),
-                  ),
+            ? registered(() =>
+                whenNone([trigger], shownRect, () =>
+                  Queue.offerUnsafe(queue, "departed"),
                 ),
-                (stop) => Effect.sync(stop),
               )
             : Effect.void,
         );
@@ -112,11 +109,18 @@ const Departs = Mount.makeStream(
     ),
 );
 
-/** The keys of the open list `palette`, which stands over whatever the user is in and
- *  keeps every key but `?` from the scopes around them: a digit presses its reaction,
- *  an arrow or Tab steps to the next, Escape closes the list, and any other key puts it
- *  away. */
-export const reactionKeys = (palette: string, choices: number): KeyScope => {
+/** The keys of an open reaction picker (`choices` reactions), standing over whatever the
+ *  user is in and keeping every key but `?` from the scopes around them: a digit presses
+ *  its reaction, an arrow or Tab steps to the next, Escape closes the list, and any other
+ *  key puts it away. */
+export const reactionKeys = (
+  choices: number,
+  options: {
+    readonly of?: string;
+    readonly description?: string;
+    readonly available?: boolean;
+  } = {},
+): KeyScope => {
   const count = Math.min(choices, 9);
   const rows: KeyRow[] = [
     {
@@ -124,8 +128,9 @@ export const reactionKeys = (palette: string, choices: number): KeyScope => {
       listed: "keys",
       keys: Array.from({ length: count }, (_, at) => String(at + 1)),
       label: count > 1 ? `1–${count}` : "1",
+      ...(options.description !== undefined && { description: options.description }),
       title: "react",
-      does: "runs",
+      does: runsIf(options.available ?? true),
     },
     {
       command: "reaction.move",
@@ -146,7 +151,7 @@ export const reactionKeys = (palette: string, choices: number): KeyScope => {
   ];
   return {
     scope: "reactions",
-    of: palette,
+    ...(options.of !== undefined && { of: options.of }),
     title: "With reactions open",
     stands: "over",
     claims: "all",
@@ -254,9 +259,7 @@ export const reactionTrigger = <Msg>(h: Html.H<Msg>, palette: string, open: bool
       return PopoverTrigger(h, {
         // Safari gives a pressed button no focus. The press would move it out of the open
         // list to the card, which closes the list, and its click would open it again.
-        element: open
-          ? trigger.on("mousedown", () => undefined, { preventDefault: "always" })
-          : trigger,
+        element: open ? trigger.on("mousedown", () => undefined, keepsFocus) : trigger,
         props: { open, popupId: palette },
       });
     },

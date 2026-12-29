@@ -105,7 +105,14 @@ import { voicedNodes } from "../../base/voice.js";
 import { clockWords } from "../../state/clock-words.js";
 import { Said, namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
-import { callbackRef, contents, Press, strictRef } from "../../lib/effect-helpers.js";
+import {
+  callbackRef,
+  contents,
+  keepsFocus,
+  objectRef,
+  objectSchema,
+  Press,
+} from "../../lib/effect-helpers.js";
 import {
   KeptRewrite,
   RewriteOwner,
@@ -233,16 +240,9 @@ export const ALONE        = Object.freeze({
 
 
 
-const isObject = (value         )                  =>
-  typeof value === "object" && value !== null;
-
-const MessageReadingSchema = Schema.declare((value)                          =>
-  isObject(value),
-);
-const PlaceSchema = Schema.declare((value)                 => isObject(value));
-export const MessageCommandsSchema = strictRef                 (
-  (value)                           => isObject(value),
-);
+const MessageReadingSchema = objectSchema                ();
+const PlaceSchema = objectSchema       ();
+export const MessageCommandsSchema = objectRef                 ();
 const SummaryListSchema = Schema.declare(
   (value)                                                         =>
     Array.isArray(value),
@@ -250,9 +250,7 @@ const SummaryListSchema = Schema.declare(
 const MessageListSchema = Schema.declare((value)                                     =>
   Array.isArray(value),
 );
-const WorkingSchema = Schema.declare((value)                          =>
-  isObject(value),
-);
+const WorkingSchema = objectSchema                ();
 
 // The face of a step the work in hand does not speak through: the step, still.
 const stepOf = (message                ) =>
@@ -883,7 +881,7 @@ function rewriteControls(
       (press) =>
         press
           .attr("type", "button")
-          .on("mousedown", () => undefined, { preventDefault: "always" })
+          .on("mousedown", () => undefined, keepsFocus)
           .on("click", ThreadMessageMessage.Rewrote({ act: "discard", value: "" })),
     ),
     SeatedSend(h, {
@@ -1056,7 +1054,9 @@ const reactKeys = (
     reactions && reacting
       ? KeyScopeRows(h, {
           key: "reacting",
-          props: { scope: reactionKeys(palette, reactions.choices.length) },
+          props: {
+            scope: reactionKeys(reactions.choices.length, { of: palette }),
+          },
           onEmit: {
             Pressed: ({ command, binding }) =>
               ThreadMessageMessage.PressedReactionKey({ command, binding }),

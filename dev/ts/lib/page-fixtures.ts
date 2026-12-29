@@ -15,11 +15,11 @@ import { productDocInputs } from "./docs.ts";
 import {
   authoredSources,
   CORPUS,
-  fileStem,
   isProductDocument,
   PRODUCT_DOCS,
   SOURCE_DIRS,
 } from "./fixtures.ts";
+import { fileStem } from "./paths.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 export * from "./fixtures.ts";

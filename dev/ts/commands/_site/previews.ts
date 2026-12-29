@@ -17,7 +17,6 @@ import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { collectPageExceptions } from "../../../../server/render/console.ts";
 import type { RenderFinding } from "../../../../server/render/findings.ts";
 import { formatRenderFinding } from "../../../../server/render/format-finding.ts";
-import { isHtmlElement, parseSourceDocument } from "../../../../server/source/html.ts";
 import {
   launchHeadlessShell,
   openTab,
@@ -26,9 +25,9 @@ import {
   type ViewportWindow,
 } from "../../lib/browser.ts";
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
-import { catalogSources, walkHtmlElements } from "../../lib/docs.ts";
+import { wholeDocument } from "../../lib/corpus.ts";
+import { catalogSources } from "../../lib/docs.ts";
 import { pinnedAssets, publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
-import { sourcePackages } from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { buildSite, publishPages } from "./build.ts";
 import {
@@ -116,22 +115,6 @@ const requireCaptureFonts = (page: Playwright.Page) =>
     } finally {
       await session.detach();
     }
-  });
-
-const wholeDocument = (source: string) =>
-  Effect.gen(function* () {
-    const packages = yield* sourcePackages(source);
-    if (packages.length === 1 && packages[0] === "ui") return true;
-    const doc = parseSourceDocument(fs.readFileSync(source, "utf8"));
-    const body = walkHtmlElements(doc.tree).find((el) => el.tagName === "body");
-    if (!body) return false;
-    return body.childNodes.some(
-      (child) =>
-        isHtmlElement(child) &&
-        child.tagName !== "main" &&
-        child.tagName !== "script" &&
-        child.tagName !== "template",
-    );
   });
 
 /** Copy pinned assets into `target`, supplying a placeholder preview for new routes. */

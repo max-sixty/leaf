@@ -14,10 +14,11 @@
 import * as fsSync from "node:fs";
 import * as path from "node:path";
 import process from "node:process";
-import { Config, Effect, FileSystem } from "effect";
+import { Effect, FileSystem } from "effect";
 import { accountHomeDir, isExecutable } from "../../../../server/platform/fs-ops.ts";
-import { shellQuote } from "../../../../server/platform/util.ts";
+import { readEnv, shellQuote } from "../../../../server/platform/util.ts";
 import { asUserError, checkFlag, requireValue, tryUser, userError } from "../errors.ts";
+import { resolvePath } from "../paths.ts";
 import { runProcess } from "../process.ts";
 import { clockS, holdsWithin } from "./child.ts";
 import { armEnvironment } from "./environment.ts";
@@ -26,17 +27,10 @@ import { armEnvironment } from "./environment.ts";
 // Programs & paths
 // ============================================================================
 
-/** `variable`'s value, or "" where it isn't set. */
-export const readVariable = (variable: string): Effect.Effect<string> =>
-  Config.String(variable).pipe(
-    Config.withDefault(""),
-    Effect.orElseSucceed(() => ""),
-  );
-
 /** The program `name` names on `PATH`, links resolved. Node has no `Bun.which`. */
 export const which = (name: string): Effect.Effect<string | undefined> =>
   Effect.gen(function* () {
-    const found = yield* readVariable("PATH");
+    const found = (yield* readEnv("PATH")) ?? "";
     for (const directory of found.split(path.delimiter).filter(Boolean)) {
       const candidate = path.join(directory, name);
       if (yield* isExecutable(candidate)) return fsSync.realpathSync(candidate);
@@ -57,17 +51,6 @@ export const antigravityProgram = requireProgram("agy", "Antigravity");
  *  `bin/leaf` picks. An older one can come first on `PATH`. */
 export const bunExecutable = (): string => process.execPath;
 
-/** `target` with the links of whatever part of it exists resolved. */
-export const resolvePath = (target: string): string => {
-  const tail: Array<string> = [];
-  let cur = path.resolve(target);
-  while (!fsSync.existsSync(cur)) {
-    tail.unshift(path.basename(cur));
-    cur = path.dirname(cur);
-  }
-  return path.join(fsSync.realpathSync(cur), ...tail);
-};
-
 const isUnder = (target: string, root: string): boolean =>
   `${resolvePath(target)}${path.sep}`.startsWith(`${resolvePath(root)}${path.sep}`);
 
@@ -77,8 +60,8 @@ const isUnder = (target: string, root: string): boolean =>
 
 /** The user's own home for a harness: `variable`'s, or `directory` in their account. */
 export const hostHome = (variable: string, directory: string): Effect.Effect<string> =>
-  readVariable(variable).pipe(
-    Effect.map((configured) => configured || path.join(accountHomeDir(), directory)),
+  readEnv(variable).pipe(
+    Effect.map((configured) => configured ?? path.join(accountHomeDir(), directory)),
   );
 
 /** Make `home` a private home that shares the host's macOS Keychain, where the harnesses

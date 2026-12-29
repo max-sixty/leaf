@@ -15,6 +15,7 @@ import {
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
+import { noteFindings } from "../platform/command-result";
 import {
   formatFailureReason,
   runCommandCapture,
@@ -254,7 +255,8 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
 
 /**
  * Acquire the session start lock and ensure a live Codex delivery adapter is
- * running while the caller commits page ownership.
+ * running while the caller commits page ownership. Where no adapter could reach the
+ * task, start none and tell the agent to wait for the user's input itself.
  */
 export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(function* (
   harness: HarnessInstance,
@@ -283,6 +285,12 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   const sessions = yield* Sessions;
   const harnesses = yield* Harnesses;
   const claims = yield* Claims;
+
+  // `codex queue` reaches only a task whose transcript this machine's Codex keeps. A
+  // Codex Cloud machine runs a task's commands and keeps none of it.
+  if ((yield* harnesses.transcriptPath(harness)) === undefined) {
+    return yield* noteFindings(agentFindings.turnNotOpened());
+  }
 
   const startLock = yield* fileLock
     .acquireForStart(home.sessionStartLockPath(harness.session), { deadline })

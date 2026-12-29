@@ -73,6 +73,7 @@ import { drawn, typesText } from "../dom/focus-targets.js";
 import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
 import { entryInputCount } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
+import { registered } from "../lib/effect-helpers.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { closestAcross, nativeLayerHolding } from "../lib/shadow-tree.js";
 import { applicationState } from "../state/semantic-state.js";
@@ -584,10 +585,7 @@ export class EditorSessions extends Context.Service<
                 pending.send = null;
                 publish(session);
               };
-              yield* Effect.acquireRelease(
-                Effect.sync(() => registry.subscribe(generation, takeBack)),
-                (stop) => Effect.sync(stop),
-              );
+              yield* registered(() => registry.subscribe(generation, takeBack));
               const images = yield* making;
               let landed: { from: string[]; to: string[] } | null = null;
               const step = (takenBack: boolean) => () => {

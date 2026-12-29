@@ -71,7 +71,12 @@ import {
 } from "/vendor/effect-ui.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
-import { createStateAtom, readAtom,               } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  firstReading,
+  readAtom,
+
+} from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
 import { focused, midUse } from "../dom/focus.js";
@@ -1045,16 +1050,11 @@ export class Versions extends Context.Service                           ()(
               yield* Effect.gen(function* () {
                 registry.set(authoredRootAtom, authoredRootOf(doc.documentElement));
                 registry.set(pageSourceAtom, plan.nodes);
-                yield* Atom.toStream(pageSourceDrawn.atom).pipe(
-                  Stream.filter((drawn) => drawn === plan.nodes),
-                  Stream.runHead,
+                yield* firstReading((get) =>
+                  get(pageSourceDrawn.atom) === plan.nodes ? true : null,
                 );
                 placeAgain();
-              }).pipe(
-                Effect.ensuring(Effect.sync(release)),
-                Effect.provideService(Scheduler.Scheduler, syncScheduler),
-                Effect.provideService(AtomRegistry.AtomRegistry, registry),
-              );
+              }).pipe(Effect.ensuring(Effect.sync(release)));
               restoreSelection();
               restoreCarryScroll = restoreCarry(carry.records, carry.held);
               currentIntent.handoff(restoreFocus);

@@ -265,7 +265,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         }),
       );
       const state = yield* run(["page", "state", pageDir]);
-      assert.strictEqual(state.activity.intervention, "terminal");
+      assert.strictEqual(state.activity.step?.kind, "terminal");
       const [task] = state.tasks;
       assert.deepStrictEqual(
         [task.id, task.state, task.reason],

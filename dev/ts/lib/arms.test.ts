@@ -212,7 +212,7 @@ describe("arms", () => {
     expect(env["ANTIGRAVITY_CONVERSATION_ID"]).toBeUndefined();
   });
 
-  it("supports unchecked execArmLeaf, exactEnv isolation, and armLeafRunner", async () => {
+  it("supports unchecked execArmLeaf and armLeafRunner", async () => {
     const scratch = makeTemp();
     const pageDir = path.join(scratch, "page");
     const runner = armLeafRunner(REPO_ROOT, scratch);
@@ -228,12 +228,5 @@ describe("arms", () => {
     );
     expect(checked.exitCode).not.toBe(0);
     expect(`${checked.stdout}${checked.stderr}`).toContain("duplicate");
-
-    const rootOut = await run(
-      runArmLeaf(REPO_ROOT, null, ["--root"], {
-        exactEnv: { PATH: Bun.env["PATH"] },
-      }),
-    );
-    expect(rootOut.trim()).toBe(REPO_ROOT);
   });
 });

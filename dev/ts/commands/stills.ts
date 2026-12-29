@@ -35,7 +35,7 @@ import {
   visitEngineFlag,
 } from "../lib/browser.ts";
 import { runDirectory, tryAsync, tryUser } from "../lib/cli.ts";
-import { type ImageBox, type ImageRect, openImageEditor } from "../lib/images.ts";
+import { type CanvasBox, type CanvasRect, openImageEditor } from "../lib/images.ts";
 import type * as FrameEdgesMod from "../../in_page/frame_edges.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { resolveStates } from "../lib/states/index.ts";
@@ -424,29 +424,22 @@ const scopedDifferences = (out: string) =>
           }, name),
         ),
       crop: (
-        _name: string,
         folder: string,
         regions: ReadonlyArray<RegionRect>,
         framing: ReadonlyArray<RegionRect> | null,
       ) =>
         Effect.gen(function* () {
           const frms = framing ?? regions;
-          const crop: ImageRect | undefined =
+          const crop: CanvasRect | undefined =
             frms.length > 0
               ? [
-                  Math.max(
-                    0,
-                    Math.floor(Math.min(...frms.map((x) => x.x)) - CROP_MARGIN),
-                  ),
-                  Math.max(
-                    0,
-                    Math.floor(Math.min(...frms.map((x) => x.y)) - CROP_MARGIN),
-                  ),
+                  Math.floor(Math.min(...frms.map((x) => x.x)) - CROP_MARGIN),
+                  Math.floor(Math.min(...frms.map((x) => x.y)) - CROP_MARGIN),
                   Math.ceil(Math.max(...frms.map((x) => x.x + x.width)) + CROP_MARGIN),
                   Math.ceil(Math.max(...frms.map((x) => x.y + x.height)) + CROP_MARGIN),
                 ]
               : undefined;
-          const toBox = (reg: RegionRect): ImageBox => ({
+          const toBox = (reg: RegionRect): CanvasBox => ({
             left: reg.x,
             top: reg.y,
             right: reg.x + reg.width,
@@ -461,8 +454,8 @@ const scopedDifferences = (out: string) =>
               ] as const,
           );
           const [baseCrop, headCrop, diffCrop] = yield* Effect.all([
-            crop ? edit(baseBytes, { crop }) : Effect.succeed(baseBytes),
-            crop ? edit(headBytes, { crop }) : Effect.succeed(headBytes),
+            edit(baseBytes, { crop }),
+            edit(headBytes, { crop }),
             edit(headBytes, {
               wash: "rgba(255,255,255,0.6)",
               marks: [
@@ -475,7 +468,7 @@ const scopedDifferences = (out: string) =>
                   outlined: after.filter((reg) => reg.kind !== "changed").map(toBox),
                 },
               ],
-              ...(crop ? { crop } : {}),
+              crop,
             }),
           ]);
           yield* tryUser(() => {
@@ -510,7 +503,6 @@ export interface StillsDeps<R = never> {
   >;
   readonly compare: (name: string) => Effect.Effect<CompareResult, unknown, R>;
   readonly crop: (
-    name: string,
     folder: string,
     regions: ReadonlyArray<RegionRect>,
     framing: ReadonlyArray<RegionRect> | null,
@@ -563,7 +555,6 @@ export const runStills = <R>(
                   .map((a) => a.region)
                   .filter((r) => r !== null);
                 yield* deps.crop(
-                  state.name,
                   folder,
                   diff.regions,
                   framing.length > 0 ? framing : null,

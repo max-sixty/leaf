@@ -69,7 +69,6 @@ const createHarness = () => {
     compareFn: (_name: string): Effect.Effect<CompareResult, unknown> =>
       Effect.succeed({ changed: 1, regions: [] }),
     cropFn: (
-      _name: string,
       folder: string,
       _r: ReadonlyArray<RegionRect>,
       _f: ReadonlyArray<RegionRect> | null,
@@ -93,9 +92,9 @@ const createHarness = () => {
           h.compared.push(name);
           return h.compareFn(name);
         },
-        crop: (name, folder, regions, framing) => {
+        crop: (folder, regions, framing) => {
           h.cropped.push(path.basename(folder));
-          return h.cropFn(name, folder, regions, framing);
+          return h.cropFn(folder, regions, framing);
         },
         visitState: ({ state, folder }) =>
           Effect.gen(function* () {
@@ -247,10 +246,10 @@ describe("leaf-dev stills", () => {
         phase === "comparison" && name === "broken"
           ? Effect.fail(userError("Image decoding failed"))
           : origCompare(name);
-      h.cropFn = (name, folder, r, f) =>
+      h.cropFn = (folder, r, f) =>
         phase === "crop" && path.basename(folder) === "broken"
           ? Effect.fail(userError("Crop writing failed"))
-          : origCrop(name, folder, r, f);
+          : origCrop(folder, r, f);
 
       const res = await Effect.runPromise(
         runStills(

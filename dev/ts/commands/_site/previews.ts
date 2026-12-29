@@ -165,7 +165,6 @@ export const previewsCommand = Command.make(
         });
         const origin = yield* serveExamples(site);
         const page = yield* openTab(browser, WINDOW);
-        // The capture page's own content policy would apply to work done in it.
         const { edit: editImage } = yield* openImageEditor(browser);
         const errors: Array<RenderFinding> = [];
         collectPageExceptions(page, errors);

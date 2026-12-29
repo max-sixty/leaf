@@ -615,7 +615,7 @@ export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
     adapterIsLive: (sessionId: string) =>
       Context.get(ctx, FileLock).probeHeld(home.sessionLeasePath(sessionId, "adapter")),
     pageState: runArmLeaf(REPO_ROOT, null, ["page", "state", pageDir], {
-      exactEnv: env,
+      env,
     }).pipe(
       Effect.flatMap((out) =>
         decodeJson(WholePageStateSchema, out, "invalid page state JSON"),
@@ -706,7 +706,7 @@ export const withIsolated = Effect.fn("journey.withIsolated")(function* (
   yield* Effect.addFinalizer((exit) =>
     Effect.gen(function* () {
       yield* runArmLeaf(REPO_ROOT, null, ["server", "stop", paths.page], {
-        exactEnv: env,
+        env,
       }).pipe(Effect.ignore);
       const left = yield* stopLeftRunning(root).pipe(Effect.orElseSucceed(() => []));
       if (left.length > 0) {

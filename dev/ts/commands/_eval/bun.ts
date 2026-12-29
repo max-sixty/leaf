@@ -13,7 +13,6 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { Effect } from "effect";
-import { execArmLeaf } from "../../lib/arms.ts";
 import { checkFlag, requireValue } from "../../lib/errors.ts";
 import { MODELS } from "../../lib/harnesses/models.ts";
 import {
@@ -31,7 +30,7 @@ import {
   traceResult,
   traceSummary,
 } from "../../lib/harnesses/traces.ts";
-import { runChecked } from "../../lib/process.ts";
+import { runChecked, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { definition } from "./eval-cases.ts";
 import { type ExecutorOptions, spent } from "./executor.ts";
@@ -124,11 +123,9 @@ export const executeScenario = Effect.fn("bunEval.executeScenario")(function* (
     out: path.join(work, "stream.jsonl"),
     stderr: path.join(work, "err.txt"),
   });
-  // Run in the exact minimal bare-machine env (host Bun/Homebrew excluded from PATH and
-  // BUN_/HOMEBREW_/MISE_ blanked) rather than `armEnvironment`, which inherits host vars.
-  const ran = yield* execArmLeaf(payload, null, ["page", "list"], {
+  const ran = yield* runProcess(path.join(payload, "bin", "leaf"), ["page", "list"], {
     cwd,
-    exactEnv: { ...env, HOME: home },
+    env: { ...env, HOME: home },
   });
   const installed = Object.entries(DEFINITION.cases)
     .filter(([, { inputs }]) => holdsBun(path.join(home, inputs.installed)))

@@ -89,20 +89,14 @@ export const describeArms = (arms: Readonly<Record<string, string>>): string =>
     .map(([name, commit]) => `${name} ${commit.slice(0, 10)}`)
     .join(" vs ");
 
-type ArmLeafEnvOptions =
-  | {
-      /** Extra variables layered onto `armEnvironment`. */
-      readonly env?: Readonly<Record<string, string | undefined>>;
-      readonly exactEnv?: never;
-    }
-  | {
-      /** Exact subprocess environment, bypassing `armEnvironment`. */
-      readonly exactEnv: Readonly<Record<string, string | undefined>>;
-      readonly env?: never;
-    };
+interface ArmLeafRunnerOptions {
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly cwd?: string;
+}
 
-type ArmLeafRunnerOptions = { readonly cwd?: string } & ArmLeafEnvOptions;
-type ArmLeafOptions = { readonly stdin?: string } & ArmLeafRunnerOptions;
+interface ArmLeafOptions extends ArmLeafRunnerOptions {
+  readonly stdin?: string;
+}
 
 /** Run `<armDir>/bin/leaf` and return `{ stdout, stderr, exitCode }` without failing on non-zero exit. */
 export const execArmLeaf = Effect.fn("arms.execArmLeaf")(function* (
@@ -111,15 +105,10 @@ export const execArmLeaf = Effect.fn("arms.execArmLeaf")(function* (
   args: ReadonlyArray<string>,
   options?: ArmLeafOptions,
 ) {
-  const env =
-    options?.exactEnv !== undefined
-      ? stateDir !== null
-        ? { ...options.exactEnv, XDG_STATE_HOME: stateDir }
-        : options.exactEnv
-      : armEnvironment({
-          ...(stateDir !== null ? { XDG_STATE_HOME: stateDir } : {}),
-          ...options?.env,
-        });
+  const env = armEnvironment({
+    ...(stateDir !== null ? { XDG_STATE_HOME: stateDir } : {}),
+    ...options?.env,
+  });
   return yield* runProcess(path.join(armDir, "bin", "leaf"), args, {
     cwd: options?.cwd ?? REPO_ROOT,
     env,
@@ -150,7 +139,7 @@ export const runArmLeaf = Effect.fn("arms.runArmLeaf")(function* (
 /** Bind `<armDir>/bin/leaf` (and optional `stateDir` / `options`) into a `LeafRunner`. */
 export const armLeafRunner =
   (
-    armDir: string = REPO_ROOT,
+    armDir: string,
     stateDir: string | null = null,
     options?: ArmLeafRunnerOptions,
   ): LeafRunner =>

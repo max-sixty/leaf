@@ -5,18 +5,9 @@
 import { Cause, Effect, Exit } from "effect";
 import { Flag } from "effect/cli";
 import { firstLine } from "../../../../server/render/probes.ts";
-import {
-  type Arm,
-  armEntries,
-  type Arms,
-  chooseArms,
-  optionalBaseFlag as baseFlag,
-} from "../../lib/arms.ts";
 import { ENGINES } from "../../lib/browser.ts";
-import type { ImageRect } from "../../lib/images.ts";
+import type { CanvasRect } from "../../lib/images.ts";
 import type { Box } from "./pin-cases.ts";
-
-export { type Arm, armEntries, type Arms, baseFlag, chooseArms };
 
 export const browserFlag = Flag.Literals("browser", ENGINES).pipe(
   Flag.withDefault("chromium" as const),
@@ -33,7 +24,7 @@ export const frame = (
   pad: number,
   width: number,
   height: number,
-): ImageRect => [
+): CanvasRect => [
   Math.max(0, Math.min(...boxes.map((b) => b.left)) - pad),
   Math.max(0, Math.min(...boxes.map((b) => b.top)) - pad),
   Math.min(width, Math.max(...boxes.map((b) => b.right)) + pad),

@@ -58,7 +58,7 @@ async function withIsolatedSession<T>(
 
   const runLeaf = armLeafRunner(REPO_ROOT, null, {
     cwd: session.dir,
-    exactEnv: env,
+    env,
   });
 
   const runLeafPromise = (args: ReadonlyArray<string>, stdin?: string) =>

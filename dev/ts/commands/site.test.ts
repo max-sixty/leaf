@@ -31,9 +31,7 @@ import {
 import { startWebsiteServer } from "../../../worker/server/http.ts";
 import { SITE_MANIFEST } from "../../../worker/server/constants.ts";
 import { armLeafRunner } from "../lib/arms.ts";
-import { launchHeadlessShell, openTab } from "../lib/browser.ts";
-import { tryAsync, userError } from "../lib/cli.ts";
-import { openImageEditor } from "../lib/images.ts";
+import { userError } from "../lib/cli.ts";
 import { pinnedAssets } from "../lib/leaf-assets.ts";
 import { answered } from "../lib/page-client.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
@@ -287,30 +285,6 @@ describe("site demo", () => {
 });
 
 describe("site previews and build", () => {
-  it("resizes a screenshot to a JPEG of the size the catalog reserves", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const browser = yield* launchHeadlessShell();
-          const page = yield* openTab(browser, { size: [1440, 900] });
-          yield* tryAsync(() =>
-            page.setContent('<body style="background: rgb(200, 40, 40)">'),
-          );
-          const png = yield* tryAsync(() => page.screenshot());
-          const { edit, decode } = yield* openImageEditor(browser);
-          const jpeg = yield* edit(png, { resize: [896, 560], format: "jpeg" });
-          expect([...jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
-          const { width, height, rgba } = yield* decode(jpeg);
-          expect([width, height]).toEqual([896, 560]);
-          const middle = (280 * width + 448) * 4;
-          for (const [channel, value] of [200, 40, 40].entries()) {
-            expect(Math.abs(rgba[middle + channel]! - value)).toBeLessThan(4);
-          }
-        }),
-      ),
-    );
-  });
-
   it("bootstraps a new catalog entry and serves it through the live website route", async () => {
     const dir = makeTempDir();
     await Effect.runPromise(

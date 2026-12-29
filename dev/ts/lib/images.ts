@@ -1,5 +1,5 @@
 /**
- * Canonical Playwright canvas image editor and pixel decoder backed by
+ * Playwright canvas image editor and pixel decoder backed by
  * `dev/in_page/browser_probes.ts`, shared by `stills`, `placement`, and `site`.
  */
 import { Effect } from "effect";
@@ -14,13 +14,11 @@ import type {
 import { browserProbes } from "./browser.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
 
-export type ImageBox = CanvasBox;
-export type ImageRect = CanvasRect;
-type ImageEdit = Omit<CanvasImageEdit, "b64">;
+export type { CanvasBox, CanvasRect };
 
 export type ImageEditor = (
   data: Uint8Array,
-  opts?: ImageEdit,
+  opts?: Omit<CanvasImageEdit, "b64">,
 ) => Effect.Effect<Uint8Array, CliError.UserError>;
 
 interface DecodedImage {
@@ -28,16 +26,6 @@ interface DecodedImage {
   readonly height: number;
   readonly rgba: Uint8Array;
 }
-
-interface CanvasImageTools {
-  readonly edit: ImageEditor;
-  readonly decode: (
-    data: Uint8Array,
-  ) => Effect.Effect<DecodedImage, CliError.UserError>;
-}
-
-const toBase64 = (data: Uint8Array): string =>
-  Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("base64");
 
 /** Open a scoped blank tab on `browser` for canvas cropping, marking, washing,
  *  resizing, JPEG encoding, and RGBA pixel decoding. */
@@ -48,21 +36,19 @@ export const openImageEditor = Effect.fn("images.openImageEditor")(function* (
   const edit: ImageEditor = (data, opts = {}) =>
     tryAsync(async () => {
       const out = await browserProbes.call("editImageInCanvas", page, {
-        b64: toBase64(data),
+        b64: Buffer.from(data).toString("base64"),
         ...opts,
       });
       return new Uint8Array(Buffer.from(out, "base64"));
     }).pipe(Effect.mapError((err) => userError(`editing image: ${err.message}`, err)));
-  const decode = (
-    data: Uint8Array,
-  ): Effect.Effect<DecodedImage, CliError.UserError> =>
+  const decode = (data: Uint8Array): Effect.Effect<DecodedImage, CliError.UserError> =>
     tryAsync(async () => {
       const { width, height, rgba } = await browserProbes.call(
         "decodeImageInCanvas",
         page,
-        toBase64(data),
+        Buffer.from(data).toString("base64"),
       );
       return { width, height, rgba: new Uint8Array(Buffer.from(rgba, "base64")) };
     }).pipe(Effect.mapError((err) => userError(`decoding image: ${err.message}`, err)));
-  return { edit, decode } satisfies CanvasImageTools;
+  return { edit, decode };
 });

@@ -70,11 +70,15 @@ describe("openImageEditor", () => {
           const filledInterior = pixel(markedDecoded.rgba, markedDecoded.width, 40, 35);
           expect(filledInterior[0]).toBeGreaterThan(bg[0] + 10);
 
-          // Resize + JPEG output.
+          // Resize + JPEG output (including decoded pixel color fidelity).
           const jpeg = yield* edit(png, { resize: [50, 40], format: "jpeg" });
           expect([...jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
           const jpegDecoded = yield* decode(jpeg);
           expect([jpegDecoded.width, jpegDecoded.height]).toEqual([50, 40]);
+          const mid = pixel(jpegDecoded.rgba, jpegDecoded.width, 25, 20);
+          for (const [channel, value] of [20, 40, 60].entries()) {
+            expect(Math.abs(mid[channel]! - value)).toBeLessThan(4);
+          }
         }),
       ),
     );

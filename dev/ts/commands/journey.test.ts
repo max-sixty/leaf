@@ -108,7 +108,7 @@ const runLeaf = (
   stdin?: string,
 ) =>
   runArmLeaf(REPO_ROOT, null, args, {
-    exactEnv: env,
+    env,
     ...(stdin !== undefined ? { stdin } : {}),
   });
 

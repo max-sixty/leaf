@@ -56,11 +56,7 @@ import {
 } from "./browser.ts";
 import { asUserError, tryAsync, tryUser, userError } from "./cli.ts";
 import { type IosSafariSession, type IosTab, launchIosSafari } from "./ios-safari.ts";
-import {
-  makePageClient,
-  type PageClient,
-  type PageStateSnapshot,
-} from "./page-client.ts";
+import { makePageClient, type PageStateSnapshot } from "./page-client.ts";
 import {
   preparePage,
   readEventLines,
@@ -163,7 +159,6 @@ export interface ServedPage {
   readonly arm: string;
   readonly state: string;
   readonly client: AsyncPageClient;
-  readonly pageClient: PageClient;
   readonly leaf: (
     args: ReadonlyArray<string>,
     options?: { readonly session?: string },
@@ -294,7 +289,6 @@ export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
       state: () => run(rawClient.state),
       post: (event) => run(rawClient.post(event)),
     },
-    pageClient: rawClient,
     leaf: (args, options) =>
       runArmLeaf(
         armDir,

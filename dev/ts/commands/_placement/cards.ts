@@ -14,6 +14,12 @@ import { EventRecord } from "../../../../server/records/events.ts";
 import { waitUntilReady } from "../../../../server/render/probes.ts";
 import { escapeHtml } from "../../../../server/source/html.ts";
 import {
+  armEntries,
+  type Arms,
+  chooseArms,
+  optionalBaseFlag as baseFlag,
+} from "../../lib/arms.ts";
+import {
   type Engine,
   inPage,
   launchEngine,
@@ -37,15 +43,7 @@ import { galleryPage, media, shot } from "../../lib/gallery.ts";
 import { openImageEditor } from "../../lib/images.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { serveArmSource, type ServedPage } from "../../lib/visits.ts";
-import {
-  armEntries,
-  type Arms,
-  baseFlag,
-  browserFlag,
-  capitalize,
-  captureOutcome,
-  chooseArms,
-} from "./harness.ts";
+import { browserFlag, capitalize, captureOutcome } from "./harness.ts";
 import type { Box } from "./pin-cases.ts";
 
 const ORANGE = [247, 103, 7] as const;
@@ -745,7 +743,7 @@ const answerReader = Effect.fn(function* (
 });
 
 const caughtUp = (page: Playwright.Page, served: ServedPage) =>
-  served.pageClient.state.pipe(
+  tryAsync(() => served.client.state()).pipe(
     Effect.flatMap((s) => waitUntilReady(page, s, { through: "state" })),
     Effect.andThen(tryAsync(() => settle(page))),
   );
@@ -849,12 +847,14 @@ const runJourney = Effect.fn(function* (
   yield* tryAsync(() => settle(page));
   if (item.thread.length > 1 && rootId !== null) {
     for (let rest = item.thread.slice(1), n = 0; n < rest.length; n += 2) {
-      yield* served.pageClient.post({
-        kind: "reply",
-        parent: rootId,
-        attempt: `placements-turn-${String(n).padStart(3, "0")}`,
-        text: rest[n]!,
-      });
+      yield* tryAsync(() =>
+        served.client.post({
+          kind: "reply",
+          parent: rootId,
+          attempt: `placements-turn-${String(n).padStart(3, "0")}`,
+          text: rest[n]!,
+        }),
+      );
       yield* answerReader(
         served,
         rest[n + 1]!,
@@ -927,12 +927,10 @@ export const cardsCommand = Command.make(
     const mediaDir = path.join(outDir, "media");
     fs.mkdirSync(mediaDir, { recursive: true });
     const fixtures = new Map<CardLayout, string>();
-    const fixturesDir = path.join(scratch, "fixtures");
-    fs.mkdirSync(fixturesDir, { recursive: true });
     for (const [item] of runs) {
       if (!fixtures.has(item.layout)) {
         const html = cardFixture(item.layout);
-        const fixturePath = path.join(fixturesDir, `${item.layout}.html`);
+        const fixturePath = path.join(scratch, `fixture-${item.layout}.html`);
         fs.writeFileSync(fixturePath, html);
         fixtures.set(item.layout, fixturePath);
         fs.writeFileSync(path.join(outDir, `fixture-${item.layout}.html`), html);

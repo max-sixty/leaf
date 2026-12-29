@@ -571,7 +571,7 @@ export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
 
       return yield* Effect.scoped(
         Effect.gen(function* () {
-          const run = armLeafRunner(REPO_ROOT, null, { exactEnv: demoEnv });
+          const run = armLeafRunner(REPO_ROOT, null, { env: demoEnv });
           const pageDir = path.join(scratch, "page");
           const moduleFailure = yield* scopedClaudeCodeModule(
             sessionId,

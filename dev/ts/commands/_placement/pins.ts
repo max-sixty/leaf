@@ -9,6 +9,7 @@ import { Console, Effect, Option } from "effect";
 import { Command } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { escapeHtml } from "../../../../server/source/html.ts";
+import { type Arm, chooseArms, optionalBaseFlag as baseFlag } from "../../lib/arms.ts";
 import {
   inPage,
   launchHeadlessShell,
@@ -20,10 +21,14 @@ import {
 import { runDirectory, tryAsync } from "../../lib/cli.ts";
 import type * as PinReadingMod from "../../../in_page/pin_reading.ts";
 import { galleryPage, media, shot } from "../../lib/gallery.ts";
-import { type ImageEditor, type ImageRect, openImageEditor } from "../../lib/images.ts";
+import {
+  type CanvasRect,
+  type ImageEditor,
+  openImageEditor,
+} from "../../lib/images.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { serveArmSource } from "../../lib/visits.ts";
-import { type Arm, baseFlag, chooseArms, frame } from "./harness.ts";
+import { frame } from "./harness.ts";
 import {
   accepted,
   anchors,
@@ -63,7 +68,7 @@ export interface PinArmsResult {
   readonly head: PinArmResult;
 }
 
-export const frameForPinCase = (readings: ReadonlyArray<PinReading>): ImageRect => {
+export const frameForPinCase = (readings: ReadonlyArray<PinReading>): CanvasRect => {
   const [l, t, r, b] = frame(
     readings.flatMap((rd) => [rd.box, ...rd.pins.flatMap((p) => p.entries)]),
     16,
@@ -89,7 +94,7 @@ export const writePinsReport = Effect.fn(function* (
   const mediaDir = path.join(reportDir, "media");
   fs.rmSync(mediaDir, { recursive: true, force: true });
   fs.mkdirSync(mediaDir, { recursive: true });
-  const cropPin = (seen: PinCapture, rect: ImageRect, outPath: string) =>
+  const cropPin = (seen: PinCapture, rect: CanvasRect, outPath: string) =>
     editPng(seen.shotBytes, {
       marks: [{ color: BLUE, outlined: seen.reading.targets.flatMap((t) => t.parts) }],
       scale: SCALE,
@@ -167,12 +172,14 @@ const captureArm = Effect.fn(function* (
     path.join(scratch, armName),
   );
   for (const ev of events())
-    yield* served.pageClient.post({
-      kind: ev.kind,
-      revision: ev.revision,
-      text: ev.text,
-      anchor: ev.anchor,
-    });
+    yield* tryAsync(() =>
+      served.client.post({
+        kind: ev.kind,
+        revision: ev.revision,
+        text: ev.text,
+        anchor: ev.anchor,
+      }),
+    );
 
   const cases: Record<string, Record<PinViewport, PinCapture>> = Object.fromEntries(
     CASES.map((c) => [c.name, {} as Record<PinViewport, PinCapture>]),

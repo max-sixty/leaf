@@ -284,7 +284,7 @@ export const answeringAntigravity = Effect.fn("journey.antigravity.answering")(
           { XDG_STATE_HOME: paths.state, XDG_CONFIG_HOME: configDir },
           { payload: pluginDir },
         );
-        yield* runArmLeaf(pluginDir, null, ["--root"], { exactEnv: env });
+        yield* runArmLeaf(pluginDir, null, ["--root"], { env });
         return env;
       }),
     );

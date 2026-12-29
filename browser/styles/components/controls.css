@@ -1442,12 +1442,15 @@ input[data-lf-voice="leaf"]::placeholder {
 /* The fold face: the line a folded group stands as, which opens and closes it, a
    settled decision's (lf-options-settled.js). It runs the group's width, its words at
    weight 600 after the disclosure arrow, which the line's gap parts from them, and
-   draws no frame until a hovering pointer shows its edge; its ring stands inside it,
-   as a row's does. */
+   anything after them, such as a count, at its end. It draws no frame until a hovering
+   pointer shows its edge; its ring stands inside it, as a row's does. */
 .lf-fold {
-  display: flex;
+  display: grid;
   width: 100%;
+  grid-template-columns: auto 1fr;
+  grid-auto-flow: column;
   align-items: baseline;
+  align-content: center;
   min-height: var(--lf-aim-floor);
   gap: var(--lf-sp-2);
   padding: 7px 0;
@@ -1460,9 +1463,11 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 .lf-fold::before {
-  flex: none;
   align-self: start;
   margin-inline-end: 0;
+}
+.lf-fold[data-lf-band] {
+  color: var(--lf-muted);
 }
 @media (hover: hover) {
   .lf-fold:hover {

@@ -1664,7 +1664,7 @@ function pageMenuItems(
   );
 }
 
-// The head of a band the user folds: its caret, its name and its count.
+// The head of a band the user folds: its name and its count.
 function bandToggle(
   h                      ,
   band
@@ -1678,15 +1678,12 @@ function bandToggle(
 ) {
   return h.button
     .attrs(pressAttributes("fold", "lf-fleet-band-toggle"))
+    .attr("data-lf-band", "")
     .attr("data-lf-glide", `band:${band.id}`)
     .attr("aria-expanded", band.open ? "true" : "false")
     .attr("disabled", exhibit ? "" : undefined)
     .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
     .children(
-      h.span
-        .class("lf-fleet-band-caret")
-        .attr("aria-hidden", "true")
-        .children(band.open ? "▾" : "▸"),
       h.span.class("lf-fleet-band-label").children(band.label),
       h.span.class("lf-fleet-band-count").children(String(band.count)),
     );

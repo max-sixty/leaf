@@ -1,6 +1,7 @@
 /** Where the user is: each place's page, how a user gets there, and the box that marks
  *  it. */
 import type { Locator, Page } from "playwright/test";
+import type * as PageHoldsStill from "../../../in_page/page_holds_still.ts";
 import { swipe } from "../../browser/controls/touch.ts";
 import { seatedReply } from "../../browser/drafts/helpers.ts";
 import {
@@ -12,6 +13,7 @@ import {
   textField,
 } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { PANEL, panelSettled, resized, scrollSettled } from "../../harness/waits.ts";
 import { type PlaceWindow, SCROLL, settle } from "./measure.ts";
 import { ASKS, type PageName } from "./pages.ts";
@@ -119,6 +121,10 @@ async function scrollToEnd(page: Page): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await scrollSettled(page);
 }
+
+export const pageHoldsStill = inPage<typeof PageHoldsStill>(
+  "tests/in_page/page_holds_still.js",
+);
 
 /** A point over the page's left edge, on no control and no words. */
 export const ASIDE = [12, 450] as const;
@@ -462,16 +468,18 @@ const markDialLine: Put = (page) =>
   });
 
 /** For a reader in the middle of a paragraph that began above the window: the first
- *  letter of the line at the reading line, a quarter down the window, found once, and
- *  from the fold on, the gist. Its box lands where those letters stood, which puts its own
- *  letters half a leading lower, 2.1-2.5px, a step below what the eye takes in across a
- *  fold. */
-const markDialWords: Put = (page) =>
-  page.evaluate(() => {
+ *  letter of the line at the runtime's reading line, found once, and from the fold on,
+ *  the gist. Its box lands where those letters stood, which puts its own letters half a
+ *  leading lower, 2.1-2.5px, a step below what the eye takes in across a fold. A line a
+ *  quarter down the whole window would be a different line from the runtime's wherever a
+ *  line break falls between the two. */
+const markDialWords: Put = async (page) => {
+  const line = await pageHoldsStill.call("readingLine", page);
+  await page.evaluate((line) => {
     const em = document.querySelector("#incident-cause-1 em")!;
     const { offsetNode, offset } = document.caretPositionFromPoint(
       em.parentElement!.getBoundingClientRect().left + 1,
-      innerHeight / 4,
+      line,
     )!;
     const text = offsetNode as Text;
     const at = offset + text.data.slice(offset).search(/\S/);
@@ -483,7 +491,8 @@ const markDialWords: Put = (page) =>
       if (!em.checkVisibility()) win.lfDialFolded = true;
       return win.lfDialFolded ? document.getElementById("incident-cause-gist") : words;
     };
-  });
+  }, line);
+};
 
 /** Read the fourth line of the diff after the impact's gist, which began 110px down the
  *  window. */

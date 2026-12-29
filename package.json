@@ -34,9 +34,8 @@
     "test:server:edited": "f() { files=$(git diff --name-only --diff-filter=d \"$1\" -- 'server/*.test.ts' 'worker/server/*.test.ts') && echo \"$files\" | xargs -r pnpm run test:server --tags-filter=integration; }; f",
     "test:worker-server": "bun --bun node_modules/vitest/vitest.mjs run --config .config/vitest.server.config.ts worker/server",
     "test:dev": "bun --bun node_modules/vitest/vitest.mjs run --config .config/vitest.dev.config.ts",
-    "test:dev-node": "node --test dev/tests/node/*.cjs",
-    "eval:legibility": "bun evals/control-legibility/views.ts && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/control-legibility/promptfooconfig.yaml -o .tmp/control-legibility/results.json",
-    "eval:root-guidance": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo eval -c evals/root-guidance/promptfooconfig.mjs",
+    "eval:legibility": "bun evals/control-legibility/views.ts && PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 bun --bun node_modules/promptfoo/dist/src/entrypoint.js eval -c evals/control-legibility/promptfooconfig.yaml -o .tmp/control-legibility/results.json",
+    "eval:root-guidance": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 bun --bun node_modules/promptfoo/dist/src/entrypoint.js eval -c evals/root-guidance/promptfooconfig.ts",
     "eval:view": "PROMPTFOO_DISABLE_TELEMETRY=1 PROMPTFOO_DISABLE_UPDATE_CHECK=1 promptfoo view -y",
     "site:dev": "dev/leaf-dev site build && wrangler dev --config worker/wrangler.toml",
     "deploy:dev": "worker/deploy-dev.sh"

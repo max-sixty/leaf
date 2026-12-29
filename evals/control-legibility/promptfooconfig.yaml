@@ -5,11 +5,11 @@ description: Control legibility
 prompts:
   - "{{mode}}: {{context}}"
 providers:
-  - id: file://provider.mjs
+  - id: file://provider.ts
 defaultTest:
   assert:
     - type: javascript
-      value: file://grade.mjs
+      value: file://grade.ts
 tests: file://../../.tmp/control-legibility/tests.json
 sharing: false
 evaluateOptions:

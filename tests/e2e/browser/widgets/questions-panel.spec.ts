@@ -725,7 +725,7 @@ test("work arriving and ending leaves the lines read while a Done line stands op
       state,
       ...(text && { text }),
     });
-  for (let i = 1; i <= 12; i += 1) await task(`part-${i}`, "queued");
+  for (let i = 1; i <= 12; i += 1) await task(`part-${i}`, "later");
   await openPage(page, served.url);
   await resized(page, 1000, 420);
   await page.locator("#yes-12").click();
@@ -900,21 +900,25 @@ test(
       author: "agent",
       agent: "Claude",
       revision: 1,
-      text: SHIP_CHOICE_TEXT,
+      text:
+        "Is this note right?\n\n" +
+        '<lf-group id="note-ask" label="Which words?"><h3>Which words?</h3>' +
+        '<lf-playground id="note"><form><label>Words <input name="words"></label>' +
+        "<button>Send the words</button></form></lf-playground></lf-group>",
     });
     await openPage(page, served.url);
     await resized(page, 1000, 560);
     const view = await openQuestions(page);
-    const card = onCard(page, "widget:ship");
+    const card = onCard(page, "widget:note");
     await openLine(card);
-    await card.getByRole("button", { name: "Something else" }).click();
-    const field = card.locator("#ship .lf-options-write leaf-text");
+    const field = card.getByRole("textbox", { name: "Words" });
+    await field.click();
     await expect(field).toBeFocused();
     await page.keyboard.type("After the audit");
     const at = (await boxOf(field)).y;
     const kept = async () => {
       await expect(field).toBeFocused();
-      await expect(field).toHaveJSProperty("value", "After the audit");
+      await expect(field).toHaveValue("After the audit");
       expectNear((await boxOf(field)).y, at, 1);
     };
 
@@ -942,9 +946,8 @@ test(
     await page.keyboard.press("Escape");
     await panelSettled(page, false);
     await openQuestions(page);
-    await openLine(onCard(page, "widget:ship"));
-    await expect(view.locator("#ship .lf-options-write leaf-text")).toHaveJSProperty(
-      "value",
+    await openLine(onCard(page, "widget:note"));
+    await expect(view.getByRole("textbox", { name: "Words" })).toHaveValue(
       "After the audit, on Monday",
     );
   },
@@ -1521,7 +1524,7 @@ test("a line in Done that draws late leaves the line the reader scrolled to", as
       id: `part-${i}`,
       subject: { kind: "page" },
       title: `Pack part ${i}`,
-      state: "queued",
+      state: "later",
     });
   await openPage(page, served.url);
   await resized(page, 1000, 560);

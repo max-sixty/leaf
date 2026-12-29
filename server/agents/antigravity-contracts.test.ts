@@ -795,6 +795,8 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
 
             for (const [v, ve] of [
               ["1.3.3", 0],
+              ["1.3.4-beta.1", 0],
+              ["1.3", 0],
               ["bad", 0],
               ["1.5.25", 1],
             ] as const) {
@@ -884,8 +886,16 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
           for (const [host, dest, site, want] of [
             ["127.0.0.1:41234", "iframe", "same-site", framed],
             ["localhost:41234", "frame", "cross-site", framed],
+            ["LOCALHOST:41234", "iframe", "same-site", framed],
+            ["[::1]:41234", "iframe", "same-site", framed],
+            ["[::1]", "iframe", "same-site", framed],
+            ["[::ffff:127.0.0.1]:80", "iframe", "same-site", framed],
             ["127.0.0.1:41234", "document", "none", plain],
             ["example.tail.ts.net:41234", "iframe", "same-site", plain],
+            ["evil@localhost", "iframe", "same-site", plain],
+            ["localhost/foo", "iframe", "same-site", plain],
+            ["localhost:99999", "iframe", "same-site", plain],
+            ["", "iframe", "same-site", plain],
             ["preview.example", "iframe", "cross-site", framed],
             ["preview.example", "document", "cross-site", plain],
           ] as const) {

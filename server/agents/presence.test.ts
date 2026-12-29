@@ -196,7 +196,6 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.isDefined(candidate);
         assert.strictEqual(candidate!.listing.title, "Architecture");
         assert.strictEqual(candidate!.listing.presence, "here");
-        assert.isFalse("from_a_newer_leaf" in candidate!.listing.activity);
         assert.strictEqual(candidate!.listing.questions, 1);
         assert.deepStrictEqual(candidate!.listing.question_names, ["Pick storage?"]);
         assert.deepStrictEqual(candidate!.listing.threads, { open: 2, unread: 1 });

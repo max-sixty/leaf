@@ -406,6 +406,11 @@
       border-radius: var(--lf-r-s);
       z-index: -1;
       pointer-events: none;
+      /* Forced colours paint a transparent border, which would frame every option as the
+       * checked one is. */
+      @media (forced-colors: active) {
+        border-color: Canvas;
+      }
     }
     /* At the label's corner, where a key letter for the radio stands clear of its words. */
     fieldset > label > input[type="radio"] {

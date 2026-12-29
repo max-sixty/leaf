@@ -1144,6 +1144,14 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-accent);
   background: var(--lf-accent-tint);
 }
+/* Forced colours drop the tint and paint an unselected word's transparent border, which
+   would frame every word as the selected one is. Keep that border on the canvas. A
+   commit is framed at rest. */
+@media (forced-colors: active) {
+  .lf-btn:not(.lf-commit):is([aria-pressed="false"], [aria-checked="false"]) {
+    border-color: Canvas;
+  }
+}
 /* A selection the page shows only in part (`data-lf-partial`), as Skim once the reader
    opens a gap it folded: the border steps back while the words keep the accent, since
    fainter words read as a disabled control. */

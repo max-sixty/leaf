@@ -1138,15 +1138,11 @@ input[data-lf-voice="leaf"]::placeholder {
   place-items: center;
   justify-content: normal;
 }
-/* A symbol that commits what it stands in wears its tone (`data-lf-tone`), under the
-   pointer too: the user's green for a comment's or a reply's Send, since a thread draws
-   the agent's name in the accent, and the accent for a rewrite's Save and a widget's
-   Send. Disabled, it takes the quiet ink. */
+/* A symbol that commits what it stands in, such as a text box's Send and a rewrite's
+   Save, wears the user's green (`data-lf-tone`), under the pointer too, since what it
+   sends is theirs. Disabled, it takes the quiet ink. */
 .lf-symbol-action[data-lf-tone="user"]:not(:disabled, [aria-disabled="true"]) {
   color: var(--lf-ok-ink);
-}
-.lf-symbol-action[data-lf-tone="accent"]:not(:disabled, [aria-disabled="true"]) {
-  color: var(--lf-accent);
 }
 /* A symbol whose menu, picker or popover is open (`aria-expanded`), such as a
    message's reaction picker, keeps the chip while it shows. */

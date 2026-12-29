@@ -739,10 +739,10 @@ lf-playground[controls="rail"] {
 /* ---------- pictures of a setting's options (pictures.ts) ----------
  *
  * They hang clear of the settings, over the edge of the preview: under the form of the
- * setting aimed at, or beside a rail. An option shows alone unless its `<legend>` is
- * aimed at, its `<fieldset>` has none, or `data-pictures="all"` is set, when all hang in
- * a row. The option that stands wears a solid frame in the accent, and the one aimed at
- * the dashed frame of a state not yet taken. */
+ * setting aimed at, or beside a rail. An option or preset shows alone unless its
+ * `<legend>` is aimed at or `data-pictures="all"` is set, when all hang in a row. The
+ * option that stands wears a solid frame in the accent, and the one aimed at the dashed
+ * frame of a state not yet taken. */
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
 }
@@ -814,7 +814,10 @@ lf-playground[controls] > .lf-playground-pictures {
 /* The option aimed at, roomy and alone (the live preview holds what stands). The others
  * wait behind it, as wide, since all were drawn at one scale. */
 lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
-  --lf-playground-wide: min(42rem + 2 * var(--lf-sp-2), 100dvw - 2 * var(--lf-sp-2));
+  --lf-playground-wide: min(
+    var(--lf-playground-fit, 42rem),
+    100dvw - 2 * var(--lf-sp-2)
+  );
   inline-size: var(--lf-playground-wide);
   grid-auto-columns: minmax(0, 1fr);
 

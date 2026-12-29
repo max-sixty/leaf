@@ -6251,6 +6251,66 @@ test("an option shows alone and roomy by default, flips to the legend strip and 
   expect((await visible.first().boundingBox())!.height).toBeLessThanOrEqual(224);
 });
 
+test("a preset shows alone up to the preview's width, and a non-standing option with no visible change shows no picture", async ({
+  page,
+  serve,
+}) => {
+  const html = leafPage(
+    "Presets",
+    `<style>
+  #p .stage { inline-size: 900px; display: grid; gap: 12px; }
+  #p #top-row { block-size: 160px; background: #eee; }
+  #p #bottom-row { block-size: 40px; background: #eee; }
+  #p[data-lf-playground-field-mode="b"] #top-row { background: gold; }
+  #p[data-lf-playground-field-note="yes"] #bottom-row { background: navy; color: white; }
+</style>
+<lf-playground id="p" label="Pick?" controls="top">
+  <form>
+    <fieldset>
+      <button id="pa" commandfor="p" command="--set" value="mode=a&amp;note=no">Keep A</button>
+      <button id="pb" commandfor="p" command="--set" value="mode=b&amp;note=no">Try B</button>
+    </fieldset>
+    <fieldset>
+      <fieldset id="note-set"><legend>Note</legend>
+        <label id="note-no"><input type="radio" name="note" value="no" checked> No</label>
+        <label id="note-noop"><input type="radio" name="note" value="noop"> Still no <small>No visible change</small></label>
+        <label id="note-yes"><input type="radio" name="note" value="yes"> Yes</label>
+      </fieldset>
+      <label id="mode-field">Mode
+        <select name="mode"><option value="a" selected>A</option><option value="b">B</option></select>
+      </label>
+    </fieldset>
+    <footer><button>Use</button><button type="reset">Reset</button></footer>
+  </form>
+  <div class="stage"><div id="top-row">Top</div><div id="bottom-row">Bottom</div></div>
+</lf-playground>`,
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const served = await serve(html);
+  await openPage(page, served.url);
+  const visible = page.locator(PICTURES).filter({ visible: true });
+
+  await page.locator("#pb").hover();
+  await expect(visible).toHaveCount(1);
+  const presetBox = (await visible.first().boundingBox())!;
+  expect(presetBox.width).toBeGreaterThan(800);
+  const presetScale = await visible
+    .first()
+    .locator("iframe")
+    .evaluate((el) => (el as HTMLElement).style.transform);
+  expect(presetScale).toMatch(/^scale\(1\)(?:\s|$)/);
+
+  // Hovering a non-standing option whose change is invisible hides the picture and falls
+  // back to its <small> words; hovering a sibling with a visible change opens it again.
+  await page.locator("#note-yes").hover();
+  await expect(visible).toHaveCount(1);
+  await page.locator("#note-noop").hover();
+  await expect(visible).toHaveCount(0);
+  await expect(page.locator(PREVIEW)).toHaveText("No visible change");
+  await page.locator("#note-yes").hover();
+  await expect(visible).toHaveCount(1);
+});
+
 test("the pictures follow the page as its agent revises it", async ({
   page,
   serve,
@@ -6504,7 +6564,7 @@ for (const { name, style, presets, expected } of PRESET_DISTINCTION_CASES)
   #pick[data-lf-playground-field-fill="violet"] #main { background: #6b46c1; }
 </style>
 <lf-playground id="pick" label="Which preset?" controls="rail"><form>
-<fieldset>
+<fieldset data-pictures="all">
   ${presets
     .map(
       (value, i) =>

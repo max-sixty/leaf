@@ -90,7 +90,7 @@ import {
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
-import { type Appearance, hang, openPages, TALL_ONE } from "./pictures.js";
+import { type Appearance, hang, openPages } from "./pictures.js";
 
 type Json = Schema.Json;
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -412,8 +412,8 @@ const FormArgs = Schema.Struct({
   sampleFocused: Schema.Boolean,
   /** What each option of the setting the user aims at sets, as form data. */
   outcomes: Schema.NullOr(Schema.Array(Schema.String)),
-  /** Whether only the aimed option shows (roomier cap) rather than all of them. */
-  one: Schema.Boolean,
+  /** Which option shows alone (roomy, framed on what it changes), or null for all. */
+  pointed: Schema.NullOr(Schema.Number),
 });
 type FormArgs = typeof FormArgs.Type;
 
@@ -564,8 +564,11 @@ const reading = (
         answering = true;
       };
 
+      // Whether `picture()` has finished initializing the currently open iframe copies.
+      let ready = false;
       // Pictures the preview with each of `outcomes` set, in a copy of the page for each.
       const picture = async (outcomes: readonly string[]) => {
+        ready = false;
         const frames = [
           ...host.querySelectorAll<HTMLElement>(".lf-playground-picture"),
         ];
@@ -600,11 +603,11 @@ const reading = (
           copy.ownerDocument.dispatchEvent(new Event("lf-page-interface"));
         }
         await null;
+        if (!frames.every(({ isConnected }) => isConnected)) return;
+        ready = copies.length > 0;
         send(
           Message.Pictured({
-            shows:
-              copies.length > 0 &&
-              hang(frames, copies, args.one ? TALL_ONE : undefined),
+            shows: ready && hang(frames, copies, args.pointed),
           }),
         );
       };
@@ -879,15 +882,18 @@ const reading = (
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
           const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
-          const flipped = !aimed && next.one !== args.one && next.outcomes !== null;
+          const flipped =
+            !aimed && next.pointed !== args.pointed && next.outcomes !== null;
+          if (!next.outcomes) ready = false;
           args = next;
-          if (aimed)
+          if (aimed) {
+            ready = false;
             void picture(aimed).catch((error: unknown) => {
               // Such as a canvas that holds another site's picture, which can't be read.
               reportError(error);
               if (same(args.outcomes, aimed)) send(Message.Pictured({ shows: false }));
             });
-          else if (flipped) {
+          } else if (flipped && ready) {
             const frames = [
               ...host.querySelectorAll<HTMLElement>(".lf-playground-picture"),
             ];
@@ -897,8 +903,17 @@ const reading = (
                 ?.contentDocument?.getElementById(host.id);
               return copy ? [copy] : [];
             });
-            if (frames.length && copies.length === frames.length)
-              hang(frames, copies, next.one ? TALL_ONE : undefined);
+            if (frames.length && copies.length === frames.length) {
+              try {
+                const shows = hang(frames, copies, next.pointed);
+                if (!shows) ready = false;
+                send(Message.Pictured({ shows }));
+              } catch (error) {
+                reportError(error);
+                ready = false;
+                send(Message.Pictured({ shows: false }));
+              }
+            }
           }
           if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
           const writing = document.activeElement;
@@ -1077,9 +1092,9 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
     ),
   );
 
-// In Leaf's layout, aiming at an option shows a picture of it alone, roomy, with the
-// words of its `<small>` under it (defaults.css). Aiming at the setting's `<legend>`, a
-// `<fieldset>` without a `<legend>`, or a setting marked `data-pictures="all"`, shows
+// In Leaf's layout, aiming at an option or preset shows a picture of it alone, sized to
+// the preview and free space, with the words of its `<small>` under it (defaults.css).
+// Aiming at the setting's `<legend>`, or a setting marked `data-pictures="all"`, shows
 // every option side by side. Where no picture shows a difference, the option's own words
 // show as a tooltip.
 const tipping = (host: HTMLElement) =>
@@ -1786,14 +1801,18 @@ export const Playground = Html.component({
       }).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
-    // Every option of a setting has the same pictures.
+    // Keep open frames across options of the same setting while they show a picture;
+    // reset after a false result so moving to a sibling that does differ tries again.
     AimedOption: ($, { tip }) =>
       tip && tip.setting === $.model.away
         ? $
         : $.evolve({
             tip,
             away: null,
-            pictured: tip?.setting === $.model.tip?.setting ? $.model.pictured : null,
+            pictured:
+              tip?.setting === $.model.tip?.setting && $.model.pictured === true
+                ? true
+                : null,
           }),
     PutAway: ($, { below }) => {
       const { tip } = $.model;
@@ -2078,9 +2097,13 @@ export const Playground = Html.component({
         typeof each !== "string" && each.tag === "legend",
     );
     const one =
-      Boolean(setting && legend) &&
+      Boolean(setting) &&
       setting!.attrs["data-pictures"] !== "all" &&
-      tip?.option !== legend!.key;
+      tip?.option !== legend?.key;
+    const pointedIndex = one
+      ? options.findIndex(({ node }) => node.key === tip?.option)
+      : -1;
+    const pointed = pointedIndex >= 0 ? pointedIndex : null;
     const small = options.find(({ node }) => node.key === tip?.option)?.small;
     const drawPictures = () =>
       h.div
@@ -2211,7 +2234,7 @@ export const Playground = Html.component({
       seen,
       sampleFocused,
       outcomes,
-      one,
+      pointed,
     };
     return drawRoot(h, (root) => {
       const box = root

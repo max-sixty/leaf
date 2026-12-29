@@ -156,7 +156,7 @@ function changesIn(
   copies: readonly Element[],
   corners: readonly DOMRect[],
   parts: boolean,
-): Change[] {
+): { looks: Change[]; words: Change[] } {
   const looks: Change[] = [];
   const words: Change[] = [];
   const visit = (each: readonly Element[], before: readonly Box[]): readonly Box[] => {
@@ -228,26 +228,45 @@ function changesIn(
     copies,
     copies.map(() => corner),
   );
-  return looks.length ? looks : words;
+  return { looks, words };
 }
 
-// The tallest a picture stands in the all-options strip or alone, and the room it leaves
-// round what it shows.
+// The tallest a picture stands in the all-options strip, and the room it leaves round
+// what it shows. A single picture uses whatever space stands free beside the rail or
+// above or below the form.
 const TALL = 220;
-export const TALL_ONE = 360;
 const ROOM = 14;
 
 /** Show in `frames` what differs between `copies` of a playground, each in its own frame's
- *  page, and say whether anything does. `maxTall` raises the height cap when one picture
- *  shows alone. */
+ *  page, and say whether anything does. When `pointed` is given, only that option shows,
+ *  sized to the preview and available room (never above life size), framed on what it
+ *  changes against the option that stands (or nothing if it changes nothing visible). */
 export function hang(
   frames: readonly HTMLElement[],
   copies: readonly HTMLElement[],
-  maxTall = TALL,
+  pointed: number | null = null,
 ): boolean {
+  const one = pointed !== null;
+  const stands = one
+    ? frames.findIndex((frame) =>
+        frame
+          .closest(".lf-playground-outcome")
+          ?.hasAttribute("data-lf-playground-stands"),
+      )
+    : -1;
+  const mine = (all: Change[]) =>
+    one && stands >= 0 && pointed !== stands
+      ? all.filter(({ as }) => as[pointed] !== as[stands])
+      : all;
+  const pick = (parts: boolean) => {
+    const { looks, words } = changesIn(copies, corners, parts);
+    const ownLooks = mine(looks);
+    return ownLooks.length ? ownLooks : mine(words);
+  };
+
   const corners = copies.map((copy) => copy.getBoundingClientRect());
-  let changes = changesIn(copies, corners, false);
-  if (!changes.length) changes = changesIn(copies, corners, true);
+  let changes = pick(false);
+  if (!changes.length) changes = pick(true);
 
   // The preview, and the room that keeps what stands at its edge clear of the frame.
   const all = union(
@@ -266,9 +285,50 @@ export function hang(
     bottom: all.bottom + ROOM,
   };
 
+  // Let a single picture grow to the preview's width and the space free beside the rail
+  // or above/below the form, without stretching a small preview or cropping a tall one.
+  const pop = frames[0]!.closest<HTMLElement>(".lf-playground-pictures");
+  const host = pop?.closest("lf-playground");
+  const form = host?.querySelector<HTMLElement>(
+    "form:has([data-lf-playground-aimed-at])",
+  );
+  const setting =
+    form?.querySelector<HTMLElement>("[data-lf-playground-aimed-at]") ?? null;
+  const popStyle = pop ? getComputedStyle(pop) : null;
+  if (pop && popStyle) {
+    if (one) {
+      const edges =
+        parseFloat(popStyle.paddingInlineStart) +
+        parseFloat(popStyle.paddingInlineEnd) +
+        (frames[0]!.offsetWidth - frames[0]!.clientWidth);
+      pop.style.setProperty(
+        "--lf-playground-fit",
+        `${Math.ceil(wideOf(whole) + edges)}px`,
+      );
+    } else pop.style.removeProperty("--lf-playground-fit");
+  }
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const besideRail =
+    host?.getAttribute("controls") === "rail" &&
+    host.clientWidth >= 44 * rem &&
+    Boolean(form?.matches(":first-of-type") && setting);
+  const bound = (besideRail ? setting : form)?.getBoundingClientRect();
+  const availTall = bound
+    ? besideRail
+      ? Math.max(bound.bottom, innerHeight - bound.top)
+      : Math.max(bound.top, innerHeight - bound.bottom)
+    : innerHeight;
+  const margin = popStyle
+    ? parseFloat(popStyle.marginTop) + parseFloat(popStyle.marginBottom)
+    : 0;
+  const chrome = pop
+    ? Math.max(0, pop.offsetHeight - frames[0]!.offsetHeight) + margin + 4
+    : 80;
+  const roomTall = Math.max(120, availTall - chrome);
+  const capTall = one ? roomTall : Math.min(TALL, roomTall);
+
   // As large as holds `part`, though a tall one is cut before it is a sliver, and none is
   // so small that the preview leaves the frame's sides bare.
-  const capTall = Math.min(maxTall, Math.max(120, innerHeight - 220));
   const wide = frames[0]!.clientWidth;
   const scaleOf = (part: Box) => {
     const across = wide / (wideOf(part) + 2 * ROOM);

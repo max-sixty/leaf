@@ -142,6 +142,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
+import { onPressOutside } from "/runtime/lib/press-outside.js";
 import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
@@ -508,9 +509,7 @@ const InitialPages = Subscription.make("Fleet.initialPages", null, () =>
 
 /* The New session dialog while it can hold the user's words. Resume writing reaches the
  * `launch` draft's words with the dialog shut, so it opens the dialog and lands in the
- * prompt. A press outside the box closes it at its click, which lands on the dialog, so
- * a finger's tap presses nothing on the page beneath. With `closedby`, Safari sends that
- * click to the page once the dialog has gone, and iOS 26 closes nothing. */
+ * prompt. A press outside the box closes it (lib/press-outside.js). */
 const ComposerMount = Mount.makeStream(
   "Fleet.composer",
   { args: { widget: Schema.String } },
@@ -529,19 +528,7 @@ const ComposerMount = Mount.makeStream(
             ),
         }),
       });
-      // A drag out of the words ends in a click on the dialog too.
-      let pressed: EventTarget | null = null;
-      dialog.addEventListener("pointerdown", ({ target }) => (pressed = target), {
-        signal,
-      });
-      dialog.addEventListener(
-        "click",
-        ({ target }) => {
-          if (target === dialog && pressed === dialog)
-            send(FleetMessage.CloseComposer());
-        },
-        { signal },
-      );
+      onPressOutside(dialog, () => send(FleetMessage.CloseComposer()), signal);
       return stopResume;
     }),
 );

@@ -6,7 +6,6 @@
  * to Darwin `libproc` or Linux `/proc` only when `EPERM` or metadata/argv/env/cwd
  * readings are needed (avoiding setuid `/bin/ps`, which macOS Seatbelt refuses).
  */
-import * as os from "node:os";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { errorCode } from "./fs-ops";
 import {
@@ -66,10 +65,15 @@ const signalProbe = (pid: number): "alive" | "dead" | "eperm" => {
   }
 };
 
-interface DarwinProcArgs2 {
-  readonly argv: ReadonlyArray<string>;
-  readonly env: Readonly<Record<string, string>>;
-}
+const parseEnvText = (raw: string): Readonly<Record<string, string>> => {
+  if (raw.length === 0) return {};
+  const entries: Array<readonly [string, string]> = [];
+  for (const entry of raw.split("\0")) {
+    const eq = entry.indexOf("=");
+    if (eq > 0) entries.push([entry.slice(0, eq), entry.slice(eq + 1)]);
+  }
+  return Object.fromEntries(entries);
+};
 
 /**
  * Pure parser for Darwin `sysctl([CTL_KERN, KERN_PROCARGS2, pid])` output:
@@ -78,59 +82,44 @@ interface DarwinProcArgs2 {
  * strings terminated by an empty NUL before Darwin's `apple[]` auxiliary vector.
  * Returns `undefined` for truncated buffers where fewer than `argc` arguments are present.
  */
-const parseDarwinProcArgs2Parts = (buffer: Uint8Array): DarwinProcArgs2 | undefined => {
+export const parseDarwinProcArgs2 = (
+  buffer: Uint8Array,
+):
+  | {
+      readonly argv: ReadonlyArray<string>;
+      readonly env: Readonly<Record<string, string>>;
+    }
+  | undefined => {
   if (buffer.byteLength < 4) return undefined;
   const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   const argc = view.getInt32(0, true);
   if (argc < 0) return undefined;
 
   let offset = 4;
-  while (offset < buffer.byteLength && buffer[offset] !== 0) {
-    offset++;
-  }
+  while (offset < buffer.byteLength && buffer[offset] !== 0) offset++;
   if (offset >= buffer.byteLength) {
     return argc === 0 ? { argv: [], env: {} } : undefined;
   }
-  while (offset < buffer.byteLength && buffer[offset] === 0) {
-    offset++;
-  }
+  while (offset < buffer.byteLength && buffer[offset] === 0) offset++;
 
   const argv: Array<string> = [];
   for (let i = 0; i < argc; i++) {
     if (offset >= buffer.byteLength) return undefined;
     const start = offset;
-    while (offset < buffer.byteLength && buffer[offset] !== 0) {
-      offset++;
-    }
+    while (offset < buffer.byteLength && buffer[offset] !== 0) offset++;
     if (offset >= buffer.byteLength) return undefined;
     argv.push(utf8Decoder.decode(buffer.subarray(start, offset)));
     offset++;
   }
 
-  const envEntries: Array<readonly [string, string]> = [];
+  const envStart = offset;
   while (offset < buffer.byteLength && buffer[offset] !== 0) {
-    const start = offset;
-    while (offset < buffer.byteLength && buffer[offset] !== 0) {
-      offset++;
-    }
-    const entry = utf8Decoder.decode(buffer.subarray(start, offset));
-    const eq = entry.indexOf("=");
-    if (eq > 0) {
-      envEntries.push([entry.slice(0, eq), entry.slice(eq + 1)]);
-    }
+    while (offset < buffer.byteLength && buffer[offset] !== 0) offset++;
     offset++;
   }
-  return { argv, env: Object.fromEntries(envEntries) };
+  const env = parseEnvText(utf8Decoder.decode(buffer.subarray(envStart, offset)));
+  return { argv, env };
 };
-
-export const parseDarwinProcArgs2 = (
-  buffer: Uint8Array,
-): ReadonlyArray<string> | undefined => parseDarwinProcArgs2Parts(buffer)?.argv;
-
-export const parseDarwinProcEnv = (
-  buffer: Uint8Array,
-): Readonly<Record<string, string>> | undefined =>
-  parseDarwinProcArgs2Parts(buffer)?.env;
 
 /** Pure parser for Linux `/proc/<pid>/stat`, handling spaces and `)` in `comm`. */
 export const parseLinuxProcStat = (statText: string): ProcessDetails | undefined => {
@@ -179,23 +168,7 @@ export const parseLinuxCmdline = (bytes: Uint8Array): ReadonlyArray<string> => {
 /** Pure parser for NUL-delimited Linux `/proc/<pid>/environ` `KEY=VALUE` entries. */
 export const parseLinuxEnviron = (
   bytes: Uint8Array,
-): Readonly<Record<string, string>> => {
-  if (bytes.byteLength === 0) return {};
-  const entries: Array<readonly [string, string]> = [];
-  let start = 0;
-  for (let i = 0; i <= bytes.byteLength; i++) {
-    if (i < bytes.byteLength && bytes[i] !== 0) continue;
-    if (i > start) {
-      const entry = utf8Decoder.decode(bytes.subarray(start, i));
-      const eq = entry.indexOf("=");
-      if (eq > 0) {
-        entries.push([entry.slice(0, eq), entry.slice(eq + 1)]);
-      }
-    }
-    start = i + 1;
-  }
-  return Object.fromEntries(entries);
-};
+): Readonly<Record<string, string>> => parseEnvText(utf8Decoder.decode(bytes));
 
 const restoreTruncatedName = (
   kernelName: string,
@@ -268,7 +241,6 @@ export class ProcessInfo extends Context.Service<
       const pathService = yield* Path.Path;
       const darwin = posix.darwin!;
       const currentUid = process.getuid?.() ?? -1;
-      const enomem = os.constants.errno.ENOMEM;
 
       const defaultArgMax = (() => {
         const mib = new Int32Array([CTL_KERN, KERN_ARGMAX]);
@@ -297,20 +269,13 @@ export class ProcessInfo extends Context.Service<
         return len > 0 ? utf8Decoder.decode(execPathBuf.subarray(0, len)) : undefined;
       };
 
-      const readProcArgs2 = (pid: number): DarwinProcArgs2 | undefined => {
+      const readProcArgs2 = (pid: number) => {
         if (!isValidPid(pid)) return undefined;
         const mib = new Int32Array([CTL_KERN, KERN_PROCARGS2, pid]);
         const oldLen = new BigUint64Array([BigInt(argBuf.byteLength)]);
-        const first = darwin.sysctl(mib, argBuf, oldLen);
-        if (first.rc === 0) {
-          return parseDarwinProcArgs2Parts(argBuf.subarray(0, Number(oldLen[0]!)));
-        }
-        if (first.errno !== enomem) return undefined;
-        const larger = new Uint8Array(argBuf.byteLength * 2);
-        const retryLen = new BigUint64Array([BigInt(larger.byteLength)]);
-        const second = darwin.sysctl(mib, larger, retryLen);
-        return second.rc === 0
-          ? parseDarwinProcArgs2Parts(larger.subarray(0, Number(retryLen[0]!)))
+        const { rc } = darwin.sysctl(mib, argBuf, oldLen);
+        return rc === 0
+          ? parseDarwinProcArgs2(argBuf.subarray(0, Number(oldLen[0]!)))
           : undefined;
       };
 
@@ -359,22 +324,14 @@ export class ProcessInfo extends Context.Service<
       const listPids: Effect.Effect<ReadonlyArray<number>> = Effect.sync(() => {
         const estimate = darwin.procListAllPids(null);
         if (estimate <= 0) return [];
-        let cap = estimate + 256;
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const buffer = new Int32Array(cap);
-          const count = darwin.procListAllPids(buffer);
-          if (count <= 0) return [];
-          if (count < cap || attempt === 2) {
-            const pids: Array<number> = [];
-            for (let i = 0; i < count; i++) {
-              const pid = buffer[i]!;
-              if (pid > 0) pids.push(pid);
-            }
-            return pids;
-          }
-          cap *= 2;
+        const buffer = new Int32Array(estimate + 256);
+        const count = darwin.procListAllPids(buffer);
+        const pids: Array<number> = [];
+        for (let i = 0; i < count; i++) {
+          const pid = buffer[i]!;
+          if (pid > 0) pids.push(pid);
         }
-        return [];
+        return pids;
       });
 
       const processEnv = Effect.fn("ProcessInfo.processEnv")(function* (

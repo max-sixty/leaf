@@ -34,7 +34,7 @@ import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { LiveServingLayer } from "../serving-layer";
 import { PageServices, pageUrl } from "../serving/service-record";
-import { canonicalPath, launcher, pluginRoot } from "../storage/files";
+import { launcher, pluginRoot } from "../storage/files";
 import { Delivery, inlineDelivery } from "./delivery";
 import { fakeServing, hook } from "./test-helpers";
 import { initTestPage } from "./thread-fork-test-helpers";
@@ -257,19 +257,28 @@ export const makeDeadPid = Effect.sync(
 );
 
 export const serverProcsFor = (pageDir: string) =>
-  Effect.gen(function* () {
-    const canonical = yield* canonicalPath(pageDir).pipe(
-      Effect.orElseSucceed(() => pageDir),
-    );
-    const procs = yield* listProcesses;
-    return procs.filter(
-      ({ argv }) =>
-        argv.includes("_serve") && (argv.includes(canonical) || argv.includes(pageDir)),
-    );
-  }).pipe(Effect.provide(ProcessInfo.layer));
+  listProcesses.pipe(
+    Effect.map((procs) =>
+      procs.filter(
+        ({ argv }) =>
+          argv.includes("_serve") && argv.some((arg) => arg.endsWith(pageDir)),
+      ),
+    ),
+    Effect.provide(ProcessInfo.layer),
+  );
 
 export const serverPidsFor = (pageDir: string) =>
   serverProcsFor(pageDir).pipe(Effect.map((procs) => procs.map(({ pid }) => pid)));
+
+export const killServerProcs = (pageDir: string) =>
+  serverPidsFor(pageDir).pipe(
+    Effect.tap((pids) =>
+      Effect.sync(() => {
+        assert.isTrue(pids.length > 0, `no _serve process found for ${pageDir}`);
+        for (const pid of pids) process.kill(pid, "SIGKILL");
+      }),
+    ),
+  );
 
 export const stopOnScopeExit = (pageDir: string) =>
   Effect.addFinalizer(() => cmdStop(pageDir).pipe(Effect.ignore));

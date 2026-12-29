@@ -207,19 +207,30 @@ describe("site carry", () => {
     });
   }
 
-  it("unpacks a single zstd-compressed tar inside a GitHub artifact zip and refuses multiple members", async () => {
+  it("unpacks a single zstd-compressed tar (preserving hard links) and refuses multiple members", async () => {
     const dir = makeTempDir();
-    const tarBytes = await new Bun.Archive({
-      "_leaf/site.json": JSON.stringify({ release: "r1" }),
-      "index.html": "<!doctype html><p>hi</p>",
-    }).bytes();
+    const src = path.join(dir, "src");
+    fs.mkdirSync(path.join(src, "_leaf"), { recursive: true });
+    fs.writeFileSync(
+      path.join(src, "_leaf", "site.json"),
+      JSON.stringify({ release: "r1" }),
+    );
+    fs.writeFileSync(path.join(src, "a.js"), "export const v = 1;\n");
+    fs.linkSync(path.join(src, "a.js"), path.join(src, "b.js"));
+    const tarRun = Bun.spawnSync(["tar", "-cf", "-", "-C", src, "."]);
+    expect(tarRun.exitCode, tarRun.stderr.toString()).toBe(0);
     const zipBytes = zipSync({
-      "site-assets.tar.zst": Bun.zstdCompressSync(tarBytes),
+      "site-assets.tar.zst": Bun.zstdCompressSync(tarRun.stdout),
     });
     const tree = path.join(dir, "tree");
-    await Effect.runPromise(unpackArtifactZip(zipBytes, tree));
-    expect(fs.readFileSync(path.join(tree, "index.html"), "utf8")).toBe(
-      "<!doctype html><p>hi</p>",
+    await Effect.runPromise(
+      unpackArtifactZip(zipBytes, tree).pipe(Effect.provide(BunServices.layer)),
+    );
+    expect(fs.readFileSync(path.join(tree, "a.js"), "utf8")).toBe(
+      "export const v = 1;\n",
+    );
+    expect(fs.readFileSync(path.join(tree, "b.js"), "utf8")).toBe(
+      "export const v = 1;\n",
     );
     expect(
       JSON.parse(fs.readFileSync(path.join(tree, "_leaf", "site.json"), "utf8")),
@@ -230,7 +241,11 @@ describe("site carry", () => {
       "b.tar.zst": new Uint8Array([2]),
     });
     await expect(
-      Effect.runPromise(unpackArtifactZip(twoMembers, path.join(dir, "bad"))),
+      Effect.runPromise(
+        unpackArtifactZip(twoMembers, path.join(dir, "bad")).pipe(
+          Effect.provide(BunServices.layer),
+        ),
+      ),
     ).rejects.toThrow("expected 1 archive member in artifact.zip, got 2");
   });
 });

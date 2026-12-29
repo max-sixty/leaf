@@ -1,10 +1,10 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Fiber, FileSystem, Path, Queue, Stream } from "effect";
+import { Effect, Fiber, FileSystem, Layer, Path, Queue, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { jsonlLine } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { appendFdAtomic, fstatFd } from "../platform/fs-ops";
+import { appendRawRecord } from "../records/test-helpers";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import {
   collectStreamText,
@@ -55,24 +55,10 @@ const spawnFollower = (args: ReadonlyArray<string>) =>
     };
   });
 
-const appendLockedRecords = (
-  logPath: string,
-  records: ReadonlyArray<Record<string, unknown>>,
-) =>
-  FileLock.use((locks) =>
-    locks.withLock(
-      logPath,
-      ({ fd }) =>
-        Effect.gen(function* () {
-          const { size } = yield* fstatFd(fd);
-          const bytes = new TextEncoder().encode(
-            records.map((rec) => `${jsonlLine(rec)}\n`).join(""),
-          );
-          yield* appendFdAtomic(fd, bytes, Number(size));
-        }),
-      { openExisting: true },
-    ),
-  ).pipe(Effect.provide(FileLock.layer));
+const appendLive = (pageDir: string, records: ReadonlyArray<Record<string, unknown>>) =>
+  Effect.forEach(records, (rec) => appendRawRecord(pageDir, rec)).pipe(
+    Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
+  );
 
 describe("commands/page-events (subprocess)", () => {
   it.live(
@@ -243,8 +229,8 @@ describe("commands/page-events (subprocess)", () => {
         assert.strictEqual(ev1.seq, 1);
         assert.strictEqual(ev1.id, "e1");
 
-        // Another process appends two live events (including unknown kind + U+2028 line separator).
-        yield* appendLockedRecords(logPath, [
+        // Append two live events under FileLock (including unknown kind + U+2028) while the follower tails events.jsonl.
+        yield* appendLive(dir, [
           {
             id: "py1",
             kind: "comment",
@@ -284,7 +270,7 @@ describe("commands/page-events (subprocess)", () => {
           "--after",
           "3",
         ]);
-        yield* appendLockedRecords(logPath, [
+        yield* appendLive(dir, [
           { id: "py3", kind: "comment", author: "user", text: "after resume" },
         ]);
         const ev4 = yield* resumed.nextEvent;

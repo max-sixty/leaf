@@ -142,10 +142,10 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         assert.strictEqual(okHtml.exitCode, 0, okHtml.stderr);
         assert.strictEqual(okHtml.stdout, okDir.stdout);
 
-        // Closing stdout after 64 bytes (triggers EPIPE on >100KB output) exits 0 quietly
+        // Closing stdout after 64 chars (triggers EPIPE on >100KB output) exits 0 quietly
         const piped = yield* runMainTruncatedStdout(
           ["page", "reference", pageDir],
-          (_text, bytes) => bytes >= 64,
+          (text) => text.length >= 64,
           { cwd: root },
         );
         assert.strictEqual(piped.exitCode, 0, piped.stderr);

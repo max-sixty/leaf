@@ -67,7 +67,7 @@ const contentProcesses = async (): Promise<Array<number>> => {
       .filter((row) => row.ppid === parent)
       .flatMap((row) => [row, ...under(row.pid)]);
   return under(process.pid)
-    .filter(({ argv }) => argv.at(-1) === "tab")
+    .filter(({ argv }) => argv.join(" ").trim().split(/\s+/).at(-1) === "tab")
     .map(({ pid }) => pid);
 };
 

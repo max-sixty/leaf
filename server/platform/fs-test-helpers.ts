@@ -1,11 +1,6 @@
 /** Shared Effect filesystem write helpers for tests under `server/`. */
-import * as fs from "node:fs";
+export { renameSync } from "node:fs";
 import { Effect, FileSystem, Path } from "effect";
-
-/** Synchronously rename `from` to `to` for synchronous test callbacks outside `server/platform/`. */
-export const renameSync = (from: string, to: string): void => {
-  fs.renameSync(from, to);
-};
 
 /** Write `content` to `filePath`, creating parent directories as needed. */
 export const writeFile = Effect.fnUntraced(function* (

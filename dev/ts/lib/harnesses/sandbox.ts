@@ -14,10 +14,7 @@ import * as path from "node:path";
 import process from "node:process";
 import { Effect, FileSystem } from "effect";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
-import {
-  listProcesses as listHostProcesses,
-  ProcessInfo,
-} from "../../../../server/platform/process-info.ts";
+import { ProcessInfo } from "../../../../server/platform/process-info.ts";
 import { readEnv, shellQuote } from "../../../../server/platform/util.ts";
 import { asUserError, checkFlag, requireValue, tryUser, userError } from "../errors.ts";
 import { resolvePath } from "../paths.ts";
@@ -233,18 +230,6 @@ export const sendSignal = (pid: number, signal: NodeJS.Signals | 0): boolean => 
     return false;
   }
 };
-
-/** Every process on the machine, with its parent and command line. */
-export const listProcesses = listHostProcesses.pipe(
-  Effect.map((processes) =>
-    processes.map(({ pid, ppid, argv }) => ({
-      pid,
-      parent: ppid,
-      args: argv.join(" "),
-    })),
-  ),
-  Effect.provide(ProcessInfo.layer),
-);
 
 /** Find and stop processes whose `HOME` or `XDG_STATE_HOME` lies under `root`. */
 export const stopLeftRunning = Effect.fn("sandbox.stopLeftRunning")(function* (

@@ -46,17 +46,11 @@ const SYSTEM_PACKAGES = ["fonts-dejavu", "bubblewrap"] as const;
 const IMAGE = "https://mcr.microsoft.com/v2/playwright";
 
 /** Parse `VERSION_CODENAME` from `os-release(5)`, stripping optional surrounding quotes. */
-export const parseOsReleaseCodename = (osRelease: string): string | undefined => {
-  const raw = /^VERSION_CODENAME=(.*)$/m.exec(osRelease)?.[1]?.trim();
-  if (!raw) return undefined;
-  if (
-    (raw.startsWith('"') && raw.endsWith('"')) ||
-    (raw.startsWith("'") && raw.endsWith("'"))
-  ) {
-    return raw.slice(1, -1);
-  }
-  return raw;
-};
+export const parseOsReleaseCodename = (osRelease: string): string | undefined =>
+  /^VERSION_CODENAME=(.*)$/m
+    .exec(osRelease)?.[1]
+    ?.trim()
+    .replace(/^(['"])(.*)\1$/, "$2") || undefined;
 
 /** Run `command` where the user sees it and its output, returning its exit status. */
 const status = Effect.fn("setup.status")(function* (
@@ -64,7 +58,12 @@ const status = Effect.fn("setup.status")(function* (
   args: ReadonlyArray<string>,
   options?: { readonly env?: Readonly<Record<string, string | undefined>> },
 ) {
-  yield* Console.log(`$ ${[command, ...args].map(shellQuote).join(" ")}`);
+  const envPrefix = Object.entries(options?.env ?? {}).map(
+    ([key, value]) => `${key}=${value ? shellQuote(value) : ""}`,
+  );
+  yield* Console.log(
+    `$ ${[...envPrefix, ...[command, ...args].map(shellQuote)].join(" ")}`,
+  );
   return yield* runInherited(
     command,
     args,

@@ -7,7 +7,6 @@ import * as path from "node:path";
 import {
   listProcesses,
   parseDarwinProcArgs2,
-  parseDarwinProcEnv,
   parseLinuxCmdline,
   parseLinuxEnviron,
   parseLinuxProcStat,
@@ -237,21 +236,14 @@ describe("ProcessInfo", () => {
         buf.set(p, pos);
         pos += p.byteLength;
       }
-      assert.deepStrictEqual(parseDarwinProcArgs2(buf), [
-        "codex",
-        "app-server",
-        "",
-        "--flag",
-      ]);
-      assert.deepStrictEqual(parseDarwinProcEnv(buf), {
-        EXTRA_ENV: "a=b",
-        EMPTY: "",
+      assert.deepStrictEqual(parseDarwinProcArgs2(buf), {
+        argv: ["codex", "app-server", "", "--flag"],
+        env: { EXTRA_ENV: "a=b", EMPTY: "" },
       });
 
       // Truncated KERN_PROCARGS2 buffer (argc=4 but only 2 strings) returns undefined.
       const truncated = new Uint8Array([4, 0, 0, 0, ...enc.encode("/bin/x\0\0a\0b\0")]);
       assert.isUndefined(parseDarwinProcArgs2(truncated));
-      assert.isUndefined(parseDarwinProcEnv(truncated));
 
       // Linux /proc/<pid>/stat with spaces and ')' in comm.
       assert.deepStrictEqual(

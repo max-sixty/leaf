@@ -164,12 +164,12 @@ export const runMainCliWithStdin = (
   });
 
 /**
- * Spawn `server/main.ts` directly, read stdout until `stop(text, byteCount)` holds,
- * then cancel the pipe reader to close the OS pipe and deliver kernel `EPIPE`.
+ * Spawn `server/main.ts` directly, read stdout until `done(text)` holds,
+ * then break out of the stream loop to close the OS pipe and deliver kernel `EPIPE`.
  */
 export const runMainTruncatedStdout = (
   args: ReadonlyArray<string>,
-  stop: (text: string, byteCount: number) => boolean,
+  done: (text: string) => boolean,
   options?: { readonly cwd?: string | undefined },
 ) =>
   Effect.gen(function* () {
@@ -182,22 +182,12 @@ export const runMainTruncatedStdout = (
         stderr: "pipe",
       });
       const stderrPromise = new Response(proc.stderr).text();
-      const reader = proc.stdout.getReader();
       const decoder = new TextDecoder();
-      let text = "";
-      let byteCount = 0;
-      try {
-        while (!stop(text, byteCount)) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          byteCount += value.byteLength;
-          text += decoder.decode(value, { stream: true });
-        }
-      } finally {
-        await reader.cancel();
+      let stdout = "";
+      for await (const chunk of proc.stdout) {
+        stdout += decoder.decode(chunk, { stream: true });
+        if (done(stdout)) break;
       }
-      const exitCode = await proc.exited;
-      const stderr = await stderrPromise;
-      return { exitCode, stdout: text, stderr };
+      return { exitCode: await proc.exited, stdout, stderr: await stderrPromise };
     });
   });

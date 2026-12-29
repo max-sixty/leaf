@@ -81,7 +81,11 @@ export const savedTree = (
   return null;
 };
 
-/** Extract a single `.tar.zst` member from a GitHub Actions artifact zip into `tree`. */
+/**
+ * Extract a single `.tar.zst` member from a GitHub Actions artifact zip into `tree`.
+ * Keep `tar` for the extraction stage: `deduplicateTree` hard-links identical site
+ * assets, and Bun 1.5.0 `Bun.Archive.extract` silently drops tar hard links.
+ */
 export const unpackArtifactZip = Effect.fn("site.carry.unpackArtifactZip")(function* (
   zipBytes: Uint8Array,
   tree: string,
@@ -95,7 +99,7 @@ export const unpackArtifactZip = Effect.fn("site.carry.unpackArtifactZip")(funct
   }
   const tarBytes = yield* tryUser(() => Bun.zstdDecompressSync(members[names[0]!]!));
   fs.mkdirSync(tree, { recursive: true });
-  yield* tryAsync(() => new Bun.Archive(tarBytes).extract(tree));
+  yield* runChecked("tar", ["-xf", "-", "-C", tree], { stdin: tarBytes });
 });
 
 const downloadLiveRelease = Effect.fn("site.carry.download")(function* (

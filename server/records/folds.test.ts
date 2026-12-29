@@ -14,7 +14,7 @@
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
  *   `anchorContext`
  */
-import { Result } from "effect";
+import { Option, Result } from "effect";
 import { describe, expect, test } from "vitest";
 import { foldedRecordValue } from "../../browser/runtime/lib/question";
 import { isReactionChip, outletOf } from "../../browser/runtime/lib/thread-readings";
@@ -26,6 +26,7 @@ import {
   rowList,
   waitsOnStep,
 } from "../../browser/runtime/lib/work-standing";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { parseSourceDocument } from "../source/html";
 import {
   askingIds,
@@ -52,12 +53,10 @@ import {
   answerCommand,
   canonicalActivity,
   claimantTurn,
-  formatMomentIso,
   goneElement,
   handover,
   lined,
   nudgeDue,
-  parseMoment,
   progressEnds,
   servedWorkflows,
   sessionPhase,
@@ -798,8 +797,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
   });
 
   test("claimantTurn, sourceHandedOver, canonicalActivity interventions, workLists, and viewThreadLeading", () => {
-    const now = parseMoment(NOW)!;
-    expect(formatMomentIso(now)).toBe("2026-12-24T12:00:00.000+00:00");
+    const now = Option.getOrThrow(parseRfc3339DateTime(NOW));
 
     const terminalPresent: PresenceReading = {
       session_alive: true,
@@ -823,6 +821,11 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
+
+    // Rolled-over calendar dates are rejected rather than rolling to March 3.
+    expect(() =>
+      workState("/page", [], null, null, terminalPresent, "2026-02-31T00:00:00Z"),
+    ).toThrow("Invalid RFC 3339 timestamp: 2026-02-31T00:00:00Z");
 
     const bgPresent: PresenceReading = {
       ...terminalPresent,

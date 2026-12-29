@@ -7,7 +7,8 @@
  * `ANTIGRAVITY_ENDPOINT@1`) and per-session operational state
  * (`SESSION_STATE@4`) decode timestamps directly to `DateTime.Utc`.
  */
-import { DateTime, Option, Schema } from "effect";
+import { Schema } from "effect";
+import { isRfc3339 } from "../platform/rfc3339";
 import { NonNegativeInt, PositiveInt } from "../platform/util";
 import { defineRecord } from "../storage/records";
 
@@ -15,15 +16,12 @@ export const LIFECYCLE_SUFFIX = "lifecycle";
 export const STATE_SUFFIX = "state.json";
 export const CHANGES_SUFFIX = "changes";
 
-const RFC3339_DATE_TIME_RE =
-  /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
-
-/** Parse an RFC 3339 date-time carrying an explicit UTC/offset suffix. */
-export const parseAwareInstant = (value: string): Option.Option<DateTime.Utc> =>
-  RFC3339_DATE_TIME_RE.test(value) ? DateTime.make(value) : Option.none();
-
 const AwareDateTimeUtc = Schema.String.pipe(
-  Schema.check(Schema.isPattern(RFC3339_DATE_TIME_RE)),
+  Schema.check(
+    Schema.makeFilter(isRfc3339, {
+      expected: "an RFC 3339 date-time with timezone offset",
+    }),
+  ),
   Schema.decodeTo(Schema.DateTimeUtcFromString),
 );
 

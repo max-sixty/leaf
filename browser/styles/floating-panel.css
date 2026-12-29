@@ -39,6 +39,9 @@
     /* A press's face: as tall as a line of answers holding only words, so a press
        arriving in one moves nothing. Under a finger it is the row's line. */
     --lf-fp-press: 28px;
+    /* The field's corner, where Dictate or Send stands: a line tall and the floor wide.
+       The words keep its room, less the field's 6px end padding (`.lf-fp-field`). */
+    --lf-fp-corner: max(var(--lf-line), var(--lf-aim-floor));
     /* Where the panel's words start: the row's padding in from the panel's edge, then
        the words' inset, as the field's stand beside the icon. A view's name, its tabs,
        its messages and the line over the row all start there. */
@@ -715,8 +718,8 @@
     border: 0;
     background: none;
     box-shadow: none;
-    padding-block: calc((var(--lf-line) - 1lh) / 2);
-    padding-inline: var(--lf-thread-text-inset) var(--lf-compose-pad-inline-end);
+    padding: calc((var(--lf-line) - 1lh) / 2) 6px;
+    padding-inline-start: var(--lf-thread-text-inset);
     min-height: var(--lf-line);
     /* Half the window that shows, or of the room a phone's thread has: a long comment
        reads whole before the field scrolls. */
@@ -762,7 +765,6 @@
   .lf-fp-field .lf-compose-field {
     display: grid;
     font: var(--lf-font-message);
-    --lf-compose-pad-inline-end: 6px;
     --lf-field-ground: var(--lf-fp-surface);
   }
   /* Words running past the field's top or bottom edge fade into it, so a glance says
@@ -852,8 +854,8 @@
   }
   .lf-fp-field .lf-compose-error {
     align-self: stretch;
-    padding-block: calc((var(--lf-line) - 1lh) / 2);
-    padding-inline: var(--lf-thread-text-inset) var(--lf-compose-pad-inline-end);
+    padding: calc((var(--lf-line) - 1lh) / 2) 6px;
+    padding-inline-start: var(--lf-thread-text-inset);
     background: var(--lf-field-ground);
   }
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
@@ -1130,9 +1132,15 @@
      The user chose the corner, and every line's room over only the last line's, for
      wrapping that no keystroke at the end of the words can change above it; under a
      mouse, the words take that room back with Send in a corner they leave free
-     (below). Each is a line tall, standing on the row's foot. */
+     (below). Each is a line tall, standing on the row's foot, and as wide as the
+     floor, as the row's other presses are. */
   .lf-fp-field :is(.lf-compose-submit, .lf-compose-dictate) {
+    display: grid;
+    inset-inline-end: 0;
     inset-block-end: 0;
+    place-items: center;
+    width: var(--lf-fp-corner);
+    min-width: 0;
     height: var(--lf-line);
     min-height: 0;
     padding: 0;
@@ -1145,9 +1153,7 @@
   .lf-fp-field
     .lf-compose-field:has(> :is(.lf-compose-submit, .lf-compose-dictate):not([hidden]))
     > leaf-text {
-    --lf-field-end-room: calc(
-      var(--lf-symbol-action-hit) - var(--lf-compose-pad-inline-end)
-    );
+    --lf-field-end-room: calc(var(--lf-fp-corner) - 6px);
   }
   /* Under a mouse, once the field holds words they run the whole line and Send takes
      its corner only while the row beside it leaves it free, as in every comment box
@@ -1157,11 +1163,9 @@
   @media (hover: hover) and (pointer: fine) {
     .lf-floating-panel .lf-fp-field .lf-compose-field[data-lf-words] > leaf-text {
       --lf-field-end-room: 0px;
-      --lf-field-corner: calc(
-        var(--lf-symbol-action-hit) + var(--lf-compose-action-end)
-      );
+      --lf-field-corner: var(--lf-fp-corner);
     }
-    .lf-fp-field :is(.lf-compose-submit, .lf-compose-dictate) {
+    .lf-fp-field .lf-compose-submit {
       height: var(--lf-send-height);
       inset-block-end: calc((var(--lf-line) - var(--lf-send-height)) / 2);
     }

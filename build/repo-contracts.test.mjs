@@ -6,11 +6,13 @@ import { homedir } from "node:os";
 import { delimiter, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import MarkdownIt from "markdown-it";
 import { parseSync } from "oxc-parser";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const ASSETS = join(ROOT, "browser");
 const utf8Strict = new TextDecoder("utf-8", { fatal: true });
+const md = new MarkdownIt();
 
 function exportedNames(filePath) {
   const parsed = parseSync(filePath, readFileSync(filePath, "utf8"), {
@@ -58,9 +60,6 @@ const LITERALS_JOINED = /(['"])[ \t]*\n[ \t]*\1/g;
 const WRAP = String.raw`[ \t]*\n[ \t]*(?:#+|\/\/+|\*|--|;+|>)?[ \t]*`;
 const PATH_WRAP = new RegExp(`/${WRAP}`, "g");
 const LINE_WRAP = new RegExp(WRAP, "g");
-// A section's name: a heading, or the bold words that open a rule, as
-// `- **Controls stay where the user aims.**` does.
-const SECTION = /^(?:#{1,6}[ \t]+(.+?)[ \t#]*|[ \t]*(?:[-*][ \t]+)?\*\*(.+?)\*\*.*)$/gm;
 // A quotation this long cites a sentence it quotes, wherever the sentence stands.
 const SENTENCE_WORDS = 6;
 
@@ -72,15 +71,48 @@ function words(text) {
     .toLowerCase();
 }
 
+function inlineText(tokens) {
+  let out = "";
+  for (const token of tokens ?? []) {
+    if (token.type === "softbreak" || token.type === "hardbreak") out += " ";
+    else if (token.content) out += token.content;
+  }
+  return out;
+}
+
+// A section's name: a heading, or the bold words that open a paragraph or list rule,
+// as `- **Controls stay where the user aims.**` does.
 function reading(text) {
   const sections = [];
-  for (const match of text.matchAll(SECTION)) {
-    const raw = match[1] ?? match[2] ?? "";
-    sections.push(
-      words(raw)
-        .trim()
-        .replace(/[.:]+$/, ""),
-    );
+  const tokens = md.parse(text, {});
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type === "heading_open") {
+      const inline = tokens[i + 1];
+      if (inline?.type === "inline") {
+        sections.push(
+          words(inlineText(inline.children))
+            .trim()
+            .replace(/[.:]+$/, ""),
+        );
+      }
+    } else if (token.type === "paragraph_open") {
+      const children = tokens[i + 1]?.children ?? [];
+      const first = children.findIndex(
+        (child) => !(child.type === "text" && child.content === ""),
+      );
+      if (first !== -1 && children[first].type === "strong_open") {
+        const close = children.findIndex(
+          (child, index) => index > first && child.type === "strong_close",
+        );
+        const raw = words(
+          inlineText(children.slice(first + 1, close === -1 ? undefined : close)),
+        )
+          .trim()
+          .replace(/[.:]+$/, "");
+        if (raw) sections.push(raw);
+      }
+    }
   }
   return { words: words(text), sections };
 }
@@ -103,28 +135,40 @@ test("the plugin lists no packages for a harness to install", () => {
 
 test("each owner in the question index is exported by its module", () => {
   const text = readFileSync(join(ASSETS, "runtime", "owners.md"), "utf8");
-  const afterHeading = text.split("## One answer for each question")[1];
-  assert.ok(afterHeading !== undefined, "owners.md is missing the question index");
-  const index = afterHeading.split("\n## ")[0];
-  const rows = index
-    .split("\n")
-    .filter(
-      (line) =>
-        line.startsWith("| ") &&
-        !line.startsWith("| ---") &&
-        !line.startsWith("| Question"),
-    )
-    .map((line) => line.split("|")[2] ?? "");
-
+  const tokens = md.parse(text, {});
+  let foundHeading = false;
+  let inSection = false;
+  let inTbody = false;
+  let col = 0;
   const owned = [];
-  for (const owner of rows) {
-    const names = [...owner.matchAll(/`([^`]+)`/g)].map(
-      ([, code]) => code.split("(")[0],
-    );
-    if (names.length > 0 && names[0].endsWith(".js")) {
-      owned.push([names[0], names.slice(1)]);
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token.type === "heading_open" && token.tag === "h2") {
+      const heading = inlineText(tokens[i + 1]?.children).trim();
+      if (heading === "One answer for each question") {
+        foundHeading = true;
+        inSection = true;
+        continue;
+      }
+      if (inSection) break;
+    }
+    if (!inSection) continue;
+    if (token.type === "tbody_open") inTbody = true;
+    else if (token.type === "tbody_close") inTbody = false;
+    else if (inTbody && token.type === "tr_open") col = 0;
+    else if (inTbody && token.type === "td_open") {
+      col += 1;
+      if (col === 2) {
+        const names = (tokens[i + 1]?.children ?? [])
+          .filter((child) => child.type === "code_inline")
+          .map((child) => child.content.split("(")[0]);
+        if (names.length > 0 && names[0].endsWith(".js")) {
+          owned.push([names[0], names.slice(1)]);
+        }
+      }
     }
   }
+  assert.ok(foundHeading, "owners.md is missing the question index");
   assert.ok(owned.length > 0, "the question index lists no owners");
 
   const exportedByModule = new Map();

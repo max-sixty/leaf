@@ -9,6 +9,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  isFunctionNode,
+  isSimpleBlockNode,
+  isTokenNode,
+  isWhitespaceNode,
+  parseCommaSeparatedListOfComponentValues,
+  parseListOfComponentValues,
+} from "@csstools/css-parser-algorithms";
+import { TokenType, tokenize } from "@csstools/css-tokenizer";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ASSETS_DIR = path.join(REPO_ROOT, "browser");
@@ -80,7 +89,119 @@ export const cssLanguageOptions = {
   },
 };
 
-// --- Static repository facts read once at config load ---
+// --- CSS Syntax Level 3 token and component-value helpers (`@csstools`) ---
+
+function tokenizeNoComments(css) {
+  return tokenize({ css }).filter(
+    ([type]) => type !== TokenType.Comment && type !== TokenType.EOF,
+  );
+}
+
+function parseValues(css) {
+  return parseListOfComponentValues(tokenizeNoComments(css));
+}
+
+function parseCommaValues(css) {
+  return parseCommaSeparatedListOfComponentValues(tokenizeNoComments(css));
+}
+
+const isTok = (cv, type) => isTokenNode(cv) && cv.value[0] === type;
+const isDelim = (cv, ch) => isTok(cv, TokenType.Delim) && cv.value[4].value === ch;
+const isCurly = (cv) =>
+  isSimpleBlockNode(cv) && cv.startToken[0] === TokenType.OpenCurly;
+const isIdent = (cv, lower) =>
+  isTok(cv, TokenType.Ident) &&
+  (lower === undefined || cv.value[4].value.toLowerCase() === lower);
+const meaningfulValues = (cvs) => cvs.filter((cv) => !isWhitespaceNode(cv));
+
+/** Normalize CSS source by dropping comments and collapsing whitespace tokens outside strings. */
+function normalizeWs(text) {
+  let out = "";
+  let pendingSpace = false;
+  for (const [type, raw] of tokenize({ css: text })) {
+    if (type === TokenType.EOF || type === TokenType.Comment) continue;
+    if (type === TokenType.Whitespace) {
+      if (out.length > 0) pendingSpace = true;
+      continue;
+    }
+    if (pendingSpace) {
+      out += " ";
+      pendingSpace = false;
+    }
+    out += raw;
+  }
+  return out;
+}
+
+/** Walk every CSS declaration in `cvs` (including inside at-rule and nested blocks). */
+function walkDeclarations(cvs, visit) {
+  let i = 0;
+  while (i < cvs.length) {
+    const cv = cvs[i++];
+    if (isWhitespaceNode(cv) || isTok(cv, TokenType.Semicolon)) continue;
+    if (isTok(cv, TokenType.AtKeyword)) {
+      while (i < cvs.length) {
+        const next = cvs[i++];
+        if (isCurly(next)) {
+          walkDeclarations(next.value, visit);
+          break;
+        }
+        if (isTok(next, TokenType.Semicolon)) break;
+      }
+      continue;
+    }
+    if (isCurly(cv)) {
+      walkDeclarations(cv.value, visit);
+      continue;
+    }
+    const slice = [cv];
+    let hasCurly = false;
+    while (i < cvs.length) {
+      const next = cvs[i++];
+      if (isTok(next, TokenType.Semicolon)) break;
+      slice.push(next);
+      if (isCurly(next)) {
+        hasCurly = true;
+        break;
+      }
+    }
+    const meaningful = meaningfulValues(slice);
+    const first = meaningful[0];
+    const second = meaningful[1];
+    if (
+      !hasCurly &&
+      first !== undefined &&
+      isTok(first, TokenType.Ident) &&
+      second !== undefined &&
+      isTok(second, TokenType.Colon)
+    ) {
+      visit(first.value[4].value, slice.slice(slice.indexOf(second) + 1));
+    } else if (hasCurly) {
+      const last = slice.at(-1);
+      if (last !== undefined && isCurly(last)) walkDeclarations(last.value, visit);
+    }
+  }
+}
+
+function varReadsFromCvs(cvs) {
+  const names = new Set();
+  for (const cv of cvs) {
+    if (isFunctionNode(cv)) {
+      if (cv.getName().toLowerCase() === "var") {
+        const first = cv.value.find(
+          (a) => isTok(a, TokenType.Ident) && a.value[4].value.startsWith("--"),
+        );
+        if (first) names.add(first.value[4].value);
+      }
+      for (const n of varReadsFromCvs(cv.value)) names.add(n);
+    } else if (isSimpleBlockNode(cv)) {
+      for (const n of varReadsFromCvs(cv.value)) names.add(n);
+    }
+  }
+  return names;
+}
+
+// --- Static repository facts read once (lazily for CSS-only tables) ---
 
 function walkCssFiles(dir) {
   const out = [];
@@ -97,10 +218,6 @@ export const SHIPPED_CSS_FILES = [
   ...walkCssFiles(ASSETS_DIR),
   ...walkCssFiles(PACKAGES_DIR),
 ];
-
-function stripComments(text) {
-  return text.replace(/\/\*[\s\S]*?\*\//g, "");
-}
 
 // Kernel idiom classes (`AUTHORED_CLASSES` in `server/source/html.ts`), derived
 // from `browser/registry.json`.
@@ -127,19 +244,23 @@ const PACKAGE_TAGS = new Set(
     }),
 );
 
-// Tokens declared in `browser/styles/tokens.css`.
-const tokensCssText = stripComments(
-  fs.readFileSync(path.join(ASSETS_DIR, "styles/tokens.css"), "utf8"),
-);
-const THEME_TOKENS = new Set(
-  [...tokensCssText.matchAll(/(?<![\w-])(--[A-Za-z0-9_-]+)\s*:/g)].map((m) => m[1]),
-);
-const THEME_FONTS = new Set(
-  [...THEME_TOKENS].filter((name) => name.startsWith("--lf-font-")),
-);
+// Tokens declared in `browser/styles/tokens.css`, parsed lazily on first CSS rule run.
+let cachedThemeTokens = null;
+function getThemeTokens() {
+  if (cachedThemeTokens === null) {
+    const tokens = new Set();
+    const css = fs.readFileSync(path.join(ASSETS_DIR, "styles/tokens.css"), "utf8");
+    walkDeclarations(parseValues(css), (name) => {
+      if (name.startsWith("--")) tokens.add(name);
+    });
+    const fonts = new Set([...tokens].filter((name) => name.startsWith("--lf-font-")));
+    cachedThemeTokens = { tokens, fonts };
+  }
+  return cachedThemeTokens;
+}
 
 // Custom properties consumed exclusively by CSS alpha-mask properties across shipped
-// stylesheets, transitively. Computed once at config load so cross-sheet mask helpers
+// stylesheets, transitively. Computed once lazily so cross-sheet mask helpers
 // (such as `--lf-more-fade-*` consumed by `mask-image` in `controls.css`) are exempted
 // cleanly by `leaf-css/theme-colours`.
 const MASK_PROPERTIES = new Set([
@@ -163,25 +284,23 @@ export const MOTION_PROPERTIES = new Set([
 ]);
 export const SUPPRESSED_MOTION_RE =
   /^(?:none|0(?:m?s)?)(?:\s*,\s*(?:none|0(?:m?s)?))*$/i;
+// Retained for `tests/runtime/css-rules.test.mjs`; rules below inspect the CSSTree AST.
 export const REDUCED_MOTION_RE = /prefers-reduced-motion\s*:\s*reduce\b/;
 
 function propertyConsumers(texts) {
   const consumers = new Map();
-  const declRe = /(?:^|[{;])\s*(--[A-Za-z0-9_-]+|[a-z-]+)\s*:\s*([^;{}]+)/gim;
-  for (const raw of texts) {
-    const text = stripComments(raw);
-    for (const match of text.matchAll(declRe)) {
-      const prop = match[1];
+  for (const css of texts) {
+    walkDeclarations(parseValues(css), (prop, valueCvs) => {
       const target = prop.startsWith("--") ? prop : prop.toLowerCase();
-      for (const read of match[2].matchAll(/var\(\s*(--[A-Za-z0-9_-]+)/g)) {
-        let set = consumers.get(read[1]);
+      for (const read of varReadsFromCvs(valueCvs)) {
+        let set = consumers.get(read);
         if (!set) {
           set = new Set();
-          consumers.set(read[1], set);
+          consumers.set(read, set);
         }
         set.add(target);
       }
-    }
+    });
   }
   return consumers;
 }
@@ -202,223 +321,105 @@ function maskOnlyFromConsumers(consumers, seed = new Set()) {
   return maskOnly;
 }
 
-const SHIPPED_CONSUMERS = propertyConsumers(
-  SHIPPED_CSS_FILES.map((file) => fs.readFileSync(file, "utf8")),
-);
-const MASK_ONLY_PROPERTIES = maskOnlyFromConsumers(SHIPPED_CONSUMERS);
+let cachedMaskOnlyProperties = null;
+function getMaskOnlyProperties() {
+  if (cachedMaskOnlyProperties === null) {
+    const consumers = propertyConsumers(
+      SHIPPED_CSS_FILES.map((file) => fs.readFileSync(file, "utf8")),
+    );
+    cachedMaskOnlyProperties = maskOnlyFromConsumers(consumers);
+  }
+  return cachedMaskOnlyProperties;
+}
 
-// --- Lightweight CSS value & selector helpers ---
+// --- CSS media-query AST helpers (`@eslint/css` CSSTree AST) ---
 
-/**
- * Tokenize a CSS property value string into structured component values so normal
- * declarations and `--*` custom properties (which CSSTree stores as `Raw`) share one
- * parser.
- */
-function parseValueTokens(input) {
-  const text = stripComments(input);
-  let i = 0;
-  const len = text.length;
+function conditionHasFeature(node, featureName) {
+  if (!node) return false;
+  if (node.type === "Feature") {
+    return node.name.toLowerCase() === featureName;
+  }
+  if (node.type === "Condition" && Array.isArray(node.children)) {
+    return node.children.some((child) => conditionHasFeature(child, featureName));
+  }
+  return false;
+}
 
-  function readList(stopChar) {
-    const tokens = [];
-    while (i < len) {
-      const ch = text[i];
-      if (stopChar && ch === stopChar) {
-        i++;
-        break;
-      }
-      if (/\s/.test(ch)) {
-        i++;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        const start = i;
-        const quote = ch;
-        i++;
-        while (i < len && text[i] !== quote) {
-          if (text[i] === "\\") i++;
-          i++;
-        }
-        if (i < len) i++;
-        tokens.push({ type: "string", raw: text.slice(start, i) });
-        continue;
-      }
-      if (ch === "#") {
-        const start = i;
-        i++;
-        while (i < len && /[0-9A-Za-z_-]/.test(text[i])) i++;
-        tokens.push({
-          type: "hash",
-          value: text.slice(start + 1, i),
-          raw: text.slice(start, i),
-        });
-        continue;
-      }
-      if (ch === "(" || ch === "[" || ch === "{") {
-        const close = ch === "(" ? ")" : ch === "[" ? "]" : "}";
-        const start = i;
-        i++;
-        const content = readList(close);
-        tokens.push({ type: "block", open: ch, content, raw: text.slice(start, i) });
-        continue;
-      }
+function mediaHasFeature(prelude, featureName) {
+  if (!prelude?.children) return false;
+  for (const child of prelude.children) {
+    if (child.type !== "MediaQueryList") continue;
+    for (const query of child.children) {
       if (
-        /[0-9]/.test(ch) ||
-        ((ch === "+" || ch === "-") &&
-          (/[0-9]/.test(text[i + 1] ?? "") ||
-            (text[i + 1] === "." && /[0-9]/.test(text[i + 2] ?? "")))) ||
-        (ch === "." && /[0-9]/.test(text[i + 1] ?? ""))
+        query.type === "MediaQuery" &&
+        conditionHasFeature(query.condition, featureName)
       ) {
-        const start = i;
-        if (ch === "+" || ch === "-") i++;
-        while (i < len && /[0-9]/.test(text[i])) i++;
-        if (text[i] === "." && /[0-9]/.test(text[i + 1] ?? "")) {
-          i++;
-          while (i < len && /[0-9]/.test(text[i])) i++;
-        }
-        if (
-          (text[i] === "e" || text[i] === "E") &&
-          (/[0-9]/.test(text[i + 1] ?? "") ||
-            ((text[i + 1] === "+" || text[i + 1] === "-") &&
-              /[0-9]/.test(text[i + 2] ?? "")))
-        ) {
-          i++;
-          if (text[i] === "+" || text[i] === "-") i++;
-          while (i < len && /[0-9]/.test(text[i])) i++;
-        }
-        const numEnd = i;
-        const value = Number(text.slice(start, numEnd));
-        if (text[i] === "%") {
-          i++;
-          tokens.push({ type: "percentage", value, raw: text.slice(start, i) });
-        } else if (/[A-Za-z_-]/.test(text[i] ?? "")) {
-          const unitStart = i;
-          while (i < len && /[A-Za-z0-9_-]/.test(text[i])) i++;
-          const unit = text.slice(unitStart, i);
-          tokens.push({
-            type: "dimension",
-            value,
-            unit,
-            lowerUnit: unit.toLowerCase(),
-            raw: text.slice(start, i),
-          });
-        } else {
-          tokens.push({ type: "number", value, raw: text.slice(start, i) });
-        }
-        continue;
+        return true;
       }
-      if (/[A-Za-z_-]/.test(ch) || ch.charCodeAt(0) >= 128) {
-        const start = i;
-        while (i < len && (/[A-Za-z0-9_-]/.test(text[i]) || text.charCodeAt(i) >= 128))
-          i++;
-        const name = text.slice(start, i);
-        if (text[i] === "(") {
-          i++;
-          if (name.toLowerCase() === "url") {
-            // Unquoted url(...) may contain characters like `/` and `:`.
-            let depth = 1;
-            while (i < len && depth > 0) {
-              if (text[i] === '"' || text[i] === "'") {
-                const q = text[i++];
-                while (i < len && text[i] !== q) {
-                  if (text[i] === "\\") i++;
-                  i++;
-                }
-                if (i < len) i++;
-              } else if (text[i] === "(") {
-                depth++;
-                i++;
-              } else if (text[i] === ")") {
-                depth--;
-                i++;
-              } else {
-                i++;
-              }
-            }
-            tokens.push({
-              type: "function",
-              name,
-              lowerName: "url",
-              arguments: [],
-              raw: text.slice(start, i),
-            });
-          } else {
-            const args = readList(")");
-            tokens.push({
-              type: "function",
-              name,
-              lowerName: name.toLowerCase(),
-              arguments: args,
-              raw: text.slice(start, i),
-            });
-          }
-        } else {
-          tokens.push({
-            type: "ident",
-            value: name,
-            lowerValue: name.toLowerCase(),
-            raw: name,
-          });
-        }
-        continue;
-      }
-      tokens.push({ type: "literal", value: ch, raw: ch });
-      i++;
-    }
-    return tokens;
-  }
-
-  return readList(null);
-}
-
-function varReadsFromTokens(tokens) {
-  const names = new Set();
-  for (const token of tokens) {
-    if (token.type === "function") {
-      if (token.lowerName === "var") {
-        const first = token.arguments.find(
-          (a) => a.type === "ident" && a.value.startsWith("--"),
-        );
-        if (first) names.add(first.value);
-      }
-      for (const n of varReadsFromTokens(token.arguments)) names.add(n);
-    } else if (token.type === "block") {
-      for (const n of varReadsFromTokens(token.content)) names.add(n);
     }
   }
-  return names;
+  return false;
 }
 
-/** Split `text` on any character in `separators` outside `()`, `[]` and strings. */
+function conditionMatchesReducedMotion(node, negated) {
+  if (!node) return false;
+  if (node.type === "Feature") {
+    if (negated || node.name.toLowerCase() !== "prefers-reduced-motion") return false;
+    return (
+      node.value === null ||
+      (node.value.type === "Identifier" && node.value.name.toLowerCase() === "reduce")
+    );
+  }
+  if (node.type === "Condition" && Array.isArray(node.children)) {
+    const hasNot =
+      node.children[0]?.type === "Identifier" &&
+      node.children[0].name.toLowerCase() === "not";
+    const nextNegated = hasNot ? !negated : negated;
+    return node.children.some((child) =>
+      conditionMatchesReducedMotion(child, nextNegated),
+    );
+  }
+  return false;
+}
+
+function mediaMatchesReducedMotion(prelude) {
+  if (!prelude?.children) return false;
+  for (const child of prelude.children) {
+    if (child.type !== "MediaQueryList") continue;
+    for (const query of child.children) {
+      if (query.type !== "MediaQuery" || !query.condition) continue;
+      const negated = query.modifier?.toLowerCase() === "not";
+      if (conditionMatchesReducedMotion(query.condition, negated)) return true;
+    }
+  }
+  return false;
+}
+
+// --- Structured CSS value & selector helpers ---
+
+/** Split `text` on any character in `separators` outside `()`, `[]`, `{}` and strings. */
 export function splitTop(text, separators) {
   const parts = [];
-  let depth = 0;
-  let start = 0;
-  let quote = null;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quote) {
-      if (ch === "\\") i++;
-      else if (ch === quote) quote = null;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === "(" || ch === "[") {
-      depth++;
-    } else if (ch === ")" || ch === "]") {
-      depth--;
-    } else if (depth === 0 && separators.includes(ch)) {
-      const piece = text.slice(start, i).trim();
-      if (piece) parts.push(piece);
-      start = i + 1;
+  let current = "";
+  const flush = () => {
+    const piece = current.trim();
+    if (piece) parts.push(piece);
+    current = "";
+  };
+  for (const cv of parseValues(text)) {
+    if (isWhitespaceNode(cv)) {
+      if (separators.includes(" ")) flush();
+      else current += cv.toString();
+    } else if (isTok(cv, TokenType.Comma) && separators.includes(",")) {
+      flush();
+    } else if (isTok(cv, TokenType.Delim) && separators.includes(cv.value[4].value)) {
+      flush();
+    } else {
+      current += cv.toString();
     }
   }
-  const tail = text.slice(start).trim();
-  if (tail) parts.push(tail);
+  flush();
   return parts;
-}
-
-function normalizeWs(text) {
-  return stripComments(text).replace(/\s+/g, " ").trim();
 }
 
 function expandSelectorList(preludeText, parentSelectors) {
@@ -438,6 +439,7 @@ function expandSelectorList(preludeText, parentSelectors) {
  * - `inKeyframes`: inside `@keyframes`
  * - `selectors`: expanded complex selectors of enclosing `Rule`s
  * - `media`: normalized `@media` preludes enclosing the node
+ * - `mediaNodes`: enclosing `@media` CSSTree `Atrule` nodes
  * - `containers`: normalized `@container` preludes enclosing the node
  * - `scopes`: normalized `@scope` preludes enclosing the node
  * - `contexts`: raw rule preludes and `@scope` preludes (for `interface-font`)
@@ -448,6 +450,7 @@ export function ancestorInfo(node, sourceCode) {
   let inKeyframes = false;
   let selectors = [];
   const media = [];
+  const mediaNodes = [];
   const containers = [];
   const scopes = [];
   const contexts = [];
@@ -457,6 +460,7 @@ export function ancestorInfo(node, sourceCode) {
       if (kw === "keyframes") inKeyframes = true;
       else if (kw === "media" && item.prelude) {
         media.push(normalizeWs(sourceCode.getText(item.prelude)));
+        mediaNodes.push(item);
       } else if (kw === "container" && item.prelude) {
         containers.push(normalizeWs(sourceCode.getText(item.prelude)));
       } else if (kw === "scope" && item.prelude) {
@@ -470,7 +474,7 @@ export function ancestorInfo(node, sourceCode) {
       selectors = expandSelectorList(raw, selectors);
     }
   }
-  return { inKeyframes, selectors, media, containers, scopes, contexts };
+  return { inKeyframes, selectors, media, mediaNodes, containers, scopes, contexts };
 }
 
 export function declValueText(decl, sourceCode) {
@@ -479,45 +483,43 @@ export function declValueText(decl, sourceCode) {
 
 export function stripArguments(selector) {
   let out = "";
-  let depth = 0;
-  let quote = null;
-  for (const ch of selector.trim()) {
-    if (quote) {
-      if (ch === quote) quote = null;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (ch === "(" || ch === "[") {
-      depth++;
-      if (depth === 1) out += "_";
-    } else if (ch === ")" || ch === "]") {
-      depth--;
-    } else if (depth === 0) {
-      out += ch;
+  for (const cv of parseValues(selector)) {
+    if (isFunctionNode(cv)) {
+      out += `${cv.name[1].slice(0, -1)}_`;
+    } else if (
+      isSimpleBlockNode(cv) &&
+      (cv.startToken[0] === TokenType.OpenParen ||
+        cv.startToken[0] === TokenType.OpenSquare)
+    ) {
+      out += "_";
+    } else {
+      out += cv.toString();
     }
   }
-  return out;
+  return out.trim();
 }
 
 // --- Shared selector boundary helpers (reused by JS DOM query rules) ---
 
 function selectorTypeNames(selectorText) {
   const out = new Set();
-  const tokens = parseValueTokens(selectorText);
-  function visit(list) {
+  function visit(cvs) {
     let prev = null;
-    for (const token of list) {
+    for (const cv of cvs) {
       if (
-        token.type === "ident" &&
-        !(prev && prev.type === "literal" && (prev.value === "." || prev.value === ":"))
+        isTok(cv, TokenType.Ident) &&
+        !(prev && (isDelim(prev, ".") || isTok(prev, TokenType.Colon)))
       ) {
-        out.add(token.value);
+        out.add(cv.value[4].value.toLowerCase());
       }
-      if (token.type === "function") visit(token.arguments);
-      else if (token.type === "block" && token.open === "(") visit(token.content);
-      prev = token;
+      if (isFunctionNode(cv)) visit(cv.value);
+      else if (isSimpleBlockNode(cv) && cv.startToken[0] === TokenType.OpenParen) {
+        visit(cv.value);
+      }
+      prev = cv;
     }
   }
-  visit(tokens);
+  visit(parseValues(selectorText));
   return out;
 }
 
@@ -532,25 +534,20 @@ export function leaksPackageTag(selectorText) {
 const KERNEL_ALLOWED_CLASS_PREFIXES = ["lf-", "layout-", "density-", "pswp", "cm-"];
 const MARKED_IDIOMS = new Set(["lf-drawing"]);
 
-function classesInTokens(tokens, nested = true) {
+function classesInCvs(cvs, nested = true) {
   const out = [];
   let prev = null;
-  for (const token of tokens) {
-    if (
-      token.type === "ident" &&
-      prev &&
-      prev.type === "literal" &&
-      prev.value === "."
-    ) {
-      out.push(token.value);
+  for (const cv of cvs) {
+    if (isTok(cv, TokenType.Ident) && prev && isDelim(prev, ".")) {
+      out.push(cv.value[4].value);
     }
     if (nested) {
-      if (token.type === "function")
-        out.push(...classesInTokens(token.arguments, true));
-      else if (token.type === "block" && token.open === "(")
-        out.push(...classesInTokens(token.content, true));
+      if (isFunctionNode(cv)) out.push(...classesInCvs(cv.value, true));
+      else if (isSimpleBlockNode(cv) && cv.startToken[0] === TokenType.OpenParen) {
+        out.push(...classesInCvs(cv.value, true));
+      }
     }
-    prev = token;
+    prev = cv;
   }
   return out;
 }
@@ -566,8 +563,7 @@ function classesInTokens(tokens, nested = true) {
  */
 export function coinedClasses(preludeText) {
   const names = [];
-  const selectors = splitTop(normalizeWs(preludeText), ",");
-  for (const sel of selectors) {
+  for (const sel of splitTop(normalizeWs(preludeText), ",")) {
     const stripped = stripArguments(sel);
     const compounds = splitTop(sel, " >+~");
     const joins = [...stripped.matchAll(/\s*([>+~])\s*|\s+/g)].map((m) => m[1] ?? " ");
@@ -576,11 +572,11 @@ export function coinedClasses(preludeText) {
     for (let idx = 0; idx < compounds.length; idx++) {
       const combinator = idx > 0 ? joins[idx - 1] : null;
       within = within || (at && (combinator === " " || combinator === ">"));
-      const tokens = parseValueTokens(compounds[idx]);
-      const own = new Set(classesInTokens(tokens, false));
+      const cvs = parseValues(compounds[idx]);
+      const own = new Set(classesInCvs(cvs, false));
       const hasIdiom = [...own].some((c) => AUTHORED_CLASSES.has(c));
       if (!within && !hasIdiom) {
-        for (const name of classesInTokens(tokens, true)) {
+        for (const name of classesInCvs(cvs, true)) {
           if (!KERNEL_ALLOWED_CLASS_PREFIXES.some((p) => name.startsWith(p))) {
             names.push(name);
           }
@@ -648,29 +644,28 @@ const NON_COLOUR_PROPERTIES = new Set([
   "will-change",
 ]);
 
-function containsRawColour(tokens, lexer) {
-  for (const token of tokens) {
-    if (token.type === "hash") return true;
-    if (token.type === "ident") {
-      const lower = token.lowerValue;
+function containsRawColour(cvs, lexer) {
+  for (const cv of cvs) {
+    if (isWhitespaceNode(cv)) continue;
+    if (isTok(cv, TokenType.Hash)) return true;
+    if (isTok(cv, TokenType.Ident)) {
+      const lower = cv.value[4].value.toLowerCase();
       if (lower === "transparent" || lower === "currentcolor") continue;
       if (!lexer.matchType("system-color", lower).error) continue;
       if (!lexer.matchType("color", lower).error) return true;
       continue;
     }
-    if (token.type === "function") {
-      if (token.lowerName === "url") continue;
-      if (
-        !/currentcolor/i.test(token.raw) &&
-        !lexer.matchType("color", token.raw).error
-      ) {
+    if (isFunctionNode(cv)) {
+      if (cv.getName().toLowerCase() === "url") continue;
+      const raw = cv.toString();
+      if (!/currentcolor/i.test(raw) && !lexer.matchType("color", raw).error) {
         return true;
       }
-      if (containsRawColour(token.arguments, lexer)) return true;
+      if (containsRawColour(cv.value, lexer)) return true;
       continue;
     }
-    if (token.type === "block") {
-      if (containsRawColour(token.content, lexer)) return true;
+    if (isSimpleBlockNode(cv)) {
+      if (containsRawColour(cv.value, lexer)) return true;
     }
   }
   return false;
@@ -681,18 +676,17 @@ const themeColoursRule = {
   create(context) {
     const { sourceCode } = context;
     const { lexer } = sourceCode;
-    let maskOnly = MASK_ONLY_PROPERTIES;
+    let maskOnly = new Set();
     return {
       StyleSheet() {
         maskOnly = maskOnlyFromConsumers(
           propertyConsumers([sourceCode.text]),
-          MASK_ONLY_PROPERTIES,
+          getMaskOnlyProperties(),
         );
       },
       Atrule(node) {
         if (node.name.toLowerCase() !== "media" || !node.prelude) return;
-        const prelude = normalizeWs(sourceCode.getText(node.prelude));
-        if (prelude.includes("prefers-color-scheme")) {
+        if (mediaHasFeature(node.prelude, "prefers-color-scheme")) {
           context.report({
             node,
             message:
@@ -707,8 +701,8 @@ const themeColoursRule = {
           : node.property.toLowerCase();
         if (MASK_PROPERTIES.has(name) || NON_COLOUR_PROPERTIES.has(name)) return;
         if (maskOnly.has(name)) return;
-        const val = declValueText(node, sourceCode);
-        if (containsRawColour(parseValueTokens(val), lexer)) {
+        if (containsRawColour(parseValues(sourceCode.getText(node.value)), lexer)) {
+          const val = declValueText(node, sourceCode);
           context.report({
             node,
             message: `Raw colour in \`${node.property}: ${val}\`; name a semantic colour token or derive from one with \`color-mix()\` / relative colour syntax.`,
@@ -744,7 +738,7 @@ const themeRadiiRule = {
             list = [];
             declared.set(node.property, list);
           }
-          list.push(parseValueTokens(declValueText(node, sourceCode)));
+          list.push(parseValues(sourceCode.getText(node.value)));
         } else if (RADIUS_PROP_RE.test(node.property.toLowerCase())) {
           radiusDecls.push(node);
         }
@@ -756,29 +750,41 @@ const themeRadiiRule = {
           if (!holders || holders.length === 0) return false;
           const nextSeen = new Set(seen);
           nextSeen.add(name);
-          return holders.every((tokens) => tokensOk(tokens, nextSeen));
+          return holders.every((cvs) => cvsOk(cvs, nextSeen));
         };
-        const tokensOk = (tokens, seen) => {
-          for (const token of tokens) {
-            if (token.type === "literal" && token.value === "/") continue;
-            if (token.type === "number" && token.value === 0) continue;
+        const cvsOk = (cvs, seen) => {
+          for (const cv of cvs) {
+            if (isWhitespaceNode(cv)) continue;
+            if (isDelim(cv, "/")) continue;
+            if (isTok(cv, TokenType.Number) && cv.value[4].value === 0) continue;
             if (
-              token.type === "dimension" &&
-              (token.value === 0 || (token.lowerUnit === "px" && token.value >= 999))
-            )
-              continue;
-            if (
-              token.type === "percentage" &&
-              (token.value === 0 || token.value === 50 || token.value === 100)
-            )
-              continue;
-            if (token.type === "ident" && RADIUS_KEYWORDS.has(token.lowerValue))
-              continue;
-            if (
-              token.type === "function" &&
-              ["var", "calc", "min", "max", "clamp"].includes(token.lowerName)
+              isTok(cv, TokenType.Dimension) &&
+              (cv.value[4].value === 0 ||
+                (cv.value[4].unit.toLowerCase() === "px" && cv.value[4].value >= 999))
             ) {
-              const names = varReadsFromTokens([token]);
+              continue;
+            }
+            if (
+              isTok(cv, TokenType.Percentage) &&
+              (cv.value[4].value === 0 ||
+                cv.value[4].value === 50 ||
+                cv.value[4].value === 100)
+            ) {
+              continue;
+            }
+            if (
+              isTok(cv, TokenType.Ident) &&
+              RADIUS_KEYWORDS.has(cv.value[4].value.toLowerCase())
+            ) {
+              continue;
+            }
+            if (
+              isFunctionNode(cv) &&
+              ["var", "calc", "min", "max", "clamp"].includes(
+                cv.getName().toLowerCase(),
+              )
+            ) {
+              const names = varReadsFromCvs([cv]);
               if (names.size === 0 || ![...names].some((n) => isRadiusVar(n, seen))) {
                 return false;
               }
@@ -789,8 +795,9 @@ const themeRadiiRule = {
           return true;
         };
         for (const node of radiusDecls) {
-          const val = declValueText(node, sourceCode);
-          if (!tokensOk(parseValueTokens(val), new Set())) {
+          const cvs = parseValues(sourceCode.getText(node.value));
+          if (!cvsOk(cvs, new Set())) {
+            const val = declValueText(node, sourceCode);
             context.report({
               node,
               message: `Raw corner radius in \`${node.property}: ${val}\`; use a \`--lf-r*\` token (styles/tokens.css), \`0\`, \`50%\`, or \`999px\`.`,
@@ -803,18 +810,17 @@ const themeRadiiRule = {
 };
 
 // 4. leaf-css/theme-motion
-function hasRawMotion(tokens) {
-  for (const token of tokens) {
-    if (
-      token.type === "dimension" &&
-      (token.lowerUnit === "ms" || token.lowerUnit === "s") &&
-      token.value !== 0
-    ) {
-      return true;
+function hasRawMotion(cvs) {
+  for (const cv of cvs) {
+    if (isTok(cv, TokenType.Dimension)) {
+      const unit = cv.value[4].unit.toLowerCase();
+      if ((unit === "ms" || unit === "s") && cv.value[4].value !== 0) {
+        return true;
+      }
     }
-    if (token.type === "function") {
-      if (token.lowerName === "cubic-bezier") return true;
-      if (hasRawMotion(token.arguments)) return true;
+    if (isFunctionNode(cv)) {
+      if (cv.getName().toLowerCase() === "cubic-bezier") return true;
+      if (hasRawMotion(cv.value)) return true;
     }
   }
   return false;
@@ -837,8 +843,8 @@ const themeMotionRule = {
         } else if (!MOTION_PROPERTIES.has(node.property.toLowerCase())) {
           return;
         }
-        const val = declValueText(node, sourceCode);
-        if (hasRawMotion(parseValueTokens(val))) {
+        if (hasRawMotion(parseValues(sourceCode.getText(node.value)))) {
+          const val = declValueText(node, sourceCode);
           context.report({
             node,
             message: `Raw motion timing or curve in \`${node.property}: ${val}\`; name a \`--lf-motion-*\` token.`,
@@ -850,16 +856,17 @@ const themeMotionRule = {
 };
 
 // 5. leaf-css/theme-lifts
-const RAISE_TOKEN_RE = /var\(\s*--lf-raise-[123]\b/;
+const RAISE_TOKENS = new Set(["--lf-raise-1", "--lf-raise-2", "--lf-raise-3"]);
 
-function boxShadowHasPositiveBlur(value) {
-  for (const layer of splitTop(value, ",")) {
-    const tokens = parseValueTokens(layer);
-    if (tokens.some((t) => t.type === "ident" && t.lowerValue === "inset")) continue;
-    const lengths = tokens.filter(
-      (t) => t.type === "dimension" || (t.type === "number" && t.value === 0),
+function boxShadowHasPositiveBlur(layers) {
+  for (const layer of layers) {
+    if (layer.some((cv) => isIdent(cv, "inset"))) continue;
+    const lengths = layer.filter(
+      (cv) =>
+        isTok(cv, TokenType.Dimension) ||
+        (isTok(cv, TokenType.Number) && cv.value[4].value === 0),
     );
-    if (lengths.length >= 3 && lengths[2].value > 0) return true;
+    if (lengths.length >= 3 && lengths[2].value[4].value > 0) return true;
   }
   return false;
 }
@@ -872,9 +879,13 @@ const themeLiftsRule = {
       Declaration(node) {
         if (node.property.toLowerCase() !== "box-shadow") return;
         if (ancestorInfo(node, sourceCode).inKeyframes) return;
-        const val = declValueText(node, sourceCode);
-        if (RAISE_TOKEN_RE.test(val)) return;
-        if (boxShadowHasPositiveBlur(val)) {
+        const layers = parseCommaValues(sourceCode.getText(node.value));
+        const allCvs = layers.flat();
+        for (const name of varReadsFromCvs(allCvs)) {
+          if (RAISE_TOKENS.has(name)) return;
+        }
+        if (boxShadowHasPositiveBlur(layers)) {
+          const val = declValueText(node, sourceCode);
           context.report({
             node,
             message: `Elevation shadow \`${val}\` spells its own blur instead of naming \`--lf-raise-1\`, \`--lf-raise-2\`, or \`--lf-raise-3\`.`,
@@ -899,28 +910,45 @@ const OWN_FACE_ALLOWED = {
     ["inherit", "0", "1", "var(--lf-ui-lh)", "var(--lf-code-line)"].includes(v),
 };
 
-const AUTHORED_CLASS_RE = new RegExp(
-  `\\.(?:${[...AUTHORED_CLASSES]
-    .sort()
-    .map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|")})(?![\\w-])`,
-  "g",
-);
-
-function isInterfaceContext(contexts) {
-  let said = contexts.join(" ");
-  let bare;
-  while ((bare = said.replace(/:not\([^()]*\)/g, "")) !== said) said = bare;
-  said = said.replace(AUTHORED_CLASS_RE, "");
-  return /(?<![\w-])lf-/.test(said);
+function hasInterfaceName(cvs) {
+  let prev = null;
+  for (const cv of cvs) {
+    if (isFunctionNode(cv)) {
+      if (cv.getName().toLowerCase() === "not") {
+        prev = cv;
+        continue;
+      }
+      if (hasInterfaceName(cv.value)) return true;
+    } else if (isSimpleBlockNode(cv)) {
+      if (cv.startToken[0] === TokenType.OpenParen && hasInterfaceName(cv.value)) {
+        return true;
+      }
+    } else if (isTok(cv, TokenType.Ident)) {
+      const name = cv.value[4].value;
+      if (name.startsWith("lf-")) {
+        const isClass = prev !== null && isDelim(prev, ".");
+        if (!isClass || !AUTHORED_CLASSES.has(name)) return true;
+      }
+    } else if (isTok(cv, TokenType.Hash)) {
+      if (cv.value[4].value.startsWith("lf-")) return true;
+    }
+    prev = cv;
+  }
+  return false;
 }
 
-const FONT_VAR_RE = /^var\((--lf-font-[\w-]+)\)$/;
+function isInterfaceContext(contexts) {
+  return contexts.some((ctx) => hasInterfaceName(parseValues(ctx)));
+}
 
 function declNamesAFont(decl, sourceCode) {
   if (decl.property.toLowerCase() !== "font") return false;
-  const match = FONT_VAR_RE.exec(declValueText(decl, sourceCode));
-  return Boolean(match && THEME_FONTS.has(match[1]));
+  const cvs = meaningfulValues(parseValues(sourceCode.getText(decl.value)));
+  if (cvs.length !== 1 || !isFunctionNode(cvs[0])) return false;
+  if (cvs[0].getName().toLowerCase() !== "var") return false;
+  const args = meaningfulValues(cvs[0].value);
+  if (args.length !== 1 || !isTok(args[0], TokenType.Ident)) return false;
+  return getThemeTokens().fonts.has(args[0].value[4].value);
 }
 
 const interfaceFontRule = {
@@ -996,6 +1024,7 @@ const fontSizeTokenRule = {
         }
       },
       "StyleSheet:exit"() {
+        const themeTokens = getThemeTokens().tokens;
         const reported = new Set();
         const report = (node) => {
           if (reported.has(node)) return;
@@ -1005,32 +1034,32 @@ const fontSizeTokenRule = {
             message: `Font size \`${node.property}: ${declValueText(node, sourceCode)}\` neither names a token of styles/tokens.css nor scales the size it inherits.`,
           });
         };
-        const scan = (node, tokens, isFont, through) => {
-          for (let idx = 0; idx < tokens.length; idx++) {
-            const token = tokens[idx];
-            if (
-              isFont &&
-              idx > 0 &&
-              tokens[idx - 1].type === "literal" &&
-              tokens[idx - 1].value === "/"
-            ) {
+        const scan = (node, rawCvs, isFont, through) => {
+          const cvs = meaningfulValues(rawCvs);
+          for (let idx = 0; idx < cvs.length; idx++) {
+            const cv = cvs[idx];
+            if (isFont && idx > 0 && isDelim(cvs[idx - 1], "/")) {
               continue; // line-height in `font` shorthand
             }
             if (
-              (token.type === "dimension" && token.lowerUnit !== "em") ||
-              (token.type === "ident" && PICKED_FONT_KEYWORDS.has(token.lowerValue))
+              (isTok(cv, TokenType.Dimension) &&
+                cv.value[4].unit.toLowerCase() !== "em") ||
+              (isTok(cv, TokenType.Ident) &&
+                PICKED_FONT_KEYWORDS.has(cv.value[4].value.toLowerCase()))
             ) {
               report(node);
-            } else if (token.type === "function" && token.lowerName === "var") {
-              const args = token.arguments;
-              const varName = args[0]?.value;
-              const comma = args.findIndex(
-                (t) => t.type === "literal" && t.value === ",",
-              );
+            } else if (isFunctionNode(cv) && cv.getName().toLowerCase() === "var") {
+              const args = meaningfulValues(cv.value);
+              const first = args[0];
+              const varName =
+                first && isTok(first, TokenType.Ident)
+                  ? first.value[4].value
+                  : undefined;
+              const comma = args.findIndex((t) => isTok(t, TokenType.Comma));
               if (comma !== -1) {
                 scan(node, args.slice(comma + 1), isFont, through);
               }
-              if (!varName || THEME_TOKENS.has(varName) || through.has(varName)) {
+              if (!varName || themeTokens.has(varName) || through.has(varName)) {
                 continue;
               }
               const holders = declared.get(varName);
@@ -1043,20 +1072,20 @@ const fontSizeTokenRule = {
               for (const holder of holders) {
                 scan(
                   holder,
-                  parseValueTokens(declValueText(holder, sourceCode)),
+                  parseValues(sourceCode.getText(holder.value)),
                   isFont,
                   nextThrough,
                 );
               }
-            } else if (token.type === "function") {
-              scan(node, token.arguments, false, through);
+            } else if (isFunctionNode(cv)) {
+              scan(node, cv.value, false, through);
             }
           }
         };
         for (const node of sizeDecls) {
           scan(
             node,
-            parseValueTokens(declValueText(node, sourceCode)),
+            parseValues(sourceCode.getText(node.value)),
             node.property.toLowerCase() === "font",
             new Set([node.property]),
           );
@@ -1163,8 +1192,61 @@ const kernelNoCoinedClassRule = {
 // 11. leaf-css/no-rounded-side-edge
 const SIDE_BORDER_RE =
   /^border-(?:left|right|top|bottom|inline-start|inline-end|block-start|block-end)(?:-width)?$/;
-const INSET_SHADOW_RE = /(?:^|,)\s*inset\s+(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+0/g;
-const ZERO_RADIUS_RE = /^(?:0(?:px)?\s*)+$/;
+
+const pxLengthValue = (cv) => {
+  if (isTok(cv, TokenType.Dimension) && cv.value[4].unit.toLowerCase() === "px") {
+    return cv.value[4].value;
+  }
+  if (isTok(cv, TokenType.Number) && cv.value[4].value === 0) return 0;
+  return null;
+};
+
+function hasThickPx(cvs) {
+  return cvs.some(
+    (cv) =>
+      (isTok(cv, TokenType.Dimension) &&
+        cv.value[4].unit.toLowerCase() === "px" &&
+        cv.value[4].value >= 2) ||
+      ((isFunctionNode(cv) || isSimpleBlockNode(cv)) && hasThickPx(cv.value)),
+  );
+}
+
+function hasThickSideBorder(cvs) {
+  if (cvs.some((cv) => isIdent(cv, "transparent"))) return false;
+  return hasThickPx(cvs);
+}
+
+function hasInsetStripeShadow(layers) {
+  for (const layer of layers) {
+    if (!layer.some((cv) => isIdent(cv, "inset"))) continue;
+    const lengths = [];
+    for (const cv of layer) {
+      const px = pxLengthValue(cv);
+      if (px !== null) lengths.push(px);
+    }
+    if (
+      lengths.length >= 2 &&
+      (lengths.length < 3 || lengths[2] === 0) &&
+      Math.abs(lengths[0]) >= 2 !== Math.abs(lengths[1]) >= 2
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isZeroRadius(cvs) {
+  const meaningful = meaningfulValues(cvs);
+  if (meaningful.length === 0) return false;
+  return meaningful.every(
+    (cv) =>
+      isDelim(cv, "/") ||
+      ((isTok(cv, TokenType.Number) ||
+        isTok(cv, TokenType.Dimension) ||
+        isTok(cv, TokenType.Percentage)) &&
+        cv.value[4].value === 0),
+  );
+}
 
 const noRoundedSideEdgeRule = {
   meta: { type: "problem", schema: [] },
@@ -1178,20 +1260,20 @@ const noRoundedSideEdgeRule = {
         let radiusNode = null;
         for (const decl of decls) {
           const prop = decl.property.toLowerCase();
-          const val = declValueText(decl, sourceCode);
-          if (
-            SIDE_BORDER_RE.test(prop) &&
-            !val.includes("transparent") &&
-            [...val.matchAll(/([\d.]+)px/g)].some((m) => Number(m[1]) >= 2)
-          ) {
-            hasEdge = true;
-          } else if (prop === "box-shadow") {
-            for (const m of val.matchAll(INSET_SHADOW_RE)) {
-              if (Math.abs(Number(m[1])) >= 2 !== Math.abs(Number(m[2])) >= 2) {
-                hasEdge = true;
-              }
+          if (SIDE_BORDER_RE.test(prop)) {
+            if (hasThickSideBorder(parseValues(sourceCode.getText(decl.value)))) {
+              hasEdge = true;
             }
-          } else if (RADIUS_PROP_RE.test(prop) && !ZERO_RADIUS_RE.test(val)) {
+          } else if (prop === "box-shadow") {
+            if (
+              hasInsetStripeShadow(parseCommaValues(sourceCode.getText(decl.value)))
+            ) {
+              hasEdge = true;
+            }
+          } else if (
+            RADIUS_PROP_RE.test(prop) &&
+            !isZeroRadius(parseValues(sourceCode.getText(decl.value)))
+          ) {
             radiusNode = decl;
           }
         }
@@ -1217,12 +1299,12 @@ const reducedMotionOwnerRule = {
       Declaration(node) {
         const info = ancestorInfo(node, sourceCode);
         if (info.inKeyframes) return;
-        const reduced = info.media.some((m) => REDUCED_MOTION_RE.test(m));
-        if (!reduced) return;
+        if (!info.mediaNodes.some((m) => mediaMatchesReducedMotion(m.prelude))) return;
         const prop = node.property.toLowerCase();
         if (prop !== "animation" && prop !== "animation-name") return;
-        const val = declValueText(node, sourceCode);
-        if (/(?:^|\s)none(?:\s|$)/.test(val)) {
+        const cvs = parseValues(sourceCode.getText(node.value));
+        if (cvs.some((cv) => isIdent(cv, "none"))) {
+          const val = declValueText(node, sourceCode);
           context.report({
             node,
             message: `\`${prop}: ${val}\` under reduced motion suppresses \`animationend\`; let \`browser/state.css\` collapse duration to \`0.01ms\`.`,
@@ -1233,7 +1315,13 @@ const reducedMotionOwnerRule = {
         if (isState) return;
         const info = ancestorInfo(node, sourceCode);
         if (info.inKeyframes) return;
-        if (!info.media.some((m) => m.includes("prefers-reduced-motion"))) return;
+        if (
+          !info.mediaNodes.some((m) =>
+            mediaHasFeature(m.prelude, "prefers-reduced-motion"),
+          )
+        ) {
+          return;
+        }
         // Closed shadow `::part()` is the one platform boundary `state.css` cannot reach.
         if (
           info.selectors.length > 0 &&
@@ -1254,13 +1342,18 @@ const reducedMotionOwnerRule = {
 // 13. leaf-css/prefer-dvh
 const HEIGHT_PROP_RE = /^(?:min-|max-)?(?:height|block-size)$/;
 
-function containsFullVh(tokens) {
-  for (const token of tokens) {
-    if (token.type === "dimension" && token.lowerUnit === "vh" && token.value === 100) {
+function containsFullVh(cvs) {
+  for (const cv of cvs) {
+    if (
+      isTok(cv, TokenType.Dimension) &&
+      cv.value[4].unit.toLowerCase() === "vh" &&
+      cv.value[4].value === 100
+    ) {
       return true;
     }
-    if (token.type === "function" && containsFullVh(token.arguments)) return true;
-    if (token.type === "block" && containsFullVh(token.content)) return true;
+    if ((isFunctionNode(cv) || isSimpleBlockNode(cv)) && containsFullVh(cv.value)) {
+      return true;
+    }
   }
   return false;
 }
@@ -1274,8 +1367,8 @@ const preferDvhRule = {
         const isCustom = node.property.startsWith("--");
         const lower = isCustom ? node.property : node.property.toLowerCase();
         if (!isCustom && !HEIGHT_PROP_RE.test(lower)) return;
-        const val = declValueText(node, sourceCode);
-        if (containsFullVh(parseValueTokens(val))) {
+        if (containsFullVh(parseValues(sourceCode.getText(node.value)))) {
+          const val = declValueText(node, sourceCode);
           context.report({
             node,
             message: `Full viewport height \`100vh\` in \`${node.property}: ${val}\` overflows behind mobile browser toolbars; use \`100dvh\`.`,
@@ -1293,7 +1386,19 @@ const OUTLINE_PROPS = new Set([
   "outline-width",
   "outline-color",
 ]);
-const SUPPRESSED_OUTLINE_RE = /^(?:none|0(?:px)?)$/i;
+
+function isSuppressedOutline(cvs) {
+  const meaningful = meaningfulValues(cvs);
+  if (meaningful.length !== 1) return false;
+  const cv = meaningful[0];
+  return (
+    isIdent(cv, "none") ||
+    (isTok(cv, TokenType.Number) && cv.value[4].value === 0) ||
+    (isTok(cv, TokenType.Dimension) &&
+      cv.value[4].unit.toLowerCase() === "px" &&
+      cv.value[4].value === 0)
+  );
+}
 
 const packageNoFocusOutlineRule = {
   meta: {
@@ -1319,10 +1424,12 @@ const packageNoFocusOutlineRule = {
           allowed.size > 0 &&
           info.selectors.length > 0 &&
           info.selectors.every((s) => allowed.has(s))
-        )
+        ) {
           return;
+        }
+        const cvs = parseValues(sourceCode.getText(node.value));
+        if (prop !== "outline-color" && isSuppressedOutline(cvs)) return;
         const val = declValueText(node, sourceCode);
-        if (prop !== "outline-color" && SUPPRESSED_OUTLINE_RE.test(val)) return;
         context.report({
           node,
           message: `Package stylesheet paints its own \`${prop}: ${val}\`; delegate focus to core via \`data-lf-focus-face\` instead (extending-leaf.md).`,

@@ -40,6 +40,7 @@ const relPosix = (file) =>
 const unwrap = (node) => {
   let current = node;
   while (
+    current?.type === "ParenthesizedExpression" ||
     current?.type === "ChainExpression" ||
     current?.type === "TSAsExpression" ||
     current?.type === "TSNonNullExpression" ||
@@ -1342,9 +1343,68 @@ export const noGetAnimationsMutationRule = {
 // No assertion or returned value follows a sleep, past assignments, in the same block
 // (`tests/AGENTS.md`, "Absences").
 
-const SLEEP_RE =
-  /^(?:await|yield\*)\s+(?:\w+\.withLive\(\s*)?(?:\w+\.)*(?:sleep|waitForTimeout)\(/;
-const ASSERTION_RE = /^(?:(?:await|yield\*)\s+)?(?:expect|assert)\b/;
+const SLEEP_METHODS = new Set(["sleep", "waitForTimeout"]);
+const ASSERTION_ROOTS = new Set(["expect", "assert"]);
+
+const memberKeyName = (member) => {
+  if (!member.computed) {
+    return member.property.type === "Identifier" ? member.property.name : null;
+  }
+  return member.property.type === "Literal" && typeof member.property.value === "string"
+    ? member.property.value
+    : null;
+};
+
+function isSleepCall(node) {
+  const expr = unwrap(node);
+  if (expr?.type !== "CallExpression") return false;
+  const callee = unwrap(expr.callee);
+  if (callee?.type === "Identifier") return SLEEP_METHODS.has(callee.name);
+  if (callee?.type !== "MemberExpression") return false;
+  const name = memberKeyName(callee);
+  if (name === "withLive" && expr.arguments.length >= 1) {
+    return isSleepCall(expr.arguments[0]);
+  }
+  if (name !== null && SLEEP_METHODS.has(name)) return true;
+  return isSleepCall(callee.object);
+}
+
+function isSleepStatement(stmt) {
+  if (stmt?.type !== "ExpressionStatement") return false;
+  let expr = unwrap(stmt.expression);
+  if (expr?.type === "UnaryExpression" && expr.operator === "void") {
+    expr = unwrap(expr.argument);
+  }
+  if (
+    expr?.type === "AwaitExpression" ||
+    (expr?.type === "YieldExpression" && expr.delegate)
+  ) {
+    return isSleepCall(expr.argument);
+  }
+  return false;
+}
+
+function isAssertionStatement(stmt) {
+  if (stmt?.type !== "ExpressionStatement") return false;
+  let expr = unwrap(stmt.expression);
+  while (
+    expr?.type === "AwaitExpression" ||
+    (expr?.type === "YieldExpression" && expr.delegate) ||
+    (expr?.type === "UnaryExpression" && expr.operator === "void")
+  ) {
+    expr = unwrap(expr.argument);
+  }
+  if (expr?.type !== "CallExpression" && expr?.type !== "MemberExpression") {
+    return false;
+  }
+  let cur = expr;
+  while (cur) {
+    if (cur.type === "CallExpression") cur = unwrap(cur.callee);
+    else if (cur.type === "MemberExpression") cur = unwrap(cur.object);
+    else break;
+  }
+  return cur?.type === "Identifier" && ASSERTION_ROOTS.has(cur.name);
+}
 
 export const noSleepAssertionsRule = {
   meta: { type: "problem", schema: [] },
@@ -1352,8 +1412,7 @@ export const noSleepAssertionsRule = {
     const { sourceCode } = context;
     const check = (block) => {
       for (const [index, sleep] of block.entries()) {
-        const sleepText = sourceCode.getText(sleep);
-        if (!SLEEP_RE.test(sleepText)) continue;
+        if (!isSleepStatement(sleep)) continue;
         const next = block
           .slice(index + 1)
           .find(
@@ -1361,17 +1420,17 @@ export const noSleepAssertionsRule = {
               node.type !== "VariableDeclaration" &&
               !(
                 node.type === "ExpressionStatement" &&
-                node.expression.type === "AssignmentExpression"
+                unwrap(node.expression)?.type === "AssignmentExpression"
               ),
           );
         const rests =
           next?.type === "ReturnStatement"
             ? next.argument !== null
-            : next !== undefined && ASSERTION_RE.test(sourceCode.getText(next));
+            : next !== undefined && isAssertionStatement(next);
         if (!rests) continue;
         context.report({
           node: sleep,
-          message: `An assertion rests on \`${sleepText}\`. Wait for the operation's completion or a later ordered event.`,
+          message: `An assertion rests on \`${sourceCode.getText(sleep)}\`. Wait for the operation's completion or a later ordered event.`,
         });
       }
     };
@@ -1388,19 +1447,56 @@ export const noSleepAssertionsRule = {
 // waiting; named suite constants (`SERVED_TIMEOUT_MS`, `HANDOVER_DEADLINE_MS`) bound
 // hangs.
 
-const LITERAL_TIMEOUT_RE = /^[\d_.\s()+\-*/]*[1-9][\d_.\s()+\-*/]*$/;
 const TIMEOUT_KEYS = new Set(["timeout", "timeoutMs"]);
 const DEADLINE_FIRST_METHODS = new Set([
   "setDefaultTimeout",
   "setDefaultNavigationTimeout",
 ]);
 
+function staticNumberValue(node) {
+  const n = unwrap(node);
+  if (!n) return null;
+  if (n.type === "Literal" && typeof n.value === "number") {
+    return Number.isFinite(n.value) ? n.value : null;
+  }
+  if (n.type === "UnaryExpression") {
+    const arg = staticNumberValue(n.argument);
+    if (arg === null) return null;
+    if (n.operator === "+") return +arg;
+    if (n.operator === "-") return -arg;
+    return null;
+  }
+  if (n.type === "BinaryExpression") {
+    const left = staticNumberValue(n.left);
+    const right = staticNumberValue(n.right);
+    if (left === null || right === null) return null;
+    switch (n.operator) {
+      case "+":
+        return left + right;
+      case "-":
+        return left - right;
+      case "*":
+        return left * right;
+      case "/":
+        return right !== 0 ? left / right : null;
+      case "**":
+        return left ** right;
+      default:
+        return null;
+    }
+  }
+  return null;
+}
+
+const isLiteralTimeout = (node) => {
+  const value = staticNumberValue(node);
+  return value !== null && value !== 0;
+};
+
 export const noLiteralTimeoutsRule = {
   meta: { type: "problem", schema: [] },
   create(context) {
     const { sourceCode } = context;
-    const isLiteralTimeout = (node) =>
-      LITERAL_TIMEOUT_RE.test(sourceCode.getText(node));
     const report = (node) => {
       context.report({
         node,
@@ -1415,14 +1511,18 @@ export const noLiteralTimeoutsRule = {
         if (
           callee?.type === "MemberExpression" &&
           !callee.computed &&
+          callee.property.type === "Identifier" &&
           firstArg !== undefined &&
           firstArg.type !== "SpreadElement" &&
           isLiteralTimeout(firstArg)
         ) {
-          const method = sourceCode.getText(callee.property);
+          const method = callee.property.name;
+          const object = unwrap(callee.object);
           if (
             DEADLINE_FIRST_METHODS.has(method) ||
-            (sourceCode.getText(callee.object) === "test" && method === "setTimeout")
+            (object?.type === "Identifier" &&
+              object.name === "test" &&
+              method === "setTimeout")
           ) {
             report(node);
             return;
@@ -1499,12 +1599,13 @@ function runtimeReach(declarations) {
   if (properties.size === 0 || events.size === 0) {
     throw new Error(`${RUNTIME_GLOBALS} declares no lf property or no event`);
   }
-  return new RegExp(
+  const regex = new RegExp(
     `(?:import\\s*\\(\\s*(?:new URL\\(\\s*)?["'\`]|(?:from|import)\\s*["'])/(?:runtime|probes)/` +
       `|\\.(?:${[...properties].join("|")})\\b` +
       `|["'\`](?:${[...events].join("|")})["'\`]`,
     "g",
   );
+  return { properties, events, regex };
 }
 
 let cachedReach = null;
@@ -1516,29 +1617,169 @@ const getRuntimeReach = () =>
 const runtimeReachMessage = (name) =>
   `Page code names the runtime's ${name} where no type check reads it — put it in a typed module: tests/in_page/, dev/in_page/ or tests/fixtures/widgets/.`;
 
+const isRuntimeSpecifier = (spec) =>
+  spec.startsWith("/runtime/") || spec.startsWith("/probes/");
+
+function staticStringOf(node) {
+  const n = unwrap(node);
+  if (!n) return null;
+  if (n.type === "Literal" && typeof n.value === "string") return n.value;
+  if (n.type === "TemplateLiteral" && n.expressions.length === 0) {
+    return n.quasis[0]?.value.cooked ?? n.quasis[0]?.value.raw ?? "";
+  }
+  if (n.type === "BinaryExpression" && n.operator === "+") {
+    const left = staticStringOf(n.left);
+    const right = staticStringOf(n.right);
+    return left !== null && right !== null ? left + right : null;
+  }
+  return null;
+}
+
+function leadingStringOf(node) {
+  const n = unwrap(node);
+  if (!n) return null;
+  if (n.type === "Literal" && typeof n.value === "string") return n.value;
+  if (n.type === "TemplateLiteral") {
+    return n.quasis[0]?.value.cooked ?? n.quasis[0]?.value.raw ?? "";
+  }
+  if (n.type === "BinaryExpression" && n.operator === "+") {
+    const leftStatic = staticStringOf(n.left);
+    if (leftStatic !== null) {
+      const rightLeading = leadingStringOf(n.right);
+      return rightLeading !== null ? leftStatic + rightLeading : leftStatic;
+    }
+    return leadingStringOf(n.left);
+  }
+  return null;
+}
+
+function runtimeImportSpecifier(node) {
+  let target = unwrap(node);
+  if (
+    target?.type === "MemberExpression" &&
+    !target.computed &&
+    target.property.type === "Identifier" &&
+    target.property.name === "href"
+  ) {
+    target = unwrap(target.object);
+  }
+  if (
+    target?.type === "NewExpression" &&
+    unwrap(target.callee)?.type === "Identifier" &&
+    unwrap(target.callee).name === "URL" &&
+    target.arguments.length >= 1
+  ) {
+    target = target.arguments[0];
+  }
+  const spec = leadingStringOf(target);
+  return spec !== null && isRuntimeSpecifier(spec) ? spec : null;
+}
+
 export const noUntypedRuntimeReachRule = {
   meta: { type: "problem", schema: [] },
   create(context) {
     const { sourceCode } = context;
 
     if (context.filename.endsWith(".js")) {
+      const { properties, events } = getRuntimeReach();
+      const checkSource = (source) => {
+        if (
+          source?.type === "Literal" &&
+          typeof source.value === "string" &&
+          isRuntimeSpecifier(source.value)
+        ) {
+          context.report({
+            node: source,
+            message: runtimeReachMessage(source.value),
+          });
+        }
+      };
       return {
-        Program() {
-          const reach = getRuntimeReach();
-          let code = sourceCode.text;
-          for (const {
-            range: [start, end],
-          } of sourceCode.getAllComments()) {
-            const blank = sourceCode.text.slice(start, end).replace(/[^\n]/g, " ");
-            code = code.slice(0, start) + blank + code.slice(end);
+        ImportDeclaration(node) {
+          checkSource(node.source);
+        },
+        ExportNamedDeclaration(node) {
+          checkSource(node.source);
+        },
+        ExportAllDeclaration(node) {
+          checkSource(node.source);
+        },
+        ImportExpression(node) {
+          const spec = runtimeImportSpecifier(node.source);
+          if (spec !== null) {
+            context.report({ node, message: runtimeReachMessage(spec) });
           }
-          for (const { 0: name, index } of code.matchAll(reach)) {
+        },
+        MemberExpression(node) {
+          if (!node.computed) {
+            if (
+              node.property.type === "Identifier" &&
+              properties.has(node.property.name)
+            ) {
+              context.report({
+                node: node.property,
+                message: runtimeReachMessage(`.${node.property.name}`),
+              });
+            }
+            return;
+          }
+          const key = staticStringOf(node.property);
+          if (key !== null && properties.has(key)) {
             context.report({
-              loc: {
-                start: sourceCode.getLocFromIndex(index),
-                end: sourceCode.getLocFromIndex(index + name.length),
-              },
-              message: runtimeReachMessage(name),
+              node,
+              message: runtimeReachMessage(`[${JSON.stringify(key)}]`),
+            });
+          }
+        },
+        Identifier(node) {
+          if (!properties.has(node.name)) return;
+          const parent = node.parent;
+          if (
+            (parent?.type === "MemberExpression" &&
+              !parent.computed &&
+              parent.property === node) ||
+            (parent?.type === "Property" &&
+              parent.parent?.type === "ObjectExpression" &&
+              !parent.computed &&
+              parent.key === node &&
+              parent.value !== node) ||
+            (parent?.type === "VariableDeclarator" && parent.id === node) ||
+            (parent?.type === "FunctionDeclaration" && parent.id === node) ||
+            (parent?.type === "FunctionExpression" && parent.id === node)
+          ) {
+            return;
+          }
+          if (
+            parent?.type === "Property" &&
+            parent.parent?.type === "ObjectPattern" &&
+            !parent.computed
+          ) {
+            if (parent.key === node) {
+              context.report({
+                node,
+                message: runtimeReachMessage(`.${node.name}`),
+              });
+            }
+            return;
+          }
+          if (resolveVariable(node.name, node, sourceCode)) return;
+          context.report({ node, message: runtimeReachMessage(node.name) });
+        },
+        Literal(node) {
+          if (typeof node.value === "string" && events.has(node.value)) {
+            context.report({
+              node,
+              message: runtimeReachMessage(JSON.stringify(node.value)),
+            });
+          }
+        },
+        TemplateLiteral(node) {
+          if (node.expressions.length !== 0) return;
+          const text = node.quasis[0]?.value.cooked ?? node.quasis[0]?.value.raw ?? "";
+          if (events.has(text)) {
+            context.report({
+              node,
+              message: runtimeReachMessage(JSON.stringify(text)),
             });
           }
         },
@@ -1578,7 +1819,7 @@ export const noUntypedRuntimeReachRule = {
       },
       "Program:exit"() {
         if (scripts.length === 0) return;
-        const reach = getRuntimeReach();
+        const { regex: reach } = getRuntimeReach();
         const seen = new Set();
         const read = (node) => {
           if (!node || seen.has(node)) return;

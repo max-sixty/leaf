@@ -36,7 +36,10 @@ import {
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../../../../server/agents/claims.ts";
-import { Harnesses } from "../../../../server/agents/harnesses/index.ts";
+import {
+  Harnesses,
+  SCRUBBED_IDENTITY_OVERLAY,
+} from "../../../../server/agents/harnesses/index.ts";
 import type { PageClaim } from "../../../../server/agents/schemas.ts";
 import { PageInitResultSchema } from "../../../../server/commands/page-export.ts";
 import { LiveLayer } from "../../../../server/live-layer.ts";
@@ -50,7 +53,6 @@ import {
   withRestartingServer,
 } from "../../../../server/pages/hosting.ts";
 import { collectFindings } from "../../../../server/platform/command-result.ts";
-import { HARNESS_IDENTITY_ENV_VARS } from "../../../../server/platform/env.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { Leases } from "../../../../server/platform/leases.ts";
 import {
@@ -120,9 +122,6 @@ import {
 const WATCH_INTERVAL = Duration.seconds(1);
 
 const WATCHER_NOTE = "server   preview (no task claim; stops with this process)";
-const SCRUBBED_IDENTITY_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
-  HARNESS_IDENTITY_ENV_VARS.map((key) => [key, undefined]),
-);
 
 export const PreviewLiveLayer = LiveLayer.pipe(Layer.provideMerge(BunServices.layer));
 
@@ -967,7 +966,7 @@ export const serveVersions = (
                 stdout: "pipe",
                 stderr: "pipe",
                 ...(user && name === "base"
-                  ? { env: SCRUBBED_IDENTITY_ENV, extendEnv: true }
+                  ? { env: SCRUBBED_IDENTITY_OVERLAY, extendEnv: true }
                   : {}),
               },
             ),

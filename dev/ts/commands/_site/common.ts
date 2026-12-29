@@ -13,7 +13,7 @@ import { LiveServingLayer } from "../../../../server/serving-layer.ts";
 import { SITE_MANIFEST } from "../../../../worker/server/constants.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import type { LeafRunner } from "../../lib/page-fixtures.ts";
-import { runChecked } from "../../lib/process.ts";
+import { ISOLATED_BUN_FLAGS, runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
 export const SITE = path.join(REPO_ROOT, ".tmp", "site");
@@ -53,9 +53,7 @@ export const builtRelease = (
 /** The website's Bun server as its container runs it. */
 export const serveSite = (install: string = REPO_ROOT): Array<string> => [
   "bun",
-  "--no-install",
-  "--no-env-file",
-  "--config=/dev/null",
+  ...ISOLATED_BUN_FLAGS,
   `--tsconfig-override=${path.join(install, "server", "vendor", "tsconfig.json")}`,
   path.join(install, "worker", "server", "main.ts"),
   "serve",

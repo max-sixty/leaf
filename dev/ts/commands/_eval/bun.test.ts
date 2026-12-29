@@ -1,20 +1,20 @@
 /** The missing-Bun eval, against a stand-in for `claude` and for macOS's sandbox. */
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { useTempDirs } from "../../test-helpers.ts";
 import { executeScenario, expectedChecks, holdsBun } from "./bun.ts";
 
+const makeTempDir = useTempDirs("leaf-bun-eval-");
 let dir = "";
 beforeEach(() => {
-  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "leaf-bun-eval-")));
+  dir = makeTempDir();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
-  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 const install = (name: string, script: string): void => {

@@ -568,7 +568,7 @@ lf-options > [part~="settled"] {
 }
 @media screen {
   lf-options > [part~="settled"] {
-    display: flex;
+    display: grid;
   }
   lf-options > :is(lf-option, [part~="write"])[hidden="until-found"] {
     position: absolute !important;

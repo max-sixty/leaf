@@ -34,6 +34,7 @@ import { userError } from "../lib/cli.ts";
 import { pinnedAssets } from "../lib/leaf-assets.ts";
 import { answered } from "../lib/page-client.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { useTempDirs } from "../test-helpers.ts";
 import { AgentProfile, type BrowserSession, cleanEnv } from "./_journey/shared.ts";
 import {
   codexHome,
@@ -87,20 +88,11 @@ const TestLayer = Layer.mergeAll(
   LiveServingLayer.pipe(Layer.provideMerge(BunServices.layer)),
 );
 
-const tempDirs: Array<string> = [];
-
-const makeTempDir = (): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-site-test-"));
-  tempDirs.push(dir);
-  return dir;
-};
+const makeTempDir = useTempDirs("leaf-site-test-");
 
 afterEach(() => {
   mockNetworkInterfaces.fn = null;
   vi.restoreAllMocks();
-  while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
 });
 
 const EMPTY_MANIFEST = {

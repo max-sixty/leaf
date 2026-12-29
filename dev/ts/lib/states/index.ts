@@ -43,6 +43,7 @@ import type { State, StateDriver } from "../visits.ts";
 import * as cards from "./cards.ts";
 import * as diffCode from "./diff-code.ts";
 import * as fleet from "./fleet.ts";
+import * as inbox from "./inbox.ts";
 import { MARGIN_SUGGESTION, THREAD_REGION } from "./helpers.ts";
 import * as panel from "./panel.ts";
 import * as widgets from "./widgets.ts";
@@ -105,6 +106,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   }),
   makeState("fleet-sessions", "fleet", fleet.fleetSessions, {
     region: ".lf-fleet-list",
+  }),
+  makeState("inbox-parked", "inbox", inbox.inboxParked, {
+    region: "#inbox",
   }),
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
     region: ".lf-fleet-composer",

@@ -7,6 +7,7 @@ import path from "node:path";
 import { Effect } from "effect";
 import { type ViewportWindow, WINDOWS } from "../../lib/browser.ts";
 import { tryUser } from "../../lib/cli.ts";
+import { copyTree } from "../../lib/fixtures.ts";
 import { pinnedCopy } from "../../lib/leaf-assets.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
@@ -54,6 +55,6 @@ export const stageTaskFiles = Effect.fn("evalCases.stageTaskFiles")(function* (
 ) {
   const files = yield* pinnedCopy(path.join(REPO_ROOT, "evals", task));
   if (files === null || !fs.existsSync(files)) return null;
-  yield* tryUser(() => fs.cpSync(files, cwd, { recursive: true, dereference: true }));
+  yield* tryUser(() => copyTree(files, cwd));
   return files;
 });

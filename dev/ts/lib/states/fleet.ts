@@ -9,7 +9,7 @@ import { decodeJsonSync } from "../cli.ts";
 import type { DriveContext } from "../visits.ts";
 import { asAgent, pasteScreenshot, restPastDwell } from "./helpers.ts";
 
-interface FleetRow {
+export interface FleetRow {
   readonly page_key: string;
   readonly url: string;
   readonly title: string;
@@ -33,7 +33,7 @@ interface FleetRow {
   }>;
 }
 
-const fleetRow = (
+export const fleetRow = (
   origin: string,
   key: string,
   title: string,
@@ -94,9 +94,9 @@ const openFleetSidebar = async (page: Playwright.Page): Promise<void> => {
   }
 };
 
-const serveFleetListing = async (
+/** Load the page again with `pages` as the machine's live pages. */
+export const serveListing = async (
   page: Playwright.Page,
-  ctx: DriveContext,
   pages: ReadonlyArray<FleetRow>,
 ): Promise<void> => {
   const listing = JSON.stringify({ reading: "fixture", pages });
@@ -117,6 +117,14 @@ const serveFleetListing = async (
   );
   await page.reload();
   await waitUntilReady(page);
+};
+
+const serveFleetListing = async (
+  page: Playwright.Page,
+  ctx: DriveContext,
+  pages: ReadonlyArray<FleetRow>,
+): Promise<void> => {
+  await serveListing(page, pages);
   const counts = new Map<string, number>();
   for (const row of pages) {
     counts.set(row.claim_session, (counts.get(row.claim_session) ?? 0) + 1);

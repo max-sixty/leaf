@@ -61,17 +61,26 @@ lf-new {
   border-radius: var(--lf-r-s);
   padding: 0 3px;
 }
-/* --lf-ink-2, not --lf-muted: the strike and the tint already say retired, and muted on
+/* The words an edit drops and adds, wherever Leaf shows one: in a suggestion's slots, and
+ * in the `del` and `ins` of a box that wears `.lf-redline`, such as a prose diff's. As in
+ * a word processor's tracked changes, the dropped words are struck and the added ones
+ * underlined, which still tells them apart where paper or a forced palette drops the
+ * tint. The underline is a border, so it also runs under a formula or an inline widget.
+ *
+ * --lf-ink-2, not --lf-muted: the strike and the tint already say retired, and muted on
  * the danger tint reads 4.8:1 in light, close to the 4.5:1 the contrast sweep holds
  * every user-facing word to. */
-lf-old {
+lf-old,
+.lf-redline del {
   background: var(--lf-danger-tint);
   color: var(--lf-ink-2);
-  text-decoration: line-through;
-  text-decoration-color: var(--lf-danger);
+  text-decoration: line-through var(--lf-danger);
 }
-lf-new {
+lf-new,
+.lf-redline ins {
   background: var(--lf-ok-tint);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--lf-ok) 60%, transparent);
 }
 /* The words that moved, deepened against the slot's own tint: the module's ranges
  * through the highlight registry (lf-suggestion.js #emphasize), so no node is
@@ -260,6 +269,15 @@ lf-suggestion:has(
       padding var(--lf-motion-fold) var(--lf-motion-ease),
       margin var(--lf-motion-fold) var(--lf-motion-ease);
   }
+  /* A field of blocks is marked by its tint alone, or by a frame under a forced palette. */
+  & > lf-new {
+    border-bottom: none;
+  }
+  @media (forced-colors: active) {
+    &:not([data-lf-state]) > lf-new {
+      outline: 1px solid;
+    }
+  }
 }
 /* Decided: the surviving slot is plain prose, the other one gone. The retired one is
  * folded away by the widget rather than dropped in a frame (lf-suggestion.js). A block
@@ -291,6 +309,7 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new) {
   background: none;
   color: inherit;
   text-decoration: none;
+  border-bottom: none;
 }
 /* The retiring slot keeps its ordinary inset until native fold motion gives it
    back; restyling it first would change the fold's intrinsic starting box. */

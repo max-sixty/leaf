@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
+import { useTempDirs } from "../../test-helpers.ts";
 import {
   acpUpdate,
   judgeSettings,
@@ -12,11 +12,11 @@ import {
   writeToolGate,
 } from "./antigravity.ts";
 
+const makeTempDir = useTempDirs("leaf-agy-test-");
 let dir = "";
 beforeEach(() => {
-  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "leaf-agy-test-")));
+  dir = makeTempDir();
 });
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 it("sends a prompt inline until agy would cut it off, then points at a file", () => {
   expect(stagePrompt("Grade this.", dir)).toEqual({

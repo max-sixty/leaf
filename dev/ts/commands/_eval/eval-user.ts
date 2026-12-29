@@ -42,6 +42,7 @@ import {
   type ViewportWindow,
 } from "../../lib/browser.ts";
 import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { copyTree } from "../../lib/fixtures.ts";
 import { asRecord, type JsonRecord } from "../../lib/harnesses/child.ts";
 import type { EvalHarness } from "../../lib/harnesses/models.ts";
 import { scratch } from "../../lib/harnesses/sandbox.ts";
@@ -236,12 +237,7 @@ export const playwrightCli = Effect.fn("evalUser.playwrightCli")(function* (
   const modules = path.join(cwd, "node_modules");
   if (!fs.existsSync(modules)) {
     // pnpm keeps a package beside the packages it depends on.
-    yield* tryUser(() =>
-      fs.cpSync(path.dirname(fs.realpathSync(pinned)), modules, {
-        recursive: true,
-        dereference: true,
-      }),
-    );
+    yield* tryUser(() => copyTree(path.dirname(fs.realpathSync(pinned)), modules));
   }
   return [node, path.join(modules, "playwright", "cli.js"), "cli"] as const;
 });

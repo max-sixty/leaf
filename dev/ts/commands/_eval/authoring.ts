@@ -32,7 +32,7 @@ import { armEnvironment, MODELS, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell, openTab, WINDOWS } from "../../lib/browser.ts";
 import { tryAsync, tryUser } from "../../lib/cli.ts";
 import { requireValue } from "../../lib/errors.ts";
-import { isDir, isFile, walkFiles } from "../../lib/fixtures.ts";
+import { copyTree, isDir, isFile, walkFiles } from "../../lib/fixtures.ts";
 import { clockS } from "../../lib/harnesses/child.ts";
 import {
   childHome,
@@ -87,9 +87,6 @@ interface AuthoringOptions extends ExecutorOptions {
 // ============================================================================
 // Evidence
 // ============================================================================
-
-const copyTree = (from: string, to: string): void =>
-  fs.cpSync(from, to, { recursive: true, dereference: true });
 
 const byName = (dir: string, prefix = ""): Readonly<Record<string, string>> =>
   Object.fromEntries(

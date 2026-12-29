@@ -83,25 +83,13 @@ lf-prose-diff {
 
 /* A change marks the words it drops or adds the same way however many there are, so a
  * block only one text holds has every word marked (prose-diff.ts, `wrapWholeBlock`).
- * Each line a mark wraps across takes its strike-through or underline and its own
- * rounded ends, and the line stays when print or forced colours drop the tint. */
+ * The marks are the redline's (`.lf-redline`, browser/elements.css), and each line one
+ * wraps across takes its own rounded ends. */
 .lf-prose-diff-body :is(del, ins) {
-  color: inherit;
   border-radius: var(--lf-r-s);
   padding-inline: 0.1em;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-}
-
-.lf-prose-diff-body del {
-  background: color-mix(in srgb, var(--lf-danger) 18%, transparent);
-  text-decoration: line-through color-mix(in srgb, var(--lf-danger) 70%, transparent);
-}
-
-.lf-prose-diff-body ins {
-  background: color-mix(in srgb, var(--lf-ok) 20%, transparent);
-  text-decoration: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--lf-ok) 60%, transparent);
 }
 
 /* A display formula or a rule can hold no mark (prose-diff.ts, `markBlock`), so a

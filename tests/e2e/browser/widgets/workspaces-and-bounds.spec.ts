@@ -1861,12 +1861,12 @@ test("monitoring evidence moves without stealing position or the summary", async
       "The export now holds every order.",
     ],
     [
-      '<dl id="lp-k-traffic" class="lf-metric"><dt>Traffic on v2</dt><dd><strong>25%</strong> <small>paused at 14:09</small></dd></dl>',
-      '<dl id="lp-k-traffic" class="lf-metric"><dt>Target traffic</dt><dd><strong>100%</strong> <small>expanding</small></dd></dl>',
+      '<dl id="lp-k-traffic" class="lf-stat"><dt>Traffic on v2</dt><dd><strong>25%</strong> <small>paused at 14:09</small></dd></dl>',
+      '<dl id="lp-k-traffic" class="lf-stat"><dt>Target traffic</dt><dd><strong>100%</strong> <small>expanding</small></dd></dl>',
     ],
     [
-      '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>4 of 5</strong> <small>finance export failing</small></dd></dl>',
-      '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>5 of 5</strong> <small>all checks green</small></dd></dl>',
+      '<dl id="lp-k-checks" class="lf-stat"><dt>Checks passing</dt><dd><strong>4 of 5</strong> <small>finance export failing</small></dd></dl>',
+      '<dl id="lp-k-checks" class="lf-stat"><dt>Checks passing</dt><dd><strong>5 of 5</strong> <small>all checks green</small></dd></dl>',
     ],
     [
       '<small class="lf-tag danger">blocked · now</small>',

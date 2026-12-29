@@ -37,6 +37,7 @@ import {
   replyBreakdown,
 } from "../lib/reply-phases.ts";
 import { copyPageLogs } from "../lib/page-logs.ts";
+import { ISOLATED_BUN_FLAGS } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { prepareReviewPage } from "../lib/visits.ts";
 import { makeAntigravity, makeAntigravityFold } from "./_journey/antigravity.ts";
@@ -1923,9 +1924,7 @@ describe("HTTP transport diagnostics", () => {
       const probe = spawnSync(
         process.execPath,
         [
-          "--no-install",
-          "--no-env-file",
-          "--config=/dev/null",
+          ...ISOLATED_BUN_FLAGS,
           `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
           "-e",
           `

@@ -19,35 +19,21 @@ import {
   readObservations,
 } from "../../../../server/records/observations.ts";
 import { PageServices } from "../../../../server/serving/service-record.ts";
-import {
-  type HtmlNode,
-  htmlElements,
-  isHtmlTemplate,
-} from "../../../../server/source/html.ts";
+import { htmlElements } from "../../../../server/source/html.ts";
 import { readLayerPackagesRaw } from "../../../../server/source/layer.ts";
 import { isElementName } from "../../../../server/source/registry.ts";
 import { statIfExists } from "../../../../server/storage/files.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
+import { bundledRegistries } from "../../lib/docs.ts";
 import {
   instantUs,
-  readDir,
   readJsonObject,
   readText,
   timeFlag,
 } from "../../lib/reply-phases.ts";
 
 const declaredWidgets = Effect.fn("logs.declaredWidgets")(function* () {
-  const pathService = yield* Path.Path;
-  const packagesDir = pathService.join(REPO_ROOT, "packages");
-  const pkgNames = yield* readDir(packagesDir);
-  const registries = [
-    ["kernel", pathService.join(REPO_ROOT, "browser", "registry.json")] as const,
-    ...[...pkgNames]
-      .sort()
-      .map((n) => [n, pathService.join(packagesDir, n, "registry.json")] as const),
-  ];
   const widgets = new Map<string, string>();
-  for (const [pkg, filePath] of registries) {
+  for (const [pkg, filePath] of bundledRegistries()) {
     const parsed = yield* readJsonObject(filePath);
     if (parsed === undefined) continue;
     for (const key of Object.keys(parsed))
@@ -140,16 +126,14 @@ const surveyUsage = Effect.fn("logs.surveyUsage")(function* (
     Effect.fnUntraced(function* (page) {
       const html = yield* readText(pathService.join(page, "index.html"));
       if (html !== undefined) {
-        const count = (root: HtmlNode): void => {
-          for (const element of htmlElements(root)) {
-            if (widgets.has(element.tagName)) {
-              getOrInsert(held, element.tagName, () => new Set()).add(page);
-              uses.set(element.tagName, (uses.get(element.tagName) ?? 0) + 1);
-            }
-            if (isHtmlTemplate(element)) count(element.content);
+        for (const element of htmlElements(parse5.parse(html), {
+          enterTemplates: true,
+        })) {
+          if (widgets.has(element.tagName)) {
+            getOrInsert(held, element.tagName, () => new Set()).add(page);
+            uses.set(element.tagName, (uses.get(element.tagName) ?? 0) + 1);
           }
-        };
-        count(parse5.parse(html));
+        }
       }
 
       const packages = yield* readLayerPackagesRaw(page);

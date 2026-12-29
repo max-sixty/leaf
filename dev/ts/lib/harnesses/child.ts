@@ -24,6 +24,7 @@ import {
   localNowIso,
 } from "../../../../server/platform/refusals.ts";
 import { asUserError, userError } from "../errors.ts";
+import { withSuffix } from "../paths.ts";
 import type { TraceRecord } from "./traces.ts";
 
 export interface ContentPart {
@@ -292,7 +293,7 @@ export interface LiveChild {
 
 /** The file beside `stderr` that keeps a harness's native records. */
 export const nativeRecords = (stderr: string, harness: string): string =>
-  path.format({ ...path.parse(stderr), base: "", ext: `.${harness}.jsonl` });
+  withSuffix(stderr, `.${harness}.jsonl`);
 
 /** The records of a live child, which `run` writes with `emit` for at most `limit`. */
 export const liveRecords = Effect.fnUntraced(function* (

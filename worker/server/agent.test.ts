@@ -1030,7 +1030,7 @@ describe("worker/server/agent", () => {
     return { harness, handed };
   });
 
-  it("starts one turn for a press that asks for the agent, and none for taking it back or for an edit", async () => {
+  it("starts one turn for a press that gives the agent work, hands the press back when that turn fails, and starts none for taking it back or for an edit", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1095,10 +1095,12 @@ describe("worker/server/agent", () => {
               second.id,
             ]);
             expect(
-              (yield* readEvents(pageDir)).filter(
-                (event) => "failure" in event && event.failure !== undefined,
+              (yield* readEvents(pageDir)).flatMap((event) =>
+                event.kind === "pickup" && event.failure !== undefined
+                  ? [event.events]
+                  : [],
               ),
-            ).toEqual([]);
+            ).toEqual([[first.id], [second.id]]);
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),
@@ -1208,7 +1210,7 @@ describe("worker/server/agent", () => {
         Effect.gen(function* () {
           const press = yield* pressRow(pageDir);
           expect(yield* toolStep).toContain(press.id);
-          expect(yield* harness.attach(pageDir, press.id)).toBeNull();
+          expect(yield* harness.attach(pageDir, press.id)).toBe("hosted-thread");
 
           yield* end;
           expect(handed).toEqual([[comment.id], [press.id]]);

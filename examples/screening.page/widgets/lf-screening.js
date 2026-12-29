@@ -558,6 +558,8 @@ const Threads = UiAtom.share(
         asking: thread.leading?.next_actor === "user",
         unread: Object.keys(thread.unread ?? {}).length > 0,
         userText: plainWords(userMsg?.plainText ?? userMsg?.text ?? ""),
+        // A thread the agent opened has no message of the user's to quote.
+        userName: userMsg?.author === "agent" ? (userMsg.agent ?? "Claude") : "Sunniva",
         agentText: plainWords(agentMsg?.plainText ?? agentMsg?.text ?? ""),
         agentName: agentMsg?.agent ?? "Claude",
       };
@@ -1419,7 +1421,7 @@ function exchange(h, row, all, threads) {
       .key(`exchange-${t.id}`)
       .class("exchange")
       .children(
-        h.p.class("ex-who").children("Sunniva"),
+        h.p.class("ex-who").children(t.userName),
         h.div.class("ex-body").children(
           h.q.children(clip(t.userText, 195)),
           t.agentText
@@ -2187,7 +2189,7 @@ function checking(h, model, all) {
             .class("card")
             .attrs(paperMarks(row.paper))
             .children(
-              about(h, row),
+              about(h, row, h.reads.threads ?? []),
               h.h2.key("title").children(row.paper.title),
               h.div
                 .key("abstract")
@@ -2552,7 +2554,7 @@ function ruled(h, model, all, ruleId) {
           ),
           thread
             ? h.div.class("exchange rule-ex").children(
-                h.p.class("ex-who").children("Sunniva"),
+                h.p.class("ex-who").children(thread.userName),
                 h.div.class("ex-body").children(
                   h.q.children(clip(thread.userText, 220)),
                   thread.agentText
@@ -2834,30 +2836,31 @@ function ledger(h, model, all, data) {
           ),
           box("texts", h.b.children(String(chosen.length)), " to full text"),
         ),
-      chosen.length &&
-        h.section
-          .key("in")
-          .class("chosen")
-          .children(
-            h.h2.children("In"),
-            h.ul.children(
-              chosen.map((paper) =>
-                h.li.key(paper.id).children(
-                  h.button
-                    .class("title")
-                    .attr("type", "button")
-                    .on("click", Msg.Opened({ id: paper.id }))
-                    .children(paper.title),
-                  h.span.children(cite(paper)),
-                  h.a
-                    .attr("href", paper.url)
-                    .attr("target", "_blank")
-                    .attr("rel", "noopener")
-                    .children("Full text"),
+      chosen.length
+        ? h.section
+            .key("in")
+            .class("chosen")
+            .children(
+              h.h2.children("In"),
+              h.ul.children(
+                chosen.map((paper) =>
+                  h.li.key(paper.id).children(
+                    h.button
+                      .class("title")
+                      .attr("type", "button")
+                      .on("click", Msg.Opened({ id: paper.id }))
+                      .children(paper.title),
+                    h.span.children(cite(paper)),
+                    h.a
+                      .attr("href", paper.url)
+                      .attr("target", "_blank")
+                      .attr("rel", "noopener")
+                      .children("Full text"),
+                  ),
                 ),
               ),
-            ),
-          ),
+            )
+        : null,
       ongoing.length
         ? h.section
             .key("ongoing")

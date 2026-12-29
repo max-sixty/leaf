@@ -1,13 +1,16 @@
 /** Board, suggestion, question, and widget composition tests. */
 import fs from "node:fs";
 import path from "node:path";
-import { openPanelThread } from "../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  openPanelThread,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { BOARD_PAGE, NESTED_PROPOSAL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, roundTrip, told } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
-import { appendAgentReply, appendComment } from "./threads/support.ts";
 
 test.use({ watchShifts: false });
 
@@ -151,7 +154,6 @@ test("a body the module cannot draw says why beside its source", async ({
   // The parser's own words, as this engine's parser says them.
   said["bad-syntax"] = await page.evaluate((body: string) => {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-implied-eval
       new Function(`return (\n${body}\n);`);
       return "";
     } catch (error) {

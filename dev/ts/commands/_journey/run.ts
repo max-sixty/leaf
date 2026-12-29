@@ -26,12 +26,8 @@ import {
   samplesPath,
   type User,
 } from "./shared.ts";
-import {
-  localAdapter,
-  localWorker,
-  makeBrowserEnd,
-  websiteSession,
-} from "./website.ts";
+import { localWorker } from "../../lib/website.ts";
+import { localAdapter, makeBrowserEnd, websiteSession } from "./website.ts";
 
 type OpenTarget = readonly [user: User, named: JsonRecord, steps: JourneyEffect<void>];
 

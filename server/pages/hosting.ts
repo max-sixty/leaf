@@ -46,7 +46,11 @@ import {
   SERVER_LOCK,
   ServerChangingError,
 } from "../platform/leases";
-import { RefusedError, errorMessage } from "../platform/refusals";
+import {
+  RefusedError,
+  errorMessage,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { SignalExit, signalExitCode } from "../platform/run-main";
 import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
@@ -56,7 +60,6 @@ import type { ServedReading } from "../serving/served-state";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
-import { requireLayerRecord } from "../records/source-checks";
 import { withPageTransaction } from "../records/transaction";
 import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
@@ -81,6 +84,7 @@ import {
   orLayerUnavailable,
   payloadProvenance,
   readLayerPackages,
+  requireLayerRecord,
   userInstructions,
 } from "../source/layer";
 import { checkLayer } from "../source/layer-sheets";
@@ -91,7 +95,7 @@ import {
   lstatIfExists,
   pluginRoot,
 } from "../storage/files";
-import type { LockedRecordError, RecordCorruptError } from "../storage/records";
+import type { LockedRecordError } from "../storage/records";
 import { StateHome, stateHomeRoot } from "../storage/state-home";
 
 const SpawnAnswerSchema = Schema.Struct({

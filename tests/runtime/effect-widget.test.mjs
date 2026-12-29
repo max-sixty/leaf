@@ -1,7 +1,7 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
    runtime/host/widget-seat.js): seated mounts, WidgetState and data
    updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
-   `drawAuthored` / `drawSource`, `withKeys`, `Contribute` (margin entries), `HtmlCommand`,
+   `drawSource` / `data-lf-authored`, `withKeys`, `Contribute` (margin entries), `HtmlCommand`,
    `Busy`, `ShowFailure`, `drawRoot`, `declare()`, `Kept` tab storage, and
    `widgetProps.exhibit`. */
 import assert from "node:assert/strict";
@@ -40,7 +40,6 @@ import {
   WidgetOutput,
   WidgetReveal,
   declare,
-  drawAuthored,
   drawRoot,
   drawSource,
   viewsOf,
@@ -256,7 +255,7 @@ function mountMarkup(html, { onError, keys = false } = {}) {
 const Message = UiSchema.TaggedEnum({ ClickedShip: {} });
 
 // A widget that shows its `state.decide.value`, renders
-// authored children inside `drawAuthored`, and records "ship" when its button is pressed.
+// authored children inside `[data-lf-authored]`, and records "ship" when its button is pressed.
 const Verdict = Html.component({
   name: "Verdict",
   props: Schema.Struct(widgetProps),
@@ -282,7 +281,10 @@ const Verdict = Html.component({
             String(/** @type {any} */ (h.props.state)?.decide?.value ?? "none"),
           ),
           h.button.on("click", Message.ClickedShip()).children("Ship"),
-          h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+          h.span
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(drawSource(h, h.props.children ?? [])),
         ),
       ),
     ),
@@ -755,7 +757,7 @@ const FaultyUpdate = Html.component({
       root.children(
         h.div.children(
           h.button.on("click", FaultyMsg.Crash()).children("Crash"),
-          h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+          drawSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -902,10 +904,7 @@ const BrokenReading = Html.component({
   view: (h) =>
     drawRoot(h, (root) =>
       root.children(
-        h.div.children(
-          String(h.reads.facts),
-          h.props.children?.length ? drawAuthored(h, h.props.children) : null,
-        ),
+        h.div.children(String(h.reads.facts), drawSource(h, h.props.children ?? [])),
       ),
     ),
 });
@@ -1217,7 +1216,7 @@ const Jotting = Html.component({
             .class("jot")
             .prop("value", model)
             .on("input", ({ value }) => JotMessage.Jotted({ words: value })),
-          h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+          drawSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -2447,7 +2446,7 @@ test("the author's children stand directly in the widget's element, so a child s
   }
 });
 
-test("authored(el) treats widget-drawn nodes inside a mounted host as generated and drawAuthored nodes as authored", async () => {
+test("authored(el) treats widget-drawn nodes inside a mounted host as generated and data-lf-authored nodes as authored", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const mountedTree = mountMarkup(
     `<p id="before">before</p><${tag} id="auth-${tags}"><p>authored</p></${tag}>`,
@@ -2958,7 +2957,7 @@ const Holding = Html.component({
     ),
 });
 
-test("drawAuthored / drawSource shows the author's children in order between drawn siblings and marks named children", async () => {
+test("data-lf-authored / drawSource shows the author's children in order between drawn siblings and marks named children", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Holding);
   const mountedTree = mountMarkup(
     `<${tag} id="hold-${tags}"><aside id="a"><input id="typed"></aside><p id="b">B</p>` +
@@ -3708,7 +3707,7 @@ const Viewer = Html.component({
             .attr("inert", model.hid ? "" : undefined)
             .on("click", ViewerMessage.Hid())
             .children("Hide"),
-          drawAuthored(h, h.props.children ?? []),
+          drawSource(h, h.props.children ?? []),
         ),
       ),
     ),

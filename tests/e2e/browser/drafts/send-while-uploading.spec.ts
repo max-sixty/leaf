@@ -6,6 +6,7 @@ import type * as LayoutPasses from "../../../../dev/in_page/layout_passes.ts";
 import {
   panelField,
   pastePngFromClipboard,
+  pressKeys,
   storedDrafts,
   textField,
 } from "../../harness/actions.ts";
@@ -24,7 +25,7 @@ import {
   sending,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { BOX, composeWith, press } from "./helpers.ts";
+import { BOX, composeWith } from "./helpers.ts";
 
 interface UploadWindow extends Window {
   readingAt?: [Element | null, number];
@@ -405,7 +406,7 @@ for (const act of ["escape", "press away", "remove"] as const) {
           ? page.keyboard.press("Escape")
           : page.locator("h1").click());
         await expect(field).toHaveCount(0);
-        await press(page, "g", "i");
+        await pressKeys(page, "g", "i");
         await expect(field).toBeFocused();
       }
       await expect(send).not.toHaveAttribute("aria-busy", "true");

@@ -7,6 +7,7 @@ import {
   openQuestions,
   openThreads,
   PANEL_THREAD,
+  showDone,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
@@ -14,7 +15,6 @@ import { leafPage, runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 import { openPage, select, told, wordBox } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
-import { showDone } from "./navigation/helpers.ts";
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
 

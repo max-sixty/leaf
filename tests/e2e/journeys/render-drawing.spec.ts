@@ -1,12 +1,20 @@
 /** Drawing-comment browser journeys: send/replay, multi-tab sync, unified stroke/word
  *  undo, multi-stroke session persistence, and `leaf page picture` rendering. */
 import fs from "node:fs";
-import { openPanelThread, writeField } from "../harness/actions.ts";
+import {
+  boxOf,
+  drawOver,
+  openPanelThread,
+  type Point,
+  writeField,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { TARGETS_PAGE } from "../harness/pages.ts";
+import { TARGETS_PAGE, UNDO_PAGE } from "../harness/pages.ts";
 import { cielabApart, parseRgb, samplePng, SEEN_APART } from "../harness/rings.ts";
 import { execLeaf, runLeaf } from "../harness/serve.ts";
 import {
+  expectNear,
+  expectNearArray,
   openPage,
   panelSettled,
   rendered,
@@ -16,19 +24,13 @@ import {
 } from "../harness/waits.ts";
 import {
   type DrawingPayload,
-  drawOver,
-  expectNearArray,
   MAP_CHOICE_PAGE,
   markBox,
   markRelation,
-  type Point,
   pressed,
   strokeOver,
   SWATCH_PAGE,
-  UNDO_PAGE,
 } from "../browser/drawing-helpers.ts";
-import { expectNear } from "../browser/margin/helpers.ts";
-import { boxOf } from "../browser/widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 

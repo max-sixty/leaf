@@ -2,6 +2,10 @@
 import type { Page, Route } from "playwright/test";
 import type * as Gestures from "../../../in_page/gestures.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  marginControl,
   openPanelThread,
   undo,
   undoOffered,
@@ -9,7 +13,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { BOARD_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { BOARD_PAGE, SUGGESTION_PAGE, UNDO_PAGE } from "../../harness/pages.ts";
 import type { ServedPage } from "../../harness/serve.ts";
 import {
   availableCommands,
@@ -27,16 +31,9 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { widgetFiles, widgetFixture } from "../../harness/widget-fixture.ts";
 import { cutOff, heardDraft, heardDraftSettled } from "../drafts/helpers.ts";
-import { suggestionControl } from "../projection/helpers.ts";
 import { focus } from "../reactions/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  appendUserReply,
-  widgetFiles,
-} from "../threads/support.ts";
 import {
   act,
   actions,
@@ -52,7 +49,6 @@ import {
   refuseGesture,
   sentBy,
   undone,
-  UNDO_PAGE,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -271,7 +267,7 @@ test.describe("a complete read that accounts for a held gesture", () => {
     const served = await serve(SUGGESTION_PAGE);
     await openPage(page, served.url);
     const cut = await cutOff(page);
-    const accept = suggestionControl(page, "sug-refill", "accept");
+    const accept = marginControl(page, "suggestion:sug-refill", "accept");
     await expect(accept).not.toHaveAttribute("aria-disabled", "true");
     const held = await holdMatching(page, () => true);
     await accept.click();
@@ -302,7 +298,7 @@ test.describe("a complete read that accounts for a held gesture", () => {
     const served = await serve(SUGGESTION_PAGE);
     await openPage(page, served.url);
     const held = await holdMatching(page, () => true);
-    await suggestionControl(page, "sug-refill", "accept").click();
+    await marginControl(page, "suggestion:sug-refill", "accept").click();
     const settlement = await held.next();
     const cut = await cutOff(page);
     const { answer } = await acceptUnanswered(settlement);
@@ -411,9 +407,15 @@ test.describe("presentation faults", () => {
     const fault = "injected accepted-state commit fault";
     const older = Promise.withResolvers<Route>();
     let reads: "hold" | "refuse" | "pass" = "hold";
-    await page.route("**/api/state*", (route) => {
-      if (reads === "pass") return route.continue();
-      if (reads === "refuse") return refuse(route);
+    await page.route("**/api/state*", async (route) => {
+      if (reads === "pass") {
+        await route.continue();
+        return;
+      }
+      if (reads === "refuse") {
+        await refuse(route);
+        return;
+      }
       reads = "refuse";
       older.resolve(route);
     });
@@ -421,7 +423,7 @@ test.describe("presentation faults", () => {
     const stale = await older.promise;
     const staleAnswer = await stale.fetch();
 
-    await suggestionControl(page, "sug-refill", "accept").click();
+    await marginControl(page, "suggestion:sug-refill", "accept").click();
     await roundTrip(page);
     await undoOffered(page);
 
@@ -448,7 +450,7 @@ test.describe("presentation faults", () => {
       await route.fulfill({ status: response.status(), json: body });
     });
     const reported = consoleSays(page, fault);
-    await suggestionControl(page, "sug-thistle", "accept").click();
+    await marginControl(page, "suggestion:sug-thistle", "accept").click();
     await reported;
     await expect(page.locator("#sug-thistle")).not.toHaveAttribute("aria-busy", "true");
     await expect(decided(page, "sug-thistle")).toHaveCount(1);
@@ -461,7 +463,7 @@ test.describe("presentation faults", () => {
     await undoOffered(page);
 
     // A refusal of a later action restores its widget.
-    await suggestionControl(page, "sug-in-card", "accept").click();
+    await marginControl(page, "suggestion:sug-in-card", "accept").click();
     await roundTrip(page);
     await expect(decided(page, "sug-in-card")).toHaveCount(0);
 
@@ -470,7 +472,7 @@ test.describe("presentation faults", () => {
     reads = "pass";
     await told(page);
     await undoOffered(page);
-    await suggestionControl(page, "sug-in-card", "accept").click();
+    await marginControl(page, "suggestion:sug-in-card", "accept").click();
     await roundTrip(page);
     expect(attempts.filter((attempt) => attempt === faulted)).toHaveLength(1);
     expect(refusals).toBe(1);
@@ -542,10 +544,10 @@ test.describe("presentation faults", () => {
       };
     });
     await sending(page, "the decision", () =>
-      suggestionControl(page, "sug-refill", "accept").click(),
+      marginControl(page, "suggestion:sug-refill", "accept").click(),
     );
     await expect(decided(page, "sug-refill")).toHaveCount(1);
-    await expect(suggestionControl(page, "sug-refill", "undo")).toBeEnabled();
+    await expect(marginControl(page, "suggestion:sug-refill", "undo")).toBeEnabled();
     expect(await outcomes(served)).toEqual([["sug-refill", "accept"]]);
     // One fault, one report, from the widget paint that raised it.
     expect(
@@ -665,7 +667,7 @@ test.describe("undo while the page is busy", () => {
     await served.setData("deployments", [{ key: "api", value: "Ready" }]);
     await openPage(page, served.url);
     await expect(page.locator("#feed output")).toContainText("Ready");
-    await suggestionControl(page, "sug-refill", "accept").click();
+    await marginControl(page, "suggestion:sug-refill", "accept").click();
     await roundTrip(page);
     const undos: unknown[] = [];
     page.on("request", (request) => {
@@ -716,11 +718,11 @@ test.describe("undo while the page is busy", () => {
           content: "markup",
           example: '<lf-preparation id="example"><p>Ready</p></lf-preparation>',
         },
-        "pending-preparation.js",
+        "pending-preparation",
       ),
     });
     await openPage(page, served.url);
-    await suggestionControl(page, "sug-refill", "accept").click();
+    await marginControl(page, "suggestion:sug-refill", "accept").click();
     await roundTrip(page);
     // Enough turns to fill the thread view, so the answer draws below the fold.
     const thread = appendComment(served, "Please add the supporting detail.");

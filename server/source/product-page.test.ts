@@ -660,8 +660,10 @@ describe("source/product-page contracts", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const rootCommands = yield* Effect.promise(() =>
-          Promise.all(Object.values(subcommandLoaders).map((load) => load())),
+        const rootCommands = yield* Effect.forEach(
+          Object.values(subcommandLoaders),
+          (load) => Effect.promise<CliCommandNode>(() => load()),
+          { concurrency: "unbounded" },
         );
         const shown: Array<readonly [source: string, line: string]> = [];
         for (const page of yield* htmlFilesIn("docs")) {

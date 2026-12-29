@@ -16,7 +16,7 @@ import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.
 import { readSiteManifest } from "../../../../worker/server/manifest.ts";
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
 import { runChecked, runCheckedBytes } from "../../lib/process.ts";
-import { assetSite, SITE } from "./common.ts";
+import { assetSite, SITE } from "../../lib/website.ts";
 
 // The most files Cloudflare takes in one Worker version on its Workers Paid plan.
 const MAX_FILES = 100_000;

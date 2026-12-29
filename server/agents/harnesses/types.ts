@@ -5,9 +5,8 @@
 import { Duration, Effect, type FileSystem, type PlatformError, Schema } from "effect";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError } from "../../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import type { RecordCorruptError } from "../../storage/records";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
 /** TTL for per-process harness caches so long-lived page servers refresh within 1s. */

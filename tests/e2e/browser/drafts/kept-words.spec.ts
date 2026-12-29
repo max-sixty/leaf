@@ -11,24 +11,31 @@ import type {
 } from "playwright/test";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import {
+  appendAgentReply,
+  appendComment,
   expectOpenThreads,
   openPanelThread,
+  pageComment,
   PANEL_THREAD,
-  postUserEvent,
+  pressKeys,
   storedDrafts,
+  storedDraftText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { NOTED_PAGE } from "../../harness/pages.ts";
 import {
+  authenticatedUrl,
   leafPage,
+  postUserEvent,
   type ServedPage,
   type ServeFixture,
   startServer,
 } from "../../harness/serve.ts";
 import {
   draftControl,
+  expectPanelSays,
   holdMatching,
   loseSignal,
   openPage,
@@ -44,20 +51,15 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
-import { appendAgentReply, appendComment } from "../threads/support.ts";
 import {
   BOX,
   composeWith,
   draftTexts,
   expectErrorWaitsInMenu,
-  expectPanelSays,
   heardDraft,
   heardDraftSettled,
   lostError as lost,
-  pageComment,
-  press,
   restarting,
-  storedDraftText,
   tabDrafts,
   unlinkDrafts,
   withContext,
@@ -162,12 +164,8 @@ async function withOutage(
           stopNow = next.stop;
         }
       };
-      const reopen = async (target = served.url) => {
-        const next = new URL(target);
-        const token = new URL(base).searchParams.get("t");
-        if (token !== null) next.searchParams.set("t", token);
-        return openPage(await user.newPage(), next.href);
-      };
+      const reopen = async (target = served.url) =>
+        openPage(await user.newPage(), authenticatedUrl(base, target));
       await fn({ served, user, port, baseUrl: () => base, outage, reopen });
     });
   } finally {
@@ -267,7 +265,7 @@ test.describe("kept unsent words and acts across outages", () => {
           if (sent) await expectPanelSays(p, NOT_SENT);
           await nothingKept(p);
           if (!sent) await expect(p.locator(".lf-live")).not.toContainText(NOT_SENT);
-          await press(p, "g", "i");
+          await pressKeys(p, "g", "i");
           await expect(p.locator(BOX)).toBeFocused();
           await expect(p.locator(BOX)).toHaveJSProperty("value", FIRST);
           expect(await draftTexts(p)).toEqual([FIRST]);
@@ -303,12 +301,42 @@ test.describe("kept unsent words and acts across outages", () => {
           await expectPanelSays(reopened, NOT_SENT);
           await nothingKept(reopened);
           await restarting(reopened, () => reopened.reload());
-          await press(reopened, "g", "i");
+          await pressKeys(reopened, "g", "i");
           await expect(reopened.locator(BOX)).toHaveJSProperty("value", FIRST);
           await expect(reopened.locator(".lf-live")).not.toContainText(
             "no such thread",
           );
           await expect(reopened.locator(".lf-live")).not.toContainText(NOT_SENT);
+        },
+      ),
+  );
+
+  test(
+    "comment saved before the server goes, sent after, says not sent when its tab ends unheard",
+    CLOSING_TAB,
+    ({ browser, isolatedSession, serve }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        NOTED_PAGE,
+        async ({ served, user, outage, reopen }) => {
+          const page = await user.newPage();
+          await page.addInitScript(ENDED);
+          await openPage(page, served.url);
+          await composeWith(page, "#p1", FIRST);
+          await storedDrafts(page);
+          const pendingUrl = await outage([page], async () => {
+            await page.keyboard.press(SEND);
+            await page.waitForURL("**thread=pending*");
+            await unanswered(page);
+            return page.url();
+          });
+          const reopened = await reopen(pendingUrl);
+          await expectPanelSays(reopened, NOT_SENT);
+          await pressKeys(reopened, "g", "i");
+          await expect(reopened.locator(BOX)).toHaveJSProperty("value", FIRST);
+          expect(await commentsOf(served)).toEqual([]);
         },
       ),
   );
@@ -340,7 +368,7 @@ test.describe("kept unsent words and acts across outages", () => {
           });
         });
         const p = await reopen();
-        await press(p, "g", "i");
+        await pressKeys(p, "g", "i");
         await expect(p.locator(BOX)).toHaveJSProperty("value", FIRST);
       },
     ));
@@ -672,7 +700,7 @@ test.describe("kept unsent words and acts across outages", () => {
           await nothingKept(p);
           expect(await draftTexts(p)).toEqual([`${FIRST}\n\n${SECOND}`]);
           await expectPanelSays(p, NOT_SENT);
-          await press(p, "g", "i");
+          await pressKeys(p, "g", "i");
           await expect(p.locator(BOX)).toHaveJSProperty(
             "value",
             `${FIRST}\n\n${SECOND}`,
@@ -919,7 +947,7 @@ test.describe("kept unsent words and acts across outages", () => {
       const event = (await sent).postDataJSON() as Parameters<typeof postUserEvent>[1];
       await page.reload();
       await expect(lost(page)).toContainText("Not sent: North");
-      await postUserEvent(served.baseUrl, event);
+      await served.postEvent(event);
       await expect(page.locator("#north")).toHaveAttribute("selected", "");
       await expect(lost(page)).toHaveCount(0);
       await expect.poll(() => keptActs(page)).toBe(0);
@@ -1467,7 +1495,7 @@ test.describe("a form's changes left without a signal", () => {
       await p.route(
         "**/api/event",
         async (route) => {
-          await postUserEvent(served.baseUrl, {
+          await served.postEvent({
             kind: "action",
             revision: 1,
             widget: "packing",

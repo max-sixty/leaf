@@ -1275,7 +1275,7 @@ lf-orders-log {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lrow .chev {
+  .chev button {
     transition: none;
   }
 }

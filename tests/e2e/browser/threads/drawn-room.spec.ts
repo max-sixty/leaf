@@ -1,7 +1,7 @@
 /** A drawing in a thread that is shorter beside a scrollbar comes to rest, in a margin
  *  card and in the panel. */
 import type { Frame } from "playwright/test";
-import { openPanelThread, postUserEvent } from "../../harness/actions.ts";
+import { openPanelThread } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { openPage, rendered, resized } from "../../harness/waits.ts";
@@ -59,7 +59,7 @@ for (const drawing of DRAWINGS) {
       const served = await serve(
         leafPage("Room", '<h1>Room</h1><p id="work">The work.</p>'),
       );
-      const root = await postUserEvent(served.baseUrl, {
+      const root = await served.postEvent({
         kind: "comment",
         revision: 1,
         text: "Draw it.",
@@ -108,7 +108,7 @@ for (const drawing of DRAWINGS) {
           // In Chromium a frame scrolled out of view hears of no change to its width.
           await iframe.scrollIntoViewIfNeeded();
           const handle = await iframe.elementHandle();
-          let frame: Frame | null = null;
+          let frame: Frame | null;
           try {
             frame = await handle.contentFrame();
           } finally {

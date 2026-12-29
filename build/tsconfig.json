@@ -11,6 +11,9 @@
     "skipLibCheck": true,
     "types": ["node"],
     "resolveJsonModule": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noUncheckedSideEffectImports": true,
     "allowImportingTsExtensions": true
   },
@@ -19,7 +22,8 @@
     "../.github/scripts/*.mjs",
     "../dev/**/*.mjs",
     "../dev/**/*.cjs",
-    "../worker/*.mjs"
+    "../worker/*.mjs",
+    "../.claude/skills/developing-leaf/scripts/check_patterns.ts"
   ],
   "exclude": ["entries/**/*.mjs", "browser/server-schemas.mjs"]
 }

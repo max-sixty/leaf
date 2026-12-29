@@ -139,13 +139,13 @@ describe("website page routing", () => {
     const roots = ["/", "/root", "/examples/a_b", "/examples/a/b", "/examples/a%2Fb"];
     const id = "01".repeat(16);
     const marker = (selected: string, secure = true) =>
-      copyCookies(id, secure, selected, protocol, null)[1];
+      copyCookies(id, secure, selected, protocol, null)[1]!;
     const kept = `HttpOnly; SameSite=Lax; Max-Age=${COPY_KEPT}`;
     expect(marker("/review(draft)")).toBe(
       `${ACTIVE_COOKIE_PREFIX}-page-review%28draft%29=${protocol}; Path=/; Secure; ${kept}`,
     );
     for (const selected of roots) {
-      const cookie = marker(selected).split(";", 1)[0];
+      const cookie = marker(selected).split(";", 1)[0]!;
       for (const candidate of roots)
         expect(activeScope(cookie, true, candidate)).toBe(
           candidate === selected ? protocol : null,

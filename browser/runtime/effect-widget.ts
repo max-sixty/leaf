@@ -44,7 +44,6 @@ import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
 import {
-  drawNodes,
   SourceNodes,
   sourceText,
   type AuthoredRequirements,
@@ -57,7 +56,6 @@ import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { AnswerDigits } from "./records/questions/digits.js";
 import { questionScope } from "./state/work/source.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
-import type { SourceNode } from "./state/page-source.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
 import type { DataOrigin, WidgetState } from "../types/domain.js";
@@ -128,24 +126,6 @@ export const InputReading = <T = unknown>() =>
     (reading: unknown): reading is Reading<T> =>
       isRecord(reading) && "value" in reading && "origin" in reading,
   );
-
-/** Draw authored `children` inside Leaf's standard `<div data-lf-authored>` slot so
- *  widgets do not repeat `data-lf-authored` wrappers by hand. */
-export function drawAuthored<Msg>(
-  h: Html.H<Msg>,
-  children: readonly SourceNode[],
-  options?: {
-    readonly class?: string;
-    readonly key?: string;
-    readonly style?: Readonly<Record<string, string>>;
-  },
-) {
-  let box = h.span.attr("data-lf-authored", "");
-  if (options?.key !== undefined) box = box.key(options.key);
-  if (options?.class) box = box.class(options.class);
-  box = box.style(options?.style ?? { display: "contents" });
-  return box.children(drawNodes(h, children));
-}
 
 export type WidgetOptions = WidgetMeta;
 

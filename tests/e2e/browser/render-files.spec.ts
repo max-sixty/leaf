@@ -9,7 +9,7 @@ import {
   type Route,
 } from "playwright/test";
 import type * as Aims from "../../in_page/aims.ts";
-import { openDevtools, saveSource } from "../harness/actions.ts";
+import { openDevtools, pressKeys, saveSource } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { tokenColour } from "../harness/rings.ts";
@@ -22,9 +22,11 @@ import {
 } from "../harness/session.ts";
 import {
   contentFrameOf,
+  expectNear,
   holdMatching,
   holdRoutes,
   oneFrame,
+  openNewPage,
   openPage,
   panelMenu,
   rendered,
@@ -39,8 +41,6 @@ import {
   httpErrorConsole,
   withLaunchedWatchedBrowser,
 } from "../harness/watches.ts";
-import { press } from "./drafts/helpers.ts";
-import { expectClose } from "./threads/support.ts";
 
 const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const NO_ANSWER = {
@@ -120,8 +120,8 @@ const judgeWords = (p: Page) =>
   p.evaluate(() =>
     (window as Window & { lfWordsJudged?: () => Promise<void> }).lfWordsJudged?.(),
   );
-const openPhone = async (b: Browser, url: string, width: number, height = 844) =>
-  openPage(await b.newPage({ viewport: { width, height } }), url);
+const openPhone = (b: Browser, url: string, width: number, height = 844) =>
+  openNewPage(b, url, { viewport: { width, height } });
 
 async function openNotes(
   page: Page,
@@ -156,7 +156,7 @@ async function mergeValues(
   );
   try {
     await editor.click();
-    await press(page, "ControlOrMeta+Home", "End", "Backspace");
+    await pressKeys(page, "ControlOrMeta+Home", "End", "Backspace");
     await page.keyboard.insertText("4");
     if (trigger) await trigger();
     const firstPost = await held.next();
@@ -205,7 +205,7 @@ test("file editor page navigation preserves the caret position", async ({
       await page.keyboard.press(key);
       await rendered(page);
       const current = await reading();
-      expectClose(current.offset, initial.offset, 1);
+      expectNear(current.offset, initial.offset, 1);
       expect((current.scroll - previous) * dir).toBeGreaterThan(0);
       previous = current.scroll;
     }
@@ -427,7 +427,7 @@ test("file editor uses package typography and the inherited focus ring", async (
   await expect(heading).toHaveCSS("color", await tokenColour(page, "--lf-syn-name"));
   const fontSize = (l: Locator) =>
     l.evaluate((n) => Number.parseFloat(getComputedStyle(n).fontSize));
-  expectClose(
+  expectNear(
     await fontSize(editor),
     (await fontSize(page.locator("html"))) * 0.84375,
     0.01,
@@ -523,7 +523,7 @@ test(
     await editor.click();
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.type("Half");
-    await press(page, "ArrowLeft", "ArrowLeft");
+    await pressKeys(page, "ArrowLeft", "ArrowLeft");
     await served.publish(
       2,
       leafPage("Notes", `<h1>Notes</h1>${others}${NOTES_BODY}`),
@@ -1042,7 +1042,7 @@ test("a save over the reader's words is a step of their undo history, and save r
   await page.keyboard.press("ControlOrMeta+z");
   await expect(editor).toHaveText("Latest file version.");
   const redone = postReceipt(page, "notes", "Latest file version.\nNew draft.");
-  await press(page, "ControlOrMeta+Shift+Z", "ControlOrMeta+s");
+  await pressKeys(page, "ControlOrMeta+Shift+Z", "ControlOrMeta+s");
   await redone;
 });
 
@@ -1450,7 +1450,7 @@ test("file tree and editor fill ordinary grid and flex containers without worksp
     };
   });
   expect(m.fullVar).toBe("");
-  for (const [actual, expected] of m.pairs) expectClose(actual, expected, 1);
+  for (const [actual, expected] of m.pairs) expectNear(actual, expected, 1);
   expect(m.scrolls).toEqual([true, true, true]);
 });
 

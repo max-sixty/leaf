@@ -1,8 +1,7 @@
 /** Live samples: inline interactive samples sharing parent state and undo,
  *  playground focus rings around sample frames, and annotation modes over live samples. */
-import type { Page } from "playwright/test";
 import type * as ControlsLiveSamples from "../../../in_page/controls_live_samples.ts";
-import { openPanelThread, undo } from "../../harness/actions.ts";
+import { openCaptureArea, openPanelThread, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { currentLocationRing, tokenColour } from "../../harness/rings.ts";
@@ -10,9 +9,6 @@ import { leafPage } from "../../harness/serve.ts";
 import {
   contentFrameOf,
   openPage,
-  panelMenu,
-  panelSettled,
-  panelView,
   putPreviewAway,
   rendered,
   resized,
@@ -56,20 +52,6 @@ const REPLY_SAMPLE = `<lf-sample id="reply-practice" label="Practice in a reply"
     </lf-group>
   </template>
 </lf-sample>`;
-
-async function openCaptureArea(page: Page): Promise<void> {
-  const menu = await panelMenu(page);
-  await menu.locator('.lf-fp-item[data-lf-row="group:annotate"]').click();
-  await panelSettled(page, true, "group");
-  await page
-    .locator(panelView("group"))
-    .locator('.lf-fp-item[data-lf-row="command:capture.area.open"]')
-    .click();
-  const surface = page.getByRole("region", { name: "Capture area", exact: true });
-  await expect(surface).toBeVisible();
-  await expect(surface.locator(".lf-region-selection")).toBeHidden();
-  await panelSettled(page, false);
-}
 
 test("inline interactive sample choices use parent state and undo while quoted siblings stay inert", async ({
   page,
@@ -189,7 +171,7 @@ test("page-marking modes intercept presses over a live sample while keeping whee
     return [x, y] as const;
   };
 
-  const modes: readonly [string, () => Promise<void>][] = [
+  const modes: readonly [string, () => Promise<unknown>][] = [
     ["draw", () => page.keyboard.press("w")],
     ["design", () => page.keyboard.press("l")],
     ["select", () => page.keyboard.press("s")],

@@ -19,9 +19,12 @@ import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  appendComment,
+  type EditorRootsWindow as BaseEditorRootsWindow,
   expandResolvedThreads,
   openDevtools,
   panelField,
+  pressKeys,
 } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -29,19 +32,17 @@ import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/ser
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
+  type HeldMotionWindow,
   openPage,
-  panelMenu,
+  openTouchPage as openTouch,
+  PANEL,
   panelSettled,
   panelView,
-  pressVisible,
+  releaseMotion,
   rendered,
   told,
 } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { appendComment } from "../threads/support.ts";
-import { HOLD_MOTION } from "../widgets/helpers.ts";
-
-const PANEL_SEL = ".lf-floating-panel";
 
 export const renderFloatingPanel = inPage<typeof RenderFloatingPanel>(
   "tests/in_page/render_floating_panel.js",
@@ -61,9 +62,6 @@ export const threadsInPanel = inPage<typeof ThreadsInPanel>(
 );
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 export const releaseFocus = (page: Page) => focusInPage.call("releaseFocus", page);
-
-export const EDITOR_ROOTS =
-  "window.editorRoots=new Map();const _a=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){const r=_a.call(this,o);if(this.localName==='leaf-text')window.editorRoots.set(this,r);return r;};";
 
 const FRAMES_SCRIPT = fs.readFileSync(
   path.join(REPO_ROOT, "dev", "scripts", "frames.js"),
@@ -90,11 +88,6 @@ export const STRAY_LETTERS_PAGE = leafPage(
   `<h1 id="t">Notes</h1><p id="lede">Your agent gives every plan, review and design an interface of its own, which you explore, question and decide on.</p><p><a id="on" href="#later">Read on</a></p><h2 id="later">Later</h2><p>The rest of the notes.</p>`,
 );
 
-export const UNDO_PAGE = leafPage(
-  "undo",
-  `<h1 id="h">Undo</h1><lf-draft id="note-cli"><pre>First line of the note.\n\nSecond paragraph of the note.</pre></lf-draft><lf-group id="picks-decision" label="Should we keep the mounts?"><h2 id="picks-decision-h">Should we keep the mounts?</h2><lf-options id="picks"><lf-option id="opt-a">Keep the mounts</lf-option><lf-option id="opt-b" selected>Replace the mounts</lf-option></lf-options></lf-group>`,
-);
-
 export const LOCAL_WIDGET_FILES: Readonly<Record<string, string>> = {
   "page/registry.json": JSON.stringify({
     "lf-local": {
@@ -108,8 +101,7 @@ export const LOCAL_WIDGET_FILES: Readonly<Record<string, string>> = {
   "page/widgets/lf-local.js": widgetFixture("local-widget"),
 };
 
-export interface EditorRootsWindow extends Window {
-  editorRoots?: Map<Element, ShadowRoot>;
+export interface EditorRootsWindow extends BaseEditorRootsWindow, HeldMotionWindow {
   lfRecognizers?: Array<{
     aborted: boolean;
     onresult?: (e: { results: [[{ transcript: string }]] }) => void;
@@ -119,11 +111,9 @@ export interface EditorRootsWindow extends Window {
     inputs(): number;
     end(): Array<{ at: number; inputs: number; read: unknown }>;
   };
-  __lfHeld?: Animation[];
-  __lfAnimate?: typeof Element.prototype.animate;
 }
 
-export const panel = (page: Page) => page.locator(PANEL_SEL);
+export const panel = (page: Page) => page.locator(PANEL);
 export const leafBtn = (page: Page) => page.locator(".lf-fp-icon");
 export const viewOf = (page: Page, route: string) => page.locator(panelView(route));
 export const field = (page: Page) => panelField(page);
@@ -131,8 +121,6 @@ export const lead = (page: Page) =>
   page.locator(".lf-fp-field .lf-compose-placeholder-lead");
 export const opening = (page: Page) =>
   page.locator(`${panelView("thread")} .lf-msg-text`).first();
-export const tabBtn = (page: Page, name: string) =>
-  page.locator(".lf-fp-controls .lf-fp-filters button", { hasText: name });
 
 export const expectRest = (page: Page, rest: "mark" | "row", msg?: string) =>
   expect(panel(page), msg).toHaveAttribute("data-lf-rest", rest);
@@ -146,8 +134,6 @@ export const expectSelected = (loc: Locator) =>
   expect(loc).toHaveAttribute("aria-selected", "true");
 export const headOf = (page: Page, sel: string) => page.locator(`.lf-fp-head ${sel}`);
 export const inField = (page: Page, sel: string) => page.locator(`.lf-fp-field ${sel}`);
-export const selectionText = (page: Page) =>
-  page.evaluate(() => getSelection()?.toString() ?? "");
 export const rects = (page: Page, ...sels: readonly string[]) =>
   page.evaluate(
     (ss: readonly string[]) =>
@@ -161,13 +147,9 @@ export const rects = (page: Page, ...sels: readonly string[]) =>
     sels,
   );
 
-export async function press(page: Page, ...keys: readonly string[]): Promise<void> {
-  for (const key of keys) await page.keyboard.press(key);
-}
-
 export async function fromBody(page: Page, ...keys: readonly string[]): Promise<void> {
   await page.locator("body").focus();
-  await press(page, ...keys);
+  await pressKeys(page, ...keys);
 }
 
 export async function floating(page: Page, url: string): Promise<Page> {
@@ -187,58 +169,20 @@ export async function openWithScript(
   return floating(page, url);
 }
 
-export const openTouchPage = async (
+export async function openTouchPage(
   browser: Browser,
   url: string,
   opts?: { width?: number; height?: number; isMobile?: boolean },
-): Promise<Page> =>
-  floating(
-    await browser.newPage({
-      viewport: { width: opts?.width ?? 390, height: opts?.height ?? 844 },
-      hasTouch: true,
-      ...(opts?.isMobile ? { isMobile: true } : {}),
-    }),
-    url,
-  );
+): Promise<Page> {
+  const page = await openTouch(browser, url, opts);
+  await expect(panel(page)).toBeVisible();
+  return page;
+}
 
 export async function settled(page: Page): Promise<void> {
   await rendered(page);
-  await expect
-    .poll(() => evaluateProbe<boolean>(page, "restingIn", PANEL_SEL))
-    .toBe(true);
+  await expect.poll(() => evaluateProbe<boolean>(page, "restingIn", PANEL)).toBe(true);
 }
-
-type Fields = Readonly<Record<string, unknown>>;
-const replyEvent = (
-  served: ServedPage,
-  author: "agent" | "user",
-  parent: string,
-  text: string,
-  fields?: Fields,
-) =>
-  served.appendEvent({
-    kind: "reply",
-    author,
-    ...(author === "agent" ? { agent: "Claude" } : {}),
-    parent,
-    revision: 1,
-    text,
-    ...fields,
-  }).id;
-
-export const agentSaid = (
-  served: ServedPage,
-  parent: string,
-  text: string,
-  fields?: Fields,
-) => replyEvent(served, "agent", parent, text, fields);
-
-export const userSaid = (
-  served: ServedPage,
-  parent: string,
-  text: string,
-  fields?: Fields,
-) => replyEvent(served, "user", parent, text, fields);
 
 export function agendaThreads(served: ServedPage): void {
   appendComment(served, "Is lunch provided?", {
@@ -248,29 +192,6 @@ export function agendaThreads(served: ServedPage): void {
   appendComment(served, "Kickoff length", {
     anchor: { element: "agenda", quote: "one more topic" },
   });
-}
-
-export async function panelMenuAt(
-  page: Page,
-  at?: "navigate" | "annotate" | "versions",
-  options?: { readonly touch?: boolean },
-): Promise<Locator> {
-  const menu = await panelMenu(page, options);
-  if (!at) return menu;
-  const route = at === "versions" ? "versions" : "group";
-  const door = at === "versions" ? "versions" : `group:${at}`;
-  await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="${door}"]`), options);
-  await panelSettled(page, true, route);
-  return viewOf(page, route);
-}
-
-export async function showDone(page: Page): Promise<Locator> {
-  const view = viewOf(page, "work-list");
-  const done = '[data-lf-walk-key^="group:done:"]';
-  const heading = view.locator(done);
-  if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
-  await panelSettled(page, true, "work-list");
-  return view.locator(`.lf-rows-head:has(> ${done}) ~ .lf-fp-work-item`);
 }
 
 export async function showResolved(page: Page): Promise<Locator> {
@@ -360,13 +281,6 @@ const HAS_HEIGHT_ANIM = `() => document.querySelector(".lf-fp-card").getAnimatio
 export const hasCssHeightTransition = (page: Page): Promise<boolean> =>
   page.evaluate(`(${HAS_HEIGHT_ANIM})()`) as Promise<boolean>;
 
-export const holdPanelHeight = (page: Page): Promise<void> =>
-  page.evaluate((src: string) => {
-    const win = window as EditorRootsWindow;
-    if (!win.__lfAnimate) win.__lfAnimate = Element.prototype.animate;
-    (0, eval)(src);
-  }, HOLD_MOTION);
-
 export async function pausePanelTransitions(page: Page): Promise<void> {
   await page.waitForFunction(`(${HAS_HEIGHT_ANIM})()`);
   await page.evaluate(() =>
@@ -381,15 +295,8 @@ export async function pausePanelTransitions(page: Page): Promise<void> {
 }
 
 export async function finishPanelTransitions(page: Page): Promise<void> {
+  await releaseMotion(page, "finish");
   await page.evaluate(() => {
-    const win = window as EditorRootsWindow;
-    if (win.__lfAnimate) {
-      Element.prototype.animate = win.__lfAnimate;
-      delete win.__lfAnimate;
-    }
-    (win.__lfHeld ?? []).splice(0).forEach((a) => {
-      if (a.playState !== "idle") a.finish();
-    });
     document
       .querySelector(".lf-floating-panel")
       ?.getAnimations({ subtree: true })
@@ -405,36 +312,9 @@ export async function holdPageMotion(page: Page): Promise<CDPSession> {
   return session;
 }
 
-export async function leafJson<T = Record<string, unknown>>(
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-): Promise<T> {
-  return JSON.parse((await runLeaf(args, env)).trim().split("\n").at(-1)!) as T;
-}
-
 /** Hold the page for the test's session, as an agent does. */
 export const claimPage = (pageDir: string, env: NodeJS.ProcessEnv) =>
   runLeaf(["page", "claim", "--alongside", pageDir], env);
-
-/** Take `task` in hand with `line` as its status, opening one on the page where none
- *  is named, and return its id. */
-export async function startWork(
-  pageDir: string,
-  line: string,
-  env: NodeJS.ProcessEnv,
-  task?: string,
-): Promise<string> {
-  const id =
-    task ??
-    (
-      await leafJson<{ id: string }>(
-        ["task", "create", pageDir, "page", "--title", line.slice(0, 80)],
-        env,
-      )
-    ).id;
-  await runLeaf(["task", "status", pageDir, id, "running", "--text", line], env);
-  return id;
-}
 
 export const decodePngRgba = (page: Page, png: Uint8Array) =>
   page.evaluate(async (encoded: string) => {

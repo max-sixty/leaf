@@ -4,9 +4,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
+import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as RenderNavigation from "../../../in_page/render_navigation.ts";
 import type * as StartupPresentation from "../../../in_page/startup_presentation.ts";
-import { overPlainHttp, saveSource } from "../../harness/actions.ts";
+import { overPlainHttp, saveSource, setVisibility } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
@@ -15,22 +16,23 @@ import {
   contentFrameOf,
   holdRoutes,
   openPage,
+  PANEL,
   rendered,
   resized,
   scrollSettled,
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { setVisibility } from "./helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
+const readingRegions = inPage<typeof ReadingRegions>(
+  "tests/in_page/reading_regions.js",
+);
 const renderNavigation = inPage<typeof RenderNavigation>(
   "tests/in_page/render_navigation.js",
 );
-
-const PANEL = ".lf-floating-panel";
 const startupPresentation = inPage<typeof StartupPresentation>(
   "tests/in_page/startup_presentation.js",
 );
@@ -59,19 +61,22 @@ async function expectEdges(
 function widgetFiles(
   specs: readonly (readonly [string, string, Readonly<Record<string, unknown>>?])[],
 ): Record<string, string> {
-  const registry: Record<string, unknown> = {};
-  const files: Record<string, string> = {};
-  for (const [tag, fixture, extra] of specs) {
-    registry[tag] = {
-      description: `Test widget ${tag}.`,
-      attributes: { properties: {}, required: ["id"] },
-      content: "empty",
-      ...extra,
-    };
-    files[`page/widgets/${tag}.js`] = widgetFixture(fixture);
-  }
-  files["page/registry.json"] = JSON.stringify(registry);
-  return files;
+  return pageWidgets(
+    Object.fromEntries(
+      specs.map(([tag, , extra]) => [
+        tag,
+        {
+          description: `Test widget ${tag}.`,
+          attributes: { properties: {}, required: ["id"] },
+          content: "empty",
+          ...extra,
+        },
+      ]),
+    ),
+    Object.fromEntries(
+      specs.map(([tag, fixture]) => [`${tag}.js`, widgetFixture(fixture)]),
+    ),
+  );
 }
 
 test("document is readable before presentation at its authored position across viewports", async ({
@@ -592,14 +597,14 @@ test("pane, section, and widget reading regions track moves and layout revisions
       );
     const served = await serve(source("first-body"));
     await openPage(page, served.baseUrl);
-    const first = await startupPresentation.call(
+    const first = await readingRegions.call(
       "regionBody",
       page,
       "lf-region:moving-pane:body",
     );
     await served.publish(2, source("second-body"), "replace the pane's body");
     await waitForRevision(page, 2);
-    const replaced = await startupPresentation.call(
+    const replaced = await readingRegions.call(
       "regionBody",
       page,
       "lf-region:moving-pane:body",
@@ -626,11 +631,11 @@ test("pane, section, and widget reading regions track moves and layout revisions
     const served = await serve(source("workspace"));
     await openPage(page, served.baseUrl);
     const region = "lf-region:notes:layout";
-    expect(await startupPresentation.call("regionBody", page, region)).toBe("notes");
+    expect(await readingRegions.call("regionBody", page, region)).toBe("notes");
     await page.getByRole("textbox", { name: "Notes" }).fill("Typed words");
     await served.publish(2, source("column"), "make the page a column");
     await waitForRevision(page, 2);
-    expect(await startupPresentation.call("regionBody", page, region)).toBeNull();
+    expect(await readingRegions.call("regionBody", page, region)).toBeNull();
     await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue(
       "Typed words",
     );
@@ -646,11 +651,7 @@ test("pane, section, and widget reading regions track moves and layout revisions
     const served = await serve(source("column"));
     await openPage(page, served.baseUrl);
     const reading = async () => ({
-      region: await startupPresentation.call(
-        "regionBody",
-        page,
-        "lf-region:snippet:layout",
-      ),
+      region: await readingRegions.call("regionBody", page, "lf-region:snippet:layout"),
       layout:
         (await page.locator("#snippet").getAttribute("data-lf-scroll")) === "layout",
     });
@@ -932,9 +933,9 @@ test("widget reading regions keep identity across rebound, authored child bounds
   });
 
   await test.step("bound drawn on authored child opens at end", async () => {
-    expect(
-      await startupPresentation.call("regionBody", page, "lf-region:child:bound"),
-    ).toBe("child");
+    expect(await readingRegions.call("regionBody", page, "lf-region:child:bound")).toBe(
+      "child",
+    );
     await page.waitForFunction(() => {
       const log = document.getElementById("child")!;
       return (

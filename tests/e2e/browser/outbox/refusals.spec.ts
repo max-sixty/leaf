@@ -7,7 +7,7 @@ import type * as Gestures from "../../../in_page/gestures.ts";
 import { PANEL_THREAD, pageComment, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { BOARD_PAGE } from "../../harness/pages.ts";
+import { BOARD_PAGE, UNDO_PAGE } from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -38,7 +38,6 @@ import {
   refuseAndSettle,
   refuseGesture,
   sentBy,
-  UNDO_PAGE,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -314,9 +313,15 @@ test("a refusal does not overlay an accepted attempt already in the log", async 
 
   let reads: "hold" | "refuse" | "pass" = "hold";
   const prompted = Promise.withResolvers<Route>();
-  await page.route("**/api/state*", (route) => {
-    if (reads === "pass") return route.continue();
-    if (reads === "refuse") return refuse(route);
+  await page.route("**/api/state*", async (route) => {
+    if (reads === "pass") {
+      await route.continue();
+      return;
+    }
+    if (reads === "refuse") {
+      await refuse(route);
+      return;
+    }
     reads = "refuse";
     prompted.resolve(route);
   });

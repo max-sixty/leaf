@@ -22,7 +22,11 @@ import {
 } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
 import { Leases } from "../platform/leases";
-import { type RefusedError, errorMessage } from "../platform/refusals";
+import {
+  type RefusedError,
+  errorMessage,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import {
   type ServedAnswer,
   dueOwnTasks,
@@ -39,7 +43,6 @@ import {
 } from "../records/transaction";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Delivery, quotedInput, reminded, wakeInputs } from "./delivery";

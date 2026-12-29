@@ -19,6 +19,7 @@ import {
 import { ComposeThread } from "/runtime/threads.js";
 import { PresentCopy } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { counted } from "/runtime/lib/words.js";
 import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -144,7 +145,12 @@ const Log = Html.component({
         return $.evolve({ shown });
       const row = `q:${run.id}`;
       const open = $.model.open.includes(row) ? $.model.open : [...$.model.open, row];
-      return $.evolve({ view: "time", client: "", shard: "", query: "", open, shown });
+      const cleared = { view: "time", client: "", shard: "", query: "", open };
+      return $.evolve({ ...cleared, shown }).run(
+        ...Object.entries(cleared).map(([name, value]) =>
+          Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value),
+        ),
+      );
     },
   },
   view: (h, model) => {
@@ -188,7 +194,7 @@ const Log = Html.component({
           runs,
         }))
         .sort((x, y) => total(y.runs) - total(x.runs));
-      count = `${list.length} kinds of query`;
+      count = counted(list.length, "kind of query", "kinds of query");
     } else {
       list = rows.filter((r) =>
         r.kind === "control" ? !model.client && !model.shard && !model.query : match(r),

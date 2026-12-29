@@ -21,6 +21,7 @@ import {
   type StructuredFinding,
   formatFindingText,
   formatQuoted,
+  type RecordCorruptError,
 } from "../platform/refusals";
 import {
   type PresenceReading,
@@ -67,7 +68,6 @@ import {
   isAbsentError,
   statIfExists,
 } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { sessionContext } from "./session-context";
@@ -839,7 +839,7 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
       options?.active as LoadedRevision | null | undefined,
     ));
   let registry: ComposedRegistry = EMPTY_COMPOSED_REGISTRY;
-  let pageDoc: SourceDocument = parseSourceDocument("");
+  let pageDoc: SourceDocument;
   if (active !== null) {
     registry = active.reading.registry;
     pageDoc = active.reading.document;

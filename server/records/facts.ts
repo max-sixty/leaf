@@ -7,8 +7,9 @@
 import { diffArrays } from "diff";
 import { Predicate } from "effect";
 import { isQuiet } from "../../browser/runtime/lib/question";
+import { excerptWords } from "../../browser/runtime/lib/words";
 import type { AuthoringElement, AuthoringNode } from "../source/html";
-import { type Passages, elementName, fitted } from "../source/passages";
+import { type Passages, elementName } from "../source/passages";
 import type { SourceReading } from "../source/reading";
 import { elementDeclaration, verbWriters } from "../source/registry";
 import {
@@ -31,7 +32,6 @@ import type { ServedHistoryRow } from "./served-readings";
 import { type FoldedThread, coordinateKey, eventThreads, unsent } from "./threads";
 
 const SECTION_EXCERPT_CHARS = 400;
-const PY_WS_LEAD_RE = /^[\s\x1c-\x1f\x85]+/;
 const PY_WS_STRIP_RE = /^[\s\x1c-\x1f\x85]+|[\s\x1c-\x1f\x85]+$/g;
 const PY_PARAGRAPH_SPLIT_RE = /\n[\s\x1c-\x1f\x85]*\n/;
 
@@ -101,7 +101,7 @@ export const described = (
   return {
     tag: node.tag,
     name,
-    says: fitted(
+    says: excerptWords(
       passagesInForce(reading, projection).said(identity),
       [...name].length + 1 + SECTION_EXCERPT_CHARS,
     ),
@@ -137,7 +137,7 @@ const saidFacts = (
   for (const id of ids) {
     if (namedOnly.has(id)) continue;
     const words = passages.said(id);
-    if (words.length > 0) says.set(id, fitted(words, SECTION_EXCERPT_CHARS));
+    if (words.length > 0) says.set(id, excerptWords(words, SECTION_EXCERPT_CHARS));
   }
   const names = new Map<string, string>();
   for (const [identity, node] of namedNodes(reading, ids)) {
@@ -226,7 +226,7 @@ export const widgetFacts = (
       if (id === event.widget || Object.hasOwn(computed.names, id)) continue;
       const words = passages.said(id);
       if (words.length > 0) {
-        computed.names[id] = fitted(words, SECTION_EXCERPT_CHARS);
+        computed.names[id] = excerptWords(words, SECTION_EXCERPT_CHARS);
       }
     }
     facts = computed;
@@ -329,11 +329,11 @@ export const anchorContext = (
   const result: Record<string, string> = {};
   const { name, says } = element;
   if (name.length > 0) result["name"] = name;
-  const body =
-    name.length > 0 && says.startsWith(name)
-      ? says.slice(name.length).replace(PY_WS_LEAD_RE, "")
-      : says;
-  if (body.length > 0) result["excerpt"] = fitted(body, SECTION_EXCERPT_CHARS);
+  const body = excerptWords(
+    name.length > 0 && says.startsWith(name) ? says.slice(name.length) : says,
+    SECTION_EXCERPT_CHARS,
+  );
+  if (body.length > 0) result["excerpt"] = body;
   return Object.keys(result).length > 0 ? result : null;
 };
 

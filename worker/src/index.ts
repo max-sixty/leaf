@@ -56,6 +56,7 @@ import type {
 import {
   CACHE_CONTROL,
   PUBLIC_IMMUTABLE_ASSET_HEADERS,
+  parseByteRange,
   sampleCorsHeaders,
 } from "../../server/serving/http-policy";
 import { PORT, SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "../server/constants";
@@ -371,7 +372,7 @@ export class VisitorSession extends DurableObject<Env> {
       });
       const attemptStart = Effect.gen(function* () {
         container.start({
-          image: container.images.leaf,
+          image: container.images.leaf!,
           instance: CONTAINER_INSTANCE,
           enableInternet: false,
           env: CONTAINER_ENV,
@@ -1058,13 +1059,19 @@ async function staticState(
  * server always sends the whole file, and Safari plays a video only from a server that
  * sends parts. The site build writes the size of the film. */
 function askedPart(request: Request, response: Response): Response {
-  const [, first, last] =
-    /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range") ?? "") ?? [];
-  const size = Number(response.headers.get("Leaf-File-Size"));
-  const start = Number(first);
-  if (first === undefined || response.status !== 200 || !response.body || start >= size)
-    return response;
-  const end = Math.min(last ? Number(last) + 1 : Infinity, size);
+  const sizeHeader = response.headers.get("Leaf-File-Size");
+  if (sizeHeader === null || response.status !== 200 || !response.body) return response;
+  const size = Number(sizeHeader);
+  const range = parseByteRange(request.headers.get("Range"), size);
+  if (range === undefined) return response;
+  if (range === "unsatisfiable") {
+    void response.body.cancel();
+    return new Response(null, {
+      status: 416,
+      headers: { "Content-Range": `bytes */${size}` },
+    });
+  }
+  const { start, end } = range;
   let passed = 0;
   const part = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
@@ -1308,7 +1315,7 @@ export default {
           publisher = other;
         }
       }
-      const published = publisher.pages[route.root];
+      const published = publisher.pages[route.root]!;
       stampDelivery(response.headers, published, publisher);
       // A tab reloading at the address of a version only the visitor's own copy had.
       if (

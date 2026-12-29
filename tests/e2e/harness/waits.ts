@@ -5,7 +5,9 @@ import path from "node:path";
 import type * as Checks from "/runtime/check-api.js";
 import {
   type APIResponse,
+  type Browser,
   type BrowserContext,
+  type BrowserContextOptions,
   expect,
   type Frame,
   type Locator,
@@ -25,6 +27,7 @@ import {
   type HeldServerState,
   oneFrame,
   type ProbeTarget,
+  type ReadinessOptions,
 } from "../../../server/render/readiness.ts";
 import { inPage } from "./in-page.ts";
 import {
@@ -44,7 +47,7 @@ import {
 } from "./session.ts";
 import { confirmingResizeNotices } from "./watches.ts";
 
-export { evaluateProbe, oneFrame, panelView, scrollSettled };
+export { evaluateProbe, oneFrame, PANEL, panelTabButton, panelView, scrollSettled };
 
 const READ_TRAFFIC_SOURCE = fs
   .readFileSync(path.join(REPO_ROOT, "tests", "in_page", "traffic.js"), "utf8")
@@ -77,12 +80,12 @@ export const rendered = (
 
 export const waitUntilReady = (
   target: ProbeTarget,
-  held?: HeldServerState,
-  timeoutMs?: number,
+  held?: HeldServerState | null,
+  options?: Pick<ReadinessOptions, "timeoutMs" | "through">,
 ): Promise<void> =>
   readiness.waitUntilReady(target, held, {
-    timeoutMs,
-    through: held && "state",
+    timeoutMs: options?.timeoutMs,
+    through: options?.through ?? (held ? "state" : undefined),
   });
 
 /** Wait until `page` has taken in everything the server now holds.
@@ -285,8 +288,11 @@ export async function holdMatching(
 ) {
   const queued: Route[] = [];
   const waiters: Array<(route: Route) => void> = [];
-  const disposable = await page.route(pattern, (route) => {
-    if (!match(route.request())) return route.continue();
+  const disposable = await page.route(pattern, async (route) => {
+    if (!match(route.request())) {
+      await route.continue();
+      return;
+    }
     const wake = waiters.shift();
     if (wake) wake(route);
     else queued.push(route);
@@ -404,6 +410,33 @@ export async function openPage(page: Page, url: string): Promise<Page> {
     await oneFrame(page);
   });
   return page;
+}
+
+/** Open a watched page in a fresh context kept alive until test teardown drains watches. */
+export async function openNewPage(
+  browser: Browser,
+  url: string,
+  options?: BrowserContextOptions,
+): Promise<Page> {
+  return openPage(await browser.newPage(options), url);
+}
+
+/** Open a watched touch/phone page (default 390×844) in a fresh context. */
+export async function openTouchPage(
+  browser: Browser,
+  url: string,
+  options?: {
+    readonly width?: number;
+    readonly height?: number;
+    readonly isMobile?: boolean;
+  },
+): Promise<Page> {
+  const page = await browser.newPage({
+    viewport: { width: options?.width ?? 390, height: options?.height ?? 844 },
+    hasTouch: true,
+    ...(options?.isMobile ? { isMobile: true } : {}),
+  });
+  return openPage(page, url);
 }
 
 interface TrafficReading extends Checks.TrafficLedger {
@@ -576,6 +609,22 @@ export function preferredRest(page: Page): Promise<string | null> {
   });
 }
 
+/** Open the Leaf menu, or one of its views (`navigate`, `annotate`, `versions`), and
+ *  return its settled view. */
+export async function panelMenuAt(
+  page: Page,
+  at?: "navigate" | "annotate" | "versions",
+  options?: PressOptions,
+): Promise<Locator> {
+  const menu = await panelMenu(page, options);
+  if (!at) return menu;
+  const route = at === "versions" ? "versions" : "group";
+  const door = at === "versions" ? "versions" : `group:${at}`;
+  await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="${door}"]`), options);
+  await panelSettled(page, true, route);
+  return page.locator(panelView(route));
+}
+
 /** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */
 export async function panelControl(
   page: Page,
@@ -583,17 +632,7 @@ export async function panelControl(
   at?: "annotate" | "navigate",
   options?: PressOptions,
 ): Promise<Locator> {
-  const menu = await panelMenu(page, options);
-  let scope = menu;
-  if (at !== undefined) {
-    await pressVisible(
-      page,
-      menu.locator(`.lf-fp-item[data-lf-row="group:${at}"]`),
-      options,
-    );
-    await panelSettled(page, true, "group");
-    scope = page.locator(panelView("group"));
-  }
+  const scope = await panelMenuAt(page, at, options);
   const control = scope.locator(`.lf-fp-item[data-lf-row="${key}"]`);
   await expect(control).toBeVisible();
   return control;
@@ -720,6 +759,7 @@ export async function tabOnto(target: Locator): Promise<void> {
       break;
     }
   }
+  await rendered(page);
   await expect(target).toBeFocused();
 }
 
@@ -881,4 +921,148 @@ export async function observeLiveRegion(page: Page): Promise<() => Promise<strin
   });
   return () =>
     page.evaluate(() => (window as LiveRegionWindow).__lfLiveRegionChanges ?? []);
+}
+
+/** Assert `|actual - expected| <= tolerance`. */
+export function expectNear(
+  actual: number,
+  expected: number,
+  tolerance: number,
+  detail?: unknown,
+): void {
+  const msg =
+    detail === undefined
+      ? `${actual} vs ${expected}`
+      : typeof detail === "string"
+        ? detail
+        : JSON.stringify(detail);
+  expect(Math.abs(actual - expected), msg).toBeLessThanOrEqual(tolerance);
+}
+
+/** Assert each numeric field of `expected` matches `actual` within `tolerance`. */
+export function expectNearObject<T extends { [K in keyof T]: number }>(
+  actual: T,
+  expected: T,
+  tolerance = 1,
+): void {
+  for (const key of Object.keys(expected) as (keyof T)[]) {
+    expectNear(actual[key], expected[key], tolerance, { key, expected, actual });
+  }
+}
+
+/** Assert `actual` and `expected` have the same length and each element matches within `tolerance`. */
+export function expectNearArray(
+  actual: readonly number[],
+  expected: readonly number[],
+  tolerance: number,
+  detail?: unknown,
+): void {
+  expect(actual.length, detail === undefined ? undefined : String(detail)).toBe(
+    expected.length,
+  );
+  for (let i = 0; i < expected.length; i += 1) {
+    expectNear(
+      actual[i]!,
+      expected[i]!,
+      tolerance,
+      typeof detail === "string" ? `${detail}[${i}]` : (detail ?? { actual, expected }),
+    );
+  }
+}
+
+/** Pause every finite document-timeline `Element.animate` motion at t=0 and record it
+ *  on `window.__lfHeld` (dropping finished motions) so tests can inspect or step it. */
+export const HOLD_MOTION = `(() => {
+  window.__lfHeld = [];
+  if (!window.__lfAnimate) window.__lfAnimate = Element.prototype.animate;
+  const inner = window.__lfAnimate;
+  Element.prototype.animate = function (...args) {
+    const motion = inner.apply(this, args);
+    if (
+      motion.timeline !== document.timeline ||
+      motion.effect?.getComputedTiming().endTime === Infinity
+    ) return motion;
+    motion.pause();
+    motion.currentTime = 0;
+    window.__lfHeld.push(motion);
+    motion.finished.then(() => {
+      const at = window.__lfHeld.indexOf(motion);
+      if (at >= 0) window.__lfHeld.splice(at, 1);
+    }, () => {});
+    return motion;
+  };
+})();`;
+
+export interface HeldMotionWindow extends Window {
+  __lfHeld?: Animation[];
+  __lfAnimate?: typeof Element.prototype.animate;
+}
+
+export const holdMotion = (page: Page): Promise<void> => page.evaluate(HOLD_MOTION);
+
+export const releaseMotion = (
+  page: Page,
+  mode: "play" | "finish" = "play",
+): Promise<void> =>
+  page.evaluate((action) => {
+    const win = window as HeldMotionWindow;
+    if (win.__lfAnimate) {
+      Element.prototype.animate = win.__lfAnimate;
+      delete win.__lfAnimate;
+    }
+    for (const animation of win.__lfHeld?.splice(0) ?? []) {
+      if (action === "finish") {
+        if (animation.playState !== "idle") animation.finish();
+      } else {
+        animation.play();
+      }
+    }
+  }, mode);
+
+/** Wait past the browser's double-click window so a later click starts a fresh press. */
+export async function pastADoublePress(page: Page): Promise<void> {
+  const at = await page.evaluate(() => performance.now());
+  const handle = await page.waitForFunction(
+    (started: number) => performance.now() - started > 700,
+    at,
+  );
+  await handle.dispose();
+}
+
+/** Wait until either a `lf-pending` CSS highlight or `[data-lf-mark~=pending]` stands. */
+export async function waitForPendingMark(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () =>
+      (CSS.highlights.get("lf-pending")?.size ?? 0) > 0 ||
+      document.querySelector("[data-lf-mark~=pending]") !== null,
+  );
+}
+
+/** Assert whether Design mode's legend boxes are attached. */
+export async function expectDesignMode(page: Page, on = true): Promise<void> {
+  const legend = page.locator(".lf-legend-box");
+  if (on) await expect(legend.first()).toBeAttached();
+  else await expect(legend).toHaveCount(0);
+}
+
+/** Assert each badge's `data-lf-key-face` matches `keys` (empty string = absent). */
+export async function expectKeyFaces(
+  badges: Locator,
+  ...keys: readonly string[]
+): Promise<void> {
+  await expect(badges).toHaveCount(keys.length);
+  for (const [i, key] of keys.entries()) {
+    if (key) {
+      await expect(badges.nth(i)).toHaveAttribute("data-lf-key-face", key);
+    } else {
+      await expect(badges.nth(i)).not.toHaveAttribute("data-lf-key-face", /.*/);
+    }
+  }
+}
+
+/** Assert the floating panel icon's unread-news dot state. */
+export async function expectNews(target: Page | Frame, news = true): Promise<void> {
+  const dot = target.locator(".lf-fp-news-dot");
+  if (news) await expect(dot).toHaveAttribute("data-lf-shown", "");
+  else await expect(dot).not.toHaveAttribute("data-lf-shown", "");
 }

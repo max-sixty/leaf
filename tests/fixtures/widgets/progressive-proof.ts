@@ -3,8 +3,8 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { keepsText } from "/runtime/lib/keeps.js";
@@ -43,7 +43,7 @@ const ProgressiveProof = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(AttachProof({ label: h.props.attrs?.label ?? "" }))
-          .children(drawAuthored(h, h.props.children ?? [])),
+          .children(drawSource(h, h.props.children ?? [])),
       ),
     ),
 });

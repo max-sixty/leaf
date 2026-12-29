@@ -7,6 +7,7 @@ import { leafPage } from "../harness/serve.ts";
 import {
   allowClipboard,
   copiedText,
+  expectPanelSays,
   marginsLaidOut,
   openPage,
   panelMenu,
@@ -14,7 +15,6 @@ import {
   told,
 } from "../harness/waits.ts";
 import { dispatchTouch, openDevtools, selectWords } from "../harness/actions.ts";
-import { expectPanelSays } from "./drafts/helpers.ts";
 
 const CHROME_ROOT = "body > div.lf-chrome";
 const LINK = ".lf-chrome .lf-heading-link";

@@ -26,7 +26,7 @@ import {
   parseSourceDocument,
   readIndexHtml,
 } from "../source/html";
-import { readLayerRecord, readPageCandidate } from "../source/layer";
+import { readPageCandidate } from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
@@ -36,6 +36,7 @@ import {
   EMPTY_COMPOSED_REGISTRY,
   kernelEventKinds,
   kindsDeclaring,
+  registryFinding,
   visualParts,
 } from "../source/registry";
 import {
@@ -912,19 +913,6 @@ const refusedErrorToFindings = (
         },
       ];
 
-/** The page's layer record, or a refusal that says what a check of the page says. */
-export const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
-  const layer = yield* readLayerRecord(pageDir);
-  if (layer === null) {
-    const finding = makeCheckFinding("no-layer", "", { page: pageDir });
-    return yield* new RefusedError({
-      reason: finding.text,
-      findings: [finding],
-    });
-  }
-  return layer;
-});
-
 /**
  * Validate `pageDir`'s saved `index.html`, layer, samples, and local resources.
  */
@@ -963,7 +951,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   if (Result.isSuccess(candidateResult)) {
     pageCandidate = candidateResult.success;
     if (pageCandidate === null) {
-      allFindings.push(makeCheckFinding("no-layer", "", { page: pageDir }));
+      allFindings.push(registryFinding("no-layer", { page: pageDir }));
     } else {
       registry = pageCandidate.registry;
     }

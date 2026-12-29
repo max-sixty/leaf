@@ -2,8 +2,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gzipSync } from "node:zlib";
 import type { Page } from "playwright/test";
+import { EXPORT_BUNDLE_RE, exportBundle } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { addTestWidgetPackage, execLeaf, leafPage, runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
@@ -65,22 +66,11 @@ const INITIAL_DRAWING_PAGE = `
 <p id="drawing-after">Reading after the widgets stays in place.</p>
 `;
 
-const EXPORT_BUNDLE =
-  /(?<=<script type="application\/gzip" data-lf-export>)[^<]*(?=<\/script>)/;
-
-function exportBundle(exported: string): { document: string } {
-  const packed = EXPORT_BUNDLE.exec(exported);
-  expect(packed).not.toBeNull();
-  return JSON.parse(gunzipSync(Buffer.from(packed![0], "base64")).toString("utf8")) as {
-    document: string;
-  };
-}
-
 function withExportBundle(exported: string, bundle: { document: string }): string {
   const packed = gzipSync(Buffer.from(JSON.stringify(bundle), "utf8")).toString(
     "base64",
   );
-  return exported.replace(EXPORT_BUNDLE, () => packed);
+  return exported.replace(EXPORT_BUNDLE_RE, () => packed);
 }
 
 function shownPanels(page: Page): Promise<string[]> {

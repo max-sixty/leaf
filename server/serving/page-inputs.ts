@@ -51,7 +51,7 @@ import {
   statIfExists,
   walkDirectoryFiles,
 } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
+import type { RecordCorruptError } from "../platform/refusals";
 import { StateHome, sha256Hex } from "../storage/state-home";
 
 const UNWATCHED: ReadonlySet<string> = new Set([

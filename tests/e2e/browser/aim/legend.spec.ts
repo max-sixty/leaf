@@ -8,6 +8,8 @@ import { regionsSideBySide } from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectDesignMode,
+  expectNear,
   openPage,
   panelSettled,
   paneScrollBehavior,
@@ -17,22 +19,21 @@ import {
 } from "../../harness/waits.ts";
 import {
   assertFollowsInEveryFrame,
-  expectNear,
   FOLLOWER_MARK,
   SUBJECT_MARK,
 } from "../margin/helpers.ts";
-import { boxOf, rep } from "../widgets/helpers.ts";
+import { rep } from "../widgets/helpers.ts";
 import {
   enterDesignMode,
-  expectDesignMode,
   legendFor,
   legendStands,
   openSource,
   releaseFocus,
   renderAim,
   SELECT_HINT,
-  takeWrites,
 } from "./helpers.ts";
+import { boxOf } from "../../harness/actions.ts";
+import { takeWrites } from "../../harness/watches.ts";
 
 test.use({ watchShifts: false });
 
@@ -292,10 +293,11 @@ test("each legend box stays on what it names without a pass", async ({
   expect(await offsets(["nav"])).toEqual([["nav", -1, -1]]);
 
   // A sheet moves two visible paragraphs with no mutation a pass could hear.
-  let [moved, transformed] = await offsets(
+  const [moved, initialTransformed] = await offsets(
     ["p8", "p9"],
     "#p8 { position: relative; left: 30px; } #p9 { transform: translateX(30px); }",
   );
+  let transformed = initialTransformed;
   expect(moved).toEqual(["p8", -1, -1]);
   // Firefox's anchor() omits transforms, so the page has to announce that rearrangement
   // (browser/browser-support.md, "An anchor's transforms in Firefox").

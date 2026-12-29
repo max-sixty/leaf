@@ -5,7 +5,7 @@ import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_an
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
-import { openThreads, writeField } from "../../harness/actions.ts";
+import { marginControl, openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
@@ -20,9 +20,8 @@ import {
   scrollSettled,
   tabOnto,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { suggestionControl } from "../projection/helpers.ts";
-import { pageWidgets, SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -306,7 +305,7 @@ test("a forced palette still marks a suggestion's new words until it is decided"
   await expect(phrase).toHaveCSS("border-bottom-style", "solid");
   await expect(page.locator("#block lf-new")).toHaveCSS("outline-style", "solid");
 
-  await suggestionControl(page, "phrase", "accept").click();
+  await marginControl(page, "suggestion:phrase", "accept").click();
   await expect(phrase).toHaveCSS("border-bottom-style", "none");
 });
 
@@ -1091,7 +1090,10 @@ function readCodeContrast(page: Page) {
         ],
       ),
       ["the highlighted line", contrast(code.querySelector("[data-lf-hi]")!)],
-      ["the code note", contrast(document.querySelector("#code lf-note")!)],
+      [
+        "the code note",
+        contrast(document.querySelector("#code .lf-code-note")!, { card: "::before" }),
+      ],
       ["the document caption", contrast(document.querySelector("#doc figcaption")!)],
       ["a document line's number", contrast(row, { pseudo: "::before" })],
       ["an added document line", contrast(row, { ink: token(row, "--lf-ok-ink") })],
@@ -1113,7 +1115,7 @@ function readCodeContrast(page: Page) {
       ),
       [
         "the diff note",
-        contrast(document.querySelector("#patch-note")!, { card: "::after" }),
+        contrast(document.querySelector("#patch .lf-code-note")!, { card: "::before" }),
       ],
     ];
     const canvases = Object.fromEntries(

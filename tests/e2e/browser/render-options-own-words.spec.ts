@@ -4,7 +4,9 @@ import { devices, type Locator, type Page } from "playwright/test";
 import type * as Focus from "../../in_page/focus.ts";
 import {
   centre,
+  dispatchPaste,
   openThreads,
+  storedDraftText,
   textField,
   undo,
   writeField,
@@ -15,6 +17,8 @@ import { QUESTION_PAGE } from "../harness/pages.ts";
 import { tokenColour } from "../harness/rings.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../harness/serve.ts";
 import {
+  expectKeyFaces,
+  expectNear,
   holdMatching,
   holdRoutes,
   openPage,
@@ -28,14 +32,8 @@ import {
   wordPoint,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../harness/watches.ts";
-import {
-  dispatchPaste,
-  expectErrorWaitsInMenu,
-  SAMPLE_PNG,
-  storedDraftText,
-} from "./drafts/helpers.ts";
+import { expectErrorWaitsInMenu, SAMPLE_PNG } from "./drafts/helpers.ts";
 import { expectQuestionsAnswered } from "./projection/helpers.ts";
-import { expectClose } from "./threads/support.ts";
 
 test.use({ watchShifts: false });
 
@@ -104,13 +102,6 @@ const answers = async (served: ServedPage, widget: string) =>
         ["choose", "mark"].includes(String(e["verb"])),
     )
     .map((e) => e["detail"]);
-
-async function expectKeyFaces(badges: Locator, ...faces: string[]) {
-  await expect(badges).toHaveCount(faces.length);
-  for (let i = 0; i < faces.length; i += 1) {
-    await expect(badges.nth(i)).toHaveAttribute("data-lf-key-face", faces[i]!);
-  }
-}
 
 async function reloadPresented(page: Page) {
   await page.reload({ waitUntil: "load" });
@@ -200,7 +191,7 @@ test(
     const ks = Object.keys(before);
     expect(ks).toHaveLength(groupCount + 2);
     expect(Object.keys(after)).toEqual(ks);
-    for (const k of ks) expectClose(after[k]!, before[k]!, 0.5);
+    for (const k of ks) expectNear(after[k]!, before[k]!, 0.5);
   },
 );
 
@@ -622,7 +613,7 @@ test("the field reads as an unpicked option and holds any words typed", async ({
     named.evaluate(typo),
   ]);
   expect([face, size]).toEqual([nFace, nSize]);
-  expectClose(line, nLine, 1 / 64);
+  expectNear(line, nLine, 1 / 64);
   const namedBox = await named.boundingBox();
   expect(namedBox).not.toBeNull();
   const fieldStart = await field.evaluate((el) => {
@@ -633,9 +624,9 @@ test("the field reads as an unpicked option and holds any words typed", async ({
       Number.parseFloat(s.borderInlineStartWidth)
     );
   });
-  expectClose(fieldStart, namedBox!.x, 0.5);
+  expectNear(fieldStart, namedBox!.x, 0.5);
   const rectH = (l: Locator) => l.evaluate((el) => el.getBoundingClientRect().height);
-  expectClose(
+  expectNear(
     await rectH(page.locator("#jobs .lf-options-write")),
     await rectH(page.locator("#job-camera")),
     0.5,
@@ -855,11 +846,11 @@ for (const across of [false, true] as const) {
       await expect(own).toHaveAttribute("selected", "");
       await roundTrip(page);
       const ownBox = await own.evaluate(readInner);
-      for (let i = 0; i < 4; i += 1) expectClose(ownBox[i]!, row[i]!, 0.5);
+      for (let i = 0; i < 4; i += 1) expectNear(ownBox[i]!, row[i]!, 0.5);
       const after = await authored();
       expect(after).toHaveLength(before.length);
       for (let i = 0; i < before.length; i += 1)
-        for (let j = 0; j < 3; j += 1) expectClose(after[i]![j]!, before[i]![j]!, 0.5);
+        for (let j = 0; j < 3; j += 1) expectNear(after[i]![j]!, before[i]![j]!, 0.5);
 
       await served.publish(
         2,
@@ -869,7 +860,7 @@ for (const across of [false, true] as const) {
       await told(page);
       await expect(page.locator("#mounts-p")).toContainText("the second came");
       const revised = await own.evaluate(readInner);
-      for (let i = 0; i < 4; i += 1) expectClose(revised[i]!, row[i]!, 0.5);
+      for (let i = 0; i < 4; i += 1) expectNear(revised[i]!, row[i]!, 0.5);
       await expect(own).toHaveAttribute("selected", "");
     });
   }

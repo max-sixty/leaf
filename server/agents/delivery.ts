@@ -25,7 +25,11 @@ import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { getOrInsert, randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
-import { RefusedError, errorMessage } from "../platform/refusals";
+import {
+  RefusedError,
+  errorMessage,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
@@ -75,11 +79,7 @@ import {
 import { asksAgent } from "../source/registry";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import {
-  type LockedRecordError,
-  pageStands,
-  type RecordCorruptError,
-} from "../storage/records";
+import { type LockedRecordError, pageStands } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";

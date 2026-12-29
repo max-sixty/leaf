@@ -1,12 +1,12 @@
 /** `leaf wait [PAGE]` CLI command. */
 import { Effect, Option, Schema } from "effect";
 import { Argument, Command } from "effect/cli";
+import { DeliveryReadResultSchema } from "../agents/schemas";
 import { cmdWait } from "../agents/watch";
 import { LiveLayer } from "../live-layer";
 import { resultCommand } from "../platform/command-result";
 import { findingToJson } from "../platform/refusals";
 import { resolvePageDir } from "../storage/files";
-import { DeliveryReadResultSchema } from "./delivery";
 
 const Findings = Schema.Array(Schema.Record(Schema.String, Schema.Unknown));
 

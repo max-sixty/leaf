@@ -7,6 +7,8 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as ReadingPlace from "../../../in_page/navigation_reading_place.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import {
+  appendAgentReply,
+  appendComment,
   openPanelThread,
   panelField,
   selectionField,
@@ -19,6 +21,7 @@ import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   marginsLaidOut,
   openPage,
+  PANEL,
   panelControl,
   panelSettled,
   panelView,
@@ -33,11 +36,10 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { lineKey } from "../drafts/helpers.ts";
-import { appendAgentReply, appendComment, waitNavIdle } from "../threads/support.ts";
-import { pageWidgets } from "../widgets/helpers.ts";
-import { CHIPS, pageAtRest, PANEL, waitUntilPresented } from "./helpers.ts";
+import { waitNavIdle } from "../threads/support.ts";
+import { CHIPS, pageAtRest } from "./helpers.ts";
 
 const reading = inPage<
   Omit<typeof ReadingPlace, "blockRead" | "placeRead"> & {
@@ -3620,7 +3622,7 @@ ${context}
       await test.step(how, async () => {
         const page = await browser.newPage();
         await page.goto(`${served.url}#target`);
-        await waitUntilPresented(page);
+        await waitUntilReady(page, null, { through: "presented" });
         await page.waitForFunction(
           () =>
             typeof (window as Window & { __arrived?: unknown }).__arrived ===

@@ -50,7 +50,7 @@ interface Question {
 
 export interface Answer {
   readonly output: string;
-  readonly tokenUsage?: ProviderResponse["tokenUsage"];
+  readonly tokenUsage?: NonNullable<ProviderResponse["tokenUsage"]>;
   readonly cost?: number;
 }
 

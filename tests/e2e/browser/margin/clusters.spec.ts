@@ -5,14 +5,21 @@ import type { Browser, BrowserContextOptions, Locator, Page } from "playwright/t
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginClusters from "../../../in_page/margin_clusters.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
-import { panelField } from "../../harness/actions.ts";
+import {
+  blurActive,
+  commentOn,
+  marginControl,
+  panelField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import {
+  expectNear,
   holdRoutes,
   marginsLaidOut,
+  openNewPage,
   openPage,
   rendered,
   resized,
@@ -25,17 +32,12 @@ import {
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
   ACTION_PAGE,
-  blurActive,
   claimPage,
   COMMENT_ON_SUGGESTION,
-  commentOn,
   contributions,
   dispatchResizes,
-  expectNear,
   MARGIN_ACTIONS_PAGE,
   MARGIN_ENTRY_KEYBOARD_PAGE,
-  marginControl,
-  openNewPage,
   openPageMap,
   readMainColumn,
   rowFor,

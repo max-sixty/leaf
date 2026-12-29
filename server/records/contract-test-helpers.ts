@@ -127,13 +127,9 @@ export const withInitializedPage = <A, E, R = never, LE = never>(
         );
         const pageDir = path.join(dir, "page");
         const stateHome = path.join(dir, "state");
-        const providedLayer = options.layer
-          ? options.layer(stateHome)
-          : (makeTestAgentsLayer(stateHome) as Layer.Layer<
-              R | Layer.Success<ReturnType<typeof makeTestAgentsLayer>>,
-              LE,
-              never
-            >);
+        const makeLayer =
+          options.layer ?? (makeTestAgentsLayer as NonNullable<typeof options.layer>);
+        const providedLayer = makeLayer(stateHome);
         return yield* Effect.gen(function* () {
           yield* cmdInit(pageDir, { selected: options.packages ?? [] });
           const canonPage = yield* canonicalPath(pageDir);

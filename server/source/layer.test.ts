@@ -19,6 +19,7 @@ import {
   readLayerRecord,
   readPackage,
   readPageCandidate,
+  requireLayerRecord,
   resolvePackages,
 } from "./layer";
 import { composeLayerFiles } from "./layer-sheets";
@@ -57,10 +58,15 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-layer-rec-" });
 
         assert.isNull(yield* readLayerRecord(dir));
-        const missingErr = yield* cmdReference(dir).pipe(Effect.flip);
-        assert.strictEqual(missingErr._tag, "RefusedError");
-        if (missingErr._tag === "RefusedError") {
-          assert.include(missingErr.reason, `no ${LAYER_FILE}`);
+        for (const missingErr of [
+          yield* requireLayerRecord(dir).pipe(Effect.flip),
+          yield* cmdReference(dir).pipe(Effect.flip),
+        ]) {
+          assert.strictEqual(missingErr._tag, "RefusedError");
+          if (missingErr._tag === "RefusedError") {
+            assert.include(missingErr.reason, `has no ${LAYER_FILE}`);
+            assert.strictEqual(missingErr.findings?.[0]?.code, "no-layer");
+          }
         }
 
         const layerPath = pathService.join(dir, LAYER_FILE);

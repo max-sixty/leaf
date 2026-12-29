@@ -170,8 +170,7 @@ export const ArmSend = Mount.makeStream(
           arm: () => Queue.offerUnsafe(queue, FrameMessage.ArmedSend()),
           unpoint: () => Queue.offerUnsafe(queue, FrameMessage.LeftSend()),
         });
-        const listening = new AbortController();
-        const { signal } = listening;
+        const signal = yield* Effect.abortSignal;
         frame.addEventListener("pointermove", arming.move, { signal });
         frame.addEventListener("pointerleave", arming.move, { signal });
         // A press on the words puts Send away, so a second press of a double-click
@@ -186,7 +185,6 @@ export const ArmSend = Mount.makeStream(
         frame.addEventListener("input", arming.reset, { signal });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            listening.abort();
             arming.reset();
           }),
         );

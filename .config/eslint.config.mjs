@@ -1315,20 +1315,8 @@ export default [
       "server/vendor/**",
       "examples/*.page/vendor/**",
       "**/*.d.ts",
-      // Declarations, and TypeScript outside the browser, which `tsc` checks in `pnpm run
-      // check` rather than the browser/packages Babel ESLint config below.
+      // Ambient browser/module declarations and generated contract/kernel types (`tsc` checks them).
       "browser/types/*.ts",
-      "hooks/**/*.ts",
-      "packages/*/scripts/**/*.ts",
-      "worker/**/*.ts",
-      "server/**/*.ts",
-      "dev/ts/**/*.ts",
-      "evals/**/*.ts",
-      "oxfmt.config.ts",
-      ".config/playwright.config.ts",
-      ".config/vitest.dev.config.ts",
-      "tests/e2e/**/*.ts",
-      "tests/served-records.ts",
       ...compiledJs,
     ],
   },
@@ -1338,14 +1326,7 @@ export default [
     ...js.configs.recommended,
   },
   {
-    files: [
-      "browser/**/*.ts",
-      "packages/*/**/*.ts",
-      "tests/in_page/*.ts",
-      "tests/fixtures/widgets/*.ts",
-      "tests/fixtures/packages/*/widgets/*.ts",
-      "dev/in_page/*.ts",
-    ],
+    files: ["**/*.ts"],
     languageOptions: {
       parser: babelParser,
       parserOptions: {
@@ -1355,12 +1336,17 @@ export default [
         },
       },
     },
+    plugins: { architecture: architecturePlugin },
     // Core ESLint scope analysis cannot see TypeScript type bindings or type-only
-    // imports; `tsc` (`browser/types/tsconfig.json`, `strict`, `noUnusedLocals`,
-    // `noUnusedParameters`) enforces both on `.ts` sources.
+    // imports; `tsc` (`strict`, `noUnusedLocals`, `noUnusedParameters`) enforces both
+    // on `.ts` sources. Every `.ts` file defaults to forbidding `@ts-*` suppressions,
+    // `as any`, and `as unknown as`; explicit blocks below allow double assertions only
+    // for listed bridges or non-browser TypeScript.
     rules: {
       "no-undef": "off",
       "no-unused-vars": "off",
+      "architecture/no-ts-suppression": "error",
+      "architecture/no-unsafe-cast": "error",
     },
   },
   {
@@ -1377,13 +1363,59 @@ export default [
     },
   },
   {
+    // Non-browser TypeScript outside browser/, packages/*/widgets/, and in_page/:
+    // keeps `as any` banned while allowing existing `as unknown as` casts, and disables
+    // JS rules that false-positive on Effect pipelines, oxfmt formatting, and
+    // intentional control-character parsing.
+    files: [
+      "server/**/*.ts",
+      "dev/ts/**/*.ts",
+      "tests/e2e/**/*.ts",
+      "tests/served-records.ts",
+      "worker/**/*.ts",
+      "hooks/**/*.ts",
+      "packages/*/scripts/**/*.ts",
+      "evals/**/*.ts",
+      "oxfmt.config.ts",
+      ".config/*.ts",
+      ".claude/skills/developing-leaf/scripts/*.ts",
+    ],
+    rules: {
+      "architecture/no-unsafe-cast": ["error", { allowDoubleCast: true }],
+      // `Effect.map` callbacks returning void in Effect pipelines and test assertions.
+      "array-callback-return": "off",
+      // Effect `Effect.fn` traced generators may omit `yield`; `@effect/tsgo` owns `unnecessaryEffectGen`.
+      "require-yield": "off",
+      // `oxfmt` owns wrapped bracket access across multiline expressions.
+      "no-unexpected-multiline": "off",
+      // Intentional ANSI escape and ASCII control-character parsing (`\x1b`, `\x1c`, `\x1f`, `\x00`).
+      "no-control-regex": "off",
+    },
+  },
+  {
+    // Playwright fixture callbacks require `async ({}, use) =>`.
+    files: ["tests/e2e/**/*.ts"],
+    rules: {
+      "no-empty-pattern": "off",
+    },
+  },
+  {
+    // Intentional DOM write-watch self-assignment probes (`el.id = el.id`, `scrollTop = scrollTop`).
+    files: [
+      "tests/e2e/browser/render-swap-watch.spec.ts",
+      "tests/e2e/browser/render-write-watch.spec.ts",
+    ],
+    rules: {
+      "no-self-assign": "off",
+    },
+  },
+  {
     files: [
       ".config/*.mjs",
       ".github/scripts/*.mjs",
       "build/**/*.mjs",
       "worker/*.mjs",
       "dev/**/*.mjs",
-      "evals/**/*.mjs",
       "sidecars/**/*.mjs",
       "tests/*.mjs",
     ],
@@ -1412,6 +1444,7 @@ export default [
   },
   {
     files: ["**/*.{js,mjs,cjs}", "browser/**/*.ts", "packages/*/**/*.ts"],
+    ignores: ["packages/*/scripts/**/*.ts"],
     languageOptions: { ecmaVersion: "latest" },
     rules: publicRuntimeBoundary,
   },
@@ -1484,7 +1517,7 @@ export default [
     },
   },
   {
-    // The Playwright driver imports the probe route Python selects at runtime. It is
+    // The Playwright driver imports the probe route its caller selects at runtime. It is
     // the loader being tested; every probe behind that route keeps static imports.
     files: ["server/render/render-probes/driver.js"],
     languageOptions: { sourceType: "script" },
@@ -1614,6 +1647,7 @@ export default [
       "browser/runtime/lib/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
+    ignores: ["packages/*/scripts/**/*.ts"],
     languageOptions: { globals: browserGlobals },
     plugins: { architecture: architecturePlugin },
     rules: {
@@ -1634,6 +1668,7 @@ export default [
     // pure Effect UI callbacks with I/O only at explicit effect boundaries (Commands,
     // Subscriptions, Mounts, Queries, Layers).
     files: ["browser/**/*.ts", "packages/*/**/*.ts"],
+    ignores: ["packages/*/scripts/**/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/no-ts-suppression": "error",
@@ -1672,6 +1707,7 @@ export default [
       "browser/runtime/lib/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
+    ignores: ["packages/*/scripts/**/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/native-layers": [
@@ -1875,6 +1911,7 @@ export default [
     // `scrollTo`, which the runtime hears by its scroll events (runtime/dom/arrivals.js),
     // under the scroll-write rule `server/source/js-lint.ts` keeps (`js-scroll-write`).
     files: ["packages/*/**/*.ts"],
+    ignores: ["packages/*/scripts/**/*.ts"],
     rules: {
       "architecture/open-layers": "off",
       "architecture/current-location-reads": "off",

@@ -19,7 +19,11 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, type StructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import {
   activateCheckedEvent,
   withActivatedPage,
@@ -52,7 +56,6 @@ import {
   requireRevision,
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 import { movedThreadEntries, revisionAdvice } from "./advice";
 import { Claims } from "./claims";

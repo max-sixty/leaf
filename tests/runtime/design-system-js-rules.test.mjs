@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { ESLint } from "eslint";
 import {
   effectComponentHardeningRule,
   effectPurityRule,
@@ -165,6 +166,60 @@ test("no-unsafe-cast bans as any everywhere and double casts outside allowDouble
     }),
     [],
   );
+  assert.deepEqual(
+    ruleReports(noUnsafeCastRule, "const x = value as unknown as HTMLElement;", {
+      filename: pkgTsFile,
+      options: [{ allowDoubleCast: true }],
+    }),
+    [],
+  );
+  assert.equal(
+    ruleReports(noUnsafeCastRule, "const x = value as any;", {
+      filename: pkgTsFile,
+      options: [{ allowDoubleCast: true }],
+    }).length,
+    1,
+  );
+});
+
+test("repo ESLint flat config refuses double casts in in_page/browser/packages while banning as any across all TS", async () => {
+  const eslint = new ESLint({
+    cwd: fileURLToPath(new URL("../..", import.meta.url)),
+    overrideConfigFile: ".config/eslint.config.mjs",
+  });
+  const castErrors = async (filePath, code) => {
+    const [result] = await eslint.lintText(code, { filePath });
+    return result.messages.filter(
+      ({ ruleId }) => ruleId === "architecture/no-unsafe-cast",
+    );
+  };
+  const doubleCast = "export const x = (v: number) => v as unknown as HTMLElement;";
+  const anyCast = "export const x = (v: number) => v as any;";
+
+  for (const strictFile of [
+    "tests/in_page/zz.ts",
+    "dev/in_page/zz.ts",
+    "tests/fixtures/widgets/zz.ts",
+    "tests/fixtures/packages/example/widgets/zz.ts",
+    "browser/runtime/records/zz.ts",
+    "packages/example/widgets/zz.ts",
+  ]) {
+    assert.equal((await castErrors(strictFile, doubleCast)).length, 1, strictFile);
+    assert.equal((await castErrors(strictFile, anyCast)).length, 1, strictFile);
+  }
+  for (const nonBrowserFile of [
+    "server/zz.ts",
+    "dev/ts/zz.ts",
+    "tests/e2e/browser/zz.spec.ts",
+    "worker/src/zz.ts",
+  ]) {
+    assert.equal(
+      (await castErrors(nonBrowserFile, doubleCast)).length,
+      0,
+      nonBrowserFile,
+    );
+    assert.equal((await castErrors(nonBrowserFile, anyCast)).length, 1, nonBrowserFile);
+  }
 });
 
 test("effect-component-hardening admits the guides' update forms and bans throw and casts in pure phases", () => {

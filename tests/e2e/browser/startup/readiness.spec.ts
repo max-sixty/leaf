@@ -9,6 +9,7 @@ import type { Locator, Page, Request, Route } from "playwright/test";
 import type * as Checkpoint from "../../../in_page/checkpoint.ts";
 import type * as StartupReadiness from "../../../in_page/startup_readiness.ts";
 import {
+  blurActive,
   openPanelThread,
   openQuestions,
   openThreads,
@@ -17,6 +18,7 @@ import {
   panelField,
   reviseSource,
   saveSource,
+  setVisibility,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -36,6 +38,7 @@ import {
   holdMatching,
   holdRoutes,
   openPage,
+  PANEL,
   panelView,
   refuse,
   rendered,
@@ -56,17 +59,14 @@ import {
   afterWake,
   answerAsAnotherRuntime,
   askedAgain,
-  blurActive,
   collectErrorTexts,
   holdRuntimeReloadAtLeaf,
   pagePath,
-  setVisibility,
   wakePage,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
-const PANEL = ".lf-floating-panel";
 const WAITING = "Leaf couldn't start. This page reloads when it can.";
 const STOPPED = "Leaf couldn't start. Reload to try again.";
 const FAILED_ENTRY_ERRORS = [

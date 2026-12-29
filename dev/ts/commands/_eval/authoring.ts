@@ -28,7 +28,7 @@ import type * as DataMod from "../../../../server/source/data.ts";
 import type * as LayerMod from "../../../../server/source/layer.ts";
 import { MEDIA_DIR } from "../../../../server/source/urls.ts";
 import { armModule, underState } from "../../lib/arm-modules.ts";
-import { armEnvironment, MODELS, runArmLeaf } from "../../lib/arms.ts";
+import { armEnvironment, execArmLeaf, MODELS, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell, openTab, WINDOWS } from "../../lib/browser.ts";
 import { tryAsync, tryUser } from "../../lib/cli.ts";
 import { requireValue } from "../../lib/errors.ts";
@@ -49,7 +49,6 @@ import {
   type Trace,
   traceSummary,
 } from "../../lib/harnesses/traces.ts";
-import { runProcess } from "../../lib/process.ts";
 import {
   DEFAULT_VIEWPORTS,
   definition,
@@ -215,10 +214,7 @@ interface Checked {
 const checkLeaf = Effect.fnUntraced(function* ({ arm, state, page }: WatchedPage) {
   const document = path.join(page, "index.html");
   const check = (...flags: ReadonlyArray<string>) =>
-    runProcess(path.join(arm, "bin", "leaf"), ["page", "check", page, ...flags], {
-      env: armEnvironment({ XDG_STATE_HOME: state }),
-      extendEnv: false,
-    }).pipe(
+    execArmLeaf(arm, state, ["page", "check", page, ...flags]).pipe(
       Effect.map(({ exitCode, stdout, stderr }) => ({
         passed: exitCode === 0,
         said: stdout + stderr,

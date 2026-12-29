@@ -31,6 +31,7 @@ import {
 } from "../../../server/source/registry.ts";
 import type { RevisionCache } from "../../../server/source/revisions.ts";
 import { atomicReplaceFiles } from "../../../server/storage/files.ts";
+import { armLeafRunner } from "./arms.ts";
 import { asUserError, tryUser, userError } from "./cli.ts";
 import { catalogSources, escapeHtmlFull } from "./docs.ts";
 import {
@@ -43,7 +44,6 @@ import {
   fileBindings,
   isDir,
   isFile,
-  type LeafRunner,
   pageFiles,
   preparePage,
   readFixture,
@@ -53,7 +53,6 @@ import {
   walkFiles,
 } from "./fixtures.ts";
 import { fileStem, toPosix } from "./paths.ts";
-import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const textEncoder = new TextEncoder();
@@ -402,13 +401,6 @@ export const buildCorpusFiles = (
   return [bindings, files];
 };
 
-const corpusLeafRunner: LeafRunner = (args, inputText) =>
-  runChecked(path.join(REPO_ROOT, "bin", "leaf"), args, {
-    cwd: REPO_ROOT,
-    ...(inputText !== undefined ? { stdin: inputText } : {}),
-    label: `leaf ${args.join(" ")}`,
-  });
-
 const admittedHistory = (source: string) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -416,9 +408,10 @@ const admittedHistory = (source: string) =>
       const scratch = yield* files
         .makeTempDirectoryScoped({ prefix: "leaf-corpus-" })
         .pipe(Effect.mapError(asUserError));
+      const runLeaf = armLeafRunner(REPO_ROOT, path.join(scratch, "state"));
       const pageDir = path.join(scratch, "page");
-      const fixture = yield* readFixture(source, { runLeaf: corpusLeafRunner });
-      yield* preparePage(pageDir, fixture, corpusLeafRunner);
+      const fixture = yield* readFixture(source, { runLeaf });
+      yield* preparePage(pageDir, fixture, runLeaf);
       return yield* readEvents(pageDir).pipe(Effect.mapError(asUserError));
     }),
   ).pipe(Effect.mapError(asUserError));

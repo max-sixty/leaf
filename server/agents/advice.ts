@@ -9,6 +9,7 @@ import {
   type RefusedError,
   type StructuredFinding,
   toStructuredFinding,
+  type RecordCorruptError,
 } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
 import { type EventMap, type EventRecord, type ServedAnchor } from "../records/events";
@@ -25,7 +26,6 @@ import { collapse, valueCopies } from "../source/passages";
 import { declarationAdvice } from "../source/registry";
 import { type RevisionCache, loadRevision, sheetDrops } from "../source/revisions";
 import { walkDirectoryFiles } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 
 /**
  * Open threads that revisions after `after`, or activating `checked`, moved and

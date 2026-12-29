@@ -70,7 +70,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { syncScheduler } from "../base/effect-runtime.js";
-import { holdRendering } from "../base/rendering.js";
+import { withRenderingHold } from "../base/rendering.js";
 import {
   createStateAtom,
   firstReading,
@@ -462,15 +462,10 @@ const loadedAtom = Atom.make((get) => {
   const widgets = get(foldedWidgetsAtom);
   if (!base || !drawn) return Effect.succeed(null);
   return Effect.gen(function* () {
-    yield* Effect.acquireRelease(
-      Effect.sync(() => holdRendering()),
-      (hold, exit) =>
-        Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
-    );
     const { doc, baseAuthored, baseDocument } = yield* get.result(loadedBase(base));
     const diff = diffWith(doc, baseAuthored, baseDocument, drawn, widgets);
     return Object.freeze<Comparison>({ base, ...diff });
-  }).pipe(Effect.scoped);
+  }).pipe(withRenderingHold);
 });
 /** The comparison standing, or null: the last one read with the base asked for, which
  *  stands while a revision has it read again. Bases compare by identity, since each ask

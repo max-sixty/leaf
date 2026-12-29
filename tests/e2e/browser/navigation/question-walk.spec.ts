@@ -9,12 +9,14 @@ import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import type * as WorkItems from "../../../in_page/work_items.ts";
 import {
+  marginControl,
   openPanelThread,
   openQuestions,
   openThreads,
   PANEL_THREAD,
   panelField,
   reviseSource,
+  userComment,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -29,10 +31,11 @@ import { readMark } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import {
   compareWith,
+  expectKeyFaces,
   heldFrames,
   openPage,
-  paneScrollBehavior,
   panelSettled,
+  paneScrollBehavior,
   rendered,
   resized,
   roundTrip,
@@ -40,14 +43,11 @@ import {
   sending,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
+import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import {
   BINDING_BADGE_PAGE,
-  expectKeyFaces,
   expectWalkPosition,
   KEPT_IN_VIEW,
-  serveShipReview,
-  userComment,
   walkPosition,
   wheelTo,
 } from "./helpers.ts";
@@ -816,7 +816,7 @@ test("thread widget question walk orders by page passage and leaves its card on 
   page,
   serve,
 }) => {
-  const served = await serveShipReview(serve);
+  const served = await serve.authored("ship-review");
   await openPage(page, served.url);
 
   await test.step("q reaches a thread reply's question through its margin card and Escape dismisses it", async () => {
@@ -1606,7 +1606,7 @@ for (const family of ["decision", "suggestion"] as const) {
     if (family === "decision") {
       await page.keyboard.press("Tab");
     } else {
-      await suggestionControl(page, "work", "accept").focus();
+      await marginControl(page, "suggestion:work", "accept").focus();
     }
     expect(await navigationQuestionWalk.call("questionHeld", page)).toBe("work");
     await rendered(page);

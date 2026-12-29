@@ -1,7 +1,13 @@
 /** How a thread folds earlier messages under an agent summary, reveals pending
  *  progress, and hides progress once an answer completes it. */
 import type { Locator } from "playwright/test";
-import { openPanelThread, openQuestions } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  openPanelThread,
+  openQuestions,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
@@ -14,10 +20,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import {
-  appendAgentReply,
-  appendComment,
   appendEdit,
-  appendUserReply,
   byEvent,
   marginCard,
   markerFor,

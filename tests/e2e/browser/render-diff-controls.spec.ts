@@ -5,12 +5,19 @@
 import type { Locator } from "playwright/test";
 import type * as Aims from "../../in_page/aims.ts";
 import type * as DiffHolds from "../../in_page/diff_holds.ts";
-import { openDevtools, saveSource } from "../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  openDevtools,
+  saveSource,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
+import { escapeHtml } from "../harness/pages.ts";
 import { leafPage, patchManifest, runLeaf } from "../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import {
+  expectNear,
   holdMatching,
   oneFrame,
   openPage,
@@ -24,19 +31,12 @@ import {
 } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 import { lineKey } from "./drafts/helpers.ts";
-import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
+import { callDiff, callNode } from "./projection/helpers.ts";
 
 const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const diffHolds = inPage<typeof DiffHolds>("tests/in_page/diff_holds.js");
 const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
 const SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 90px; }</style>";
-
-const escapeHtml = (s: string) =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 
 const singleLinePatch = (paths: readonly string[], body = "-old\n+new\n") =>
   paths
@@ -46,29 +46,6 @@ const singleLinePatch = (paths: readonly string[], body = "-old\n+new\n") =>
     .join("");
 
 const ONE_FILE_PATCH = singleLinePatch(["app.py"]);
-
-interface CallNode {
-  readonly key: string;
-  readonly label: string;
-  readonly status: string;
-  readonly kind: string;
-  readonly children: readonly CallNode[];
-}
-
-const callNode = (label: string, children: readonly CallNode[] = []): CallNode => ({
-  key: label,
-  label,
-  status: "same",
-  kind: "call",
-  children,
-});
-
-const callDiff = (...roots: readonly CallNode[]) => ({
-  mode: "diff",
-  from: "main",
-  to: "feature",
-  trees: roots.map((root) => ({ entry: root.key, tree: root })),
-});
 
 const readPathParts = (head: Locator) =>
   head.evaluate((el) => {
@@ -162,11 +139,11 @@ test(
         if (reading.width > 608) {
           if (width === 1280)
             expect(rows.every((r) => r.label.height <= r.line)).toBe(true);
-          expectClose(rows[2]!.status!.left, rows[3]!.status!.left, 0.5);
+          expectNear(rows[2]!.status!.left, rows[3]!.status!.left, 0.5);
           expect(rows[0]!.stats[0]!.left).toBeGreaterThan(rows[2]!.status!.right);
           expect(rows[0]!.stats).toHaveLength(3);
           for (let i = 0; i < 3; i += 1) {
-            expectClose(rows[0]!.stats[i]!.left, rows[1]!.stats[i]!.left, 0.5);
+            expectNear(rows[0]!.stats[i]!.left, rows[1]!.stats[i]!.left, 0.5);
           }
         } else {
           expect(rows[0]!.stats[0]!.top).toBeGreaterThanOrEqual(rows[0]!.label.bottom);
@@ -847,7 +824,7 @@ test("resolved file threads share the file disclosure edge", async ({
       };
       return { file: marker(file), resolved: marker(el) };
     });
-    expectClose(geometry.file.left, geometry.resolved.left, 0.5);
+    expectNear(geometry.file.left, geometry.resolved.left, 0.5);
     expect([geometry.file.size, geometry.file.content]).toEqual([
       geometry.resolved.size,
       geometry.resolved.content,
@@ -880,7 +857,7 @@ test("resolved file threads share the file disclosure edge", async ({
     const action = button.getBoundingClientRect();
     return [head.top + head.height / 2, action.top + action.height / 2] as const;
   });
-  expectClose(headCenter, actionCenter, 0.5);
+  expectNear(headCenter, actionCenter, 0.5);
   await sending(page, "the reopening", () => reopen.click());
   await expect(summary).toHaveCount(0);
   await expect(
@@ -930,16 +907,16 @@ test("a file conversation ends the list past files the filter hides", async ({
     getComputedStyle(d).getPropertyValue("--lf-r").trim(),
   );
   const [, views1, guide1] = await read();
-  expectClose(views1!.top - views1!.outlet, 8, 0.5);
+  expectNear(views1!.top - views1!.outlet, 8, 0.5);
   expect(views1!.corner).toBe(corner);
-  expectClose(guide1!.top, views1!.bottom - 1, 0.5);
+  expectNear(guide1!.top, views1!.bottom - 1, 0.5);
   expect(guide1!.corner).toBe("0px");
 
   await diff.getByLabel("Find a file").fill("d");
   await rendered(page);
   const [models2, views2, guide2] = await read();
   expect([models2!.shown, views2!.shown, guide2!.shown]).toEqual([true, false, true]);
-  expectClose(guide2!.top - guide2!.outlet, 8, 0.5);
+  expectNear(guide2!.top - guide2!.outlet, 8, 0.5);
   expect(guide2!.corner).toBe(corner);
 });
 
@@ -1023,7 +1000,7 @@ test("a line reply wraps without ResizeObserver feedback", async ({
   await rendered(page);
   const after = (await outlet.boundingBox())!;
   const codeBox = (await code.boundingBox())!;
-  expectClose(after.width, before.width, 1);
+  expectNear(after.width, before.width, 1);
   expect(after.x).toBeGreaterThanOrEqual(codeBox.x - 1);
   expect(after.x + after.width).toBeLessThanOrEqual(codeBox.x + codeBox.width + 1);
 
@@ -1081,7 +1058,7 @@ test("file tree reads standalone data without a diff package", async ({
   const tree = page.locator("#project-files");
   const added = tree.getByRole("treeitem", { name: /main\.py/ });
   await expect(added).toHaveAccessibleName("main.py, new +2");
-  expectClose((await tree.boundingBox())!.height, 240, 0.01);
+  expectNear((await tree.boundingBox())!.height, 240, 0.01);
 
   const row = tree.getByRole("treeitem", { name: /README\.md/ });
   await expect(row).toBeVisible();
@@ -1384,7 +1361,7 @@ test("a file tree reads whole beside a small patch", async ({ page, serve }) => 
   ]);
   const last = (await row.last().boundingBox())!;
   const box = (await tree.boundingBox())!;
-  expectClose(box.y + box.height, last.y + last.height, 1);
+  expectNear(box.y + box.height, last.y + last.height, 1);
 });
 
 test("a file tree offers search only where its list scrolls", async ({
@@ -1427,7 +1404,7 @@ test("a file tree offers search only where its list scrolls", async ({
   expect((await near.boundingBox())!.height).toBe((await short.boundingBox())!.height);
 
   const empty = page.locator("#empty");
-  expectClose(
+  expectNear(
     (await empty.boundingBox())!.height,
     (await empty.getByText("No files.").boundingBox())!.height,
     1,
@@ -1471,7 +1448,10 @@ test("a call tree's fold toggle takes a finger above a one-line summary", async 
     ),
     { packages: ["diff"] },
   );
-  await served.setData("calls", callDiff(callNode("root", [callNode("step")])));
+  await served.setData(
+    "calls",
+    callDiff(callNode("root", undefined, undefined, { children: [callNode("step")] })),
+  );
   await served.setData(
     "patch-data",
     await patchManifest(ONE_FILE_PATCH, isolatedSession.env),
@@ -1527,10 +1507,11 @@ test.describe("evidence fold transitions", () => {
           const content =
             kind === "call"
               ? callDiff(
-                  callNode(
-                    "root",
-                    Array.from({ length: 12 }, (_, i) => callNode(`step ${i}`)),
-                  ),
+                  callNode("root", undefined, undefined, {
+                    children: Array.from({ length: 12 }, (_, i) =>
+                      callNode(`step ${i}`),
+                    ),
+                  }),
                 )
               : await patchManifest(
                   "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,12 +1,12 @@\n" +
@@ -1600,7 +1581,7 @@ test.describe("evidence fold transitions", () => {
 
           await summary.click();
           expect(await isOpen()).toBe(true);
-          expectClose(await height(), full, 1);
+          expectNear(await height(), full, 1);
 
           await summary.press("Enter");
           expect(await isOpen()).toBe(false);
@@ -1610,7 +1591,7 @@ test.describe("evidence fold transitions", () => {
           expect(await detailsStyle("contentVisibility")).toBe("hidden");
 
           await summary.press("Enter");
-          expectClose(await height(), full, 1);
+          expectNear(await height(), full, 1);
 
           await page.emulateMedia({ reducedMotion: "reduce" });
           expect(await detailsStyle("transitionProperty")).toBe("none");
@@ -1621,7 +1602,7 @@ test.describe("evidence fold transitions", () => {
           await details.evaluate((d: HTMLDetailsElement) => {
             d.open = true;
           });
-          expectClose(await height(), full, 1);
+          expectNear(await height(), full, 1);
         });
       }
     },
@@ -1696,7 +1677,7 @@ test("a diff's line numbers stay readable under a pointer, in a long line and be
         };
       });
       expect(pinned.scrolled).toBeGreaterThan(0);
-      expectClose(pinned.from, 0, 0.5);
+      expectNear(pinned.from, 0, 0.5);
       expect(pinned.ground).not.toBe("rgba(0, 0, 0, 0)");
       await page.context().close();
     });

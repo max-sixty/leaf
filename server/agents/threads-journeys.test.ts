@@ -155,7 +155,9 @@ await new Promise(() => {});
             Effect.sync(() => {
               try {
                 process.kill(titlePid, "SIGTERM");
-              } catch {}
+              } catch {
+                // Process already exited.
+              }
             }),
           );
 

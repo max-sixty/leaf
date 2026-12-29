@@ -1,7 +1,5 @@
 /** Shared helpers, page fixtures, and CLI wrappers for projection browser specs. */
-import { expect, type Frame, type Locator, type Page } from "playwright/test";
-import type * as Clock from "../../../../dev/in_page/clock.ts";
-import type * as Landing from "../../../in_page/landing.ts";
+import { expect, type Locator, type Page } from "playwright/test";
 import type * as QuestionCounts from "../../../in_page/question_counts.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
@@ -11,36 +9,12 @@ import {
   closePanelMenu,
   goToVersions,
   panelMenu,
-  panelSettled,
-  panelView,
-  rendered,
 } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 
-export { saveSource } from "../../harness/actions.ts";
-export { expectPanelSays } from "../../harness/waits.ts";
-
-const clockInPage = inPage<typeof Clock>("dev/in_page/clock.js");
-const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const questionCountsInPage = inPage<typeof QuestionCounts>(
   "tests/in_page/question_counts.js",
 );
-
-/** Wait for the runtime's shared clock to tick once. */
-export async function ticked(target: Page | Frame): Promise<void> {
-  await clockInPage.call("awaitTick", target);
-  await clockInPage.waitFor("hasTicked", target, { polling: PROBE_POLL_MS });
-}
-
-/** Open Versions through Menu -> Versions and return its settled view. */
-export async function openVersionsMenu(page: Page): Promise<Locator> {
-  const menu = await panelMenu(page);
-  await menu.locator('.lf-fp-item[data-lf-row="versions"]').click();
-  const versions = page.locator(panelView("versions"));
-  await versions.waitFor();
-  await panelSettled(page, true, "versions");
-  return versions;
-}
 
 /** Open the latest revision from Versions by keyboard (`g V Home Enter`). */
 export async function openLatestByKeys(page: Page): Promise<void> {
@@ -54,19 +28,6 @@ export function latestPress(page: Page): Locator {
   return page
     .locator(".lf-floating-panel .lf-compose-press")
     .filter({ hasText: "Open latest", visible: true });
-}
-
-/** Locate a suggestion's margin entry control (`accept`, `reject`, `undo`). */
-export function suggestionControl(
-  scope: Page | Locator,
-  suggestionId: string,
-  key?: string,
-  options?: { readonly visible?: boolean },
-): Locator {
-  const owner = `suggestion:${suggestionId}`;
-  const keyPart = key ? `[data-lf-margin-entry-key="${key}"]` : "";
-  const visPart = options?.visible === false ? "" : ":visible";
-  return scope.locator(`[data-lf-margin-entry-owner="${owner}"]${keyPart}${visPart}`);
 }
 
 /** Open a suggestion's folded margin cluster if needed and return the visible button. */
@@ -124,73 +85,6 @@ export async function activeDigitBindings(page: Page): Promise<string> {
     return `${digits[0]}–${digits[digits.length - 1]}`;
   }
   return digits.join(" ");
-}
-
-/** Whitespace-flattened text painted by a CSS Custom Highlight `name`. */
-export async function painted(page: Page, name: string): Promise<string> {
-  const raw = await page.evaluate((highlightName: string) => {
-    const h = CSS.highlights.get(highlightName);
-    if (!h) return "";
-    return [...h]
-      .map((r) => {
-        if (r instanceof Range) return r.toString();
-        const live = document.createRange();
-        live.setStart(r.startContainer, r.startOffset);
-        live.setEnd(r.endContainer, r.endOffset);
-        return live.toString();
-      })
-      .join("");
-  }, name);
-  return raw.trim().split(/\s+/).filter(Boolean).join(" ");
-}
-
-/** Invoke one named export from the served `/probes/index.js` module after waiting
- *  for the driver's module load to settle. */
-export async function evaluateProbe<T = unknown>(
-  page: Page,
-  name: string,
-  ...args: unknown[]
-): Promise<T> {
-  await rendered(page);
-  const loaded = await page.waitForFunction(
-    () => globalThis.__leafRenderDriver.load("/probes/index.js"),
-    undefined,
-    { polling: PROBE_POLL_MS },
-  );
-  await loaded.dispose();
-  return page.evaluate(
-    (payload: { name: string; args: unknown[] }) =>
-      globalThis.__leafRenderDriver.call(payload) as T,
-    { name, args },
-  );
-}
-
-/** Horizontal root overflow reported by the page's render probe. */
-export function rootOverflow(page: Page): Promise<number> {
-  return evaluateProbe<number>(page, "rootOverflow");
-}
-
-/** Arrive on `target` via real keyboard Tab so every engine paints its focus ring. */
-export async function tabOnto(target: Locator): Promise<void> {
-  const page = target.page();
-  await target.focus();
-  await landingInPage.call("landOn", target);
-  let back: "Tab" | "Shift+Tab" = "Tab";
-  await page.keyboard.press("Shift+Tab");
-  if (await page.evaluate(() => document.activeElement === document.body)) {
-    await target.focus();
-    back = "Shift+Tab";
-    await page.keyboard.press("Tab");
-  }
-  for (let step = 0; step < 4; step += 1) {
-    await page.keyboard.press(back);
-    const onTarget = await target.evaluate(
-      (node) => (node.getRootNode() as Document | ShadowRoot).activeElement === node,
-    );
-    if (onTarget) break;
-  }
-  await rendered(page);
-  await expect(target).toBeFocused();
 }
 
 /** Return the authored page carrying a unique inline module body so the live page
@@ -317,4 +211,52 @@ export function serveDrift(serve: ServeFixture, stage: "" | "deep" | "deep bare"
       "page/widgets/lf-drift.js": widgetFixture("drift"),
     },
   });
+}
+
+export interface CallNode {
+  readonly key: string;
+  readonly label: string;
+  readonly status: string;
+  readonly kind: string;
+  readonly children: readonly CallNode[];
+  readonly file?: string;
+  readonly line?: number;
+}
+
+export interface CallDiffJson {
+  readonly mode: string;
+  readonly from: string;
+  readonly to: string;
+  readonly trees: readonly { readonly entry: string; readonly tree: CallNode }[];
+  readonly message?: string;
+}
+
+export function callNode(
+  label: string,
+  file?: string,
+  line?: number,
+  options?: {
+    readonly status?: string;
+    readonly children?: readonly CallNode[];
+    readonly kind?: string;
+  },
+): CallNode {
+  return {
+    key: label,
+    label,
+    status: options?.status ?? "same",
+    kind: options?.kind ?? "call",
+    children: options?.children ?? [],
+    ...(file !== undefined ? { file } : {}),
+    ...(line !== undefined ? { line } : {}),
+  };
+}
+
+export function callDiff(...roots: readonly CallNode[]): CallDiffJson {
+  return {
+    mode: "diff",
+    from: "main",
+    to: "feature",
+    trees: roots.map((root) => ({ entry: root.key, tree: root })),
+  };
 }

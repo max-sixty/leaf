@@ -9,10 +9,9 @@ import {
   anchoredBoxInPage,
   landingInPage,
   lateStageFiles,
-  markPoint,
   renderAnchors,
-  userComment,
 } from "./helpers.ts";
+import { markPoint, userComment } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 

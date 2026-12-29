@@ -1,7 +1,7 @@
 /** Where a press leaves the user: what the readers of where they are hear, and what the
  *  next keys act on. */
 import type * as ControlsFocus from "../../../in_page/controls_focus.ts";
-import { openPanelThread } from "../../harness/actions.ts";
+import { appendComment, openPanelThread } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -12,7 +12,6 @@ import {
   select,
   told,
 } from "../../harness/waits.ts";
-import { appendComment } from "../threads/support.ts";
 import { nextControl } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });

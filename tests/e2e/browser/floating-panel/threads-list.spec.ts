@@ -2,10 +2,19 @@
  *  passage lighting, Threads search, keyboard navigation, Back scroll/triple-click,
  *  and cross-browser key & wheel regressions (`@firefox`, `@webkit`). */
 import type { Page } from "playwright/test";
-import { openThreads, writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  boxOf,
+  openThreads,
+  pressKeys,
+  selectionText,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectNear,
   panelSettled,
   panelTab,
   PREVIEW,
@@ -17,13 +26,11 @@ import {
 } from "../../harness/waits.ts";
 import { withDeckKeys } from "../navigation/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
-import { appendComment, expectClose, summarizeThread } from "../threads/support.ts";
+import { summarizeThread } from "../threads/support.ts";
 import { shiftsJudged } from "../threads/shifts.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   AGENDA_PAGE,
   agendaThreads,
-  agentSaid,
   expectRest,
   expectSelected,
   expectValue,
@@ -32,10 +39,8 @@ import {
   fromBody,
   headOf,
   leafBtn,
-  press,
   QUESTION_PAGE,
   renderFloatingPanel,
-  selectionText,
   settled,
   showResolved,
   viewOf,
@@ -55,13 +60,13 @@ test(
     await expect(rows).toHaveCount(3);
     await rows.first().focus();
     const body = page.locator("body");
-    await press(page, "g");
+    await pressKeys(page, "g");
     await expect(body).toHaveAttribute("data-lf-go-to-active", "");
-    await press(page, "ArrowDown");
+    await pressKeys(page, "ArrowDown");
     await expect(body).not.toHaveAttribute("data-lf-go-to-active", "");
     await rendered(page);
     await expect(rows.first()).toBeFocused();
-    await press(page, "ArrowDown");
+    await pressKeys(page, "ArrowDown");
     await expect(rows.nth(1)).toBeFocused();
   },
 );
@@ -77,7 +82,7 @@ test("Down on a row of Threads walks it and a deck never hears it", async ({
   await page.evaluate(() => {
     (window as Window & { deckHeard?: string[] }).deckHeard = [];
   });
-  await press(page, "ArrowDown");
+  await pressKeys(page, "ArrowDown");
   await expect(rows.nth(1)).toBeFocused();
   expect(
     await page.evaluate(() => (window as Window & { deckHeard?: string[] }).deckHeard),
@@ -143,7 +148,7 @@ test(
         stood - (await view.evaluate((v) => v.scrollTop));
     }
     expect(moved.false).toBeGreaterThan(100);
-    expectClose(moved.true, moved.false - 100, 2);
+    expectNear(moved.true, moved.false - 100, 2);
   },
 );
 
@@ -165,9 +170,9 @@ test("Threads fits the rows it shows including unfolded Resolved", async ({
   await expect(heading).toHaveText(/^\s*Resolved\s*1\s*$/);
   await expect(inventory.locator(".lf-fp-thread[data-lf-resolved]")).toHaveCount(0);
   await openRows.last().focus();
-  await press(page, "ArrowDown");
+  await pressKeys(page, "ArrowDown");
   await expect(heading).toBeFocused();
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
   await expect(heading).toHaveAttribute("aria-expanded", "true");
   await expect(await showResolved(page)).toHaveCount(1);
   await settled(page);
@@ -197,7 +202,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
   await test.step("grows upward from Questions and holds new thread and open-thread reply", async () => {
     const served = await serve(LONG_PAGE, { comments: 3 });
     const root = appendComment(served, "Is the window long enough?");
-    agentSaid(served, root, "Forty-eight hours covers the first cohort.", {
+    appendAgentReply(served, root, "Forty-eight hours covers the first cohort.", {
       responds: root,
     });
     await floating(page, served.url);
@@ -238,7 +243,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
         Number.parseFloat(getComputedStyle(head).paddingLeft)
       );
     });
-    expectClose(offset, 0, 0.5);
+    expectNear(offset, 0, 0.5);
     await expect(rows).toHaveCount(4);
     expect(await readTops(rows)).toEqual(rowPositions);
     expect(await boxOf(threadsTab)).toEqual(beforeTab);
@@ -251,7 +256,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
     await rows.filter({ hasText: "Is the window long enough?" }).click();
     const reader = viewOf(page, "thread");
     await expect(reader.locator(".lf-msg")).toHaveCount(2);
-    agentSaid(served, root, "The weekend would need someone on call.");
+    appendAgentReply(served, root, "The weekend would need someone on call.");
     await told(page);
     const held = headOf(page, ".lf-thread-news:visible");
     await expect(held).toBeVisible();
@@ -280,16 +285,16 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
     const oldest = (await served.readEvents()).find((e) => e.kind === "comment")![
       "id"
     ] as string;
-    agentSaid(served, oldest, "The first comment still stands.");
+    appendAgentReply(served, oldest, "The first comment still stands.");
     appendComment(served, "Should the close name the rollout?", { author: "agent" });
-    agentSaid(served, root, "The opening undersells the retry.");
+    appendAgentReply(served, root, "The opening undersells the retry.");
     await told(page);
     await expectPreviewWords(notice, "1 new thread · 1 thread reopened");
     await settled(page);
     expect(await readTops(rows)).toEqual(before);
 
     await notice.focus();
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await expect(notice).toHaveCount(0);
     await expect(rows.locator(".lf-fp-label")).toHaveText([
       "Is the opening right?",
@@ -343,7 +348,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
     ).toHaveText("Threads 2");
 
     await notice.focus();
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await expect(notice).toHaveCount(0);
     await expect(heading).toHaveAttribute("aria-expanded", "true");
     await expect(heading).toHaveText(/^\s*Resolved\s*1\s*$/);
@@ -438,16 +443,16 @@ test("a thread row and its passage light each other on hover and keyboard focus"
   await expect(kickoff).toHaveClass(/\blf-mark-hover\b/);
   await expect(page.locator("#agenda")).not.toHaveAttribute("data-lf-traced", "");
   await rows.nth(1).focus();
-  await press(page, "ArrowDown");
+  await pressKeys(page, "ArrowDown");
   await expect(lunch).toBeFocused();
   await waitLit("schedule leaves");
 
   await marker.hover();
   await waitLit("one more topic");
-  await press(page, "ArrowUp");
+  await pressKeys(page, "ArrowUp");
   await expect(rows.nth(1)).toBeFocused();
   await waitLit("");
-  await press(page, "ArrowDown");
+  await pressKeys(page, "ArrowDown");
   await expect(lunch).toBeFocused();
   await waitLit("schedule leaves");
 });
@@ -499,15 +504,15 @@ test("Threads search finds quotes, rendered messages, and summaries while preser
       await search.fill(words);
       await expect(rows.locator(".lf-fp-label")).toHaveText(["Where should we meet?"]);
     }
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(search).toHaveValue("");
     await expect(rows).toHaveCount(4);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(search).toBeHidden();
     await expect(viewOf(page, "threads")).toBeFocused();
     await expectValue(page, "Keep my page comment");
     expect(await field(page).evaluate((el, orig) => el === orig, editor)).toBe(true);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(viewOf(page, "threads")).toHaveCount(0);
 
     await openThreads(page);
@@ -533,7 +538,7 @@ test("keys in Threads page, search, wrap, and escape cleanly back to Threads", a
   for (let n = 0; n < 12; n += 1) appendComment(served, `Question ${n} about the room`);
   await floating(page, served.url);
   await resized(page, 1440, 500);
-  await press(page, "g", "Shift+T");
+  await pressKeys(page, "g", "Shift+T");
   const view = viewOf(page, "threads");
   const rows = view.locator(".lf-fp-thread");
   await expect(rows.first()).toBeFocused();
@@ -543,9 +548,9 @@ test("keys in Threads page, search, wrap, and escape cleanly back to Threads", a
   const before = await docScroll();
   const viewHandle = (await view.elementHandle())!;
   try {
-    await press(page, "d");
+    await pressKeys(page, "d");
     await page.waitForFunction((b) => b.scrollTop > 0, viewHandle);
-    await press(page, "u");
+    await pressKeys(page, "u");
     await page.waitForFunction((b) => b.scrollTop === 0, viewHandle);
   } finally {
     await viewHandle.dispose();
@@ -553,26 +558,26 @@ test("keys in Threads page, search, wrap, and escape cleanly back to Threads", a
   expect(await docScroll()).toBe(before);
 
   const search = page.getByRole("combobox", { name: "Search threads" });
-  await press(page, "/");
+  await pressKeys(page, "/");
   await expect(search).toBeFocused();
   await expect(page.locator(".lf-page-search")).toBeHidden();
   await page.keyboard.type("about the room");
   await expect(rows).toHaveCount(12);
   await expect(search).toBeFocused();
   await expectSelected(rows.first());
-  await press(page, "ArrowDown");
+  await pressKeys(page, "ArrowDown");
   await expect(search).toBeFocused();
   await expectSelected(rows.nth(1));
-  await press(page, "ArrowUp");
+  await pressKeys(page, "ArrowUp");
   await expectSelected(rows.first());
-  await press(page, "ArrowUp");
+  await pressKeys(page, "ArrowUp");
   await expect(search).toBeFocused();
   await expectSelected(rows.last());
   await expect(rows.last()).toBeInViewport();
-  await press(page, "ArrowDown");
+  await pressKeys(page, "ArrowDown");
   await expectSelected(rows.first());
 
-  await press(page, "ArrowDown");
+  await pressKeys(page, "ArrowDown");
   await expectSelected(rows.nth(1));
   await search.evaluate((input) => {
     const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
@@ -591,7 +596,7 @@ test("keys in Threads page, search, wrap, and escape cleanly back to Threads", a
   await page.keyboard.type("s");
   await expect(search).toHaveValue("about the rooms");
   await expect(rows).toHaveCount(0);
-  await press(page, "Backspace");
+  await pressKeys(page, "Backspace");
   await expect(rows).toHaveCount(12);
   await expectSelected(rows.first());
   expect(
@@ -600,22 +605,22 @@ test("keys in Threads page, search, wrap, and escape cleanly back to Threads", a
     ),
   ).toEqual([]);
 
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await expect(search).toHaveValue("");
   await expect(rows).toHaveCount(15);
   await expect(view.locator("[aria-selected='true']")).toHaveCount(0);
   await expect(view.locator(".lf-fp-thread:not([tabindex='-1'])")).toHaveCount(0);
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await expect(search).toBeHidden();
   await expect(view).toBeFocused();
   await expect(view.locator(".lf-fp-thread[tabindex='0']")).toHaveCount(1);
 
-  await press(page, "/");
+  await pressKeys(page, "/");
   await expect(search).toBeFocused();
   await page.keyboard.type("schedule leaves");
   await expect(rows.locator(".lf-fp-label")).toHaveText(["Is lunch provided?"]);
   await expectSelected(rows.first());
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
   await expect(page.locator(".lf-margin-preview")).toContainText("Is lunch provided?");
 });
 
@@ -706,7 +711,7 @@ test("Back restores list scroll and never passes a triple-click to the page", as
 
     await row.click();
     await writeField(field(page), "Still open.");
-    await sending(page, "the reply", () => press(page, "ControlOrMeta+Enter"));
+    await sending(page, "the reply", () => pressKeys(page, "ControlOrMeta+Enter"));
     await back.click();
     await expect(row).toBeFocused();
     await expect(row).toBeInViewport({ ratio: 1 });
@@ -777,7 +782,7 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
       /^Threads · 2 questions · /,
     );
 
-    await press(page, "g", "Shift+Q");
+    await pressKeys(page, "g", "Shift+Q");
     const questions = viewOf(page, "work-list");
     await expect(
       page.getByRole("button", { name: "Questions 2", exact: true }),
@@ -790,10 +795,10 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
     const cards = questions.locator(".lf-fp-work-go");
     await expect(cards).toHaveCount(2);
     await expect(cards.first()).toBeFocused();
-    await press(page, "ArrowDown");
+    await pressKeys(page, "ArrowDown");
     await expect(cards.nth(1)).toBeFocused();
     await expect(cards.first()).toHaveAttribute("tabindex", "-1");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(page.locator(".lf-fp-view")).toHaveCount(0);
 
     await leafBtn(page).click();
@@ -802,23 +807,23 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
     const rows = view.locator(".lf-fp-thread");
     await expect(rows).toHaveCount(2);
     await expect(view.locator(".lf-fp-value", { hasText: "Open" })).toHaveCount(0);
-    await press(page, "ArrowDown");
+    await pressKeys(page, "ArrowDown");
     await expect(rows.first()).toBeFocused();
-    await press(page, "End");
+    await pressKeys(page, "End");
     await expect(rows.last()).toBeFocused();
-    await press(page, "Home");
+    await pressKeys(page, "Home");
     await expect(rows.first()).toBeFocused();
-    await press(page, "ArrowDown");
+    await pressKeys(page, "ArrowDown");
     await expect(rows.nth(1)).toBeFocused();
     await expect(view.locator("[tabindex='0']")).toHaveCount(1);
     await expect(rows.nth(1)).toHaveAttribute("tabindex", "0");
 
     // The list opened again keeps the stop; turning to another tab, or a search of the
     // list, starts it over at the row the list opens at.
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await leafBtn(page).click();
     await expect(view).toBeFocused();
-    await press(page, "Tab");
+    await pressKeys(page, "Tab");
     await expect(rows.nth(1)).toBeFocused();
     await page.getByRole("button", { name: "Questions 2", exact: true }).click();
     await expect(cards.first()).toHaveAttribute("tabindex", "0");
@@ -826,7 +831,7 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
     await page.getByRole("button", { name: "Threads 2", exact: true }).click();
     await expect(rows.first()).toHaveAttribute("tabindex", "0");
     await rows.nth(1).focus();
-    await press(page, "/", "Escape");
+    await pressKeys(page, "/", "Escape");
     await expect(view).toBeFocused();
     await expect(view.locator("[tabindex='0']")).toHaveCount(1);
     await expect(rows.first()).toHaveAttribute("tabindex", "0");
@@ -843,7 +848,7 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
     await page.mouse.wheel(0, 3000);
     await scrollSettled(page);
     await expect(rows.first()).not.toBeInViewport();
-    await press(page, "ArrowDown");
+    await pressKeys(page, "ArrowDown");
     await expect(rows.nth(1)).toBeFocused();
     await expect(rows.nth(1)).toBeInViewport();
   });

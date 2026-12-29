@@ -56,13 +56,13 @@
 import * as Sse from "effect/encoding/Sse";
 import * as Schema from "effect/Schema";
 import { createTarPacker } from "modern-tar";
-import type { ServedNewsEvent, ServedState } from "../../browser/types/contract.js";
+import type { ServedState } from "../../browser/types/contract.js";
 import {
   FIRST_ANSWER_OPEN,
   SOURCE_TEMPLATE_OPEN,
   jsonScript,
 } from "../../server/serving/document-markers";
-import type { DraftsStore } from "../../server/serving/drafts-store";
+import { DraftsStoreSchema, type DraftsStore } from "../../server/serving/drafts-store";
 import { SITE_ORIGIN } from "../server/constants";
 import {
   DigestSchema,
@@ -97,6 +97,27 @@ export const readPublicationCommit = Schema.decodeUnknownSync(
   strictOptions,
 );
 export const readDraftsSave = Schema.decodeUnknownSync(DraftsSaveSchema, strictOptions);
+
+const JsonObjectSchema = Schema.Record(Schema.String, Schema.Unknown);
+const decodeChunksJson = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Array(DigestSchema)),
+);
+const decodeHeadersJson = Schema.decodeSync(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+);
+const decodeDraftsStoreJson = Schema.decodeSync(
+  Schema.fromJsonString(DraftsStoreSchema),
+);
+const decodeJsonObject = Schema.decodeSync(Schema.fromJsonString(JsonObjectSchema));
+const decodeDocumentAnswer = Schema.decodeSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      status: Schema.Finite,
+      headers: Schema.Record(Schema.String, Schema.String),
+      body: JsonObjectSchema,
+    }),
+  ),
+);
 
 type WebsitePages = Pick<SiteManifest, "release" | "drafts_format"> & {
   pages: Record<string, unknown>;
@@ -155,16 +176,11 @@ export async function deliverDocumentAnswer(
     return delivered(html);
   const start = opening + FIRST_ANSWER_OPEN.length;
   const end = html.indexOf("</script>", start);
-  const answer = JSON.parse(html.slice(start, end)) as {
-    status: number;
-    headers: Record<string, string>;
-    body: ServedState;
-  };
+  const answer = decodeDocumentAnswer(html.slice(start, end));
   if (answer.status !== 200) return delivered(html);
   const headers = new Headers(answer.headers);
-  deliver(headers, answer.body);
-  answer.headers = Object.fromEntries(headers);
-  const json = jsonScript(answer);
+  deliver(headers, answer.body as unknown as ServedState);
+  const json = jsonScript({ ...answer, headers: Object.fromEntries(headers) });
   return delivered(
     html.slice(0, opening) + head + FIRST_ANSWER_OPEN + json + html.slice(end),
   );
@@ -186,9 +202,11 @@ export const STORE_TABLES = `CREATE TABLE IF NOT EXISTS leaf_pages (
 )`;
 
 export class PageStore {
-  private deliveries = new Set<string[]>();
+  private deliveries = new Set<readonly string[]>();
+  private storage: DurableObjectStorage;
 
-  constructor(private storage: DurableObjectStorage) {
+  constructor(storage: DurableObjectStorage) {
+    this.storage = storage;
     storage.sql.exec(STORE_TABLES);
   }
 
@@ -208,7 +226,7 @@ export class PageStore {
       this.storage.sql
         .exec<{ chunks: string }>(`SELECT chunks FROM ${table}${where}`, ...bindings)
         .toArray()
-        .flatMap(({ chunks }) => JSON.parse(chunks) as string[]),
+        .flatMap(({ chunks }) => decodeChunksJson(chunks)),
     );
   }
 
@@ -367,14 +385,14 @@ export class PageStore {
   }
 
   private drafts(root: string, manifest: WebsitePages): DraftsStore | null {
-    const rows = this.storage.sql
+    const [row] = this.storage.sql
       .exec<{ drafts: string }>(
         "SELECT drafts FROM leaf_drafts WHERE root = ? AND format = ?",
         root,
         manifest.drafts_format,
       )
       .toArray();
-    return rows.length ? (JSON.parse(rows[0].drafts) as DraftsStore) : null;
+    return row ? decodeDraftsStoreJson(row.drafts) : null;
   }
 
   records(manifest: WebsitePages): Response {
@@ -396,7 +414,7 @@ export class PageStore {
         "SELECT root, path, chunks, modified FROM leaf_files WHERE staged = 0 ORDER BY root, path",
       )
       .toArray()) {
-      records[root][path] = { chunks: JSON.parse(chunks), modified };
+      records[root]![path] = { chunks: decodeChunksJson(chunks), modified };
     }
     const drafts = Object.fromEntries(
       this.storage.sql
@@ -405,7 +423,7 @@ export class PageStore {
           manifest.drafts_format,
         )
         .toArray()
-        .map(({ root, drafts }) => [root, JSON.parse(drafts) as DraftsStore]),
+        .map(({ root, drafts }) => [root, decodeDraftsStoreJson(drafts)]),
     );
     const names = [
       ...new Set(
@@ -442,7 +460,7 @@ export class PageStore {
   }
 
   private hold(
-    names: string[],
+    names: readonly string[],
     stream: ReadableStream<Uint8Array>,
   ): ReadableStream<Uint8Array> {
     this.deliveries.add(names);
@@ -452,16 +470,17 @@ export class PageStore {
     return readable;
   }
 
-  private body(names: string[]): ReadableStream<Uint8Array> {
+  private body(names: readonly string[]): ReadableStream<Uint8Array> {
     let part = 0;
     return this.hold(
       names,
       new ReadableStream(
         {
           pull: (controller) => {
-            if (part === names.length) controller.close();
+            const name = names[part++];
+            if (name === undefined) controller.close();
             else {
-              const bytes = this.blob(names[part++]);
+              const bytes = this.blob(name);
               if (bytes === null)
                 throw new Error("published page storage chunk disappeared");
               controller.enqueue(new Uint8Array(bytes));
@@ -481,7 +500,7 @@ export class PageStore {
     request: Request,
     manifest: WebsitePages,
   ): Promise<Response | null> {
-    const rows = this.storage.sql
+    const [response] = this.storage.sql
       .exec<{
         headers: string;
         chunks: string;
@@ -493,9 +512,8 @@ export class PageStore {
         manifest.release,
       )
       .toArray();
-    if (rows.length === 0) return null;
-    const response = rows[0];
-    const headers = new Headers(JSON.parse(response.headers));
+    if (!response) return null;
+    const headers = new Headers(decodeHeadersJson(response.headers));
     // Served while the container is stopped, so the tab reads that its next write
     // waits for the container to launch (`writeLaunchesAgent` in `transport/server-client.js`).
     headers.set("Leaf-State-Source", "durable");
@@ -507,7 +525,7 @@ export class PageStore {
       const { store, version, drafts: active } = drafts;
       return Response.json({ store, version, drafts: active }, { headers });
     }
-    const body = this.body(JSON.parse(response.chunks));
+    const body = this.body(decodeChunksJson(response.chunks));
     if (drafts !== null) {
       // A captured page's news stream says its one reading and ends
       // (`server/serving/sse.ts`), so the tab hears it and asks again a tick later.
@@ -517,8 +535,10 @@ export class PageStore {
       }).feed(await new Response(body).text());
       const event = said.find((each) => each.event === "news");
       if (event === undefined) throw new Error("a saved news stream said no news");
-      const news = JSON.parse(event.data) as ServedNewsEvent;
-      news.drafts = { store: drafts.store, version: drafts.version };
+      const news = {
+        ...decodeJsonObject(event.data),
+        drafts: { store: drafts.store, version: drafts.version },
+      };
       return new Response(Sse.encoder.write({ ...event, data: JSON.stringify(news) }), {
         headers,
       });

@@ -19,8 +19,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { elementById, readAtom } from "/runtime/widget-api.js";
@@ -110,7 +110,7 @@ export const AtlasPlan = Html.component({
         .attr("aria-label", planLabel(h.props))
         .ref(PlanRoot)
         .onMount(WatchLatest({ overview: planOverview(h.props) }))
-        .children(drawAuthored(h, h.props.children ?? [])),
+        .children(drawSource(h, h.props.children ?? [])),
     ),
 });
 

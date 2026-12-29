@@ -1,17 +1,21 @@
 /* Served threads, workflows, activity and whole answers, as `/api/state` sends them.
 
-   Each importing process reads what `tests/served-records.ts` folds through the
-   Bun server, so it carries every field the server sends. A test changes only the
-   fields its case is about. Naming a field the server does not send throws: a test cannot state
-   a record the runtime would never be handed. */
+   `pnpm run test:runtime` folds `tests/served-records.ts` once into a temporary file named
+   by `LEAF_SERVED_RECORDS_FILE`; a direct single-file run folds it on import. Each record
+   comes from the Bun server, so it carries every field the server sends. A test changes
+   only the fields its case is about. Naming a field the server does not send throws: a test
+   cannot state a record the runtime would never be handed. */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const RECORDS = JSON.parse(
-  execFileSync("bun", ["tests/served-records.ts"], {
-    cwd: fileURLToPath(new URL("..", import.meta.url)),
-    encoding: "utf8",
-  }),
+  process.env.LEAF_SERVED_RECORDS_FILE
+    ? readFileSync(process.env.LEAF_SERVED_RECORDS_FILE, "utf8")
+    : execFileSync("bun", ["tests/served-records.ts"], {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        encoding: "utf8",
+      }),
 );
 
 function served(kind, changes) {
@@ -97,8 +101,12 @@ export function servedReading(name) {
 export const servedWorkListRow = (item, changes) =>
   served("question_row", { id: item.id, thread: item.thread, ...changes });
 
-// The same admitted undo/refusal/revision sequence used by the Python fold test.
+// An admitted edit, undo, duplicate-undo refusal, and revision sequence folded through the server.
 export const servedGestureSequence = () => structuredClone(RECORDS.gestures);
+
+// Each case in `tests/gesture_cases.json` folded before and after its gesture, with the
+// page markup and composed registry the browser captures it under.
+export const servedGestureCases = () => structuredClone(RECORDS.gesture_cases);
 
 // Answers that complete a reading the browser holds, `{name, held, tail, whole}`:
 // that reading, the answer to a request naming it, and the whole answer.

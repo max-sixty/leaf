@@ -2,7 +2,7 @@
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage } from "../harness/waits.ts";
-import { boxOf } from "../browser/widgets/helpers.ts";
+import { boxOf } from "../harness/actions.ts";
 
 test.use({ watchShifts: false });
 

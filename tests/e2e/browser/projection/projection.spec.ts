@@ -4,11 +4,16 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as QuestionCounts from "../../../in_page/question_counts.ts";
-import { openPanelThread, textField, undo, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  textField,
+  ticked,
+  undo,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { execLeaf, leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { execLeaf, leafPage, runLeaf } from "../../harness/serve.ts";
 import {
   draftControl,
   openPage,
@@ -21,26 +26,12 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { REPLAYED_PAGE } from "../aim/helpers.ts";
-import { ticked } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
 const questionCounts = inPage<typeof QuestionCounts>(
   "tests/in_page/question_counts.js",
 );
-
-const PAGES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "pages");
-const COMMAND_HUB_HTML = fs.readFileSync(
-  path.join(PAGES_DIR, "command-hub.html"),
-  "utf8",
-);
-const COMMAND_HUB_PACKAGES: readonly string[] = JSON.parse(
-  fs.readFileSync(path.join(PAGES_DIR, "command-hub.layer.json"), "utf8"),
-) as string[];
-const COMMAND_HUB_DATA: Readonly<Record<string, unknown>> = JSON.parse(
-  fs.readFileSync(path.join(PAGES_DIR, "command-hub.data.json"), "utf8"),
-) as Record<string, unknown>;
-const COMMAND_HUB_PAGE_DIR = path.join(PAGES_DIR, "command-hub.page");
 
 const REF_PAGE = leafPage(
   "refs",
@@ -75,23 +66,12 @@ async function expectQuestionsAnswered(page: Page, answered: string): Promise<vo
     .toBe(answered);
 }
 
-async function serveCommandHub(serve: ServeFixture) {
-  const served = await serve(COMMAND_HUB_HTML, {
-    packages: COMMAND_HUB_PACKAGES,
-    pageFilesDir: COMMAND_HUB_PAGE_DIR,
-  });
-  for (const [name, value] of Object.entries(COMMAND_HUB_DATA)) {
-    await served.setData(name, value);
-  }
-  return served;
-}
-
 for (const provided of ["ledger_id,amount\n7,42", "\nledger_id,amount\n7,42  \n"]) {
   test(`command hub keeps an absorbed input fulfilled (${JSON.stringify(provided)})`, async ({
     page,
     serve,
   }) => {
-    const served = await serveCommandHub(serve);
+    const served = await serve.authored("command-hub");
     await openPage(page, served.baseUrl);
 
     const draft = page.locator("#ledger-cargo");
@@ -115,10 +95,12 @@ for (const provided of ["ledger_id,amount\n7,42", "\nledger_id,amount\n7,42  \n"
       /^Threads · [1-9]\d* questions?/,
     );
 
-    const honoring = COMMAND_HUB_HTML.replace(
-      /<lf-draft id="ledger-cargo">[\s\S]*?<\/lf-draft>/,
-      `<lf-draft id="ledger-cargo"><pre>\n${provided}</pre></lf-draft>`,
-    )
+    const honoring = fs
+      .readFileSync(path.join(served.pageDir, "index.html"), "utf8")
+      .replace(
+        /<lf-draft id="ledger-cargo">[\s\S]*?<\/lf-draft>/,
+        `<lf-draft id="ledger-cargo"><pre>\n${provided}</pre></lf-draft>`,
+      )
       .replace(
         /<section\s+id="decision-ledger-fixture-region"[^>]*>/,
         '<div id="decision-ledger-fixture-region">',
@@ -154,7 +136,7 @@ test("atlas send-and-pause is one thread fold across reply, resolution, and undo
   page,
   serve,
 }) => {
-  const served = await serveCommandHub(serve);
+  const served = await serve.authored("command-hub");
   await openPage(page, served.url);
 
   const goal = page.locator("#goal-parser");
@@ -401,7 +383,7 @@ test("a followed link arrives as a fresh load of it does", async ({
   page,
   serve,
 }) => {
-  const served = await serveCommandHub(serve);
+  const served = await serve.authored("command-hub");
   const shown = (id: string) => {
     const target = document.getElementById(id);
     if (!target) return false;

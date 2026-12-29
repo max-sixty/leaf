@@ -2,20 +2,25 @@
  *  waits behind a notice or lands without moving what the user is reading or typing in. */
 import type { Locator } from "playwright/test";
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
   openPanelThread,
   PANEL_THREAD,
   panelField,
-  postUserEvent,
   undo,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { leafPage, LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectNear,
   holdMatching,
+  holdMotion,
   holdRoutes,
   openPage,
+  releaseMotion,
   rendered,
   resized,
   scrollSettled,
@@ -23,38 +28,15 @@ import {
   told,
 } from "../../harness/waits.ts";
 import {
-  appendAgentReply,
-  appendComment,
-  appendUserReply,
   byEvent,
-  expectClose,
   hasBlockAnim,
-  holdMotion,
   LANDING_WORDS,
   marginCard,
   markerFor,
   PANEL_NEWS,
   PANEL_REPLY,
-  releaseMotion,
+  seedPanelThreads,
 } from "./support.ts";
-
-function seedPanelThreads(
-  served: ServedPage,
-  count: number,
-  longIndex?: number,
-): string[] {
-  const roots: string[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const root = appendComment(served, `Thread ${i} opening. ${LANDING_WORDS}`);
-    roots.push(root);
-    for (let t = 1; t < (i === longIndex ? 12 : 2); t += 1) {
-      const text = `Turn ${t} of thread ${i}. ${LANDING_WORDS}`;
-      if (t % 2 === 1) appendAgentReply(served, root, text);
-      else appendUserReply(served, root, text);
-    }
-  }
-  return roots;
-}
 
 interface ArrivalWin extends Window {
   __ed?: Element;
@@ -110,21 +92,26 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
     document.dispatchEvent(new Event("visibilitychange"));
   });
 
+  // The return reveals the held reply and posts its `read`, whose answer carries a
+  // reading. Holding that post keeps the nudge the newest change, so the return still
+  // asks for the state that brings the second reply.
   let second = "";
-  await holdRoutes(page, "**/api/state*", async (stateHeld) => {
-    served.nudge();
-    const newsReq = page.waitForRequest("**/api/news");
-    await page.evaluate(() => {
-      (window as ArrivalWin).__vis = "visible";
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    await newsReq;
-    await stateHeld;
-    await expect(firstMsg).toBeVisible();
+  await holdRoutes(page, "**/api/event*", () =>
+    holdRoutes(page, "**/api/state*", async (stateHeld) => {
+      served.nudge();
+      const newsReq = page.waitForRequest("**/api/news");
+      await page.evaluate(() => {
+        (window as ArrivalWin).__vis = "visible";
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await newsReq;
+      await stateHeld;
+      await expect(firstMsg).toBeVisible();
 
-    second = appendAgentReply(served, root, "Another answer while away.").id;
-    await expect(byEvent(card, second)).toHaveCount(0);
-  });
+      second = appendAgentReply(served, root, "Another answer while away.").id;
+      await expect(byEvent(card, second)).toHaveCount(0);
+    }),
+  );
   await told(page);
   await rendered(page);
   await expect(byEvent(card, second)).toBeVisible();
@@ -322,8 +309,8 @@ test("narrow and capped margin cards unfold tall replies and reveal held news wi
     await expect(notice).toHaveCount(0);
     await rendered(page);
     const after = await readCard();
-    expectClose(after.height, before.height, 1.5);
-    expectClose(after.top, before.top, 1.5);
+    expectNear(after.height, before.height, 1.5);
+    expectNear(after.top, before.top, 1.5);
     expect(after.scrollHeight).toBeGreaterThan(before.scrollHeight + 80);
   });
 });
@@ -389,7 +376,7 @@ test("an answer leaves the control under the mouse where it is, and New reply sa
   appendAgentReply(served, mine, "Both brackets are fitted.");
   await told(page);
   await expect(thread.locator(".lf-new-reply")).toBeInViewport({ ratio: 1 });
-  expectClose((await edit.boundingBox())!.y, before.y, 0.5);
+  expectNear((await edit.boundingBox())!.y, before.y, 0.5);
 });
 
 test(
@@ -421,7 +408,7 @@ ${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. ${line}</p>`).join("
     const tall = (await board.boundingBox())!.height;
     const stood = (await read.boundingBox())!.y;
 
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "action",
       revision: 1,
       widget: "jobs",
@@ -433,7 +420,7 @@ ${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. ${line}</p>`).join("
     await expect(page.locator("#did #pack")).toBeAttached();
     await rendered(page);
     expect((await board.boundingBox())!.height).not.toBe(tall);
-    expectClose((await read.boundingBox())!.y, stood, 1);
+    expectNear((await read.boundingBox())!.y, stood, 1);
   },
 );
 
@@ -482,7 +469,7 @@ ${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. The rest of it runs 
     .poll(async () => (await thread.boundingBox())!.height)
     .toBeGreaterThan(tall);
   await rendered(page);
-  expectClose((await read.boundingBox())!.y, stood, 1);
+  expectNear((await read.boundingBox())!.y, stood, 1);
 });
 
 test.describe("panel reply arrival continuity and undo", () => {
@@ -520,7 +507,7 @@ test.describe("panel reply arrival continuity and undo", () => {
     await rendered(page);
     const after = (await editor.boundingBox())!;
     for (const k of ["x", "y", "width", "height"] as const)
-      expectClose(after[k], before[k], 0.5);
+      expectNear(after[k], before[k], 0.5);
     expect(
       await page.evaluate(() => {
         const a = document.activeElement as HTMLInputElement | null;
@@ -577,7 +564,7 @@ test.describe("panel reply arrival continuity and undo", () => {
     await expect(editor).toBeFocused();
     const after = (await editor.boundingBox())!;
     for (const k of ["x", "y", "width", "height"] as const)
-      expectClose(after[k], before[k], 0.5);
+      expectNear(after[k], before[k], 0.5);
     expect(
       await page.evaluate(() => {
         const a = document.activeElement as HTMLInputElement | null;

@@ -2,8 +2,12 @@
  *  film part anchors, and incremental comment-box growth without scrolling the page. */
 import type { Locator } from "playwright/test";
 import type * as ControlName from "../../../dev/in_page/control_name.ts";
-import { expectCommentNotes, openPanelThread, writeField } from "../harness/actions.ts";
-import { serveExample } from "../harness/examples.ts";
+import {
+  boxOf,
+  expectCommentNotes,
+  openPanelThread,
+  writeField,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { SUGGESTION_PAGE } from "../harness/pages.ts";
@@ -28,7 +32,7 @@ import {
   shownWindow,
 } from "../browser/aim/helpers.ts";
 import { TYPED_PARTS_PAGE } from "../harness/pages.ts";
-import { boxOf, rep } from "../browser/widgets/helpers.ts";
+import { rep } from "../browser/widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -134,8 +138,8 @@ for (const { name, requiredPaths } of AIM_PRESS_CASES) {
       name === "tabs"
         ? await serve(TAB_AIM_PAGE)
         : name === "ship-review"
-          ? await serveExample(serve, "ship-review", { log: false })
-          : await serveExample(serve, "release-notes");
+          ? await serve.authored("ship-review", { log: false })
+          : await serve.authored("release-notes");
     if (name === "ship-review") {
       await served.postEvent({
         kind: "comment",
@@ -495,7 +499,7 @@ test("a comment on a sort film's step returns to the input and step it was made 
   browser,
   serve,
 }) => {
-  const served = await serveExample(serve, "rust-sort");
+  const served = await serve.authored("rust-sort");
   const page = await openPage(
     await browser.newPage({
       reducedMotion: "reduce",

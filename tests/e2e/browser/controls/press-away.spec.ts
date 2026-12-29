@@ -9,11 +9,11 @@ import type { Page } from "playwright/test";
 import type * as ControlsPressAway from "../../../in_page/controls_press_away.ts";
 import type * as DraftsReplySessions from "../../../in_page/drafts_reply_sessions.ts";
 import {
+  appendAgentReply,
   centre,
   dispatchTouch,
   openDevtools,
   openQuestions,
-  postUserEvent,
   selectWords,
   storedDrafts,
   writeField,
@@ -34,9 +34,7 @@ import {
   told,
   wordPoint,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { appendAgentReply } from "../threads/support.ts";
-import { pageWidgets } from "../widgets/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { swipe } from "./touch.ts";
 
 const controlsPressAway = inPage<typeof ControlsPressAway>(
@@ -135,7 +133,7 @@ test("a press away ends a reply's composition", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = await postUserEvent(served.baseUrl, {
+  const root = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "About this bit.",
@@ -213,7 +211,7 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
     const served = await serve(MENUS_PAGE, { files: MORE });
-    const root = await postUserEvent(served.baseUrl, {
+    const root = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "About this.",

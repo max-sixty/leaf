@@ -7,14 +7,18 @@ import type * as ChromeContracts from "../../in_page/chrome_contracts.ts";
 import type * as Landing from "../../in_page/landing.ts";
 import type * as WidgetPreparation from "../../in_page/widget_preparation.ts";
 import {
+  appendAgentReply,
+  appendComment,
   dispatchTouch,
   openDevtools,
   openPanelThread,
   openQuestions,
   openThreads,
   pageComment,
+  pressKeys,
   saveSource,
   selectionField,
+  setVisibility,
   textField,
   undo,
   writeField,
@@ -24,9 +28,12 @@ import { inPage } from "../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   evaluateProbe,
+  expectDesignMode,
+  expectNear,
   expectPanelSays,
   holdRoutes,
   openPage,
+  PANEL,
   panelControl,
   panelSettled,
   panelView,
@@ -39,10 +46,9 @@ import {
   waitForRevision,
 } from "../harness/waits.ts";
 import { drainBrowserErrors } from "../harness/watches.ts";
-import { lineKey, press, solidPng } from "./drafts/helpers.ts";
-import { expectDesignMode, KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
+import { lineKey, solidPng } from "./drafts/helpers.ts";
+import { KEPT_IN_VIEW } from "./navigation/helpers.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
-import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
 
 const chromeContracts = inPage<typeof ChromeContracts>(
   "tests/in_page/chrome_contracts.js",
@@ -467,7 +473,7 @@ test("another thread's reply keeps the selected thread in place", async ({
   await told(page);
   await rendered(page);
   await expect(view).toBeVisible();
-  expectClose(
+  expectNear(
     await lastSelected.evaluate((el) => el.getBoundingClientRect().top),
     before,
     2,
@@ -612,8 +618,8 @@ test("a compact comment keeps no room for Send under a mouse", async ({
   const before = await restingBox();
   await page.keyboard.press("Space");
   const after = await restingBox();
-  expectClose(after.height, before.height, 1);
-  expectClose(after.y, before.y, 1);
+  expectNear(after.height, before.height, 1);
+  expectNear(after.y, before.y, 1);
   const insets = await field.evaluate((el) => {
     const s = getComputedStyle(el);
     return [
@@ -623,7 +629,7 @@ test("a compact comment keeps no room for Send under a mouse", async ({
         (parseFloat(s.getPropertyValue("--lf-field-end-room")) || 0),
     ] as const;
   });
-  expectClose(insets[1], insets[0], 0.1);
+  expectNear(insets[1], insets[0], 0.1);
 });
 
 test("entering and leaving a floating comment box restyles only the chrome", async ({
@@ -1002,9 +1008,9 @@ test("a list's band names the group passing under it and stands clear of the row
           : null;
       });
       expect(stands, "no band stands at the top of the scrolled list").not.toBeNull();
-      expectClose(stands!.top, 0, 1);
-      expectClose(stands!.left, 0, 1);
-      expectClose(stands!.right, 0, 1);
+      expectNear(stands!.top, 0, 1);
+      expectNear(stands!.left, 0, 1);
+      expectNear(stands!.right, 0, 1);
 
       // Up from a row the window shows, past the list's top, to the first.
       await list.locator(row).nth(3).focus();
@@ -1368,13 +1374,13 @@ test(
       await resized(page, 346, 900);
       await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.insertText("this is a nice feature; is it in leaf, or you");
-      await press(page, "Space", "ArrowLeft");
+      await pressKeys(page, "Space", "ArrowLeft");
       await rendered(page);
       expect((await readCaretMetrics(field)).room).toBeGreaterThanOrEqual(1);
     });
 
     await test.step("the caret after a list bullet is drawn", async () => {
-      await press(page, "ControlOrMeta+a", "Backspace");
+      await pressKeys(page, "ControlOrMeta+a", "Backspace");
       await expect(field).toHaveJSProperty("value", "");
       await page.keyboard.type("- one");
       await page.keyboard.press("Shift+Enter");
@@ -1382,7 +1388,7 @@ test(
       await rendered(page);
       let [caret, words] = (await readCaretMetrics(field)).ink;
       expect(caret).toBe(words);
-      await press(page, "ArrowLeft", "ArrowRight");
+      await pressKeys(page, "ArrowLeft", "ArrowRight");
       await rendered(page);
       [caret, words] = (await readCaretMetrics(field)).ink;
       expect(caret).toBe(words);
@@ -1429,7 +1435,7 @@ for (const [touch, threadCount] of [
         },
       ),
     );
-    for (const c of centers) expectClose(c.y, centers[0]!.y, 1);
+    for (const c of centers) expectNear(c.y, centers[0]!.y, 1);
     expect(centers[0]!.x).toBeLessThan(centers[1]!.x);
     expect(centers[1]!.x).toBeLessThan(centers[2]!.x);
     if (threadCount === 2) {
@@ -1450,7 +1456,7 @@ for (const [touch, threadCount] of [
           overflow: actions.scrollWidth - actions.clientWidth,
         };
       });
-      expectClose(row.nav, row.actions, 1);
+      expectNear(row.nav, row.actions, 1);
       expect(row.headTop).toBeGreaterThanOrEqual(row.rowBottom - 0.5);
       expect(row.navRight).toBeLessThan(row.resolveLeft);
       expect(row.overflow).toBe(0);
@@ -1831,7 +1837,7 @@ test("a dialog a script closes stays closed", async ({ page, serve }) => {
     page.getByRole("dialog", { name: "Keyboard shortcuts" }),
     "#lf-command-reference",
   );
-  await press(page, "g", "Shift+p");
+  await pressKeys(page, "g", "Shift+p");
   await closes(
     page.getByRole("dialog", { name: "Page Map", exact: true }),
     ".lf-page-map-dialog",
@@ -1911,7 +1917,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
     "place-29",
     "place-0",
   );
-  await press(page, "g", "Shift+p");
+  await pressKeys(page, "g", "Shift+p");
   const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
   await expect(dialog).toBeVisible();
   const row = dialog.getByRole("button", { name: "Action 15", exact: true });
@@ -1931,7 +1937,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
   await expect(dialog.locator(".lf-page-map-action-label-word").first()).toHaveText(
     "Moving action",
   );
-  expectClose(await row.evaluate((node) => node.getBoundingClientRect().top), top, 1);
+  expectNear(await row.evaluate((node) => node.getBoundingClientRect().top), top, 1);
 });
 
 for (const aim of ["focus", "pointer"] as const) {
@@ -1957,7 +1963,7 @@ for (const aim of ["focus", "pointer"] as const) {
       }
       await openPage(page, served.url);
       await resized(page, 1280, 600);
-      await press(page, "g", "Shift+p");
+      await pressKeys(page, "g", "Shift+p");
       const dialog = page.getByRole("dialog", {
         name: "Page Map",
         exact: true,
@@ -1988,7 +1994,7 @@ for (const aim of ["focus", "pointer"] as const) {
       await expect(rows.filter({ hasText: "Question 14?" })).toHaveCount(1);
       await rendered(page);
       await expect(held).toBeFocused();
-      expectClose(
+      expectNear(
         await row.evaluate((node) => node.getBoundingClientRect().top),
         top,
         1,
@@ -2507,7 +2513,7 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
       );
       drainBrowserErrors(page, { code: "moved-without-input" });
 
-      await press(page, "Escape", "g", "i");
+      await pressKeys(page, "Escape", "g", "i");
       await expect(field).toBeFocused();
       await waitEditorClear();
       await sending(page, "the comment", () =>
@@ -2871,14 +2877,8 @@ test(
     const cover = (height: number) =>
       page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
     const leaveAndReturn = async () => {
-      for (const hidden of [true, false])
-        await page.evaluate((away) => {
-          Object.defineProperty(document, "hidden", {
-            configurable: true,
-            value: away,
-          });
-          document.dispatchEvent(new Event("visibilitychange"));
-        }, hidden);
+      await setVisibility(page, "hidden");
+      await setVisibility(page, "visible");
     };
 
     // A field in the page's own flow keeps its focus: Safari's scroll shows it.
@@ -3436,14 +3436,14 @@ test(
       await told(page);
       await expect(view.locator(".lf-fp-work-item")).toHaveCount(7);
       await rendered(page);
-      expectClose(await viewHeight(), stood, 1);
+      expectNear(await viewHeight(), stood, 1);
 
       await resized(page, 360, 350);
       await rendered(page);
       expect(await viewHeight()).toBeLessThan(stood - 20);
       await resized(page, 360, 698);
       await rendered(page);
-      expectClose(await viewHeight(), stood, 1);
+      expectNear(await viewHeight(), stood, 1);
     });
   },
 );
@@ -3509,7 +3509,7 @@ for (const [surface, scheme] of [
         code: code.getBoundingClientRect().top,
       };
     });
-    expectClose(flow.code, flow.words, 4);
+    expectNear(flow.code, flow.words, 4);
 
     const sent = await body.evaluate(
       (el, [faces, face]: readonly [typeof FACES, readonly string[]]) =>
@@ -3680,7 +3680,7 @@ test(
     const field = await openKeepRootsDraft(page, serve);
     for (const source of ["P\n\n---\n\nQ", "P\n***\nQ"]) {
       await test.step(JSON.stringify(source), async () => {
-        await press(page, "ControlOrMeta+a", "Backspace");
+        await pressKeys(page, "ControlOrMeta+a", "Backspace");
         await expect(field).toHaveJSProperty("value", "");
         await writeField(field, source);
         await rendered(page);
@@ -3790,7 +3790,7 @@ test(
           (box, at) => (box as HTMLTextAreaElement).setSelectionRange(at, at),
           last + column,
         );
-        await press(
+        await pressKeys(
           page,
           column === 0 ? "ArrowRight" : "ArrowLeft",
           column === 0 ? "ArrowLeft" : "ArrowRight",
@@ -3813,7 +3813,7 @@ test(
         for (let i = 0; i < landed.length; i += 1) {
           const [, at, x] = landed[i]!;
           if (column === 0) expect(at).toBe(0);
-          else if (reversed[i]!.length > column + 2) expectClose(x, goal, 9);
+          else if (reversed[i]!.length > column + 2) expectNear(x, goal, 9);
         }
       });
     }
@@ -3938,7 +3938,7 @@ test(
 
     await test.step("Down collapses a selection to where its highlight ended", async () => {
       await selectRange(rows[1]! + 5, rows[1]! + 5);
-      await press(page, ROW_END, "Shift+ArrowLeft", "ArrowDown");
+      await pressKeys(page, ROW_END, "Shift+ArrowLeft", "ArrowDown");
       expect(await pressed([ROW_START])).toEqual([rows[1]]);
     });
 
@@ -3994,7 +3994,7 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
     ["item", ["- item", "  ```", "  one", "  "]],
   ] as const) {
     await test.step(name, async () => {
-      await press(page, "ControlOrMeta+a", "Backspace");
+      await pressKeys(page, "ControlOrMeta+a", "Backspace");
       await expect(field).toHaveJSProperty("value", "");
       for (let at = 0; at < lines.length; at += 1) {
         if (at > 0) {
@@ -4018,7 +4018,7 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
       const typed = await readLastLine();
       expectListClose(typed.box, empty.box, 0.5, { empty, typed });
       expect(typed.face).toEqual(empty.face);
-      expectClose(typed.words[1]!, typed.words[0]!, 0.5);
+      expectNear(typed.words[1]!, typed.words[0]!, 0.5);
     });
   }
 });
@@ -4029,7 +4029,7 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
 }) => {
   const field = await openKeepRootsDraft(page, serve);
   await page.keyboard.type("it says:");
-  await press(page, "Shift+Enter", "Shift+Enter");
+  await pressKeys(page, "Shift+Enter", "Shift+Enter");
   await page.keyboard.type("```");
   await page.evaluate((text) => {
     addEventListener(
@@ -4050,16 +4050,16 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
       { capture: true, once: true },
     );
   }, "Read access\nRead and write");
-  await press(page, "F9", "ControlOrMeta+v");
+  await pressKeys(page, "F9", "ControlOrMeta+v");
   const code = "it says:\n\n```\nRead access\nRead and write";
   await expect(field).toHaveJSProperty("value", code);
   // The arrows only move the caret; Return on a blank last line leaves the block.
-  await press(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
+  await pressKeys(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
   await expect(field).toHaveJSProperty("value", code);
-  await press(page, "Shift+Enter", "Shift+Enter");
+  await pressKeys(page, "Shift+Enter", "Shift+Enter");
   await page.keyboard.type("is it admin?");
   await expect(field).toHaveJSProperty("value", `${code}\n\`\`\`\nis it admin?`);
-  await press(page, "ControlOrMeta+a", "Backspace");
+  await pressKeys(page, "ControlOrMeta+a", "Backspace");
   await writeField(field, "```\ncode");
   await page.keyboard.type("```after");
   await expect(field).toHaveJSProperty("value", "```\ncode\n```\nafter");
@@ -4122,7 +4122,7 @@ test("words on a fence's opening line show in the draft and the message", async 
       parseFloat(getComputedStyle(first!).paddingBlockStart),
     ] as const;
   });
-  expectClose(one, two, 0.5);
+  expectNear(one, two, 0.5);
   expect(padding).toBeGreaterThan(0);
   await sending(page, "Read access to code", () => page.keyboard.press("Enter"));
   await expect(page.locator(".lf-msg-body pre code").last()).toHaveText(

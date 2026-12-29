@@ -5,6 +5,7 @@
  *  without depending on a remote speech service or replacing a browser API. */
 import type { Locator } from "playwright/test";
 import {
+  boxOf,
   pageComment,
   PANEL_THREAD,
   panelField,
@@ -16,7 +17,6 @@ import { openPage, sending } from "../harness/waits.ts";
 import { altClick } from "../browser/aim/helpers.ts";
 import { openSeatBox, seatedReply } from "../browser/drafts/helpers.ts";
 import { VERDICT_FILES } from "../browser/threads/support.ts";
-import { boxOf } from "../browser/widgets/helpers.ts";
 
 test("every comment surface shares the empty microphone and typed send", async ({
   page,

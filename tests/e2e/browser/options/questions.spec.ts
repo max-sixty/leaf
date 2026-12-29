@@ -1,13 +1,20 @@
 /** What answers a question: its digits, its Done, the set a pick states, and a question
  *  inside another's option. */
 import type { Page } from "playwright/test";
-import { openQuestions, textField, undo, writeField } from "../../harness/actions.ts";
+import {
+  boxOf,
+  openQuestions,
+  textField,
+  undo,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTION_PAGE, SETTLED_QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { changeBar } from "../../harness/change-bars.ts";
 import {
   compareWith,
+  expectKeyFaces,
   holdMatching,
   openPage,
   rendered,
@@ -16,7 +23,6 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
-import { boxOf, expectKeyFaces } from "../widgets/helpers.ts";
 import { loggedActions, loggedValues, markCorner } from "./helpers.ts";
 
 test.use({ watchShifts: false });

@@ -17,9 +17,8 @@ import {
   told,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../harness/watches.ts";
-import { widgetFixture } from "../harness/widget-fixture.ts";
+import { pageWidgets, widgetFixture } from "../harness/widget-fixture.ts";
 import { expectQuestionsAnswered } from "./projection/helpers.ts";
-import { pageWidgets } from "./widgets/helpers.ts";
 
 const plainElements = inPage<typeof PlainElements>("tests/in_page/plain_elements.js");
 

@@ -4,6 +4,8 @@ import type { Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  expectNear,
+  openNewPage,
   openPage,
   rendered,
   resized,
@@ -12,7 +14,6 @@ import {
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
-import { type Edges, expectNear, openNewPage, readEdges } from "../margin/helpers.ts";
 import {
   BOX,
   boxEdges,
@@ -28,6 +29,7 @@ import {
   typeInBox,
   widthOf,
 } from "./helpers.ts";
+import { type Edges, readEdges } from "../../harness/actions.ts";
 
 /** Require `rect` to stand wholly over or wholly under `block`. */
 function expectClearOf(rect: Edges, block: Edges): void {

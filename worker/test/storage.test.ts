@@ -43,7 +43,7 @@ async function stage(
 
 async function snapshot(store: PageStore, release = manifest): Promise<StoreRecords> {
   const entries = await unpackTar(store.records(release).body!);
-  return JSON.parse(new TextDecoder().decode(entries[0].data!));
+  return JSON.parse(new TextDecoder().decode(entries[0]!.data!));
 }
 
 async function records(store: PageStore): Promise<StoreRecords["records"]> {
@@ -122,7 +122,7 @@ describe("durable website page records", () => {
       ) AS bytes FROM leaf_responses`,
         )
         .toArray();
-      expect(sizes[0].bytes).toBeLessThan(2_000_000);
+      expect(sizes[0]!.bytes).toBeLessThan(2_000_000);
       const last = Object.keys(publication.responses).at(-1)!;
       expect(
         await (await store.response(
@@ -230,7 +230,7 @@ describe("durable website page records", () => {
         manifest,
       ))!;
       expect(Buffer.from(await response.arrayBuffer()).equals(body)).toBe(true);
-      // Served as Python captured it, so it is cached as the live answer would be.
+      // Served as the container captured it, so it is cached as the live answer would be.
       expect(response.headers.get("Cache-Control")).toBe(
         "private, max-age=31536000, immutable",
       );
@@ -511,30 +511,30 @@ describe("durable website page records", () => {
         const publicationCommit = await stage(store, publication, blobs);
         store.publish(publicationCommit);
       }
-      expect(store.blob(held.record["events.jsonl"].chunks[0])).not.toBeNull();
+      expect(store.blob(held.record["events.jsonl"]!.chunks[0]!)).not.toBeNull();
       store.publish(heldCommit);
       expect(
         storage.sql
           .exec<{ size: number }>("SELECT sum(length(bytes)) size FROM leaf_blobs")
-          .toArray()[0].size,
+          .toArray()[0]!.size,
       ).toBe(512_030);
       const abandoned = page("/", await capture(new Uint8Array([8]), blobs));
       await stage(store, abandoned, blobs);
       const next = page("/", await capture(new Uint8Array([9]), blobs));
       const nextCommit = await stage(store, next, blobs);
-      expect(store.blob(abandoned.record["events.jsonl"].chunks[0])).toBeNull();
-      expect((await records(store))["/"]["events.jsonl"].chunks).not.toEqual(
-        next.record["events.jsonl"].chunks,
+      expect(store.blob(abandoned.record["events.jsonl"]!.chunks[0]!)).toBeNull();
+      expect((await records(store))["/"]!["events.jsonl"]!.chunks).not.toEqual(
+        next.record["events.jsonl"]!.chunks,
       );
       store.publish(nextCommit);
       expect(
         storage.sql
           .exec<{ size: number }>("SELECT sum(length(bytes)) size FROM leaf_blobs")
-          .toArray()[0].size,
+          .toArray()[0]!.size,
       ).toBe(2);
       const rogue = new Uint8Array([10]);
       const [digest] = await capture(rogue, blobs);
-      await expect(store.saveBlob(digest, rogue.buffer)).rejects.toThrow(
+      await expect(store.saveBlob(digest!, rogue.buffer)).rejects.toThrow(
         "no staged owner",
       );
     } finally {
@@ -557,7 +557,7 @@ describe("durable website page records", () => {
         responses: { "media/file": { headers: {}, chunks } },
       };
       first.record["revisions/r2-private/shared.js"] = {
-        chunks: [...chunks, chunks[0]],
+        chunks: [...chunks, chunks[0]!],
         modified: 1_700_000_000,
       };
       const firstCommit = await stage(store, first, blobs);
@@ -591,7 +591,7 @@ describe("durable website page records", () => {
         "records.json",
         ...chunks,
       ]);
-      expect(JSON.parse(new TextDecoder().decode(archive[0].data!))).toEqual({
+      expect(JSON.parse(new TextDecoder().decode(archive[0]!.data!))).toEqual({
         records: { "/": first.record, "/other": neighbor.record },
         drafts: {},
       });
@@ -603,11 +603,11 @@ describe("durable website page records", () => {
       await cancelled.body!.cancel();
       await new Promise((resolve) => setImmediate(resolve));
       await stage(store, next, blobs);
-      expect(store.blob(chunks[2])).not.toBeNull();
+      expect(store.blob(chunks[2]!)).not.toBeNull();
       await cancelledRestore.body!.cancel();
       await new Promise((resolve) => setImmediate(resolve));
       await stage(store, next, blobs);
-      expect(store.blob(chunks[2])).toBeNull();
+      expect(store.blob(chunks[2]!)).toBeNull();
     } finally {
       await new Promise((resolve) => setImmediate(resolve));
       close();

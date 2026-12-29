@@ -64,8 +64,8 @@ part is optional:
 | `vendor/`, `scripts/`        | libraries; `leaf package run` runs `.ts`, or `.py` with `uv`  |
 
 `leaf package list` shows the first paragraph of `instructions/author.md`, so say there
-when to use the package. Cascade order: `theme.css`, package `defaults.css`, Layouts,
-`overrides.css`, page CSS.
+when to use the package. Whatever their selectors, `theme.css` ranks below every
+package's `defaults.css`, then come the Layouts, `overrides.css` and the page's own CSS.
 
 Path packages copy into the page, so rerun `leaf page init` with the same `--package`
 flags after edits. Later tag declarations replace earlier ones whole; `$` maps (such as
@@ -169,9 +169,10 @@ and `record: { kind: "attribute", attr }` a list of the members that carry it. W
 a member's place have kinds of their own (`$verbs`). A `detail` schema holds the rest.
 `h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
 verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
-`units[id]`. The `question` verb also gives `delivered` (true once the agent has the
-answer); the margin omits routine ticks for answers, so draw `.lf-picked` with
-`symbolSvg` from `/runtime/lib/symbols.js` (as the starter widget does).
+`units[id]`. The tag's `question` verb also gives `delivered`, true once the agent has
+the answer; because the margin omits _Queued_ and _Delivered_ for answers, draw `pickup`
+or `check` on the picked answer with `symbolSvg` from `/runtime/lib/symbols.js` and
+`.lf-picked`.
 
 **Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
 of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a
@@ -238,9 +239,10 @@ WidgetField(h, {
 Where a press opens the field, start it open on kept words:
 `open: Boolean(draft(id, "answer").read()?.text)` in `init`.
 
-For a verb with a `unit`, pass `unit` in `WidgetField`'s props and as the third argument
-of `draft` so each unit keeps its own draft (omit it only when a field starts a new
-unit).
+Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
+own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s props and as
+the third argument of each `draft`, or every row shows the same words. Omit it only
+where a field's words start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words
@@ -431,9 +433,10 @@ the current one, with `step` raised at each landing.
   }
   ```
 
-  `isolation` keeps authored `z-index` below the header, `--lf-head-inset` stops Tab
-  from creeping the page, and `overflow: clip` clips without breaking sticky (unlike
-  `hidden`).
+  The body's `isolation` holds the author's own `z-index` below the header.
+  `--lf-head-inset` stops the page from creeping at each Tab within the header. To clip
+  a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
+  header from sticking.
 
   Where a box sticks at the foot, set two properties on the content above it:
   `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and

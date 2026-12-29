@@ -97,7 +97,7 @@ import {
   ScopeBindings,
   UnderFinger,
 } from "../dom/keyboard/shown-keys.js";
-import { focusDestination, focused, focusLost } from "../dom/focus.js";
+import { focusDestination, focused, focusLost, lastPlace } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
@@ -546,10 +546,13 @@ const backFrom = <R>(
 ) =>
   Effect.gen(function* () {
     const from = focused(get);
-    // After the owner's send, which may hand the user on.
+    const place = lastPlace();
+    // After the owner's send, which may hand the user on, onto where the press left
+    // them too, as Safari's press on Save focuses the thread around it.
     yield* Effect.yieldNow;
     const editor = yield* editorOf;
-    if (editor && from !== editor && (focused(get) === from || focusLost(get)))
+    const stayed = focused(get) === from && lastPlace() === place;
+    if (editor && from !== editor && (stayed || focusLost(get)))
       focusDestination(editor, "return");
   });
 const BackToWords = Command.make("CommentField.backToWords", {}, () =>

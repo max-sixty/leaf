@@ -8,10 +8,9 @@ import { type OwedAnswerError, Thread } from "../agents/thread";
 import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import { collapse, drawnMarkup } from "../source/passages";
-import type { RecordCorruptError } from "../storage/records";
 import { readBodyInput } from "./body-input";
 
 type ThreadResultError =

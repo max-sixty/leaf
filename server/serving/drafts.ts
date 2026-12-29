@@ -21,12 +21,12 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { admittedAttempts } from "../records/events";
 import { randomHex } from "../platform/util";
 import { withoutParts } from "../../browser/runtime/lib/draft-parts";
 import { DRAFTS_FILE, DRAFTS_LOCK } from "../storage/files";
-import { type RecordCorruptError, defineRecord } from "../storage/records";
+import { defineRecord } from "../storage/records";
 import {
   AttemptSchema,
   DraftPartsSchema,

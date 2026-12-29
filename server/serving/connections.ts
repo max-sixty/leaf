@@ -28,7 +28,8 @@ import {
 import { readEnv } from "../platform/util";
 import { decodeUtf8Strict } from "../source/urls";
 import { canonicalPath } from "../storage/files";
-import { type RecordCorruptError, defineRecord } from "../storage/records";
+import { defineRecord } from "../storage/records";
+import type { RecordCorruptError } from "../platform/refusals";
 import { pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;

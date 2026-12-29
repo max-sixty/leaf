@@ -26,7 +26,7 @@ import type { PageServices } from "../serving/service-record";
 import { htmlTitle } from "../source/html";
 import { readLatestHtml } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
+import type { RecordCorruptError } from "../platform/refusals";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 
 /** The newest revision's title, or `""` where the page has none that can be read. */

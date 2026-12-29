@@ -14,39 +14,19 @@
  */
 import * as crypto from "node:crypto";
 import * as fsSync from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
-import {
-  Clock,
-  Console,
-  Duration,
-  Effect,
-  FileSystem,
-  Option,
-  type Scope,
-} from "effect";
+import { Console, Duration, Effect, type Scope } from "effect";
 import type { CliError } from "effect/cli";
 import type * as Playwright from "playwright-core";
-import { parse as parseToml } from "smol-toml";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
-import {
-  type EventRecord,
-  parseJsonlObjects,
-} from "../../../../server/records/events.ts";
-import { collectPageErrors } from "../../../../server/render/console.ts";
-import {
-  formatConsoleFinding,
-  type RenderFinding,
-} from "../../../../server/render/findings.ts";
+import type { EventRecord } from "../../../../server/records/events.ts";
 import {
   scopedRenderContext,
   scopedRenderPage,
 } from "../../../../server/render/probes.ts";
-import { SERVED_TIMEOUT_MS } from "../../../../server/render/readiness.ts";
-import { copyWorkingTree } from "../../lib/arms.ts";
-import { unfoldRow, waitUntilReady, WINDOWS } from "../../lib/browser.ts";
+import { unfoldRow, WINDOWS } from "../../lib/browser.ts";
 import { evidenceDirectory } from "../../lib/cli.ts";
 import {
   asUserError,
@@ -65,18 +45,23 @@ import {
   readState,
   sentGesture,
 } from "../../lib/page-client.ts";
-import { runChecked, runProcess } from "../../lib/process.ts";
+import { runProcess } from "../../lib/process.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
-  assetSite,
+  awaitPresentation,
   builtRelease,
   installTree,
+  loadPresented,
+  openUserSession,
+  PERSON_SCRIPT,
+  saidErrors,
   scopedServer,
   serveSite,
-  SITE,
-  siteLock,
-} from "../_site/common.ts";
+  startupProfile,
+  startupReading,
+  tempDirectory,
+} from "../../lib/website.ts";
 import {
   AgentProfile,
   agentProfile,
@@ -101,89 +86,9 @@ import {
 
 export { codexHome, installCodexPlugin };
 
-const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
-const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
-const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "person.js");
-export const WRANGLER_SERVER = path.join(
-  REPO_ROOT,
-  "dev",
-  "scripts",
-  "wrangler_server.mjs",
-);
-
 // ============================================================================
-// Playwright browser & startup helpers
+// Script response capture on reload failures
 // ============================================================================
-
-async function attachStartupObservers(
-  page: Playwright.Page,
-): Promise<Array<RenderFinding>> {
-  await page.addInitScript({ path: STARTUP_SCRIPT });
-  await page.addInitScript({ path: WEBSITE_SCRIPT });
-  const failures: Array<RenderFinding> = [];
-  collectPageErrors(page, failures);
-  return failures;
-}
-
-export const saidErrors = (failures: ReadonlyArray<RenderFinding>): string =>
-  failures.length > 0 ? failures.map(formatConsoleFinding).join("; ") : "none";
-
-export const startupReading = (
-  page: Playwright.Page,
-): Promise<Record<string, unknown>> =>
-  page.evaluate<Record<string, unknown>>("window.__leafStartup.reading()");
-
-export const startupProfile = (
-  startup: Readonly<Record<string, unknown>>,
-): Record<string, unknown> => {
-  const presented = startup["presented"] as Readonly<Record<string, unknown>>;
-  const paint = (startup["paint"] ?? {}) as Readonly<Record<string, unknown>>;
-  const upgraded = startup["upgraded"] as Readonly<Record<string, unknown>>;
-  return {
-    htmlFirstByteMs: startup["first_byte"],
-    htmlCompleteMs: startup["document"],
-    firstContentfulPaintMs: paint["first-contentful-paint"] ?? null,
-    javascriptFetchedMs: presented["js_loaded"],
-    upgradedMs: upgraded["at"],
-    presentedMs: presented["at"],
-    requestsAtPresentation: presented["requests"],
-    bytesAtPresentation: presented["bytes"],
-    javascriptRequestsAtPresentation: presented["js_requests"],
-    javascriptBytesAtPresentation: presented["js_bytes"],
-    codeRequestsAtPresentation: presented["code_requests"],
-    codeBytesAtPresentation: presented["code_bytes"],
-    layoutShifts: startup["shifts"],
-  };
-};
-
-async function awaitPresentation(
-  page: Playwright.Page,
-  url: string,
-  failures: ReadonlyArray<RenderFinding>,
-): Promise<void> {
-  try {
-    await waitUntilReady(page, null, { through: "presented" });
-  } catch (error) {
-    throw userError(
-      `${url} never presented: ${errorMessage(error)}; browser errors: ${saidErrors(failures)}`,
-      error,
-    );
-  }
-}
-
-export async function loadPresented(
-  page: Playwright.Page,
-  url: string,
-  unloaded?: string,
-): Promise<readonly [Array<RenderFinding>, Playwright.Response]> {
-  const failures = await attachStartupObservers(page);
-  const response = await page.goto(url, { waitUntil: "load" });
-  if (response === null || !response.ok()) {
-    throw userError(unloaded ?? `${url} did not load`);
-  }
-  await awaitPresentation(page, url, failures);
-  return [failures, response];
-}
 
 const DELIVERY_HEADERS = new Set([
   "content-type",
@@ -591,91 +496,8 @@ export const withUserAt = Effect.fn("journey.withUserAt")(function* (
 });
 
 // ============================================================================
-// Website session, local adapter, and local Worker
+// Website session & local adapter
 // ============================================================================
-
-export const activationUrl = (
-  pageUrlStr: string,
-  { active }: PageStateSnapshot,
-): string => new URL(`api/view?revision=${active.revision}`, pageUrlStr).href;
-
-type OpenedSession =
-  | {
-      readonly ok: true;
-      readonly context: Playwright.BrowserContext;
-      readonly page: Playwright.Page;
-      readonly failures: Array<RenderFinding>;
-      readonly url: string;
-      readonly stateUrl: string;
-      readonly state: PageStateSnapshot;
-    }
-  | { readonly ok: false; readonly reason: string };
-
-/** Open and activate a user's session, closing its context unless the session is ready. */
-export async function openUserSession(
-  browser: Playwright.Browser,
-  url: string,
-  stateUrl: string,
-  release: string | null,
-  directAgent: boolean,
-): Promise<OpenedSession> {
-  const context = await browser.newContext();
-  let ready = false;
-  try {
-    context.setDefaultTimeout(SERVED_TIMEOUT_MS);
-    await context.addInitScript({ path: PERSON_SCRIPT });
-    const page = await context.newPage();
-    const [failures] = await loadPresented(
-      page,
-      url,
-      `${url} did not load for its agent`,
-    );
-    const passiveRes = await readState(context.request, stateUrl);
-    let state = (await passiveRes.json()) as PageStateSnapshot;
-    if (!directAgent) {
-      const activation = activationUrl(url, state);
-      let activationRes: Playwright.APIResponse;
-      try {
-        activationRes = await context.request.get(activation);
-      } catch (err) {
-        if (errorMessage(err).includes("read ECONNRESET")) {
-          return { ok: false, reason: "lost its activation connection" };
-        }
-        throw err;
-      }
-      try {
-        await answered(activationRes, activation);
-      } catch (err) {
-        if (activationRes.status() >= 500) {
-          return { ok: false, reason: `failed: ${errorMessage(err)}` };
-        }
-        throw err;
-      }
-      if (activationRes.headers()["leaf-session"] !== "active") {
-        throw userError(
-          `${activation} did not activate a private container for its agent`,
-        );
-      }
-      const headers = release !== null ? { "Leaf-Release": release } : undefined;
-      const stateRes = await readState(context.request, stateUrl, headers);
-      if (stateRes.headers()["leaf-session"] !== "active") {
-        throw userError(`${stateUrl} did not reach a private container for its agent`);
-      }
-      state = (await stateRes.json()) as PageStateSnapshot;
-    }
-    if (release !== null && state.release !== release) {
-      const served = state.release
-        ? `release ${state.release.slice(0, 8)}`
-        : "no release";
-      const reason = `served ${served}, not ${release.slice(0, 8)}`;
-      return { ok: false, reason };
-    }
-    ready = true;
-    return { ok: true, context, page, failures, url, stateUrl, state };
-  } finally {
-    if (!ready) await context.close().catch(() => undefined);
-  }
-}
 
 const startDirectAgent = (
   context: Playwright.BrowserContext,
@@ -737,62 +559,6 @@ export const websiteSession = Effect.fn("journey.websiteSession")(function* (
   return [session, served];
 });
 
-const hostAddressesKey = (): string =>
-  Object.entries(os.networkInterfaces())
-    .map(([name, addresses]) => {
-      const held = (addresses ?? []).map(
-        ({ family, address }) => `${family}:${address}`,
-      );
-      return `${name}=${held.sort().join(",")}`;
-    })
-    .sort()
-    .join(";");
-
-/**
- * Wait for Docker's host interface changes to stop for 2.5 s.
- *
- * Chrome and Docker share only this local host: starting a page container adds
- * a host interface, and Chromium answers an address change by failing in-flight
- * loads with `ERR_NETWORK_CHANGED`, loopback included.
- */
-export const waitForHostNetwork = Effect.fn("journey.waitForHostNetwork")(
-  function* (): Effect.fn.Return<void, CliError.UserError> {
-    let previous = hostAddressesKey();
-    let now = yield* Clock.currentTimeMillis;
-    let quietSince = now;
-    const deadline = now + 15_000;
-    while (now - quietSince < 2_500) {
-      yield* checkFlag(now < deadline, "host interface addresses did not settle");
-      yield* Effect.sleep(Duration.millis(100));
-      const current = hostAddressesKey();
-      now = yield* Clock.currentTimeMillis;
-      if (current !== previous) {
-        previous = current;
-        quietSince = now;
-      }
-    }
-  },
-);
-
-const runDocker = (
-  args: ReadonlyArray<string>,
-  { input, timeoutSeconds = 30 }: { input?: string; timeoutSeconds?: number } = {},
-) =>
-  runChecked("docker", args, input === undefined ? {} : { stdin: input }).pipe(
-    Effect.timeoutOrElse({
-      duration: Duration.seconds(timeoutSeconds),
-      orElse: () =>
-        Effect.fail(
-          userError(`docker ${args.join(" ")} timed out after ${timeoutSeconds}s`),
-        ),
-    }),
-  );
-
-const tempDirectory = (prefix: string) =>
-  FileSystem.FileSystem.use((fs) => fs.makeTempDirectoryScoped({ prefix })).pipe(
-    Effect.mapError(asUserError),
-  );
-
 /** Build the site and serve it locally via the website adapter (`website-adapter`). */
 export const localAdapter = Effect.fn("journey.localAdapter")(
   function* (): Effect.fn.Return<
@@ -850,248 +616,5 @@ export const localAdapter = Effect.fn("journey.localAdapter")(
       patienceSeconds: 30,
     });
     return [origin, release] as const;
-  },
-);
-
-const containerFilter = (name: string): string => `name=^workerd-[0-9a-f]+-${name}-`;
-
-const makeLocalWorkerHandle = (
-  origin: string,
-  release: string,
-  name: string,
-  evidence: string,
-) => {
-  const containers = (options?: { readonly includeStopped?: boolean }) =>
-    Effect.gen(function* () {
-      const listed = yield* runDocker([
-        "ps",
-        ...(options?.includeStopped ? ["--all"] : []),
-        "--filter",
-        containerFilter(name),
-        "--format",
-        "{{json .}}",
-      ]);
-      const records = parseJsonlObjects(new TextEncoder().encode(listed));
-      return new Set(
-        records
-          .map(
-            ({ record }) => record as { readonly ID: string; readonly Image: string },
-          )
-          .filter(({ Image }) => !Image.includes("cloudflare/proxy-everything"))
-          .map(({ ID }) => ID),
-      );
-    });
-
-  const bun = <T = unknown>(container: string, source: string) =>
-    Effect.gen(function* () {
-      yield* checkFlag(
-        (yield* containers()).has(container),
-        "the page container is not owned by this verifier",
-      );
-      const result = yield* runDocker(
-        ["exec", "--interactive", container, "bun", "-"],
-        { input: source, timeoutSeconds: 120 },
-      );
-      const lines = result.trimEnd().split("\n");
-      return JSON.parse(lines.at(-1) ?? "") as T;
-    });
-
-  const stop = (container: string) =>
-    Effect.gen(function* () {
-      yield* checkFlag(
-        (yield* containers()).has(container),
-        "refusing to stop another run's container",
-      );
-      yield* runDocker(["stop", "--time", "60", container], { timeoutSeconds: 120 });
-      yield* checkFlag(
-        !(yield* containers()).has(container),
-        "the page container started again after it stopped",
-      );
-      const code = (yield* runDocker(["wait", container])).trim();
-      yield* checkFlag(
-        code !== "137",
-        "the page container was killed before its server finished stopping",
-      );
-      yield* waitForHostNetwork();
-    });
-
-  const empty = (container: string, paths: ReadonlyArray<string>) =>
-    Effect.gen(function* () {
-      yield* checkFlag(
-        !(yield* containers()).has(container),
-        "refusing to change a running page container's files",
-      );
-      const emptyFile = path.join(yield* tempDirectory("leaf-empty-"), "empty");
-      fsSync.writeFileSync(emptyFile, "");
-      for (const target of paths) {
-        yield* runDocker(["cp", emptyFile, `${container}:${target}`]);
-      }
-    }).pipe(Effect.scoped);
-
-  return { origin, release, evidence, containers, bun, stop, empty };
-};
-
-export type LocalWorkerHandle = ReturnType<typeof makeLocalWorkerHandle>;
-
-/** What `localWorker` changes of `worker/wrangler.toml`. */
-interface WranglerConfig {
-  env?: unknown;
-  name: string;
-  main: string;
-  readonly assets: { directory: string };
-  readonly containers: ReadonlyArray<{
-    readonly images: Readonly<
-      Record<string, { dockerfile: string; build_context: string }>
-    >;
-  }>;
-}
-
-/** Serve the built site through `wrangler dev` and its Docker page container (`website-worker`). */
-export const localWorker = Effect.fn("journey.localWorker")(
-  function* (): Effect.fn.Return<
-    LocalWorkerHandle,
-    CliError.UserError,
-    JourneyServices | Scope.Scope
-  > {
-    const out = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "site-verify"));
-    const name = `lv-${Buffer.from(path.basename(out)).toString("hex")}`;
-    const imageTag = `${name}:latest`;
-    const logPath = path.join(out, "wrangler-dev.log");
-    let builtImage: string | null = null;
-
-    yield* Effect.addFinalizer(() =>
-      Effect.gen(function* () {
-        const listed = yield* runProcess("docker", [
-          "ps",
-          "--all",
-          "--quiet",
-          "--filter",
-          containerFilter(name),
-        ]).pipe(Effect.orElseSucceed(() => ({ exitCode: 0, stdout: "", stderr: "" })));
-        const started = listed.stdout.trim().split(/\s+/).filter(Boolean);
-        if (started.length > 0) {
-          yield* runProcess("docker", ["rm", "--force", ...started]).pipe(
-            Effect.ignore,
-          );
-        }
-        if (builtImage !== null) {
-          yield* runProcess("docker", ["image", "rm", "--force", builtImage]).pipe(
-            Effect.ignore,
-          );
-        }
-      }),
-    );
-
-    const root = yield* tempDirectory("leaf-worker-");
-    const contextDir = path.join(root, "context");
-    yield* copyWorkingTree(contextDir, [
-      "worker/Dockerfile",
-      "package.json",
-      "pnpm-lock.yaml",
-      "pnpm-workspace.yaml",
-      "worker/codex-config.toml",
-    ]);
-    yield* FileLock.use((fileLock) =>
-      fileLock.withLock(siteLock(SITE), () =>
-        Effect.sync(() => {
-          for (const [from, to] of [
-            [SITE, path.join(contextDir, ".tmp", "site")],
-            [installTree(SITE), path.join(contextDir, ".tmp", "site-install")],
-            [assetSite(SITE), path.join(root, "assets")],
-          ] as const) {
-            fsSync.cpSync(from, to, { recursive: true });
-          }
-        }),
-      ),
-    ).pipe(Effect.provide(FileLock.layer), Effect.mapError(asUserError));
-
-    const release = yield* builtRelease(path.join(contextDir, ".tmp", "site"));
-
-    const dockerBuild = yield* runProcess(
-      "docker",
-      [
-        "build",
-        "--platform",
-        "linux/amd64",
-        "--file",
-        path.join(contextDir, "worker", "Dockerfile"),
-        "--tag",
-        imageTag,
-        contextDir,
-      ],
-      { cwd: REPO_ROOT },
-    );
-    fsSync.writeFileSync(logPath, dockerBuild.stdout + dockerBuild.stderr);
-    if (dockerBuild.exitCode !== 0) {
-      return yield* userError(
-        `docker build exited ${dockerBuild.exitCode}:\n${dockerBuild.stdout}${dockerBuild.stderr}`,
-      );
-    }
-    builtImage = imageTag;
-
-    const config = parseToml(
-      fsSync.readFileSync(path.join(REPO_ROOT, "worker", "wrangler.toml"), "utf8"),
-    ) as unknown as WranglerConfig;
-    delete config.env;
-    config.name = name;
-    config.main = path.join(REPO_ROOT, "worker", "src", "index.ts");
-    config.assets.directory = path.join(root, "assets");
-    for (const { images } of config.containers) {
-      for (const build of Object.values(images)) {
-        build.dockerfile = path.join(contextDir, "worker", "Dockerfile");
-        build.build_context = contextDir;
-      }
-    }
-    const configPath = path.join(root, "wrangler.json");
-    fsSync.writeFileSync(configPath, JSON.stringify(config));
-
-    const origin = yield* scopedServer({
-      command: [
-        "node",
-        WRANGLER_SERVER,
-        REPO_ROOT,
-        configPath,
-        path.join(root, "state"),
-      ],
-      cwd: path.join(REPO_ROOT, "worker"),
-      logPath,
-      appendLog: true,
-      event: "local_worker_ready",
-      healthPath: "/",
-      patienceSeconds: 180,
-    });
-
-    const worker = makeLocalWorkerHandle(origin, release, name, out);
-
-    // Registered after `scopedServer`, so LIFO runs this first on failure,
-    // appending container logs to `logPath` before `scopedServer` dumps it.
-    yield* Effect.addFinalizer((exit) =>
-      exit._tag !== "Failure"
-        ? Effect.void
-        : Effect.gen(function* () {
-            const ids = yield* worker
-              .containers({ includeStopped: true })
-              .pipe(Effect.result);
-            if (ids._tag === "Failure") {
-              fsSync.appendFileSync(
-                logPath,
-                `Cannot collect container logs: ${errorMessage(ids.failure)}\n`,
-              );
-              return;
-            }
-            for (const container of ids.success) {
-              fsSync.appendFileSync(logPath, `Container ${container} log:\n`);
-              const logs = yield* runProcess("docker", ["logs", container]).pipe(
-                Effect.timeoutOption(Duration.seconds(10)),
-                Effect.orElseSucceed(() => Option.none()),
-              );
-              if (Option.isSome(logs)) {
-                fsSync.appendFileSync(logPath, logs.value.stdout + logs.value.stderr);
-              }
-            }
-          }),
-    );
-
-    return worker;
   },
 );

@@ -35,14 +35,18 @@ import { userError } from "../lib/cli.ts";
 import { pinnedAssets } from "../lib/leaf-assets.ts";
 import { answered } from "../lib/page-client.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import {
+  assetSite,
+  builtRelease,
+  saidErrors,
+  waitForHostNetwork,
+} from "../lib/website.ts";
 import { useTempDirs } from "../test-helpers.ts";
 import { AgentProfile, type BrowserSession } from "./_journey/shared.ts";
 import {
   codexHome,
   installCodexPlugin,
   makeBrowserEnd,
-  saidErrors,
-  waitForHostNetwork,
   websiteSession,
 } from "./_journey/website.ts";
 import { checkLinks, publishPages } from "./_site/build.ts";
@@ -53,7 +57,6 @@ import {
   type WorkflowArtifact,
   type WorkflowRun,
 } from "./_site/carry.ts";
-import { assetSite, builtRelease } from "./_site/common.ts";
 import { makeDemoWaiter, type WaitProcessHandle } from "./_site/demo.ts";
 import { bootstrapAssets, serveExamples } from "./_site/previews.ts";
 import {

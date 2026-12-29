@@ -33,11 +33,8 @@ import {
   pluginRoot,
   recordSince,
 } from "../storage/files";
-import {
-  type LockedRecordError,
-  pageStands,
-  type RecordCorruptError,
-} from "../storage/records";
+import { type LockedRecordError, pageStands } from "../storage/records";
+import type { RecordCorruptError } from "../platform/refusals";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { makeCodexTranscripts } from "./codex-transcript";
 import {

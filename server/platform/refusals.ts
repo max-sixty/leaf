@@ -176,6 +176,15 @@ export interface RefusalJson {
   readonly usage?: string | undefined;
 }
 
+export class RecordCorruptError extends Schema.TaggedError<
+  RecordCorruptError,
+  { readonly brand: unique symbol }
+>()("RecordCorruptError", {
+  path: Schema.String,
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
+
 export class RefusedError extends Schema.TaggedError<
   RefusedError,
   { readonly brand: unique symbol }

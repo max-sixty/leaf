@@ -15,9 +15,9 @@ import { actingOn } from "../platform/command-result";
 import { FileLockError } from "../platform/file-lock";
 import { errorCode, fileCtimeMs, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
+import { pluginRoot } from "../platform/plugin-root";
 import { RefusedError } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
-import { pluginRoot } from "./plugin-root";
 
 export { pluginRoot };
 

@@ -28,13 +28,16 @@ import { isDarwin, writeFdLine } from "../platform/fs-ops";
 import { readEnv, retryDelaySeconds } from "../platform/util";
 import { findExecutable } from "../platform/which";
 import { Leases } from "../platform/leases";
-import { RefusedError, errorMessage } from "../platform/refusals";
+import {
+  RefusedError,
+  errorMessage,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
 import { launcher } from "../storage/files";
 import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
 import { isRunningLeaf, payloadProvenance } from "../source/layer";
-import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";

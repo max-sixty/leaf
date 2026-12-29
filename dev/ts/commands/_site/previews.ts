@@ -31,8 +31,9 @@ import { catalogSources } from "../../lib/docs.ts";
 import { openImageEditor } from "../../lib/images.ts";
 import { pinnedAssets, publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { scopedServer, serveSite, SITE } from "../../lib/website.ts";
 import { buildSite, publishPages } from "./build.ts";
-import { scopedServer, serveSite, SITE, SiteServingLayer } from "./common.ts";
+import { SiteServingLayer } from "./common.ts";
 import { captureDemo } from "./demo.ts";
 
 const WINDOW: ViewportWindow = { size: [1120, 700] };

@@ -30,7 +30,11 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, localNowIso } from "../platform/refusals";
+import {
+  RefusedError,
+  localNowIso,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import {
   type ActivatedPageContext,
   type HeldActivation,
@@ -54,7 +58,6 @@ import {
   versionRevisions,
 } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { PRESENCE_CACHE_TTL, Presence, presenceFingerprint } from "../agents/presence";
 import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";

@@ -4,8 +4,7 @@
  */
 import { Context, type Duration, type Effect, type PlatformError } from "effect";
 import type { StartLock } from "../platform/file-lock";
-import type { RefusedError } from "../platform/refusals";
-import type { RecordCorruptError } from "../storage/records";
+import type { RefusedError, RecordCorruptError } from "../platform/refusals";
 import type { HarnessInstance } from "./harnesses/index";
 
 export interface ServerControlService {

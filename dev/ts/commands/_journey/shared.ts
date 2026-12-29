@@ -101,7 +101,7 @@ import { prepareReviewPage } from "../../lib/visits.ts";
 // Constants & scenario definitions
 // ============================================================================
 
-export { checkFlag, clockS, leftRunningPidsFromPs, makeCommands, stopLeftRunning };
+export { clockS, leftRunningPidsFromPs, makeCommands, stopLeftRunning };
 
 export type JourneyServices = BunServices.BunServices;
 export type JourneyEffect<A> = Effect.Effect<A, CliError.UserError, JourneyServices>;

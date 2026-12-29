@@ -11,7 +11,7 @@ import path from "node:path";
 import { Effect, FileSystem, Path } from "effect";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { readEnv } from "../../../server/platform/util.ts";
-import { asUserError, userError } from "./cli.ts";
+import { asUserError, userError } from "./errors.ts";
 import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 

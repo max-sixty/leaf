@@ -30,7 +30,12 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, formatQuoted, localNowIso } from "../platform/refusals";
+import {
+  RefusedError,
+  formatQuoted,
+  localNowIso,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { NonNegativeInt } from "../platform/util";
 import { PageServices, pageUrl } from "../serving/service-record";
 import {
@@ -90,7 +95,6 @@ import {
   versionDescriptors,
 } from "../source/revisions";
 import { DATA_DIR, canonicalPath, resolvePageDir } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 
 /** Default message count for `leaf page state PAGE THREAD`. */
 const HISTORY_LIMIT = 50;

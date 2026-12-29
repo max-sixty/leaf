@@ -23,7 +23,7 @@ import { parseSourceDocument } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
 import { sessionKey } from "../../../server/storage/state-home.ts";
 import { runArmLeaf, spawnTempServer } from "../lib/arms.ts";
-import { decodeDeliveryJson } from "../lib/cli.ts";
+import { decodeDeliveryJson } from "../lib/delivery-json.ts";
 import { recordRunContext } from "../lib/fixtures.ts";
 import { makePageClient, type PageStateSnapshot } from "../lib/page-client.ts";
 import {
@@ -89,14 +89,13 @@ import {
   turnFailed,
   type UserEnd,
 } from "./_journey/shared.ts";
+import { scopedServer, WRANGLER_SERVER } from "../lib/website.ts";
 import {
   awaitReplyShown,
   codexHome,
   makeBrowserEnd,
   withUserAt,
-  WRANGLER_SERVER,
 } from "./_journey/website.ts";
-import { scopedServer } from "./_site/common.ts";
 import { useTempDirs } from "../test-helpers.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev/leaf-dev");

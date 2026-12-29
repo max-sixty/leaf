@@ -46,8 +46,9 @@ import {
 import { armLeafRunner } from "../../lib/arms.ts";
 import { fileStem } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { assetSite, HOSTED_PACKAGE } from "../../lib/website.ts";
 import { buildSite, productPage, publishedSources } from "./build.ts";
-import { assetSite, HOSTED_PACKAGE, SiteServingLayer, SOCIAL_CARD } from "./common.ts";
+import { SiteServingLayer, SOCIAL_CARD } from "./common.ts";
 
 const FEATURE_GALLERY = path.join(
   REPO_ROOT,

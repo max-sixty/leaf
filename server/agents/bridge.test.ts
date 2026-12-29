@@ -21,7 +21,7 @@ import { FileLock } from "../platform/file-lock";
 import { openFileDescriptor } from "../platform/fs-ops";
 import { ProcessInfo } from "../platform/process-info";
 import { launcher } from "../storage/files";
-import { RecordCorruptError } from "../storage/records";
+import { RecordCorruptError } from "../platform/refusals";
 import { inDirectory } from "../serving/serving-test-helpers";
 import { StateHome } from "../storage/state-home";
 import { BridgeError, runBridgeClient, runBridgeServe, SandboxBridge } from "./bridge";

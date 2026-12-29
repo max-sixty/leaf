@@ -14,7 +14,7 @@ import {
   unfoldRow,
   waitUntilReady,
 } from "../browser.ts";
-import { decodeDeliveryJsonSync } from "../cli.ts";
+import { decodeDeliveryJsonSync } from "../delivery-json.ts";
 import type { DriveContext } from "../visits.ts";
 import {
   agentAtWork,

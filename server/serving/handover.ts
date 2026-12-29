@@ -28,7 +28,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { type RefusedError } from "../platform/refusals";
+import type { RefusedError, RecordCorruptError } from "../platform/refusals";
 import { elapsedMs, readEnv } from "../platform/util";
 import {
   type Activation,
@@ -50,7 +50,6 @@ import {
 } from "../records/render-reading";
 import { RevisionCache, loadRevision, revisionWritten } from "../source/revisions";
 import { pluginRoot } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { sourceReading } from "./page-inputs";
 import { WakeNotifier } from "./services";
 

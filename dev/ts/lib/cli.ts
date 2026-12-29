@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { Context, DateTime, Effect, FileSystem, Option, Schema } from "effect";
 import { type CliError, Command, CommandSpec } from "effect/cli";
-import { DeliveryReadResultSchema } from "../../../server/commands/delivery.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { asUserError, tryAsync, tryUser, userError } from "./errors.ts";
 
@@ -78,30 +77,6 @@ export const decodeJson = <S extends Schema.Top & { readonly DecodingServices: n
   label?: string,
 ): Effect.Effect<S["Type"], CliError.UserError> =>
   tryUser(() => decodeJsonSync(schema, text, label));
-
-const DeliveryOutputSchema = Schema.Struct({
-  ...DeliveryReadResultSchema.fields,
-  batches: Schema.Array(
-    Schema.Struct({
-      events: Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          text: Schema.optionalKey(Schema.String),
-          answer: Schema.optionalKey(Schema.Struct({ ref: Schema.String })),
-        }),
-      ),
-    }),
-  ),
-});
-
-export const decodeDeliveryJsonSync = (text: string) =>
-  decodeJsonSync(DeliveryOutputSchema, text, "delivery JSON");
-
-export const decodeDeliveryJson = (
-  text: string,
-  label = "delivery JSON",
-): Effect.Effect<typeof DeliveryOutputSchema.Type, CliError.UserError> =>
-  decodeJson(DeliveryOutputSchema, text, label);
 
 /** Allocate one evidence directory named `run-YYYYMMDD-HHMMSS-…` under `parent`. */
 export const evidenceDirectory = Effect.fn("dev.evidenceDirectory")(function* (

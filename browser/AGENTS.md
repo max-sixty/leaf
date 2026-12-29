@@ -31,7 +31,9 @@ moves because of a change they didn't make, apart from earlier messages in the t
 they are in and the secondary controls named below.
 
 - **Controls stay where the user aims.** A press, hover, focus or key moves neither the
-  control under it nor that control's neighbours. A box grows away from the edge its
+  control under it nor that control's neighbours. `runtime/readings/user-place.js`
+  (`settingHoldLayer`) holds a control the user sets to this, whatever a page's own script
+  scrolls or closes in answer. A box grows away from the edge its
   controls stand on, or keeps its size while its controls are in use. Where pressing a
   control removes it, the result may take its place, as the next thread's Resolve does
   after a Resolve. Nothing hard to undo arrives under a pointer that hasn't moved.

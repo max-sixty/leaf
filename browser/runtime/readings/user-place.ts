@@ -15,8 +15,10 @@
    also returns them where a patch moved what they read between scrollers or into a
    closed disclosure.
 
-   Anchoring can't hold three places the user relies on, and one hold keeps each,
-   once, after the change has drawn:
+   Anchoring can't hold four places the user relies on, and one hold keeps each, once,
+   after the change has drawn:
+   - a control the user sets, such as a radio, as the page's own code scrolls the page or
+     closes a section above it in answer (`settingHoldLayer`, below);
    - a control under the user's hands below growth on screen, as an agent's turn
      arriving just above the reply box they type in, or an action joining Page Map
      just above the row they are on, which anchoring keeps still only where its anchor
@@ -129,11 +131,11 @@ import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
 import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
-import { focusBox, PRESS_FACE } from "../dom/focus-box.js";
+import { focusBox, pressAt, PRESS_FACE } from "../dom/focus-box.js";
 import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { PRESSES } from "../dom/control-selectors.js";
-import { browserScrolls, finishGlides } from "../dom/arrivals.js";
+import { PRESSES, SETTINGS } from "../dom/control-selectors.js";
+import { browserScrolls, finishGlides, watchScrolls } from "../dom/arrivals.js";
 import { pointerAt, pointerRestsAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
@@ -601,6 +603,70 @@ export function holdUserPlace(holds: (place: Element | Range) => boolean = () =>
     }
   };
 }
+
+// How long after a press first draws the page's code may still answer it by scrolling:
+// Firefox starts a smooth scroll some frames later, and code may wait on a message or a
+// short request. It is too short for a hand to reach what the page hears scroll with no
+// input behind it: an embedded frame under the wheel, or Firefox's scrollbar.
+const ANSWER_MS = 100;
+// Reads where `control`, which the user is setting, stands on screen and keeps it there
+// until `ANSWER_MS` have passed, the user acts again or Leaf lands them somewhere. A
+// control no scroll moves, as one in a stuck bar, leaves what the user reads to be kept,
+// from a scroll alone, since what the setting itself lays out anew may move it. The
+// return ends the hold. Null where nothing is held.
+function holdSetting(control: Element, ended: () => void) {
+  const rides = placeOf(control);
+  const place = rides ?? readingAt(document.body);
+  const boxes = [...scrollersOf(place)];
+  if (!place || boxes.some(browserScrolls)) return null;
+  // Each box takes back its own scroll, outermost first: it holds the next box in, and
+  // the innermost holds the control.
+  const holds = [place, ...boxes.slice(0, -1)].map(holdPlaceOf).reverse();
+  const choices = scrollChoices();
+  const keep = () => {
+    if (steeredSince(choices)) end();
+    else for (const hold of holds) hold();
+  };
+  const unwatch = watchScrolls((box) => {
+    if (box && boxes.includes(box) && browserScrolls(box)) keep();
+  });
+  const unhear = onUserInput(({ type }) => type !== "input" && end());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const frame = nextRender(() => {
+    timer = setTimeout(end, ANSWER_MS);
+    if (rides) keep();
+  });
+  const end = () => {
+    unwatch();
+    unhear();
+    cancelRender(frame);
+    clearTimeout(timer);
+    ended();
+  };
+  return end;
+}
+/** Keeps a control the user sets on the page (`SETTINGS`) where they pressed it, whatever
+ *  the page's own code does in answer. `scrollIntoView` and `focus` scroll every box
+ *  around their target, the page included, even from inside an embedded frame, and a
+ *  section closing above the control carries it up with nothing scrolled at all. A key
+ *  turns a range or a select with no click, so its `input` is heard too. */
+export const settingHoldLayer = Layer.effectDiscard(
+  Effect.gen(function* () {
+    let end: (() => void) | null = null;
+    const set = (event: Event) => {
+      const at = event.composedPath()[0];
+      const press = !end && at instanceof Element ? pressAt(at) : null;
+      if (!press?.control?.matches(SETTINGS) || inChrome(press.box)) return;
+      end = holdSetting(focusBox(press.box) ?? press.box, () => {
+        end = null;
+      });
+    };
+    const signal = yield* Effect.abortSignal;
+    const capture = { capture: true, passive: true, signal };
+    for (const type of ["click", "input"]) window.addEventListener(type, set, capture);
+    yield* Effect.addFinalizer(() => Effect.sync(() => end?.()));
+  }),
+);
 
 /** The document root's hold on the user's place across what Effect UI draws of a
  *  reading (the header): around each flush from the reading's adoption to the frame it

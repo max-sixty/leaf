@@ -84,6 +84,12 @@ Leaf asks five things of page code:
   after each in-place revision, so one listener for it can draw and bind to new elements
   both times. Fill a form's fields as the script starts, not in that listener, which would
   write over the user's settings at each revision.
+- **Scroll only the box you mean**: `scrollIntoView()` and `focus()` scroll every box around
+  their target, the page included, even when called inside an embedded frame. To show a
+  part of a preview, call `scrollTo` on the box or frame window that holds the part, and
+  `focus({ preventScroll: true })`. Leaf keeps a checkbox, radio, slider, select, toggle
+  or disclosure where the user pressed it, undoing what a script scrolls in answer. To
+  take the user somewhere from one, set `location.hash` to the place's `id`.
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
 

@@ -1056,7 +1056,9 @@ export function createThreadRoutes(
         travel,
         reader: "standing",
       });
-    const landed = await openPageThread(name, {
+    const message = thread.msgs.find(({ key }) => key === name);
+    if (!message) return null;
+    const landed = await openPageThread(message.id, {
       part: "message",
       intent,
       travel,
@@ -1072,7 +1074,7 @@ export function createThreadRoutes(
     const route = threadDraft(context);
     const thread = route ? draftThread(route, readAtom(threadStateAtom)) : null;
     if (!thread || route?.part !== "rewrite") return thread;
-    const message = thread.msgs.find(({ id }) => id === route.name);
+    const message = thread.msgs.find(({ key }) => key === route.name);
     return message && editable(message) && !deleted(message) ? thread : null;
   }
 

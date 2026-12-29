@@ -244,6 +244,10 @@
     opacity: 0;
   }
 }
+.lf-msg-control:disabled {
+  opacity: calc(var(--lf-msg-offered, 0) * 0.5);
+  cursor: not-allowed;
+}
 /* Leaf's controls size at their border. The document's reset says so in chrome.css,
    which a declared shadow tree doesn't read, so a tree says it here. */
 :where(:host .lf-ui, :host .lf-ui *),

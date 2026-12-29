@@ -234,6 +234,9 @@
   :where(.lf-scroll:not(leaf-text)) {
     overflow-x: auto;
     min-width: 0;
+    /* A table's rows reach its edges, so it holds the room their marks take there. */
+    margin: calc(-1 * var(--lf-focus-ring-w));
+    padding: var(--lf-focus-ring-w);
   }
   :where(.lf-scroll) > :where(img, svg:not([data-lf-symbol]), video) {
     max-width: none;

@@ -2,8 +2,16 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, FileSystem, Path, Queue, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { jsonlLine } from "../platform/command-result";
+import { FileLock } from "../platform/file-lock";
+import { appendFdAtomic, fstatFd } from "../platform/fs-ops";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
-import { collectStreamText, getMainTs, runMainProcess } from "./cli-test-helpers";
+import {
+  collectStreamText,
+  getMainTs,
+  runMainProcess,
+  runMainTruncatedStdout,
+} from "./cli-test-helpers";
 
 const spawnFollower = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -47,50 +55,24 @@ const spawnFollower = (args: ReadonlyArray<string>) =>
     };
   });
 
-const appendFromPython = (
+const appendLockedRecords = (
   logPath: string,
   records: ReadonlyArray<Record<string, unknown>>,
 ) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const script = `
-import fcntl, json, os, sys
-log_path = sys.argv[1]
-records = json.loads(sys.argv[2])
-fd = os.open(log_path, os.O_RDWR)
-try:
-    fcntl.flock(fd, fcntl.LOCK_EX)
-    try:
-        end = os.lseek(fd, 0, os.SEEK_END)
-        lines = []
-        for rec in records:
-            line = json.dumps(rec, ensure_ascii=False)
-            for ch in "\\u2028\\u2029\\u0085":
-                line = line.replace(ch, f"\\\\u{ord(ch):04x}")
-            lines.append(line + "\\n")
-        data = "".join(lines).encode("utf-8")
-        written = 0
-        while written < len(data):
-            written += os.pwrite(fd, data[written:], end + written)
-        os.fsync(fd)
-    finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-finally:
-    os.close(fd)
-`;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make("python3", ["-c", script, logPath, JSON.stringify(records)], {
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const status = yield* handle.exitStatus;
-    assert.strictEqual(status._tag, "Exited");
-    if (status._tag === "Exited") {
-      assert.strictEqual(Number(status.code), 0);
-    }
-  });
+  FileLock.use((locks) =>
+    locks.withLock(
+      logPath,
+      ({ fd }) =>
+        Effect.gen(function* () {
+          const { size } = yield* fstatFd(fd);
+          const bytes = new TextEncoder().encode(
+            records.map((rec) => `${jsonlLine(rec)}\n`).join(""),
+          );
+          yield* appendFdAtomic(fd, bytes, Number(size));
+        }),
+      { openExisting: true },
+    ),
+  ).pipe(Effect.provide(FileLock.layer));
 
 describe("commands/page-events (subprocess)", () => {
   it.live(
@@ -243,7 +225,7 @@ describe("commands/page-events (subprocess)", () => {
   );
 
   it.live(
-    "--follow streams live appends written by Python and exits 0 cleanly on SIGTERM and SIGINT",
+    "--follow streams live appends written concurrently and exits 0 cleanly on SIGTERM and SIGINT",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -261,8 +243,8 @@ describe("commands/page-events (subprocess)", () => {
         assert.strictEqual(ev1.seq, 1);
         assert.strictEqual(ev1.id, "e1");
 
-        // Python appends two live events (including unknown kind + U+2028 line separator).
-        yield* appendFromPython(logPath, [
+        // Another process appends two live events (including unknown kind + U+2028 line separator).
+        yield* appendLockedRecords(logPath, [
           {
             id: "py1",
             kind: "comment",
@@ -302,7 +284,7 @@ describe("commands/page-events (subprocess)", () => {
           "--after",
           "3",
         ]);
-        yield* appendFromPython(logPath, [
+        yield* appendLockedRecords(logPath, [
           { id: "py3", kind: "comment", author: "user", text: "after resume" },
         ]);
         const ev4 = yield* resumed.nextEvent;
@@ -322,11 +304,9 @@ describe("commands/page-events (subprocess)", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const mainTs = yield* getMainTs;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ev-pipe-" });
         const logPath = pathService.join(dir, EVENTS_FILE);
-        // Write 2,000 events (> pipe buffer) so writing after `head -1` hits EPIPE.
+        // Write 2,000 events (> pipe buffer) so closing stdout after line 1 hits EPIPE.
         const pad = "x".repeat(200);
         const lines =
           Array.from({ length: 2000 }, (_, i) =>
@@ -334,29 +314,17 @@ describe("commands/page-events (subprocess)", () => {
           ).join("\n") + "\n";
         yield* fs.writeFileString(logPath, lines);
 
-        for (const followFlag of ["", "--follow"]) {
-          const cmd = `set -o pipefail; ${JSON.stringify(process.execPath)} --no-install ${JSON.stringify(mainTs)} page events ${JSON.stringify(dir)} ${followFlag} | head -1`;
-          const handle = yield* spawner.spawn(
-            ChildProcess.make("bash", ["-c", cmd], {
-              stdin: "ignore",
-              stdout: "pipe",
-              stderr: "pipe",
-            }),
+        for (const extra of [[], ["--follow"]] as const) {
+          const piped = yield* runMainTruncatedStdout(
+            ["page", "events", dir, ...extra],
+            (text) => text.includes("\n"),
           );
-          const [stdout, stderr, status] = yield* Effect.all(
-            [
-              collectStreamText(handle.stdout),
-              collectStreamText(handle.stderr),
-              handle.exitStatus,
-            ],
-            { concurrency: "unbounded" },
-          );
-          assert.strictEqual(status._tag, "Exited");
-          if (status._tag === "Exited") {
-            assert.strictEqual(Number(status.code), 0);
-          }
-          assert.strictEqual(stderr, "");
-          const first = JSON.parse(stdout.trim()) as Record<string, unknown>;
+          assert.strictEqual(piped.exitCode, 0, piped.stderr);
+          assert.strictEqual(piped.stderr, "");
+          const first = JSON.parse(piped.stdout.split("\n")[0]!) as Record<
+            string,
+            unknown
+          >;
           assert.strictEqual(first.seq, 1);
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

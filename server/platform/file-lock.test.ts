@@ -563,89 +563,92 @@ describe("FileLock", () => {
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
-  it.live(
-    "interoperates bidirectionally with Python fcntl.flock across processes",
-    () =>
-      Effect.gen(function* () {
-        const locks = yield* FileLock;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const efs = yield* FileSystem.FileSystem;
-        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-py-" });
-        const lockPath = path.join(dir, "cross.lock");
+  it.live("interoperates bidirectionally across processes with kernel flock(2)", () =>
+    Effect.gen(function* () {
+      const locks = yield* FileLock;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const efs = yield* FileSystem.FileSystem;
+      const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-xproc-" });
+      const lockPath = path.join(dir, "cross.lock");
+      const flockModule = path.resolve(import.meta.dirname, "flock.ts");
 
-        // Direction 1: Python holds fcntl.flock(LOCK_EX); Bun probes, times out, then acquires on release.
-        const pyHolderCode = [
-          "import fcntl, sys",
-          `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-          "fcntl.flock(f, fcntl.LOCK_EX)",
-          'sys.stdout.write("LOCKED\\n"); sys.stdout.flush()',
-          "sys.stdin.readline()",
-          "fcntl.flock(f, fcntl.LOCK_UN)",
-          "f.close()",
-        ].join("\n");
+      // Direction 1: child holds flock(LOCK_EX); parent probes, times out, then acquires on release.
+      const holderCode = [
+        'import * as fs from "node:fs";',
+        `import { LOCK_EX, LOCK_UN, openFlock } from ${JSON.stringify(flockModule)};`,
+        'const { flock } = openFlock(process.platform === "darwin" ? "darwin" : "linux");',
+        `const fd = fs.openSync(${JSON.stringify(lockPath)}, "a+");`,
+        "if (flock(fd, LOCK_EX) !== 0) process.exit(2);",
+        'process.stdout.write("LOCKED\\n");',
+        "for await (const _ of Bun.stdin.stream()) break;",
+        "flock(fd, LOCK_UN);",
+        "fs.closeSync(fd);",
+      ].join("\n");
 
-        const releasePy = yield* Deferred.make<void>();
-        const pyChild = yield* spawner.spawn(
-          ChildProcess.make("python3", ["-c", pyHolderCode], {
-            stdin: {
-              stream: Stream.fromEffect(
-                Deferred.await(releasePy).pipe(
-                  Effect.as(new TextEncoder().encode("go\n")),
-                ),
+      const releaseChild = yield* Deferred.make<void>();
+      const holderChild = yield* spawner.spawn(
+        ChildProcess.make(process.execPath, ["--no-install", "-e", holderCode], {
+          stdin: {
+            stream: Stream.fromEffect(
+              Deferred.await(releaseChild).pipe(
+                Effect.as(new TextEncoder().encode("go\n")),
               ),
-            },
-          }),
-        );
+            ),
+          },
+        }),
+      );
 
-        const firstLine = yield* pyChild.stdout.pipe(
-          Stream.decodeText(),
-          Stream.splitLines,
-          Stream.runHead,
-        );
-        if (Option.isNone(firstLine)) assert.fail("expected LOCKED line from Python");
-        assert.strictEqual(firstLine.value.trim(), "LOCKED");
+      const firstLine = yield* holderChild.stdout.pipe(
+        Stream.decodeText(),
+        Stream.splitLines,
+        Stream.runHead,
+      );
+      if (Option.isNone(firstLine)) assert.fail("expected LOCKED line from child");
+      assert.strictEqual(firstLine.value.trim(), "LOCKED");
 
-        assert.isTrue(yield* locks.probeHeld(lockPath));
-        assert.isTrue(Option.isNone(yield* locks.takeLease(lockPath)));
-        const timeoutErr = yield* locks
-          .withLock(lockPath, () => Effect.void, {
-            deadline: "40 millis",
-          })
-          .pipe(Effect.flip);
-        assert.instanceOf(timeoutErr, LockTimeoutError);
+      assert.isTrue(yield* locks.probeHeld(lockPath));
+      assert.isTrue(Option.isNone(yield* locks.takeLease(lockPath)));
+      const timeoutErr = yield* locks
+        .withLock(lockPath, () => Effect.void, {
+          deadline: "40 millis",
+        })
+        .pipe(Effect.flip);
+      assert.instanceOf(timeoutErr, LockTimeoutError);
 
-        // Tell Python to unlock and exit; Bun must acquire immediately.
-        yield* Deferred.succeed(releasePy, undefined);
-        yield* pyChild.exitCode;
-        const bunAcquired = yield* locks.withLock(lockPath, () =>
-          Effect.succeed("acquired"),
-        );
-        assert.strictEqual(bunAcquired, "acquired");
+      // Tell child to unlock and exit; parent must acquire immediately.
+      yield* Deferred.succeed(releaseChild, undefined);
+      yield* holderChild.exitCode;
+      const bunAcquired = yield* locks.withLock(lockPath, () =>
+        Effect.succeed("acquired"),
+      );
+      assert.strictEqual(bunAcquired, "acquired");
 
-        // Direction 2: Bun holds FileLock; Python fcntl.flock(LOCK_EX | LOCK_NB) gets BlockingIOError.
-        const pyProbeCode = [
-          "import fcntl, sys",
-          `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-          "try:",
-          "    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)",
-          '    print("FREE")',
-          "    fcntl.flock(f, fcntl.LOCK_UN)",
-          "except BlockingIOError:",
-          '    print("BLOCKED")',
-          "finally:",
-          "    f.close()",
-        ].join("\n");
+      // Direction 2: parent holds FileLock; child flock(LOCK_EX | LOCK_NB) gets EWOULDBLOCK/EAGAIN.
+      const probeCode = [
+        'import * as fs from "node:fs";',
+        'import * as os from "node:os";',
+        `import { LOCK_EX, LOCK_NB, LOCK_UN, openFlock } from ${JSON.stringify(flockModule)};`,
+        'const { flock } = openFlock(process.platform === "darwin" ? "darwin" : "linux");',
+        `const fd = fs.openSync(${JSON.stringify(lockPath)}, "a+");`,
+        "const err = flock(fd, LOCK_EX | LOCK_NB);",
+        'if (err === 0) { console.log("FREE"); flock(fd, LOCK_UN); }',
+        'else if (err === os.constants.errno.EWOULDBLOCK || err === os.constants.errno.EAGAIN) { console.log("BLOCKED"); }',
+        "else { process.exit(2); }",
+        "fs.closeSync(fd);",
+      ].join("\n");
 
-        const whileLocked = yield* locks.withLock(lockPath, () =>
-          spawner.string(ChildProcess.make("python3", ["-c", pyProbeCode])),
-        );
-        assert.strictEqual(whileLocked.trim(), "BLOCKED");
+      const whileLocked = yield* locks.withLock(lockPath, () =>
+        spawner.string(
+          ChildProcess.make(process.execPath, ["--no-install", "-e", probeCode]),
+        ),
+      );
+      assert.strictEqual(whileLocked.trim(), "BLOCKED");
 
-        const afterUnlock = yield* spawner.string(
-          ChildProcess.make("python3", ["-c", pyProbeCode]),
-        );
-        assert.strictEqual(afterUnlock.trim(), "FREE");
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+      const afterUnlock = yield* spawner.string(
+        ChildProcess.make(process.execPath, ["--no-install", "-e", probeCode]),
+      );
+      assert.strictEqual(afterUnlock.trim(), "FREE");
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
   it.live("waits for a held lock once its copy of Leaf is gone", () => {
@@ -688,18 +691,25 @@ describe("FileLock", () => {
       const efs = yield* FileSystem.FileSystem;
       const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-turn-" });
       const lockPath = path.join(dir, "busy.lock");
+      const flockModule = path.resolve(import.meta.dirname, "flock.ts");
       const taker = [
-        "import fcntl, time",
-        `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-        "for turn in range(20):",
-        "    fcntl.flock(f, fcntl.LOCK_EX)",
-        '    if turn == 2: print("BUSY", flush=True)',
-        "    time.sleep(0.05)",
-        "    fcntl.flock(f, fcntl.LOCK_UN)",
-        "    time.sleep(0.005)",
+        'import * as fs from "node:fs";',
+        `import { LOCK_EX, LOCK_UN, openFlock } from ${JSON.stringify(flockModule)};`,
+        'const { flock } = openFlock(process.platform === "darwin" ? "darwin" : "linux");',
+        `const fd = fs.openSync(${JSON.stringify(lockPath)}, "a+");`,
+        "for (let turn = 0; turn < 20; turn++) {",
+        "  if (flock(fd, LOCK_EX) !== 0) process.exit(2);",
+        '  if (turn === 2) console.log("BUSY");',
+        "  await Bun.sleep(50);",
+        "  flock(fd, LOCK_UN);",
+        "  await Bun.sleep(5);",
+        "}",
+        "fs.closeSync(fd);",
       ].join("\n");
       const takers = yield* Effect.forEach([0, 1, 2], () =>
-        spawner.spawn(ChildProcess.make("python3", ["-c", taker])),
+        spawner.spawn(
+          ChildProcess.make(process.execPath, ["--no-install", "-e", taker]),
+        ),
       );
       for (const child of takers) {
         yield* child.stdout.pipe(

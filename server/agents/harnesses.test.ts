@@ -452,6 +452,9 @@ describe("agents/harnesses", () => {
             processInfo: () => Effect.succeed({ ppid: 1, name: "claude" }),
             ancestry: () => Effect.succeed([{ pid: process.pid, name: "claude" }]),
             processArgv: () => Effect.succeed(["claude"]),
+            listPids: Effect.succeed([]),
+            processEnv: () => Effect.undefined,
+            processCwd: () => Effect.undefined,
           }),
         );
 
@@ -720,6 +723,9 @@ describe("agents/harnesses", () => {
             ancestry: () =>
               Effect.succeed([{ pid: process.pid, name: "language_server" }]),
             processArgv: () => Effect.succeed(["claude"]),
+            listPids: Effect.succeed([]),
+            processEnv: () => Effect.undefined,
+            processCwd: () => Effect.undefined,
           }),
         );
 
@@ -1083,6 +1089,9 @@ console.log(resp);
             ancestry: () =>
               Effect.succeed([{ pid: process.pid, name: "language_server" }]),
             processArgv: () => Effect.succeed(["agy"]),
+            listPids: Effect.succeed([]),
+            processEnv: () => Effect.undefined,
+            processCwd: () => Effect.undefined,
           }),
         );
 

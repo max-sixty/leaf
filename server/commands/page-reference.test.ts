@@ -4,7 +4,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { LAYER_FILE } from "../source/layer";
 import { KERNEL_PROTOCOL, type RegistryObject } from "../source/registry";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
-import { getMainTs, runMainCli, runProcess } from "./cli-test-helpers";
+import { runMainCli, runMainTruncatedStdout } from "./cli-test-helpers";
 
 describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)", () => {
   it.live(
@@ -13,7 +13,6 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const mainTs = yield* getMainTs;
         const root = yield* pluginRoot();
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ref-cli-" });
         const pageDir = pathService.join(tmp, "demo");
@@ -143,9 +142,12 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         assert.strictEqual(okHtml.exitCode, 0, okHtml.stderr);
         assert.strictEqual(okHtml.stdout, okDir.stdout);
 
-        // Piped to `head -c 64` (triggers EPIPE on >100KB output) exits 0 quietly
-        const pipeCmd = `set -o pipefail; ${JSON.stringify(process.execPath)} --no-install ${JSON.stringify(mainTs)} page reference ${JSON.stringify(pageDir)} | head -c 64`;
-        const piped = yield* runProcess("bash", ["-c", pipeCmd], { cwd: root });
+        // Closing stdout after 64 bytes (triggers EPIPE on >100KB output) exits 0 quietly
+        const piped = yield* runMainTruncatedStdout(
+          ["page", "reference", pageDir],
+          (_text, bytes) => bytes >= 64,
+          { cwd: root },
+        );
         assert.strictEqual(piped.exitCode, 0, piped.stderr);
         assert.strictEqual(piped.stderr, "");
         assert.isTrue(piped.stdout.startsWith('{"$public-modules":'));

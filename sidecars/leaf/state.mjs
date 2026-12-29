@@ -3,8 +3,8 @@
  * for the Leaf sidecar (`main.mjs`). Zero external dependencies so Node tests run
  * it directly without `sidecar_sdk`.
  *
- * Page liveness, `server.lock` kernel leases, `state.Record` format isolation, and
- * `claim_is_active` stay in their canonical home in Python (`leaf page list`).
+ * Page liveness, `server.lock` kernel leases, record format isolation, and
+ * `Claims.isActive` stay in their canonical home in `server/` (`leaf page list`).
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -34,8 +34,8 @@ export function resolveStateHome(env = process.env) {
 
 /**
  * Atomically publish this Antigravity Desktop App Language Server's PID as a
- * canonical `state.Record` (`antigravity-app@67.json`, mode 0600) so
- * `sidecar_url` knows Leaf's sidecar is live.
+ * canonical record (`antigravity-app@67.json`, mode 0600) so `sidecar_url` knows
+ * Leaf's sidecar is live.
  */
 export function writeAppPid(env = process.env, { pid = process.ppid } = {}) {
   const home = resolveStateHome(env);
@@ -143,7 +143,7 @@ function execPageList(launcher, env, timeout) {
 
 /**
  * When a record in `page-listings/` or `claims/` was last written or removed. Leaf
- * replaces each record whole (`state.replace_bytes`), which moves its directory's time.
+ * replaces each record whole, which moves its directory's time.
  */
 function stateStamp(env) {
   const home = resolveStateHome(env);

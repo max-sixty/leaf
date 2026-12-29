@@ -162,3 +162,42 @@ export const runMainCliWithStdin = (
     env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
     stdin,
   });
+
+/**
+ * Spawn `server/main.ts` directly, read stdout until `stop(text, byteCount)` holds,
+ * then cancel the pipe reader to close the OS pipe and deliver kernel `EPIPE`.
+ */
+export const runMainTruncatedStdout = (
+  args: ReadonlyArray<string>,
+  stop: (text: string, byteCount: number) => boolean,
+  options?: { readonly cwd?: string | undefined },
+) =>
+  Effect.gen(function* () {
+    const mainTs = yield* getMainTs;
+    return yield* Effect.promise(async () => {
+      const proc = Bun.spawn([process.execPath, "--no-install", mainTs, ...args], {
+        ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const stderrPromise = new Response(proc.stderr).text();
+      const reader = proc.stdout.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      let byteCount = 0;
+      try {
+        while (!stop(text, byteCount)) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          byteCount += value.byteLength;
+          text += decoder.decode(value, { stream: true });
+        }
+      } finally {
+        await reader.cancel();
+      }
+      const exitCode = await proc.exited;
+      const stderr = await stderrPromise;
+      return { exitCode, stdout: text, stderr };
+    });
+  });

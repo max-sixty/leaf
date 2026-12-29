@@ -621,6 +621,9 @@ export const fakeProcLayer = (opts: {
       },
       ancestry: () => Effect.succeed(opts.ancestry),
       processArgv: (pid) => Effect.succeed(opts.argvByPid?.[pid]),
+      listPids: Effect.succeed(opts.ancestry.map((e) => e.pid)),
+      processEnv: () => Effect.undefined,
+      processCwd: () => Effect.undefined,
     }),
   );
 

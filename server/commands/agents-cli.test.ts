@@ -14,7 +14,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
-import { makeRealLiveLayer } from "../agents/journeys-test-helpers";
+import { makeRealLiveLayer, serverPidsFor } from "../agents/journeys-test-helpers";
 import { hook, hookContext } from "../agents/test-helpers";
 import { Sessions } from "../agents/sessions";
 import { type EventRecord, readEvents } from "../records/events";
@@ -23,6 +23,7 @@ import { answerRef } from "../records/tasks";
 import { buildThreads, updatesToAnswer } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
+import { leafServerSpawnSpec } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
@@ -31,13 +32,14 @@ import {
   EVENTS_FILE,
   KERNEL_PROTOCOL,
   PACKAGES_DIR,
+  pluginRoot,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
+  collectStreamText,
   getMainTs,
   runMainCli,
   runMainCliWithStdin,
-  runMainProcess,
   runProcess,
 } from "./cli-test-helpers";
 
@@ -93,7 +95,9 @@ const untilAnswers = Effect.fnUntraced(function* (url: string, wanted: boolean) 
 });
 
 const killServer = Effect.fnUntraced(function* (page: string, url: string) {
-  assert.isTrue(Bun.spawnSync(["pkill", "-KILL", "-f", `_serve ${page}`]).success);
+  const pids = yield* serverPidsFor(page);
+  assert.isTrue(pids.length > 0, `no _serve process found for ${page}`);
+  for (const pid of pids) process.kill(pid, "SIGKILL");
   yield* untilAnswers(url, false);
 });
 
@@ -2369,12 +2373,51 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ];
 
         // The wait stands still while its page's server dies and loses the address.
-        const later = yield* Effect.forkChild(runMainProcess(["wait", page], { env }));
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const spec = leafServerSpawnSpec(yield* pluginRoot(), pathService, [
+          "wait",
+          page,
+        ]);
+        const waitHandle = yield* spawner.spawn(
+          ChildProcess.make(spec.command, spec.args, {
+            env,
+            extendEnv: true,
+            stdin: "ignore",
+            stdout: "pipe",
+            stderr: "pipe",
+          }),
+        );
+        const waitPid = Number(waitHandle.pid);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            try {
+              process.kill(waitPid, "SIGCONT");
+            } catch {
+              // Wait process already exited.
+            }
+          }),
+        );
+        const later = yield* Effect.forkChild(
+          Effect.all(
+            [
+              collectStreamText(waitHandle.stdout),
+              collectStreamText(waitHandle.stderr),
+              waitHandle.exitStatus,
+            ],
+            { concurrency: "unbounded" },
+          ).pipe(
+            Effect.map(([stdout, stderr, status]) => ({
+              stdout,
+              stderr,
+              exitCode: status._tag === "Exited" ? Number(status.code) : -1,
+            })),
+          ),
+        );
         yield* handedOver(page, later);
-        const signal = (name: string, pattern: string) =>
-          assert.isTrue(Bun.spawnSync(["pkill", `-${name}`, "-f", pattern]).success);
-        signal("STOP", ` wait ${page}`);
-        signal("KILL", `_serve.*${page}`);
+        process.kill(waitPid, "SIGSTOP");
+        const srvPids = yield* serverPidsFor(page);
+        assert.isTrue(srvPids.length > 0, `no _serve process found for ${page}`);
+        for (const pid of srvPids) process.kill(pid, "SIGKILL");
         yield* Effect.acquireRelease(
           Effect.try(() =>
             Bun.serve({
@@ -2385,7 +2428,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ).pipe(Effect.retry(Schedule.spaced("20 millis"))),
           (other) => Effect.promise(() => other.stop(true)),
         );
-        signal("CONT", ` wait ${page}`);
+        process.kill(waitPid, "SIGCONT");
         const ended = yield* Fiber.join(later);
         assert.strictEqual(ended.exitCode, 2, ended.stderr);
         assert.deepStrictEqual(codes(JSON.parse(ended.stdout).findings), down);

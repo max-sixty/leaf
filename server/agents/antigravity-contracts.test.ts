@@ -99,6 +99,9 @@ const fixedProc = (pid: number) =>
     processInfo: () => Effect.succeed({ ppid: 1, name: "language_server" }),
     ancestry: () => Effect.succeed([{ pid, name: "language_server" }]),
     processArgv: () => Effect.succeed(["language_server"]),
+    listPids: Effect.succeed([]),
+    processEnv: () => Effect.undefined,
+    processCwd: () => Effect.undefined,
   });
 
 const makeLayer = (o: {

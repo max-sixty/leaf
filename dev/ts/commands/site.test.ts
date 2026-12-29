@@ -50,10 +50,12 @@ import {
   websiteSession,
 } from "./_journey/website.ts";
 import { checkLinks, publishPages } from "./_site/build.ts";
+import { zipSync } from "fflate";
 import {
   carryRelease,
   fileCount,
   savedTree,
+  unpackArtifactZip,
   type WorkflowArtifact,
   type WorkflowRun,
 } from "./_site/carry.ts";
@@ -204,6 +206,33 @@ describe("site carry", () => {
       );
     });
   }
+
+  it("unpacks a single zstd-compressed tar inside a GitHub artifact zip and refuses multiple members", async () => {
+    const dir = makeTempDir();
+    const tarBytes = await new Bun.Archive({
+      "_leaf/site.json": JSON.stringify({ release: "r1" }),
+      "index.html": "<!doctype html><p>hi</p>",
+    }).bytes();
+    const zipBytes = zipSync({
+      "site-assets.tar.zst": Bun.zstdCompressSync(tarBytes),
+    });
+    const tree = path.join(dir, "tree");
+    await Effect.runPromise(unpackArtifactZip(zipBytes, tree));
+    expect(fs.readFileSync(path.join(tree, "index.html"), "utf8")).toBe(
+      "<!doctype html><p>hi</p>",
+    );
+    expect(
+      JSON.parse(fs.readFileSync(path.join(tree, "_leaf", "site.json"), "utf8")),
+    ).toEqual({ release: "r1" });
+
+    const twoMembers = zipSync({
+      "a.tar.zst": new Uint8Array([1]),
+      "b.tar.zst": new Uint8Array([2]),
+    });
+    await expect(
+      Effect.runPromise(unpackArtifactZip(twoMembers, path.join(dir, "bad"))),
+    ).rejects.toThrow("expected 1 archive member in artifact.zip, got 2");
+  });
 });
 
 /** The milliseconds each frame of `gif` shows, read by walking its blocks. */

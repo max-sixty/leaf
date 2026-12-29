@@ -32,6 +32,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
 import { Claims } from "../agents/claims";
 import { Delivery, inlineDelivery } from "../agents/delivery";
+import { serverProcsFor } from "../agents/journeys-test-helpers";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
 import { startEvent } from "../agents/page-ops";
@@ -58,6 +59,7 @@ import { appendComment, appendEvent } from "../records/test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { ProcessInfo } from "../platform/process-info";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
@@ -1430,7 +1432,6 @@ describe("integration/live-lifecycle", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const rootDir = yield* pluginRoot();
         const leafBin = pathService.join(rootDir, "bin", "leaf");
         const basePath = yield* Config.String("PATH");
@@ -1452,42 +1453,17 @@ describe("integration/live-lifecycle", () => {
           runProcess(leafBin, args, { cwd, env: cliEnv, extendEnv: false });
 
         const serverCwdOf = Effect.fnUntraced(function* (pageDir: string) {
-          if (process.platform === "darwin") {
-            const lockOut = yield* spawner.string(
-              ChildProcess.make("lsof", [
-                "-F",
-                "p",
-                "--",
-                pathService.join(pageDir, SERVER_LOCK),
-              ]),
-            );
-            const pidMatch = /^p(\d+)/m.exec(lockOut);
-            assert.isNotNull(pidMatch, `no holder pid for ${pageDir}: ${lockOut}`);
-            const cwdOut = yield* spawner.string(
-              ChildProcess.make("lsof", [
-                "-a",
-                "-p",
-                pidMatch![1]!,
-                "-d",
-                "cwd",
-                "-Fn",
-              ]),
-            );
-            const cwdMatch = /^n(.+)$/m.exec(cwdOut);
-            assert.isNotNull(cwdMatch, `no cwd for pid ${pidMatch![1]}: ${cwdOut}`);
-            return yield* fs.realPath(cwdMatch![1]!);
-          }
-          const entries = yield* fs.readDirectory("/proc");
-          for (const entry of entries) {
-            if (!/^\d+$/.test(entry)) continue;
-            const raw = yield* fs
-              .readFileString(`/proc/${entry}/cmdline`)
-              .pipe(Effect.orElseSucceed(() => ""));
-            if (raw.includes("_serve") && raw.includes(pageDir)) {
-              return yield* fs.realPath(yield* fs.readLink(`/proc/${entry}/cwd`));
-            }
-          }
-          throw new Error(`no _serve process found for ${pageDir}`);
+          const procs = yield* serverProcsFor(pageDir);
+          assert.strictEqual(
+            procs.length,
+            1,
+            `expected 1 _serve process for ${pageDir}, got ${procs.length}`,
+          );
+          const cwd = yield* ProcessInfo.use((p) => p.processCwd(procs[0]!.pid)).pipe(
+            Effect.provide(ProcessInfo.layer),
+          );
+          assert.isDefined(cwd, `no cwd for pid ${procs[0]!.pid}`);
+          return yield* fs.realPath(cwd!);
         });
 
         const fastCtx = yield* Layer.build(makeRealFastLayer(cliEnv));

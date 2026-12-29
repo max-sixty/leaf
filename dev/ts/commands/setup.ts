@@ -45,13 +45,31 @@ const PLAYWRIGHT = ["exec", "playwright"] as const;
 const SYSTEM_PACKAGES = ["fonts-dejavu", "bubblewrap"] as const;
 const IMAGE = "https://mcr.microsoft.com/v2/playwright";
 
+/** Parse `VERSION_CODENAME` from `os-release(5)`, stripping optional surrounding quotes. */
+export const parseOsReleaseCodename = (osRelease: string): string | undefined => {
+  const raw = /^VERSION_CODENAME=(.*)$/m.exec(osRelease)?.[1]?.trim();
+  if (!raw) return undefined;
+  if (
+    (raw.startsWith('"') && raw.endsWith('"')) ||
+    (raw.startsWith("'") && raw.endsWith("'"))
+  ) {
+    return raw.slice(1, -1);
+  }
+  return raw;
+};
+
 /** Run `command` where the user sees it and its output, returning its exit status. */
 const status = Effect.fn("setup.status")(function* (
   command: string,
-  ...args: ReadonlyArray<string>
+  args: ReadonlyArray<string>,
+  options?: { readonly env?: Readonly<Record<string, string | undefined>> },
 ) {
   yield* Console.log(`$ ${[command, ...args].map(shellQuote).join(" ")}`);
-  return yield* runInherited(command, args).pipe(
+  return yield* runInherited(
+    command,
+    args,
+    options?.env === undefined ? undefined : { env: options.env, extendEnv: true },
+  ).pipe(
     Effect.as(0),
     Effect.catchTag("ExitStatusError", ({ exitCode }) => Effect.succeed(exitCode)),
   );
@@ -62,7 +80,7 @@ const run = Effect.fn("setup.run")(function* (
   command: string,
   ...args: ReadonlyArray<string>
 ) {
-  const code = yield* status(command, ...args);
+  const code = yield* status(command, args);
   if (code !== 0)
     return yield* userError(
       `${[command, ...args].map(shellQuote).join(" ")} exited with status ${code}`,
@@ -83,7 +101,7 @@ const installSystemPackages = Effect.gen(function* () {
   // sudo and the network, so setup installs them only where one is missing. The dry run
   // asks apt without either.
   const deps = [...PLAYWRIGHT, "install-deps"];
-  if ((yield* status("pnpm", ...deps, "--dry-run", ...BROWSERS)) !== 0)
+  if ((yield* status("pnpm", [...deps, "--dry-run", ...BROWSERS])) !== 0)
     yield* run("pnpm", ...deps, ...BROWSERS);
   // Playwright installs browser libraries, but not the complete DejaVu faces the suite's
   // fixed fontconfig requires, or the sandbox eval authors run in
@@ -141,9 +159,8 @@ const installBrowsersFromImage = Effect.gen(function* () {
     .trim()
     .split(/\s+/)
     .at(-1);
-  const release = yield* tryUser(
-    () =>
-      /^VERSION_CODENAME=(.*)$/m.exec(fs.readFileSync("/etc/os-release", "utf8"))?.[1],
+  const release = yield* tryUser(() =>
+    parseOsReleaseCodename(fs.readFileSync("/etc/os-release", "utf8")),
   );
   const machine = process.arch === "x64" ? "amd64" : process.arch;
   const tag = `v${version}-${release}-${machine}`;
@@ -169,6 +186,8 @@ const installBrowsersFromImage = Effect.gen(function* () {
         Effect.gen(function* () {
           const archive = path.join(raw, "layer.tar.gz");
           yield* tryUser(() => fs.writeFileSync(archive, blob));
+          // Keep `tar` for upstream OCI layers: Bun 1.5.0 `Bun.Archive.extract` silently
+          // drops tar hardlinks (typeflag `'1'`) and absolute symlinks.
           yield* runChecked("tar", ["-xzf", archive, "--no-same-owner", "-C", raw]);
           yield* tryUser(() => {
             const browsers = path.join(raw, "ms-playwright");
@@ -195,9 +214,11 @@ const installBrowsers = Effect.gen(function* () {
   //
   // Where CI is set, Playwright reinstalls Chrome on every run, on Linux through apt.
   // Otherwise it installs Chrome only where the host has none.
-  const install = ["CI=", "pnpm", ...PLAYWRIGHT, "install", "--no-remove"];
+  const install = [...PLAYWRIGHT, "install", "--no-remove"];
   const missing = Effect.filter([...BROWSERS, "chrome"], (browser) =>
-    status("env", ...install, browser).pipe(Effect.map((code) => code !== 0)),
+    status("pnpm", [...install, browser], { env: { CI: "" } }).pipe(
+      Effect.map((code) => code !== 0),
+    ),
   );
 
   const refused = yield* missing;

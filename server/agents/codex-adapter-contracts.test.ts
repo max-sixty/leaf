@@ -184,6 +184,9 @@ const makeCodexLayer = (
               processInfo: () => Effect.undefined,
               ancestry: () => Effect.succeed([{ pid: process.pid, name: "codex" }]),
               processArgv: () => Effect.succeed(["codex"]),
+              listPids: Effect.succeed([]),
+              processEnv: () => Effect.undefined,
+              processCwd: () => Effect.undefined,
             }),
           ),
         }

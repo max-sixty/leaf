@@ -608,6 +608,9 @@ describe("agents/hook-registration", () => {
           processInfo: () => Effect.succeed({ ppid: 1, name: "codex" }),
           ancestry: () => Effect.succeed([{ pid: 123, name: "codex" }]),
           processArgv: () => Effect.succeed(["codex", "app-server"]),
+          listPids: Effect.succeed([]),
+          processEnv: () => Effect.undefined,
+          processCwd: () => Effect.undefined,
         }),
       );
 

@@ -149,6 +149,7 @@ export const workListItem = (
   card,
   opened: false,
   questionId: null,
+  onPage: false,
   walked: false,
   where: "",
   kind: "",

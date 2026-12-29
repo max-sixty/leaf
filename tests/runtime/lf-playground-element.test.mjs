@@ -66,12 +66,12 @@ async function playground(id, markup, attrs = "") {
 }
 
 /** The errors a playground written as `markup` reports as it draws. */
-async function refusals(id, markup) {
+async function refusals(id, markup, attrs = "") {
   /** @type {string[]} */
   const errors = [];
   const onError = (event) => errors.push(String(event.error ?? event.message));
   window.addEventListener("error", onError);
-  const pg = await playground(id, markup);
+  const pg = await playground(id, markup, attrs);
   window.removeEventListener("error", onError);
   pg.close();
   return errors.join("\n");
@@ -88,7 +88,7 @@ test("a playground reads its own fields and leaves quoted fields and nested play
     <form><input name="case" value="small"><input name="tone" value="shadowed"></form>
     <input name="other" value="unread">
     <output name="summary"><output for="tone"></output>
-      <lf-sample data-lf-exhibit><lf-playground id="quoted-output-drawing">
+      <lf-sample data-lf-exhibit><lf-playground id="quoted-output-drawing" settled>
         <form><input name="tone" value="quoted"><input name="inner-tone" value="independent"></form>
         <output name="summary"><output for="tone"></output>
           <output for="inner-tone"></output></output>
@@ -254,6 +254,7 @@ test("a page's own script keeps its output, and hears the fields Leaf sets", asy
       <output for="size-range"></output>
       <button id="big" commandfor="page-script" command="--set" value="size=9">Big</button>
     </form>`,
+    "settled",
   );
   try {
     const form = /** @type {HTMLFormElement} */ (pg.host.querySelector("form"));
@@ -279,6 +280,7 @@ test("a page's script hears a group's change from the radio picked and each box 
       ${box("stall", "radio", "a", "checked")}${box("stall", "radio", "b")}${box("stall", "radio", "c")}
       ${box("extra", "checkbox", "x", "checked")}${box("extra", "checkbox", "y")}${box("extra", "checkbox", "z")}
       <button id="other" commandfor="group-events" command="--set" value="stall=c&amp;extra=y">Other</button></form>`,
+    "settled",
   );
   try {
     /** @type {unknown[]} */
@@ -306,6 +308,7 @@ test("a field a script derives as Leaf sets another is recorded, and so is a ret
       <button id="small" commandfor="derived-field" command="--set" value="size=3">Small</button>
       <button id="usual" commandfor="derived-field" command="--set" value="size=12">Usual</button>
     </form>`,
+    "settled",
   );
   try {
     const form = /** @type {HTMLFormElement} */ (pg.host.querySelector("form"));
@@ -357,9 +360,10 @@ test("a preset sets a control and a hidden field together, and reads pressed whi
 
 test("an author hears of a field its form would leave out, and of none kept out on purpose", async (t) => {
   const { mock } = t.mock.method(console, "warn", () => {});
-  const heard = async (markup, button = "<button>Send</button>") => {
+  const heard = async (markup, attrs = "") => {
     mock.resetCalls();
-    (await playground("heard", `<form>${markup}${button}</form>`)).close();
+    const button = attrs === "settled" ? "" : "<button>Send</button>";
+    (await playground("heard", `<form>${markup}${button}</form>`, attrs)).close();
     return mock.calls.map(({ arguments: [words] }) => words).join();
   };
   assert.match(
@@ -367,9 +371,18 @@ test("an author hears of a field its form would leave out, and of none kept out 
     /doesn't record <textarea id="why">, which has no name/,
   );
   assert.match(
-    await heard('<input type="range" id="days">', ""),
+    await heard('<input type="range" id="days">', "settled"),
     /doesn't record <input type="range" id="days">/,
   );
+});
+
+test("a playground that asks with no button to send it says so, and one that only explores is settled", async () => {
+  const explores = '<form><input type="range" name="gap" value="5"></form>';
+  assert.match(
+    await refusals("no-send", explores),
+    /give its <form> a submit button, or mark one that only explores `settled`/,
+  );
+  assert.equal(await refusals("no-send", explores, "settled"), "");
 });
 
 test("a playground its author got wrong says what to change", async () => {
@@ -428,6 +441,7 @@ test("a playground its author got wrong says what to change", async () => {
           markup.startsWith("<form") || markup.startsWith("<p")
             ? markup
             : `<form>${markup}</form>`,
+          "settled",
         )
       ).includes(words),
       `expected “${words}” for ${markup}`,

@@ -85,7 +85,7 @@ async function verdictPage(serve: ServeFixture, title: string, extra = "") {
     leafPage(
       title,
       '<h1>Review the plan</h1><lf-group id="proposal-q" label="Share a visit?">' +
-        `<lf-verdict id="proposal" asks>Should these jobs share a visit?</lf-verdict></lf-group>${extra}`,
+        `<lf-verdict id="proposal">Should these jobs share a visit?</lf-verdict></lf-group>${extra}`,
     ),
     { files: VERDICT_FILES },
   );

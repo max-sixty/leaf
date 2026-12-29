@@ -14,6 +14,7 @@ import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { openingTitle, titleWords } from "../../browser/runtime/lib/element-title";
 import { createMarkdownDialect } from "../../browser/runtime/lib/markdown-dialect.ts";
+import { retiredSlot } from "../../browser/runtime/lib/suggestion";
 import {
   type AuthoringElement,
   type HtmlElement,
@@ -41,7 +42,6 @@ interface RegistryEntry {
   readonly inline?: boolean | undefined;
   readonly verbatim?: boolean | undefined;
   readonly owners?: ReadonlyArray<string> | undefined;
-  readonly "retired-when"?: string | undefined;
 }
 
 export interface PageRegistryMap {
@@ -362,9 +362,8 @@ export const pagePassages = (
     let retiredBy = parent?.retiredBy;
     if (
       retiredBy === undefined &&
-      entry["retired-when"] !== undefined &&
       parentId !== undefined &&
-      decided.get(parentId) === entry["retired-when"]
+      retiredSlot(decided.get(parentId)) === tag
     ) {
       retiredBy = parentId;
     }

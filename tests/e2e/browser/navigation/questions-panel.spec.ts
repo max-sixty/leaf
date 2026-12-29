@@ -92,11 +92,6 @@ const BOUNDED_FOOT_PAGE = leafPage(
     '<lf-options id="bound"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group></section><p id="end">The end.</p>',
 );
 
-const FOOT_DRAFT_PAGE = UNDER_PANEL_PAGE.replace(
-  "</main>",
-  '<lf-group id="mail-ask" label="Right words?"><h2 id="mail-ask-h">Right words?</h2><lf-draft id="mail" required><pre>The build is out.</pre></lf-draft></lf-group></main>',
-);
-
 const NO_FOOT_PAGE = UNDER_PANEL_PAGE.replace(
   /<p id="tail">.*?<\/p>/,
   "<style>body, main { padding-bottom: 0; margin-bottom: 0 }</style>",
@@ -763,7 +758,10 @@ test("travel reads the landing through every region it scrolls", async ({
   await expectWhole(page.locator("#bound-ask"));
 });
 
-test("Questions stays over only the items it lists", async ({ page, serve }) => {
+test("Questions gives way over an item it lists where it would hide it", async ({
+  page,
+  serve,
+}) => {
   await openPage(
     page,
     (
@@ -780,7 +778,10 @@ test("Questions stays over only the items it lists", async ({ page, serve }) => 
   await page.keyboard.press("q");
   await expectWalkPosition(page, "Question 2 of 2");
   await expect(page.locator("#foot-ask")).toBeFocused();
-  await expect(page.locator(panelView("work-list"))).toHaveCount(1);
+  await panelSettled(page, false);
+  await scrollSettled(page);
+  await expectWhole(page.locator("#foot-ask"));
+  await openQuestionsByKeys(page);
   await page.keyboard.press("t");
   await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
   await panelSettled(page, false);
@@ -788,10 +789,9 @@ test("Questions stays over only the items it lists", async ({ page, serve }) => 
   await expectWhole(page.locator("#tail"));
 });
 
-for (const [label, html, offer, field, walked, phone] of [
-  ["computer", UNDER_PANEL_PAGE, "Something else", "#notes leaf-text", false, false],
-  ["phone", NO_FOOT_PAGE, "Something else", "#notes leaf-text", true, true],
-  ["draft", FOOT_DRAFT_PAGE, "Edit", "#mail leaf-text", true, false],
+for (const [label, html, walked, phone] of [
+  ["computer", UNDER_PANEL_PAGE, false, false],
+  ["phone", NO_FOOT_PAGE, true, true],
 ] as const) {
   test(
     `words typed from Questions are never under its list (${label})`,
@@ -819,19 +819,21 @@ for (const [label, html, offer, field, walked, phone] of [
           await expectWalkPosition(page, `Question ${at + 1} of ${total}`);
         }
         await scrollSettled(page);
-        await panelSettled(page, true, "work-list");
+      } else {
+        await items.last().locator(".lf-fp-work-go").press("Enter");
+        await expect(page.locator("#foot-ask")).toBeFocused();
       }
-      const button = items.last().getByRole("button", { name: offer, exact: true });
-      if (phone) await button.tap();
-      else await button.click();
-      await expect(page.locator(field)).toBeFocused();
+      // The last question's third answer is its field for other words.
+      await page.keyboard.press("3");
+      const field = page.locator("#notes leaf-text");
+      await expect(field).toBeFocused();
       await page.keyboard.type("Ask again");
       await panelSettled(page, false);
       await scrollSettled(page);
       if (html === NO_FOOT_PAGE) {
         await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
       } else {
-        await expectWhole(page.locator(field));
+        await expectWhole(field);
       }
     },
   );
@@ -1574,7 +1576,7 @@ test("q lands what it reaches above the open Questions view", async ({
 });
 
 test(
-  "a digit answers the question an undo went back to under the list",
+  "a digit answers the question an undo went back to",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const ask = (id: string, ...options: string[]) =>
@@ -1594,9 +1596,10 @@ test(
     await page.keyboard.press("Shift+Q");
     await panelSettled(page, true, "work-list");
     await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#cook-ask")).toBeFocused();
     await sending(page, "the answer", () => page.keyboard.press("1"));
     await sending(page, "its undo", () => page.keyboard.press("ControlOrMeta+z"));
-    await expect(page.locator("#cook")).toBeFocused();
     await scrollSettled(page);
     await sending(page, "another answer", () => page.keyboard.press("2"));
     const answers = (await served.readEvents()).filter(({ kind }) => kind === "action");

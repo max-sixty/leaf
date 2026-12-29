@@ -90,6 +90,8 @@ import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { controlName, namedUnder, sameControl } from "../readings/control-name.js";
 import type { ControlName } from "../readings/control-name.js";
 import { runtime } from "../state/context.js";
+import { fieldValues, givesAnswer } from "../lib/question.js";
+import { answers } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
 import type { Caret } from "../base/held-place.js";
@@ -331,17 +333,14 @@ export type CarryRecord = {
 
 type Verb = NonNullable<WidgetDeclaration["verbs"]>[string];
 const verbsOf = (tag = ""): Record<string, Verb> => registry[tag]?.verbs ?? {};
-// Where a verb records its widget's fields' values: the property of its detail declared
-// as a map by name (`propertyNames`), or undefined where it records none.
-const valuesIn = ({ detail }: Verb) =>
-  Object.entries(detail?.properties ?? {}).find(
-    ([, schema]) => "propertyNames" in schema,
-  )?.[0];
 const identity = (node: Element): FieldIdentity => {
   const field = node.getAttribute("name");
   if (field)
     for (let at = upFrom(node); at; at = upFrom(at))
-      if (at.id && Object.values(verbsOf(at.localName)).some(valuesIn))
+      if (
+        at.id &&
+        Object.values(verbsOf(at.localName)).some(({ detail }) => fieldValues(detail))
+      )
         return { widget: at.id, tag: at.localName, field };
   const id = builtIn(node, "id");
   return id ? { id } : {};
@@ -406,7 +405,7 @@ type Recording = Pick<Action, "verb" | "detail">;
 // What an action records for the record's field, undefined where it doesn't name it.
 const recorded = ({ verb, detail }: Recording, { tag, field = "" }: TypedWords) => {
   const spec = verbsOf(tag)[verb];
-  const values = spec && valuesIn(spec);
+  const values = spec && fieldValues(spec.detail);
   return values && (detail[values] as Record<string, unknown> | undefined)?.[field];
 };
 // Whether an action records the record's words, as text or as the number they are.
@@ -414,28 +413,36 @@ const holds = (action: Recording, record: TypedWords) => {
   const value = recorded(action, record);
   return value === (typeof value === "number" ? Number(record.words) : record.words);
 };
-// The logged actions that record the record's field, but for those taken back.
+// The logged actions that record the record's field, and those that clear its widget's
+// answer, but for the ones taken back.
 const actionsOn = ({ authoritative }: SemanticRoot, record: TypedWords): Action[] => {
   if (record.widget === undefined) return [];
   const events = authoritative?.events ?? [];
   const undone = new Set(events.map((event) => event.kind === "undo" && event.undoes));
+  const question = registry[record.tag ?? ""]?.question;
   return events.filter(
     (event): event is Action =>
       event.kind === "action" &&
       event.widget === record.widget &&
       !undone.has(event.id) &&
-      recorded(event, record) !== undefined,
+      (recorded(event, record) !== undefined ||
+        (event.verb === question && !givesAnswer(event.detail))),
   );
 };
-/** Whether the agent has the record's words, as `root` reads the page: the last send of
- *  its field says them, and the question it answered hadn't been asked again when they
- *  were last recorded (`answered`). */
+/** Whether the agent has the record's words, as `root` reads the page: the last act that
+ *  sent its field says them, and the user hasn't written them again since a revision asked
+ *  that question again. Where the page has dropped the widget nothing says which came
+ *  first, so words written again are kept for the user. */
 export const agentHas = (root: SemanticRoot, record: TypedWords) => {
-  const actions = actionsOn(root, record);
+  const question = registry[record.tag ?? ""]?.question;
   const verbs = verbsOf(record.tag);
-  const sent = actions.findLast(({ verb }) => !verbs[verb]?.unsent);
-  const last = actions.findLast((action) => holds(action, record));
-  return Boolean(sent && holds(sent, record) && last?.answered !== false);
+  const actions = actionsOn(root, record);
+  const sent = actions.findLast(({ verb }) => verb === question || verbs[verb]?.task);
+  if (!sent || !holds(sent, record)) return false;
+  if (sent === actions.findLast((action) => holds(action, record))) return true;
+  const entries = root.effective.widgets.get(sent.widget)?.entries;
+  const standing = entries?.find(({ e }) => e.id === sent.id);
+  return Boolean(standing && (sent.verb !== question || answers(standing)));
 };
 // Whether the record's widget has let go of its words, as one the page asks again does:
 // the log recorded them last, and nothing in force on the widget says them now.

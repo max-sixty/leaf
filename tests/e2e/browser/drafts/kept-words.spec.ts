@@ -47,8 +47,9 @@ import {
   roundTrip,
   sending,
   told,
+  waitForRevision,
 } from "../../harness/waits.ts";
-import { takeBrowserErrors } from "../../harness/watches.ts";
+import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
   BOX,
@@ -854,7 +855,7 @@ test.describe("kept unsent words and acts across outages", () => {
         await outage([page], () => pick(page, "north"));
         await leftBehind(user, port, "North");
         const reopened = await reopen();
-        await expect(lost(reopened)).toContainText("Not sent: Chose “North”");
+        await expect(lost(reopened)).toContainText("Not sent: North");
         await expect(
           reopened.locator('.lf-fp-field leaf-text[data-lf-says="error"]'),
         ).toHaveCount(1);
@@ -864,7 +865,7 @@ test.describe("kept unsent words and acts across outages", () => {
         const peek = reopened.locator(
           '.lf-fp-peek[data-lf-shown][data-lf-kind="error"]',
         );
-        await expect(peek).toContainText("Not sent: Chose “North”");
+        await expect(peek).toContainText("Not sent: North");
         // It waits while a phone's keyboard is up, and stands again once that has gone.
         await reopened.evaluate(OVERLAID_KEYBOARD);
         for (const height of [340, 0]) {
@@ -917,7 +918,7 @@ test.describe("kept unsent words and acts across outages", () => {
           "renamed",
         );
         const p = await reopen(baseUrl());
-        await expect(lost(p)).toContainText("Not sent: Chose “North”");
+        await expect(lost(p)).toContainText("Not sent: North");
         await expect(p.locator("#south")).toHaveAttribute("selected", "");
         await resized(p, 390, 400);
         await lost(p).getByRole("button", { name: "Show" }).click();
@@ -926,7 +927,7 @@ test.describe("kept unsent words and acts across outages", () => {
         await (await panelControl(p, "errors")).click();
         await expect(
           p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
-        ).toHaveText(["Not sent: Chose “North” in “Where?”. Claude still has “South”"]);
+        ).toHaveText(["Not sent: North in “Where?”. Claude still has “South”"]);
         await p.locator(".lf-fp-close").click();
         await pick(p, "north");
         await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
@@ -945,7 +946,7 @@ test.describe("kept unsent words and acts across outages", () => {
       await pick(page, "north");
       const event = (await sent).postDataJSON() as Parameters<typeof postUserEvent>[1];
       await page.reload();
-      await expect(lost(page)).toContainText("Not sent: Chose “North”");
+      await expect(lost(page)).toContainText("Not sent: North");
       await served.postEvent(event);
       await expect(page.locator("#north")).toHaveAttribute("selected", "");
       await expect(lost(page)).toHaveCount(0);
@@ -1018,7 +1019,7 @@ test.describe("kept unsent words and acts across outages", () => {
         await (await panelControl(p, "errors")).click();
         await expect(
           p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
-        ).toHaveText([/Not sent: Chose “June”/, /Not sent: Chose “North”/]);
+        ).toHaveText([/Not sent: June/, /Not sent: North/]);
       },
     ));
 
@@ -1037,10 +1038,10 @@ test.describe("kept unsent words and acts across outages", () => {
         await outage([page], () =>
           page.getByRole("button", { name: "Send my picks" }).click(),
         );
-        await leftBehind(user, port, "Send my picks");
+        await leftBehind(user, port, "Tests");
         const reopened = await reopen();
         await expect(lost(reopened)).toContainText(
-          "Not sent: Pressed “Send my picks” in “Which badges?”",
+          "Not sent: Tests: false in “Which badges?”",
         );
         expect(await actsOf(served)).toEqual([]);
       },
@@ -1061,13 +1062,13 @@ test.describe("kept unsent words and acts across outages", () => {
         await leftBehind(user, port, "North");
         await user.unroute("**/api/event", refuse);
         const p = await openPage(await user.newPage(), served.url);
-        await expect(lost(p)).toContainText("Not sent: Chose “North”");
+        await expect(lost(p)).toContainText("Not sent: North");
         expect(await actsOf(served)).toEqual([]);
       });
     },
   );
 
-  test("move left offline is named by its card until its place is taken", ({
+  test("move left offline is made as the page opens again", ({
     browser,
     isolatedSession,
     serve,
@@ -1079,22 +1080,11 @@ test.describe("kept unsent words and acts across outages", () => {
       BOARD_PAGE,
       async ({ served, user, port, outage, reopen }) => {
         const page = await openPage(await user.newPage(), served.url);
-        await page.keyboard.press(".");
         await outage([page], () => toDone(page, "heater"));
         await leftBehind(user, port, "Moved to Done");
         const p = await reopen();
-        const words = "Not sent: “Heater” · Moved to Done";
-        await expect(p.locator(".lf-floating-panel")).toHaveAttribute(
-          "data-lf-rest",
-          "mark",
-        );
-        await expect(lost(p)).toContainText(words);
-        await restarting(p, () => p.reload());
-        await expect(lost(p)).toContainText(words);
-        await toDone(p, "perch");
-        await roundTrip(p);
-        await expect(lost(p)).toContainText(words);
-        await toDone(p, "heater");
+        await expect(p.locator("#done > #heater")).toBeVisible();
+        await expect.poll(() => actsOf(served)).toEqual(["action"]);
         await expect(lost(p)).toHaveCount(0);
       },
     ));
@@ -1133,7 +1123,7 @@ test.describe("kept unsent words and acts across outages", () => {
         });
         await leftBehind(user, port, "Yes", 2);
         const p = await reopen(baseUrl());
-        await expect(lost(p)).toContainText("Not sent: Chose “Yes”");
+        await expect(lost(p)).toContainText("Not sent: Yes");
         await lost(p).getByRole("button", { name: "Show" }).click();
         await expect(p.locator("#yes")).toBeInViewport();
         await expect(lost(p)).toContainText(/Not sent: Resolved/);
@@ -1163,7 +1153,7 @@ test.describe("kept unsent words and acts across outages", () => {
         });
         await leftBehind(user, port, "North");
         const p = await reopen();
-        await expect(lost(p)).toContainText("Not sent: Chose “North” in “Where?”");
+        await expect(lost(p)).toContainText("Not sent: North in “Where?”");
         await expect(await pageComment(p)).toHaveJSProperty("value", FIRST);
         await lost(p).getByRole("button", { name: "Show" }).click();
         await expect(lost(p)).toHaveCount(0);
@@ -1171,7 +1161,7 @@ test.describe("kept unsent words and acts across outages", () => {
         await pageComment(p);
         await sending(p, "the comment", () => p.keyboard.press(SEND));
         expect(await commentsOf(served)).toEqual([FIRST]);
-        await expectErrorWaitsInMenu(p, "Not sent: Chose “North” in “Where?”", "Show");
+        await expectErrorWaitsInMenu(p, "Not sent: North in “Where?”", "Show");
         await pick(p, "north");
         await expect(p.locator(".lf-fp-icon .lf-fp-error-dot")).toBeHidden();
       },
@@ -1199,7 +1189,7 @@ test.describe("kept unsent words and acts across outages", () => {
         );
         const p = await reopen(baseUrl());
         await expect(p.locator(".lf-live")).toHaveText(/^1 change since/);
-        await expect(lost(p)).toContainText("Not sent: Chose “North”");
+        await expect(lost(p)).toContainText("Not sent: North");
       },
     ));
 
@@ -1230,18 +1220,17 @@ test.describe("kept unsent words and acts across outages", () => {
           widget: "where",
           verb: "choose",
           detail: { value: ["south"] },
-          answered: true,
           attempt: south!.attempt,
         });
         const p = await reopen();
         await expect(p.locator("#south")).toHaveAttribute("selected", "");
-        await expect(lost(p)).toContainText("Not sent: Chose “Train” in “How?”");
+        await expect(lost(p)).toContainText("Not sent: Train in “How?”");
         await pick(p, "train");
-        await expect(lost(p)).toContainText("Not sent: Chose “July” in “When?”");
+        await expect(lost(p)).toContainText("Not sent: July in “When?”");
         await (await panelControl(p, "errors")).click();
         await expect(
           p.locator(panelView("errors")).locator(".lf-fp-error-words b"),
-        ).toHaveText(["Not sent: Chose “July” in “When?”"]);
+        ).toHaveText(["Not sent: July in “When?”"]);
       },
     ));
 
@@ -1301,7 +1290,7 @@ test.describe("kept unsent words and acts across outages", () => {
         if (!late) await land();
         await restarting(page, () => page.reload());
         if (late) {
-          await expect(lost(page)).toContainText("Not sent: Chose “North”");
+          await expect(lost(page)).toContainText("Not sent: North");
           await land();
         }
         await expect(page.locator("#north")).toHaveAttribute("selected", "");
@@ -1322,7 +1311,7 @@ const order = (n: number, line = `<label>Short on ${n} <input name="s${n}"></lab
 const packing = (fields: string, before = "") =>
   leafPage(
     "Orders",
-    `<h1>Orders</h1>${before}<lf-playground id="packing" label="Packing"><form>${fields}</form></lf-playground>`,
+    `<h1>Orders</h1>${before}<lf-playground id="packing" label="Packing" settled><form>${fields}</form></lf-playground>`,
   );
 const ORDERS = order(14) + order(15);
 const PACKING_PAGE = packing(ORDERS);
@@ -1514,7 +1503,6 @@ test.describe("a form's changes left without a signal", () => {
             widget: "packing",
             verb: "tune",
             detail: { values: { s15: "Tape" } },
-            answered: false,
             attempt: "d".repeat(64),
           });
           await route.continue();
@@ -1610,11 +1598,13 @@ test.describe("a form's changes left without a signal", () => {
       const page = await openOrders(user, served);
       await fillOffline(page);
       await page.getByRole("button", { name: "Send orders" }).click();
-      await keeps(page, "Pressed");
+      await keeps(page, "Packing");
       await page.close();
       const p = await openOrders(user, served);
       await expect(line(p, 14)).toHaveValue(SHORT);
-      await expect(lost(p)).toContainText("Not sent: Pressed “Send orders”");
+      await expect(lost(p)).toContainText(
+        "Not sent: O14: Packing, s14: 2 short, ribbon ran out",
+      );
       await roundTrip(p);
       expect((await changesIn(served)).map((e) => e["verb"])).toEqual(["tune"]);
     });
@@ -1651,4 +1641,54 @@ test.describe("a form's changes left without a signal", () => {
         expect(await valuesIn(served)).toEqual([{ s14: SHORT }]);
       });
     });
+
+  test("words typed in a form survive an answer sent from another tab", async ({
+    context,
+    serve,
+  }) => {
+    const form = `<lf-group id="order-q" label="How many trays?"><lf-playground id="order"><form>
+<label>Quantity <input type="number" name="qty" value="1"></label>
+<label>Instead <input name="instead"></label>
+<button>Order them</button></form></lf-playground></lf-group>`;
+    const served = await serve(leafPage("Order", `<h1>Order</h1>${form}`));
+    await context.clock.install();
+    const first = await openPage(await context.newPage(), served.baseUrl);
+    const other = await openPage(await context.newPage(), served.baseUrl);
+    const instead = first.getByLabel("Instead");
+    // The words save a second after the last letter, and stand unsaved until then.
+    await context.clock.pauseAt(Date.now() + 1_000);
+    await instead.pressSequentially("Two trays");
+    for (const _ of "trays") await first.keyboard.press("ArrowLeft");
+    await other.getByLabel("Quantity").fill("3");
+    await other.getByRole("button", { name: "Order them" }).click();
+    await expect
+      .poll(async () => {
+        await other.clock.runFor(1);
+        return (await changesIn(served)).map((e) => e["verb"]);
+      })
+      .toContain("choose");
+    await expect
+      .poll(async () => {
+        await first.clock.runFor(1);
+        return first.getByLabel("Quantity").inputValue();
+      })
+      .toBe("3");
+    await context.clock.resume();
+    await other.close();
+    await first.bringToFront();
+    await first.keyboard.type("big ");
+    await expect(instead).toHaveValue("Two big trays");
+
+    // The agent has the other tab's answer, not these words, so a version with no form
+    // keeps the words for the user.
+    await first.getByRole("heading", { name: "Order" }).click();
+    await served.publish(2, leafPage("Order", "<h1>Ordered</h1>"), "ordered");
+    await waitForRevision(first, 2);
+    expect((await draftTexts(first)).join("\n")).toContain("Instead: Two big trays");
+    await consumeBrowserErrors(
+      first,
+      { code: "words-left-screen", words: "3" },
+      { code: "words-left-screen", words: "Two big trays" },
+    );
+  });
 });

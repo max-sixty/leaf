@@ -39,7 +39,7 @@ import {                readAtom } from "../base/state-atom.js";
 import {               landingNode } from "../dom/arrival-plan.js";
 import { currentLocationIn, onCurrentLocation } from "../dom/focus.js";
 import { letGo } from "../readings/let-go.js";
-import { focusElement, typesText } from "../dom/focus-targets.js";
+import { typesText } from "../dom/focus-targets.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import { GO_TO_OPEN,                            } from "../dom/keyboard/key-reading.js";
 import {
@@ -58,7 +58,6 @@ import { offlineInteractive } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
 
 
-import { questionsList } from "./question-walk.js";
 import {
   FOLD,
   LATEST_VERSION_COMMAND,
@@ -273,12 +272,9 @@ export function createPanelKeys(
   // page: a long thread's view covers most of the window, and a place at the page's
   // foot can't be scrolled above even a short one. Back reopens a thread whose view the
   // landing put away, which the entry it returns to names (records/thread/address.js), and
-  // Forward, to the entry naming none, puts it away again. Questions stays where it lists
-  // the item travel lands on (`questionsList`), since its card shows that item, ringed
-  // where the `q` walk reached it (`walkedStop`); a thread Questions doesn't list, as `t`
-  // reaches, has no card there, and a text field in the item shows its words only on the
-  // page. A Tab onto a page stop the view would stand over clears it the same way, since
-  // the ring the user follows would stand under it. Whether the panel stands over the
+  // Forward, to the entry naming none, puts it away again. A Tab onto a page stop the view
+  // would stand over clears it the same way, since the ring the user follows would stand
+  // under it. Whether the panel stands over the
   // place at all is its cover's answer, by the rule every reading of what the user sees
   // takes (dom/geometry.js, `covered`), so a place in the top layer or the panel's own is
   // never under it; the view gives way only where it is the part that does, and the row
@@ -305,19 +301,12 @@ export function createPanelKeys(
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
-  const questionsHold = (node                ) =>
-    !typesText(node) && doorShows("user") && questionsList(node);
   function clearFor(
     { where: target, focus }                                  ,
     landed                ,
   ) {
     const where = landingNode(target);
     if (!focus && ownPassage(where)) return;
-    if (
-      focus !== false &&
-      questionsHold(focus ? focusElement(focus) : placeHolder(where))
-    )
-      return;
     if (standsOver(where, landed)) closePanel();
   }
 
@@ -334,14 +323,12 @@ export function createPanelKeys(
   // `uncovered`), which gives the row every column of a place it reaches into, so a
   // control mostly beside the row folds it too, as the let-go would otherwise read it out
   // of sight.
-  // Questions stays open over an item it lists, as travel leaves it, since its card rings
-  // the stop the walk reached (`standsAt`), and a place the user is held at elsewhere
-  // folds nothing. The readers hear only a script's last move (dom/focus.js,
+  // A place the user is held at elsewhere folds nothing. The readers hear only a script's last move (dom/focus.js,
   // `onCurrentLocation`), so a script that passes focus through a place on its way
   // elsewhere folds nothing. Rejected: a fold that comes back once focus leaves the
   // place, which would carry the row back over the page between two Tabs.
   function giveWay(node         ) {
-    if (questionsHold(node) || focusInSight()) return;
+    if (focusInSight()) return;
     if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
     if (panelRow().folded) return;
     if (!hiddenByCovers(node, landedBox(node))) return;

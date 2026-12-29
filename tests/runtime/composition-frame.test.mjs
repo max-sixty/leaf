@@ -20,6 +20,7 @@ const send = {
   label: "Comment",
   action: "send",
   className: "",
+  tone: "user",
   disabled: false,
   hidden: false,
   empty: false,

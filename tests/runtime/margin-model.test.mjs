@@ -396,7 +396,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
   );
 });
 
-test("a reading that represents its widget's question folds only Leaf's Waiting on me", () => {
+test("a widget's own question reading folds only Leaf's Waiting on me", () => {
   const generated = [
     marker("question:ask", "question"),
     marker("thread", "comment"),
@@ -408,17 +408,10 @@ test("a reading that represents its widget's question folds only Leaf's Waiting 
       .items.map((item) => item.id)
       .sort();
   const reading = { marker: false, owner: "widget" };
-  assert.deepEqual(ids(marker("answers", "change", { ...reading, represents: true })), [
-    "answers",
-    "change",
-    "draft:here",
-    "thread",
-  ]);
   assert.deepEqual(ids(marker("question-face", "question", reading)), [
     "change",
     "draft:here",
     "question-face",
-    "question:ask",
     "thread",
   ]);
 });
@@ -634,7 +627,7 @@ test("contribution reading projections contain data while producers retain activ
 });
 
 test("a contribution reading keeps only the fields a reading declares", () => {
-  const declared = { id: "inbox", text: "Inbox", kind: "question", represents: true };
+  const declared = { id: "inbox", text: "Inbox", kind: "question" };
   const reading = normalizeContributionReading(
     {
       readings: [

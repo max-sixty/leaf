@@ -1,14 +1,10 @@
 import { Effect, FileSystem, Path } from "effect";
 import { Argument, Command } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { LiveAgentsLayer } from "../../server/agents/live-layer";
 import { Presence } from "../../server/agents/presence";
+import { cmdTaskStatus } from "../../server/commands/task";
 import { runLeafCliMain } from "../../server/platform/cli-presenter";
-import {
-  ExitStatusError,
-  RefusedError,
-  formatQuoted,
-} from "../../server/platform/refusals";
+import { RefusedError, formatQuoted } from "../../server/platform/refusals";
 import {
   type EventMap,
   type EventRecord,
@@ -225,15 +221,7 @@ const answerChoice = Command.make(
         withAnswer(yield* fs.readFileString(index), control, press, said),
       );
       if (!owed.has(control)) return;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const exitCode = yield* spawner.exitCode(
-        ChildProcess.make("leaf", ["task", "status", pageDir, press.id, "done"], {
-          stdin: "inherit",
-          stdout: "inherit",
-          stderr: "inherit",
-        }),
-      );
-      if (exitCode !== 0) return yield* new ExitStatusError({ exitCode });
+      yield* cmdTaskStatus(pageDir, press.id, "done");
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(

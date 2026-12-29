@@ -1350,22 +1350,16 @@ const OnImage = UiAtom.share(
   }),
   { name: "OnImage", schema: Schema.Boolean },
 );
-// The image the user stands on, which the scope stood for as they pressed.
-const OpenFocused = UiCommand.make("MediaKeys.open", { args: {} }, () =>
-  Effect.sync(() => {
-    const image = focused(readAtom);
-    if (image && zoomableImages.has(image)) open(image);
-    return Component.noop;
-  }),
-);
-// The image a plain press asks for, as it opened its viewer, the press's default
-// cancelled as it is heard.
-const OpenPressed = UiCommand.make(
-  "MediaKeys.openPressed",
-  { args: { image: ImageSchema } },
+// Open the viewer on the image a plain press asks for, its default cancelled as it is
+// heard, else on the image the user stands on, which the scope stood for as they pressed.
+const OpenImage = UiCommand.make(
+  "MediaKeys.open",
+  { args: { image: Schema.NullOr(ImageSchema) } },
   ({ image }) =>
     Effect.sync(() => {
-      openViewer(image, focused(readAtom));
+      const at = focused(readAtom);
+      if (image) openViewer(image, at);
+      else if (at && zoomableImages.has(at)) open(at);
       return Component.noop;
     }),
 );
@@ -1409,8 +1403,8 @@ export const MediaKeys = Html.component({
 }).make({
   init: () => null,
   update: {
-    Pressed: ($) => $.run(OpenFocused.make({})),
-    PressedImage: ($, { image }) => $.run(OpenPressed.make({ image })),
+    Pressed: ($) => $.run(OpenImage.make({ image: null })),
+    PressedImage: ($, { image }) => $.run(OpenImage.make({ image })),
   },
   subscriptions: () => [pressedImages],
   view: (h) =>

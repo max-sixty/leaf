@@ -91,7 +91,7 @@ test("tests on one Leaf host share no page, log, key or state home", async ({
 
 test("Leaf names a thread by itself on a page the host serves", async ({ openAs }) => {
   const { session, served } = await openAs("named");
-  await claimPage(served.pageDir, session.env);
+  await claimPage(served, session.env);
   const said = await served.postEvent(comment("Which feeder is empty?"));
 
   // Leaf's server asks the session for a title in a file in the state home. Nothing
@@ -115,4 +115,86 @@ test("Leaf names a thread by itself on a page the host serves", async ({ openAs 
       .filter(({ kind }) => kind === "thread_title")
       .map(({ thread, title }) => [thread, title]);
   await expect.poll(titles).toEqual([[said.id, "Empty feeder"]]);
+});
+
+test("warm host commands and locked log appends stay isolated across sessions", async ({
+  openAs,
+}) => {
+  const first = await openAs("alpha");
+  const second = await openAs("beta");
+
+  const appended = await first.served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Appended in alpha",
+  });
+  expect(
+    (await first.served.readEvents()).some((event) => event.id === appended.id),
+  ).toBe(true);
+  expect(
+    (await second.served.readEvents()).some((event) => event.id === appended.id),
+  ).toBe(false);
+
+  const task = await first.served.leafJson<{ readonly id: string }>([
+    "task",
+    "create",
+    first.served.pageDir,
+    "page",
+    "--title",
+    "Alpha task",
+  ]);
+  await first.served.run([
+    "task",
+    "status",
+    first.served.pageDir,
+    task.id,
+    "running",
+    "--text",
+    "Working in alpha",
+  ]);
+
+  const bound = path.join(first.session.dir, "notes.md");
+  fs.writeFileSync(bound, "Alpha notes\n", "utf8");
+  await first.served.run(["file", "bind", first.served.pageDir, "notes", bound]);
+  await first.served.run(
+    [
+      "data",
+      "set",
+      first.served.pageDir,
+      "piped",
+      "--contract",
+      "text-document",
+      "--file",
+      "-",
+    ],
+    {
+      input: JSON.stringify("Piped in alpha"),
+    },
+  );
+
+  await first.served.run(["page", "claim", first.served.pageDir]);
+  const waited = JSON.parse(
+    await runLeaf(["wait", first.served.pageDir], first.session.env),
+  ) as { readonly id: string };
+  await first.served.run(["delivery", "ack", waited.id]);
+  await expect(second.served.run(["delivery", "ack", waited.id])).rejects.toThrow();
+
+  await first.served.run([
+    "session",
+    "end",
+    first.session.env["CLAUDE_CODE_SESSION_ID"]!,
+  ]);
+
+  const firstEvents = await first.served.readEvents();
+  expect(firstEvents.some((event) => event.kind === "task")).toBe(true);
+  expect(
+    firstEvents.some(
+      (event) => event.kind === "task_status" && event.state === "running",
+    ),
+  ).toBe(true);
+  expect(firstEvents.some((event) => event.kind === "ack")).toBe(true);
+  expect((await second.served.readEvents()).map((event) => event.kind)).toEqual([
+    "version",
+  ]);
 });

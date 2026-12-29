@@ -474,9 +474,8 @@ const field = (
     props: {
       draft: open.draft,
       blank: { text: "", payload: open.blank },
-      // A floating comment box rings its box over it; one in a row or an outlet rings the
-      // editor alone (`.lf-response-control`).
-      ring: floating ? "over" : "self",
+      // A floating comment box is the card's edge, which its ring stands over.
+      ring: floating ? "over" : "box",
       name: "comment",
       label: open.label ? `Comment on ${open.label}` : "Comment",
       hint: open.hint,

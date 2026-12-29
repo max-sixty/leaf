@@ -96,7 +96,10 @@ async function submitWords(
 const answers = async (served: ServedPage, widget: string) =>
   (await served.readEvents())
     .filter(
-      (e) => e.kind === "action" && e["widget"] === widget && e["verb"] === "choose",
+      (e) =>
+        e.kind === "action" &&
+        e["widget"] === widget &&
+        ["choose", "mark"].includes(String(e["verb"])),
     )
     .map((e) => e["detail"]);
 
@@ -146,14 +149,14 @@ test(
       }
     }
     const served = await serve(leafPage("Questions", body));
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       id: "c1",
       author: "user",
       revision: 1,
       text: "Why?",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       parent: "c1",
@@ -488,12 +491,36 @@ test("Done takes along the words left in the field", async ({ page, serve }) => 
   await expectQuestionsAnswered(page, "1/3");
   const done = (await served.readEvents()).filter((e) => e.kind === "action").at(-1);
   expect(done).toBeDefined();
-  const facts = done!["facts"] as { picked?: unknown; words?: unknown };
-  expect([done!["verb"], facts.picked, facts.words]).toEqual([
-    "answer",
-    ["job-heater"],
-    ["Oil the gate"],
+  expect([done!["verb"], done!["detail"]]).toEqual([
+    "choose",
+    { value: ["job-heater"], words: ["Oil the gate"] },
   ]);
+
+  // The words still stand beside the picks, so taking Done back drafts no second copy,
+  // by an undo or by pressing Done again.
+  const taken = async () => {
+    await roundTrip(page);
+    await expectQuestionsAnswered(page, "0/3");
+    await expect(own).toContainText("Oil the gate");
+    await expect(field).toHaveJSProperty("value", "");
+    expect(await storedDraftText(page, "widget:choose:jobs")).toBeNull();
+  };
+  await undo(page);
+  await taken();
+  const press = () => group.getByRole("button", { name: "Done" }).click();
+  await press();
+  await expectQuestionsAnswered(page, "1/3");
+  await press();
+  await taken();
+
+  // Dropping them after Done gives them back to the field they were written in, once.
+  await press();
+  await expectQuestionsAnswered(page, "1/3");
+  await own.getByRole("checkbox").click();
+  await roundTrip(page);
+  await expect(own).toHaveCount(0);
+  await expect(field).toHaveJSProperty("value", "Oil the gate");
+  expect(await storedDraftText(page, "widget:choose:jobs")).toBeNull();
 });
 
 test(
@@ -645,7 +672,7 @@ test("an option mark keeps the field and clarification as separate routes", asyn
   serve,
 }) => {
   const served = await serve(QUESTION_WITH_CONTEXT_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     revision: 1,
@@ -729,7 +756,7 @@ test("the field hands its words to the answer it drew", async ({ page, serve }) 
     await expect(own).toHaveCount(1);
     await expect(own).toContainText(words);
     await expect(field).toHaveJSProperty("value", "");
-    expect(await storedDraftText(page, "widget:choose:jobs")).toBe(words);
+    expect(await storedDraftText(page, "widget:mark:jobs")).toBe(words);
 
     const { attempt } = first.request().postDataJSON() as { attempt?: unknown };
     const refused = page.waitForResponse((res) => res.url().includes("/api/event"));
@@ -741,7 +768,7 @@ test("the field hands its words to the answer it drew", async ({ page, serve }) 
 
     await expect(own).toHaveCount(0);
     await expect(field).toHaveJSProperty("value", words);
-    expect(await storedDraftText(page, "widget:choose:jobs")).toBe(words);
+    expect(await storedDraftText(page, "widget:mark:jobs")).toBe(words);
     const jobEvents = (await served.readEvents()).filter(
       (e) => e.kind === "action" && e["widget"] === "jobs",
     );
@@ -766,7 +793,7 @@ test("a pick made while words are in flight stands beside them", async ({
     await held.release();
     await roundTrip(page);
     await expect(field).toHaveJSProperty("value", "");
-    expect(await storedDraftText(page, "widget:choose:jobs")).toBeNull();
+    expect(await storedDraftText(page, "widget:mark:jobs")).toBeNull();
     await expect(own).toHaveCount(1);
     expect((await answers(served, "jobs")).at(-1)).toEqual({
       value: ["job-heater"],
@@ -928,7 +955,7 @@ test("an arrival cannot hide a question draft", async ({ page, serve }) => {
   const text = "Keep this answer even if another thread arrives first.";
   await writeField(first, text);
 
-  const external = served.appendEvent({
+  const external = await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Indexer",

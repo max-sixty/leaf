@@ -94,7 +94,7 @@ test(
   { tag: "@firefox" },
   async ({ isolatedSession, leafHost, page, serve }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Which job comes first?");
+    const root = await appendComment(served, "Which job comes first?");
     await leafHost.postReply(
       served.pageDir,
       { responds: root },
@@ -157,8 +157,8 @@ test("Threads fits the rows it shows including unfolded Resolved", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE, { comments: 3 });
-  const closed = appendComment(served, "Is the window long enough?");
-  served.appendEvent({ kind: "resolve", author: "user", thread: closed });
+  const closed = await appendComment(served, "Is the window long enough?");
+  await served.appendEvent({ kind: "resolve", author: "user", thread: closed });
   await floating(page, served.url);
   await openThreads(page);
 
@@ -201,8 +201,8 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
 
   await test.step("grows upward from Questions and holds new thread and open-thread reply", async () => {
     const served = await serve(LONG_PAGE, { comments: 3 });
-    const root = appendComment(served, "Is the window long enough?");
-    appendAgentReply(served, root, "Forty-eight hours covers the first cohort.", {
+    const root = await appendComment(served, "Is the window long enough?");
+    await appendAgentReply(served, root, "Forty-eight hours covers the first cohort.", {
       responds: root,
     });
     await floating(page, served.url);
@@ -230,7 +230,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
 
     const rows = inventory.locator(".lf-fp-thread");
     const rowPositions = await readTops(rows);
-    appendComment(served, "Who watches the weekend?");
+    await appendComment(served, "Who watches the weekend?");
     await told(page);
     const joined = joinedNotice();
     await expectPreviewWords(joined, "1 new thread");
@@ -256,7 +256,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
     await rows.filter({ hasText: "Is the window long enough?" }).click();
     const reader = viewOf(page, "thread");
     await expect(reader.locator(".lf-msg")).toHaveCount(2);
-    appendAgentReply(served, root, "The weekend would need someone on call.");
+    await appendAgentReply(served, root, "The weekend would need someone on call.");
     await told(page);
     const held = headOf(page, ".lf-thread-news:visible");
     await expect(held).toBeVisible();
@@ -267,10 +267,10 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
 
   await test.step("holds reopened, replied, new, and resolved rows behind one notice", async () => {
     const served = await serve(LONG_PAGE, { comments: 3 });
-    const root = appendComment(served, "Is the opening right?", {
+    const root = await appendComment(served, "Is the opening right?", {
       anchor: { element: "p0" },
     });
-    served.appendEvent({ kind: "resolve", author: "user", thread: root });
+    await served.appendEvent({ kind: "resolve", author: "user", thread: root });
     await floating(page, served.url);
     await showResolved(page);
 
@@ -285,9 +285,11 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
     const oldest = (await served.readEvents()).find((e) => e.kind === "comment")![
       "id"
     ] as string;
-    appendAgentReply(served, oldest, "The first comment still stands.");
-    appendComment(served, "Should the close name the rollout?", { author: "agent" });
-    appendAgentReply(served, root, "The opening undersells the retry.");
+    await appendAgentReply(served, oldest, "The first comment still stands.");
+    await appendComment(served, "Should the close name the rollout?", {
+      author: "agent",
+    });
+    await appendAgentReply(served, root, "The opening undersells the retry.");
     await told(page);
     await expectPreviewWords(notice, "1 new thread · 1 thread reopened");
     await settled(page);
@@ -308,7 +310,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
     await settled(page);
     const landed = await readTops(rows);
 
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "agent",
       agent: "Claude",
@@ -328,7 +330,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
 
   await test.step("resolved news unfolds folded Resolved and lands on its row", async () => {
     const served = await serve(LONG_PAGE, { comments: 2 });
-    const settling = appendComment(served, "Is the opening right?", {
+    const settling = await appendComment(served, "Is the opening right?", {
       anchor: { element: "p0" },
     });
     await floating(page, served.url);
@@ -339,7 +341,7 @@ test("Threads grows in place and holds joining, moving, and resolved rows behind
     await expect(row).toBeVisible();
     const notice = joinedNotice();
 
-    served.appendEvent({ kind: "resolve", author: "user", thread: settling });
+    await served.appendEvent({ kind: "resolve", author: "user", thread: settling });
     await told(page);
     await expectPreviewWords(notice, "1 thread resolved");
     await expect(row).toBeVisible();
@@ -362,7 +364,7 @@ test("a thread row and its passage light each other on hover and keyboard focus"
   serve,
 }) => {
   const served = await serve(AGENDA_PAGE);
-  agendaThreads(served);
+  await agendaThreads(served);
   await floating(page, served.url);
   const rows = await threadsRows(page);
   await expect(rows.locator(".lf-fp-label")).toHaveText([
@@ -458,28 +460,18 @@ test("a thread row and its passage light each other on hover and keyboard focus"
 });
 
 test("Threads search finds quotes, rendered messages, and summaries while preserving drafts", async ({
-  isolatedSession,
-  leafHost,
   page,
   serve,
 }) => {
   const served = await serve(AGENDA_PAGE);
-  agendaThreads(served);
-  const root = appendComment(served, "Where should we meet?");
-  const reply = await leafHost.postReply(
-    served.pageDir,
+  await agendaThreads(served);
+  const root = await appendComment(served, "Where should we meet?");
+  const reply = await served.postReply(
     { responds: root },
     'The **room** photo.\n\n<lf-group id="crop" label="Should I reshoot it wider?">\n<h3 id="crop-h">Should I reshoot it wider?</h3>' +
       '<lf-options id="crop-pick"><lf-option id="crop-wider">Wider</lf-option><lf-option id="crop-same">As it is</lf-option></lf-options></lf-group>',
-    isolatedSession.env,
   );
-  await summarizeThread(
-    served.pageDir,
-    root,
-    reply.id,
-    "A **wider** view would help.",
-    isolatedSession.env,
-  );
+  await summarizeThread(served, root, reply.id, "A **wider** view would help.");
   await floating(page, served.url);
 
   await writeField(field(page), "Keep my page comment");
@@ -534,8 +526,9 @@ test("keys in Threads page, search, wrap, and escape cleanly back to Threads", a
   serve,
 }) => {
   const served = await serve(AGENDA_PAGE);
-  agendaThreads(served);
-  for (let n = 0; n < 12; n += 1) appendComment(served, `Question ${n} about the room`);
+  await agendaThreads(served);
+  for (let n = 0; n < 12; n += 1)
+    await appendComment(served, `Question ${n} about the room`);
   await floating(page, served.url);
   await resized(page, 1440, 500);
   await pressKeys(page, "g", "Shift+T");
@@ -641,9 +634,13 @@ test("a thread picked from Threads over its card closes the list and leaves the 
     ),
     { comments: 12 },
   );
-  const thread = appendComment(served, "Should every row run this wide? ".repeat(40), {
-    anchor: { element: "row9", quote: "as prose does. Some words of the row run" },
-  });
+  const thread = await appendComment(
+    served,
+    "Should every row run this wide? ".repeat(40),
+    {
+      anchor: { element: "row9", quote: "as prose does. Some words of the row run" },
+    },
+  );
   await floating(page, served.url);
   await resized(page, 1512, 860);
   await page
@@ -674,7 +671,7 @@ test("Back restores list scroll and never passes a triple-click to the page", as
   await test.step("Back returns Threads and Questions scrolled to the row that opened the thread", async () => {
     const served = await serve(LONG_PAGE, { comments: 14 });
     for (let n = 0; n < 8; n += 1) {
-      appendComment(served, `Which build ships on day ${n}?`, {
+      await appendComment(served, `Which build ships on day ${n}?`, {
         author: "agent",
         question: true,
       });
@@ -735,7 +732,7 @@ test("Back restores list scroll and never passes a triple-click to the page", as
     const served = await serve(
       leafPage("review", `<p id="copy">${words.repeat(150)}</p>`),
     );
-    appendComment(served, words.repeat(25), { author: "agent" });
+    await appendComment(served, words.repeat(25), { author: "agent" });
     await floating(page, served.url);
     await resized(page, 1200, 900);
     await openThreads(page);
@@ -775,7 +772,7 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
   await test.step("Questions and Threads roving tabindex, arrows, Home, and End", async () => {
     const served = await serve(QUESTION_PAGE);
     for (const text of ["Is the window long enough?", "Who watches the weekend?"])
-      appendComment(served, text);
+      await appendComment(served, text);
     await floating(page, served.url);
     await expect(leafBtn(page)).toHaveAttribute(
       "aria-label",
@@ -792,7 +789,7 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
         .getByRole("button", { name: "Threads 2", exact: true })
         .locator(".lf-fp-count"),
     ).toHaveText("2");
-    const cards = questions.locator(".lf-fp-work-item");
+    const cards = questions.locator(".lf-fp-work-go");
     await expect(cards).toHaveCount(2);
     await expect(cards.first()).toBeFocused();
     await pressKeys(page, "ArrowDown");

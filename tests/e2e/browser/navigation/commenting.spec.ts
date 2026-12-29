@@ -1072,7 +1072,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
     `
 <h1 id="t">Mid-sentence</h1>
 <lf-group id="shape-decision" label="Galvanised steel for the frame?"><h2 id="shape-decision-h">Galvanised steel for the frame?</h2>
-<lf-verdict id="shape" asks>Drop-in, and it needs no sealing.</lf-verdict></lf-group>
+<lf-verdict id="shape">Drop-in, and it needs no sealing.</lf-verdict></lf-group>
 <lf-group id="picked-decision" label="Should we keep it?"><h2 id="picked-decision-h">Should we keep it?</h2>
 <lf-options id="picked">
   <lf-option id="pk-keep" label="Keep it"><strong>Keep it</strong> Settled by a pick.</lf-option>
@@ -1093,9 +1093,8 @@ test("the ring holds on a seat the agent has still to answer", async ({
     widget: "picked",
     verb: "choose",
     detail: { value: ["pk-keep"] },
-    answered: true,
   });
-  const root = appendComment(served, "Steel, unless the sealing is quick?", {
+  const root = await appendComment(served, "Steel, unless the sealing is quick?", {
     anchor: { element: "shape" },
   });
 
@@ -1126,7 +1125,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
   );
   await expectQuestionsAnswered(page, "1/3");
 
-  appendAgentReply(served, root, "Sealing is an afternoon.");
+  await appendAgentReply(served, root, "Sealing is an afternoon.");
   await told(page);
   await expectQuestionsAnswered(page, "1/3");
   await expect(page.locator("#shape .lf-settle")).toBeFocused();
@@ -1154,13 +1153,13 @@ test("the ring holds on a seat the agent has still to answer", async ({
 
 test("c in a thread reaches that thread's own box", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const live = appendComment(served, "Six weeks reads long.", {
+  const live = await appendComment(served, "Six weeks reads long.", {
     anchor: { element: "lede" },
   });
-  const gone = appendComment(served, "Settled already.", {
+  const gone = await appendComment(served, "Settled already.", {
     anchor: { element: "how-cap" },
   });
-  served.appendEvent({ kind: "resolve", author: "user", thread: gone });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: gone });
   await openPage(page, served.url);
 
   const view = await openPanelThread(page, live);
@@ -1257,9 +1256,9 @@ test("c in a seated thread reaches the thread it is in", async ({ page, serve })
   const served = await serve(html);
   const said: string[] = [];
   for (const text of ["First remark.", "Second remark."]) {
-    const id = appendComment(served, text, { anchor: { element: "fitting" } });
+    const id = await appendComment(served, text, { anchor: { element: "fitting" } });
     said.push(id);
-    appendAgentReply(served, id, "Noted.");
+    await appendAgentReply(served, id, "Noted.");
   }
   await openPage(page, served.url);
   await expect(page.locator(".lf-page-thread")).toHaveCount(2);
@@ -1463,7 +1462,7 @@ test("c enters a seated reply without revealing the thread heading", async ({
       '</lf-test-plan><div style="height:1400px"></div>',
   );
   const served = await serve(html);
-  appendComment(
+  await appendComment(
     served,
     "A thread beside the task, whose head stands well above its reply. ".repeat(12),
     { anchor: { element: "fitting" } },
@@ -1566,7 +1565,7 @@ test("g C focuses the comment field from every context", async ({ page, serve })
   );
   const served = await serve(html);
   await served.publish(2, html, "two");
-  appendComment(served, "A thread on the page.");
+  await appendComment(served, "A thread on the page.");
   await openPage(page, served.baseUrl);
 
   const panel = page.locator(".lf-floating-panel");
@@ -1660,7 +1659,7 @@ test("page modes and reading surfaces transition cleanly", async ({ page, serve 
       '<p id="prose">A paragraph for drawing and reading-surface transitions.</p>',
   );
   const served = await serve(html);
-  appendComment(served, "Unread agent note.", { author: "agent" });
+  await appendComment(served, "Unread agent note.", { author: "agent" });
   await openPage(page, served.url);
   const comment = page.locator('.lf-fp-field leaf-text[name="comment"]');
 
@@ -1825,7 +1824,7 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(TARGETS_PAGE);
-    appendComment(served, "Which build should ship?", {
+    await appendComment(served, "Which build should ship?", {
       author: "agent",
       question: true,
     });

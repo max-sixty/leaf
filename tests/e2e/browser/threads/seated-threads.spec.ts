@@ -23,7 +23,6 @@ import { QUESTION_PAGE } from "../../harness/pages.ts";
 import {
   EXAMPLE_PACKAGES,
   leafPage,
-  runLeaf,
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
@@ -151,7 +150,7 @@ async function seatedPage(
     served: await serve(
       leafPage(
         "seat",
-        `<h1>Review the plan</h1>${SEAT_FILLER}<lf-group id="proposal-q" label="Should these jobs share a visit?"><lf-verdict id="proposal" asks>Should these jobs share a visit?</lf-verdict></lf-group>${SEAT_FILLER}`,
+        `<h1>Review the plan</h1>${SEAT_FILLER}<lf-group id="proposal-q" label="Should these jobs share a visit?"><lf-verdict id="proposal">Should these jobs share a visit?</lf-verdict></lf-group>${SEAT_FILLER}`,
       ),
       { files: VERDICT_FILES },
     ),
@@ -203,9 +202,9 @@ async function seatedThread(
     served = out.served;
     anchor = { element: out.host.slice(1) };
   }
-  const root = appendComment(served, `Opening remark. ${words}`, { anchor });
+  const root = await appendComment(served, `Opening remark. ${words}`, { anchor });
   for (let n = 0; n < messages - 1; n += 1) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: n % 2 === 0 ? "agent" : "user",
       ...(n % 2 === 0 ? { agent: "Codex" } : {}),
@@ -336,13 +335,13 @@ test("a widget seats the thread about itself and none inside it", async ({
         '<lf-test-task id="quiet" status="active"><strong>Stain the fence</strong></lf-test-task></lf-test-plan>',
     ),
   );
-  const own = appendComment(served, "About the whole task.", {
+  const own = await appendComment(served, "About the whole task.", {
     anchor: { element: "jobs" },
   });
-  const passage = appendComment(served, "About these words.", {
+  const passage = await appendComment(served, "About these words.", {
     anchor: { element: "jobs", quote: "The mounts came down in January." },
   });
-  const unseated = appendComment(served, "About a task that seats nothing.", {
+  const unseated = await appendComment(served, "About a task that seats nothing.", {
     anchor: { element: "quiet" },
   });
 
@@ -381,10 +380,14 @@ test.describe("seated diff resolution without layout shifts", () => {
       ),
     );
     await served.setData("review-patch", SEAT_DIFF);
-    const root = appendComment(served, "Keep this check beside the changed line.", {
-      anchor: { element: "patch", datum: SEAT_LINE, source: "review-patch" },
-    });
-    appendAgentReply(served, root, "The guard now covers the replacement path.");
+    const root = await appendComment(
+      served,
+      "Keep this check beside the changed line.",
+      {
+        anchor: { element: "patch", datum: SEAT_LINE, source: "review-patch" },
+      },
+    );
+    await appendAgentReply(served, root, "The guard now covers the replacement path.");
 
     await openPage(page, served.url);
     await resized(page, 1920, 900);
@@ -394,7 +397,7 @@ test.describe("seated diff resolution without layout shifts", () => {
     await rendered(page);
     const before = await after.boundingBox();
 
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "agent",
       agent: "Codex",
@@ -447,7 +450,11 @@ test(
       const box = (await messages.last().boundingBox())!;
       expect(box.y + box.height).toBeLessThan(0);
       const before = await read.boundingBox();
-      appendAgentReply(served, root, "The guard now covers the replacement path.");
+      await appendAgentReply(
+        served,
+        root,
+        "The guard now covers the replacement path.",
+      );
       await told(page);
       await rendered(page);
       await expect(messages).toHaveCount(2);
@@ -464,7 +471,7 @@ test(
       expect(footAt).toBeGreaterThan(landing);
       expect(footAt).toBeLessThan(headerBox.y + headerBox.height);
       const before = await read.boundingBox();
-      appendAgentReply(served, root, "A second update under the sticky header.");
+      await appendAgentReply(served, root, "A second update under the sticky header.");
       await told(page);
       await rendered(page);
       await expect(notice).toHaveCount(1);
@@ -487,7 +494,7 @@ for (const sends of ["by key", "by press"] as const) {
       async ({ page, serve }) => {
         const { served, root } = await longDiffThread(serve);
         if (head === "out of sight") {
-          appendAgentReply(served, root, LONG_ANSWER);
+          await appendAgentReply(served, root, LONG_ANSWER);
         }
         await openPage(page, served.url);
         await resized(page, 1200, 500);
@@ -523,7 +530,7 @@ for (const sends of ["by key", "by press"] as const) {
           (await messages.all()).map(async (box) => (await box.boundingBox())!.y),
         );
 
-        appendAgentReply(served, root, LONG_ANSWER);
+        await appendAgentReply(served, root, LONG_ANSWER);
         await told(page);
         await expect(messages).toHaveCount(before + 2);
         await rendered(page);
@@ -546,7 +553,7 @@ for (const sends of ["by key", "by press"] as const) {
         await expect(reply.locator("leaf-text")).toBeFocused();
         await rendered(page);
         const replyFoot = (await reply.boundingBox())!.y;
-        appendAgentReply(served, root, "It covers the replacement path too.");
+        await appendAgentReply(served, root, "It covers the replacement path too.");
         await told(page);
         await expect(messages).toHaveCount(before + 3);
         await rendered(page);
@@ -598,7 +605,7 @@ for (const draft of ["words", "picture", "refused"] as const) {
     const stood = (await send.boundingBox())!;
     const messages = thread.locator(".lf-msg");
     const before = await messages.count();
-    appendAgentReply(served, root, LONG_ANSWER);
+    await appendAgentReply(served, root, LONG_ANSWER);
     await told(page);
     await expect(messages).toHaveCount(before + 1);
     await rendered(page);
@@ -615,8 +622,8 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const { served, root } = await longDiffThread(serve);
-    const first = appendAgentReply(served, root, "A first answer.").id;
-    appendAgentReply(served, root, LONG_ANSWER);
+    const first = (await appendAgentReply(served, root, "A first answer.")).id;
+    await appendAgentReply(served, root, LONG_ANSWER);
     await openPage(page, served.url);
     await resized(page, 1200, 800);
     const thread = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
@@ -634,7 +641,7 @@ test(
     expect((await thread.boundingBox())!.y).toBeLessThan(0);
     const stood = (await read.boundingBox())!.y;
 
-    served.appendEvent({
+    await served.appendEvent({
       kind: "edit",
       author: "agent",
       agent: "Codex",
@@ -697,7 +704,7 @@ test("an agent settling a diff thread above the screen moves nothing below", asy
     ["reopen", true],
   ] as const) {
     await test.step(kind, async () => {
-      served.appendEvent({ kind, author: "agent", agent: "Codex", thread: root });
+      await served.appendEvent({ kind, author: "agent", agent: "Codex", thread: root });
       await told(page);
       await rendered(page);
       await (opened ? expect(thread).toBeVisible() : expect(thread).toBeHidden());
@@ -712,12 +719,12 @@ test("a link to a late reply under a diff line stops at the reply", async ({
 }) => {
   const { served, root } = await longDiffThread(serve);
   for (let i = 0; i < 6; i++)
-    appendAgentReply(
+    await appendAgentReply(
       served,
       root,
       `Reply ${i}.\n\n${"The guard covers it.\n\n".repeat(12)}`,
     );
-  const last = appendAgentReply(served, root, "The last reply.").id;
+  const last = (await appendAgentReply(served, root, "The last reply.")).id;
   await resized(page, 1280, 800);
   const address = new URL(served.url);
   address.searchParams.set("thread", last);
@@ -734,7 +741,7 @@ test("going to a long thread under a diff line shows the line and its start", as
 }) => {
   const { served, root } = await longDiffThread(serve);
   for (let i = 0; i < 6; i++)
-    appendAgentReply(
+    await appendAgentReply(
       served,
       root,
       `Reply ${i}.\n\n${"The guard covers it.\n\n".repeat(12)}`,
@@ -761,7 +768,7 @@ test("a reaction list closes once its trigger is out of sight", async ({
   serve,
 }) => {
   const { served, root } = await longDiffThread(serve);
-  appendAgentReply(served, root, "The guard now covers the replacement path.");
+  await appendAgentReply(served, root, "The guard now covers the replacement path.");
   await openPage(page, served.url);
   await resized(page, 1280, 800);
   const message = page.locator(
@@ -818,7 +825,7 @@ for (const [kind, tag] of [
       await writeField(box, "Half a thought");
       await toWindowFoot(page, box, 50);
       const before = await box.evaluate((el) => el.getBoundingClientRect().top);
-      appendAgentReply(served, root, `The agent's answer. ${SEAT_WORDS}`, {
+      await appendAgentReply(served, root, `The agent's answer. ${SEAT_WORDS}`, {
         responds: root,
       });
       await told(page);
@@ -842,11 +849,11 @@ test(
         { length: 9 },
         (_, n) => `Sentence ${n} of the paragraph being read wraps with the rest.`,
       ).join(" ");
-    const root = appendComment(served, `Opening remark.\n\n${second}`, {
+    const root = await appendComment(served, `Opening remark.\n\n${second}`, {
       anchor: { element: host.slice(1) },
     });
     for (let n = 0; n < 8; n += 1) {
-      appendAgentReply(served, root, `Message ${n + 2}. ${SEAT_WORDS.repeat(2)}`);
+      await appendAgentReply(served, root, `Message ${n + 2}. ${SEAT_WORDS.repeat(2)}`);
     }
     await openPage(page, served.url);
     await resized(page, 1440, 900);
@@ -870,7 +877,7 @@ test(
     await expect(box).not.toBeInViewport();
     const before = await read.evaluate((p) => p.getBoundingClientRect().top);
 
-    served.appendEvent({
+    await served.appendEvent({
       kind: "edit",
       author: "user",
       message: root,
@@ -1016,7 +1023,7 @@ for (const kind of ["diff", "bounded-short"] as const) {
       await page.evaluate(() => innerHeight),
     );
     const before = await page.evaluate(() => document.scrollingElement!.scrollTop);
-    appendAgentReply(served, root, `The agent's answer. ${SEAT_WORDS}`, {
+    await appendAgentReply(served, root, `The agent's answer. ${SEAT_WORDS}`, {
       responds: root,
     });
     await told(page);
@@ -1049,7 +1056,7 @@ for (const [resolved, annotations] of [
     await writeField(box, "Half a thought");
     await setCaret(box, 4);
     if (resolved) {
-      served.appendEvent({
+      await served.appendEvent({
         kind: "resolve",
         author: "agent",
         agent: "Codex",
@@ -1289,7 +1296,7 @@ test("a patch taking two replies off the diff keeps the user in the one they typ
 }) => {
   const patch = `${SEAT_DIFF}@@ -9 +9 @@\n-old = 1\n+new = 1\n`;
   const { served, root: first } = await seatedThread(serve, "diff", 1, { patch });
-  const second = appendComment(served, "Second remark.", {
+  const second = await appendComment(served, "Second remark.", {
     anchor: {
       element: "patch",
       datum: lineKey("app.py", "new", "new = 1"),
@@ -1368,7 +1375,7 @@ test("a reply dictated on the diff keeps listening as its thread moves", async (
       });
     }, words);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Codex",
@@ -1476,22 +1483,15 @@ test("a rewrite written in a diff seat comes back there with the panel chosen", 
 });
 
 test("a rewrite of a folded message in a diff seat comes back there", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const { served, root } = await seatedThread(serve, "diff", 1);
-  const asked = appendAgentReply(served, root, "Which file goes first?");
-  const mine = appendUserReply(served, root, "The config, then.");
-  const last = appendAgentReply(served, root, "The config goes first.");
-  appendUserReply(served, root, "Keep the latest in view.");
-  await summarizeThread(
-    served.pageDir,
-    asked.id,
-    last.id,
-    "The config first.",
-    isolatedSession.env,
-  );
+  const asked = await appendAgentReply(served, root, "Which file goes first?");
+  const mine = await appendUserReply(served, root, "The config, then.");
+  const last = await appendAgentReply(served, root, "The config goes first.");
+  await appendUserReply(served, root, "Keep the latest in view.");
+  await summarizeThread(served, asked.id, last.id, "The config first.");
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await threadsInPanel.call("choose", page);
@@ -1631,7 +1631,7 @@ for (const [kind, finish] of [
     let root: string;
     if (kind === "margin") {
       served = await serve(QUESTION_PAGE);
-      root = appendComment(served, "Keep discussing", {
+      root = await appendComment(served, "Keep discussing", {
         anchor: { element: "bracket" },
       });
     } else {
@@ -1647,7 +1647,7 @@ for (const [kind, finish] of [
     await box.scrollIntoViewIfNeeded();
     await writeField(box, "Half a thought");
     await setCaret(box, 4);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "agent",
       agent: "Codex",
@@ -1719,7 +1719,7 @@ test("an agent resolving the thread the user is on waits behind its notice", asy
   await thread.scrollIntoViewIfNeeded();
   await thread.focus();
   await expect(thread).toBeFocused();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Codex",
@@ -1747,7 +1747,7 @@ test("a comment on a line of a narrow diff says what became of it, clear of any 
   serve,
 }) => {
   const { served, root } = await seatedThread(serve, "diff", 1);
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   await resized(page, 390, 844);
   const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
@@ -1756,7 +1756,7 @@ test("a comment on a line of a narrow diff says what became of it, clear of any 
   await expect(receipt).toHaveText(/^Queued for /);
   expect(await receipt.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Codex",
@@ -1794,7 +1794,7 @@ for (const kind of ["diff", "task"] as const) {
       await page.evaluate(() => innerHeight),
     );
     const before = await page.evaluate(() => document.scrollingElement!.scrollTop);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "agent",
       agent: "Codex",
@@ -1818,7 +1818,6 @@ for (const change of [
   "patch-refused",
 ] as const) {
   test(`a comment being written on a diff line comes back beside the diff with the user (${change})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1861,10 +1860,7 @@ for (const change of [
       );
       await consumeBrowserErrors(page, '<lf-diff id="patch"> failed: ');
     } else if (change === "source-cleared") {
-      await runLeaf(
-        ["data", "clear", served.pageDir, "review-patch"],
-        isolatedSession.env,
-      );
+      await served.run(["data", "clear", served.pageDir, "review-patch"]);
     } else {
       await served.setData("review-patch", SEAT_DIFF + SEAT_DIFF);
       await told(page);
@@ -1930,7 +1926,6 @@ test("a comment being written on a diff line stays there as the line moves", asy
 
 for (const change of ["files-reordered", "file-dropped", "source-cleared"] as const) {
   test(`a comment being written on a diff file keeps the user writing across a new patch (${change})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1952,10 +1947,7 @@ for (const change of ["files-reordered", "file-dropped", "source-cleared"] as co
     const writes = watchWrites(page);
 
     if (change === "source-cleared") {
-      await runLeaf(
-        ["data", "clear", served.pageDir, "review-patch"],
-        isolatedSession.env,
-      );
+      await served.run(["data", "clear", served.pageDir, "review-patch"]);
     } else {
       const paths = change === "files-reordered" ? ["lib.py", "app.py"] : ["app.py"];
       await served.setData("review-patch", filesManifest(...paths));
@@ -2277,7 +2269,7 @@ test(
   async ({ page, serve }) => {
     const served = await recordsPage(serve);
     const first = RECORDS_RUN.cases[0];
-    const root = appendComment(served, "Does this case cover the return route?", {
+    const root = await appendComment(served, "Does this case cover the return route?", {
       anchor: {
         element: "review",
         datum: first.id,

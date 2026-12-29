@@ -4,7 +4,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginRail from "../../../in_page/margin_rail.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
-import { commentOn, undo } from "../../harness/actions.ts";
+import { commentOn, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
@@ -17,7 +17,6 @@ import {
   openPage,
   rendered,
   resized,
-  roundTrip,
   scrollSettled,
   sending,
   tabOnto,
@@ -242,7 +241,9 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
           Math.min(wide ? 888 : 768, initial.shellWidth - 95) - 1,
         );
 
-        const comment = served.appendEvent(commentOn("passage", "A first thought"));
+        const comment = await served.appendEvent(
+          commentOn("passage", "A first thought"),
+        );
         await told(page);
         const marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]');
         await expect(marker).toBeVisible();
@@ -251,7 +252,11 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
         await expect(page.locator(".lf-margin-preview")).toBeVisible();
         expect(await position()).toEqual(initial);
 
-        served.appendEvent({ kind: "resolve", author: "user", thread: comment.id });
+        await served.appendEvent({
+          kind: "resolve",
+          author: "user",
+          thread: comment.id,
+        });
         await told(page);
         await threadReading.waitFor("holdsOpenThreads", page, [0], {
           polling: PROBE_POLL_MS,
@@ -271,18 +276,13 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     const column = await readMainColumn(page);
 
     await page.locator("#card-export .lf-grip").focus();
-    await page.keyboard.press("Enter");
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("Enter");
-    await roundTrip(page);
-    await expect(page.locator("#col-defer #card-export")).toHaveCount(1);
+    await page.keyboard.press("c");
+    await writeField(page.locator(".lf-response-control"), "Which customer?");
+    await sending(page, "the comment", () =>
+      page.keyboard.press("ControlOrMeta+Enter"),
+    );
     await marginsLaidOut(page);
     await expect(page.locator(".lf-margin-cluster")).toHaveCount(1);
-    expect(await readMainColumn(page)).toEqual(column);
-
-    await undo(page);
-    await expect(page.locator("#col-next #card-export")).toHaveCount(1);
-    await marginsLaidOut(page);
     expect(await readMainColumn(page)).toEqual(column);
   });
 
@@ -649,7 +649,7 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
       expect(await tabIn()).toBe("row-4");
 
       await scrollToY(between);
-      served.appendEvent(commentOn("late"));
+      await served.appendEvent(commentOn("late"));
       await told(page);
       await expect(rowFor(page, "late").locator(".lf-margin-marker")).toBeVisible();
       await rendered(page);

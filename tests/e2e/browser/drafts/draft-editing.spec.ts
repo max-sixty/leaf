@@ -1653,7 +1653,7 @@ test("a rendered continuation click edits the exact source position", async ({
   }
 });
 
-test("a draft's digits open, save and discard it, and stay text in its editor", async ({
+test("a draft beside its question's options takes no digit of its own", async ({
   page,
   serve,
 }) => {
@@ -1663,44 +1663,20 @@ test("a draft's digits open, save and discard it, and stay text in its editor", 
     "Draft in an Ask",
     '<h1>Release note</h1><lf-group id="note-decision" label="How should the note read?">' +
       '<h2 id="note-decision-h">How should the note read?</h2>' +
-      '<lf-draft id="note" required><pre>Keep **this** source editable.</pre></lf-draft></lf-group>',
+      '<lf-draft id="note"><pre>Keep **this** source editable.</pre></lf-draft>' +
+      '<lf-options id="ready"><lf-option id="edited">My edit is in</lf-option></lf-options></lf-group>',
   );
-  const editor = page.locator("#note leaf-text");
-  const tools = page.locator("#note .lf-draft-tools");
   const edit = draftControl(page, "edit", "note");
-  await expect(tools).toHaveCSS("opacity", "0");
+  await edit.focus();
+  await rendered(page);
+  await expect(edit).not.toHaveAttribute("aria-keyshortcuts");
+  await expect(page.locator("#note .lf-key-badge[data-lf-key-face]")).toHaveCount(0);
 
-  await page.keyboard.press("q");
-  await expect(page.locator("#note-decision")).toBeFocused();
-  await expect(edit).toHaveAttribute("aria-keyshortcuts", "1");
-  await page.keyboard.press("Tab");
-  await expect(edit).toBeFocused();
-  await expect(tools).toHaveCSS("opacity", "1");
   await page.keyboard.press("1");
-  await expect(editor).toBeFocused();
-  await expect(tools).toHaveCSS("opacity", "0");
-
-  await writeField(editor, "Keep **these** digits: ");
-  await page.keyboard.type("12");
-  const saved = "Keep **these** digits: 12";
-  await expectVal(editor, saved);
-  await page.keyboard.press("Tab");
-  await expect(draftControl(page, "save", "note")).toBeFocused();
-  await page.keyboard.press("2");
+  await expect(page.locator("#edited")).toHaveAttribute("selected", "");
+  await expect(page.locator("#note leaf-text")).toHaveCount(0);
   await roundTrip(page);
-  await expect(editor).toHaveCount(0);
-  const body = page.locator("#note .lf-draft-body");
-  await expect(body).toHaveText("Keep these digits: 12");
-  expect(await actionValues(served)).toEqual([saved]);
-
-  await page.keyboard.press("1");
-  await expect(editor).toBeFocused();
-  await writeField(editor, "Lose these");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("3");
-  await expect(editor).toHaveCount(0);
-  await expect(body).toHaveText("Keep these digits: 12");
-  expect(await actionValues(served)).toEqual([saved]);
+  expect(await actionValues(served)).toEqual([["edited"]]);
 });
 
 test("the edit modifier arms a draft while another field holds the keys", async ({
@@ -1823,7 +1799,7 @@ test("typing puts the toolbar away until the pointer moves over the draft", asyn
     "Draft toolbar",
     '<h1>Release note</h1><lf-group id="note-decision" label="How should the note read?">' +
       '<h2 id="note-decision-h">How should the note read?</h2>' +
-      '<lf-draft id="note" required><pre>Keep this source editable.</pre></lf-draft></lf-group>',
+      '<lf-draft id="note"><pre>Keep this source editable.</pre></lf-draft></lf-group>',
   );
   const tools = page.locator("#note .lf-draft-tools");
   const editor = await openEdit(page, "note");
@@ -3703,7 +3679,7 @@ test("a comment's mark stays beside its words as their draft opens", async ({
   const served = await serve(
     leafPage("Letter", oneDraft("Reply", "note", paragraphs.join("\n\n"))),
   );
-  appendComment(served, "Or Monday?", {
+  await appendComment(served, "Or Monday?", {
     anchor: { element: "note", quote: "Ring us on Friday." },
   });
   await openPage(page, served.url);
@@ -4247,7 +4223,7 @@ test("a click on a reply's draft opens it in the panel", async ({ page, serve })
   // surface, marked as generated chrome, and a draft that took that mark for a press
   // of its own would leave the click to it, so only its pencil would open it.
   const served = await serve(leafPage("Reply draft", "<h1>Reply draft</h1>"));
-  const question = appendComment(served, "Could you draft the note?");
+  const question = await appendComment(served, "Could you draft the note?");
   await served.postReply(
     { responds: question },
     'Here it is:\n\n<lf-draft id="reply-draft">\n<pre>The note to send.</pre></lf-draft>',

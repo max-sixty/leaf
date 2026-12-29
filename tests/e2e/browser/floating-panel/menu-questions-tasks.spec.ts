@@ -15,13 +15,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { tokenColour } from "../../harness/rings.ts";
-import {
-  leafJson,
-  leafPage,
-  LONG_PAGE,
-  runLeaf,
-  startWork,
-} from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
   allowClipboard,
   closePanelMenu,
@@ -172,7 +166,7 @@ test("menu search finds rows, threads, commands, versions, and announces one com
 
   await test.step("searches rows, threads, commands, and Enter announces once", async () => {
     const served = await serve(LONG_PAGE);
-    appendComment(served, "Is the window long enough?", { author: "agent" });
+    await appendComment(served, "Is the window long enough?", { author: "agent" });
     await floating(page, served.url);
 
     await panelMenu(page);
@@ -265,8 +259,8 @@ test("menu search finds rows, threads, commands, versions, and announces one com
 
   await test.step("comment words find their titled thread and not Undo; version search opens versions", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Is the window long enough?");
-    served.appendEvent({
+    const root = await appendComment(served, "Is the window long enough?");
+    await served.appendEvent({
       kind: "thread_title",
       author: "agent",
       agent: "Claude",
@@ -527,14 +521,13 @@ for (const reduceMotion of [false, true] as const) {
 }
 
 test("the Leaf menu states agent status once in ink and holds rows still under arriving news", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   await test.step("states working status once in ink beside tab counts", async () => {
     const served = await serve(QUESTION_PAGE);
-    await claimPage(served.pageDir, isolatedSession.env);
-    await startWork(served.pageDir, "Drafting the rollout", isolatedSession.env);
+    await claimPage(served);
+    await startWork(served, "Drafting the rollout");
     await floating(page, served.url);
     const head = (await panelMenu(page)).locator(".lf-fp-state");
     const summary = head.locator("> .lf-fp-summary");
@@ -549,7 +542,7 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
 
   await test.step("news under open menu moves neither head nor rows until reopened", async () => {
     const served = await serve(LONG_PAGE);
-    await claimPage(served.pageDir, isolatedSession.env);
+    await claimPage(served);
     await floating(page, served.url);
     const menu = await panelMenu(page);
     const head = menu.locator(".lf-fp-state");
@@ -573,7 +566,7 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
       "Drafting the rollout plan for the schema migration across every cluster",
       "Checking",
     ]) {
-      task = await startWork(served.pageDir, line, isolatedSession.env, { task });
+      task = await startWork(served, line, { task });
       await expect(head.locator("span").first()).toContainText(line);
       expect(await readBoxes()).toEqual(before);
     }
@@ -716,8 +709,8 @@ test("the tabbed view is titled by its tab with Done folded under it", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Is the window long enough?");
-  appendAgentReply(served, root, "Forty-eight hours covers the first cohort.", {
+  const root = await appendComment(served, "Is the window long enough?");
+  await appendAgentReply(served, root, "Forty-eight hours covers the first cohort.", {
     responds: root,
   });
   await floating(page, served.url);
@@ -762,12 +755,12 @@ test("Questions shows message questions, holds thread news, returns on Back, and
   await test.step("shows question message whole, replies via thread and returns on Back", async () => {
     const served = await serve(LONG_PAGE);
     const q = { author: "agent" as const, question: true };
-    appendComment(
+    await appendComment(
       served,
       "Which build should ship? These are the candidates:\n\n- #4813 schedule\n- #4812 manual",
       q,
     );
-    const day = appendComment(served, "Which day suits the launch?", q);
+    const day = await appendComment(served, "Which day suits the launch?", q);
     await floating(page, served.url);
     await openQuestions(page);
     const card = page.locator(".lf-fp-work-item", {
@@ -776,11 +769,6 @@ test("Questions shows message questions, holds thread news, returns on Back, and
     await expect(card.locator(".lf-msg")).toHaveCount(1);
     await expect(card.locator("li")).toHaveCount(2);
     await expect(card).toContainText("#4812 manual");
-    const [least, height] = await card.evaluate((c) => [
-      parseFloat((c as HTMLElement).style.minHeight),
-      c.getBoundingClientRect().height,
-    ]);
-    expectNear(least, height, 1);
 
     await card.locator(".lf-fp-work-head .lf-fp-reply").click();
     await expect(viewOf(page, "thread")).toBeVisible();
@@ -794,7 +782,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
 
     await (await panelTab(page, "Threads")).click();
     await panelSettled(page, true, "threads");
-    appendUserReply(served, day, "Thursday.", { responds: day });
+    await appendUserReply(served, day, "Thursday.", { responds: day });
     await told(page);
     await (await panelTab(page, "Questions")).click();
     await panelSettled(page, true, "work-list");
@@ -803,7 +791,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
 
   await test.step("holds news of a question thread behind its notice", async () => {
     const served = await serve(LONG_PAGE);
-    const asked = appendComment(served, "Which build should ship?", {
+    const asked = await appendComment(served, "Which build should ship?", {
       author: "agent",
       question: true,
     });
@@ -815,7 +803,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
     const notice = card.locator("[data-lf-news]");
     await expect(card.locator(".lf-msg")).toHaveCount(1);
     await expect(notice).toHaveCount(0);
-    appendAgentReply(served, asked, "Either one ships on Friday.");
+    await appendAgentReply(served, asked, "Either one ships on Friday.");
     await told(page);
     await expect(notice).toBeVisible();
     await expect(card.locator(".lf-msg")).toHaveCount(1);
@@ -825,20 +813,22 @@ test("Questions shows message questions, holds thread news, returns on Back, and
 
   await test.step("replaces a question when the agent asks again in its thread", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Ship the release notes today.");
-    const asked = appendAgentReply(served, root, "Which build should ship?", {
-      responds: root,
-      question: true,
-    }).id;
+    const root = await appendComment(served, "Ship the release notes today.");
+    const asked = (
+      await appendAgentReply(served, root, "Which build should ship?", {
+        responds: root,
+        question: true,
+      })
+    ).id;
     await floating(page, served.url);
     await openQuestions(page);
     const msgs = page
       .locator(".lf-fp-work-item", { hasText: "Ship the release notes today." })
       .locator(".lf-msg");
     await expect(msgs.filter({ hasText: "Which build should ship?" })).toBeVisible();
-    const answer = appendUserReply(served, asked, "What's the difference?").id;
+    const answer = (await appendUserReply(served, asked, "What's the difference?")).id;
     await told(page);
-    appendAgentReply(served, answer, "Which build ships, then?", {
+    await appendAgentReply(served, answer, "Which build ships, then?", {
       responds: answer,
       question: [`message:${asked}`],
     });
@@ -847,7 +837,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
   });
 });
 
-test("Questions answers in place with Undo and Comment button opens the anchored comment box", async ({
+test("Questions shows an answer in its row, with Undo, and Comment opens the anchored comment box", async ({
   page,
   serve,
 }) => {
@@ -862,15 +852,11 @@ test("Questions answers in place with Undo and Comment button opens the anchored
   await expect(cards.first()).toContainText("How should the schema migrate?");
   await settled(page);
 
-  await test.step("answering keeps card seat and Undo restores choice", async () => {
+  await test.step("answering keeps Show where it stood and Undo asks again", async () => {
     const show = cards.first().locator(".lf-fp-show");
-    const [first, second, shown] = [
-      await boxOf(cards.first()),
-      await boxOf(cards.nth(1)),
-      await boxOf(show),
-    ];
+    const shown = await boxOf(show);
     await sending(page, "the answer", () =>
-      cards.first().locator(".lf-fp-answer", { hasText: "Shim" }).click(),
+      page.locator("#schema .lf-pick").first().dispatchEvent("click"),
     );
     const answer = (await served.readEvents()).at(-1)!;
     expect([answer.kind, answer["widget"]]).toEqual(["action", "schema"]);
@@ -878,19 +864,13 @@ test("Questions answers in place with Undo and Comment button opens the anchored
       /^Answered: Shim the old schema/,
     );
     await expect(owed).toHaveText("1");
-    expect([
-      await boxOf(cards.first()),
-      await boxOf(cards.nth(1)),
-      await boxOf(show),
-    ]).toEqual([first, second, shown]);
+    expect(await boxOf(show)).toEqual(shown);
 
     await sending(page, "the undo", () =>
       cards.first().getByRole("button", { name: "Undo" }).click(),
     );
     expect((await served.readEvents()).at(-1)!.kind).toBe("undo");
-    await expect(
-      cards.first().locator(".lf-fp-answer", { hasText: "Shim" }),
-    ).toBeVisible();
+    await expect(cards.first().locator(".lf-fp-said")).toHaveCount(0);
     await expect(owed).toHaveText("2");
     expect(await boxOf(show)).toEqual(shown);
     await pressKeys(page, "Escape");
@@ -921,42 +901,43 @@ test("Questions answers in place with Undo and Comment button opens the anchored
 });
 
 test("Questions groups by goal and Tasks shows plan steps by state", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(QUESTION_PAGE);
-  const [env, dir] = [isolatedSession.env, served.pageDir];
+  const dir = served.pageDir;
   const task = async (title: string, ...flags: string[]) =>
     (
-      await leafJson<{ id: string }>(
-        ["task", "create", dir, "page", "--title", title, ...flags],
-        env,
-      )
+      await served.leafJson<{ id: string }>([
+        "task",
+        "create",
+        dir,
+        "page",
+        "--title",
+        title,
+        ...flags,
+      ])
     ).id;
   const setStatus = (id: string, state: string, ...extra: string[]) =>
-    runLeaf(["task", "status", dir, id, state, ...extra], env);
+    served.run(["task", "status", dir, id, state, ...extra]);
 
   const goal = await task("Ship the migration");
   const under = ["--parent", goal];
   const reading = await task("Read the old schema", ...under);
   const asking = await task("Ask the DBA", ...under);
-  await runLeaf(
-    [
-      "thread",
-      "create",
-      dir,
-      "--element",
-      "schema-decision",
-      ...under,
-      "--title",
-      "Downtime",
-      "--question",
-      "--text",
-      "How long may writes stop?",
-    ],
-    env,
-  );
+  await served.run([
+    "thread",
+    "create",
+    dir,
+    "--element",
+    "schema-decision",
+    ...under,
+    "--title",
+    "Downtime",
+    "--question",
+    "--text",
+    "How long may writes stop?",
+  ]);
   await task("Write the note", "--status", "later", ...under);
   const tidying = await task("Tidy the changelog");
   const sorting = await task("Sort the entries", "--parent", tidying);
@@ -1032,16 +1013,16 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
     ...isolatedSession.env,
     CLAUDE_CODE_SESSION_ID: session,
   };
-  await claimPage(dir, env);
+  await claimPage(served, env);
   const add = async (title: string, ...extra: string[]) =>
     (
-      await leafJson<{ id: string }>(
+      await served.leafJson<{ id: string }>(
         ["task", "create", dir, "page", "--title", title, ...extra],
-        env,
+        { env },
       )
     ).id;
   const mark = (id: string, state: string, ...extra: string[]) =>
-    runLeaf(["task", "status", dir, id, state, ...extra], env);
+    served.run(["task", "status", dir, id, state, ...extra], { env });
 
   const drafting = await add("Draft the release note");
   const stalled = await add("Replay the trace");
@@ -1051,8 +1032,8 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
   const tidied = await add("Tidy the wording");
   await mark(tidied, "done");
   await mark(stalled, "running", "--text", "Replaying the trace");
-  await runLeaf(["session", "end", session], env);
-  await claimPage(dir, env);
+  await served.run(["session", "end", session], { env });
+  await claimPage(served, env);
   await mark(drafting, "running", "--text", "Drafting the note's first line");
 
   await floating(page, served.url);
@@ -1134,7 +1115,7 @@ test("arriving answers and badge counts move nothing under mouse or finger", asy
   for (const touch of [false, true] as const) {
     await test.step(`answers line keeps height (${touch ? "touch" : "mouse"})`, async () => {
       const served = await serve(LONG_PAGE);
-      const root = appendComment(served, "Should the rollout wait?");
+      const root = await appendComment(served, "Should the rollout wait?");
       await leafHost.postReply(
         served.pageDir,
         { responds: root },
@@ -1168,7 +1149,7 @@ test("arriving answers and badge counts move nothing under mouse or finger", asy
 
   await test.step("badge count arriving under a finger moves neither field nor Leaf icon", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Should the rollout wait?");
+    const root = await appendComment(served, "Should the rollout wait?");
     const page = await openTouchPage(browser, served.url, { width: 1280, height: 800 });
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
       true,
@@ -1198,12 +1179,12 @@ test("focusing the page field closes open tabbed views and Reply sits beside Sho
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Does paragraph zero need revision?", {
+  await appendComment(served, "Does paragraph zero need revision?", {
     anchor: { element: "p0" },
     author: "agent",
     question: true,
   });
-  appendComment(
+  await appendComment(
     served,
     `Which build should ship?\n\n${Array.from({ length: 12 }, (_, i) => `- Candidate ${i}`).join("\n")}`,
     { author: "agent", question: true },

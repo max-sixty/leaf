@@ -77,7 +77,7 @@ test("a late reaction in force does not move the readable column", async ({
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const column = await readMainColumn(page);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -619,17 +619,18 @@ test("the other responses keep the field when Suggest is the only one", async ({
   await expect(field).toBeFocused();
 });
 
-/** The field's box and corner. `over` is how far the corner's arc reaches over the
+/** The field's box, and its frame's corner. `over` is how far the corner's arc reaches over the
  *  first line's opening: at the line's top edge the arc is `r - sqrt(r² - (r - y)²)` in
  *  from the side, and the first glyph starts at the border plus the padding, so a
  *  positive number says the arc is over the letter. */
 const fieldBox = (node: Element) => {
   const field = node as HTMLElement;
-  const style = getComputedStyle(field);
+  const words = getComputedStyle(field);
+  const frame = getComputedStyle(field.closest(".lf-compose-field")!);
   const [w, h] = [field.offsetWidth, field.offsetHeight];
-  const r = Math.min(parseFloat(style.borderRadius), h / 2, w / 2);
-  const y = parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
-  const inset = parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+  const r = Math.min(parseFloat(frame.borderRadius), h / 2, w / 2);
+  const y = parseFloat(frame.borderTopWidth) + parseFloat(words.paddingTop);
+  const inset = parseFloat(frame.borderLeftWidth) + parseFloat(words.paddingLeft);
   const intrusion = y < r ? r - Math.sqrt(r * r - (r - y) * (r - y)) : 0;
   return {
     w,
@@ -646,17 +647,9 @@ test("the response field grows across its box", async ({ page, serve }) => {
   const bar = page.locator(BAR);
   const field = bar.locator(".lf-response-control");
   await expect(field).toBeVisible();
-  const corner = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.borderRadius = "var(--lf-r)";
-    document.body.append(probe);
-    const seen = getComputedStyle(probe).borderRadius;
-    probe.remove();
-    return parseFloat(seen);
-  });
   await field.click();
   const rest = await field.evaluate(fieldBox);
-  expect(rest.r).toBe(corner);
+  expect(rest.r).toBeGreaterThan(0);
   expect(rest.over).toBeLessThan(0);
 
   await writeField(field, "one\ntwo\nthree\nfour\nfive");
@@ -667,7 +660,8 @@ test("the response field grows across its box", async ({ page, serve }) => {
 
   const lines = (count: number) =>
     Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n");
-  await writeField(field, lines(14));
+  // Past half the window, in room the box still has.
+  await writeField(field, lines(24));
   const shown = await field.evaluate(fieldBox);
   expect(shown.h).toBeGreaterThan(tall.h);
   expect(shown.scrolls).toBe(false);

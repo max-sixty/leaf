@@ -456,7 +456,7 @@ async function reloadHeldByLeaf(
       await route.fallback();
     }
   });
-  wakePage(served);
+  await wakePage(served);
   await docHeld.promise;
   return async () => {
     if (!page.isClosed()) {
@@ -553,7 +553,7 @@ test("startup succeeds with blocked storage and zero-height reopened draft", asy
     await expect(box).toHaveCount(1);
     await expect(box).not.toHaveAttribute("data-lf-placement", /.+/);
 
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       author: "agent",
       agent: "Claude",
@@ -591,7 +591,6 @@ test("first-draw widgets show recorded answers, take immediate presses, and fire
       widget: "recorded",
       verb: "choose",
       detail: { value: ["recorded-b"] },
-      answered: true,
     });
     const page = await browser.newPage();
     await page.addInitScript(() => {
@@ -735,7 +734,7 @@ test("visual comment controls wait for all charts and report invalid visual part
       page.goto(askedAgain(served.url), { waitUntil: "load" }),
     ]);
     await expect(panelField(page)).toHaveAttribute("placeholder", /reload/);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       author: "agent",
       agent: "Claude",
@@ -836,7 +835,6 @@ test("page whose state the server cannot read opens as written and recovers once
     widget: "bracket",
     verb: "choose",
     detail: { value: ["br-steel"] },
-    answered: true,
   });
   const eventsPath = path.join(served.pageDir, "events.jsonl");
   const validEvents = fs.readFileSync(eventsPath);
@@ -883,7 +881,6 @@ test("startup faults leave authored content readable and report the first fault"
       widget: "sug",
       verb: "decide",
       detail: { outcome: "accept" },
-      answered: true,
     });
     const page = await browser.newPage();
     await page.route("**/registry.json", (route) =>
@@ -2826,7 +2823,7 @@ test(
     });
     const [comment] = await eventsOf(served, "comment");
     expect(comment).toBeDefined();
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Codex",

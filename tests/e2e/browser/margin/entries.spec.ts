@@ -127,14 +127,14 @@ async function openMessageWidget(
   page: Page,
   served: Awaited<ReturnType<ServeFixture>>,
 ): Promise<void> {
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
     text: "How often?",
     anchor: { section: "h" },
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",

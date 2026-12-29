@@ -68,7 +68,7 @@ const WALKTHROUGH_PAGE =
   "</main></body></html>\n";
 
 describe("Layer contract, docs parity, handling clauses & delivery routes", () => {
-  it("validates idiom selectors, per-fact and missing-fact reporting, $keys/$verbs/$question schema parity, and events.md anchors", async () => {
+  it("validates idiom selectors, per-fact and missing-fact reporting, $keys/$verbs schema parity, and events.md anchors", async () => {
     const idioms = leafIdioms();
     expect(".lf-lede" in idioms).toBe(true);
     const allowedKeys = new Set(["description", "example", "instructions"]);
@@ -121,16 +121,12 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
     ).toEqual([["$languages"], ["$tones"]]);
 
     const core = composeDefaultLayer() as unknown as RegistryObject;
-    const questionField = ElementDeclarationSchema.fields.question as unknown as {
-      readonly schema: { readonly fields: Record<string, unknown> };
-    };
     for (const [fact, admitted] of [
       [
         "$keys",
         Object.keys(ElementDeclarationSchema.fields).filter((k) => k !== "description"),
       ],
       ["$verbs", Object.keys(VerbSpecSchema.fields)],
-      ["$question", Object.keys(questionField.schema.fields)],
     ] as const) {
       const members = { ...(core[fact] as Record<string, unknown>) };
       expect(typeof members["description"]).toBe("string");
@@ -341,17 +337,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
     const owes = (kind: string) => ({ answer: { kind } });
     const untitled = { thread: { title: null } };
     const titled = { thread: { title: "Tuesday backfill" } };
-    const unsent = [
-      {
-        id: "u1",
-        seq: 3,
-        author: "user",
-        widget: "card",
-        verb: "tune",
-        detail: { radius: 16 },
-      },
-    ];
-    const onHold = [{ id: "t1", text: "Redo the top line", waiting_on: "Q1" }];
+    const onHold = [{ id: "t1", text: "Redo the top line", detail: "Q1" }];
 
     const cases: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
       comment: { kind: "comment", ...untitled, ...owes("reply") },
@@ -397,12 +383,6 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
       "comment a newer message answers through": { kind: "comment" },
       suggestion: { kind: "comment", suggestion: true, ...owes("reply") },
       "design comment": { kind: "comment", about: "design", ...owes("reply") },
-      "comment with unsent widget work": {
-        kind: "comment",
-        unsent,
-        ...untitled,
-        ...owes("reply"),
-      },
       "reaction on the page": {
         kind: "comment",
         emoji: "👍",
@@ -436,12 +416,6 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         settled: [{ id: "message:m1", text: "Can you try the build?" }],
         ...owes("reply"),
       },
-      "reply with unsent widget work": {
-        kind: "reply",
-        unsent,
-        ...titled,
-        ...owes("reply"),
-      },
       "reaction on a message": {
         kind: "reply",
         emoji: "👍",
@@ -459,13 +433,6 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         kind: "edit",
         text: "Tuesdays, after the report run",
         thread: { title: "Tuesday backfill", summaries: [{ covers: ["m1"] }] },
-        ...owes("reply"),
-      },
-      "rewritten message with unsent widget work": {
-        kind: "edit",
-        text: "Still too sharp.",
-        unsent,
-        ...titled,
         ...owes("reply"),
       },
       "rewritten suggestion": {
@@ -489,8 +456,14 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         on_hold: onHold,
         ...owes("status"),
       },
-      "pick before Done": { kind: "action", meaning: onPage },
-      "Done pressed with rows left": { kind: "action", meaning: onPage, command: true },
+      "pick before Done": { kind: "action", meaning: onPage, sent: false },
+      "button that gives work": {
+        kind: "action",
+        meaning: onPage,
+        command: true,
+        ...owes("status"),
+      },
+      "answer cleared": { kind: "action", meaning: onPage, detail: { value: null } },
       "save that left out a change made meanwhile": {
         kind: "action",
         verb: "edit",

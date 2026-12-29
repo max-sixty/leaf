@@ -296,7 +296,7 @@ test("an id staged into a shadow tree is still the page's id", async ({
     (document.getElementById("late") as HTMLElement & { stage(): void }).stage(),
   );
   const row = page.locator("#row");
-  served.appendEvent(
+  await served.appendEvent(
     userComment("About the staged line.", { element: "row" }, { id: "c-staged" }),
   );
   await told(page);
@@ -318,7 +318,7 @@ test("an id staged into a shadow tree is still the page's id", async ({
     ),
   ).toBe("1 comment");
 
-  served.appendEvent({ kind: "resolve", author: "user", thread: "c-staged" });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: "c-staged" });
   await told(page);
   await waitNotes(0);
 });

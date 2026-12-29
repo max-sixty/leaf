@@ -53,7 +53,7 @@ import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 
 import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
-import { OfferAnswers } from "./records/questions/offered.js";
+import { AnswerDigits } from "./records/questions/digits.js";
 import { questionScope } from "./state/work/source.js";
 import { ScopeKeys,                     } from "./dom/keyboard/shown-keys.js";
 import { registry } from "./state/registry.js";
@@ -211,11 +211,6 @@ export function declare(node      , declarations              )             {
 
 
 
-
-
-
-
-
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
  *  them on the widget's own element, `<tag>`, so they work anywhere in the widget, its
  *  authored children included, wherever the view draws `withKeys`. */
@@ -302,11 +297,10 @@ const fieldMarks = (scope        , bindings                   ) => {
  *  message, as a click on the control does.
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
- *  a question (`question`, as `h.props.id` names it) offers its answers, the rows marked
- *  `answer`, to a surface that answers it away from the widget, as Questions does
- *  (records/questions/offered.ts), and their digits report while the user is in
- *  the question's own scope, whose name Leaf puts on the widget's host and on each place
- *  that stands for the question (state/work/source.ts, `questionScope`). */
+ *  a question (`question`, as `h.props.id` names it) gives its answers, the rows marked
+ *  `answer`, their digits (records/questions/digits.ts), which report while the user is
+ *  in the question's own scope, whose name Leaf puts on the widget's host and on each
+ *  place that stands for the question (state/work/source.ts, `questionScope`). */
 export function withKeys
 
 
@@ -344,24 +338,9 @@ export function withKeys
         KeyScopeRows(h, { key: "keys", props: { scope }, onEmit: pressed }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
         question &&
-          OfferAnswers(h, {
-            key: "offer",
-            props: {
-              offer: {
-                question,
-                of: name,
-                title,
-                answers: answers.map((row) => ({
-                  command: row.id,
-                  title: row.title,
-                  ...(row.description && { description: row.description }),
-                  available: row.when !== false,
-                  recommended: Boolean(row.recommended),
-                  chosen: Boolean(row.chosen),
-                  commits: Boolean(row.commits),
-                })),
-              },
-            },
+          AnswerDigits(h, {
+            key: "digits",
+            props: { question, of: name, title, answers: answers.map(keyRow) },
             onEmit: pressed,
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
@@ -730,13 +709,7 @@ export function HoldReading                                         (
 // asked for it, and the agent is told once the drawing that asks is done.
 const saying = (tag        , options               )                => {
   const guarded                          = { ...options };
-  for (const name of [
-    "word",
-    "says",
-    "datumLabel",
-    "standIn",
-    "answerWords",
-  ]         ) {
+  for (const name of ["word", "says", "datumLabel", "standIn"]         ) {
     const says = options[name]                                                  ;
     if (!says) continue;
     guarded[name] = (...given           ) => {
@@ -745,17 +718,15 @@ const saying = (tag        , options               )                => {
       } catch (error) {
         const failed = `leaf: <${tag}>'s ${name} failed: ${describeFailure(error)}`;
         queueMicrotask(() => reportError(new Error(failed, { cause: error })));
-        return name === "answerWords" ? "" : undefined;
+        return undefined;
       }
     };
   }
   return guarded;
 };
 
-/** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
- *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
- *  state/widget-output.js,
- *  `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
+/** Define a Leaf widget component for `tag`: registers `options` (`kept`, `select`, `word`,
+ *  `says`, `datumLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
  *  composed registry and that Leaf fills every prop `component` names, and returns
  *  `component` (export the return value as `default`). */
 export function defineWidget

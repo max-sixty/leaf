@@ -29,11 +29,7 @@ import { editable } from "../../state/thread/model.js";
 import { EditorSessions, sessionAtom } from "../editor-sessions.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { ThreadActions } from "./actions.js";
-import {
-  CommentField,
-  RestPressSchema,
-  type CommentFieldProps,
-} from "../comment-field.js";
+import { CommentField, RestPressSchema, CommentFieldProps } from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
 import { WalkStopsSchema } from "../walk-pips.js";
 import { landInThread, landSent } from "./landing.js";
@@ -165,9 +161,8 @@ const ReplyBoxProps = Schema.Struct({
   // Whether the surface lets the thread go on elsewhere as it stops drawing the box, as
   // a seat a widget stops drawing does (the header).
   releases: Schema.optional(Schema.Boolean),
-  // What draws the box's focus ring (records/comment-field.js, `ring`): the box's own frame, or a
-  // surface around it, as the floating panel's field.
-  ring: Schema.optional(Schema.Literals(["box", "surface"])),
+  // What draws the box's focus ring (records/comment-field.js, `ring`).
+  ring: CommentFieldProps.fields.ring,
 });
 const ReplyBoxMessage = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },

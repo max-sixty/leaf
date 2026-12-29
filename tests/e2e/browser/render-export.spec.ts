@@ -245,7 +245,7 @@ test("interactive export runs captured local behavior without a host", async ({
   );
   await roundTrip(live);
   await expect(live.locator("#offline-widget #choice")).toHaveText("chosen");
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -351,7 +351,7 @@ plot.fillRect(0, 0, 30, 20);`,
     verb: "choose",
     detail: { value: "chosen" },
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -510,7 +510,6 @@ test("a control that only a script answers is shut and says why in a copy", asyn
     widget: "venue",
     verb: "choose",
     detail: { value: ["barn"] },
-    answered: true,
   });
   const { page } = await openStatic(browser, session, served.pageDir, "copy.html");
 
@@ -609,7 +608,6 @@ test("a recorded pick cannot be changed in a copy", async ({
     widget: "design",
     verb: "tune",
     detail: { values: { surface: "plain" } },
-    answered: true,
   });
   const { page } = await openStatic(browser, session, served.pageDir, "pick-copy.html");
   await expect(page.locator("#plain")).toBeChecked();
@@ -1307,13 +1305,13 @@ test("an export draws the widgets its markup names and brings no others", async 
         '<lf-code id="m" hi="1"><pre><code class="language-python">ship()</code></pre></lf-code>',
     ),
   );
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
     text: "Sketch it?",
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: root.id,
@@ -1515,7 +1513,7 @@ for (const resolved of [false, true]) {
       "review-patch",
       'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-return "old"\n+return "new"\n',
     );
-    const root = served.appendEvent({
+    const root = await served.appendEvent({
       kind: "comment",
       author: "user",
       revision: 1,
@@ -1527,8 +1525,8 @@ for (const resolved of [false, true]) {
       },
     });
     if (!resolved) {
-      await claimPage(served.pageDir, session.env);
-      await runLeaf(
+      await claimPage(served, session.env);
+      await served.run(
         [
           "task",
           "status",
@@ -1538,10 +1536,10 @@ for (const resolved of [false, true]) {
           "--text",
           "checking the shard",
         ],
-        session.env,
+        { env: session.env },
       );
     } else {
-      served.appendEvent({ kind: "resolve", author: "user", thread: root.id });
+      await served.appendEvent({ kind: "resolve", author: "user", thread: root.id });
     }
     await openPage(page, served.url);
     const thread = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root.id}"]`);

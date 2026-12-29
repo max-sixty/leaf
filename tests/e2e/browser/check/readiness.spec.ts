@@ -101,7 +101,7 @@ ${change("sug-delete", "Retries are logged at debug level.", "")}`,
     { times: 1 },
   );
   try {
-    await (await panelControl(page, "blanket:accept")).click();
+    await (await panelControl(page, "accept-all")).click();
     await answered.promise;
     await page.goto(served.url, { waitUntil: "load" });
   } finally {
@@ -114,7 +114,7 @@ ${change("sug-delete", "Retries are logged at debug level.", "")}`,
   // a post that fails keeps its attempt there. Whether the later trips are home would
   // turn on how many questions the page holds.
   const { sends } = await readTraffic(page);
-  await (await panelControl(page, "blanket:accept")).click();
+  await (await panelControl(page, "accept-all")).click();
   let first: unknown;
   await expect
     .poll(
@@ -293,7 +293,7 @@ test("the state wait covers a status that moves neither log nor data", async ({
 }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
-  served.appendEvent({ kind: "handover", author: "agent" });
+  await served.appendEvent({ kind: "handover", author: "agent" });
   const release = await served.takeWaitLease();
   try {
     await waitUntilReady(page, await heldState(page));

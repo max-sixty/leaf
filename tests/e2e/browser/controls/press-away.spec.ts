@@ -217,7 +217,7 @@ test(
       text: "About this.",
       anchor: { element: "passage", quote: "commented passage" },
     });
-    appendAgentReply(served, root.id, "A reply to react to.");
+    await appendAgentReply(served, root.id, "A reply to react to.");
     const context = await browser.newContext(PHONE);
     const page = await openPage(await context.newPage(), served.url);
     const option = page.locator("#yes");

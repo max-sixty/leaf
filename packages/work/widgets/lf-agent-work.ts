@@ -1,13 +1,7 @@
 /* The work reading puts active tasks first. Keep its order, including
  * replies and tasks outside the plan. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import {
-  agentName,
-  answerWords,
-  nameOf,
-  readWork,
-  sourceById,
-} from "/runtime/widget-api.js";
+import { agentName, nameOf, readWork, sourceById } from "/runtime/widget-api.js";
 import {
   defineWidget,
   drawRoot,
@@ -32,13 +26,18 @@ const Work = UiAtom.share(
       const { state, outcome, reason } = item;
       const title = nameOf(get, item);
       const running = state === "running" && reason === null;
-      const detail = state === "on_hold" ? status?.text : row.detail;
+      const detail =
+        state === "on_hold"
+          ? "detail" in item && item.detail
+            ? status?.text
+            : null
+          : row.detail;
       return {
         id,
         title,
         // Only the current answer has words. Earlier updates to the same widget
         // and a pending answer without an event have no attributable value.
-        answer: question?.source.kind === "widget" ? answerWords(get, question) : "",
+        answer: question?.source.kind === "widget" ? (question.answer?.says ?? "") : "",
         detail: inlineText(detail) === inlineText(title) ? null : detail,
         status: state === "on_hold" ? "On hold" : status?.text,
         voice: status?.voice,

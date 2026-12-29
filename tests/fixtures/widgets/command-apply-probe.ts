@@ -1,5 +1,5 @@
 /* A widget with an Apply button whose command a key runs: by `1` and `x` of its own,
- * or, where it asks a question (`asks`), as the question's answer by `1` wherever the
+ * or, unless it is `settled`, as the question's answer by `1` wherever the
  * user is in the question. A Quiet button runs by `q`, with no badge; a practice text
  * box; and buttons that disable Apply and withdraw its command while Apply stays
  * enabled. Apply's badge shows the key that runs it now. */
@@ -43,7 +43,7 @@ const KeyboardProbe = Html.component({
     QuietApplied: ($) => $.evolve({ quietLabel: "Quiet action applied" }),
   },
   view: (h, model) => {
-    const asks = Object.hasOwn(h.props.attrs ?? {}, "asks");
+    const asks = !Object.hasOwn(h.props.attrs ?? {}, "settled");
     return drawRoot(h, (root) =>
       root.children(
         withKeys(

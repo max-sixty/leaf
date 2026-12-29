@@ -146,6 +146,12 @@ export interface KeyCookieSpec {
   readonly partitioned: boolean;
 }
 
+/** Whether a `Host` value, with or without its port, names the browser's own machine. */
+const namesOwnMachine = (host: string): boolean => {
+  const name = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
+  return name.toLowerCase() === "localhost" || isLoopbackIp(name);
+};
+
 /**
  * Compute the `Set-Cookie` policies that hold the handover key in a browser.
  */
@@ -155,10 +161,9 @@ export const keyCookieSpecs = (
   scheme: string,
 ): ReadonlyArray<KeyCookieSpec> => {
   const name = keyCookieName(token);
-  const host = (headers["host"] ?? "").split(":", 1)[0]!.toLowerCase();
   const dest = headers["sec-fetch-dest"] ?? "";
   const framed = dest === "iframe" || dest === "frame";
-  const loopback = host === "127.0.0.1" || host === "localhost";
+  const loopback = namesOwnMachine(headers["host"] ?? "");
   if (framed && (loopback || headers["sec-fetch-site"] === "cross-site")) {
     return [
       {
@@ -216,7 +221,9 @@ export interface EffectiveRequestOrigin {
   readonly host: string;
   readonly forwardedPrefix: string;
   readonly peerIp: string;
-  readonly peerIsLoopback: boolean;
+  /** Whether the browser runs on this machine. A tunnel's connections come from loopback
+   *  too, so the address the browser used has to name this machine as well. */
+  readonly browserIsLocal: boolean;
 }
 
 /**
@@ -251,7 +258,8 @@ export const resolveEffectiveOrigin = (
       forwardedPrefix = rawPrefix;
     }
   }
-  return { scheme, host, forwardedPrefix, peerIp, peerIsLoopback };
+  const browserIsLocal = peerIsLoopback && namesOwnMachine(host);
+  return { scheme, host, forwardedPrefix, peerIp, browserIsLocal };
 };
 
 export const shouldCarryDeliveryHeaders = (pathName: string): boolean =>

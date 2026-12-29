@@ -46,7 +46,7 @@ import {
 
 const caches = (group = "cache") =>
   `<lf-options id="${group}">\n` +
-  `<lf-option id="${group}-lru" label="Use the LRU cache" recommended><strong>Use the LRU cache</strong> 81% hits</lf-option>\n` +
+  `<lf-option id="${group}-lru" label="Use the LRU cache"><strong class="lf-recommended">Use the LRU cache</strong> 81% hits</lf-option>\n` +
   `<lf-option id="${group}-ttl" label="Use the TTL cache"><strong>Use the TTL cache</strong></lf-option>\n</lf-options>`;
 
 const inWritersForm = (
@@ -649,7 +649,10 @@ const testWriterGuidanceDropsAndMedia = Effect.fnUntraced(function* ({
   assert.deepStrictEqual(step!.basis["run"], { run: "check", elapsedMs: 9 });
   assert.include(step!.request.system, "say only what the notes say");
   for (const p of writeGuidance) assert.include(step!.request.system, p);
-  assert.include(step!.request.system, 'label="Keep the account store" recommended>');
+  assert.include(
+    step!.request.system,
+    '<strong class="lf-recommended">Keep the account store',
+  );
   assert.isTrue(
     step!.request.prompt.startsWith(
       `## Ask 1\n\nWorking title: The cache\n\nThe page passage it stands on: Cache choice\n\nNotes from the session:\n${rawAsk.text}`,
@@ -1190,7 +1193,7 @@ const testEmojiOpenTasksMultiRoundAndFailedTxn = Effect.fnUntraced(function* ({
           subject: { kind: "page" },
           title: "Process Monday export",
           state: "on_hold",
-          waiting_on: "the Monday file",
+          detail: "the Monday file",
         });
         const { record: plainTask } = yield* txn.appendAdmitted({
           kind: "task",
@@ -1207,14 +1210,8 @@ const testEmojiOpenTasksMultiRoundAndFailedTxn = Effect.fnUntraced(function* ({
           session: "sess-no45",
           subject: { kind: "page" },
           title: "Build report",
-        });
-        yield* txn.appendAdmitted({
-          kind: "start",
-          author: "agent",
-          agent: "Claude",
-          session: "sess-no45",
-          item: startedTask.id,
-          text: "building the report now",
+          state: "running",
+          detail: "building the report now",
         });
         return { heldTask, plainTask, startedTask };
       }),

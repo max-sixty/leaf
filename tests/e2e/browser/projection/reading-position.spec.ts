@@ -8,7 +8,6 @@ import type * as ProjectionReadingPosition from "../../../in_page/projection_rea
 import {
   dispatchTouch,
   openDevtools,
-  openQuestions,
   panelField,
   saveSource,
   writeField,
@@ -16,7 +15,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
@@ -1372,10 +1371,7 @@ for (const late of ["picture", "widget"] as const) {
         Array.from({ length: 60 }, (_, n) => `Line ${n} of the notes.\n`).join(""),
         "utf8",
       );
-      await runLeaf(
-        ["file", "bind", served.pageDir, "notes", notesPath],
-        isolatedSession.env,
-      );
+      await served.run(["file", "bind", served.pageDir, "notes", notesPath]);
       above = '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>';
       routePattern = "**/api/files/notes";
     }
@@ -1546,34 +1542,28 @@ test(
   },
 );
 
-for (const place of ["page", "Questions"] as const) {
-  test(
-    `an answer stays under a resting pointer as a version adds one above it (${place})`,
-    { tag: place === "page" ? ["@firefox", "@webkit"] : [] },
-    async ({ page, serve }) => {
-      const first = twoQuestions();
-      const served = await serve(first);
-      await openPage(page, served.baseUrl);
-      const answer =
-        place === "page"
-          ? page.locator("#berth-3")
-          : (await openQuestions(page)).getByRole("button", { name: "berth 3" });
-      await answer.hover({ position: { x: 90, y: 20 } });
-      await served.publish(
-        2,
-        first.replace(
-          '<lf-options id="berth">',
-          '<lf-options id="berth"><lf-option id="berth-0">berth 0</lf-option>',
-        ),
-        "add a berth above",
-      );
-      await waitForRevision(page, 2);
-      await page.mouse.down();
-      await sending(page, "the pick", () => page.mouse.up());
-      await expectPicked(served, "berth-3");
-    },
-  );
-}
+test(
+  "an answer stays under a resting pointer as a version adds one above it",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const first = twoQuestions();
+    const served = await serve(first);
+    await openPage(page, served.baseUrl);
+    await page.locator("#berth-3").hover({ position: { x: 90, y: 20 } });
+    await served.publish(
+      2,
+      first.replace(
+        '<lf-options id="berth">',
+        '<lf-options id="berth"><lf-option id="berth-0">berth 0</lf-option>',
+      ),
+      "add a berth above",
+    );
+    await waitForRevision(page, 2);
+    await page.mouse.down();
+    await sending(page, "the pick", () => page.mouse.up());
+    await expectPicked(served, "berth-3");
+  },
+);
 
 test("a press as a version swaps the answer under the pointer picks neither", async ({
   page,
@@ -1644,7 +1634,6 @@ test.describe("watched shifts", () => {
   test.use({ watchShifts: true });
 
   test("live news keeps the reading draft in the thread being written in", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1654,7 +1643,7 @@ test.describe("watched shifts", () => {
         `<p>Further context. ${"Context. ".repeat(300)}</p></main>`,
     );
     const served = await serve(source);
-    const root = served.appendEvent({
+    const root = await served.appendEvent({
       kind: "comment",
       author: "user",
       revision: 1,
@@ -1714,19 +1703,16 @@ test.describe("watched shifts", () => {
 
     const aboveTheEditor = async () => (await resolve.boundingBox())!.y;
 
-    await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
-    await runLeaf(
-      [
-        "task",
-        "status",
-        served.pageDir,
-        root.id,
-        "running",
-        "--text",
-        "Checking the order of these jobs",
-      ],
-      isolatedSession.env,
-    );
+    await served.run(["page", "claim", served.pageDir]);
+    await served.run([
+      "task",
+      "status",
+      served.pageDir,
+      root.id,
+      "running",
+      "--text",
+      "Checking the order of these jobs",
+    ]);
     await told(page);
     await expect(panelField(page)).toHaveAttribute("placeholder", /Checking the order/);
     await expect(thread.locator(".lf-thread-working")).toHaveCount(1);
@@ -1739,7 +1725,7 @@ test.describe("watched shifts", () => {
       { length: 12 },
       () => "The first job needs a careful explanation.",
     ).join("\n\n");
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       parent: root.id,

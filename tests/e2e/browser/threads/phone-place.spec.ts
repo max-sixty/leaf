@@ -53,10 +53,10 @@ async function serveThreads(
   const served = await serve(LONG_PAGE);
   const roots: Record<string, string> = {};
   for (const id of ids) {
-    roots[id] = appendComment(served, `About ${id}`, {
+    roots[id] = await appendComment(served, `About ${id}`, {
       anchor: { element: id, quote: `Paragraph ${id.slice(1)}.` },
     });
-    appendAgentReply(served, roots[id]!, "The reports read it. ".repeat(80));
+    await appendAgentReply(served, roots[id]!, "The reports read it. ".repeat(80));
   }
   return { served, roots };
 }
@@ -284,10 +284,10 @@ test(
       ["p30", "It is."],
       ["p45", "The reports read it. ".repeat(24)],
     ] as const) {
-      const root = appendComment(served, `About ${id}`, {
+      const root = await appendComment(served, `About ${id}`, {
         anchor: { element: id, quote: `Paragraph ${id.slice(1)}.` },
       });
-      appendAgentReply(served, root, answer);
+      await appendAgentReply(served, root, answer);
       await told(page);
       await page.locator(".lf-fp-icon").tap();
       await panelSettled(page, true, "threads");
@@ -328,10 +328,10 @@ test(
         `<h1>The log</h1>${"<p>Before the log.</p>".repeat(4)}<div id="log" data-bound="start" style="--lf-bound: 18rem">${entries.join("")}</div>${"<p>After the log.</p>".repeat(30)}`,
       ),
     );
-    const root = appendComment(served, "About the entry", {
+    const root = await appendComment(served, "About the entry", {
       anchor: { element: "e30", quote: "Entry 30." },
     });
-    appendAgentReply(served, root, "The reports read it. ".repeat(40));
+    await appendAgentReply(served, root, "The reports read it. ".repeat(40));
     const page = await openPhone(browser, served.url);
     await page.keyboard.press("t");
     await threadOpens(page, root);
@@ -360,8 +360,10 @@ test(
     const served = await serve(CUT_PAGE);
     const roots: Record<string, string> = {};
     for (const id of ["lead", "short", "next", "tall"]) {
-      roots[id] = appendComment(served, `About ${id}`, { anchor: { element: id } });
-      appendAgentReply(served, roots[id]!, "The reports read it. ".repeat(80));
+      roots[id] = await appendComment(served, `About ${id}`, {
+        anchor: { element: id },
+      });
+      await appendAgentReply(served, roots[id]!, "The reports read it. ".repeat(80));
     }
     const page = await openPhone(browser, served.url);
     const stand = async (id: string, top: number) => {
@@ -501,7 +503,11 @@ test(
     await threadOpens(page, root as string);
 
     // The answer grows the thread down as far as the part, and the reply stays under it.
-    appendAgentReply(served, root as string, "It was, past the lake. ".repeat(60));
+    await appendAgentReply(
+      served,
+      root as string,
+      "It was, past the lake. ".repeat(60),
+    );
     await told(page);
     await panelSettled(page, true, "thread");
     const at = await standing(dot);
@@ -519,7 +525,7 @@ test(
   async ({ browser, serve }) => {
     const { served, roots } = await serveThreads(serve, ["p20"]);
     const root = roots["p20"]!;
-    const { id: mine } = appendUserReply(served, root, "And the south one?");
+    const { id: mine } = await appendUserReply(served, root, "And the south one?");
     const page = await openPhone(browser, served.url);
     const about = page.locator("#p20");
     await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 480));
@@ -559,7 +565,7 @@ test(
       page.locator(`${PANEL} .lf-fp-field .lf-compose-submit`).tap(),
     );
     await cover(page, 0);
-    appendAgentReply(served, root, "And the answer. ".repeat(20));
+    await appendAgentReply(served, root, "And the answer. ".repeat(20));
     await told(page);
     await panelSettled(page, true, "thread");
     await holds();
@@ -572,7 +578,11 @@ test("a message corrected on a phone stays in sight as it is saved", async ({
 }) => {
   const { served, roots } = await serveThreads(serve, ["p20"]);
   const root = roots["p20"]!;
-  const { id: mine } = appendUserReply(served, root, "And the south one? ".repeat(12));
+  const { id: mine } = await appendUserReply(
+    served,
+    root,
+    "And the south one? ".repeat(12),
+  );
   const page = await openPhone(browser, served.url);
   const about = page.locator("#p20");
   await about.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top - 480));
@@ -601,8 +611,8 @@ for (const keyboard of KEYBOARD_WAYS)
     async ({ browser, serve }) => {
       const { served, roots } = await serveThreads(serve, ["p10"]);
       const root = roots["p10"]!;
-      const { id: mine } = appendUserReply(served, root, "And the south one?");
-      appendAgentReply(served, root, "The south one too. ".repeat(20));
+      const { id: mine } = await appendUserReply(served, root, "And the south one?");
+      await appendAgentReply(served, root, "The south one too. ".repeat(20));
       const page = await openPhone(browser, served.url);
       const raise = (height: number) => KEYBOARDS[keyboard](page, height);
       const about = page.locator("#p10");
@@ -649,7 +659,7 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Say how fresh please", {
+    const root = await appendComment(served, "Say how fresh please", {
       anchor: { element: "p10", quote: "Paragraph 10." },
     });
     const page = await openPhone(browser, served.url);
@@ -662,7 +672,7 @@ test(
     await message.getByRole("button", { name: "Edit message", exact: true }).tap();
     await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
     await cover(page, KEYBOARD, KEYBOARD);
-    appendAgentReply(served, root, "The reports read it. ".repeat(12));
+    await appendAgentReply(served, root, "The reports read it. ".repeat(12));
     await told(page);
     const save = message.getByRole("button", { name: "Save" });
     for (const words of [", in weeks", ", or in days where that is simpler for you"]) {
@@ -683,7 +693,7 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Is seven right?", {
+    const root = await appendComment(served, "Is seven right?", {
       anchor: { element: "p10", quote: "Paragraph 10." },
     });
     const page = await openPhone(browser, served.url);
@@ -700,7 +710,7 @@ test(
     const left = { top: 0, bottom: HEIGHT - KEYBOARD };
     const typing = await standing(about);
     expectStands(typing, "top", left);
-    appendAgentReply(served, root, "Seven, by the trustees' form. ".repeat(6));
+    await appendAgentReply(served, root, "Seven, by the trustees' form. ".repeat(6));
     await told(page);
     await rendered(page);
     const answered = await standing(about);

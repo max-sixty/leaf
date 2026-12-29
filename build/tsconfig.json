@@ -22,8 +22,7 @@
     "../.github/scripts/*.mjs",
     "../dev/**/*.mjs",
     "../dev/**/*.cjs",
-    "../worker/*.mjs",
-    "../.claude/skills/developing-leaf/scripts/check_patterns.ts"
+    "../worker/*.mjs"
   ],
   "exclude": ["entries/**/*.mjs", "browser/server-schemas.mjs"]
 }

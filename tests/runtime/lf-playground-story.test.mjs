@@ -276,7 +276,7 @@ test("a script replaces what it worked out, and nothing the user set by hand", (
   });
 });
 
-test("a preset and a reset each give back what they replaced", () =>
+test("Undo gives back what a preset or a reset replaced", () =>
   story(
     verbs({ tune: { title: "Ridge note", width: "narrow" }, scripted: ["title"] }),
     (s) => {
@@ -297,16 +297,25 @@ test("a preset and a reset each give back what they replaced", () =>
     },
   ));
 
-test("the presets tried one after another give back what stood before them all", () =>
+test("Undo gives back what stood before the presets tried one after another", () =>
   story(verbs({ tune: { title: "Ridge note" } }), (s) => {
-    s.send(Message.PressedPreset({ query: "title=One&tone=loud", time: 1000 }));
+    s.send(Message.PressedPreset({ query: "title=One&tone=loud" }));
     s.send(read({ title: "One", tone: "loud" }));
-    s.send(Message.PressedPreset({ query: "title=Two", time: 2000 }));
+    s.send(Message.PressedPreset({ query: "title=Two" }));
     s.send(read({ title: "Two", tone: "loud" }));
     // The scene is the other form's, and changing it leaves the way back standing.
     s.send(read({ title: "Two", tone: "loud", width: "narrow" }));
     s.send(Message.WentBack({ form: 0 }));
     assert.deepEqual(s.mine, { title: "Ridge note", width: "narrow" });
+  }));
+
+test("pressing the preset that stands does nothing, though the page now starts on it", () =>
+  story(verbs({ tune: { title: "Ridge note" } }), (s) => {
+    const { mine } = s.model;
+    s.send(read({}, { start: { ...START, title: "Ridge note" }, by: "page" }));
+    s.send(Message.PressedPreset({ query: "title=Ridge+note" }));
+    assert.deepEqual(s.model.mine, mine);
+    assert.deepEqual(pending(s, "leaf/RecordAction"), []);
   }));
 
 const press = (button, { entered = false, time = 5000, spoken = {} } = {}) =>
@@ -325,7 +334,8 @@ test("a press sends the choices and not the scene, after what waits to be record
         changed: ["tone"],
         says: { act: "Build it", summary: "A loud card." },
       },
-      says: "Chose “Build it”",
+      // What Questions then shows as the answer.
+      says: "Build it · A loud card. · title: Field note, tone: loud",
     });
   }));
 
@@ -338,17 +348,15 @@ test("a value changed since it was sent is the user's, though the page has it to
     assert.deepEqual(s.mine, { tone: "loud" });
   }));
 
-test("a preset or a reset after a choice was sent is one change, and gives back what it replaced", () => {
+test("a preset or a reset after a choice was sent is one change, which Undo gives back", () => {
   const sent = { title: "Field note", tone: "loud" };
   const reading = verbs({ tune: { tone: "loud" }, choose: sent });
   // The page starts on a quiet tone, which is the user's again once they sent a loud one.
   story(reading, (s) => {
-    const preset = (time) =>
-      Message.PressedPreset({ query: "tone=quiet&title=Two", time });
-    s.send(preset(1000));
+    s.send(Message.PressedPreset({ query: "tone=quiet&title=Two" }));
     s.send(read({ title: "Two" }));
     assert.equal(s.model.unsent, false);
-    s.send(preset(3000));
+    s.send(Message.WentBack({ form: 0 }));
     assert.deepEqual(s.mine, { tone: "loud" });
   });
   story(reading, (s) => {

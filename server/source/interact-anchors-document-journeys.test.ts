@@ -398,7 +398,7 @@ describe("Anchor & thread-projection journeys", () => {
       Effect.gen(function* () {
         yield* c.writeHtml(SUGGESTED);
         yield* c.stamp("first");
-        yield* c.act("sug-refill", "decide", { outcome: "accept" }, { answered: true });
+        yield* c.act("sug-refill", "decide", { outcome: "accept" });
         const rep = SUGGESTED.replace(
           SUG,
           '<p id="refill-camera">Refill when the camera shows it half-empty.</p>\n',
@@ -795,7 +795,7 @@ describe("Static document, version, and page-state journeys", () => {
           `<p id="thistle-plan">Thistle.</p>${TEST_PAGE_GROUP}`,
         );
         for (const h of [kept, TEST_PAGE]) yield* okCheck(c, h);
-        const a1 = { revision: (yield* c.latestRev())!, answered: true };
+        const a1 = { revision: (yield* c.latestRev())! };
         yield* c.act("sug-thistle", "decide", { outcome: "accept" }, a1);
         yield* okCheck(c, kept);
 
@@ -816,7 +816,7 @@ describe("Static document, version, and page-state journeys", () => {
           text: "unreliable",
         });
         yield* okCheck(c);
-        const a2 = { revision: (yield* c.latestRev())!, answered: true };
+        const a2 = { revision: (yield* c.latestRev())! };
         yield* c.act("sug-refill", "decide", { outcome: "reject" }, a2);
         yield* okCheck(c);
         yield* okCheck(c, TEST_PAGE);

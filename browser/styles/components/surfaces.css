@@ -515,8 +515,9 @@ button.lf-inline-action,
 summary {
   align-content: center;
 }
-/* --lf-entry-floor under each of Leaf's own fields: its comment fields (`leaf-text`), and
-   every field in its chrome or offered by a widget (`.lf-ui`). iOS Safari zooms the
+/* --lf-entry-floor under each of Leaf's own fields: its comment fields (`leaf-text`, and
+   the box round one, whose actions stand on its line, response.css), and every field in
+   its chrome or offered by a widget (`.lf-ui`). iOS Safari zooms the
    page onto a text field set under 16px as the field takes focus, and leaves the page
    zoomed once it is done: tapping the comment field jumped the view, then left the user
    panning sideways across a page wider than the screen. The zoom answers the field's
@@ -530,6 +531,7 @@ summary {
    `.lf-choice`). */
 @media (pointer: coarse) {
   leaf-text,
+  .lf-compose-field,
   .lf-chrome input:not([type="radio"], [type="checkbox"]),
   .lf-chrome textarea,
   .lf-chrome select,

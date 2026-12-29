@@ -5,13 +5,17 @@ import type * as Contributions from "../../../../dev/in_page/contributions.ts";
 import type * as MarginCard from "../../../in_page/margin_card.ts";
 import { commentOn, openDevtools } from "../../harness/actions.ts";
 import { inPage } from "../../harness/in-page.ts";
-import type { LeafHost } from "../../harness/leaf-host.ts";
 import {
   QUESTION_PAGE,
   regionsSideBySide,
   SUGGESTION_PAGE,
 } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import {
+  leafPage,
+  runLeaf,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { scrollSettled } from "../../harness/waits.ts";
 import { type ScrollWrite, takeBrowserErrors } from "../../harness/watches.ts";
 
@@ -24,7 +28,7 @@ export const marginCardInPage = inPage<typeof MarginCard>(
 );
 
 export const COMMENT_ON_QUESTION = {
-  kind: "comment",
+  kind: "comment" as const,
   author: "user" as const,
   revision: 1,
   text: "Check whether these jobs can share one visit.",
@@ -42,13 +46,12 @@ export const PARAGRAPH_ON_QUESTION = {
 };
 
 export const ACTION_ON_QUESTION = {
-  kind: "action",
+  kind: "action" as const,
   author: "user" as const,
   revision: 1,
   widget: "bracket",
   verb: "choose",
   detail: { value: ["br-steel"] },
-  answered: true,
   facts: { says: {}, names: {} },
   meaning: {
     scope: "page",
@@ -95,7 +98,7 @@ export const LOW_PASSAGE_PAGE = leafPage(
 );
 
 export const LONG_THREAD_ROOT = {
-  kind: "comment",
+  kind: "comment" as const,
   author: "user" as const,
   revision: 1,
   text: "What should we do about these, and why are they hard to follow?",
@@ -107,7 +110,7 @@ export const LONG_THREAD_ROOT = {
 export const LONG_THREAD = [
   LONG_THREAD_ROOT,
   {
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Claude",
     parent: LONG_THREAD_ROOT.id,
@@ -142,7 +145,7 @@ export function readCardOutline(card: Locator): Promise<readonly [number, number
 }
 
 export const COMMENT_ON_SUGGESTION = {
-  kind: "comment",
+  kind: "comment" as const,
   author: "user" as const,
   revision: 1,
   text: "Check this wording before accepting it.",
@@ -215,9 +218,8 @@ export async function openPageMap(page: Page): Promise<Locator> {
 }
 
 export async function claimPage(
-  pageDir: string,
+  served: Pick<ServedPage, "pageDir" | "run">,
   env: NodeJS.ProcessEnv,
-  host?: LeafHost,
 ): Promise<void> {
   await runLeaf(["hook", "--harness", "claude-code"], env, {
     input: JSON.stringify({
@@ -225,9 +227,7 @@ export async function claimPage(
       hook_event_name: "PreToolUse",
     }),
   });
-  const claim = ["page", "claim", "--alongside", pageDir];
-  if (host) await host.run(claim, env);
-  else await runLeaf(claim, env);
+  await served.run(["page", "claim", "--alongside", served.pageDir], { env });
 }
 
 export function dispatchResizes(page: Page, passes = 1): Promise<void> {
@@ -268,9 +268,8 @@ export async function serveQuestionCommented(serve: ServeFixture) {
     widget: "bracket",
     verb: "choose",
     detail: { value: ["br-steel"] },
-    answered: true,
   });
-  served.appendEvent(
+  await served.appendEvent(
     commentOn("bracket", "Check whether these jobs can share one visit."),
   );
   return served;

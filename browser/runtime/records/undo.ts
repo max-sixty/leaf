@@ -98,8 +98,8 @@
    where the thread opens beside the user's choice.
 
    A widget's gesture is logged with the words the widget named it by (`says`), and its
-   undo is said in them in every tab, the name its own announcement used: "Chose “Fast”",
-   then "Undone: Chose “Fast” just now". A resolution's mark and the draft an action was
+   undo is said in them in every tab, the name its own announcement used: "Fast",
+   then "Undone: Fast just now". A resolution's mark and the draft an action was
    sent from (below) stay with the tab that made the gesture, over a reload, while the
    gesture can be taken back.
 
@@ -232,12 +232,13 @@ import {
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
+import { isQuiet } from "../lib/question.js";
+import { registry } from "../state/registry.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { stateCoordinate } from "../state/projection/model.js";
-import { widgetStateWith } from "../state/widget-reading.js";
+import { standingActs, widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
-import { answerWordsWith } from "./questions/answer.js";
 import { readWork } from "./work/place.js";
 import { giveBackWords, keepDiscardsWith, settleSent } from "./draft-delivery.js";
 import { aimTargetAt, memberElement } from "../readings/anchor-resolution.js";
@@ -502,26 +503,28 @@ function moveEditOver(ctx: string, from: readonly string[], now: string | undefi
   saveDraft(ctx, kept.text, { ...edit, over: now });
   return true;
 }
-// Give back the words of a widget's action once the page draws its undo, less those its
-// verb still stands on, which the words given back are an edit of.
+// Give back the words of a widget's action once the page draws its undo, less those the
+// widget still stands on, as a list stands on words it marked and then sent. The words
+// given back are an edit of what the action's own verb stands on.
 function settleActionWords(
   event: UndoEvent,
   words: NonNullable<ReturnType<typeof actionWrote>>,
 ) {
   const { ctx, sent, wrote, widget, verb } = words;
   const { meaning } = event;
-  const state = widgetStateWith(readAtom, widget)[verb];
-  const standing = state && "units" in state ? state.units[unitIn(event) ?? ""] : state;
+  const at = widgetStateWith(readAtom, widget)[verb];
+  const standing = at && "units" in at ? at.units[unitIn(event) ?? ""] : at;
   const { record } = (meaning?.state ?? {}) as {
     record?: { kind?: string } | null;
   };
   const over = record?.kind === "body" ? (standing?.value as string) : null;
-  const held = standing?.detail
-    ? declaredWords({ detail: standing.detail, meaning })
-    : [];
+  const saidBy = ({ detail }: { detail: Readonly<Record<string, unknown>> }) =>
+    declaredWords({ detail, meaning });
+  const held = standing?.detail ? saidBy({ detail: standing.detail }) : [];
+  const shown = standingActs(readAtom, widget, unitIn(event)).flatMap(saidBy);
   if (!wrote.length && sent)
     return giveBackWords(sent.ctx, sent.text, sent.payload as object | undefined);
-  const lost = wrote.filter((said) => !held.includes(said));
+  const lost = wrote.filter((said) => !shown.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");
     if (over === null) return giveBackWords(ctx, text);
@@ -833,7 +836,7 @@ export const UndoKeys = Html.component({
 // isn't kept, but its undo is, and the page next opened, which reads the log, names it
 // where the log holds the act (`undoes`) and no undo of it. Words come back as a draft
 // instead (records/drafts.js, `tellUnsent`). A later act in the same `place`, the part of
-// a widget whose state the act set, stands instead of it. One whose verb is `unsent` wakes
+// a widget whose state the act set, stands instead of it. One whose verb is quiet wakes
 // nobody, so that page sends it if its place and widget are as they were (`over`).
 const Unsent = Schema.Struct({
   attempt: Schema.String,
@@ -871,6 +874,10 @@ const typedIn = (act: UndoEvent) => {
     .flatMap((field) => (typesText(field) && field.value ? [field.value] : []))
     .filter(holds(act.detail));
 };
+const isQuietAct = (acted: Unresolved["projection"]) => {
+  const { origin = "" } = (acted?.e.meaning.state ?? {}) as { origin?: string };
+  return Boolean(acted && isQuiet(registry[origin] ?? {}, acted.e.verb));
+};
 export const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
   const { undoes } = one;
   const undone = one.event.kind === "undo";
@@ -899,7 +906,7 @@ export const notSent = (get: AtomRead, one: Unresolved): NotSent | null => {
     place: one.coordinate ?? threadPlace(act) ?? what,
     act,
     words: what,
-    ...("unsent" in (one.projection?.spec ?? {}) && { typed: typedIn(act) }),
+    ...(isQuietAct(one.projection) && { typed: typedIn(act) }),
     at: Date.now(),
   };
 };
@@ -909,7 +916,7 @@ const standingAnswer = (get: AtomRead, widget: string) => {
   const asked = readWork(get).all.find(
     (item) => hasSource(item, "widget") && item.source.id === widget,
   );
-  const words = asked?.answered && inlineText(answerWordsWith(get, asked));
+  const words = asked?.answered && asked.answer?.says;
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
 const unsentLayer = Layer.effectDiscard(
@@ -1002,9 +1009,7 @@ const unsentLayer = Layer.effectDiscard(
           const later = [...left.slice(at + 1), ...here].some(
             (other) => other && !other.undoes && other.place === place,
           );
-          // One that would open an answered question again is the agent's to hear of.
-          const wakes = answer && !one.act["answered"];
-          if (one.typed && !moved && !later && !wakes) {
+          if (one.typed && !moved && !later) {
             const { id: _id, ts: _ts, meaning: _meaning, ...event } = one.act;
             if ((await post(event as PendingCommand)) !== null) return;
             run(Effect.ignore(browser.set(attempt, one)));

@@ -1439,7 +1439,6 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
             verb: "choose",
             detail: { value: ["fast"] },
             revision: 27,
-            answered: true,
           },
         ];
         const childContent =
@@ -1786,7 +1785,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const htmlWithSignal = BASE_HTML.replace(
           "</section>",
           '<lf-diff id="patch" source="review-patch" collapsed></lf-diff>' +
-            '<lf-signal id="signal"></lf-signal></section>',
+            '<lf-group id="ask" label="Go ahead?"><lf-signal id="signal"></lf-signal></lf-group></section>',
         );
         yield* fs.writeFileString(
           pathService.join(canonDir, "index.html"),
@@ -1805,7 +1804,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const regPath = pathService.join(pkgDir, "registry.json");
         yield* fs.writeFileString(
           regPath,
-          (yield* fs.readFileString(regPath)).replace('"choose"', '"pick"'),
+          (yield* fs.readFileString(regPath)).replaceAll('"choose"', '"pick"'),
         );
         yield* cmdInit(canonDir, { selected: ["default", "diff", sel] });
         const renamedLayer = (yield* c.json<{ layer: { identity: string } }>(
@@ -2038,23 +2037,15 @@ describe("event door, state schema, data patches, layers, and source errors", ()
 
         yield* sessions.promptTurn(sid, "turn-2");
         yield* withPageTransaction(pageDir, {}, (tx) =>
-          Effect.gen(function* () {
-            const opened = yield* tx.appendAdmitted({
-              kind: "task",
-              author: "agent",
-              agent: "Claude",
-              session: sid,
-              title: "editing draft",
-              subject: { kind: "page" },
-            });
-            yield* tx.appendAdmitted({
-              kind: "start",
-              author: "agent",
-              agent: "Claude",
-              session: sid,
-              item: opened.record.id,
-              text: "editing draft",
-            });
+          tx.appendAdmitted({
+            kind: "task",
+            author: "agent",
+            agent: "Claude",
+            session: sid,
+            title: "editing draft",
+            subject: { kind: "page" },
+            state: "running",
+            detail: "editing draft",
           }),
         );
         const runningSuppressed = yield* c.json("/api/state");
@@ -2107,7 +2098,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             widget: "decision",
             verb: "edit",
             detail: { value: "Backfill first." },
-            answered: true,
           }),
         );
         yield* fs.writeFileString(
@@ -2268,7 +2258,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           widget: "delivery",
           verb: "choose",
           detail: { value: [], words: ["After health check"] },
-          answered: true,
           attempt: "attempt_in_own_words",
         };
         const [owSt, owBody] = yield* postEv(ownWordsCmd);
@@ -2301,7 +2290,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             widget: "delivery",
             verb: "choose",
             detail: { value: ["delivery-now"] },
-            answered: true,
             attempt: "attempt_pick_winner_1",
           },
           { "Leaf-Held-Basis": heldBasis },
@@ -2323,7 +2311,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           widget: "delivery",
           verb: "choose",
           detail: { value: ["delivery-later"] },
-          answered: true,
           attempt: "attempt_pick_winner_2",
         });
         const [latestUndo, priorUndo] = (
@@ -2397,7 +2384,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
               widget: "text-pick",
               verb: "choose",
               detail: { value: ["delivery-now"] },
-              answered: true,
             }))[1],
           ),
         ).toBe("unknown-sender");
@@ -2543,7 +2529,6 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             widget: "delivery",
             verb: "choose",
             detail: { value: ["delivery-now"] },
-            answered: true,
             attempt: "pick_from_before_0001",
           },
           { "Leaf-View-Revision": "7" },
@@ -2925,7 +2910,6 @@ describe("frozen page snapshots and non-blocking render check", () => {
             widget: "plan-choice",
             verb: "choose",
             detail: { value: ["flag-first"] },
-            answered: true,
           }),
         )).record;
 
@@ -3370,7 +3354,7 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
     );
   });
 
-  it("scopes loopback proxy headers over dual-stack :: while rejecting non-loopback spoofing and leaving loopback uncompressed", async () => {
+  it("scopes loopback proxy headers over dual-stack :: while rejecting non-loopback spoofing, and compresses for every browser but a local one", async () => {
     await runIsolated(() =>
       Effect.gen(function* () {
         const { pageDir } = yield* initPage();
@@ -3428,6 +3412,18 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
           }),
         );
         expect(directRes.headers.get("content-encoding")).toBeNull();
+        // A tunnel, such as Tailscale without a network device, connects from loopback
+        // under the name the browser used.
+        const tunneled = yield* Effect.promise(() =>
+          fetch(`http://127.0.0.1:${server.port}/?t=${server.token}`, {
+            headers: {
+              Accept: "text/html",
+              "Accept-Encoding": "gzip",
+              Host: `cloud-machine:${server.port}`,
+            },
+          }),
+        );
+        expect(tunneled.headers.get("content-encoding")).toBe("gzip");
         expect(directRes.headers.getSetCookie().join(";")).not.toContain("Secure");
         expect(yield* Effect.promise(() => directRes.text())).toContain(
           `<link rel="canonical" href="${own}/" data-lf-runtime>`,

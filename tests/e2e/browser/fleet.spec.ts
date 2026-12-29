@@ -6,6 +6,7 @@ import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import {
   appendAgentReply,
+  centre,
   pastePngFromClipboard,
   storedDrafts,
   textField,
@@ -14,7 +15,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { samplePng } from "../harness/rings.ts";
-import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
+import { leafPage, type ServedPage } from "../harness/serve.ts";
 import {
   holdFetches,
   openPage,
@@ -223,14 +224,16 @@ async function answer(
   const request = (await requested(served, verb))[0]!["request"] as string;
   const { line, failed, title, text } = said;
   const words = ["--title", title, "--text", text, "--question"];
-  const created = await runLeaf(["thread", "create", served.pageDir, ...words], env);
-  const { id } = JSON.parse(created) as { id: string };
+  const { id } = await served.leafJson<{ id: string }>(
+    ["thread", "create", served.pageDir, ...words],
+    { env },
+  );
   const answers = JSON.stringify({
     answers: { [request]: { thread: id, line, failed } },
   });
-  await runLeaf(
+  await served.run(
     ["data", "set", served.pageDir, "fleet-answers", "--text", answers],
-    env,
+    { env },
   );
 }
 
@@ -423,8 +426,6 @@ test("new session keeps its words and picture until sent and records one launch"
   const dialog = page.getByRole("dialog", { name: "New session" });
   const prompt = textField(dialog, { name: "Prompt", exact: true });
   const picture = dialog.locator(".lf-compose-media-open img");
-  const repo = dialog.getByLabel("Repository");
-  const harness = dialog.getByLabel("Harness");
 
   await newButton.click();
   await expect(dialog).toBeVisible();
@@ -445,9 +446,6 @@ test("new session keeps its words and picture until sent and records one launch"
   expect(pictureBox).not.toBeNull();
   expect(pictureBox!.y).toBeGreaterThan(where!.y + where!.height);
 
-  await repo.fill("~/work/repo");
-  await harness.selectOption("codex");
-  await prompt.focus();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
@@ -460,8 +458,20 @@ test("new session keeps its words and picture until sent and records one launch"
   await expect(prompt).toBeFocused();
   await expect(prompt).toHaveJSProperty("value", PROMPT);
   await expect(picture).toBeVisible();
-  await expect(repo).toHaveValue("~/work/repo");
-  await expect(harness).toHaveValue("codex");
+
+  // A press outside the box closes it on its words, and a drag out of them doesn't.
+  const box = (await prompt.boundingBox())!;
+  const outside = { x: box.x + box.width / 2, y: box.y - 40 };
+  await page.mouse.move(outside.x, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(outside.x, outside.y);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(outside.x, outside.y);
+  await expect(dialog).toBeHidden();
+  await newButton.click();
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toHaveJSProperty("value", PROMPT);
 
   const refuseLaunch = async (route: Route) => {
     await route.fulfill({
@@ -469,13 +479,14 @@ test("new session keeps its words and picture until sent and records one launch"
     });
   };
   await page.route("**/api/event", refuseLaunch);
-  await sending(page, "the refused launch", () => repo.press("Enter"));
+  await sending(page, "the refused launch", () => prompt.press("Enter"));
   await expect(dialog).toBeVisible();
   await expect(prompt).toHaveJSProperty("value", PROMPT);
-  await expect(repo).toHaveValue("~/work/repo");
   await page.unroute("**/api/event", refuseLaunch);
 
-  await sending(page, "the launch", () => repo.press("Enter"));
+  // The refusal stands over the words until the user comes back to them.
+  await prompt.press("Enter");
+  await sending(page, "the launch", () => prompt.press("Enter"));
   await expect(dialog).toBeHidden();
 
   const launches = await requested(served, "launch");
@@ -494,13 +505,11 @@ test("new session keeps its words and picture until sent and records one launch"
   expect(detail["asked"]).toBeTruthy();
   delete detail["request"];
   delete detail["asked"];
-  expect(detail).toEqual({ repo: "~/work/repo", harness: "codex" });
+  expect(detail).toEqual({});
 
   await newButton.click();
   await expect(prompt).toHaveJSProperty("value", "");
   await expect(picture).toHaveCount(0);
-  await expect(repo).toHaveValue("");
-  await expect(harness).toHaveValue("");
   await page.keyboard.press("Escape");
 });
 
@@ -701,12 +710,6 @@ test("new session takes back a send waiting for its pasted picture", async ({
 
     await page.keyboard.press("Enter");
     await expect(send).toHaveAttribute("aria-busy", "true");
-    await dialog.getByLabel("Repository").fill("leaf");
-    await expect(send).not.toHaveAttribute("aria-busy", "true");
-
-    await prompt.click();
-    await page.keyboard.press("Enter");
-    await expect(send).toHaveAttribute("aria-busy", "true");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
@@ -841,6 +844,32 @@ test.describe("under a finger", () => {
     hasTouch: true,
     watchShifts: false,
   });
+
+  test(
+    "a tap outside New session closes it and presses nothing beneath",
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const served = await serve(FLEET, ON_FLEET);
+      await listPages(page, sessionPages({ "Cut the film": {} }));
+      await openPage(page, served.url);
+      const drawer = page.locator("lf-fleet .lf-fleet-ribbon [aria-expanded]");
+      const row = page.locator("lf-fleet .lf-fleet-row", { hasText: "Cut the film" });
+      const newButton = page.getByRole("button", { name: "New session" });
+      const dialog = page.getByRole("dialog", { name: "New session" });
+      const prompt = textField(dialog, { name: "Prompt", exact: true });
+
+      await drawer.tap();
+      await expect(row).toBeVisible();
+      await newButton.tap();
+      await writeField(prompt, PROMPT);
+      await page.touchscreen.tap(...(await centre(row)));
+      await expect(dialog).toBeHidden();
+      // A press on the row would have opened its page and closed the drawer.
+      await newButton.tap();
+      await expect(prompt).toHaveJSProperty("value", PROMPT);
+      await expect(drawer).toHaveAttribute("aria-expanded", "true");
+    },
+  );
 
   test("an open drawer holds its rows until it closes", async ({
     page,
@@ -1916,7 +1945,6 @@ test.describe("the summary", () => {
   };
 
   test("a question asked beside what each session is on is answered there", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1932,10 +1960,14 @@ test.describe("the summary", () => {
         },
       ],
     };
-    await runLeaf(
-      ["data", "set", served.pageDir, "fleet-order", "--text", JSON.stringify(order)],
-      isolatedSession.env,
-    );
+    await served.run([
+      "data",
+      "set",
+      served.pageDir,
+      "fleet-order",
+      "--text",
+      JSON.stringify(order),
+    ]);
     await listPages(page, PAGES);
     await openPage(page, served.url);
     await page.getByRole("button", { name: "Summary" }).click();
@@ -1956,7 +1988,7 @@ test.describe("the summary", () => {
     const asked = (await served.readEvents()).find(
       (event) => event["text"] === "what does the bracket hold?",
     ) as unknown as { readonly id: string };
-    appendAgentReply(served, asked.id, "The baffle, 40 cm under the tray.");
+    await appendAgentReply(served, asked.id, "The baffle, 40 cm under the tray.");
     await expect(row).toContainText("40 cm under the tray");
     expect((await foot.boundingBox())!.y).toBe(stood);
 
@@ -1970,9 +2002,9 @@ test.describe("the summary", () => {
   });
 
   /** Questions the user asked on Fleet's page, oldest first. */
-  const askEarlier = (served: ServedPage, questions: readonly string[]) => {
+  const askEarlier = async (served: ServedPage, questions: readonly string[]) => {
     for (const [n, text] of questions.entries())
-      served.appendEvent({
+      await served.appendEvent({
         id: `asked-${n}`,
         kind: "comment",
         author: "user",
@@ -1991,8 +2023,8 @@ test.describe("the summary", () => {
       async ({ page, serve }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         const served = await serve(FLEET, ON_FLEET);
-        askEarlier(served, ["did it merge?", "when does the census run?"]);
-        appendAgentReply(served, "asked-1", "Twice a night.");
+        await askEarlier(served, ["did it merge?", "when does the census run?"]);
+        await appendAgentReply(served, "asked-1", "Twice a night.");
         await listPages(page, PAGES);
         await openPage(page, withPage(served.url, "summary"));
         const row = summaryOf(page).question("when does the census run?");
@@ -2013,7 +2045,7 @@ test.describe("the summary", () => {
         await sending(page, "the reply", () => page.keyboard.press("Enter"));
         await told(page);
         expect(await middle(words)).toBe(stood);
-        appendAgentReply(served, "asked-1", "Yes. ".repeat(80));
+        await appendAgentReply(served, "asked-1", "Yes. ".repeat(80));
         await expect(row).toContainText("Yes. Yes.");
         await told(page);
         expect(await middle(words)).toBe(stood);
@@ -2118,8 +2150,8 @@ test.describe("the summary", () => {
 
   test("a cut answer is a preview that a press opens", async ({ page, serve }) => {
     const served = await serve(FLEET, ON_FLEET);
-    askEarlier(served, ["when does the census run?"]);
-    appendAgentReply(
+    await askEarlier(served, ["when does the census run?"]);
+    await appendAgentReply(
       served,
       "asked-0",
       `${"Twice a night. ".repeat(60)}[The schedule](https://example.com/schedule)`,
@@ -2140,7 +2172,7 @@ test.describe("the summary", () => {
     await page.setViewportSize({ width: 1440, height: 480 });
     const served = await serve(FLEET, ON_FLEET);
     const asked = ["one?", "two?", "three?", "four?", "five?"];
-    askEarlier(served, asked);
+    await askEarlier(served, asked);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
     const { view, question } = summaryOf(page);
@@ -2158,7 +2190,7 @@ test.describe("the summary", () => {
     serve,
   }) => {
     const served = await serve(FLEET, ON_FLEET);
-    askEarlier(served, ["is the sweep on?"]);
+    await askEarlier(served, ["is the sweep on?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
     const { view, question, entry } = summaryOf(page);

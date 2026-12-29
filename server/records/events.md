@@ -424,12 +424,8 @@ A thread closes and opens again by these rules:
   names the thread, answers for the thread: until it reopens, the agent owes only the
   user's later answers on its widgets, and then owes again what was unanswered.
 - A `reopen` opens it again. So does a reply in words, the agent's emoji, or the user's
-  edit of a message, except as the next rule says. The user's reactions, progress
-  messages, failure answers and `no_reply` don't.
-- When an agent posts into a thread the user resolved, Leaf marks the message
-  `unannounced: true` and the thread stays closed, unless the message asks the user
-  something. Whether to bring the thread back is the agent's call, which it makes with
-  `leaf thread reopen`.
+  edit of a message. The user's reactions, progress messages, failure answers and
+  `no_reply` don't.
 
 When a harness gives up on an input it writes a `failure` code, on a reply in the thread
 or, for an answer on a page widget, on a `failed` pickup (`failAnswer`). The input then
@@ -450,8 +446,8 @@ thread is about are the agent's to move, so they leave Questions: the question o
 widget the thread is anchored on, and those of widgets in its earlier messages. They
 return once the agent replies, unless an open task names them in `gates`. A delivery that
 owes a reply lists the page's open `questions`, whether or not its message is about one,
-so that the agent can choose which to gate. A thread on one item of the
-asking widget takes no question off the list, since the widget's other items still wait
+so that the agent can choose which to gate, and `leaf task create` names those that
+still stand in Questions. A thread on one item of the asking widget takes no question off the list, since the widget's other items still wait
 on the user (`questions.heldBy`): one `datum` or `part` it draws, or an element inside it
 where one of its verbs declares a `unit`, as a table's rows each have an answer.
 

@@ -47,6 +47,7 @@ test("the lunch chat keeps its box as a comment is taken back, and shows what is
   await scrollUp();
   await send(page, served, reply, "and the wine?");
   await expect(chat.getByText("and the wine?")).toBeInViewport({ ratio: 1 });
+  await expect(reply).toBeFocused();
 });
 
 test("the lunch chat carries a comment on a passage to its answer", async ({

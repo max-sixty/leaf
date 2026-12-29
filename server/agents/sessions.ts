@@ -189,7 +189,8 @@ const closedTurnFor = (turn: TurnState, at: DateTime.Utc): TurnState =>
 const preservePersistentState = (state: SessionState): SessionState => ({
   hookRoot: state.hookRoot,
   queuedLines: state.queuedLines,
-  antigravityEndpoint: state.antigravityEndpoint,
+  endpointAskedPid: state.endpointAskedPid,
+  t3CliPath: state.t3CliPath,
   movedPages: state.movedPages,
 });
 

@@ -14,13 +14,18 @@ import path from "node:path";
 import { Effect, Equal, FileSystem, type Path, Predicate } from "effect";
 import type { CliError } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";
+import * as parse5 from "parse5";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { readEvents } from "../../../server/records/events.ts";
 import { sampleEvents, threadNames } from "../../../server/records/threads.ts";
+import { parseStylesheet } from "../../../server/source/css.ts";
 import {
   elementAttrs,
+  elementText,
+  type HtmlElement,
   htmlElements,
   isHtmlElement,
+  isHtmlText,
   parseSourceDocument,
   relTokens,
   type SourceDocument,
@@ -84,9 +89,6 @@ const FOOT = `</lf-tabs>
 </body>
 </html>
 `;
-
-const STYLE_RE = /^(<style[^>]*>)([\s\S]*)(<\/style>)$/;
-const IMPORT_RE = /^\s*@import\s[^;]*;/;
 
 /** Whether a page needs a document of its own (not composable into a corpus tab). */
 export const wholeDocument = (
@@ -234,27 +236,59 @@ const mainBody = (source: string, parsed: SourceDocument): string => {
   return parsed.html.slice(loc.startTag.endOffset, loc.endTag.startOffset).trim();
 };
 
-/** Scope a page's head `<style>` rules to `#corpus-<stem>`, keeping `@import` ahead of `@scope`. */
-export const scopedStyle = (markup: string, stem: string): string => {
-  const match = STYLE_RE.exec(markup.trim());
-  if (match === null) {
+const parseStyleElement = (markup: string): HtmlElement => {
+  const fragment = parse5.parseFragment(markup.trim(), {
+    sourceCodeLocationInfo: true,
+  });
+  const nodes = fragment.childNodes.filter(
+    (node) => !(isHtmlText(node) && node.value.trim().length === 0),
+  );
+  const first = nodes[0];
+  if (
+    nodes.length !== 1 ||
+    first === undefined ||
+    !isHtmlElement(first) ||
+    first.tagName !== "style" ||
+    first.sourceCodeLocation?.endTag === undefined
+  ) {
     throw userError(
       `unreadable authored style: ${JSON.stringify(markup.slice(0, 80))}`,
     );
   }
-  const opening = match[1]!;
-  let css = match[2]!;
-  const closing = match[3]!;
+  return first;
+};
+
+const serializeStyleElement = (element: HtmlElement, content: string): string =>
+  parse5.serializeOuter({
+    ...element,
+    childNodes: [{ nodeName: "#text", value: content, parentNode: element }],
+  });
+
+/** Scope a page's head `<style>` rules to `#corpus-<stem>`, keeping `@import` ahead of `@scope`. */
+export const scopedStyle = (style: string | HtmlElement, stem: string): string => {
+  const element = typeof style === "string" ? parseStyleElement(style) : style;
+  const css = elementText(element);
   const imports: Array<string> = [];
-  let found: RegExpExecArray | null;
-  while ((found = IMPORT_RE.exec(css)) !== null) {
-    imports.push(found[0].trim());
-    css = css.slice(found[0].length);
+  const rest: Array<string> = [];
+  let cursor = 0;
+
+  for (const rule of parseStylesheet(css)) {
+    if (rule.type !== "at-rule" || rule.lowerName !== "import") break;
+    const before = css.slice(cursor, rule.offset);
+    if (before.trim().length > 0) rest.push(before);
+    const statement = css.slice(rule.offset, rule.endOffset + 1).trim();
+    imports.push(statement.endsWith(";") ? statement : `${statement};`);
+    cursor = rule.endOffset + 1;
   }
-  const scoped = `${opening}\n@scope (#corpus-${stem}) {\n${css}\n}\n${closing}`;
+  rest.push(css.slice(cursor));
+
+  const scoped = serializeStyleElement(
+    element,
+    `\n@scope (#corpus-${stem}) {\n${rest.join("")}\n}\n`,
+  );
   return imports.length === 0
     ? scoped
-    : `${opening}\n${imports.join("\n")}\n${closing}\n${scoped}`;
+    : `${serializeStyleElement(element, `\n${imports.join("\n")}\n`)}\n${scoped}`;
 };
 
 /** Compose all corpus sources into one HTML document, refusing id collisions. */
@@ -287,12 +321,16 @@ export const buildCorpus = (inputs: ReadonlyArray<string>): string => {
         }
         const attrs = elementAttrs(asset);
         if (asset.tagName === "link" && !relTokens(attrs).has("stylesheet")) continue;
+        if (asset.tagName === "style") {
+          authoredAssets.push(
+            `<!-- ${base} authored style -->\n${scopedStyle(asset, stem)}`,
+          );
+          continue;
+        }
         const loc = asset.sourceCodeLocation;
         if (!loc) continue;
         const rawAsset = text.slice(loc.startOffset, loc.endOffset);
-        const rendered =
-          asset.tagName === "style" ? scopedStyle(rawAsset, stem) : rawAsset;
-        authoredAssets.push(`<!-- ${base} authored ${asset.tagName} -->\n${rendered}`);
+        authoredAssets.push(`<!-- ${base} authored ${asset.tagName} -->\n${rawAsset}`);
       }
     }
 

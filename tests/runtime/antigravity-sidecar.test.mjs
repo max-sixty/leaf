@@ -19,7 +19,7 @@ import {
   partitionPages,
   readSessionPages as readWithin,
   resolveStateHome,
-  writeAppPid,
+  writeAppEndpoint,
 } from "../../sidecars/leaf/state.mjs";
 
 // The sidecar gives `leaf page list` a few seconds, which a busy machine can take to start
@@ -37,17 +37,42 @@ function makeTempDir() {
 }
 
 describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
-  it("writes canonical antigravity-app@67.json with 0600 permissions and LS pid", () => {
+  it("writes canonical per-PID antigravity/<pid>@1.json with 0600 permissions, sidecar flag, and LS env fields", () => {
     const root = makeTempDir();
     try {
-      const env = { XDG_STATE_HOME: join(root, "xdg") };
-      writeAppPid(env, { pid: 4242 });
-      const target = join(resolveStateHome(env), "antigravity-app@67.json");
+      const env = {
+        XDG_STATE_HOME: join(root, "xdg"),
+        ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:51234",
+        ANTIGRAVITY_CSRF_TOKEN: "sidecar-csrf-tok",
+        ANTIGRAVITY_AGENTAPI_EXE: "/opt/antigravity/language_server",
+        ANTIGRAVITY_APP_DATA_DIR: "/Users/test/.gemini/antigravity",
+      };
+      writeAppEndpoint(env, { pid: 4242 });
+      const target = join(resolveStateHome(env), "antigravity", "4242@1.json");
       const mode = statSync(target).mode & 0o777;
       assert.equal(mode, 0o600);
       assert.deepEqual(JSON.parse(readFileSync(target, "utf-8")), {
-        format: "leaf-antigravity-app/67",
+        format: "leaf-antigravity-endpoint/1",
         pid: 4242,
+        sidecar: true,
+        address: "127.0.0.1:51234",
+        token: "sidecar-csrf-tok",
+        exe: "/opt/antigravity/language_server",
+        appData: "/Users/test/.gemini/antigravity",
+      });
+
+      // Without ANTIGRAVITY_LS_ADDRESS, the record still publishes sidecar liveness cleanly.
+      const minimalEnv = { XDG_STATE_HOME: join(root, "xdg") };
+      writeAppEndpoint(minimalEnv, { pid: 4243 });
+      const minimalTarget = join(
+        resolveStateHome(minimalEnv),
+        "antigravity",
+        "4243@1.json",
+      );
+      assert.deepEqual(JSON.parse(readFileSync(minimalTarget, "utf-8")), {
+        format: "leaf-antigravity-endpoint/1",
+        pid: 4243,
+        sidecar: true,
       });
     } finally {
       rmSync(root, { recursive: true, force: true });

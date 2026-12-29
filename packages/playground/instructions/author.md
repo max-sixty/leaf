@@ -24,7 +24,8 @@ each option of its setting, over the options' words. A preview that shows a Leaf
 a frame has no pictures, only the words. Where the reader would judge one option better
 large than all of them small, as among many options or fine differences, write
 `data-pictures="one"` on the setting's `<fieldset>`: they see the one they point at,
-beside the one that stands.
+beside the one that stands. A second `<form>` (the scene) shows only each option's
+`<small>` words, with no pictures, since it sits directly above the live preview.
 
 ## What reaches you
 

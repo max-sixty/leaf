@@ -176,6 +176,7 @@ export async function deliverDocumentAnswer(
     return delivered(html);
   const start = opening + FIRST_ANSWER_OPEN.length;
   const end = html.indexOf("</script>", start);
+  if (end === -1) return delivered(html);
   const answer = decodeDocumentAnswer(html.slice(start, end));
   if (answer.status !== 200) return delivered(html);
   const headers = new Headers(answer.headers);

@@ -379,10 +379,9 @@ test("a margin entry carries a suggestion through its whole lifecycle", async ({
   const actionShadow = await undoButton.evaluate((n) => getComputedStyle(n).boxShadow);
   expect(actionShadow).not.toBe("none");
 
-  const sent = workflow.getByRole("status", { name: /^Queued for Claude for / });
-  await expect(sent).toBeVisible();
-  await expect(sent).toHaveAttribute("data-lf-state", "idle");
-  await expect(sent).toHaveCSS("opacity", "1");
+  await expect(
+    workflow.getByRole("status", { name: /^Queued for Claude for / }),
+  ).toHaveCount(0);
 
   const moveId = String(
     [...(await served.readEvents())]
@@ -498,11 +497,11 @@ test("settling a secondary action keeps its Undo in the cluster", async ({
   );
   await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
   await expect(item.locator(":scope > .lf-margin-more")).toBeHidden();
-  await expect(options).toBeVisible();
+  await expect(options).toBeHidden();
   await expect(
-    options.getByRole("status", { name: /^Queued for Claude for / }),
-  ).toBeVisible();
-  await expect(item.locator(".lf-margin-entry:visible")).toHaveCount(2);
+    item.getByRole("status", { name: /^Queued for Claude for / }),
+  ).toHaveCount(0);
+  await expect(item.locator(".lf-margin-entry:visible")).toHaveCount(1);
   await expect(item.getByRole("button", { name: /^Undo rejecting/ })).toBeFocused();
 });
 

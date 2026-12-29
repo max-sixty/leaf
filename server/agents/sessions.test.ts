@@ -6,7 +6,6 @@ import { Leases } from "../platform/leases";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
-  ANTIGRAVITY_APP,
   COMPLETION,
   DELIVERY,
   LIFECYCLE_SUFFIX,
@@ -339,16 +338,12 @@ describe("agents/sessions", () => {
             "note 3",
           ]);
 
-          // Direct updateState sets Antigravity endpoint, and wake fields; setting undefined clears them.
+          // Direct updateState sets endpointAskedPid and wake fields; setting undefined clears them.
           yield* sessions.updateState("s-job", (cur) =>
             Effect.succeed([
               {
                 ...cur,
-                antigravityEndpoint: {
-                  address: "127.0.0.1:45678",
-                  token: "secret-tok",
-                  pid: process.pid,
-                },
+                endpointAskedPid: process.pid,
                 lastWake: {
                   at: DateTime.makeUnsafe("2026-12-24T00:05:00Z"),
                   ending: "ev-1",
@@ -390,7 +385,7 @@ describe("agents/sessions", () => {
           assert.isUndefined(clearedWake?.wokenByPage);
 
           // endHarnessInstance on a persistent job closes turn & clears ephemeral state,
-          // preserving hookRoot, queuedLines, changes, and antigravityEndpoint.
+          // preserving hookRoot, queuedLines, changes, and endpointAskedPid.
           yield* sessions.ensure("s-job", { kind: "job", dir: "/tmp/job" });
           yield* sessions.endHarnessInstance("s-job");
           const afterEndJob = yield* sessions.readLifecycle("s-job");
@@ -401,7 +396,7 @@ describe("agents/sessions", () => {
           assert.isDefined(afterEndJobState!.hookRoot);
           assert.deepStrictEqual(afterEndJobState!.queuedLines, ["note 1", "note 3"]);
           assert.isDefined(yield* sessions.readChanges("s-job"));
-          assert.isDefined(afterEndJobState!.antigravityEndpoint);
+          assert.strictEqual(afterEndJobState!.endpointAskedPid, process.pid);
 
           // endHarnessInstance ignores app-server owned sessions.
           yield* sessions.ensure("s-embed", { kind: "app-server", pid: process.pid });
@@ -473,13 +468,6 @@ describe("agents/sessions", () => {
           assert.isNotNull(synced);
           assert.strictEqual(synced!.transcriptPath, rolloutPath);
           assert.isTrue(isTurnClosed(synced, "t-a"));
-
-          // Antigravity app record stays at @67 for sidecar compatibility.
-          assert.strictEqual(ANTIGRAVITY_APP.since, 67);
-          yield* ANTIGRAVITY_APP.write(home.antigravityAppPath, { pid: process.pid });
-          assert.deepStrictEqual(yield* ANTIGRAVITY_APP.read(home.antigravityAppPath), {
-            pid: process.pid,
-          });
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -588,7 +576,7 @@ describe("agents/sessions", () => {
   );
 
   it.live(
-    "round-trips @70 lifecycle domain records, and decodes @83 delivery and @43 completion records",
+    "round-trips @71 lifecycle domain records, and decodes @83 delivery and @43 completion records",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -599,7 +587,7 @@ describe("agents/sessions", () => {
           const home = yield* StateHome;
           const sessions = yield* Sessions;
 
-          // All 7 SessionOwner variants + unstarted/open/closed turns + optional transcriptPath.
+          // All 8 SessionOwner variants + unstarted/open/closed turns + optional transcriptPath.
           const cases: ReadonlyArray<{
             readonly sid: string;
             readonly owner: Record<string, unknown>;
@@ -673,18 +661,28 @@ describe("agents/sessions", () => {
               expectedTurnKind: "closed",
               transcriptPath: "/tmp/codex/rollout.jsonl",
             },
+            {
+              sid: "wire-t3",
+              owner: { kind: "t3-code", stateDir: "/tmp/t3/userdata" },
+              turn: {
+                kind: "open",
+                id: "run-1",
+                openedAt: "2026-12-24T12:00:00Z",
+              },
+              expectedTurnKind: "open",
+            },
           ];
 
           for (const c of cases) {
             const basePath = home.sessionFile(c.sid, LIFECYCLE_SUFFIX);
             const diskPath = SESSION_LIFECYCLE.file(basePath, pathService);
             assert.isTrue(
-              diskPath.endsWith("@70.lifecycle"),
-              `expected @70.lifecycle suffix, got ${diskPath}`,
+              diskPath.endsWith("@71.lifecycle"),
+              `expected @71.lifecycle suffix, got ${diskPath}`,
             );
             yield* fs.makeDirectory(pathService.dirname(diskPath), { recursive: true });
             const recordJson = {
-              format: "leaf-session/70",
+              format: "leaf-session/71",
               id: c.sid,
               generation: `gen-${c.sid}`,
               revision: 3,
@@ -707,11 +705,11 @@ describe("agents/sessions", () => {
             assert.strictEqual(decoded!.turn.kind, c.expectedTurnKind);
             assert.strictEqual(decoded!.transcriptPath, c.transcriptPath);
 
-            // Round-trip encode directly in `@70` domain JSON shape.
+            // Round-trip encode directly in `@71` domain JSON shape.
             const reencoded = JSON.parse(
               new TextDecoder().decode(yield* SESSION_LIFECYCLE.encode(decoded!)),
             ) as Record<string, unknown>;
-            assert.strictEqual(reencoded["format"], "leaf-session/70");
+            assert.strictEqual(reencoded["format"], "leaf-session/71");
             assert.strictEqual(reencoded["id"], c.sid);
             assert.strictEqual(reencoded["providerNamedTurns"], true);
             assert.deepStrictEqual(reencoded["owner"], c.owner);
@@ -728,7 +726,7 @@ describe("agents/sessions", () => {
           yield* fs.writeFileString(
             badDisk,
             `${JSON.stringify({
-              format: "leaf-session/70",
+              format: "leaf-session/71",
               id: "wire-bad-owner",
               generation: "g-bad",
               revision: 1,

@@ -59,8 +59,11 @@ repos:
   - repo: https://github.com/pre-commit/mirrors-eslint
     rev: v10.9.1
     hooks:
+      # ESLint runs its own workers, so pre-commit's one process per core would start a
+      # full set of them in each.
       - id: eslint
         stages: [manual]
+        require_serial: true
         types: [file]
         types_or: [javascript, ts, css]
         args:
@@ -77,7 +80,7 @@ repos:
         name: leaf canonical CSS/JS linter
         language: system
         entry: dev/leaf-dev lint
-        files: '\.(js|mjs|ts|css|html)$'
+        files: '(?:\.(?:js|mjs)$|^(?:browser|packages|tests/in_page|tests/fixtures/(?:widgets|packages)|dev/in_page)/.*\.ts$|^(?:browser|packages|docs|examples)/.*\.css$|^(?:docs|examples)/.*\.html$)'
       # The Effect UI transition retires the imperative bridges and anti-idioms defined
       # in dev/ts/commands/effect-census.ts, so no change may raise their total.
       - id: effect-census

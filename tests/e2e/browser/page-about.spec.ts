@@ -238,13 +238,37 @@ test("a report copies over plain HTTP on a machine's name", async ({
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(report);
 });
 
-test("a script's close ends the dialog, which opens again", async ({ page, serve }) => {
+test("a script's close, a backdrop click, and going back end About this page", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(leafPage("Bakery prices", PRICES), { packages: [] });
   await openPage(page, served.url);
-  const about = await openAbout(page);
-  await about.evaluate((dialog: HTMLDialogElement) => dialog.close());
-  await expect(about).toHaveCount(0);
-  await openAbout(page);
+
+  await test.step("a script's close ends the dialog, which opens again", async () => {
+    const about = await openAbout(page);
+    await about.evaluate((dialog: HTMLDialogElement) => dialog.close());
+    await expect(about).toHaveCount(0);
+  });
+
+  await test.step("a click on the backdrop dismisses the dialog and returns focus", async () => {
+    const about = await openAbout(page);
+    await page.mouse.click(2, 2);
+    await expect(about).toHaveCount(0);
+    await expect(page.locator(".lf-fp-icon")).toBeFocused();
+  });
+
+  await test.step("going back closes it", async () => {
+    await page.evaluate(() => {
+      location.hash = "first";
+      location.hash = "second";
+    });
+    await page.waitForURL(/#second$/);
+    const about = await openAbout(page);
+    await page.goBack();
+    await page.waitForURL(/#first$/);
+    await expect(about).toHaveCount(0);
+  });
 });
 
 // A sample's frame takes its child page's height (host/sample.js), and the Leaf menu

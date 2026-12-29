@@ -799,9 +799,6 @@ lf-fleet {
     z-index: 1;
     padding-block: 0.5rem;
     background: var(--lf-ground);
-    --lf-compose-action-foot: calc(
-      (1.3125rem + 16px - var(--lf-symbol-action-face)) / 2
-    );
   }
 
   .lf-fleet-asked-list {

@@ -195,32 +195,12 @@
     grid-row: 1;
     align-self: stretch;
     grid-template-rows: minmax(0, 1fr);
-    border: 1px solid var(--lf-border);
     border-radius: var(--lf-r-l);
-    background: var(--lf-card);
-    box-shadow: var(--lf-raise-1);
   }
+  /* The box's border keeps the card's ground under its ring. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
-    leaf-text.lf-response-control {
-    min-height: 0;
-    border: 0;
-    background: transparent;
-    filter: none;
-    outline: none;
-  }
-  /* The box shows its field's focus on the field (`data-lf-focus-face="over"`,
-     surfaces.css): its ring stands one band inside its edge, in place of its border,
-     over any error cover that reaches its edge. */
-  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
-    .lf-compose-field:has(> leaf-text.lf-response-control:focus) {
+    .lf-compose-field:has(> leaf-text:focus) {
     border-color: var(--lf-card);
-    --lf-ring-at: var(--lf-focus-ring-inset);
-  }
-  .lf-anchored-comment-box:not([data-lf-presentation="inline"])
-    .lf-compose-field::after {
-    inset: -1px;
-    z-index: 1;
-    border-radius: inherit;
   }
   .lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-error {
     border-radius: calc(var(--lf-r-l) - 1px);
@@ -549,7 +529,8 @@
      contrast guidance for custom controls, chosen to keep the card's chrome quiet.
      Native scrolling, hiding, and hover widening remain browser-controlled. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
-    leaf-text.lf-response-control,
+    .lf-compose-field
+    > leaf-text,
   .lf-margin-thread .lf-thread-transcript {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper)) transparent;

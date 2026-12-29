@@ -165,9 +165,8 @@ const ReplyBoxProps = Schema.Struct({
   // Whether the surface lets the thread go on elsewhere as it stops drawing the box, as
   // a seat a widget stops drawing does (the header).
   releases: Schema.optional(Schema.Boolean),
-  // What draws the box's focus ring (records/comment-field.js, `ring`): the box's own frame, or a
-  // surface around it, as the floating panel's field.
-  ring: Schema.optional(Schema.Literals(["box", "surface"])),
+  // What draws the box's focus ring (records/comment-field.js, `ring`).
+  ring: Schema.optional(Schema.Literals(["box", "over", "surface"])),
 });
 const ReplyBoxMessage = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },

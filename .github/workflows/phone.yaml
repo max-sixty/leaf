@@ -1,6 +1,6 @@
 name: phone
 
-# A simulated phone, for one agent to look at and touch over SSH (`uv run leaf-dev
+# A simulated phone, for one agent to look at and touch over SSH (`dev/leaf-dev
 # phone`): an iPhone on a Mac, or an Android phone on a Linux machine. This repository's
 # runs and logs are public, so the run is given a public key and lets in only its holder,
 # carries no secret and no permission on the repository, and ends five minutes after the
@@ -26,15 +26,10 @@ jobs:
   phone:
     runs-on: ${{ inputs.phone == 'android' && 'ubuntu-24.04' || 'xcode-27' }}
     timeout-minutes: 120
-    env:
-      UV_PYTHON: "3.14"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: false
       - uses: pnpm/action-setup@v6
       - uses: oven-sh/setup-bun@v2
         with:
@@ -44,7 +39,6 @@ jobs:
       - name: Install Leaf and the tunnel
         run: |
           ln -s "$PWD" ~/leaf
-          uv sync --frozen
           pnpm install --frozen-lockfile
           mkdir -p ~/door/public
           cd ~/door
@@ -80,7 +74,7 @@ jobs:
           ClientAliveInterval 15
           PidFile $PWD/pid
           Subsystem sftp internal-sftp
-          SetEnv $(env | grep -E '^(PATH|UV_PYTHON|AGENT_DEVICE_[A-Z_]+)=' | sed 's/.*/"&"/' | tr '\n' ' ')
+          SetEnv $(env | grep -E '^(PATH|AGENT_DEVICE_[A-Z_]+)=' | sed 's/.*/"&"/' | tr '\n' ' ')
           END
           /usr/sbin/sshd -f "$PWD/sshd"
           ./cloudflared tunnel --no-autoupdate --url tcp://127.0.0.1:2222 > tunnel.log 2>&1 &

@@ -52,7 +52,7 @@ Measure a removal or consolidation by making the change in a scratch worktree: `
 --numstat` gives what it deletes, and a probe or capture of the affected journey shows
 what users lose. An estimate read off the code overstates the saving.
 
-`uv run leaf-dev logs usage` counts what pages on this machine used: each widget,
+`dev/leaf-dev logs usage` counts what pages on this machine used: each widget,
 package, command, and `leaf` command. Because it records only the people and agents who
 worked here, an unused feature is a candidate to test (for example, by trying to place it
 in a catalog example); the count alone doesn't decide a removal.

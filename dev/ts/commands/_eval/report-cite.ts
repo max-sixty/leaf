@@ -10,13 +10,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import * as parse5 from "parse5";
-import { getOrInsert } from "../../../../server/records/events.ts";
-import { walkParse5Elements } from "../../../../server/records/markup-checks.ts";
+import { getOrInsert } from "../../../../server/platform/util.ts";
 import { spliceText } from "../../../../server/serving/delivery.ts";
 import {
-  escapeHtml,
   type HtmlElement,
-  type HtmlNode,
+  elementText,
+  escapeHtml,
+  htmlElements,
 } from "../../../../server/source/html.ts";
 import { userError } from "../../lib/cli.ts";
 import type { Sample } from "./eval-records.ts";
@@ -72,11 +72,6 @@ export interface Review {
   /** The start and end of what the review's own tabs hold, where it has them. */
   readonly tabs: { readonly start: number; readonly end: number } | null;
 }
-
-const textContent = (node: HtmlNode): string => {
-  if (node.nodeName === "#text" && "value" in node) return node.value;
-  return "childNodes" in node ? node.childNodes.map(textContent).join("") : "";
-};
 
 /** The sample and phase `RUN/SAMPLE[@PHASE]` names: the final phase unless it says which. */
 const citedOutput = (
@@ -134,8 +129,7 @@ export const readReview = (
   samples: ReadonlyMap<string, Sample>,
 ): Review => {
   const fragment = parse5.parseFragment(source, { sourceCodeLocationInfo: true });
-  const elements: Array<HtmlElement> = [];
-  walkParse5Elements(fragment, (element) => elements.push(element));
+  const elements = [...htmlElements(fragment)];
   const heading = elements.find(({ tagName }) => tagName === "h1");
   if (heading === undefined) {
     throw userError("The review needs an <h1>, the report's title.");
@@ -145,7 +139,7 @@ export const readReview = (
     const location = element.sourceCodeLocation!;
     const start = location.startOffset;
     const end = (location.endTag ?? location.startTag ?? location).endOffset;
-    if (textContent(element).trim() || element.childNodes.some((n) => "tagName" in n)) {
+    if (elementText(element).trim() || element.childNodes.some((n) => "tagName" in n)) {
       const written = source.slice(start, Math.min(location.endOffset, start + 200));
       throw userError(
         `A citation takes no content; close it with </${CITATION}>: ${written}`,
@@ -182,7 +176,7 @@ export const readReview = (
   )?.sourceCodeLocation;
   return {
     source,
-    title: textContent(heading),
+    title: elementText(heading),
     citations,
     tabs: tabs
       ? { start: tabs.startOffset, end: tabs.endTag?.startOffset ?? source.length }

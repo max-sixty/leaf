@@ -26,7 +26,7 @@ import {
   withCheckedSource,
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
-import type { EventRecord } from "../records/events";
+import { type EventRecord, newEventId, withdrawnIds } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
@@ -36,7 +36,6 @@ import {
   isAnswer,
   threadNames,
   threadStructure,
-  withdrawnIds,
 } from "../records/threads";
 import {
   type PageTransactionHandle,
@@ -66,7 +65,6 @@ import {
   checkMessageMarkup,
   loadActiveRevision,
   loggedHere,
-  newEventId,
   newestInputPlace,
   pageSubject,
   parseAnswerRef,

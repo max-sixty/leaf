@@ -22,7 +22,7 @@ import {
   meaningfulValues,
   parseStylesheet,
 } from "./css";
-import type { SourceFinding } from "./urls";
+import type { SourceFinding } from "../platform/refusals";
 
 export interface PropertySet {
   readonly names: ReadonlySet<string>;

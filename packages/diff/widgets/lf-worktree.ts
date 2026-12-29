@@ -22,24 +22,19 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { reportFailure } from "/runtime/lib/failure.js";
+import { walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { counted } from "/runtime/lib/words.js";
 import { DiffSummaryReport, DiffSummaryShare, type DiffSummary } from "./lf-diff.js";
 
 const COUNT_ATTRS = ["files", "additions", "deletions", "binary-files"] as const;
 
 function countChildDiffs(children: readonly SourceNode[] | undefined): number {
-  if (!children) return 0;
   let total = 0;
-  for (const child of children) {
-    if (typeof child === "string") continue;
-    if (child.tag === "lf-diff") {
-      total += 1;
-      continue;
-    }
-    if (child.tag === "lf-worktree" || child.tag === "template" || child.opaque)
-      continue;
-    total += countChildDiffs(child.children);
-  }
+  for (const node of walkSourceElements(
+    children,
+    ({ tag }) => tag === "lf-diff" || tag === "lf-worktree",
+  ))
+    if (node.tag === "lf-diff") total += 1;
   return total;
 }
 

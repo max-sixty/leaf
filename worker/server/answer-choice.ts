@@ -13,17 +13,16 @@ import {
   type EventMap,
   type EventRecord,
   readEvents,
+  withdrawnIds,
 } from "../../server/records/events";
 import { requests } from "../../server/records/workflows";
-import { withdrawnIds } from "../../server/records/threads";
 import { spliceText } from "../../server/serving/delivery";
 import {
   type HtmlElement,
-  type HtmlNode,
   ancestorElements,
   elementAttrs,
   escapeHtml,
-  isHtmlElement,
+  htmlElements,
   parseSourceDocument,
 } from "../../server/source/html";
 import { atomicReplaceFiles, resolvePageDir } from "../../server/storage/files";
@@ -62,13 +61,6 @@ const written = (
   );
 };
 
-const elementsIn = (node: HtmlNode): ReadonlyArray<HtmlElement> =>
-  "childNodes" in node
-    ? node.childNodes.flatMap((child) =>
-        isHtmlElement(child) ? [child, ...elementsIn(child)] : [],
-      )
-    : [];
-
 const deckOf = (control: HtmlElement): HtmlElement | undefined =>
   ancestorElements(control).find(({ tagName }) => tagName === "lf-deck");
 
@@ -85,10 +77,10 @@ const withAnswer = (
   press: EventRecord,
   said: string,
 ): string => {
-  const page = elementsIn(parseSourceDocument(source).tree);
+  const page = [...htmlElements(parseSourceDocument(source).tree)];
   const pressed = page.find((element) => elementAttrs(element)["id"] === control)!;
   const deck = deckOf(pressed);
-  const inside = elementsIn(pressed);
+  const inside = [...htmlElements(pressed)];
   const button = inside.findLast(
     (element) =>
       element.tagName === "button" &&
@@ -104,7 +96,7 @@ const withAnswer = (
     button?.sourceCodeLocation!.endOffset ??
     picked?.sourceCodeLocation!.endTag!.startOffset;
   const at = inPlace ?? pressed.sourceCodeLocation!.endOffset;
-  const answered = (deck === undefined ? [pressed] : elementsIn(deck)).map(
+  const answered = (deck === undefined ? [pressed] : [...htmlElements(deck)]).map(
     (element) => elementAttrs(element)["id"],
   );
   const earlier = page.filter((element) => {
@@ -148,7 +140,7 @@ export const answerWordless = Effect.fn("answerChoice.answerWordless")(function*
   const withdrawn = withdrawnIds(events);
   const index = (yield* Path.Path).join(pageDir, "index.html");
   const source = yield* (yield* FileSystem.FileSystem).readFileString(index);
-  const page = elementsIn(parseSourceDocument(source).tree);
+  const page = [...htmlElements(parseSourceDocument(source).tree)];
   const latest = new Map<HtmlElement, EventMap["action"]>();
   for (const event of events) {
     if (

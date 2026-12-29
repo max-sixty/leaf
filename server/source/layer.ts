@@ -11,10 +11,8 @@
  * on demand via `readPackageFiles`.
  */
 import {
-  Config,
   Effect,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -24,6 +22,7 @@ import {
 import { Toml } from "effect/encoding";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
 import { RefusedError, formatLocalIsoFromMs } from "../platform/refusals";
+import { readEnv } from "../platform/util";
 import {
   atomicReplaceFiles,
   expandHome,
@@ -37,8 +36,9 @@ import { stateHomeRoot } from "../storage/state-home";
 import {
   composeRegistry,
   findingsToRefusedError,
-  formatFindingsRefusal,
+  formatFindingsMessage,
   HTML_NAME,
+  HTML_NAME_RE,
   KERNEL_PROTOCOL,
   MODULES,
   type PageRegistry,
@@ -53,7 +53,6 @@ export const LAYER_FILE = "layer.json";
 
 export const INSTRUCTIONS_DIR = "instructions";
 
-export const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
 const LAYER_WIDGET_ENTRY_RE = /^widgets\/lf-[^/]*\.js$/;
 const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.js$/;
@@ -517,13 +516,8 @@ export const settingsPath = Effect.fnUntraced(function* (): Effect.fn.Return<
   Path.Path
 > {
   const pathService = yield* Path.Path;
-  const configured = yield* Config.option(Config.String("XDG_CONFIG_HOME")).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-  );
   const baseDir =
-    Option.isSome(configured) && configured.value.length > 0
-      ? configured.value
-      : pathService.join(homeDir(), ".config");
+    (yield* readEnv("XDG_CONFIG_HOME")) ?? pathService.join(homeDir(), ".config");
   return pathService.join(baseDir, "leaf", "config.toml");
 });
 
@@ -1019,18 +1013,10 @@ export const readLayerPackages = Effect.fn("layer.readLayerPackages")(function* 
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const pathService = yield* Path.Path;
-  const root = yield* pluginRoot();
-  const assetsDir = pathService.join(root, "browser");
-  const defaultPackageDir = pathService.join(root, "packages", "default");
-
-  return yield* Effect.gen(function* () {
-    const extraRoots = yield* resolvePackages(record.packages, pageDir);
-    return yield* Effect.forEach(
-      [assetsDir, defaultPackageDir, ...extraRoots],
-      readPackage,
-    );
-  }).pipe(orLayerUnavailable);
+  return yield* layerRoots(record.packages, pageDir).pipe(
+    Effect.flatMap(Effect.forEach(readPackage)),
+    orLayerUnavailable,
+  );
 });
 
 /**
@@ -1109,7 +1095,7 @@ export const composePageFromSnapshots = (options: {
   Effect.gen(function* () {
     const parsedLayer = parsePackageDeclarations(options.packages);
     if (Result.isFailure(parsedLayer)) {
-      return yield* wrapLayerUnavailable(formatFindingsRefusal(parsedLayer.failure));
+      return yield* wrapLayerUnavailable(formatFindingsMessage(parsedLayer.failure));
     }
     const layerDeclarations = parsedLayer.success;
 

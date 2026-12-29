@@ -6,6 +6,7 @@
  * `Stdio`-backed stdin readers.
  */
 import {
+  Bytes,
   Clock,
   Config,
   Effect,
@@ -19,6 +20,19 @@ import { Base64Url, Hex } from "effect/encoding";
 import { NetAddress } from "effect/net";
 
 const textEncoder = new TextEncoder();
+
+/** Look up `key` in `map`, inserting and returning `create()` when absent. */
+export const getOrInsert = <K, V>(
+  map: { get(key: K): V | undefined; set(key: K, value: V): unknown },
+  key: K,
+  create: () => V,
+): V => {
+  const existing = map.get(key);
+  if (existing !== undefined) return existing;
+  const created = create();
+  map.set(key, created);
+  return created;
+};
 
 /** Whole milliseconds elapsed since a `Clock.currentTimeMillis` reading. */
 export const elapsedMs = (startedMs: number): Effect.Effect<number> =>
@@ -88,7 +102,7 @@ export const readStdinBytes: Effect.Effect<
   Stdio.Stdio
 > = Effect.gen(function* () {
   const stdio = yield* Stdio.Stdio;
-  return Buffer.concat(yield* Stream.runCollect(stdio.stdin));
+  return Bytes.concat(yield* Stream.runCollect(stdio.stdin));
 });
 
 /** Read all UTF-8 text from Effect's `Stdio.stdin`. */

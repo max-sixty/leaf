@@ -7,6 +7,7 @@
  */
 import { Equal, Predicate } from "effect";
 import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
+import { getOrInsert } from "../platform/util";
 import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import {
@@ -31,7 +32,7 @@ import {
   stateSpecs,
 } from "../source/registry";
 import { schemaError } from "../source/schema";
-import { type EventMap, type EventRecord, agentName, getOrInsert } from "./events";
+import { type EventMap, type EventRecord, agentName } from "./events";
 import {
   type Coordinate,
   InForce,

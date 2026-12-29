@@ -32,19 +32,12 @@ import {
 } from "/runtime/effect-widget.js";
 import { pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
+import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { contents, strictRef } from "/runtime/lib/effect-helpers.js";
 import { markdownFileFragment } from "/widgets/markdown-file.js";
 import { counted } from "/runtime/lib/words.js";
 
 import { diffProse, foldProse,                } from "./prose-diff.js";
-
-function textOf(doc                  )         {
-  return typeof doc === "string" ? doc : doc.text;
-}
-
-function nameOf(doc                  )                {
-  return typeof doc === "string" ? null : doc.name;
-}
 
 /** A text and its reading as Source. */
 
@@ -66,7 +59,7 @@ function readingOf(
 )                 {
   if (doc === null) return null;
   if (held?.doc === doc) return held;
-  const reading = markdownFileFragment(textOf(doc), pageLinks);
+  const reading = markdownFileFragment(textDocumentText(doc), pageLinks);
   return { doc, nodes: markdownSource(reading, held?.nodes ?? side) };
 }
 
@@ -213,7 +206,7 @@ const drawProseDiff = (
   return FoldedProse(h, {
     key: "diff",
     props: {
-      title: label || nameOf(after.doc) || nameOf(before.doc),
+      title: label || textDocumentName(after.doc) || textDocumentName(before.doc),
       changedBlocks,
       parts: foldProse(blocks),
     },

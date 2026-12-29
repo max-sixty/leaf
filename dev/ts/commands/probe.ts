@@ -46,8 +46,8 @@ import {
 } from "../lib/visits.ts";
 
 const OUT = path.join(REPO_ROOT, ".tmp", "probe");
-const FRAMES_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js");
-const ANIMATIONS_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "animations.js");
+const FRAMES_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "frames.js");
+const ANIMATIONS_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "animations.js");
 const STEP_VERBS = ["press", "type", "click", "focus"] as const;
 
 const beginFrames = (expression: string): void => {

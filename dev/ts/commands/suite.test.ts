@@ -1,12 +1,10 @@
 /**
  * Integration tests for `leaf-dev suite` (`flake`, `profile`).
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -15,10 +13,10 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Config, Effect } from "effect";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPO_ROOT } from "../lib/repo.ts";
-import { BACKGROUND, type FlakeOptions, runFlake } from "./_suite/flake.ts";
+import { type FlakeOptions, runFlake } from "./_suite/flake.ts";
 import { formatProfileReport } from "./_suite/profile.ts";
 
 let dir: string;
@@ -30,27 +28,15 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation((line) => {
     printed += `${line}\n`;
   });
-  // The scratch repositories have no project, so their `uv run` finds pytest on PATH.
-  const bin = path.join(REPO_ROOT, ".venv/bin");
-  vi.stubEnv("PATH", `${bin}${path.delimiter}${Effect.runSync(Config.String("PATH"))}`);
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
 });
 
 const write = (name: string, text: string): void => {
   mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
   writeFileSync(path.join(dir, name), text);
-};
-const git = (...args: ReadonlyArray<string>): string =>
-  execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
-const commitAll = (): void => {
-  git("init", "-q");
-  git("add", ".");
-  const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
-  git(...identity, "commit", "-q", "--allow-empty", "-m", "Baseline");
 };
 const run = <A, E>(
   effect: Effect.Effect<A, E, BunServices.BunServices>,
@@ -68,48 +54,6 @@ describe("suite flake", () => {
         dir,
       ),
     );
-
-  it.each([
-    [
-      "outputs of their own",
-      `    output = root / ".tmp" / "fixed-output"
-    output.parent.mkdir()
-    with output.open("x"):
-        time.sleep(0.3)
-    output.unlink()
-`,
-    ],
-    [
-      "one snapshot",
-      `    time.sleep(0.3)
-    assert (root / "input.txt").read_text() == "candidate"
-`,
-    ],
-  ])("gives pytest copies %s", async (_, body) => {
-    commitAll();
-    write("input.txt", "candidate");
-    // `log` is outside the snapshot, and each copy adds its macOS scheduling band to it.
-    const log = path.join(dir, ".git", "bands");
-    write(
-      "test_candidate.py",
-      `from pathlib import Path
-import os, sys, time
-def test_candidate():
-    root = Path(__file__).parent
-    band = os.getpriority(os.PRIO_DARWIN_PROCESS, 0) if sys.platform == "darwin" else 0
-    open(${JSON.stringify(log)}, "a").write(str(band))
-${body}`,
-    );
-    const result = flake(["test_candidate.py"], { copies: 4, load: 1 });
-    await vi.waitUntil(() => existsSync(log), { timeout: 60_000 });
-    write("input.txt", "later edit");
-    expect(await result).toBe(true);
-    expect(printed).toContain("| 4 | 0 | 0 | 0 | 0 |");
-    // The busy loop ended with the command that started it.
-    const spinning = ["-P", String(process.pid), "-f", "process.ppid"];
-    expect(spawnSync("pgrep", spinning).stdout.toString()).toBe("");
-    if (BACKGROUND.length > 0) expect(readFileSync(log, "utf8")).toBe("1111");
-  });
 
   it("counts each repeat of a Playwright spec and rejects invalid selections", async () => {
     symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(dir, "node_modules"));
@@ -133,7 +77,12 @@ test.describe("probe", () => {
 `,
     );
     const spec = "e2e/probe.spec.ts";
-    expect(await flake([`${spec}:3`], { copies: 3, projects: ["a"] })).toBe(false);
+    expect(await flake([`${spec}:3`], { copies: 3, load: 1, projects: ["a"] })).toBe(
+      false,
+    );
+    // The busy loop ended with the run that started it.
+    const spinning = ["-P", String(process.pid), "-f", "process.ppid"];
+    expect(spawnSync("pgrep", spinning).stdout.toString()).toBe("");
     expect(printed).toContain(
       `| \`${spec}:3 › probe › fails on odd repeats [a]\` | 2 | 1 |`,
     );
@@ -152,13 +101,9 @@ test.describe("probe", () => {
     expect(printed).toContain("probe › passes when expected to fail [a]` | 0 | 1 |");
     expect(printed).toContain("passed, but expected to be failed");
 
-    await expect(flake(["test_x.py"], { projects: ["a"] })).rejects.toThrow(
-      "--project",
+    await expect(flake([spec, "e2e"], {})).rejects.toThrow(
+      "e2e is not a Playwright spec file",
     );
-    await expect(flake(["test_x.py"], { throttle: 6 })).rejects.toThrow(
-      "--cpu-throttle",
-    );
-    await expect(flake([spec, "test_x.py"], {})).rejects.toThrow("apart");
   });
 });
 

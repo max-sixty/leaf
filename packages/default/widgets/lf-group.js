@@ -14,31 +14,22 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import {                    openingTitle } from "/runtime/lib/element-title.js";
 import { ThreadMark } from "/runtime/threads.js";
 
-const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
-
-const visibleElement = (node            )                        =>
-  typeof node !== "string" && !Object.hasOwn(node.attrs, "hidden");
-
-// Matches `lib/element-title.js`'s `openingTitle` of a group on visible elements so
-// the Thread button appears only where `group.css` pads the opening heading clear of it.
-const hasOpeningHeading = (children                       )          => {
-  for (const child of children) {
-    if (typeof child === "string") {
-      if (child.trim()) return false;
-      continue;
-    }
-    if (!visibleElement(child)) return false;
-    if (child.tag === "hgroup") {
-      return child.children.some(
-        (grand) => visibleElement(grand) && HEADING_TAGS.has(grand.tag),
-      );
-    }
-    return HEADING_TAGS.has(child.tag);
-  }
-  return false;
+// Hidden elements keep their slot as `""` so a hidden child ahead of a heading still
+// suppresses the Thread button where `group.css` does not pad the heading clear of it.
+const visibleHeadingReader                              = {
+  tagOf: (node) => (Object.hasOwn(node.attrs, "hidden") ? "" : node.tag),
+  childrenOf: (node) => node.children,
 };
+
+const hasOpeningHeading = (children                       )          =>
+  openingTitle(
+    visibleHeadingReader,
+    { tag: "lf-group", key: "", attrs: {}, children },
+    true,
+  ) !== null;
 
 export const Group = Html.component({
   name: "Group",

@@ -1,6 +1,6 @@
 version: 2
 
-# The uv entry watches the repository's Python lock (`dev/` tooling and its tests).
+# The uv entry watches the repository's Python lock (`pre-commit` and Ruff).
 #
 # The npm ecosystem also supports pnpm: it watches the root `package.json` and
 # `pnpm-lock.yaml`, which name the browser, Worker and eval dependencies. The
@@ -29,11 +29,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 3
-    # These names resolve to this workspace, not packages on PyPI. In particular,
-    # trying to upgrade the root leaf package to PyPI's leaf breaks uv lock.
+    # The root project, not the package on PyPI: trying to upgrade it to PyPI's leaf
+    # breaks uv lock.
     ignore:
       - dependency-name: leaf
-      - dependency-name: leaf-dev
     groups:
       dependencies:
         patterns: ["*"]

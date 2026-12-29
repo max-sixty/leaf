@@ -1,7 +1,7 @@
 /**
  * Draw every margin entry's face as Leaf draws it, and show the faces side by side.
  *
- *   uv run leaf-dev margin-entries [--base[=REF]]
+ *   dev/leaf-dev margin-entries [--base[=REF]]
  *
  * Writes a page on which each face (`SECTIONS`) is the one entry of a margin row,
  * has Leaf draw it on this working tree (and with `--base`, on the merge base or REF
@@ -353,7 +353,7 @@ export default makeGalleryCommand({
       `Every face a margin row wears, as Leaf draws it on this tree\n` +
       `(${commits.head.slice(0, 10)}).${against} Each crop is cut to one size around its face's bottom\n` +
       `centre and shown at twice the size Leaf draws it, so the faces stand on one\n` +
-      `baseline. Regenerate with <code>uv run leaf-dev margin-entries --base</code>.`
+      `baseline. Regenerate with <code>dev/leaf-dev margin-entries --base</code>.`
     );
   },
   visits: (_outDir, scratch): ReadonlyArray<GalleryVisit> => {

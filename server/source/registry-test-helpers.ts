@@ -13,7 +13,7 @@ import { EVENTS_FILE } from "../storage/files";
 import { LAYER_FILE } from "./layer";
 import {
   composeRegistry,
-  formatFindingsRefusal,
+  formatFindingsMessage,
   isElementName,
   KERNEL_PROTOCOL,
   type RegistryFinding,
@@ -56,7 +56,7 @@ export const patch = (root: Obj, ops: Record<string, unknown>) => {
 };
 
 export const ok = <T>(res: Result.Result<T, ReadonlyArray<RegistryFinding>>): T => {
-  if (Result.isFailure(res)) assert.fail(formatFindingsRefusal(res.failure));
+  if (Result.isFailure(res)) assert.fail(formatFindingsMessage(res.failure));
   return res.success;
 };
 
@@ -114,7 +114,7 @@ export const refuseRegistry = (
 ) => {
   const findings = refused(mutateRegistry(fn));
   const hit = findFinding(findings, code, tag, values);
-  assert.isDefined(hit, `${code}: ${formatFindingsRefusal(findings)}`);
+  assert.isDefined(hit, `${code}: ${formatFindingsMessage(findings)}`);
   return hit!;
 };
 

@@ -13,7 +13,7 @@ import { Console, Effect } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import type { JsonTestResults } from "vitest/node";
 import { userError } from "../../lib/cli.ts";
-import { type PlaywrightReport, walkPlaywrightSpecs } from "./runs.ts";
+import { type PlaywrightReport, walkPlaywrightSpecs } from "./playwright-report.ts";
 
 // Per-test budgets on CI's runner, in seconds; `journeys` has no budget.
 const BUDGETS = { browser: 8.0, server: 3.0 } as const;

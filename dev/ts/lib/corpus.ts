@@ -50,6 +50,7 @@ import {
   seedLog,
   SOURCE_DIRS,
   sourcePackages,
+  toPosix,
   walkFiles,
 } from "./fixtures.ts";
 import { runChecked } from "./process.ts";
@@ -88,10 +89,8 @@ const FOOT = `</lf-tabs>
 const STYLE_RE = /^(<style[^>]*>)([\s\S]*)(<\/style>)$/;
 const IMPORT_RE = /^\s*@import\s[^;]*;/;
 
-const toPosix = (p: string): string => p.split(path.sep).join("/");
-
 /** Whether a page needs a document of its own (not composable into a corpus tab). */
-const wholeDocument = (
+export const wholeDocument = (
   source: string,
 ): Effect.Effect<boolean, CliError.UserError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {

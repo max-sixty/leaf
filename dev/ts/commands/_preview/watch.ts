@@ -20,7 +20,7 @@ import {
   KERNEL_ASSET_FILES,
   readPackageBytes,
 } from "../../../../server/source/layer-sheets.ts";
-import { STAGED_NAME_RE } from "../../../../server/storage/files.ts";
+import { isWithinDir, STAGED_NAME_RE } from "../../../../server/storage/files.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { ASSETS_LOCK, assetsCacheDir, assetsCheckout } from "../../lib/leaf-assets.ts";
 import {
@@ -37,17 +37,13 @@ import {
   safeRealPath,
   sourceManifest,
   sourceManifestCandidates,
+  toPosix,
   walkFiles,
   withSuffix,
 } from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
 const SKIP_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);
-
-const isInside = (child: string, parent: string): boolean => {
-  const rel = path.relative(parent, child);
-  return rel.length > 0 && !rel.startsWith("..") && !path.isAbsolute(rel);
-};
 
 // --- TypeScript compilation (`build/typescript.mjs`) ---
 
@@ -107,7 +103,7 @@ export const workerInputs = (runtime: string): Array<string> => {
   const probesDir = path.join(resolved, "server", "render", "render-probes");
   const vendorDir = path.join(resolved, "server", "vendor");
   const serverFiles = walkFiles(path.join(resolved, "server")).filter((file) => {
-    if (isInside(file, probesDir) || isInside(file, vendorDir)) return false;
+    if (isWithinDir(file, probesDir) || isWithinDir(file, vendorDir)) return false;
     if (file.endsWith(".test.ts")) return false;
     return file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".json");
   });
@@ -128,7 +124,7 @@ export const workerIdentity = (runtime: string): string => {
   const resolved = safeRealPath(runtime);
   const files = new Map<string, Uint8Array>();
   for (const full of workerInputs(resolved)) {
-    const rel = path.relative(resolved, full).split(path.sep).join("/");
+    const rel = toPosix(path.relative(resolved, full));
     files.set(rel, readFileSync(full));
   }
   return filesIdentity(files);
@@ -255,8 +251,7 @@ export const watchPaths = (
       }
     }
 
-    const mediaInsideCache =
-      safeRealPath(media) === cacheDir || isInside(safeRealPath(media), cacheDir);
+    const mediaInsideCache = isWithinDir(safeRealPath(media), cacheDir);
     const pageCandidates: Array<string> = [
       source,
       dataFile(source),
@@ -342,7 +337,7 @@ export const diffSnapshots = (
 const isWatched = (file: string, watched: Watched): boolean => {
   if (watched.paths.has(file)) return true;
   for (const tree of watched.trees) {
-    if (isInside(file, tree)) return true;
+    if (file !== tree && isWithinDir(file, tree)) return true;
   }
   return false;
 };

@@ -13,6 +13,7 @@ import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { ServerRunLineSchema } from "../../../server/commands/server.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
+import { isWithinDir } from "../../../server/storage/files.ts";
 import distributionPayload from "../../distribution-payload.json" with { type: "json" };
 import { asUserError, decodeJson, tryAsync, tryUser, userError } from "./cli.ts";
 import { armEnvironment, scrubApiKeys } from "./harnesses/environment.ts";
@@ -346,10 +347,12 @@ export const armSource = Effect.fn("arms.armSource")(function* (
   authored: boolean,
 ) {
   if (!(authored && arm === "base") || !arms.base) return source;
-  const rel = path.relative(safeRealPath(REPO_ROOT), safeRealPath(source));
-  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+  const resolvedRoot = safeRealPath(REPO_ROOT);
+  const resolvedSource = safeRealPath(source);
+  if (!isWithinDir(resolvedSource, resolvedRoot)) {
     return yield* userError("--authored needs a source inside this checkout");
   }
+  const rel = path.relative(resolvedRoot, resolvedSource);
   const own = path.join(arms.base.directory, rel);
   yield* refreshComposition(own);
   if (!fs.existsSync(own)) {

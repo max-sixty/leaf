@@ -43,6 +43,7 @@ import type { ChildProcessSpawner } from "effect/process";
 import { ExitStatusError } from "../../../server/platform/refusals.ts";
 import { readEnv } from "../../../server/platform/util.ts";
 import { expandHome } from "../../../server/storage/files.ts";
+import { authoredFlag, optionalBaseFlag } from "../lib/arms.ts";
 import { userError } from "../lib/cli.ts";
 import { isFile, namedSource, safeRealPath } from "../lib/page-fixtures.ts";
 import { runInherited } from "../lib/process.ts";
@@ -189,12 +190,7 @@ const previewCommand = Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Write an offline HTML file instead of serving the page."),
     ),
-    authored: Flag.Boolean("authored").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription(
-        "With --base, build the base's page from its own authored source.",
-      ),
-    ),
+    authored: authoredFlag,
     devtools: Flag.Boolean("devtools").pipe(
       Flag.withDefault(false),
       Flag.withDescription(
@@ -208,14 +204,7 @@ const previewCommand = Command.make(
         "Port for Effect UI DevTools (implies --devtools; default 4774).",
       ),
     ),
-    base: Flag.String("base").pipe(
-      Flag.withOptionalValue(""),
-      Flag.optional,
-      Flag.withMetavar("[REF]"),
-      Flag.withDescription(
-        "Also run the merge base with origin/main, or REF. Without REF, put it after any arguments.",
-      ),
-    ),
+    base: optionalBaseFlag,
   },
   Effect.fn(function* ({
     example,

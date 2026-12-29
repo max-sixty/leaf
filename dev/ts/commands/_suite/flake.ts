@@ -23,11 +23,14 @@ import {
   checkout,
   collect,
   type Outcome,
+  type PlaywrightReport,
+  type PlaywrightTest,
   relativeTo,
   type ResultKind,
   runSelection,
   snapshot,
   spawnToFile,
+  walkPlaywrightSpecs,
 } from "./runs.ts";
 
 // On a shared Mac, run copies and load loops in the background band so other work
@@ -48,36 +51,6 @@ const RESULTS: ReadonlyArray<ResultKind> = [
 ];
 const SPEC = /\.spec\.ts(:\d+)?$/;
 const ANSI = /\u001b\[[0-9;]*m/g;
-
-type PwError = {
-  readonly message?: string;
-  readonly location?: { readonly file: string; readonly line: number };
-};
-type PwTest = {
-  readonly projectName: string;
-  readonly status: string;
-  readonly expectedStatus: string;
-  readonly results: ReadonlyArray<{
-    readonly status: string;
-    readonly error?: PwError;
-  }>;
-};
-type PwSuite = {
-  readonly title: string;
-  readonly line?: number;
-  readonly specs?: ReadonlyArray<{
-    readonly file: string;
-    readonly line: number;
-    readonly title: string;
-    readonly tests: ReadonlyArray<PwTest>;
-  }>;
-  readonly suites?: ReadonlyArray<PwSuite>;
-};
-type PwReport = {
-  readonly config?: { readonly rootDir: string };
-  readonly suites?: ReadonlyArray<PwSuite>;
-  readonly errors?: ReadonlyArray<{ readonly message?: string }>;
-};
 
 export interface FlakeOptions {
   readonly copies: number;
@@ -157,14 +130,15 @@ const pytestCopies = Effect.fn(function* (
   return [items, results] as const;
 });
 
-const playwrightOutcome = (root: string, test: PwTest): Outcome => {
-  if (test.results.length === 0)
+const playwrightOutcome = (root: string, test: PlaywrightTest): Outcome => {
+  const results = test.results ?? [];
+  if (results.length === 0)
     return { result: "not run", message: "Playwright did not run it" };
   if (test.status === "skipped") return { result: "skipped", message: "" };
   if (test.status === "expected") return { result: "passed", message: "" };
-  const last = test.results.at(-1)!;
+  const last = results.at(-1)!;
   const err = last.error ?? {};
-  let text = (err.message || last.status).replace(ANSI, "");
+  let text = (err.message || last.status || "").replace(ANSI, "");
   if (last.status === "passed")
     text = `passed, but expected to be ${test.expectedStatus}`;
   if (err.location)
@@ -198,35 +172,24 @@ const playwrightCopies = Effect.fn(function* (
     PLAYWRIGHT_JSON_OUTPUT_FILE: reportFile,
     ...(options.throttle && { LEAF_CPU_THROTTLE: String(options.throttle) }),
   });
-  const data: PwReport = fs.existsSync(reportFile)
+  const data: PlaywrightReport = fs.existsSync(reportFile)
     ? JSON.parse(fs.readFileSync(reportFile, "utf8"))
     : {};
   const rootDir = data.config?.rootDir ?? root;
   const runs = new Map<string, Array<Outcome>>();
   const named = new Set<string>();
 
-  const walk = (
-    suite: PwSuite,
-    titles: ReadonlyArray<string>,
-    lines: ReadonlyArray<string>,
-  ): void => {
-    for (const spec of suite.specs ?? []) {
-      const specPath = relativeTo(root, path.join(rootDir, spec.file));
-      const where = `${specPath}:${spec.line}`;
-      named.add(specPath);
-      named.add(where);
-      for (const n of lines) named.add(`${specPath}:${n}`);
-      const name = [...titles, spec.title].join(" › ");
-      for (const test of spec.tests) {
-        const key = `${where} › ${name} [${test.projectName}]`;
-        runs.set(key, [...(runs.get(key) ?? []), playwrightOutcome(root, test)]);
-      }
+  for (const { file, line, title, suiteLines, tests } of walkPlaywrightSpecs(data)) {
+    const specPath = relativeTo(root, path.join(rootDir, file));
+    const where = `${specPath}:${line}`;
+    named.add(specPath);
+    named.add(where);
+    for (const n of suiteLines) named.add(`${specPath}:${n}`);
+    for (const test of tests) {
+      const key = `${where} › ${title} [${test.projectName}]`;
+      runs.set(key, [...(runs.get(key) ?? []), playwrightOutcome(root, test)]);
     }
-    for (const child of suite.suites ?? []) {
-      walk(child, [...titles, child.title], [...lines, String(child.line ?? 0)]);
-    }
-  };
-  for (const suite of data.suites ?? []) walk(suite, [], []);
+  }
 
   const errors = (data.errors ?? [])
     .map((e) => (e.message ?? "").replace(ANSI, ""))

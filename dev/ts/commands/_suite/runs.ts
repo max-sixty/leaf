@@ -1,13 +1,19 @@
 /**
- * Run a selection of the Python tests in a snapshot checkout and read JUnit XML
- * outcomes (`leaf-dev suite flake`).
+ * Run a selection of the Python tests in a snapshot checkout, and parse JUnit XML
+ * and Playwright JSON test reports (`leaf-dev suite flake`, `leaf-dev suite profile`).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { Effect, Option } from "effect";
 import { ChildProcess } from "effect/process";
 import { Window } from "happy-dom";
+import type {
+  JSONReport,
+  JSONReportSuite,
+  JSONReportTest,
+} from "playwright/types/testReporter";
 import { SignalExit } from "../../../../server/platform/run-main.ts";
+import { isWithinDir } from "../../../../server/storage/files.ts";
 import { tryUser, userError } from "../../lib/cli.ts";
 import { runChecked } from "../../lib/process.ts";
 
@@ -17,14 +23,61 @@ export interface Outcome {
   readonly message: string;
 }
 
+export type PlaywrightReport = Partial<JSONReport>;
+export type PlaywrightTest = JSONReportTest;
+
+interface PlaywrightSpecEntry {
+  readonly file: string;
+  readonly line: number;
+  readonly title: string;
+  readonly suiteLines: ReadonlyArray<number>;
+  readonly tests: ReadonlyArray<JSONReportTest>;
+}
+
+/** Walk every spec in a Playwright JSON report, yielding its inherited file path,
+ *  line number, full `›`-joined title, nested describe line numbers, and tests. */
+export const walkPlaywrightSpecs = (
+  report: PlaywrightReport,
+): Array<PlaywrightSpecEntry> => {
+  const entries: Array<PlaywrightSpecEntry> = [];
+  const walk = (
+    suite: JSONReportSuite,
+    titles: ReadonlyArray<string>,
+    suiteLines: ReadonlyArray<number>,
+    inheritedFile: string,
+    isNested: boolean,
+  ): void => {
+    const file = suite.file || inheritedFile;
+    const nextTitles = isNested && suite.title ? [...titles, suite.title] : titles;
+    const nextLines = isNested ? [...suiteLines, suite.line ?? 0] : suiteLines;
+    for (const spec of suite.specs ?? []) {
+      entries.push({
+        file: spec.file || file,
+        line: spec.line ?? 0,
+        title: [...nextTitles, spec.title].join(" › "),
+        suiteLines: nextLines,
+        tests: spec.tests ?? [],
+      });
+    }
+    for (const child of suite.suites ?? []) {
+      walk(child, nextTitles, nextLines, file, true);
+    }
+  };
+  for (const suite of report.suites ?? []) walk(suite, [], [], "", false);
+  return entries;
+};
+
 // xdist's `loadgroup` appends `@<group>` to the node id of a test in an xdist_group.
 const XDIST_GROUP = /@[^@\]]+$/;
 const TEST_PLACE = /(?:^|\/)(dev\/tests\/\S+?\.py:\d+):/gm;
 
 /** Relative path under `root`, or `target` unchanged when outside `root`. */
 export const relativeTo = (root: string, target: string): string => {
-  const rel = path.relative(root, target);
-  return rel.startsWith("..") ? target : rel;
+  const resolvedRoot = path.resolve(root);
+  const resolvedTarget = path.resolve(target);
+  return isWithinDir(resolvedTarget, resolvedRoot)
+    ? path.relative(resolvedRoot, resolvedTarget)
+    : target;
 };
 
 const git = (cwd: string, ...args: ReadonlyArray<string>) =>

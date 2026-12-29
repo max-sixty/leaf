@@ -13,6 +13,7 @@ import { Console, Effect } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import type { JsonTestResults } from "vitest/node";
 import { userError } from "../../lib/cli.ts";
+import { type PlaywrightReport, walkPlaywrightSpecs } from "./runs.ts";
 
 // Per-test budgets on CI's runner, in seconds; `journeys` has no budget.
 const BUDGETS = { browser: 8.0, server: 3.0 } as const;
@@ -21,25 +22,6 @@ const sum = <T>(xs: ReadonlyArray<T>, fn: (x: T) => number): number =>
   xs.reduce((acc, x) => acc + fn(x), 0);
 const minutes = (s: number): string => (s / 60).toFixed(1);
 
-type PlaywrightJsonResult = {
-  readonly duration?: number;
-};
-type PlaywrightJsonTest = {
-  readonly projectName?: string;
-  readonly status?: string;
-  readonly results?: ReadonlyArray<PlaywrightJsonResult>;
-};
-type PlaywrightJsonSpec = {
-  readonly title: string;
-  readonly file?: string;
-  readonly tests?: ReadonlyArray<PlaywrightJsonTest>;
-};
-type PlaywrightJsonSuite = {
-  readonly title?: string;
-  readonly file?: string;
-  readonly suites?: ReadonlyArray<PlaywrightJsonSuite>;
-  readonly specs?: ReadonlyArray<PlaywrightJsonSpec>;
-};
 type PlaywrightCaseRecord = {
   readonly test: string;
   readonly file: string;
@@ -50,38 +32,23 @@ type PlaywrightCaseRecord = {
 };
 
 const readPlaywrightCases = (reportPath: string): Array<PlaywrightCaseRecord> => {
-  const parsed = JSON.parse(fs.readFileSync(reportPath, "utf8")) as {
-    readonly suites?: ReadonlyArray<PlaywrightJsonSuite>;
-  };
+  const parsed = JSON.parse(fs.readFileSync(reportPath, "utf8")) as PlaywrightReport;
   const cases: Array<PlaywrightCaseRecord> = [];
-  const walk = (
-    suite: PlaywrightJsonSuite,
-    ancestors: ReadonlyArray<string>,
-    inheritedFile: string,
-  ): void => {
-    const file = suite.file || inheritedFile;
-    const nextAncestors =
-      suite.title && suite.title !== file ? [...ancestors, suite.title] : ancestors;
-    for (const spec of suite.specs ?? []) {
-      const specFile = spec.file || file;
-      const tier = specFile.split("/")[0] ?? "";
-      const fullTitle = [...nextAncestors, spec.title].join(" › ");
-      for (const entry of spec.tests ?? []) {
-        const project = entry.projectName ? ` [${entry.projectName}]` : "";
-        const durationMs = sum(entry.results ?? [], (r) => r.duration ?? 0);
-        cases.push({
-          test: `${specFile}::${fullTitle}${project}`,
-          file: specFile,
-          tier,
-          seconds: durationMs / 1000,
-          passed: entry.status === "expected",
-          skipped: entry.status === "skipped",
-        });
-      }
+  for (const { file, title, tests } of walkPlaywrightSpecs(parsed)) {
+    const tier = file.split("/")[0] ?? "";
+    for (const entry of tests) {
+      const project = entry.projectName ? ` [${entry.projectName}]` : "";
+      const durationMs = sum(entry.results ?? [], (r) => r.duration ?? 0);
+      cases.push({
+        test: `${file}::${title}${project}`,
+        file,
+        tier,
+        seconds: durationMs / 1000,
+        passed: entry.status === "expected",
+        skipped: entry.status === "skipped",
+      });
     }
-    for (const child of suite.suites ?? []) walk(child, nextAncestors, file);
-  };
-  for (const suite of parsed.suites ?? []) walk(suite, [], "");
+  }
   return cases;
 };
 

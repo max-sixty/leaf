@@ -77,7 +77,7 @@ import {
 } from "../../../../server/serving/service-record.ts";
 import { WakeNotifier } from "../../../../server/serving/services.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
-import { PACKAGES_DIR } from "../../../../server/storage/files.ts";
+import { isWithinDir, PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
 import { armCommit, extractCommittedArm } from "../../lib/arms.ts";
 import {
@@ -923,10 +923,10 @@ export const serveVersions = (
   Effect.gen(function* () {
     const resolvedSource = safeRealPath(source);
     const resolvedRoot = safeRealPath(REPO_ROOT);
-    const relToRoot = path.relative(resolvedRoot, resolvedSource);
-    if (authored && (relToRoot.startsWith("..") || path.isAbsolute(relToRoot))) {
+    if (authored && !isWithinDir(resolvedSource, resolvedRoot)) {
       return yield* userError("--authored needs a source inside this checkout");
     }
+    const relToRoot = path.relative(resolvedRoot, resolvedSource);
     const baseRef = base || (yield* mergeBase());
     const baseCommit = yield* armCommit(baseRef);
     yield* compileTypescript(REPO_ROOT);

@@ -22,6 +22,7 @@ import { LiveAgentsLayer } from "../../../server/agents/live-layer.ts";
 import { cmdPageState } from "../../../server/commands/page-state.ts";
 import { cmdInit } from "../../../server/pages/vendoring.ts";
 import { jsonlLine } from "../../../server/platform/command-result.ts";
+import { sortJsonValue } from "../../../server/platform/util.ts";
 import { activateSource } from "../../../server/records/activation.ts";
 import { loadPageSnapshotView } from "../../../server/records/admission.ts";
 import {
@@ -146,20 +147,6 @@ const renamedValue = (
   return value;
 };
 
-const canonicalJson = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const entries = Object.keys(value as Record<string, unknown>)
-      .sort()
-      .map(
-        (key) =>
-          `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`,
-      );
-    return `{${entries.join(",")}}`;
-  }
-  return JSON.stringify(value);
-};
-
 const unstamped = (record: Readonly<Record<string, unknown>>): string => {
   const copy: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
@@ -167,7 +154,7 @@ const unstamped = (record: Readonly<Record<string, unknown>>): string => {
       copy[key] = value;
     }
   }
-  return canonicalJson(copy);
+  return JSON.stringify(sortJsonValue(copy));
 };
 
 const sourcesStartWith = (

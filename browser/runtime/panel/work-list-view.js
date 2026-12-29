@@ -73,7 +73,7 @@ import {
   inlineText,
 } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
-import { symbolSvg } from "../lib/symbols.js";
+import { standingSvg,                   } from "../lib/standing-mark.js";
 import { capitalized } from "../lib/words.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
 import {
@@ -108,16 +108,6 @@ const askedHere = ({ questionId }                               ) =>
 
 
 
-
-
-
-
-
-
-
-
-
-
 const planStepView =      (
   h                           ,
   step               ,
@@ -125,15 +115,15 @@ const planStepView =      (
   h.li
     .key(step.key)
     .class("lf-fp-plan-step")
-    .attr("data-lf-state", step.face)
+    .attr("data-lf-state", step.standing)
     .children(
       h.span
         .class("lf-fp-plan-mark")
         .attr("role", "img")
         .attr("aria-label", step.word)
-        .children(step.mark ? symbolSvg(h, step.mark, "lf-action-symbol") : null),
+        .children(standingSvg(h, step.standing)),
       h.span.class("lf-fp-plan-title").children(drawInline(h, step.title)),
-      step.onUser
+      step.standing === "user"
         ? actionPress(
             h,
             "inline",

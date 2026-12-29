@@ -2197,26 +2197,6 @@
     place-items: center;
     width: 16px;
     height: 1lh;
-    color: var(--lf-quiet);
-  }
-  .lf-fp-plan-step:is(
-      [data-lf-state="waiting"],
-      [data-lf-state="stalled"],
-      [data-lf-state="later"],
-      [data-lf-state="on_hold"]
-    )
-    > .lf-fp-plan-mark::before {
-    content: "";
-    display: block;
-    width: 8px;
-    height: 8px;
-    margin: 4px;
-    box-sizing: border-box;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
-  }
-  .lf-fp-plan-step[data-lf-state="done"] > .lf-fp-plan-mark {
-    color: var(--lf-ink);
   }
   .lf-fp-plan-step[data-lf-state="done"] > .lf-fp-plan-title,
   .lf-fp-plan-step[data-lf-state="dropped"] > .lf-fp-plan-title {
@@ -2224,12 +2204,6 @@
   }
   .lf-fp-plan-step[data-lf-state="dropped"] > .lf-fp-plan-title {
     text-decoration: line-through;
-  }
-  .lf-fp-plan-step[data-lf-state="failed"] > .lf-fp-plan-mark {
-    color: var(--lf-danger-ink);
-  }
-  .lf-fp-plan-step[data-lf-state="running"] > .lf-fp-plan-mark {
-    color: var(--lf-accent);
   }
   .lf-fp-plan-step[data-lf-state="running"] > .lf-fp-plan-title {
     font-weight: 600;

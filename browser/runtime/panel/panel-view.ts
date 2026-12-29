@@ -883,9 +883,7 @@ const headView = (
       ? h.div
           .key("aux")
           .class(
-            thread
-              ? "lf-fp-aux lf-thread-meta-actions lf-fp-thread-controls"
-              : "lf-fp-aux",
+            `lf-fp-aux${thread ? " lf-thread-meta-actions lf-fp-thread-controls" : ""}`,
           )
           .children(
             thread

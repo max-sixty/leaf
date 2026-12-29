@@ -732,8 +732,10 @@ summary {
    is in the thread, where another scroller drops its own (controls.css), so a press
    changes nothing at the edges. New reply stands at the foot on a ground that fades what
    passes under it, so there the foot fades nothing itself. */
-.lf-margin-thread .lf-thread-transcript,
-.lf-fp-view[data-lf-route="thread"] {
+[data-lf-scroll]:is(
+  .lf-margin-thread .lf-thread-transcript,
+  .lf-fp-view[data-lf-route="thread"]
+) {
   scroll-padding-block: 12px;
   &[data-lf-more-above] {
     --lf-more-up: transparent, #000 12px;

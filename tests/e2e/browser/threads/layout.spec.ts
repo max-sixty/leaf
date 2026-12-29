@@ -1413,7 +1413,9 @@ test("a thread card opens on its latest message and fades where words run on", a
     return before;
   };
   const inCard = await pressed(transcript, selector);
-  expect(inCard.maskImage).toContain("rgb(0, 0, 0) calc(100% - 12px), rgba(0, 0, 0, 0)");
+  expect(inCard.maskImage).toContain(
+    "rgb(0, 0, 0) calc(100% - 12px), rgba(0, 0, 0, 0)",
+  );
   await page.getByRole("button", { name: "Open in panel" }).click();
   const view = page.locator(panelView("thread"));
   await expect(view).toBeVisible();

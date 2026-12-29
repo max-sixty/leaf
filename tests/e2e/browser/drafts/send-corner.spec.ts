@@ -290,7 +290,11 @@ test("every box ends its last line, and scrolls a long draft, the same way", asy
         "rgb(0, 0, 0) calc(100% - 16px), rgba(0, 0, 0, 0))",
     );
     if (box !== ".lf-anchored-comment-box")
-      expectNear((await words.boundingBox())!.height, page.viewportSize()!.height / 2, 1);
+      expectNear(
+        (await words.boundingBox())!.height,
+        page.viewportSize()!.height / 2,
+        1,
+      );
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.press("Delete");
     await expect(field).not.toHaveAttribute("data-lf-words");

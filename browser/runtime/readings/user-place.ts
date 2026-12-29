@@ -238,13 +238,18 @@ export const placeInputLayer = Layer.effectDiscard(
     // A control the user sets stays where they pressed it, whatever the page's own code
     // does in answer (`holdSetting`): `scrollIntoView` and `focus` can scroll every box
     // around their target, the page included, even from inside an embedded frame, and a
-    // section closing above the control carries it up with nothing scrolled at all. A key
-    // turns a range or a select with no click, so its `input` is heard too.
+    // section closing above the control carries it up with nothing scrolled at all. The
+    // user's click decides, so a radio the page's code picks for a Next button holds
+    // nothing, though its `input` is trusted; a range or a select, which a key turns with
+    // no click, is heard by its `input`.
     let endHold: (() => void) | null = null;
     const set = (event: Event) => {
       const at = event.composedPath()[0];
-      const press = !endHold && at instanceof Element ? pressAt(at) : null;
-      if (!press?.control?.matches(SETTINGS) || inChrome(press.box)) return;
+      if (endHold || !event.isTrusted || !(at instanceof Element)) return;
+      const settings =
+        event.type === "click" ? SETTINGS : "input[type='range'], select";
+      const press = pressAt(at);
+      if (!press?.control?.matches(settings) || inChrome(press.box)) return;
       endHold = holdSetting(focusBox(press.box) ?? press.box, () => {
         endHold = null;
       });

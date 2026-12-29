@@ -30,6 +30,8 @@ const PAGE = leafPage(
 ${paragraphs(12)}<p id="listed-result">The result, further down the list</p></div>
 <p><label id="far-pick"><input type="radio" name="go"> Go far away</label></p>
 <p><button id="show" type="button" data-shows="auto">Show the part</button></p>
+<p><input id="step" type="radio" aria-label="Step two">
+  <button id="next" type="button">Next step</button></p>
 <p><a id="link" href="#far">Far away</a></p>
 <details name="one" open><summary>First</summary><p class="tall">First body</p></details>
 <details name="one"><summary id="second">Second</summary><p class="tall">Second body</p></details>
@@ -51,6 +53,10 @@ ${paragraphs(20)}<h2 id="far">Far away</h2>${paragraphs(20)}
   document.body.addEventListener("click", (event) => {
     if (event.target.matches("button")) show(event);
     if (event.target.name === "go") location.hash = "far";
+    if (event.target.id === "next") {
+      document.getElementById("step").click();
+      document.getElementById("far").scrollIntoView();
+    }
   });
 </script>`,
   {
@@ -139,7 +145,7 @@ test(
       await expect(page.locator("#listed-result")).toBeInViewport();
     });
     await test.step("a press that asks to go somewhere goes there", async () => {
-      for (const id of ["show", "far-pick", "link"]) {
+      for (const id of ["show", "next", "far-pick", "link"]) {
         const control = page.locator(`#${id}`);
         const top = await start(control);
         await control.click();

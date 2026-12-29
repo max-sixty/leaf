@@ -24,6 +24,7 @@ import {
   rawSourceReading,
   suppliedSources,
 } from "../source/data";
+import { boundPaths } from "../source/file-bindings";
 import {
   type LfElementRecord,
   type SourceDocument,
@@ -348,14 +349,15 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       for (const source of drawn) read.add(source);
     }
 
-    const supplied = yield* suppliedSources(resolvedPageDir);
+    const bound = yield* boundPaths(resolvedPageDir);
+    const supplied = yield* suppliedSources(resolvedPageDir, bound);
     const sources = new Map<
       string,
       (registry: ComposedRegistry) => DataSourceReading | null
     >();
     for (const sourceName of read) {
       if (!supplied.has(sourceName)) continue;
-      const raw = yield* rawSourceReading(resolvedPageDir, sourceName);
+      const raw = yield* rawSourceReading(resolvedPageDir, sourceName, bound);
       if (raw !== null) {
         sources.set(sourceName, (reg) => judgeDataReading(sourceName, raw, reg));
       }

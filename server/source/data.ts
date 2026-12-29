@@ -456,6 +456,7 @@ export const judgeDataReading = <
  */
 export const suppliedSources = Effect.fn("data.suppliedSources")(function* (
   pageDir: string,
+  bound?: ReadonlyMap<string, string>,
 ): Effect.fn.Return<
   ReadonlySet<string>,
   PlatformError.PlatformError,
@@ -464,8 +465,8 @@ export const suppliedSources = Effect.fn("data.suppliedSources")(function* (
   const pathService = yield* Path.Path;
   const paths = yield* DATA_SOURCE_RECORD.glob(pathService.join(pageDir, DATA_DIR));
   const names = paths.map((p) => pathService.parse(p).name).sort();
-  const bound = yield* boundPaths(pageDir);
-  return new Set([...names, ...bound.keys()]);
+  const resolvedBound = bound ?? (yield* boundPaths(pageDir));
+  return new Set([...names, ...resolvedBound.keys()]);
 });
 
 const readFileAsSource = Effect.fnUntraced(function* (
@@ -510,12 +511,13 @@ const readFileAsSource = Effect.fnUntraced(function* (
 export const rawSourceReading = Effect.fn("data.rawSourceReading")(function* (
   pageDir: string,
   source: string,
+  bound?: ReadonlyMap<string, string>,
 ): Effect.fn.Return<
   DataSourceEntry | null,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const paths = yield* boundPaths(pageDir);
+  const paths = bound ?? (yield* boundPaths(pageDir));
   const boundPath = paths.get(source);
   if (boundPath !== undefined) {
     const shown = labels(paths);
@@ -541,12 +543,13 @@ export const sourceReading = Effect.fn("data.sourceReading")(function* (
   pageDir: string,
   source: string,
   registry: ComposedRegistry,
+  bound?: ReadonlyMap<string, string>,
 ): Effect.fn.Return<
   DataSourceEntry | null,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const reading = yield* rawSourceReading(pageDir, source);
+  const reading = yield* rawSourceReading(pageDir, source, bound);
   return reading === null ? null : judgeDataReading(source, reading, registry);
 });
 
@@ -557,8 +560,11 @@ export const drawnReadings = Effect.fn("data.drawnReadings")(function* (
   registry: ComposedRegistry,
 ) {
   const drawn = new Map<string, DataSourceEntry>();
-  for (const { source } of dataBindings([element], registry)) {
-    const reading = yield* sourceReading(pageDir, source, registry);
+  const bindings = [...dataBindings([element], registry)];
+  if (bindings.length === 0) return drawn;
+  const bound = yield* boundPaths(pageDir);
+  for (const { source } of bindings) {
+    const reading = yield* sourceReading(pageDir, source, registry, bound);
     if (reading !== null && reading.error === undefined) drawn.set(source, reading);
   }
   return drawn;
@@ -599,9 +605,10 @@ export const readData = Effect.fn("data.readData")(function* (
   if (registry === null) {
     return { version: dataVersion({}), sources: {} };
   }
+  const bound = yield* boundPaths(pageDir);
   const sources: Record<string, DataSourceEntry> = {};
-  for (const name of yield* suppliedSources(pageDir)) {
-    const entry = yield* sourceReading(pageDir, name, registry);
+  for (const name of yield* suppliedSources(pageDir, bound)) {
+    const entry = yield* sourceReading(pageDir, name, registry, bound);
     if (entry !== null) sources[name] = entry;
   }
   return { version: dataVersion(sources), sources };

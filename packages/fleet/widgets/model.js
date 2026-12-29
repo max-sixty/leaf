@@ -1013,7 +1013,6 @@ export function waitingTitle(pages                      )                {
 
 
 
-
 /** What waits on the user under each of the agent's goals, in the order the rail draws
  *  the sessions: `sections` is the rail in Goal grouping. */
 export const summaryGoals = (
@@ -1037,8 +1036,7 @@ export const summaryGoals = (
             ...stop,
             key: `${stop.pageKey}:${stop.item ?? "terminal"}`,
             session: entry.title,
-            choices: listed?.choices ?? [],
-            reading: listed?.reading ?? null,
+            offer: listed?.offer ?? null,
             left: false,
           };
         }),
@@ -1048,15 +1046,15 @@ export const summaryGoals = (
 
 /** The goals as the reader has seen them since coming among the questions (`seen`), so
  *  nothing moves under them: a question that has left the list stands marked in its
- *  place, one still there reads as it now does, and those asked since come below every
- *  goal, in the order they came. */
+ *  place, one reworded since keeps the words they saw, which its page then refuses an
+ *  answer to, and those asked since come below every goal, in the order they came. */
 export function heldGoals(
   seen                        ,
   now                        ,
 )                         {
   const asked = (goals                        ) =>
     goals.flatMap(({ questions }) => questions);
-  const standing = new Map(asked(now).map((one) => [one.key, one]));
+  const standing = new Set(asked(now).map(({ key }) => key));
   const known = new Set(asked(seen).map(({ key }) => key));
   const since = [
     ...asked(seen.filter(({ id }) => id === SINCE)),
@@ -1069,9 +1067,7 @@ export function heldGoals(
       : []),
   ].map((goal) => ({
     ...goal,
-    questions: goal.questions.map(
-      (one) => standing.get(one.key) ?? { ...one, left: true },
-    ),
+    questions: goal.questions.map((one) => ({ ...one, left: !standing.has(one.key) })),
   }));
 }
 
@@ -1084,20 +1080,16 @@ export function heldGoals(
 /** What still stands of `given` once the list reads `goals`. The list catches up with a
  *  press a moment later, so until then the press stands over it. A question that is back
  *  on the list after leaving it is asked again, with nothing picked. */
-export function stillGiven(given       , goals                        )        {
-  const asked = new Set(
+export const stillGiven = (given       , goals                        )        =>
+  Object.fromEntries(
     goals.flatMap(({ questions }) =>
-      questions.filter(({ left }) => !left).map(({ key }) => key),
+      questions.flatMap(({ key, left }) => {
+        const one = given[key];
+        const over = !left && (one?.choice === null || one?.heard);
+        return !one || over ? [] : [[key, { ...one, heard: one.heard || left }]];
+      }),
     ),
   );
-  return Object.fromEntries(
-    Object.entries(given).flatMap(([key, { choice, heard }]) =>
-      asked.has(key) && (choice === null || heard)
-        ? []
-        : [[key, { choice, heard: heard || !asked.has(key) }]],
-    ),
-  );
-}
 
 /** An entry's second line. `reason` says why the row needs the user, where it does
  *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the

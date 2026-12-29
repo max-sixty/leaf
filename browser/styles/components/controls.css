@@ -1311,9 +1311,8 @@ input[data-lf-voice="leaf"]::placeholder {
    wears the user's green wash and edge, as the page marks its chosen option (lf-options),
    with that option's mark (`.lf-picked`) on its leading corner, where it moves neither
    its words nor the answers beside it. It stands exactly a line tall
-   (`--lf-line`), so the words an answer leaves in its place move nothing beside it, and
-   at least as wide as the floor, so the reach of an answer as short as "A" lies over no
-   answer beside it. Its words wrap rather than running past their surface's edge. */
+   (`--lf-line`) and at least as wide as the floor, so the reach of an answer as short as
+   "A" lies over no answer beside it. Its words wrap rather than running past their surface's edge. */
 :where(.lf-answer) {
   box-sizing: border-box;
   min-width: var(--lf-aim-floor);

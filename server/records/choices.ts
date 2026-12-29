@@ -1,18 +1,19 @@
 /**
  * Answering a question from outside its page, as Fleet's Summary does.
  *
- * A page lists each open question with its `choices`, the answers one press gives whole:
- * each one's id, its name and whether the author recommends it. Whoever reads the list
- * draws them, and hands back the question's id, the choice's id and `reading`, which names
- * the question and choices as they were listed (`POST /api/answer`). So nobody answers a
- * question the agent has since reworded. How an answer is recorded stays the page's own
+ * A page lists each open question with its `offer`: the answers one press gives whole,
+ * each by its id, its name and whether the author recommends it, and `reading`, the token
+ * naming the question and those choices as worded. Whoever reads the list draws the
+ * choices, and hands back the question's id, the choice's id and that token
+ * (`POST /api/answer`). The page refuses once it reads otherwise or no longer asks, so
+ * nobody answers words they weren't shown. How an answer is recorded stays the page's own
  * business: `answerAction` writes the action the widget's own press would, and admission
  * takes it as it takes that press.
  *
- * A widget's author declares nothing for this. Choices are read from what the widget
+ * A widget's author declares nothing for this. The choices are read from what the widget
  * already says: the verb that answers it (`question`), whose `attribute` record names the
  * members an answer picks, those members, their names, and `lf-recommended`. So the
- * widget's module never runs. A question lists none, and is answered on its page, where:
+ * widget's module never runs. A question has no offer, and is answered on its page, where:
  *
  * - its verb records anything else, such as a playground's settings or a table's rows, or
  *   the element takes several picks as one answer (`multiple`), so no one press is the
@@ -22,18 +23,18 @@
  *   say what is sent.
  */
 import { Schema } from "effect";
-import { collapse, elementName } from "../source/passages";
+import { stillAsks } from "../../browser/runtime/lib/question";
 import type { AuthoringElement } from "../source/html";
+import { collapse, elementName } from "../source/passages";
 import { questionSources } from "../source/reading";
 import { elementDeclaration } from "../source/registry";
 import { sha256Hex } from "../storage/state-home";
 import type { QuestionRecord } from "./questions";
-import type { ChoiceSchema } from "./served-readings";
+import type { OfferSchema } from "./served-readings";
 import { answered } from "./standing";
 import type { WorkReading } from "./workflows";
 
-/** One answer a question can be given: the id of the member it picks, and its name. */
-export type Choice = typeof ChoiceSchema.Type;
+type Offer = typeof OfferSchema.Type;
 
 /** The words that name `question` itself: its group's or its own on a page, and in a
  *  thread its group's, or the thread's where its message opened the thread. */
@@ -53,42 +54,38 @@ const recommends = ({ attrs, content }: AuthoringElement): boolean =>
   (attrs["class"] ?? "").split(/\s+/).includes("lf-recommended") ||
   content.some((child) => typeof child !== "string" && recommends(child));
 
-/** The answers to `question` that one press gives whole, in the author's order. */
-export const choicesOf = (
-  work: WorkReading,
-  question: QuestionRecord,
-): ReadonlyArray<Choice> => {
+/** What `question` offers a reader outside its page, its choices in the author's order. */
+export const offerOf = (work: WorkReading, question: QuestionRecord): Offer | null => {
   const { source, thread, message } = question;
-  if (source.kind !== "widget" || askedAs(work, question) === null) return [];
+  const name = askedAs(work, question);
+  if (source.kind !== "widget" || name === null) return null;
   const document =
     thread === null ? work.page?.document : work.structure.fragments.get(message ?? "");
   const widget = document?.byId.get(source.id);
-  if (document === undefined || widget === undefined) return [];
+  const closed = thread !== null && work.threads.get(thread)!.resolved !== null;
+  if (!document || !widget || closed || !stillAsks(widget.attrs)) return null;
   const { question: verb, verbs } = elementDeclaration(work.registry, widget.tag)!;
   const record = verbs![verb!]!.record;
   if (record?.kind !== "attribute" || Object.hasOwn(widget.attrs, "multiple"))
-    return [];
+    return null;
   const { spoken } = thread === null ? work.page! : work.thread;
-  return document.lfElements.flatMap((member) => {
+  const choices = document.lfElements.flatMap((member) => {
     const { id } = member.attrs;
     const marks = elementDeclaration(work.registry, member.tag)?.attributes?.properties;
+    // A member's own insides, such as a card's picture, carry no mark of their own.
     if (member.holder !== widget || !id || !Object.hasOwn(marks ?? {}, record.attr))
       return [];
     const node = document.authoring.nodeOf(member)!;
-    const name = elementName(node, work.registry) || spoken.get(id)?.words;
-    return name ? [{ id, name: collapse(name), recommended: recommends(node) }] : [];
+    const words = elementName(node, work.registry) || spoken.get(id)?.words;
+    return words ? [{ id, name: collapse(words), recommended: recommends(node) }] : [];
   });
+  if (choices.length === 0) return null;
+  const reading = sha256Hex(JSON.stringify([name, choices])).slice(0, 16);
+  return { choices, reading };
 };
 
-/** The token naming `question` and `choices` as they are listed. */
-export const readingOf = (
-  work: WorkReading,
-  question: QuestionRecord,
-  choices: ReadonlyArray<Choice>,
-): string => sha256Hex(JSON.stringify([askedAs(work, question), choices])).slice(0, 16);
-
-/** An answer from outside the page: a listed question, its choice, or null to take its
- *  answer back, and the `reading` they were listed at. */
+/** An answer from outside the page: a listed question, one of its choices, or null to take
+ *  its answer back, and the `reading` of the offer that listed them. */
 export const OutsideAnswer = Schema.Struct({
   question: Schema.String,
   choice: Schema.NullOr(Schema.String),
@@ -96,20 +93,18 @@ export const OutsideAnswer = Schema.Struct({
 });
 
 /** The action `answer` stands for, as the widget's own press records it, or `undefined`
- *  where the page no longer asks that question, in those words, with that choice. */
+ *  where the page's offer is no longer the one it names. */
 export const answerAction = (
   work: WorkReading,
   { question, choice, reading }: typeof OutsideAnswer.Type,
 ) => {
   const record = work.questions.all.find(({ id }) => id === question);
-  if (record?.source.kind !== "widget") return undefined;
-  const choices = choicesOf(work, record);
-  const picked = choices.find(({ id }) => id === choice);
-  const offered =
-    picked !== undefined && reading === readingOf(work, record, choices)
-      ? record.next_actor === "user" || answered(record)
-      : choice === null && answered(record);
-  if (!offered) return undefined;
+  const offer = record && offerOf(work, record);
+  if (record?.source.kind !== "widget" || offer?.reading !== reading) return undefined;
+  const picked = offer.choices.find(({ id }) => id === choice);
+  const stands = answered(record);
+  if (choice === null ? !stands : !picked || !(stands || record.next_actor === "user"))
+    return undefined;
   return {
     kind: "action",
     widget: record.source.id,

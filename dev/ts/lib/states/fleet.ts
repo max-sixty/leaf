@@ -3,6 +3,7 @@
  */
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
+import type { ServedLivePage } from "../../../../browser/types/contract.ts";
 import { EventRecord } from "../../../../server/records/events.ts";
 import { settle, textField, waitUntilReady } from "../browser.ts";
 import { decodeJsonSync } from "../cli.ts";
@@ -24,12 +25,7 @@ export interface FleetRow {
     title: string | null;
     readonly target: null;
     thread: string | null;
-    choices: ReadonlyArray<{
-      readonly id: string;
-      readonly name: string;
-      readonly recommended: boolean;
-    }>;
-    readonly reading: string;
+    offer: ServedLivePage["questions"][number]["offer"];
   }>;
   readonly threads: { readonly open: number; readonly unread: number };
   readonly unread_threads: Array<{
@@ -82,8 +78,7 @@ export const fleetRow = (
       title: null,
       target: null,
       thread: null,
-      choices: [],
-      reading: "listed",
+      offer: null,
     })),
     threads: { open: unread, unread },
     unread_threads: Array.from({ length: unread }, (_, n) => ({
@@ -300,11 +295,12 @@ export async function fleetAgentOrder(
   const asks = (row: FleetRow, title: string, ...names: ReadonlyArray<string>) => {
     const question = row.questions[0]!;
     question.title = title;
-    question.choices = names.map((name, n) => ({
+    const choices = names.map((name, n) => ({
       id: `c${n}`,
       name: name.replace("*", ""),
       recommended: name.endsWith("*"),
     }));
+    question.offer = { choices, reading: "listed" };
     return row;
   };
   const pages = [

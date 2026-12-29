@@ -7,11 +7,12 @@
  * so the two agree. A goal and a question are each a row of data, so the user can comment
  * on one.
  *
- * Under a question stand its choices, where its page lists any, and a press on one answers
- * it there (`AnswerQuestion`). Its name opens its page, as does the word under a question
- * with none, which is answered there. The answered question holds its place with the pick marked, as every row here
- * holds while the user is among them, so a press moves nothing and a second one on the pick
- * takes the answer back, as on a list on a page. It goes as they leave.
+ * Under a question stand the choices its page offers, and a press on one answers it there
+ * (`AnswerQuestion`). Its name opens its page, as does the word under a question with no
+ * offer, which is answered there. The answered question holds its place with the pick
+ * marked, as every row here holds while the user is among Fleet's rows (`inEntries`,
+ * lf-fleet.ts), so a press moves nothing and a second one on the pick takes the answer
+ * back, as on a list on a page.
  *
  * The chat is the Fleet page's own threads, every message in the order it was said, as
  * the maintainer picked over a list of threads (29 Dec 2026). A message that goes on with a
@@ -83,14 +84,18 @@ export const SummaryGoals = Schema.Array(
         label: Schema.String,
         target: Schema.NullOr(Schema.String),
         thread: Schema.NullOr(Schema.String),
-        choices: Schema.Array(
+        offer: Schema.NullOr(
           Schema.Struct({
-            id: Schema.String,
-            name: Schema.String,
-            recommended: Schema.Boolean,
+            choices: Schema.Array(
+              Schema.Struct({
+                id: Schema.String,
+                name: Schema.String,
+                recommended: Schema.Boolean,
+              }),
+            ),
+            reading: Schema.String,
           }),
         ),
-        reading: Schema.NullOr(Schema.String),
         left: Schema.Boolean,
       }),
     ),
@@ -141,6 +146,7 @@ const Events = UiSchema.TaggedEnum({
   },
   Shows: { shows: SummaryShows },
   Stood: { at: Schema.Number },
+  Outdated: {},
 });
 
 /** The page's threads as they stand, news the reader holds back included: each one's name,
@@ -290,7 +296,7 @@ export const Summary = Html.component({
     OpenedQuestion: ($, question) => $.emit(Events.Opened(question)),
     Answered: ($, { key, choice }) => {
       const asked = questionsOf($.props.goals).find((one) => one.key === key);
-      if (!asked?.item || !asked.reading) return $.model;
+      if (!asked?.item || !asked.offer) return $.model;
       const taken = $.model.given[key]?.choice === choice ? null : choice;
       return $.evolve({
         given: (given) => ({ ...given, [key]: { choice: taken, heard: false } }),
@@ -300,7 +306,7 @@ export const Summary = Html.component({
             page: asked.pageKey,
             question: asked.item,
             choice: taken,
-            reading: asked.reading,
+            reading: asked.offer.reading,
           }),
           {
             onSuccess: () => Component.noop,
@@ -309,10 +315,11 @@ export const Summary = Html.component({
         ),
       );
     },
+    // The rows held under the user may read as they no longer do, so they catch up.
     NotAnswered: ($, { key, why }) =>
-      $.evolve({
-        given: ({ [key]: _, ...given }) => given,
-      }).run(Announce.make({ words: `Not answered: ${why}`, shown: true })),
+      $.evolve({ given: ({ [key]: _, ...given }) => given })
+        .run(Announce.make({ words: `Not answered: ${why}`, shown: true }))
+        .emit(Events.Outdated()),
     Listed: ($) => {
       const { goals } = $.props;
       return goals ? $.evolve({ given: (given) => stillGiven(given, goals) }) : $.model;
@@ -420,8 +427,8 @@ export const Summary = Html.component({
             .attr("role", "group")
             .attr("aria-label", one.label)
             .children(
-              one.choices.length
-                ? one.choices.map(({ id, name, recommended }) =>
+              one.offer
+                ? one.offer.choices.map(({ id, name, recommended }) =>
                     h.button
                       .key(id)
                       .attrs(pressAttributes("answer"))

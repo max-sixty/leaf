@@ -18,7 +18,7 @@ import { readEvents } from "../records/events";
 import { pageWork } from "../records/workflows";
 import { latestRevision, loadRevision } from "../source/revisions";
 import { keyScope } from "./lifetime";
-import { type AcceptEventOptions, acceptEvent, eventRejection } from "./event-endpoint";
+import { type AcceptEventOptions, acceptEvent } from "./event-endpoint";
 
 /** Record an answer to one of the questions of the page at `pageDir`. */
 export const acceptAnswer = Effect.fn("answers.acceptAnswer")(function* (
@@ -33,7 +33,7 @@ export const acceptAnswer = Effect.fn("answers.acceptAnswer")(function* (
     const action = answerAction(pageWork(events, reading, revision), answer);
     if (action) return yield* acceptEvent(pageDir, { ...action, revision }, options);
   }
-  return eventRejection({}, new RefusedError({ reason: "The question has changed" }));
+  return yield* new RefusedError({ reason: "The question has changed" });
 });
 
 /** Post `answer` to a listed page, and give back what its server said. */

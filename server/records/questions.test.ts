@@ -23,7 +23,7 @@ import {
 import { type ComposedRegistry } from "../source/registry";
 import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
-import { answerAction, choicesOf, readingOf } from "./choices";
+import { answerAction, offerOf } from "./choices";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
@@ -997,9 +997,10 @@ describe("records/questions", () => {
     const listingFor = (doc: string, events: ReadonlyArray<Command>) => {
       const view = viewOf(foldReading(doc, events));
       return {
-        questions: listingQuestionRows(view, workOf(doc, events)).map(
-          ({ reading: _, ...row }) => row,
-        ),
+        questions: listingQuestionRows(view, workOf(doc, events)).map((row) => ({
+          ...row,
+          offer: row.offer && row.offer.choices.map(({ name }) => name),
+        })),
         unread: unreadThreadHeaders(view.thread.threads),
       };
     };
@@ -1018,10 +1019,7 @@ describe("records/questions", () => {
               title: "Which route?",
               target: "route",
               thread: null,
-              choices: [
-                { id: "a", name: "A", recommended: false },
-                { id: "b", name: "B", recommended: false },
-              ],
+              offer: ["A", "B"],
             },
             {
               id: "message:r1",
@@ -1029,7 +1027,7 @@ describe("records/questions", () => {
               title,
               target: null,
               thread: "t",
-              choices: [],
+              offer: null,
             },
           ],
           unread: [{ id: "t", title, last_unread: "r1" }],
@@ -1085,9 +1083,9 @@ describe("records/questions", () => {
     return Object.fromEntries(
       work.questions.all.map((question) => [
         question.id,
-        choicesOf(work, question).map(({ name, recommended }) =>
+        offerOf(work, question)?.choices.map(({ name, recommended }) =>
           recommended ? `${name}*` : name,
-        ),
+        ) ?? null,
       ]),
     );
   };
@@ -1106,13 +1104,13 @@ describe("records/questions", () => {
       "widget:choice": ["Take the 2 pm*", "The 5:30 boat"],
     });
     assert.deepStrictEqual(offered(optionsPage("multiple", "boat")), {
-      "widget:choice": [],
+      "widget:choice": null,
     });
     const form =
       '<lf-playground id="lamp" label="Lamp"><form><fieldset><input name="drop" type="range"></fieldset>' +
       '<footer><button id="hang">Hang it</button></footer></form></lf-playground>';
     assert.deepStrictEqual(offered(group(form), [], playgroundLayer), {
-      "widget:lamp": [],
+      "widget:lamp": null,
     });
   });
 
@@ -1138,7 +1136,7 @@ describe("records/questions", () => {
       "widget:choice": ["A", "B"],
     });
     assert.deepStrictEqual(offered(page, [opens("Ready."), then(asked)]), {
-      "widget:choice": [],
+      "widget:choice": null,
     });
     const events = [opens("Ready."), then(named)];
     assert.deepStrictEqual(offered(page, events), { "widget:choice": ["A", "B"] });
@@ -1157,7 +1155,7 @@ describe("records/questions", () => {
       return answerAction(asks, {
         question: question.id,
         choice,
-        reading: readingOf(listed, question, choicesOf(listed, question)),
+        reading: offerOf(listed, question)?.reading ?? "",
       });
     };
     assert.deepStrictEqual<unknown>(answer("b"), { ...choose(["b"]), says: "B" });
@@ -1180,6 +1178,11 @@ describe("records/questions", () => {
     refused(optionsPage("multiple", "route"));
     refused(optionsPage("settled", "route"));
     refused(page, [{ kind: "comment", text: "Why?", anchor: { element: "choice" } }]);
+
+    // An answered question that its agent has since ended or reworded keeps its answer.
+    for (const asks of [optionsPage("settled", "route"), page.replace(">B<", ">C<")])
+      for (const choice of ["a", null])
+        assert.isUndefined(answer(choice, picked, workOf(asks, [answer("b")!])));
   });
 
   test("a comment on a question hands it to the agent by anchor specificity until reply or gate end", () => {

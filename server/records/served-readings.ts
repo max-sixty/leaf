@@ -36,10 +36,16 @@ export const UnreadThreadSchema = Schema.Struct({
   last_unread: Schema.String,
 });
 
-export const ChoiceSchema = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  recommended: Schema.Boolean,
+/** What a listed question offers a reader outside its page (`choices.ts`). */
+export const OfferSchema = Schema.Struct({
+  choices: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      recommended: Schema.Boolean,
+    }),
+  ),
+  reading: Schema.String,
 });
 
 export const doc = <S extends Schema.Top>(schema: S, description: string) =>

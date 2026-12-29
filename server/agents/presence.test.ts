@@ -299,8 +299,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
             title: null,
             target: null,
             thread: null,
-            choices: [],
-            reading: null,
+            offer: null,
           },
         ]);
 

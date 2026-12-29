@@ -10,7 +10,14 @@
    without constructing the host layer themselves.
 
    Each service runs in the task of the input that asked. */
-import { Command,               Effect, Layer, Schema } from "/vendor/effect-ui.js";
+import {
+  Command,
+
+  Effect,
+  Layer,
+  Schema,
+  Semaphore,
+} from "/vendor/effect-ui.js";
 import { CommandDispatch, PageNavigation } from "../records/app-services.js";
 import { ThreadActions } from "../records/thread/actions.js";
 import { documentContextFor } from "../base/document-context.js";
@@ -196,11 +203,12 @@ export class FetchFromConnection extends Command.Service                     ()(
   },
 ) {}
 
-/** Answer a question that another live page lists with `choices` (`readLivePages`), as a
+/** Answer a question that another live page lists with an `offer` (`readLivePages`), as a
  *  press there does: that page records it, its agent hears of it, and Undo there takes it
- *  back. `question` and `reading` are the listed question's own, and `choice` the id of the
- *  one picked, or null to take its answer back. It fails with words to show where the
- *  page refused, as it does once the question or its choices read otherwise. */
+ *  back. `question` is the question's id, `choice` the id of one of the offer's choices, or
+ *  null to take the answer back, and `reading` the offer's own. Answers go out one at a
+ *  time, in the order pressed. The Command fails with words to show where that page
+ *  refused, as it does once the question or its choices read otherwise. */
 export class AnswerQuestion extends Command.Service                ()(
   "leaf/AnswerQuestion",
   {
@@ -285,6 +293,8 @@ const postJson = (body         )              => ({
   body: JSON.stringify(body),
 });
 
+const answerTurn = Semaphore.makeUnsafe(1);
+
 const hostRequestLayers = Layer.unwrap(
   Effect.map(ServerClient, (client) => {
     const liveRequest =    (
@@ -345,7 +355,7 @@ const hostRequestLayers = Layer.unwrap(
             error instanceof RequestError && error.said !== undefined
               ? error
               : new HostRequestError({ message: "Leaf’s server did not answer" }),
-        ).pipe(Effect.asVoid),
+        ).pipe(answerTurn.withPermits(1), Effect.asVoid),
       ),
       // The server answers a binding the page lacks as no file, keeping the console clean
       // for a designed state; the editor still shows it as unavailable.

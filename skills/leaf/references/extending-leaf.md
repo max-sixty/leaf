@@ -177,8 +177,9 @@ of that verb answers it. `"task": true` on a verb: a press gives you work. Both 
 task on you. Leaf saves any other press and gives you the last with your next delivery.
 An answer must carry all it rests on, such as a slider's value: you never hear of earlier
 presses. To clear one, record `{ value: null }`, also before a pick after Done. Where the
-verb records a list of members, Fleet offers each by its name, and a press there records
-it without your code; put `multiple` on an element whose answer can be several.
+verb has an `attribute` record, another page, such as Fleet, can offer each member by its
+name, and a press there records it without running your code. An element whose answer can
+be several takes `multiple`, which stops that.
 
 **What a press says.** Give `RecordAction` a `says`, such as `"asked the school about
 lunch"`, by which Undo names it. For an answer, give its words, as the picked
@@ -341,12 +342,11 @@ before the widget's `reads` are bound.
   component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Keep its query, which holds the key that opens the
-  page. A question with `choices` can be answered from here:
+  page. A question whose `offer` isn't `null` can be answered from here:
   `AnswerQuestion.make({ page, question, choice, reading })` from `effect-widget.js`
-  takes the page's `page_key`, the question's `id` and `reading`, and the choice's `id`,
-  or `null` to take the answer back. The question's page records it as a press there, and
-  where it refuses, the Command fails with words to show. A question with no `choices` is
-  answered on its page.
+  takes the page's `page_key`, the question's `id`, the `id` of one of the offer's
+  `choices` (or `null` to take the answer back) and the offer's `reading`. That page
+  records it as a press there. If it refuses, the Command fails with words to show.
 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
 Draw them with `drawInline` from `/runtime/lib/inline.js`.

@@ -2717,6 +2717,7 @@ const Fleet = Html.component({
                                   Shows: ({ shows }) =>
                                     FleetMessage.SetSummaryShows({ shows }),
                                   Stood: ({ at }) => FleetMessage.SummaryStood({ at }),
+                                  Outdated: () => FleetMessage.Settle({ glide: true }),
                                 },
                               }),
                             )

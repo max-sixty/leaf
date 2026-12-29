@@ -20,9 +20,13 @@ import {
   Scope,
   Stream,
 } from "effect";
-import type { ServedActivity, ServedCompactActivity } from "../records/served-readings";
+import type {
+  OfferSchema,
+  ServedActivity,
+  ServedCompactActivity,
+} from "../records/served-readings";
 import { isNews } from "../../browser/runtime/lib/thread-readings";
-import { type Choice, askedAs, choicesOf, readingOf } from "../records/choices";
+import { askedAs, offerOf } from "../records/choices";
 import type { WorkReading } from "../records/workflows";
 import { Claims } from "../agents/claims";
 import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
@@ -49,8 +53,7 @@ export interface PageListingQuestionRow {
   readonly title: string | null;
   readonly target: string | null;
   readonly thread: string | null;
-  readonly choices: ReadonlyArray<Choice>;
-  readonly reading: string | null;
+  readonly offer: typeof OfferSchema.Type | null;
 }
 
 export interface PageListingUnreadThread {
@@ -108,15 +111,13 @@ export const questionRows = (
       rec.thread === null
         ? rec.prompt.text
         : ((question && askedAs(work, question)) ?? titles.get(rec.thread) ?? null);
-    const choices = question ? choicesOf(work, question) : [];
     out.push({
       id: rec.id,
       kind: rec.source.kind,
       title: rawName !== null && rawName.length > 0 ? collapse(rawName) : null,
       target: rec.prompt.target,
       thread: rec.thread,
-      choices,
-      reading: question && choices.length ? readingOf(work, question, choices) : null,
+      offer: question ? offerOf(work, question) : null,
     });
   }
   return out;

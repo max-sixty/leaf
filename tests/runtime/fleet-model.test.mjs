@@ -439,7 +439,7 @@ test("an answer given in the summary stands until the list has it, and no longer
   assert.deepEqual(stillGiven(pressed, list(question("boat"))), pressed);
   const heard = { boat: { choice: "late", heard: true } };
   assert.deepEqual(stillGiven(pressed, list(question("boat", true))), heard);
-  assert.deepEqual(stillGiven(heard, list()), heard);
+  assert.deepEqual(stillGiven(heard, list()), {});
   // Asked again, it has nothing picked.
   assert.deepEqual(stillGiven(heard, list(question("boat"))), {});
 

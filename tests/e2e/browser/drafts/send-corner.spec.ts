@@ -1,6 +1,7 @@
 /** Send's corner under a mouse: a comment box's words run the whole line, and Send stands
  *  in the corner they leave free (`response.css`; `text-field.ts`, `:state(corner-taken)`;
- *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). */
+ *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). Also what
+ *  every box does alike: where its actions stand, and how a long draft scrolls. */
 import type { Locator, Page } from "playwright/test";
 import {
   EDITOR_ROOTS,
@@ -246,7 +247,7 @@ function readSymbol(field: Locator, press: string) {
   }, press);
 }
 
-test("a box's microphone and Send end their last line where its words do", async ({
+test("every box ends its last line, and scrolls a long draft, the same way", async ({
   page,
   serve,
 }) => {
@@ -276,6 +277,27 @@ test("a box's microphone and Send end their last line where its words do", async
     expectNear(send.middle, send.lineMiddle, 0.5, { box, send });
     expectNear(microphone.end, send.end, 0.5, { box, microphone, send });
     expectNear(microphone.middle, send.middle, 0.5, { box, microphone, send });
+    // A long draft stops the box at half the window, or for a floating comment box at its
+    // room, and fades out at each edge it runs past.
+    await page.keyboard.insertText("\nOne more line.".repeat(80));
+    const words = field.locator(":scope > leaf-text");
+    await words.evaluate((el) =>
+      el.scrollTo(0, (el.scrollHeight - el.clientHeight) / 2),
+    );
+    await expect(words).toHaveCSS(
+      "mask-image",
+      "linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 16px, " +
+        "rgb(0, 0, 0) calc(100% - 16px), rgba(0, 0, 0, 0))",
+    );
+    if (box !== ".lf-anchored-comment-box")
+      expectNear(
+        (await words.boundingBox())!.height,
+        page.viewportSize()!.height / 2,
+        1,
+      );
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Delete");
+    await expect(field).not.toHaveAttribute("data-lf-words");
   }
 });
 

@@ -3,6 +3,7 @@
    the list and the walk share, so successive presses of `q` reach successive rows.
 
    Experimental: change these freely. */
+import { isTask } from "../lib/work-standing.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import type { AtomRead } from "../base/state-atom.js";
@@ -16,7 +17,7 @@ import {
   workListsAtom,
   type CurrentWorkListItem as WorkListItem,
 } from "../state/work-list-api.js";
-import { hasSource, isTask, type Question } from "../state/work/source.js";
+import { hasSource, type Question } from "../state/work/source.js";
 import type { ServedSubject } from "../../types/contract.js";
 
 type WorkRecord = WorkListItem["record"];

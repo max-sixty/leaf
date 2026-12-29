@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Regional fleet status</title>
+  </head>
+  <body>
+    <main class="layout-column">
+      <h1 id="fl-title">Regional fleet deployment status</h1>
+      <p class="lf-lede" id="fl-lede">
+        Three production regions run v4.1 cleanly. Redeploying eu-west to v4.2 is
+        blocked: waiting on the release-hub staging canary before redeploying eu-west.
+      </p>
+
+      <section id="fl-regions">
+        <h2>Regions</h2>
+        <table id="fl-table">
+          <thead>
+            <tr>
+              <th>Region</th>
+              <th>Version</th>
+              <th>State</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="fl-eu">
+              <td>eu-west</td>
+              <td>v4.1.9</td>
+              <td>Blocked on release-hub staging canary</td>
+            </tr>
+            <tr id="fl-us">
+              <td>us-east</td>
+              <td>v4.1.9</td>
+              <td>Healthy; scheduled after eu-west</td>
+            </tr>
+            <tr id="fl-ap">
+              <td>ap-south</td>
+              <td>v4.1.9</td>
+              <td>Healthy; scheduled last</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <lf-group id="fl-drain-group" label="Auto-drain policy">
+        <h2 id="fl-drain-h">Should eu-west auto-drain unhealthy canary pods?</h2>
+        <lf-options id="fl-drain-pick">
+          <lf-option id="fl-drain-auto" label="Auto-drain on 2% error rate">
+            <strong class="lf-recommended">Auto-drain on 2% error rate</strong> Shifts
+            traffic back to v4.1 within 30 seconds.
+          </lf-option>
+          <lf-option
+            id="fl-drain-manual"
+            label="Page on-call and wait for manual drain"
+          >
+            <strong>Page on-call and wait for manual drain</strong> Preserves failing
+            pod state for inspection.
+          </lf-option>
+        </lf-options>
+      </lf-group>
+
+      <details id="det-fleet-history">
+        <summary>Recent regional rollouts (24 completed)</summary>
+        <p>Previous minor releases deployed across all three regions.</p>
+        <ul>
+          <li id="fl-roll-200">
+            <strong>#200 (query-parser, v2)</strong>: Adjusted wildcard facet expansion
+            (Monday batch 1); p95 dropped from 410 ms to 128 ms. 240 unit tests and a
+            4-hour staging soak passed. Backwards-compatible with existing clients; no
+            migration step required.
+          </li>
+          <li id="fl-roll-201">
+            <strong>#201 (shard-router, v2)</strong>: Adjusted replica read hedging
+            (Tuesday batch 2); cut tail timeouts by 62% on eu-west. Verified on
+            staging-a with zero regression in p99 latency. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-202">
+            <strong>#202 (ingest-worker, v2)</strong>: Adjusted batch checkpoint flush
+            (Wednesday batch 3); removed duplicate writes on SIGTERM. Reviewed by
+            platform team; canary ran clean for 18 hours. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-203">
+            <strong>#203 (token-bucket, v2)</strong>: Adjusted per-tenant burst refill
+            (Thursday batch 4); stopped 429 spikes during bulk syncs. Confirmed via
+            synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-204">
+            <strong>#204 (index-compactor, v2)</strong>: Adjusted segment merge throttle
+            (Friday batch 5); kept disk I/O under 180 MB/s during peak. Load test at 3x
+            peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="fl-roll-205">
+            <strong>#205 (cache-warmer, v2)</strong>: Adjusted startup top-query preload
+            (Monday batch 6); eliminated cold-start latency after deploy. Checked in
+            both single-region and failover topologies. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-206">
+            <strong>#206 (schema-validator, v2)</strong>: Adjusted nested enum
+            strictness (Tuesday batch 7); caught malformed payloads before queue
+            enqueue. 240 unit tests and a 4-hour staging soak passed.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-207">
+            <strong>#207 (metrics-exporter, v2)</strong>: Adjusted histogram bucket
+            alignment (Wednesday batch 8); fixed NaN quantiles in Grafana alerts.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-208">
+            <strong>#208 (grpc-gateway, v2)</strong>: Adjusted keepalive idle window
+            (Thursday batch 9); ended 502 resets behind the L7 load balancer. Reviewed
+            by platform team; canary ran clean for 18 hours. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-209">
+            <strong>#209 (auth-middleware, v2)</strong>: Adjusted JWKS background
+            refresh (Friday batch 10); prevented 401 bursts during key rotation.
+            Confirmed via synthetic replay of 1.4M recorded requests.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-210">
+            <strong>#210 (snapshot-store, v2)</strong>: Adjusted incremental manifest
+            checksum (Monday batch 11); cut nightly backup verification from 19 min to 4
+            min. Load test at 3x peak QPS showed flat memory usage. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-211">
+            <strong>#211 (deadletter-replay, v2)</strong>: Adjusted exponential backoff
+            jitter (Tuesday batch 12); avoided thundering herds after downstream
+            recovery. Checked in both single-region and failover topologies.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-212">
+            <strong>#212 (bulk-indexer, v2)</strong>: Adjusted UTF-8 surrogate boundary
+            guard (Wednesday batch 13); stopped panic on emoji titles in product feeds.
+            240 unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-213">
+            <strong>#213 (rate-controller, v2)</strong>: Adjusted sliding window clock
+            skew (Thursday batch 14); aligned counters across multi-AZ nodes. Verified
+            on staging-a with zero regression in p99 latency. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-214">
+            <strong>#214 (trace-sampler, v2)</strong>: Adjusted error-biased tail
+            retention (Friday batch 15); retained 100% of 5xx spans under 4% budget.
+            Reviewed by platform team; canary ran clean for 18 hours.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-215">
+            <strong>#215 (config-loader, v2)</strong>: Adjusted atomic symlink swap
+            (Monday batch 16); removed partial-read races on hot reload. Confirmed via
+            synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-216">
+            <strong>#216 (feature-flags, v2)</strong>: Adjusted default fallback cache
+            (Tuesday batch 17); survived Redis failover with zero eval errors. Load test
+            at 3x peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="fl-roll-217">
+            <strong>#217 (webhook-dispatcher, v2)</strong>: Adjusted TLS session ticket
+            reuse (Wednesday batch 18); trimmed median delivery handshake by 22 ms.
+            Checked in both single-region and failover topologies. Backwards-compatible
+            with existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-218">
+            <strong>#218 (audit-logger, v2)</strong>: Adjusted structured redaction
+            filter (Thursday batch 19); stripped bearer headers before S3 archival. 240
+            unit tests and a 4-hour staging soak passed. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-219">
+            <strong>#219 (billing-meter, v2)</strong>: Adjusted idempotent usage rollup
+            (Friday batch 20); eliminated double counts across partition rebalance.
+            Verified on staging-a with zero regression in p99 latency.
+            Backwards-compatible with existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-220">
+            <strong>#220 (query-parser, path)</strong>: Adjusted wildcard facet
+            expansion (Monday batch 21); p95 dropped from 410 ms to 128 ms. Reviewed by
+            platform team; canary ran clean for 18 hours. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-221">
+            <strong>#221 (shard-router, path)</strong>: Adjusted replica read hedging
+            (Tuesday batch 22); cut tail timeouts by 62% on eu-west. Confirmed via
+            synthetic replay of 1.4M recorded requests. Backwards-compatible with
+            existing clients; no migration step required.
+          </li>
+          <li id="fl-roll-222">
+            <strong>#222 (ingest-worker, path)</strong>: Adjusted batch checkpoint flush
+            (Wednesday batch 23); removed duplicate writes on SIGTERM. Load test at 3x
+            peak QPS showed flat memory usage. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+          <li id="fl-roll-223">
+            <strong>#223 (token-bucket, path)</strong>: Adjusted per-tenant burst refill
+            (Thursday batch 24); stopped 429 spikes during bulk syncs. Checked in both
+            single-region and failover topologies. Backwards-compatible with existing
+            clients; no migration step required.
+          </li>
+        </ul>
+      </details>
+    </main>
+  </body>
+</html>

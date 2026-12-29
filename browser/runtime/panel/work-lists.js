@@ -8,6 +8,7 @@
    work: what stopped or failed, with its reason, then what runs, what is ahead, and Done,
    for both lists. A goal there opens to its steps, and one that waits on a question leads
    to it in Questions. */
+import { isTask } from "../lib/work-standing.js";
 import { shownView } from "./panel-nodes.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
@@ -61,7 +62,6 @@ import {
 
 } from "../state/work-lists.js";
 
-import { isTask } from "../state/work/source.js";
 import { agentAtom } from "../state/semantic-state.js";
 
 import {                  threadByKey } from "./panel-routes.js";

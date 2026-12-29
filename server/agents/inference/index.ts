@@ -1,7 +1,7 @@
 /**
- * Unified table-driven Effect `Inference` service covering all 4 harness
+ * Unified table-driven Effect `Inference` service covering all harness
  * inference transports (`claude-completion`, `pi-completion`, `app-server`,
- * `antigravity`) plus widget LLM endpoint validation.
+ * `antigravity`, `t3-code`) plus widget LLM endpoint validation.
  */
 import {
   Clock,
@@ -55,6 +55,7 @@ import {
   MAX_LLM_INPUT_BYTES,
   parseAndValidateAnswer,
   RateLimitedError,
+  validateAnswer,
 } from "./types";
 import { CODEX_MODEL } from "./codex-model";
 
@@ -129,6 +130,125 @@ const asInferenceError = (error: unknown): InferenceError | RateLimitedError =>
   error instanceof InferenceError || error instanceof RateLimitedError
     ? error
     : new InferenceError({ reason: errorMessage(error) });
+
+const UNCLAIMED_LLM_REASON =
+  "LLM access needs a page claimed by Codex, Claude Code, Pi, Antigravity or T3 Code.";
+const CLAUDE_CLI_DEFAULT_SYSTEM = "Answer the request as JSON matching the schema.";
+const CLAUDE_CLI_SCRUB_ENV: Readonly<Record<string, undefined>> = {
+  ...SCRUBBED_IDENTITY_OVERLAY,
+  CLAUDECODE: undefined,
+  CLAUDE_CODE_ENTRYPOINT: undefined,
+  CLAUDE_CODE_SSE_PORT: undefined,
+};
+
+const claudeCliWireSchema = (
+  schema: JsonSchemaObject,
+): { readonly schema: JsonSchemaObject; readonly wrapped: boolean } => {
+  // Claude CLI enforces `--json-schema` via a synthetic tool whose top-level
+  // `input_schema` must be an object; wrap non-object schemas in `{ answer }`.
+  if (schema["type"] === "object") return { schema, wrapped: false };
+  const { $schema, $id, $defs, definitions, ...inner } = schema;
+  return {
+    wrapped: true,
+    schema: {
+      ...(typeof $schema === "string" ? { $schema } : {}),
+      ...(typeof $id === "string" ? { $id } : {}),
+      type: "object",
+      ...(Predicate.isObject($defs) ? { $defs } : {}),
+      ...(Predicate.isObject(definitions) ? { definitions } : {}),
+      properties: { answer: inner },
+      required: ["answer"],
+      additionalProperties: false,
+    },
+  };
+};
+
+const parseClaudeCliEnvelope = (
+  raw: string,
+): Readonly<Record<string, unknown>> | undefined => {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (Predicate.isObject(parsed)) {
+      return parsed as Readonly<Record<string, unknown>>;
+    }
+    if (!Array.isArray(parsed)) return undefined;
+    for (let i = parsed.length - 1; i >= 0; i -= 1) {
+      const entry = parsed[i];
+      if (Predicate.isObject(entry) && entry["type"] === "result") {
+        return entry as Readonly<Record<string, unknown>>;
+      }
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const claudeCliErrorDetail = (
+  envelope: Readonly<Record<string, unknown>>,
+  stderr: string,
+): string => {
+  if (typeof envelope["result"] === "string" && envelope["result"].trim().length > 0) {
+    return envelope["result"].trim();
+  }
+  if (Array.isArray(envelope["errors"])) {
+    const joined = envelope["errors"]
+      .filter((item): item is string => typeof item === "string")
+      .join("\n")
+      .trim();
+    if (joined.length > 0) return joined;
+  }
+  return clipStderr(stderr);
+};
+
+const isClaudeRateLimited = (
+  envelope: Readonly<Record<string, unknown>> | undefined,
+  detail: string,
+  stderr: string,
+): boolean => {
+  if (envelope?.["api_error_status"] === 429) return true;
+  const combined = `${detail}\n${stderr}`;
+  return combined.includes("429") || /rate[_ ]?limit/i.test(combined);
+};
+
+const extractClaudeAnswer = (
+  envelope: Readonly<Record<string, unknown>>,
+  wrapped: boolean,
+):
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly reason: string } => {
+  let rawAnswer: unknown;
+  if (envelope["structured_output"] != null) {
+    rawAnswer = envelope["structured_output"];
+  } else if (
+    typeof envelope["result"] === "string" &&
+    envelope["result"].trim().length > 0
+  ) {
+    try {
+      rawAnswer = JSON.parse(envelope["result"]);
+    } catch (error) {
+      return {
+        ok: false,
+        reason: `Claude Code's answer is not JSON (${errorMessage(error)})`,
+      };
+    }
+  } else {
+    return { ok: false, reason: "Claude Code returned no structured output" };
+  }
+
+  if (wrapped) {
+    if (!Predicate.isObject(rawAnswer) || !("answer" in rawAnswer)) {
+      return {
+        ok: false,
+        reason: "Claude Code's wrapped answer missed its `answer` field",
+      };
+    }
+    rawAnswer = rawAnswer["answer"];
+  }
+  return { ok: true, value: rawAnswer };
+};
 
 export interface InferenceService {
   /** Run structured JSON inference through `harness`'s declared transport. */
@@ -412,12 +532,17 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
       const runAntigravity = Effect.fn("Inference.antigravity")(function* (
         _harness: HarnessInstance,
         request: InferenceRequest,
+        extraEnv?: Readonly<Record<string, string | undefined>>,
       ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
         const executable = yield* findExecutable("agy");
         if (executable === undefined) {
           return yield* new InferenceError({ reason: "no `agy` on PATH" });
         }
         const started = yield* Clock.currentTimeMillis;
+        const env =
+          extraEnv === undefined
+            ? SCRUBBED_IDENTITY_OVERLAY
+            : { ...SCRUBBED_IDENTITY_OVERLAY, ...extraEnv };
 
         const completed = yield* Effect.scoped(
           Effect.gen(function* () {
@@ -439,7 +564,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             const runAgy = (args: ReadonlyArray<string>, stdinText?: string) =>
               runCommandCapture(executable, args, {
                 cwd: scratch,
-                env: SCRUBBED_IDENTITY_OVERLAY,
+                env,
                 stdin: stdinText,
               }).pipe(
                 Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -546,6 +671,178 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         };
       });
 
+      const runClaudeCli = Effect.fn("Inference.claudeCli")(function* (
+        _harness: HarnessInstance,
+        request: InferenceRequest,
+      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+        const executable = yield* findExecutable("claude");
+        if (executable === undefined) {
+          return yield* new InferenceError({ reason: "no `claude` on PATH" });
+        }
+        const started = yield* Clock.currentTimeMillis;
+        const wire = claudeCliWireSchema(request.schema);
+        const systemPrompt =
+          request.instructions.length > 0
+            ? request.instructions
+            : CLAUDE_CLI_DEFAULT_SYSTEM;
+        const args = [
+          "-p",
+          "--output-format",
+          "json",
+          "--json-schema",
+          JSON.stringify(wire.schema),
+          "--model",
+          CLAUDE_CODE_MODEL,
+          `--system-prompt=${systemPrompt}`,
+          "--tools",
+          "",
+          "--setting-sources",
+          "",
+          "--disable-slash-commands",
+          "--no-session-persistence",
+          "--permission-mode",
+          "dontAsk",
+          "--settings",
+          JSON.stringify({ disableAllHooks: true }),
+        ];
+
+        const completed = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const scratch = yield* fs.makeTempDirectoryScoped({
+              prefix: "leaf-claude-infer-",
+            });
+            return yield* runCommandCapture(executable, args, {
+              cwd: scratch,
+              env: CLAUDE_CLI_SCRUB_ENV,
+              stdin: request.input,
+            }).pipe(
+              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+              Effect.timeoutOrElse({
+                duration: INFERENCE_TIMEOUT,
+                orElse: () =>
+                  Effect.fail(
+                    new InferenceError({
+                      reason: `no structured answer within ${Duration.toSeconds(INFERENCE_TIMEOUT)} s`,
+                    }),
+                  ),
+              }),
+            );
+          }),
+        ).pipe(Effect.mapError(asInferenceError));
+
+        const raw = completed.stdout.trim();
+        if (raw.length === 0) {
+          const detail = clipStderr(completed.stderr);
+          if (isClaudeRateLimited(undefined, detail, completed.stderr)) {
+            return yield* new RateLimitedError({ reason: detail });
+          }
+          return yield* new InferenceError({
+            reason: `claude exited ${completed.exitCode} without an answer: ${detail}`,
+          });
+        }
+
+        const envObj = parseClaudeCliEnvelope(raw);
+        if (envObj === undefined) {
+          if (completed.exitCode !== 0) {
+            const detail = clipStderr(completed.stderr) || clipStderr(raw);
+            if (isClaudeRateLimited(undefined, raw, completed.stderr)) {
+              return yield* new RateLimitedError({ reason: detail });
+            }
+            return yield* new InferenceError({
+              reason: `claude exited ${completed.exitCode}: ${detail}`,
+            });
+          }
+          return yield* new InferenceError({
+            reason: "Claude Code output is not JSON",
+          });
+        }
+        const errorSubtype =
+          typeof envObj["subtype"] === "string" &&
+          envObj["subtype"].startsWith("error_");
+        if (completed.exitCode !== 0 || envObj["is_error"] === true || errorSubtype) {
+          const detail = claudeCliErrorDetail(envObj, completed.stderr);
+          if (isClaudeRateLimited(envObj, detail, completed.stderr)) {
+            return yield* new RateLimitedError({ reason: detail });
+          }
+          return yield* new InferenceError({
+            reason: `Claude Code inference failed: ${detail}`,
+          });
+        }
+
+        const extracted = extractClaudeAnswer(envObj, wire.wrapped);
+        if (!extracted.ok) {
+          return yield* new InferenceError({ reason: extracted.reason });
+        }
+
+        const checked = validateAnswer(extracted.value, request.schema, "Claude Code");
+        if (!checked.ok) {
+          return yield* new InferenceError({ reason: checked.reason });
+        }
+
+        const usageObj = Predicate.isObject(envObj["usage"])
+          ? (envObj["usage"] as Readonly<Record<string, unknown>>)
+          : {};
+        const num = (key: string) =>
+          typeof usageObj[key] === "number" ? Math.trunc(usageObj[key]) : 0;
+        const hasInput =
+          typeof usageObj["input_tokens"] === "number" ||
+          typeof usageObj["cache_read_input_tokens"] === "number" ||
+          typeof usageObj["cache_creation_input_tokens"] === "number";
+        const costUsd =
+          typeof envObj["total_cost_usd"] === "number"
+            ? envObj["total_cost_usd"]
+            : undefined;
+        return {
+          value: checked.value,
+          model: CLAUDE_CODE_MODEL,
+          durationMs: yield* elapsedMs(started),
+          apiDurationMs:
+            typeof envObj["duration_api_ms"] === "number"
+              ? envObj["duration_api_ms"]
+              : undefined,
+          ...(costUsd !== undefined ? { costUsd } : {}),
+          usage: {
+            inputTokens: hasInput
+              ? num("input_tokens") +
+                num("cache_read_input_tokens") +
+                num("cache_creation_input_tokens")
+              : null,
+            outputTokens:
+              typeof usageObj["output_tokens"] === "number"
+                ? Math.trunc(usageObj["output_tokens"])
+                : null,
+          },
+        };
+      });
+
+      const runT3Code = Effect.fn("Inference.t3Code")(function* (
+        harness: HarnessInstance,
+        request: InferenceRequest,
+      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+        const info = yield* harnesses.t3Provider(harness.session);
+        if (info === null) {
+          return yield* new InferenceError({
+            reason: "T3 Code thread has no readable active provider in statev2.sqlite.",
+            status: 503,
+          });
+        }
+        switch (info.driver) {
+          case "claudeAgent":
+            return yield* runClaudeCli(harness, request);
+          case "codex":
+            return yield* runCodexPrivate(harness, request);
+          case "antigravity":
+            return yield* runAntigravity(harness, request, info.antigravityEnv);
+          default:
+            return yield* new InferenceError({
+              reason:
+                `T3 Code thread uses provider ${JSON.stringify(info.driver)}, ` +
+                "which has no Leaf inference transport (supported: claudeAgent, codex, antigravity).",
+              status: 503,
+            });
+        }
+      });
+
       const PROVIDERS: Readonly<
         Record<
           Exclude<InferenceTransport, null>,
@@ -560,7 +857,8 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         "pi-completion": (harness, request) =>
           runCompletion(harness, request, PI_COMPLETION_PROFILE),
         "app-server": runCodexPrivate,
-        antigravity: runAntigravity,
+        antigravity: (harness, request) => runAntigravity(harness, request),
+        "t3-code": runT3Code,
       };
 
       const infer: InferenceService["infer"] = Effect.fn("Inference.infer")(
@@ -568,8 +866,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           const transport = harnesses.specFor(harness.name).inference;
           if (transport === null) {
             return yield* new InferenceError({
-              reason:
-                "LLM access needs a page claimed by Codex, Claude Code, Pi or Antigravity.",
+              reason: UNCLAIMED_LLM_REASON,
               status: 503,
             });
           }
@@ -628,10 +925,9 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           );
         const harness =
           holder !== null ? harnesses.fromClaim(holder.claim, holder.session) : null;
-        if (harness === null || harnesses.specFor(harness.name).inference === null) {
+        if (harness === null) {
           return yield* new InferenceError({
-            reason:
-              "LLM access needs a page claimed by Codex, Claude Code, Pi or Antigravity.",
+            reason: UNCLAIMED_LLM_REASON,
             status: 503,
           });
         }

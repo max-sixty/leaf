@@ -13,12 +13,10 @@ import { runtimeAtoms } from "../state/context.js";
 import { holdsFor } from "../lib/declared-fact.js";
 import { declaredElements, registry } from "../state/registry.js";
 import { inPage } from "../readings/passages.js";
-import { selectPart } from "../state/semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
+import { descriptorsAtom } from "../state/widget-reading.js";
 
 
-
-const adoptedDescriptors = selectPart((root) => root.document.descriptors).atom;
 
 const attributesOf = (element         ) =>
   Object.fromEntries([...element.attributes].map(({ name, value }) => [name, value]));
@@ -89,13 +87,13 @@ export const quoted = (element         ) =>
   quotedBy(element);
 
 /** Resolve the captured descriptor for `{ id, tag }` without reading any DOM element.
- *  Reads `adoptedDescriptors` directly, which holds every adopted page descriptor
+ *  Reads `descriptorsAtom` directly, which holds every adopted page descriptor
  *  (preserving bound descriptors for elements kept across revisions) and every message
  *  descriptor under server-unique ids. */
 export function widgetDescriptorFor(
   identity                                    ,
 )                          {
   if (!identity.id) return null;
-  const descriptor = readAtom(adoptedDescriptors).get(identity.id);
+  const descriptor = readAtom(descriptorsAtom).get(identity.id);
   return descriptor && descriptor.tag === identity.tag ? descriptor : null;
 }

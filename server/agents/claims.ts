@@ -209,6 +209,9 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         yield* refusePastHooks(canonical, harness);
         const owner = yield* harnesses.owner(harness);
         const session = yield* sessions.ensure(harness.session, owner);
+        if (harnesses.specFor(harness.name).deliveryAck === "none") {
+          yield* harnesses.reconcileTurn(harness, {}, session);
+        }
         const ts = yield* DateTime.now;
         return {
           page: canonical,

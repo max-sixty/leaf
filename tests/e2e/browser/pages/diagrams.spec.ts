@@ -324,7 +324,7 @@ test("a drawing that will never draw claims no room", async ({ browser, serve })
   );
 });
 
-test("a drawing stands on the wide band's axis until it needs the free margin", async ({
+test("a drawing wider than the text starts at the text's edge", async ({
   page,
   serve,
 }) => {
@@ -341,7 +341,7 @@ test("a drawing stands on the wide band's axis until it needs the free margin", 
 
   const flow = await readDrawing(page, "flow");
   expect(flow.drawn).toBeGreaterThan(column.width);
-  expect(flow.box.left).toBeLessThan(column.left - 1);
+  expectNear(flow.box.left, column.left, 1);
   expect(flow.box.right).toBeGreaterThan(column.right + 1);
   expect(flow.cut).toBeLessThanOrEqual(0);
   expectNear(flow.offAxis, 0, 1);

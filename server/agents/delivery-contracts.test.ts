@@ -37,7 +37,7 @@ import { Claims } from "./claims";
 import { Delivery, type DeliveryBatch, quotedInput, wakeInputs } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { makeAgentTestLayer } from "./test-helpers";
-import { changesSince, eventClauses } from "./page-ops";
+import { HOLDS, STANDS, changesSince, eventClauses } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
@@ -2079,7 +2079,12 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
             ];
             assert.deepStrictEqual(optBatch.questions, open);
             assert.isTrue(
-              clausesFor(optBatch, optEv).some((t) => t.includes("`--gates <id>`")),
+              clausesFor(optBatch, optEv).some(
+                (t) =>
+                  t.includes("`--gates <id>`") &&
+                  t.includes(HOLDS) &&
+                  t.includes(STANDS),
+              ),
             );
             // A comment about something else is told of them too: its work can still
             // change what they ask.

@@ -2260,6 +2260,41 @@ describe("task gates and atomic compound writes", () => {
         );
         yield* p.taskStatus(ungated.id, "done");
 
+        // A task that no message started says which questions it leaves standing, and how
+        // to hold one without losing the task's line or the questions it already holds.
+        const own = yield* p.taskCreate(
+          "page",
+          "Redraw both",
+          "--status",
+          "running",
+          "--text",
+          "it's half drawn",
+          "--gates",
+          "widget:decide-a",
+        );
+        const [note] = own["findings"] as ReadonlyArray<{
+          readonly code: string;
+          readonly text: string;
+          readonly values: unknown;
+        }>;
+        assert.strictEqual(note!.code, "open-questions");
+        assert.deepStrictEqual(note!.values, {
+          questions: [{ id: "widget:decide-b", text: "Pick B" }],
+        });
+        assert.include(
+          note!.text,
+          `\`leaf task status ${p.pageDir} ${own.id} running --text 'it'"'"'s half drawn' --gates widget:decide-a --gates <id>\``,
+        );
+        const quiet = yield* p.taskCreate(
+          "page",
+          "Redraw B",
+          "--gates",
+          "widget:decide-b",
+        );
+        assert.isUndefined(quiet["findings"]);
+        yield* p.taskStatus(quiet.id, "done");
+        yield* p.taskStatus(own.id, "done");
+
         const comment = yield* p.comment("Audit this first.", {
           anchor: { element: "grp-a" },
         });

@@ -18,21 +18,21 @@
   display: inline-block;
 }
 
-:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]) {
+:where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))) {
   color: var(--lf-accent);
   border-color: color-mix(in srgb, var(--lf-accent) 45.0%, var(--lf-card));
 }
 
 @media (hover: hover) {
-  :where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"]):is(:hover, :active)) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is(:hover, :active)) {
     background-color: var(--lf-field);
   }
 
-  :where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]:hover) {
+  :where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""])):hover) {
     background-color: var(--lf-accent-tint);
   }
 
-  :where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]:active) {
+  :where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""])):active) {
     background-color: color-mix(in oklab, var(--lf-accent-tint), var(--lf-field) 10.0%);
   }
 }
@@ -174,7 +174,7 @@
 }
 
 @media (forced-colors: active) {
-  :where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"]):is([aria-pressed="false"], [aria-checked="false"])) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is([aria-pressed="false"], [aria-checked="false"])) {
     border-color: canvas;
   }
 }
@@ -183,7 +183,7 @@
   border-color: rgb(from var(--lf-accent) r g b / 40.0%);
 }
 
-:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"][aria-pressed="true"]) {
+:where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))[aria-pressed="true"]) {
   color: var(--lf-ink);
   border-color: var(--lf-ok);
   background: var(--lf-ok-wash);

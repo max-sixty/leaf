@@ -6,6 +6,8 @@
  * zero `Date.now()`, zero global caches or hidden I/O).
  */
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
+import { isReactionChip } from "../../browser/runtime/lib/thread-readings";
+import { isTask, rowList, waitsOnStep } from "../../browser/runtime/lib/work-standing";
 import { getOrInsert } from "../platform/util";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
@@ -31,11 +33,10 @@ import {
   type WorkRecord,
   compareTuples,
   isOpen,
-  isTask,
   leading,
   strength,
 } from "./standing";
-import { goalLeads, waitsOnStep } from "./goals";
+import { goalLeads } from "./goals";
 import {
   type AnswerAddress,
   type OwnTaskRecord,
@@ -48,7 +49,6 @@ import {
 import { type WorkflowEvidence, WorkReading, pageWork } from "./workflows";
 import {
   type FoldedThread,
-  isReactionChip,
   progressCompletions,
   spokenMessages,
   updatesToAnswer,
@@ -1037,15 +1037,6 @@ const endedAt = (record: WorkRecord): string | null => {
   return Predicate.isString(event?.["ts"]) ? event["ts"] : null;
 };
 
-export const rowList = (record: WorkRecord): "done" | "questions" | "tasks" | null => {
-  if (!isOpen(record)) return "done";
-  if (record.next_actor === "user") return "questions";
-  if (record.next_actor === "agent" && isTask(record) && !waitsOnStep(record)) {
-    return "tasks";
-  }
-  return null;
-};
-
 const questionRows = (
   records: ReadonlyArray<WorkRecord>,
   threads: ReadonlyMap<string, FoldedThread>,
@@ -1235,8 +1226,7 @@ export const viewThreadLeading = (
     }
     const waitingTurns = updatesToAnswer(raw);
     const quietReactionOnly =
-      waitingTurns.length > 0 &&
-      waitingTurns.every((turn) => isReactionChip(turn, raw));
+      waitingTurns.length > 0 && waitingTurns.every(isReactionChip);
     const candidates = (openRecords.get(thread.id) ?? []).filter(
       (record) =>
         !(

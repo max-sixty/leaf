@@ -1193,7 +1193,7 @@ describe("delivery", () => {
             const log = path.join(lab, "operations.jsonl");
             fs.appendFileSync(log, `${JSON.stringify({ operation, at })}\n`);
           });
-          yield* say(toolUse("1", "Bash", { command: "suite_lab.py inspect" }));
+          yield* say(toolUse("1", "Bash", { command: "bun suite_lab.ts inspect" }));
           yield* logOperation("inspect");
           const answered = Effect.fnUntraced(function* (count: number) {
             for (let left = count; left > 0;) {
@@ -1227,7 +1227,7 @@ describe("delivery", () => {
     });
     expect(diagnostics["task_result"]).toMatchObject({ exit_code: 1 });
     expect(diagnostics).toHaveProperty("task_snapshot_at");
-    expect(fs.existsSync(path.join(work, "task", "report.py"))).toBe(true);
+    expect(fs.existsSync(path.join(work, "task", "report.ts"))).toBe(true);
   });
 
   it("keeps the evidence of a session that broke, and says what broke it", async () => {

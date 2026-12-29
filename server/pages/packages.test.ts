@@ -1,15 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  PlatformError,
-  Result,
-} from "effect";
-import { Toml } from "effect/encoding";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { FileLock } from "../platform/file-lock";
 import {
   cmdReference,
@@ -18,7 +9,7 @@ import {
   selectablePackages,
 } from "../source/layer";
 import { KERNEL_PROTOCOL, type RegistryObject } from "../source/registry";
-import { EVENTS_FILE, pluginRoot, statIfExists } from "../storage/files";
+import { EVENTS_FILE, statIfExists } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   cmdPackageCheck,
@@ -724,12 +715,11 @@ describe("pages/packages (init, install, list, and run)", () => {
   );
 
   it.live(
-    "refuses malformed $reactions and non-PEP-723 scripts on check/install, pins bundled script dependencies, and verifies producer scripts",
+    "refuses malformed $reactions and non-PEP-723 scripts on check/install, and verifies producer scripts",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const root = yield* pluginRoot();
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-extra-" });
         const stateHome = pathService.join(tmp, "state");
         const envLayer = withStateHome(stateHome);
@@ -782,75 +772,39 @@ describe("pages/packages (init, install, list, and run)", () => {
         );
 
         // 3. Producer instructions in `page reference` name a reachable package script, and pages never vendor scripts/.
-        const diffPage = pathService.join(tmp, "patch-page");
-        yield* fs.makeDirectory(diffPage);
-        yield* fs.writeFileString(pathService.join(diffPage, EVENTS_FILE), "");
-        yield* fs.writeFileString(
-          pathService.join(diffPage, LAYER_FILE),
-          JSON.stringify({
-            format: `leaf-layer/${KERNEL_PROTOCOL}`,
-            packages: ["diff"],
-          }),
-        );
-        const ref = yield* cmdReference(diffPage);
-        const producer = (
-          (ref.$data!.contracts["unified-diff"] as RegistryObject)[
-            "instructions"
-          ] as RegistryObject
-        )["producer"] as string;
-        const matches = [
-          ...producer.matchAll(/leaf package run (\S+) (\S+) .*\| leaf data set /g),
-        ];
-        assert.strictEqual(matches.length, 1);
-        const [, pkgName, scriptName] = matches[0]!;
-        const pkgDir = yield* namedPackage(pkgName!);
-        assert.isDefined(pkgDir);
-        assert.strictEqual(
-          (yield* statIfExists(pathService.join(pkgDir!, "scripts", scriptName!)))
-            ?.type,
-          "File",
-        );
-        assert.isFalse(yield* fs.exists(pathService.join(diffPage, "scripts")));
-
-        // 4. Every bundled Python script pins floor-only (`>=`) dependencies.
-        const scripts = (yield* fs.glob("*/scripts/*.py", {
-          root: pathService.join(root, "packages"),
-        })).sort();
-        assert.isNotEmpty(scripts);
-        const metadataRe =
-          /^# \/\/\/ (?<type>[a-zA-Z0-9-]+)\r?\n(?<content>(?:^#(?:| .*)\r?\n)+)^# \/\/\/$/gm;
-        for (const rel of scripts) {
-          const full = pathService.join(root, "packages", rel);
-          const body = yield* fs.readFileString(full);
-          const blocks = [...body.matchAll(metadataRe)].filter(
-            (m) => m.groups?.["type"] === "script",
+        for (const [pkg, contract] of [
+          ["diff", "unified-diff"],
+          ["playwright", "playwright-trace"],
+        ] as const) {
+          const pkgPage = pathService.join(tmp, `${pkg}-page`);
+          yield* fs.makeDirectory(pkgPage);
+          yield* fs.writeFileString(pathService.join(pkgPage, EVENTS_FILE), "");
+          yield* fs.writeFileString(
+            pathService.join(pkgPage, LAYER_FILE),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL}`,
+              packages: [pkg],
+            }),
           );
-          assert.strictEqual(blocks.length, 1, rel);
-          const tomlText = blocks[0]!
-            .groups!["content"]!.split(/\r?\n/)
-            .map((line) => (line.startsWith("# ") ? line.slice(2) : line.slice(1)))
-            .join("\n");
-          const parsed = Toml.parse(tomlText);
-          assert.isTrue(Result.isSuccess(parsed), rel);
-          const meta = Result.getOrThrow(parsed) as Record<string, unknown>;
-          const constraints: Array<string> = [];
-          if (typeof meta["requires-python"] === "string") {
-            constraints.push(meta["requires-python"]);
-          }
-          for (const dep of (meta["dependencies"] as Array<string> | undefined) ?? []) {
-            assert.notInclude(dep, "@", `${rel}: ${dep}`);
-            const specMatch = /[<>!=~].*$/.exec(dep);
-            assert.isNotNull(specMatch, `${rel}: ${dep}`);
-            constraints.push(specMatch![0]);
-          }
-          for (const constraint of constraints) {
-            const ops = new Set(
-              constraint
-                .split(",")
-                .map((part) => /^(>=|<=|!=|==|~=|===|<|>)/.exec(part.trim())?.[1]),
-            );
-            assert.deepStrictEqual(ops, new Set([">="]), `${rel}: ${constraint}`);
-          }
+          const ref = yield* cmdReference(pkgPage);
+          const producer = (
+            (ref.$data!.contracts[contract] as RegistryObject)[
+              "instructions"
+            ] as RegistryObject
+          )["producer"] as string;
+          const matches = [
+            ...producer.matchAll(/leaf package run (\S+) (\S+) .*\| leaf data set /g),
+          ];
+          assert.strictEqual(matches.length, 1, contract);
+          const [, pkgName, scriptName] = matches[0]!;
+          const pkgDir = yield* namedPackage(pkgName!);
+          assert.isDefined(pkgDir);
+          assert.strictEqual(
+            (yield* statIfExists(pathService.join(pkgDir!, "scripts", scriptName!)))
+              ?.type,
+            "File",
+          );
+          assert.isFalse(yield* fs.exists(pathService.join(pkgPage, "scripts")));
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

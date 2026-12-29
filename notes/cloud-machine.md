@@ -5,7 +5,7 @@ memory) runs a builder's whole loop from a fresh clone: setup, lint, `pnpm run c
 the server tests, browser tests in Chromium and Firefox, `leaf-dev stills` and `probe`,
 `leaf page check --render`, and authoring evals with Claude as author and judge.
 
-Before building or testing, run `uv run --frozen leaf-dev setup`, which takes about two
+Before building or testing, run `dev/leaf-dev setup`, which takes about two
 minutes. Run the tests on the machine rather than in a `ci` workflow run, since every
 session on the repository shares GitHub's runners.
 

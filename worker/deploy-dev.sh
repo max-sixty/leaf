@@ -59,11 +59,11 @@ head_commit=$(git -C "$repo_root" rev-parse HEAD)
 release=$(
   printf '%s:%s' "$head_commit" "$working_tree" | git -C "$repo_root" hash-object --stdin
 )
-LEAF_SITE_RELEASE="$release" uv run --project "$repo_root" leaf-dev site build
+LEAF_SITE_RELEASE="$release" "$repo_root/dev/leaf-dev" site build
 
 "$worker_root/wrangler-deploy.sh" "${deploy_arguments[@]}"
 
-uv run --project "$repo_root" leaf-dev site verify "$origin" \
+"$repo_root/dev/leaf-dev" site verify "$origin" \
   --release "$release" --wait 900
-uv run --project "$repo_root" leaf-dev journey run "$origin" \
+"$repo_root/dev/leaf-dev" journey run "$origin" \
   --release "$release"

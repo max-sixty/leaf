@@ -73,7 +73,7 @@ entry's address and the window's scroll offset and nothing else that Leaf's entr
 ## How the work runs
 
 - Two sessions keep the overview: one for the browser, one for the server and what joins
-  them (`notes/effect-server-transition.md`). Each file both need has one owner, agreed
+  them. Each file both need has one owner, agreed
   before a builder starts. Each change gets a fresh builder. Before a builder starts, its
   brief names the Effect or Effect UI form it uses, and the owner that goes. Changes are
   built side by side unless one needs a contract another is still writing, and no two

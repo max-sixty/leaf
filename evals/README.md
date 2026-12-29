@@ -94,7 +94,7 @@ its `evidence/` directory on a separate static origin:
 
 ```sh
 dev/leaf-dev eval report ~/.tmp/leaf/eval-comparison .tmp/eval/<run> --output-url http://HOST:57912
-uv run python -m http.server 57912 --bind 0.0.0.0 --directory ~/.tmp/leaf/eval-comparison/evidence
+python3 -m http.server 57912 --bind 0.0.0.0 --directory ~/.tmp/leaf/eval-comparison/evidence
 ```
 
 To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass

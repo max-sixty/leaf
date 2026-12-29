@@ -111,7 +111,7 @@ height when the surface claims to fit the viewport.
 
 Serve pages with the `serve` fixture (`tests/e2e/harness/fixtures.ts`) and `openPage`
 (`tests/e2e/harness/waits.ts`), or a plain
-`uv run leaf-dev preview <example>` in the background. Both exercise the real HTTP and
+`dev/leaf-dev preview <example>` in the background. Both exercise the real HTTP and
 event-log loop without delivering feedback to the task. Give independent runs separate
 page state, drive with real input, and confirm each intended transition occurred.
 
@@ -120,7 +120,7 @@ result, with the evidence that decides the claim: focus, surface and owner ident
 and retained values where they matter, measured geometry for spatial claims, paired
 screenshots for hierarchy, spacing, and paint. For motion, capture the path as well as
 the endpoints, using
-`uv run leaf-dev probe --animations` alongside `--frames` or `--record` to log finite
+`dev/leaf-dev probe --animations` alongside `--frames` or `--record` to log finite
 Web Animations, CSS transitions and animations (shadow roots included), and
 multi-frame smooth scrolls. Judge against `browser/AGENTS.md`, "Motion is brief and
 keeps the user oriented", and a motion review chosen from

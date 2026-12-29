@@ -66,7 +66,7 @@ export const EDITOR_ROOTS =
   "window.editorRoots=new Map();const _a=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){const r=_a.call(this,o);if(this.localName==='leaf-text')window.editorRoots.set(this,r);return r;};";
 
 const FRAMES_SCRIPT = fs.readFileSync(
-  path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js"),
+  path.join(REPO_ROOT, "dev", "scripts", "frames.js"),
   "utf8",
 );
 

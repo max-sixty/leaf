@@ -338,7 +338,7 @@ export const lintUntypedPageCode = (
 };
 
 const PAGE_SCRIPT_TS_FILE_RE = /^(?:tests\/e2e|dev\/ts)\/.*\.ts$/;
-const UNTYPED_PAGE_CODE_RE = /^(?:tests|dev\/leaf_dev)\/[^/]+\.js$/;
+const UNTYPED_PAGE_CODE_RE = /^(?:tests|dev\/scripts)\/[^/]+\.js$/;
 
 // Runtime-internal owners allowed to call the low-level platform primitives directly.
 const ALLOW_FOCUS = new Set([

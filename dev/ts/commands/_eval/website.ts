@@ -168,8 +168,6 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
       XDG_STATE_HOME: state,
       LEAF_SITE_ROOT: site,
       LEAF_AGENT: WEBSITE_AGENT,
-      UV_PROJECT_ENVIRONMENT: undefined,
-      VIRTUAL_ENV: undefined,
     }),
   );
   yield* installCodexPlugin(

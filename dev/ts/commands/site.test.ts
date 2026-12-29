@@ -77,7 +77,7 @@ vi.mock("node:os", async (importOriginal) => {
   };
 });
 
-const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "startup.js");
+const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
 const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
 
 const TestLayer = Layer.mergeAll(

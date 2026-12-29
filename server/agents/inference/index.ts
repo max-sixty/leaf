@@ -73,23 +73,19 @@ const clipStderr = (stderr: string): string => {
   return `${text.slice(0, STDERR_HEAD)} … ${text.slice(-STDERR_TAIL)}`;
 };
 
-const parseVersionTuple = (
-  text: string,
-): readonly [number, number, number] | undefined => {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(text.trim());
-  if (match === null) return undefined;
-  return [Number(match[1]), Number(match[2]), Number(match[3])] as const;
-};
+// Require an explicit major.minor.patch token so 2-segment versions like "1.3"
+// are not treated as wildcard ranges ("1.3.x") by `Bun.semver.order`.
+const SEMVER_TOKEN_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
-const versionAtLeast = (
-  actual: readonly [number, number, number],
-  min: readonly [number, number, number],
-): boolean =>
-  actual[0] !== min[0]
-    ? actual[0] > min[0]
-    : actual[1] !== min[1]
-      ? actual[1] > min[1]
-      : actual[2] >= min[2];
+const versionAtLeast = (text: string, min: string): boolean => {
+  const token = text.trim().split(/\s+/, 1)[0] ?? "";
+  if (!SEMVER_TOKEN_RE.test(token)) return false;
+  try {
+    return Bun.semver.order(token, min) >= 0;
+  } catch {
+    return false;
+  }
+};
 
 interface CompletionProfile {
   readonly host: string;
@@ -580,15 +576,12 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               );
 
             const asked = yield* runAgy(["--version"]);
-            const version = parseVersionTuple(asked.stdout);
             if (
               asked.exitCode !== 0 ||
-              version === undefined ||
-              !versionAtLeast(version, ANTIGRAVITY_AGENT_SINCE)
+              !versionAtLeast(asked.stdout, ANTIGRAVITY_AGENT_SINCE)
             ) {
-              const needed = ANTIGRAVITY_AGENT_SINCE.join(".");
               return yield* new InferenceError({
-                reason: `needs agy ${needed} or later; \`agy --version\` exited ${asked.exitCode} saying ${JSON.stringify(asked.stdout.trim().slice(0, 80))}`,
+                reason: `needs agy ${ANTIGRAVITY_AGENT_SINCE} or later; \`agy --version\` exited ${asked.exitCode} saying ${JSON.stringify(asked.stdout.trim().slice(0, 80))}`,
               });
             }
 

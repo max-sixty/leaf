@@ -79,8 +79,9 @@ and adds nothing to the conversation.
 A hook sends a delivery as a pointer past its harness's `hookContextBytes`, which Pi
 leaves unset, or when its time is nearly out (`CONFIRM_WITHIN_MS` in
 `hook-transport.ts`). A thread in a delivery shows `SHOWN_MESSAGES` messages
-(`delivery.ts`), and up to as many more that hold a widget. The turn-end check gets
-`PAGE_TEXT_CHARS` characters of each page (`turn-end-check.ts`).
+(`delivery.ts`), and up to as many more that hold a widget. The turn-end check keeps each page's visible text up to `PAGE_TEXT_CHARS` characters and
+includes closed `<details>` bodies in document order only while total page text fits
+within `DETAILS_BUDGET_CHARS` (`turn-end-check.ts`).
 
 Nothing bounds a message, a wake, the queued lines, what a hook says without a delivery
 or beside a pointer, a delivery that a command prints or that starts a turn on Codex, a

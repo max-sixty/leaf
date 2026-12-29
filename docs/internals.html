@@ -5528,10 +5528,12 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
                   >turn-end check</a
                 >
                 with Leaf's rule for what goes in Questions, as the agent reads it, and
-                for each page its text as the user reads it, cut at the last line within
-                300,000 characters, the questions waiting on the user, those that wait
-                on the agent first, those that have ended, each with its id, and the
-                items it shows under way. The fork names
+                for each page its text as the user reads it, keeping visible text up to
+                300,000 characters and including closed <code>&lt;details&gt;</code>
+                bodies in document order while total page text fits within 25,000
+                characters, the questions waiting on the user, those that wait on the
+                agent first, those that have ended (by id and title), and the items it
+                shows under way. The fork names
                 <dfn>asks</dfn>, the decisions, answers, permissions and steps the agent
                 left to the user that no item in Questions holds, such as which of two
                 designs to keep or trying a build, and <dfn>findings</dfn> for the
@@ -5539,9 +5541,13 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
               </p>
               <ul id="fork-checks">
                 <li>
-                  anything on a page that no longer fits the work as it now stands, such
-                  as a result the work has since changed, finished work told as news, or
-                  a section the user dropped in chat
+                  anything in a page's own content that no longer fits the work as it
+                  now stands, such as a result the work has since changed, finished work
+                  told as news, or a section the user dropped in chat
+                </li>
+                <li>
+                  a started item or open task whose status line or hold reason no longer
+                  fits the work
                 </li>
                 <li>a question the user answered elsewhere, or the work made moot</li>
                 <li>

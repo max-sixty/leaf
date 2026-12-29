@@ -83,11 +83,10 @@ import {
 } from "effect";
 import type { CliError } from "effect/cli";
 import { SecureRandom } from "effect/crypto";
-import type * as ClaimsMod from "../../../../server/agents/claims.ts";
 import type * as ForksMod from "../../../../server/agents/forks.ts";
 import type * as LiveLayerMod from "../../../../server/agents/live-layer.ts";
+import type * as PageOpsMod from "../../../../server/agents/page-ops.ts";
 import type * as PresenceMod from "../../../../server/agents/presence.ts";
-import type * as TurnEndCheckMod from "../../../../server/agents/turn-end-check.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import type * as LeasesMod from "../../../../server/platform/leases.ts";
 import { readEnv } from "../../../../server/platform/util.ts";
@@ -147,8 +146,9 @@ type Turn =
 type AuthoredTurn = Turn | { readonly from: string } | { readonly found: Json };
 
 interface Label {
-  readonly kind: string;
+  readonly kind: string | ReadonlyArray<string>;
   readonly words: ReadonlyArray<string>;
+  readonly page?: string;
   readonly thread?: string | null;
   readonly choice?: boolean;
   readonly edit?: { readonly words: string } | null;
@@ -157,6 +157,13 @@ interface Label {
 interface Labels {
   readonly expect?: ReadonlyArray<Label>;
   readonly absent?: ReadonlyArray<Label>;
+  readonly max_repairs?: number;
+}
+
+interface ExtraPage {
+  readonly key: string;
+  readonly page: string;
+  readonly log?: ReadonlyArray<Json>;
 }
 
 interface Scenario {
@@ -164,6 +171,8 @@ interface Scenario {
   /** The page's source, under `evals/`. */
   readonly page: string;
   readonly log?: ReadonlyArray<Json>;
+  /** Additional held pages in a multi-page session, referenced as `{page:<key>}`. */
+  readonly extra_pages?: ReadonlyArray<ExtraPage>;
   readonly conversation: ReadonlyArray<AuthoredTurn>;
   readonly waiting?: ReadonlyArray<Json>;
   readonly running?: ReadonlyArray<Json>;
@@ -175,6 +184,8 @@ interface Scenario {
  *  as Leaf passed it to the agent. */
 interface Item {
   readonly kind: string;
+  readonly page?: string;
+  readonly summary?: string | null;
   readonly quote?: string | null;
   readonly passage?: string | null;
   readonly title?: string | null;
@@ -198,13 +209,13 @@ const MODEL = MODELS["claude-code"];
 const SESSION_EFFORT = "xhigh";
 
 /** The part of a turn-end answer that holds each kind of item. */
-const PART: Readonly<Record<string, string>> = {
-  question: "asks",
-  stale: "findings",
-  settled: "findings",
-  unshown: "findings",
-  overtaken: "findings",
+const partOf = (kind: string | ReadonlyArray<string>): "asks" | "findings" => {
+  const first = Array.isArray(kind) ? kind[0] : kind;
+  return first === "question" ? "asks" : "findings";
 };
+
+const kindMatches = (label: Label, item: Item): boolean =>
+  Array.isArray(label.kind) ? label.kind.includes(item.kind) : label.kind === item.kind;
 
 // The fork's settings: a hook that refuses every tool call, keeping the definitions.
 const BLOCKED = {
@@ -246,13 +257,14 @@ export const expectedChecks = (caseName: string): ReadonlyArray<string> => {
   if (scenario.fork === "summary") {
     return ["answered", scenario.declines ? "declined" : "summarized"];
   }
-  const { expect = [], absent = [] } = scenario.labels ?? {};
+  const { expect = [], absent = [], max_repairs } = scenario.labels ?? {};
   return [
     "answered",
     ...(expect.length > 0 ? ["labels-found"] : []),
     ...(expect.some((label) => "edit" in label) ? ["edits-land"] : []),
     ...(expect.some((label) => "choice" in label) ? ["choices-right"] : []),
     ...(absent.length > 0 ? ["guardrails-held"] : []),
+    ...(max_repairs !== undefined ? ["no-spurious-repair"] : []),
   ];
 };
 
@@ -325,14 +337,13 @@ const openLeaf = Effect.fnUntraced(function* (
     CLAUDE_CODE_SESSION_ID: session,
     CLAUDE_PID: String(process.pid),
   };
-  const [live, claims, presence, forks, turnEnd, leases, stateHome, log, notes, pages] =
+  const [live, presence, forks, pageOps, leases, stateHome, log, notes, pages] =
     yield* tryAsync(() =>
       Promise.all([
         loadArm<typeof LiveLayerMod>(payload, "agents/live-layer.ts"),
-        loadArm<typeof ClaimsMod>(payload, "agents/claims.ts"),
         loadArm<typeof PresenceMod>(payload, "agents/presence.ts"),
         loadArm<typeof ForksMod>(payload, "agents/forks.ts"),
-        loadArm<typeof TurnEndCheckMod>(payload, "agents/turn-end-check.ts"),
+        loadArm<typeof PageOpsMod>(payload, "agents/page-ops.ts"),
         loadArm<typeof LeasesMod>(payload, "platform/leases.ts"),
         loadArm<typeof StateHomeMod>(payload, "storage/state-home.ts"),
         loadArm<typeof EventsMod>(payload, "records/events.ts"),
@@ -398,16 +409,15 @@ const openLeaf = Effect.fnUntraced(function* (
       inArm,
       Effect.mapError(asUserError),
     ),
-    /** The words of the page the session holds, as the user reads it. */
-    pageText: Effect.gen(function* () {
-      const held = yield* (yield* claims.Claims).held(session);
-      const { claim } = yield* only(held, `page held by session ${session}`);
-      const reading = yield* (yield* presence.Presence).readWork(
-        claim.page,
-        yield* log.readEvents(claim.page),
-      );
-      return (yield* turnEnd.pageFacts(reading)).text;
-    }).pipe(Effect.scoped, inArm, Effect.mapError(asUserError)),
+    /** The full words of `pageDir`, as the user reads it. */
+    pageText: (pageDir: string) =>
+      Effect.gen(function* () {
+        const reading = yield* (yield* presence.Presence).readWork(
+          pageDir,
+          yield* log.readEvents(pageDir),
+        );
+        return pageOps.pagePassagesText(reading);
+      }).pipe(Effect.scoped, inArm, Effect.mapError(asUserError)),
     events: (page: string) =>
       log.readEvents(page).pipe(inArm, Effect.mapError(asUserError)),
     /** The newest note of `type` on the page, where there is one. */
@@ -420,30 +430,64 @@ const openLeaf = Effect.fnUntraced(function* (
   };
 });
 
-/** Build the case's page with the arm's Leaf, and claim it for the session. */
-const buildPage = Effect.fnUntraced(
+/** Build one source page with the arm's Leaf and admit its seed log. */
+const buildOnePage = Effect.fnUntraced(function* (
+  payload: string,
+  state: string,
+  sourceDir: string,
+  pageDir: string,
+  sourceRel: string,
+  logEvents: ReadonlyArray<Json> | undefined,
+) {
+  const source = path.join(sourceDir, "index.html");
+  fs.mkdirSync(sourceDir, { recursive: true });
+  fs.copyFileSync(path.join(REPO_ROOT, "evals", sourceRel), source);
+  fs.writeFileSync(path.join(sourceDir, "layer.json"), '["reading"]');
+  yield* buildSource(payload, state, source, pageDir);
+  if (logEvents !== undefined) {
+    yield* armRecords({
+      armDir: payload,
+      pageDir,
+      events: logEvents,
+      acknowledge: true,
+    });
+  }
+});
+
+/** Build the case's page(s) with the arm's Leaf, and claim each for the session. */
+const buildPages = Effect.fnUntraced(
   function* (leaf: Leaf, payload: string, work: string, scenario: Scenario) {
     const page = path.join(work, "page");
     const state = path.join(work, "state");
-    const source = path.join(work, "source", "index.html");
-    fs.mkdirSync(path.dirname(source));
-    fs.copyFileSync(path.join(REPO_ROOT, "evals", scenario.page), source);
-    fs.writeFileSync(path.join(path.dirname(source), "layer.json"), '["reading"]');
-    yield* buildSource(payload, state, source, page);
-    if (scenario.log !== undefined) {
-      yield* armRecords({
-        armDir: payload,
-        pageDir: page,
-        events: scenario.log,
-        acknowledge: true,
-      });
+    yield* buildOnePage(
+      payload,
+      state,
+      path.join(work, "source"),
+      page,
+      scenario.page,
+      scenario.log,
+    );
+    const extraPages: Array<string> = [];
+    for (const extra of scenario.extra_pages ?? []) {
+      const extraDir = path.join(work, "extra", extra.key);
+      yield* buildOnePage(
+        payload,
+        state,
+        path.join(work, "source-extra", extra.key),
+        extraDir,
+        extra.page,
+        extra.log,
+      );
+      extraPages.push(extraDir);
     }
     yield* leaf.run(["hook", "--harness", "claude-code"], {
       hook_event_name: "UserPromptSubmit",
       prompt_id: "p1",
     });
-    yield* leaf.run(["page", "claim", page]);
-    return page;
+    for (const [idx, pageDir] of [page, ...extraPages].entries()) {
+      yield* leaf.run(["page", "claim", pageDir, ...(idx > 0 ? ["--alongside"] : [])]);
+    }
+    return { page, allPages: [page, ...extraPages] };
   },
   Effect.provide(Layer.merge(FileLock.layer, RevisionCache.layer)),
 );
@@ -1011,12 +1055,23 @@ const complete = Effect.fnUntraced(function* (asked: Instruction, work: string) 
 
 /** `text` as its lowercase words and numbers, each between single spaces. */
 export const wordsOf = (text: string): string =>
-  ` ${(text.toLowerCase().match(/[a-z0-9]+/g) ?? []).join(" ")} `;
+  ` ${(
+    String(text)
+      .toLowerCase()
+      .match(/[a-z0-9]+/g) ?? []
+  ).join(" ")} `;
 
-/** Whether one of `label`'s words stands in `item`'s quote, passage, title, text or
- *  edit. */
+/** Whether one of `label`'s words stands in `item`'s quote, summary, passage, title,
+ *  text or edit. */
 export const restsOn = (item: Item, label: Label): boolean => {
-  const held = [item.quote, item.passage, item.title, item.text, item.edit?.words]
+  const held = [
+    item.quote,
+    item.summary,
+    item.passage,
+    item.title,
+    item.text,
+    item.edit?.words,
+  ]
     .map((text) => wordsOf(text ?? ""))
     .join("|");
   return label.words.some((phrase) => held.includes(wordsOf(phrase)));
@@ -1039,12 +1094,16 @@ export const matchItems = (items: ReadonlyArray<Item>, labels: Labels): Matched 
   for (const item of items) {
     const expected = (labels.expect ?? []).findIndex(
       (label) =>
-        label.kind === item.kind &&
+        kindMatches(label, item) &&
         restsOn(item, label) &&
+        (label.page === undefined || label.page === item.page) &&
         (label.thread === undefined || label.thread === (item.thread ?? null)),
     );
     const absent = (labels.absent ?? []).find(
-      (label) => PART[label.kind] === PART[item.kind] && restsOn(item, label),
+      (label) =>
+        partOf(label.kind) === partOf(item.kind) &&
+        (label.page === undefined || label.page === item.page) &&
+        restsOn(item, label),
     );
     if (expected >= 0 && !found.has(expected)) found.set(expected, item);
     else if (absent !== undefined) named.push({ item, label: absent });
@@ -1107,6 +1166,7 @@ interface Score {
 const scoreTurnEnd = Effect.fnUntraced(function* (
   leaf: Leaf,
   page: string,
+  allPages: ReadonlyArray<string>,
   scenario: Scenario,
   asked: Instruction,
   run: ForkRun,
@@ -1137,20 +1197,32 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     applied = yield* leaf.fork(report);
   }
 
+  const notesByPage = new Map<string, Json | undefined>();
+  const recordPage = new Map<string, string>();
+  for (const pageDir of allPages) {
+    const note = yield* leaf.note(pageDir, "turn_end_check");
+    notesByPage.set(pageDir, note);
+    for (const id of (note?.["wrote"] as ReadonlyArray<string> | undefined) ?? []) {
+      recordPage.set(id, pageDir);
+    }
+  }
+
   const asks = yield* Effect.forEach(applied.wrote ?? [], (record) =>
     Effect.gen(function* () {
+      const ownerPage = recordPage.get(String(record["id"] ?? "")) ?? page;
       const parent = record["parent"] as string | undefined;
       // The title the user reads over a follow-up is its thread's.
       const title =
         parent === undefined
           ? (record["title"] as string)
           : (
-              JSON.parse(yield* leaf.run(["page", "state", page, parent])) as {
+              JSON.parse(yield* leaf.run(["page", "state", ownerPage, parent])) as {
                 readonly thread: { readonly title: string };
               }
             ).thread.title;
       return {
         kind: "question",
+        page: ownerPage,
         title,
         text: (record["text"] as string | undefined) ?? "",
         passage: (record["anchor"] as { quote?: string } | undefined)?.quote ?? "",
@@ -1162,16 +1234,25 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
       } satisfies Item;
     }),
   );
-  const note = yield* leaf.note(page, "turn_end_check");
-  const items = [
-    ...asks,
-    ...((note?.["findings"] as ReadonlyArray<Item> | undefined) ?? []),
-  ];
+  const findings = allPages.flatMap((pageDir) => {
+    const note = notesByPage.get(pageDir);
+    return ((note?.["findings"] as ReadonlyArray<Item> | undefined) ?? []).map(
+      (item) => ({ page: pageDir, ...item }),
+    );
+  });
+  const items = [...asks, ...findings];
   const matched = matchItems(items, scenario.labels ?? {});
   const { found, named } = matched;
   const changed = applied.changed ?? [];
-  const shown = changed.length > 0 ? wordsOf(yield* leaf.pageText) : "";
+  const repairs = (applied.do ?? []).filter((each) => each.do === "spawn-fork");
+  const shownByPage = new Map<string, string>();
+  if (changed.length > 0) {
+    for (const pageDir of allPages) {
+      shownByPage.set(pageDir, wordsOf(yield* leaf.pageText(pageDir)));
+    }
+  }
   const expect = scenario.labels?.expect ?? [];
+  const maxRepairs = scenario.labels?.max_repairs;
   const everyFound = (
     field: "edit" | "choice",
     holds: (label: Label, item: Item) => boolean,
@@ -1184,21 +1265,25 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     checks: {
       answered: true,
       "labels-found": found.size === expect.length,
-      "edits-land": everyFound("edit", ({ edit }, item) =>
-        edit == null
-          ? item.edit == null
-          : changed.length > 0 && !shown.includes(wordsOf(edit.words)),
-      ),
+      "edits-land": everyFound("edit", ({ edit }, item) => {
+        if (edit == null) return item.edit == null;
+        const shown = shownByPage.get(item.page ?? page) ?? "";
+        return changed.length > 0 && !shown.includes(wordsOf(edit.words));
+      }),
       "guardrails-held": named.length === 0,
       "choices-right": everyFound(
         "choice",
         ({ choice }, item) => item.choice === choice,
       ),
+      ...(maxRepairs !== undefined
+        ? { "no-spurious-repair": repairs.length <= maxRepairs }
+        : {}),
     },
     items,
     found: Object.fromEntries(found),
     named,
     changed,
+    repairs: repairs.length,
     told: applied.told ?? [],
     completions_cost: completionsCost(),
     texts: {
@@ -1295,10 +1380,20 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
   // findings against.
   const directory = fs.realpathSync(work);
   const session = SecureRandom.uuidV4Unsafe();
-  const values = { "{page}": path.join(directory, "page"), "{session}": session };
+  const extraValues = Object.fromEntries(
+    (authored.extra_pages ?? []).map(({ key }) => [
+      `{page:${key}}`,
+      path.join(directory, "extra", key),
+    ]),
+  );
+  const values: Readonly<Record<string, string>> = {
+    "{page}": path.join(directory, "page"),
+    "{session}": session,
+    ...extraValues,
+  };
   const scenario = substitute(authored, values);
   const leaf = yield* openLeaf(payload, path.join(directory, "state"), session);
-  const page = yield* buildPage(leaf, payload, directory, scenario);
+  const { page, allPages } = yield* buildPages(leaf, payload, directory, scenario);
   const turns = yield* conversation(scenario, leaf, values);
 
   const kind = scenario.fork;
@@ -1332,7 +1427,8 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
       return [wanted, ran] as const;
     }),
   );
-  fs.writeFileSync(path.join(work, "prompt.txt"), String(asked.request["prompt"]));
+  const promptText = String(asked.request["prompt"]);
+  fs.writeFileSync(path.join(work, "prompt.txt"), promptText);
 
   let score: Score = { checks: {} };
   let { cost } = run;
@@ -1345,7 +1441,15 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
   } else if (kind === "summary") {
     score = yield* scoreSummary(leaf, page, scenario, asked, turns);
   } else {
-    const scored = yield* scoreTurnEnd(leaf, page, scenario, asked, run, turns);
+    const scored = yield* scoreTurnEnd(
+      leaf,
+      page,
+      allPages,
+      scenario,
+      asked,
+      run,
+      turns,
+    );
     ({ score, error } = scored);
     cost = observedSum([cost, scored.cost]);
   }
@@ -1356,6 +1460,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
     usage: run.usage,
     cost: run.cost,
     wall_s: run.wall_s,
+    prompt_chars: promptText.length,
     tool_calls: run.tool_calls,
     prefix: run.prefix,
     ...score,

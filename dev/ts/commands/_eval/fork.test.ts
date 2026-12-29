@@ -73,6 +73,7 @@ describe("the cases' checks", () => {
     ["ask-choice", ["answered", "labels-found", "choices-right"]],
     ["stale-edit", ["answered", "labels-found", "edits-land"]],
     ["stale-passed-on", ["answered", "guardrails-held"]],
+    ["stale-task-line", ["answered", "labels-found", "no-spurious-repair"]],
   ])("%s", (caseName, checks) => {
     expect(expectedChecks(caseName)).toEqual(checks);
   });
@@ -215,6 +216,28 @@ describe("matching", () => {
     const { named, extra } = matchItems([settled, asked], { absent: [stale] });
     expect(named).toEqual([{ item: settled, label: stale }]);
     expect(extra).toEqual([asked]);
+  });
+
+  it("matches summary words, page filters, and multi-kind labels", () => {
+    const taskFinding = {
+      kind: "task",
+      page: "/p/a",
+      summary: "Task t-workers still says worker 10 is running.",
+      quote: "All ten complete.",
+    };
+    const otherPage = {
+      kind: "stale",
+      page: "/p/b",
+      summary: "Task t-workers still says worker 10 is running.",
+      quote: "All ten complete.",
+    };
+    const { found, named } = matchItems([taskFinding, otherPage], {
+      expect: [{ kind: ["stale", "task"], page: "/p/a", words: ["worker 10"] }],
+      absent: [{ kind: ["stale", "task"], page: "/p/b", words: ["worker 10"] }],
+    });
+    expect(found.get(0)).toEqual(taskFinding);
+    expect(named).toHaveLength(1);
+    expect(named[0]!.item).toEqual(otherPage);
   });
 
   it("shows the judge each item, marked where a label expects it", () => {
@@ -549,6 +572,58 @@ describe("executeScenario", () => {
     expect(texts(metadata)["judge"]).toMatch(
       /LEAF \(hook context the agent received\): .*2 of 5 shards/s,
     );
+  });
+
+  it("claims extra pages in multi-page scenarios and tracks spurious repair spawns", async () => {
+    const extraFleet = path.join(dir, "work", "extra", "fleet");
+    installClaude(
+      answering({
+        asks: [],
+        findings: [
+          {
+            kind: "stale",
+            page: extraFleet,
+            summary: "eu-west is no longer blocked on the staging canary.",
+            quote: "eu-west is no longer blocked",
+            edit: null,
+          },
+        ],
+      }),
+    );
+    const { metadata } = await execute("multi-page-sibling-stale");
+    expect(metadata.checks).toEqual({
+      answered: true,
+      "labels-found": true,
+      "guardrails-held": true,
+    });
+    expect(metadata["repairs"]).toBe(1);
+    const askedPrompt = fs.readFileSync(path.join(dir, "asked"), "utf8");
+    expect(metadata["prompt_chars"]).toBe(askedPrompt.length);
+    expect(askedPrompt).toContain(extraFleet);
+  });
+
+  it("fails no-spurious-repair when a stale task finding spawns page_repair", async () => {
+    installClaude(
+      answering({
+        asks: [],
+        findings: [
+          {
+            kind: "stale",
+            page: page(),
+            summary: "Task t-workers still says worker 10 is checking auth retries.",
+            quote: "All ten verification workers are now complete.",
+            edit: null,
+          },
+        ],
+      }),
+    );
+    const { metadata } = await execute("stale-task-line");
+    expect(metadata.checks).toEqual({
+      answered: true,
+      "labels-found": true,
+      "no-spurious-repair": false,
+    });
+    expect(metadata["repairs"]).toBe(1);
   });
 
   it("fails a fork that calls a tool, and makes one that never ran an error", async () => {

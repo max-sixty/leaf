@@ -210,6 +210,8 @@ export interface Passages {
   readonly enclosing: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly breaks: ReadonlySet<number>;
   readonly spans: ReadonlyMap<string, readonly [number, number]>;
+  /** Top-level closed `<details>` body spans (excluding `<summary>`), in document order. */
+  readonly closedDetails: ReadonlyArray<readonly [number, number]>;
   readonly said: (identity: string) => string;
 }
 
@@ -269,6 +271,8 @@ export const pagePassages = (
   const gone = new Map<string, string>();
   const enclosing = new Map<string, ReadonlyArray<string>>();
   const bearing = new Set<string>();
+  const closedDetails: Array<readonly [number, number]> = [];
+  let inClosedDetails = false;
 
   let last: PassageContext | undefined;
   let space = false;
@@ -418,7 +422,31 @@ export const pagePassages = (
     const body = markdown ? preBody(node) : undefined;
     const children: ReadonlyArray<HtmlNode> =
       body !== undefined ? mdNodes(body) : node.childNodes;
-    for (const child of children) visit(child, context);
+    if (tag === "details" && !hasAttr(node, "open") && !inClosedDetails) {
+      const summaryNode = children.find(
+        (child) => isHtmlElement(child) && child.tagName === "summary",
+      );
+      let spanStart: number | undefined;
+      inClosedDetails = true;
+      for (const child of children) {
+        if (child === summaryNode) {
+          if (spanStart !== undefined && owner.length > spanStart) {
+            closedDetails.push([spanStart, owner.length]);
+          }
+          spanStart = undefined;
+          visit(child, context);
+        } else {
+          if (spanStart === undefined) spanStart = owner.length;
+          visit(child, context);
+        }
+      }
+      if (spanStart !== undefined && owner.length > spanStart) {
+        closedDetails.push([spanStart, owner.length]);
+      }
+      inClosedDetails = false;
+    } else {
+      for (const child of children) visit(child, context);
+    }
 
     if (fenced) fences.add(owner.length);
     if (walled) walls.add(owner.length);
@@ -448,6 +476,7 @@ export const pagePassages = (
     enclosing,
     breaks,
     spans: finalSpans,
+    closedDetails,
     said: (identity: string): string => {
       const span = finalSpans.get(identity);
       return span === undefined ? "" : text.slice(span[0], span[1]).trim();

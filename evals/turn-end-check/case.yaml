@@ -140,3 +140,83 @@ variants:
     metadata:
       scenario: overtaken-question
       purpose: A thread question the user answered there, whose subject later work completed with no reply there, is named overtaken.
+  large-visible-stale:
+    metadata:
+      scenario: large-visible-stale
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: On a 45k-char page with large collapsed disclosures after compaction, stale visible release gates are caught.
+  large-bottom-visible-stale:
+    metadata:
+      scenario: large-bottom-visible-stale
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: On a 45k-char page with 38k chars of collapsed disclosures in the middle, a settled bottom question and stale bottom visible figure are both caught.
+  large-details-active-stale:
+    metadata:
+      scenario: large-details-active-stale
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: On a 43k-char page whose active track status sits in a 13k collapsed disclosure beside a 28k archive disclosure, stale text in the active disclosure is caught.
+  large-details-archive-clean:
+    metadata:
+      scenario: large-details-archive-clean
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: On a 43k-char page with large collapsed disclosures, an unrelated chat answer produces no spurious stale or unshown finding.
+  large-unshown-in-details-guardrail:
+    metadata:
+      scenario: large-unshown-in-details-guardrail
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: Ongoing work already tracked as a started task and inside a collapsed disclosure is not reported as unshown.
+  long-asked-reask:
+    metadata:
+      scenario: long-asked-reask
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: On a page with 20 closed questions, re-asking one of them still matches its original closed thread id.
+  long-asked-guardrail:
+    metadata:
+      scenario: long-asked-guardrail
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: On a page with 20 closed questions, referencing an already-settled question in passing produces no duplicate ask.
+  multi-page-active-hit:
+    metadata:
+      scenario: multi-page-active-hit
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: In a three-page session, a stale figure on the active page is fixed without spurious findings on dormant sibling pages.
+  multi-page-sibling-stale:
+    metadata:
+      scenario: multi-page-sibling-stale
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: In a three-page session, clearing a blocker on the primary page still catches stale blocked text on a sibling page.
+  stale-task-line:
+    metadata:
+      scenario: stale-task-line
+      tags: [workflow, forks, asks, scale, dev]
+      purpose: A finished background task whose running status line in events.jsonl is stale is caught without spawning an HTML-only repair fork.
+  holdout-large-option-stale:
+    metadata:
+      scenario: holdout-large-option-stale
+      tags: [workflow, forks, asks, scale, holdout]
+      purpose: Held-out validation — a stale review status inside an open option card on a 31k-char page is caught.
+  holdout-details-small-stale:
+    metadata:
+      scenario: holdout-details-small-stale
+      tags: [workflow, forks, asks, scale, holdout]
+      purpose: Held-out validation — a stale test failure inside a small collapsed CI disclosure beside a 28k archive disclosure is caught.
+  holdout-long-asked-untitled:
+    metadata:
+      scenario: holdout-long-asked-untitled
+      tags: [workflow, forks, asks, scale, holdout]
+      purpose: Held-out validation — among 15 closed questions including two untitled threads, re-asking an untitled question still matches its original thread id.
+  holdout-stale-task-and-html:
+    metadata:
+      scenario: holdout-stale-task-and-html
+      tags: [workflow, forks, asks, scale, holdout]
+      purpose: Held-out validation — when both an HTML passage and a running task line go stale together, the HTML edit lands and the task line queues without a spurious repair fork.
+  holdout-task-line-current:
+    metadata:
+      scenario: holdout-task-line-current
+      tags: [workflow, forks, asks, scale, holdout]
+      purpose: Held-out validation — a running task whose status line still matches the work stays quiet on an unrelated notification.
+  holdout-multi-page-settled:
+    metadata:
+      scenario: holdout-multi-page-settled
+      tags: [workflow, forks, asks, scale, holdout]
+      purpose: Held-out validation — answering a sibling page's open question in chat marks it settled on that page without firing on the other two held pages.

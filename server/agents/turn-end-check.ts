@@ -62,10 +62,12 @@
  *   The line quotes the agent's guidance for the choice, which compaction has often
  *   dropped by then.
  * - A new kind of finding is kept only if replays show that it catches the turns it is
- *   for, stays quiet on ordinary ones, and doesn't slow the fork. Left out so far:
- *   stale status lines, missed page steps, whether the agent followed its instructions
- *   (mostly noise), and a page section that reports a finding without the evidence
- *   behind it (which misses the case it is for and fires on others).
+ *   for, stays quiet on ordinary ones, and doesn't slow the fork. `task` separates stale
+ *   task/status lines (which live in `events.jsonl`) from HTML-only `stale` passages so
+ *   Leaf queues them straight to the agent instead of starting an HTML repair fork. Left
+ *   out so far: missed page steps, whether the agent followed its instructions (mostly
+ *   noise), and a page section that reports a finding without the evidence behind it
+ *   (which misses the case it is for and fires on others).
  *
  * Each page records its part of the check in its diagnostics, as `turn_end_check` and
  * `page_repair` observations. Claude Code keeps no copy of a fork's exchange, so these
@@ -137,6 +139,7 @@ import { Thread } from "./thread";
 const OPENING = "<leaf-fork-check>";
 const WRITER_MODEL = "opus";
 export const PAGE_TEXT_CHARS = 300_000;
+const DETAILS_BUDGET_CHARS = 25_000;
 
 export const GUIDANCE = [
   ["conversation-loop.md", "The user's **Questions** list holds"],
@@ -168,6 +171,7 @@ const WRITER =
 
 export const FOUND = {
   stale: "the page holding what no longer fits the work",
+  task: "a task or status line that no longer fits the work",
   settled: "a question already settled",
   unshown: "work no page shows",
   overtaken: "a thread of yours the user would misread",
@@ -214,7 +218,7 @@ const CheckAskItemSchema = Schema.Struct({
 });
 
 const CheckFindingItemSchema = Schema.Struct({
-  kind: Schema.Literals(["stale", "settled", "unshown", "overtaken"]),
+  kind: Schema.Literals(["stale", "task", "settled", "unshown", "overtaken"]),
   page: Schema.NonEmptyString,
   summary: Words,
   quote: Schema.String,
@@ -321,10 +325,11 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     if (how === undefined) continue;
     const name = q.source.kind === "message" ? q.id : `message:${q.message}`;
     if (!askedMap.has(name)) {
-      askedMap.set(
-        name,
-        `${name}, in ${threadNamed(q.thread)}, ${how}: ${questionWords(q)}`,
-      );
+      const title = q.thread !== null ? durable.threads.get(q.thread)?.title : null;
+      const summary = title
+        ? `"${title}"`
+        : `untitled: ${[...questionWords(q)].slice(0, 120).join("")}`;
+      askedMap.set(name, `${name}, ${summary} (${how})`);
     }
   }
 
@@ -354,7 +359,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     );
   }
 
-  const rawText = pagePassagesText(reading);
+  const rawText = pagePassagesText(reading, DETAILS_BUDGET_CHARS);
   const title = reading.active?.reading.document.title ?? "";
   return {
     title,
@@ -665,6 +670,18 @@ const loggedSummary = (applied: {
   );
 };
 
+/** Attach shared `usage`/`writer` once per multi-page run so summing observations doesn't double-count. */
+const runForPage = (
+  run: Readonly<Record<string, unknown>>,
+  recordUsage: boolean,
+  totalPages: number,
+): Readonly<Record<string, unknown>> => {
+  const shared = totalPages > 1 ? { pages: totalPages } : {};
+  if (recordUsage) return { ...run, ...shared };
+  const { usage: _u, writer: _w, ...rest } = run;
+  return { ...rest, ...shared };
+};
+
 const noteCheck = (
   pageDir: string,
   sessionId: string,
@@ -718,6 +735,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   const repairs: Array<ForkInstruction> = [];
   let dropped: string | undefined;
   let lastError: string | undefined;
+  let usageRecorded = false;
 
   for (const resolved of held) {
     const pageDir = resolved.claim.page;
@@ -727,8 +745,9 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
       yield* noteCheck(pageDir, sessionId, asked, {
         asks: [],
         findings: [],
-        ...run,
+        ...runForPage(run, !usageRecorded, held.length),
       });
+      usageRecorded = true;
       continue;
     }
 
@@ -904,8 +923,9 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
       ...(hereDropped ? { dropped: hereDropped } : {}),
       ...(hereRepair ? { repair: hereRepair } : {}),
       ...(hereError ? { error: hereError } : {}),
-      ...run,
+      ...runForPage(run, !usageRecorded, held.length),
     });
+    usageRecorded = true;
   }
 
   return {
@@ -948,8 +968,13 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   const noteAll = (outcome: Readonly<Record<string, unknown>>) =>
     Effect.gen(function* () {
       const held = yield* claims.held(sessionId);
-      for (const r of held) {
-        yield* noteCheck(r.claim.page, sessionId, asked, outcome);
+      for (const [idx, r] of held.entries()) {
+        yield* noteCheck(
+          r.claim.page,
+          sessionId,
+          asked,
+          runForPage(outcome, idx === 0, held.length),
+        );
       }
     });
 
@@ -1121,12 +1146,11 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
   if (payload["step_failed"]) {
     const failed = `Leaf applied nothing from this report: ${String(payload["failed"] ?? "")}`;
     const pages = yield* claims.held(sessionId);
-    for (const r of pages) {
+    for (const [idx, r] of pages.entries()) {
       yield* noteCheck(r.claim.page, sessionId, asked, {
         asks: answer.asks.filter((a) => a.page === r.claim.page),
         findings: answer.findings.filter((f) => f.page === r.claim.page),
-        ...run,
-        writer: writerRun,
+        ...runForPage({ ...run, writer: writerRun }, idx === 0, pages.length),
         failed,
       });
     }

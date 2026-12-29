@@ -133,6 +133,7 @@ function planStepProps(step          , get          )                {
   const { record, steps } = step;
   const standing = stepStanding(step);
   const start = "start" in record ? record.start : null;
+  const runningText = start?.text || null;
   return {
     key: record.id,
     standing,
@@ -142,14 +143,16 @@ function planStepProps(step          , get          )                {
       standing !== "user" && record.state === "running" && start
         ? ageProps(start.ts, get)
         : null,
-    runningText: start ? start.text : null,
-    detail: start
+    runningText,
+    detail: runningText
       ? null
       : record.end?.detail
         ? [agentSays(record.end.detail)]
         : record.state === "on_hold"
           ? runOf(ownTaskWord(record, get(agentAtom)))
-          : null,
+          : "detail" in record && record.detail
+            ? [agentSays(record.detail)]
+            : null,
     steps: steps.map((child) => planStepProps(child, get)),
   };
 }
@@ -178,7 +181,7 @@ const workOn = (item                     , agent        ) => ({
   word: workStatus(item, agent),
   ...(item.kind === "task" && item.record.source.kind === "task"
     ? {
-        line: item.record.start ? agentSays(item.record.start.text) : null,
+        line: item.record.start?.text ? agentSays(item.record.start.text) : null,
         since: item.record.start?.ts ?? null,
       }
     : {
@@ -442,7 +445,9 @@ export const createWorkLists = Effect.gen(function* () {
       const showStage =
         item.record.source.kind !== "task" ||
         reason ||
-        state === "on_hold" ||
+        (state === "on_hold" &&
+          "detail" in item.record &&
+          Boolean(item.record.detail)) ||
         state === "stalled";
       if (showStage || work.since)
         end = {
@@ -506,7 +511,7 @@ export const createWorkLists = Effect.gen(function* () {
           : (conversation?.key ?? null),
       end,
       runningLine: work?.line ?? null,
-      result: answer || (ending ? workResult(get, item) : null),
+      result: answer || workResult(get, item),
       state: item.record.state,
       previewAt,
     };

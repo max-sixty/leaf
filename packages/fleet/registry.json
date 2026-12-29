@@ -228,18 +228,6 @@
             "prompt": {
               "type": "string",
               "pattern": "\\S"
-            },
-            "repo": {
-              "type": "string"
-            },
-            "harness": {
-              "enum": ["claude-code", "codex", "antigravity"]
-            },
-            "branch": {
-              "type": "string"
-            },
-            "model": {
-              "type": "string"
             }
           },
           "required": ["request", "asked", "prompt"]

@@ -309,8 +309,23 @@ for (const { name, requiredPaths } of AIM_PRESS_CASES) {
           `⌥-clicking ${label} in ${name} outlined elements with no box`,
         ).toEqual([]);
 
+        // Where Escape lands, read just before it: Firefox once kept the draft open
+        // after it (#12602), and the trace records neither focus nor tooltips.
+        const escapeMeets = await page.evaluate(() => {
+          const at = document.activeElement;
+          const tips = [...document.querySelectorAll("[role=tooltip]")].map((tip) =>
+            (tip.textContent ?? "").trim(),
+          );
+          const focus = at
+            ? `${at.tagName.toLowerCase()}.${[...at.classList].join(".")}`
+            : "none";
+          return `focus ${focus}, tooltips ${JSON.stringify(tips)}`;
+        });
         await page.keyboard.press("Escape");
-        await expect(draft).toBeHidden();
+        await expect(
+          draft,
+          `Escape after ⌥-clicking ${label} in ${name} met ${escapeMeets}`,
+        ).toBeHidden();
         await page.evaluate(() => {
           (document.activeElement as HTMLElement | null)?.blur?.();
         });

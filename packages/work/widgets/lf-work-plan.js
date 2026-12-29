@@ -77,7 +77,7 @@ const WorkPlanReading = UiAtom.share(
           : null;
       } else if (state === "on_hold") {
         status = "On hold";
-        detail = task?.status?.text;
+        detail = "detail" in item && item.detail ? task?.status?.text : null;
       } else if (task) {
         status = task.status?.text;
         detail = task.detail;

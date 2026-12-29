@@ -1489,7 +1489,7 @@ test("the agent's work shows every word of a task", async ({
     subject: { kind: "element", id: "orders" },
     title: words,
     state: "on_hold",
-    waiting_on: words,
+    detail: words,
   });
   const page = await openPage(
     await browser.newPage({ viewport: { width: 390, height: 844 } }),
@@ -1560,7 +1560,7 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
     subject: { kind: "page" },
     title: "Sign the release",
     state: "on_hold",
-    waiting_on: "a certificate",
+    detail: "a certificate",
   });
   await served.appendEvent({
     kind: "comment",

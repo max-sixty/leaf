@@ -26,7 +26,12 @@ const Work = UiAtom.share(
       const { state, outcome, reason } = item;
       const title = nameOf(get, item);
       const running = state === "running" && reason === null;
-      const detail = state === "on_hold" ? status?.text : row.detail;
+      const detail =
+        state === "on_hold"
+          ? "detail" in item && item.detail
+            ? status?.text
+            : null
+          : row.detail;
       return {
         id,
         title,

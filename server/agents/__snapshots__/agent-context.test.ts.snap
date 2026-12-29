@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 36,
-    "delivery_clauses_distinct_total_chars": 15817,
+    "delivery_clauses_distinct_total_chars": 15807,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -697,8 +697,8 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "answering.reply",
         "answering.status",
       ],
-      "chars": 431,
-      "opening": "Your tasks in the batch's \`on_hold\` are on hold for what",
+      "chars": 421,
+      "opening": "Your tasks in the batch's \`on_hold\` are on hold, with",
       "when": [
         {
           "required": [

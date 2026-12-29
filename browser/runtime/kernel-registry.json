@@ -47,7 +47,6 @@
       "--lf-code-size",
       "--lf-col",
       "--lf-col-pad",
-      "--lf-compose-action-foot",
       "--lf-compose-pad-block",
       "--lf-compose-pad-inline-end",
       "--lf-compose-pad-inline-start",
@@ -703,7 +702,7 @@
         },
         {
           "when": { "required": ["on_hold"] },
-          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
         }
       ],
       "status": [
@@ -717,7 +716,7 @@
         },
         {
           "when": { "required": ["on_hold"] },
-          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
         }
       ]
     },
@@ -1042,12 +1041,12 @@
                   "pattern": "\\S",
                   "not": { "pattern": "[\\r\\n]" }
                 },
-                "state": { "enum": ["waiting", "later", "on_hold"] },
-                "waiting_on": {
+                "state": { "enum": ["waiting", "running", "later", "on_hold"] },
+                "detail": {
                   "type": "string",
                   "minLength": 1,
-                  "pattern": "\\S",
-                  "not": { "pattern": "[\\r\\n]" }
+                  "maxLength": 500,
+                  "pattern": "\\S"
                 },
                 "gates": {
                   "type": "array",
@@ -1057,19 +1056,7 @@
                 }
               },
               "required": ["title"],
-              "additionalProperties": false,
-              "dependentSchemas": {
-                "state": {
-                  "not": {
-                    "properties": { "state": { "const": "on_hold" } },
-                    "not": { "required": ["waiting_on"] }
-                  }
-                },
-                "waiting_on": {
-                  "required": ["state"],
-                  "properties": { "state": { "const": "on_hold" } }
-                }
-              }
+              "additionalProperties": false
             },
             "ephemeral": { "const": true },
             "unannounced": { "const": true },
@@ -1440,12 +1427,13 @@
             },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 },
-            "state": { "enum": ["waiting", "later", "on_hold"] },
-            "waiting_on": {
+            "turn": { "type": "string", "minLength": 1 },
+            "state": { "enum": ["waiting", "running", "later", "on_hold"] },
+            "detail": {
               "type": "string",
               "minLength": 1,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
+              "maxLength": 500,
+              "pattern": "\\S"
             },
             "gates": {
               "type": "array",
@@ -1464,52 +1452,6 @@
             "seq",
             "subject",
             "title"
-          ],
-          "additionalProperties": false,
-          "dependentSchemas": {
-            "state": {
-              "not": {
-                "properties": { "state": { "const": "on_hold" } },
-                "not": { "required": ["waiting_on"] }
-              }
-            },
-            "waiting_on": {
-              "required": ["state"],
-              "properties": { "state": { "const": "on_hold" } }
-            }
-          }
-        }
-      },
-      "start": {
-        "record": {
-          "type": "object",
-          "properties": {
-            "attention": { "type": "boolean" },
-            "id": { "type": "string", "minLength": 1 },
-            "ts": { "type": "string", "minLength": 1 },
-            "author": { "const": "agent" },
-            "kind": { "const": "start" },
-            "seq": { "type": "integer", "minimum": 1 },
-            "item": { "type": "string", "minLength": 1 },
-            "text": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
-            },
-            "turn": { "type": "string", "minLength": 1 },
-            "agent": { "type": "string", "minLength": 1 },
-            "session": { "type": "string", "minLength": 1 }
-          },
-          "required": [
-            "attention",
-            "id",
-            "ts",
-            "author",
-            "kind",
-            "seq",
-            "item",
-            "text"
           ],
           "additionalProperties": false
         }
@@ -1543,22 +1485,15 @@
             "seq": { "type": "integer", "minimum": 1 },
             "item": { "type": "string", "minLength": 1 },
             "state": {
-              "enum": ["waiting", "later", "on_hold", "done", "failed", "dropped"]
-            },
-            "following": {
-              "type": "object",
-              "properties": {
-                "page": { "type": "string", "minLength": 1 },
-                "task": { "type": "string", "minLength": 1 }
-              },
-              "required": ["page", "task"],
-              "additionalProperties": false
-            },
-            "waiting_on": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
+              "enum": [
+                "running",
+                "waiting",
+                "later",
+                "on_hold",
+                "done",
+                "failed",
+                "dropped"
+              ]
             },
             "gates": {
               "type": "array",
@@ -1571,6 +1506,7 @@
               "maxLength": 500,
               "pattern": "\\S"
             },
+            "turn": { "type": "string", "minLength": 1 },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 }
           },
@@ -1583,28 +1519,6 @@
             "seq",
             "item",
             "state"
-          ],
-          "oneOf": [
-            {
-              "properties": { "state": { "const": "on_hold" }, "detail": false },
-              "required": ["waiting_on"]
-            },
-            {
-              "properties": {
-                "state": { "enum": ["waiting", "later"] },
-                "waiting_on": false,
-                "following": false,
-                "detail": false
-              }
-            },
-            {
-              "properties": {
-                "state": { "enum": ["done", "failed", "dropped"] },
-                "waiting_on": false,
-                "following": false,
-                "gates": false
-              }
-            }
           ],
           "additionalProperties": false
         }

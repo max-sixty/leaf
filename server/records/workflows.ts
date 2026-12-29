@@ -239,7 +239,7 @@ const handedOver = (params: {
     const tsSource = failure ?? pickup ?? source;
 
     const line: ServedWorkflowLine =
-      start !== null
+      start !== null && start.text !== null
         ? { detail: start.text, detail_seq: start.seq }
         : { detail: null, detail_seq: null };
     const common = {

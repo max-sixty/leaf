@@ -1193,7 +1193,7 @@ const testEmojiOpenTasksMultiRoundAndFailedTxn = Effect.fnUntraced(function* ({
           subject: { kind: "page" },
           title: "Process Monday export",
           state: "on_hold",
-          waiting_on: "the Monday file",
+          detail: "the Monday file",
         });
         const { record: plainTask } = yield* txn.appendAdmitted({
           kind: "task",
@@ -1210,14 +1210,8 @@ const testEmojiOpenTasksMultiRoundAndFailedTxn = Effect.fnUntraced(function* ({
           session: "sess-no45",
           subject: { kind: "page" },
           title: "Build report",
-        });
-        yield* txn.appendAdmitted({
-          kind: "start",
-          author: "agent",
-          agent: "Claude",
-          session: "sess-no45",
-          item: startedTask.id,
-          text: "building the report now",
+          state: "running",
+          detail: "building the report now",
         });
         return { heldTask, plainTask, startedTask };
       }),

@@ -2037,23 +2037,15 @@ describe("event door, state schema, data patches, layers, and source errors", ()
 
         yield* sessions.promptTurn(sid, "turn-2");
         yield* withPageTransaction(pageDir, {}, (tx) =>
-          Effect.gen(function* () {
-            const opened = yield* tx.appendAdmitted({
-              kind: "task",
-              author: "agent",
-              agent: "Claude",
-              session: sid,
-              title: "editing draft",
-              subject: { kind: "page" },
-            });
-            yield* tx.appendAdmitted({
-              kind: "start",
-              author: "agent",
-              agent: "Claude",
-              session: sid,
-              item: opened.record.id,
-              text: "editing draft",
-            });
+          tx.appendAdmitted({
+            kind: "task",
+            author: "agent",
+            agent: "Claude",
+            session: sid,
+            title: "editing draft",
+            subject: { kind: "page" },
+            state: "running",
+            detail: "editing draft",
           }),
         );
         const runningSuppressed = yield* c.json("/api/state");

@@ -18,7 +18,7 @@ const PAGE = leafPage(
 <lf-option id="flag-first" label="Flag first"><strong>Flag first</strong> Ship dark.</lf-option>
 <lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong> Verify, then flip.</lf-option>
 </lf-options></lf-group>
-<lf-risk-note id="risk"></lf-risk-note>
+<lf-group id="ask" label="Go ahead?"><lf-risk-note id="risk"></lf-risk-note></lf-group>
 <lf-group id="prepared-q" label="Which label?">
 <lf-playground id="prepared-playground" controls="top">
 <form><label id="label">Label <input name="label" value="Prepared"></label><button>Use these settings</button></form>

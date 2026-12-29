@@ -91,7 +91,6 @@ import {
   under,
 } from "../lib/shadow-tree.js";
 import { placeOf, questionBound } from "../records/current-target.js";
-import { declarationFor } from "../state/registry.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
 import { isTask } from "../state/work/source.js";
 import { readAtom,               } from "../base/state-atom.js";
@@ -818,13 +817,14 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
-      const answer = reading.work.byId.get(`widget:${entry.e.widget}`)?.answer;
-      // Shown on what the answer picked, so one that picks nothing keeps its marker.
+      // An answer that picks some of the widget's members shows on them that the agent has
+      // it (`delivered`), so the margin adds no second mark.
       const drawn =
         ["sent", "pickup"].includes(face.kind) &&
         !receipt.unheld &&
-        [answer?.value ?? []].flat().length > 0 &&
-        declarationFor(byId(entry.e.widget))?.question?.receipt;
+        entry.spec.record?.kind === "attribute" &&
+        Array.isArray(entry.value) &&
+        entry.value.length > 0;
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,

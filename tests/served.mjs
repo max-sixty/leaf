@@ -112,8 +112,5 @@ export const servedGestureCases = () => structuredClone(RECORDS.gesture_cases);
 // that reading, the answer to a request naming it, and the whole answer.
 export const servedTails = () => structuredClone(RECORDS.tails);
 
-// Cross-runtime typed question values use the same real server fold.
-export const servedQuestionValues = () => structuredClone(RECORDS.question_values);
-
 // `state_definition_cases.json`'s pairs as the definitions the server records.
 export const servedStateDefinitions = () => structuredClone(RECORDS.state_definitions);

@@ -20,7 +20,7 @@
     "verbs": {
       "hand": {
         "unit": "letter",
-        "attention": true,
+        "task": true,
         "detail": {
           "properties": {
             "letter": {
@@ -129,7 +129,6 @@
       },
       "mention": {
         "unit": "point",
-        "unsent": true,
         "detail": {
           "properties": {
             "point": {
@@ -172,7 +171,6 @@
       },
       "write": {
         "unit": "letter",
-        "unsent": true,
         "detail": {
           "properties": {
             "letter": {
@@ -213,7 +211,7 @@
       },
       "bring": {
         "unit": "mail",
-        "attention": true,
+        "task": true,
         "detail": {
           "properties": {
             "mail": {

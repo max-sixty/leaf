@@ -382,7 +382,6 @@ const SuggestionMount = Mount.makeStream(
                   {
                     id: `suggestion:${current.id}`,
                     kind: outcome ? "action" : "question",
-                    ...(outcome ? {} : { represents: true }),
                     text: outcome
                       ? `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change`
                       : "Accept or reject suggested change",
@@ -468,9 +467,8 @@ const SuggestionMount = Mount.makeStream(
             lastFocusedSlot = "lf-new";
         });
 
-        // Bridge for `question-view.ts` (`answerAll` / "Accept all"), which currently
-        // reflects `source[decision.verb](outcome)` on the host element.
-        Reflect.set(host, "decide", (outcome: Outcome) => triggerDecide(outcome));
+        // "Accept all" (`features/question-view.ts`) accepts each suggestion by this.
+        Reflect.set(host, "accept", () => triggerDecide("accept"));
 
         ensureOffer();
         const drawn = Atom.make((get) => {
@@ -488,7 +486,7 @@ const SuggestionMount = Mount.makeStream(
             stopFocus();
             withdrawOffer();
             clearEmphasis(host);
-            Reflect.deleteProperty(host, "decide");
+            Reflect.deleteProperty(host, "accept");
           }),
         );
 
@@ -547,16 +545,6 @@ const SuggestionMount = Mount.makeStream(
       }),
     ),
 );
-
-// What the question was answered with: the decision.
-function answerWords(value: unknown) {
-  return value !== null &&
-    typeof value === "object" &&
-    "outcome" in value &&
-    value.outcome === "accept"
-    ? "Accepted"
-    : "Rejected";
-}
 
 const SuggestionProps = Schema.Struct(widgetProps);
 
@@ -649,7 +637,6 @@ export const Suggestion = Html.component({
 });
 
 export default defineWidget("lf-suggestion", Suggestion, {
-  answerWords,
   word: (source) => changeWord(source.children),
   says: (source, get) => changeSubject(source.children, source.attrs.id ?? "", get),
 });

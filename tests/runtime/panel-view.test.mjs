@@ -31,7 +31,6 @@ import {
   PressPicker,
   SearchSteps,
 } from "/runtime/annotations/composing/page-search.js";
-import { HoldCardSeats } from "/runtime/panel/work-list-view.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { DoPress, pressesOn } from "/runtime/panel/presses.js";
 import {
@@ -440,7 +439,6 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
     }),
     (s) => {
       s.expectMount(PresentView({ opening: "3", route: "work-list" }));
-      s.expectMount(HoldCardSeats({ open: [] }));
       s.click(HtmlLocator.role("button", { name: "Question" }));
       assert.deepEqual(settlePresses(s), [["TurnedTab", { tab: "user" }]]);
       assert.deepEqual(settleHtmlCommands(s), [

@@ -115,10 +115,10 @@ for (const [change, was, now] of [
       await sending(page, "the answer", () => press(page));
 
       expect(await recorded(served)).toEqual([
-        ["choose", ["sat"]],
-        ["choose", ["sat", "sun"]],
-        ["choose", ["sat", "sun", "fri"]],
-        ["answer", ["fri", "sat", "sun"]],
+        ["mark", ["sat"]],
+        ["mark", ["sat", "sun"]],
+        ["mark", ["sat", "sun", "fri"]],
+        ["choose", ["fri", "sat", "sun"]],
       ]);
     },
   );

@@ -10,7 +10,6 @@ import {
   appendComment,
   centre,
   openPanelThread,
-  openQuestions,
   openThreads,
   PANEL_THREAD,
   panelField,
@@ -1825,18 +1824,6 @@ test("the reference lists the options of the group the user is in and no other's
     reference.locator('[role=option][data-lf-command="aim.comment"] kbd'),
   ).toHaveText(/^(⌥|Alt) click$/);
   await page.keyboard.press("Escape");
-
-  // Questions runs the choices that have no digit, a tenth option and Something else.
-  await openQuestions(page);
-  const card = page.locator(
-    `${panelView("work-list")} .lf-fp-work-item[data-lf-key="widget:opts-4"]`,
-  );
-  await card.getByRole("button", { name: "Something else", exact: true }).click();
-  await expect(page.locator("#opts-4 .lf-options-write leaf-text")).toBeFocused();
-  // Questions closed over the field, which it would have covered.
-  await openQuestions(page);
-  await card.getByRole("button", { name: "Option 10", exact: true }).click();
-  await expect(page.locator("#o4-9")).toHaveAttribute("selected", "");
 });
 
 test("quick shortcuts turned off stay off, leave every command runnable, and come back", async ({

@@ -11,7 +11,7 @@ interface Action {
   readonly author: string;
   readonly widget: string;
   readonly verb: string;
-  readonly detail: { readonly value: readonly string[] };
+  readonly detail: { readonly value: readonly string[] | null };
 }
 
 /** The page's logged widget actions, in the order the log holds them. */

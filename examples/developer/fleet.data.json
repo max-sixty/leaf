@@ -19,10 +19,7 @@
         "why": "Two questions block the fitting",
         "goal": "baffles",
         "waiting": {
-          "questions": [
-            "fitting:w:0",
-            "fitting:w:1"
-          ],
+          "questions": ["fitting:w:0", "fitting:w:1"],
           "unread": []
         }
       },
@@ -32,10 +29,7 @@
         "why": "Importer waits on a column name",
         "goal": "survey",
         "waiting": {
-          "questions": [
-            "release:w:0",
-            "schema:w:0"
-          ],
+          "questions": ["release:w:0", "schema:w:0"],
           "unread": []
         }
       },
@@ -46,10 +40,7 @@
         "goal": "survey",
         "waiting": {
           "questions": [],
-          "unread": [
-            "notes:m0",
-            "notes:m1"
-          ]
+          "unread": ["notes:m0", "notes:m1"]
         }
       },
       {

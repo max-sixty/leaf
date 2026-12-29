@@ -990,7 +990,10 @@ export function waitingTitle(pages: readonly FleetPage[]): string | null {
 
 /** A question as the summary shows it (`summary.ts`): where a Sweep would stop for it,
  *  with its session's name. */
-export type SummaryQuestion = Pick<SweepStop, "pageKey" | "label" | "target" | "thread"> &
+export type SummaryQuestion = Pick<
+  SweepStop,
+  "pageKey" | "label" | "target" | "thread"
+> &
   Readonly<{
     key: string;
     session: string;
@@ -1020,15 +1023,17 @@ export const summaryGoals = (
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap(({ pages, title: session }) =>
-        sweepStops(pages, new Set()).map(({ pageKey, item, label, target, thread }) => ({
-          key: `${pageKey}:${item ?? "terminal"}`,
-          pageKey,
-          label,
-          target,
-          thread,
-          session,
-          left: false,
-        })),
+        sweepStops(pages, new Set()).map(
+          ({ pageKey, item, label, target, thread }) => ({
+            key: `${pageKey}:${item ?? "terminal"}`,
+            pageKey,
+            label,
+            target,
+            thread,
+            session,
+            left: false,
+          }),
+        ),
       ),
     }))
     .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);
@@ -1048,7 +1053,10 @@ export function heldGoals(
   return [
     ...seen.map((goal) => ({
       ...goal,
-      questions: goal.questions.map((one) => ({ ...one, left: !standing.has(one.key) })),
+      questions: goal.questions.map((one) => ({
+        ...one,
+        left: !standing.has(one.key),
+      })),
     })),
     ...(since.length
       ? [{ id: SINCE, title: "Just asked", says: null, questions: since }]

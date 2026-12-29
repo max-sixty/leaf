@@ -123,7 +123,9 @@ const Standing = UiAtom.share(
           about: thread.anchor?.datum ?? null,
           label: thread.anchor?.shown?.label ?? null,
           quote: thread.anchor?.quote ?? null,
-          messages: thread.turns.map((turn) => [turn.key, turn.content_version] as const),
+          messages: thread.turns.map(
+            (turn) => [turn.key, turn.content_version] as const,
+          ),
         },
       ]),
     ),
@@ -360,7 +362,10 @@ export const Summary = Html.component({
             : null,
           // Where other messages came between, one names the thread it goes on with.
           at && !one.first && before?.thread !== one.thread
-            ? h.p.key("answers").class("lf-fleet-answers").children(quotedInline(at.name, 60))
+            ? h.p
+                .key("answers")
+                .class("lf-fleet-answers")
+                .children(quotedInline(at.name, 60))
             : null,
           ThreadPart(h, {
             key: "message",
@@ -505,9 +510,9 @@ export const Summary = Html.component({
                               .key("to")
                               .class("lf-fleet-replying")
                               .children(
-                                h.p.class("lf-fleet-answers").children(
-                                  quotedInline(replying.name, 60),
-                                ),
+                                h.p
+                                  .class("lf-fleet-answers")
+                                  .children(quotedInline(replying.name, 60)),
                                 word("lf-fleet-word", Message.WantedBox()).children(
                                   "New message",
                                 ),

@@ -26,18 +26,12 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "thread",
-                  "line",
-                  "failed"
-                ],
+                "required": ["thread", "line", "failed"],
                 "additionalProperties": false
               }
             }
           },
-          "required": [
-            "answers"
-          ],
+          "required": ["answers"],
           "additionalProperties": false
         }
       },
@@ -67,11 +61,7 @@
                     "pattern": "\\S"
                   }
                 },
-                "required": [
-                  "id",
-                  "title",
-                  "says"
-                ],
+                "required": ["id", "title", "says"],
                 "additionalProperties": false
               }
             },
@@ -111,27 +101,16 @@
                         }
                       }
                     },
-                    "required": [
-                      "questions",
-                      "unread"
-                    ],
+                    "required": ["questions", "unread"],
                     "additionalProperties": false
                   }
                 },
-                "required": [
-                  "session",
-                  "title",
-                  "why",
-                  "waiting"
-                ],
+                "required": ["session", "title", "why", "waiting"],
                 "additionalProperties": false
               }
             }
           },
-          "required": [
-            "goals",
-            "order"
-          ],
+          "required": ["goals", "order"],
           "additionalProperties": false
         }
       },
@@ -144,10 +123,7 @@
           "type": "object",
           "properties": {
             "agent": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             },
             "sessions": {
               "type": "array",
@@ -155,11 +131,7 @@
                 "type": "object",
                 "properties": {
                   "harness": {
-                    "enum": [
-                      "claude-code",
-                      "codex",
-                      "antigravity"
-                    ]
+                    "enum": ["claude-code", "codex", "antigravity"]
                   },
                   "session": {
                     "type": "string",
@@ -169,10 +141,7 @@
                     "type": "string"
                   },
                   "cwd": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
+                    "type": ["string", "null"]
                   },
                   "changes": {
                     "type": "array",
@@ -181,10 +150,7 @@
                       "properties": {
                         "path": {
                           "description": "The worktree's root, or null for a branch read from `origin`.",
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "repository": {
                           "description": "The name of the directory its repository is in.",
@@ -192,10 +158,7 @@
                         },
                         "branch": {
                           "description": "Its branch, or null where the worktree's HEAD is detached.",
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "added": {
                           "description": "Lines added, those of uncommitted and untracked files included.",
@@ -223,21 +186,12 @@
                     }
                   }
                 },
-                "required": [
-                  "harness",
-                  "session",
-                  "name",
-                  "cwd",
-                  "changes"
-                ],
+                "required": ["harness", "session", "name", "cwd", "changes"],
                 "additionalProperties": false
               }
             }
           },
-          "required": [
-            "agent",
-            "sessions"
-          ],
+          "required": ["agent", "sessions"],
           "additionalProperties": false
         }
       }
@@ -274,16 +228,10 @@
               "type": "string"
             },
             "as": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "entry",
-            "as"
-          ]
+          "required": ["entry", "as"]
         },
         "unit": "entry"
       },
@@ -303,11 +251,7 @@
               "pattern": "\\S"
             }
           },
-          "required": [
-            "request",
-            "asked",
-            "prompt"
-          ]
+          "required": ["request", "asked", "prompt"]
         },
         "unit": "request",
         "task": true
@@ -331,12 +275,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "request",
-            "asked",
-            "page_key",
-            "title"
-          ]
+          "required": ["request", "asked", "page_key", "title"]
         },
         "unit": "request",
         "task": true
@@ -360,12 +299,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "request",
-            "asked",
-            "page_key",
-            "title"
-          ]
+          "required": ["request", "asked", "page_key", "title"]
         },
         "unit": "request",
         "task": true
@@ -382,11 +316,7 @@
               "format": "date-time"
             },
             "harness": {
-              "enum": [
-                "claude-code",
-                "codex",
-                "antigravity"
-              ]
+              "enum": ["claude-code", "codex", "antigravity"]
             },
             "session": {
               "type": "string",
@@ -396,13 +326,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "request",
-            "asked",
-            "harness",
-            "session",
-            "name"
-          ]
+          "required": ["request", "asked", "harness", "session", "name"]
         },
         "unit": "request",
         "task": true

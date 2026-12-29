@@ -1005,6 +1005,9 @@ export function waitingTitle(pages                      )                {
 
 
 
+
+
+
 /** What waits on the user under each of the agent's goals, in the order the rail draws
  *  the sessions: `sections` is the rail in Goal grouping. */
 export const summaryGoals = (
@@ -1020,15 +1023,17 @@ export const summaryGoals = (
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap(({ pages, title: session }) =>
-        sweepStops(pages, new Set()).map(({ pageKey, item, label, target, thread }) => ({
-          key: `${pageKey}:${item ?? "terminal"}`,
-          pageKey,
-          label,
-          target,
-          thread,
-          session,
-          left: false,
-        })),
+        sweepStops(pages, new Set()).map(
+          ({ pageKey, item, label, target, thread }) => ({
+            key: `${pageKey}:${item ?? "terminal"}`,
+            pageKey,
+            label,
+            target,
+            thread,
+            session,
+            left: false,
+          }),
+        ),
       ),
     }))
     .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);
@@ -1048,7 +1053,10 @@ export function heldGoals(
   return [
     ...seen.map((goal) => ({
       ...goal,
-      questions: goal.questions.map((one) => ({ ...one, left: !standing.has(one.key) })),
+      questions: goal.questions.map((one) => ({
+        ...one,
+        left: !standing.has(one.key),
+      })),
     })),
     ...(since.length
       ? [{ id: SINCE, title: "Just asked", says: null, questions: since }]

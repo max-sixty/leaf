@@ -1882,9 +1882,7 @@ const Fleet = Html.component({
         keepValue($.props, "railGroup", group),
       ),
     SetSummaryShows: ($, { shows }) =>
-      $.evolve({ summaryShows: shows }).run(
-        keepValue($.props, "summaryShows", shows),
-      ),
+      $.evolve({ summaryShows: shows }).run(keepValue($.props, "summaryShows", shows)),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
     // The reader looked away with the pointer still on the rail: the moves held so far
     // apply, and the rows hold again from where they now stand.

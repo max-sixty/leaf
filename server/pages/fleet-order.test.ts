@@ -212,7 +212,10 @@ describe("packages/fleet/scripts/order.ts", () => {
       // The goals stand, each session under its own, until an order gives them again.
       const again = yield* runOrder(fleet, "rows", [rows]);
       assert.include(again, '- launch: "Launch it". The posts are written.\n');
-      assert.include(again, "    your last reason: Reason 1\n    your last goal: launch");
+      assert.include(
+        again,
+        "    your last reason: Reason 1\n    your last goal: launch",
+      );
       yield* runOrder(fleet, "set", [], ranked(1, 2, 3));
       const kept = (yield* fleet.readSources)["fleet-order"] as {
         readonly value: {

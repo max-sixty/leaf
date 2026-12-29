@@ -1940,7 +1940,9 @@ test.describe("the summary", () => {
   };
 
   /** Fleet with the agent's goals, each session under its own. */
-  const serveGoals = async (serve: (html: string, on: typeof ON_FLEET) => Promise<ServedPage>) => {
+  const serveGoals = async (
+    serve: (html: string, on: typeof ON_FLEET) => Promise<ServedPage>,
+  ) => {
     const served = await serve(ORDERED, ON_FLEET);
     const placed = (key: string, title: string, goal: string, question: string) => ({
       session: `session-${key}`,
@@ -1976,7 +1978,8 @@ test.describe("the summary", () => {
         view.locator(".lf-fleet-goal").filter({
           has: page.getByRole("heading", { name: title }),
         }),
-      said: (words: string) => view.locator("[data-lf-said]").filter({ hasText: words }),
+      said: (words: string) =>
+        view.locator("[data-lf-said]").filter({ hasText: words }),
       show: (side: string) => view.getByRole("radio", { name: side, exact: true }),
     };
   };

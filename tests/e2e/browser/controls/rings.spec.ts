@@ -728,7 +728,6 @@ test(
 </lf-options></lf-group>
 <table><tr id="row"><td>First</td></tr><tr><td>Second</td></tr></table>`,
       ),
-      { reading: false },
     );
     const ids: Record<string, string> = {};
     for (const ident of ["said", "place", "row"] as const) {

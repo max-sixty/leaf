@@ -1018,11 +1018,9 @@ html:not([data-lf-live]) {
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);
   }
 }
-/* A symbol's face (`.lf-symbol-action`), and the inset the anchored comment box stands its actions
-   in (styles/components/response.css). */
+/* A symbol's face (`.lf-symbol-action`). */
 :root {
   --lf-symbol-action-face: 28px;
-  --lf-compose-action-inset: 6px;
 }
 /* The room a box of text that can scroll sideways keeps below its content for an
    overlay scrollbar's track (styles/components/code-face.css). */

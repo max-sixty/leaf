@@ -489,6 +489,7 @@ export const ThreadCardView = Html.component({
                   thread: props.transcript.thread,
                   hint: props.reply.hint,
                   releases: props.reply.releases,
+                  ring: "over",
                 },
                 onEmit: {
                   Changed: () => ThreadCardMessage.ReplyChanged(),

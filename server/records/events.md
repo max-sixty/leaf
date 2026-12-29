@@ -53,18 +53,19 @@ Done by the agent:
   `version` lists it in `settles`, and then that version's markup stands in its place.
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
-  its thread, under the reply's id. `gates` lists the questions to keep out of
-  Questions, the list of what waits on the user, until the task ends. `parent_task`,
-  here or on a message of the agent's, names the task that the record it opens is a step
-  of.
+  its thread, under the reply's id. Either may open directly in `running` (starting work
+  with an optional `detail` line and `turn`), `waiting`, `later`, or `on_hold`. `gates`
+  lists the questions to keep out of Questions, the list of what waits on the user,
+  until the task ends. `parent_task`, here or on a message of the agent's, names
+  the task that the record it opens is a step of.
 - <a id="kind-task_status"></a>**`task_status`** changes the state of an open task the
-  agent opened itself, or ends the task, and either way ends the start on it. With
+  agent opened itself (`running`, `waiting`, `later`, `on_hold`), or ends it (`done`,
+  `failed`, `dropped`), with an optional `detail` line. `state: "running"` puts an own
+  task or an update the agent owes in hand (with `turn`), as a progress message carrying
+  `start` also does ("Messages"); any other status ends the start on the task. With
   `state: "done"` it can instead settle the user's answer on a page widget, which no
-  reply can.
-- <a id="kind-start"></a>**`start`** says the agent has a task in hand, with the line
-  the page's status shows. A progress message carrying `start` says the same
-  ("Messages"). `../agents/session-lifetime.md`, "Workflows and tasks", says when a
-  start ends.
+  reply can. `../agents/session-lifetime.md`, "Workflows and tasks", says when a start
+  ends.
 - <a id="kind-handover"></a>**`handover`** says that the agent has finished with the
   source it saved so far, so that Leaf may check it and show the user what is wrong with
   it. It also ends every earlier start. `leaf wait` writes it as a session starts to

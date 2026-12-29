@@ -351,7 +351,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         detail: { radius: 16 },
       },
     ];
-    const onHold = [{ id: "t1", text: "Redo the top line", waiting_on: "Q1" }];
+    const onHold = [{ id: "t1", text: "Redo the top line", detail: "Q1" }];
 
     const cases: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
       comment: { kind: "comment", ...untitled, ...owes("reply") },

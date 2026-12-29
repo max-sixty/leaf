@@ -372,6 +372,9 @@ importers:
       image-size:
         specifier: ^2.4.0
         version: 2.4.0
+      js-yaml:
+        specifier: 5.5.0
+        version: 5.5.0
       jsdom:
         specifier: 31.3.0
         version: 31.3.0

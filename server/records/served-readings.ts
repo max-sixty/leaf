@@ -382,7 +382,7 @@ const WorkflowBase = {
         turn: NullableString,
         seq: Schema.Int,
         ts: Schema.String,
-        text: Schema.String,
+        text: NullableString,
       }),
     ),
     "The starts that take the update in hand, each with its line, from which the hooks read whether one holds it now and what the agent has marked running (`activity.startHolds`).",
@@ -419,7 +419,7 @@ export const ServedStart = named(
   Schema.Struct({
     id: Schema.String,
     item: Schema.String,
-    text: Schema.String,
+    text: NullableString,
     seq: Schema.Int,
     ts: Schema.String,
     agent: NullableString,
@@ -776,9 +776,9 @@ export const ServedTask = named(
       source: ServedOwnTaskSource,
       message: Schema.Null,
       answer: Schema.Null,
-      waiting_on: doc(
+      detail: doc(
         NullableString,
-        "On an own task: what its work waits on, in the agent's words, while `on_hold` (`tasks`), or null.",
+        "On an own task: the note for its current open status (such as what an `on_hold` task waits on), in the agent's words, or null.",
       ),
       gates: doc(
         Strings,

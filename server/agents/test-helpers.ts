@@ -46,7 +46,6 @@ import type {
 import { HookTransport, type HookTransportService } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { Inference } from "./inference/index";
-import { startEvent } from "./page-ops";
 import { Presence, type PresenceService } from "./presence";
 import { Reconnect } from "./reconnect";
 import {
@@ -632,10 +631,16 @@ export const startItem = Effect.fnUntraced(function* (
   agent = "Pi",
 ) {
   const turn = yield* Sessions.use((s) => s.actingTurn(sessionId));
-  return yield* appendEvent(
-    pageDir,
-    startEvent(item, text, { agent, session: sessionId }, turn),
-  );
+  return yield* appendEvent(pageDir, {
+    kind: "task_status",
+    author: "agent",
+    agent,
+    session: sessionId,
+    ...(turn !== null ? { turn } : {}),
+    item,
+    state: "running",
+    detail: text,
+  });
 });
 
 export const hookLines = (

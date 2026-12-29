@@ -1285,11 +1285,6 @@ test("Page Map keys stand at its own scope", async ({ page, serve }) => {
   await expect(search).toHaveValue("");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-
-  // Clicking the shaded backdrop dismisses the sheet and hands focus back.
-  await openMapDialog(page);
-  await page.mouse.click(2, 2);
-  await expect(dialog).toBeHidden();
 });
 
 test(

@@ -116,7 +116,6 @@ import { withRenderingHold } from "../base/rendering.js";
 import { THREAD } from "./thread/selectors.js";
 import {
   DialogEvents,
-  ElementRefSchema,
   EntryPlaceSchema,
   dialogSlot,
   handOn,
@@ -124,7 +123,13 @@ import {
   modalDialog,
   placeHere,
 } from "./dialog-opening.js";
-import { contents, listenEvents, noop, strictRef } from "../lib/effect-helpers.js";
+import {
+  contents,
+  ElementRefSchema,
+  listenEvents,
+  noop,
+  strictRef,
+} from "../lib/effect-helpers.js";
 import {
   Atom,
   Command as UiCommand,
@@ -442,8 +447,7 @@ const ViewerOpeningSchema = Schema.Struct({
 });
 
 
-/** The viewer's opening while it stands open, null while it doesn't. `MediaViewerDialog`
- *  draws `MediaViewer` from it (document-root.js). */
+/** The viewer's opening while it stands open, null while it doesn't. */
 export const viewerOpening = Atom.make                      (null).pipe(Atom.keepAlive);
 
 // Open the viewer on what a press on `from` shows, each opening a viewer of its own.

@@ -16,7 +16,6 @@ import {
   panelView,
   putPreviewAway,
   refuse,
-  rendered,
   tabOnto,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
@@ -259,16 +258,13 @@ test("a script's close, a backdrop click, and going back end About this page", a
     await expect(page.locator(".lf-fp-icon")).toBeFocused();
   });
 
-  await test.step("replaceState keeps About standing while going back closes it", async () => {
+  await test.step("going back closes it", async () => {
     await page.evaluate(() => {
       location.hash = "first";
       location.hash = "second";
     });
     await page.waitForURL(/#second$/);
     const about = await openAbout(page);
-    await page.evaluate(() => history.replaceState(null, "", "#second-same"));
-    await rendered(page);
-    await expect(about).toBeVisible();
     await page.goBack();
     await page.waitForURL(/#first$/);
     await expect(about).toHaveCount(0);

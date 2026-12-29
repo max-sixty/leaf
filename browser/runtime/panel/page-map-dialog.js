@@ -31,7 +31,12 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { noop, objectRef, registered } from "../lib/effect-helpers.js";
+import {
+  ElementRefSchema,
+  noop,
+  objectRef,
+  registered,
+} from "../lib/effect-helpers.js";
 
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
@@ -55,7 +60,6 @@ import {
 import {
   CaretSchema,
   DialogEvents,
-  ElementRefSchema,
   EntryPlaceSchema,
   dialogSlot,
   handOn,
@@ -217,8 +221,7 @@ const MapOpeningSchema = Schema.Struct({
 
 
 /** The map's opening while it stands open, null while it doesn't, or `ended` where a
- *  move ended it with words typed in its search. `PageMapDialog` draws `PageMap`
- *  from an opening that stands (document-root.js). */
+ *  move ended it with words typed in its search. */
 const mapOpening = Atom.make                   (null).pipe(Atom.keepAlive);
 
 const needle = (query        ) => query.trim().toLocaleLowerCase();

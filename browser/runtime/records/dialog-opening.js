@@ -5,12 +5,7 @@
    Each is a native modal `<dialog>`, which the browser holds modal while the view says
    so (Effect UI's `.modal`), and not the kit's `Dialog`, which stands as a manual
    popover: every engine leaves a popover outside an open modal inert, and these open
-   over whatever the page shows, a page's own modal dialog included. `modalDialog` builds
-   the shared `<dialog>` element — `closedby="any"` for backdrop click dismissal, native
-   `cancel` interception, `.modal(...)` and `close` synchronization, the dialog's key
-   scope, and `keepPlace` mounted directly on the `<dialog>` itself. `dialogSlot` hosts
-   each opening atom in `ChromeRoot`, mounting one keyed instance per standing opening
-   and clearing it when that instance emits `DialogEvents.RequestedClose`. Escape is a
+   over whatever the page shows, a page's own modal dialog included. Escape is a
    row of each dialog's own key scope on the dialog, which the modal's boundary leaves
    every other key to (dom/keyboard/key-reading.ts).
 
@@ -69,7 +64,7 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { clearSelection } from "../dom/native-selection.js";
 
 import { readAtom,               } from "../base/state-atom.js";
-import { contents, elementRef, strictRef } from "../lib/effect-helpers.js";
+import { contents, strictRef } from "../lib/effect-helpers.js";
 
 
 /** The key of the history entry the user stands on. */
@@ -77,9 +72,6 @@ export const EntryPlaceSchema = Schema.NullOr(Schema.String);
 
 
 export const placeHere = ()             => window.navigation?.currentEntry?.key ?? null;
-
-/** A live DOM element carried by a dialog opening or close command. */
-export const ElementRefSchema = elementRef();
 
 /** The event every modal dialog emits once its native `<dialog>` has closed. */
 export const DialogEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
@@ -198,8 +190,8 @@ export const keepPlace =
           if (!at || at === placeHere()) return;
           navigation.removeEventListener("currententrychange", left);
           const words = { query: field?.value ?? "", caret: readCaret(field) };
-          registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
           closeNativeLayer(dialog);
+          registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
         };
         navigation?.addEventListener("currententrychange", left);
         yield* Effect.addFinalizer(() =>

@@ -107,7 +107,13 @@ import {
 } from "../../lib/controls.js";
 import { tooltip } from "../../lib/tooltip.js";
 import { actionClass } from "../../lib/control-faces.js";
-import { contents, noop, objectRef, registered } from "../../lib/effect-helpers.js";
+import {
+  contents,
+  ElementRefSchema,
+  noop,
+  objectRef,
+  registered,
+} from "../../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { Keyboard } from "../../dom/keyboard/shown-keys.js";
 import { AskKey, KeyScopeRows, pageCommand } from "../../dom/keyboard/key-scopes.js";
@@ -129,7 +135,6 @@ import { returnPlace } from "../../records/history.js";
 import {
   CaretSchema,
   DialogEvents,
-  ElementRefSchema,
   EntryPlaceSchema,
   dialogSlot,
   handOn,
@@ -429,8 +434,7 @@ const ReferenceOpeningSchema = Schema.Struct({
 
 
 /** The reference's opening while it stands open, null while it doesn't, or `ended`
- *  where a navigation ended it with words typed in its search. `CommandReferenceDialog`
- *  draws `CommandReference` from an opening that stands (document-root.js). */
+ *  where a navigation ended it with words typed in its search. */
 const referenceOpening = Atom.make                         (null).pipe(Atom.keepAlive);
 // An opening after `current`, with a key of its own, so it draws a reference of its own.
 const opening =

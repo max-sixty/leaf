@@ -270,8 +270,9 @@ leaf-composition-field,
   .lf-compose-field:has(> leaf-text:state(corner-taken)) {
     --lf-disc-ground: var(--lf-field-ground);
   }
-  .lf-compose-field[data-lf-send-pointed]:has(> leaf-text:state(corner-taken)) {
-    --lf-disc-rest: var(--lf-accent-tint);
+  .lf-compose-field[data-lf-send-pointed]:has(> leaf-text:state(corner-taken))
+    > .lf-compose-submit {
+    --lf-disc-rest: var(--lf-disc-tint);
   }
   .lf-compose-field:has(> leaf-text:state(corner-taken)) > .lf-compose-submit {
     transition: none;
@@ -632,7 +633,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    them. Where Copy is left out, the pair is one control wider than Edit, and in a
    short head it stands over the labels' end on the message's ground, as the head's
    controls do when they show (controls.css), which the pair always does. Both wear
-   the symbol's face, Save in its press's accent (field-frame.js, `data-lf-tone`). */
+   the symbol's face, Save in its press's accent (comment-field.js, `data-lf-tone`). */
 .lf-msg-controls:has(> .lf-msg-edit-actions)::before {
   opacity: 1;
   transition: none;

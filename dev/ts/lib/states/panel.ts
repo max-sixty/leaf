@@ -564,6 +564,7 @@ export async function panelRewriteGrown(
   );
   await page.keyboard.press("ControlOrMeta+Enter");
   await ctx.expect(messages).toHaveCount(sent);
+  await ctx.expect(messages.last()).not.toHaveAttribute("aria-busy", "true");
   await page.locator(".lf-fp-field leaf-text").click();
   await page.keyboard.press("ArrowUp");
   await ctx.expect(page.locator(".lf-msg-editor leaf-text")).toBeFocused();

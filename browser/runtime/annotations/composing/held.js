@@ -73,10 +73,14 @@ export const heldLayer = Layer.effectDiscard(
     });
     listen("pointerup", lift);
     listen("pointercancel", movedOn);
-    // Only a picture's menu stays shut: held words keep Copy and Share.
-    listen("contextmenu", (event) => {
-      if (readAtom(heldTarget) && closestAcross(eventSource(event), PICTURE))
+    // A held picture opens neither the phone's menu nor, as the finger lifts, Leaf's viewer.
+    // Held words keep Copy and Share.
+    for (const type of ["contextmenu", "click"]         )
+      listen(type, (event) => {
+        if (!readAtom(heldTarget) || !closestAcross(eventSource(event), PICTURE))
+          return;
         event.preventDefault();
-    });
+        event.stopPropagation();
+      });
   }),
 );

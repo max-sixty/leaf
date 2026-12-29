@@ -63,9 +63,9 @@ const ORDER_INSTRUCTIONS = `\
 You order the sessions of a sidebar listing a user's live agent sessions, so the
 session most worth their attention comes first. Each session is listed by its name, its
 agent, where it works and whether it is working now, then each page it holds: its title,
-where the agent's work on it stands, and what waits on the user (the questions in their Questions, and threads with
-messages they haven't read). The sidebar shows a session's pages beneath it in an order
-of its own, so you rank sessions, not pages.
+where the agent's work on it stands, and what waits on the user (the questions in their
+Questions, and threads with messages they haven't read). The sidebar shows a session's
+pages beneath it in an order of its own, so you rank sessions, not pages.
 
 Put first what the user's answers unblock most: a question other sessions' work depends
 on, a session that can't go on without it, a decision that takes one click. Put later

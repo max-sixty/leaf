@@ -135,11 +135,7 @@ export const askedAgain = (url: string): string =>
 /** Close a page or context, giving up on a browser that no longer answers, whose own
  *  end (`endBrowser`) takes what it holds. */
 const closeWithin = (close: () => Promise<unknown>): Effect.Effect<void> =>
-  Effect.promise(() =>
-    Promise.resolve()
-      .then(close)
-      .catch(() => undefined),
-  ).pipe(Effect.timeout("10 seconds"), Effect.ignore);
+  Effect.tryPromise(close).pipe(Effect.timeout("10 seconds"), Effect.ignore);
 
 const closeRenderPage = (page: Playwright.Page): Effect.Effect<void> =>
   closeWithin(async () => {

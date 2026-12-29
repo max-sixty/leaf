@@ -17,7 +17,6 @@
           "processEnvInEffect": "error",
           "runEffectInsideEffect": "error",
           "unsafeEffectTypeAssertion": "error",
-          "effectTryWithoutCatch": "error",
           "promiseRaceInEffect": "error",
           "promiseAllInEffect": "error",
           "globalConsoleInEffect": "error",

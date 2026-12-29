@@ -179,14 +179,11 @@ export const spawnJsonLinesChild = Effect.fn("harness.spawnJsonLinesChild")(func
     Stream.decodeText(),
     Stream.splitLines,
     Stream.runForEach((line) =>
-      Effect.try({
-        try: () => {
-          if (options.rawPath !== undefined) {
-            fsSync.appendFileSync(options.rawPath, `${line}\n`);
-          }
-          return JSON.parse(line) as JsonRecord;
-        },
-        catch: () => "parse-failed" as const,
+      Effect.try(() => {
+        if (options.rawPath !== undefined) {
+          fsSync.appendFileSync(options.rawPath, `${line}\n`);
+        }
+        return JSON.parse(line) as JsonRecord;
       }).pipe(
         Effect.flatMap((record) => Queue.offer(heard, record)),
         Effect.ignore,

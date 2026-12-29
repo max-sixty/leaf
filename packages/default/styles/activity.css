@@ -109,7 +109,3 @@ lf-activity .lf-activity-excerpt {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-lf-activity .lf-activity-empty {
-  margin: 0;
-  color: var(--lf-muted);
-}

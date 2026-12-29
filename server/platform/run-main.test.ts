@@ -113,11 +113,8 @@ const runSignalScenario = (
     if (options?.sendDuplicate === true) {
       yield* Effect.sleep("20 millis");
       yield* Effect.ignore(
-        Effect.try({
-          try: () => {
-            process.kill(Number(handle.pid), signal);
-          },
-          catch: () => "kill-failed" as const,
+        Effect.try(() => {
+          process.kill(Number(handle.pid), signal);
         }),
       );
     }

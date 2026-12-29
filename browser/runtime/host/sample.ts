@@ -836,11 +836,7 @@ export class SampleRuntime extends Context.Service<
             loadSemaphore.withPermit,
             Effect.flatMap(({ ready }) => upgraded(ready)),
             Effect.onInterrupt(() =>
-              Effect.promise(() =>
-                Promise.resolve()
-                  .then(() => retire(alloc, "destroyed"))
-                  .catch(() => undefined),
-              ),
+              Effect.ignore(Effect.tryPromise(async () => retire(alloc, "destroyed"))),
             ),
             (loading) =>
               Effect.raceFirst(

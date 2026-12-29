@@ -80,7 +80,7 @@
  * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
- * Notes. The view places each authored `<lf-diff-note>` in a `.lf-diff-note-outlet`
+ * Notes. The view places each authored `<lf-diff-note>` in a `.lf-code-note`
  * wrapper (`data-lf-authored`) under its line via `drawSource`, reading note addresses
  * directly from `props.children`. A closed file keeps its notes in its disclosure until
  * its source rows exist. A note whose coordinate is missing stays readable at the file's
@@ -117,7 +117,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   afterPresentation,
-  asSearchField,
   focusDestination,
   langForPath,
   onCurrentLocation,
@@ -1978,17 +1977,15 @@ const Connect = Mount.makeStream(
     ),
 );
 
-// The search field: Leaf's search field (`asSearchField`), whose words reach the
-// Model as the user types, with the height the files keep while a query applies: the
-// height the body reached on screen, down to the window's foot, so what follows the
-// diff in view stays put, and near the page's end the scroll cannot clamp the field out
-// from under the caret. Mounted on the field's container, which holds its Expand all
-// control too.
+// The search field, whose words reach the Model as the user types, with the height the
+// files keep while a query applies: the height the body reached on screen, down to the
+// window's foot, so what follows the diff in view stays put, and near the page's end
+// the scroll cannot clamp the field out from under the caret. Mounted on the field's
+// container, which holds its Expand all control too.
 const Search = Mount.makeStream("SearchDiffFiles", {}, (box             ) =>
   listenEvents             ((send, signal) => {
     const field = box.querySelector                  ("input");
     if (!field) return;
-    asSearchField(field);
     const typed = () => {
       const query = field.value ?? "";
       const body = field.closest(".lf-diff-body");
@@ -2209,11 +2206,11 @@ function threadOutlet(h   , key        , about                ) {
 // `data-lf-authored` on the generated outlet rather than on `<lf-diff-note>` itself
 // stops `diff-drawn.css`'s `@scope` without making `authoredHolder` or `passages.ts`
 // treat the first note's words as `<lf-diff>`'s own label. Where the note's line or file
-// is absent, the wrapper states the address it lost, which heads the note's card (notes.css).
+// is absent, the wrapper states the address it lost, which heads the note's card (diff-drawn.css).
 const drawNote = (h   , node               , unmatched                = null) =>
   h.div
     .key(`note:${node.key}`)
-    .class("lf-diff-note-outlet")
+    .class("lf-code-note")
     .attr("data-lf-authored", "")
     .attr("data-lf-unmatched", unmatched ?? undefined)
     .attr(

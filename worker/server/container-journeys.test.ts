@@ -270,16 +270,13 @@ const makeContainers = Effect.fnUntraced(function* (options: {
     const pageUrl = `http://127.0.0.1:${port}/example`;
 
     // A container that dies on restore/takeUp may close before answering `/api/state`.
-    const revision = yield* Effect.tryPromise({
-      try: async () => {
-        const stateRes = await fetch(`${pageUrl}/api/state`);
-        if (!stateRes.ok) return null;
-        const body = (await stateRes.json()) as {
-          readonly active?: { readonly revision?: number };
-        };
-        return body.active?.revision ?? null;
-      },
-      catch: () => "state-read-failed" as const,
+    const revision = yield* Effect.tryPromise(async () => {
+      const stateRes = await fetch(`${pageUrl}/api/state`);
+      if (!stateRes.ok) return null;
+      const body = (await stateRes.json()) as {
+        readonly active?: { readonly revision?: number };
+      };
+      return body.active?.revision ?? null;
     }).pipe(Effect.orElseSucceed(() => null));
 
     return {
@@ -315,20 +312,17 @@ const makeContainers = Effect.fnUntraced(function* (options: {
       readonly event: { readonly id: string };
     };
     const eventId = body.event.id;
-    const startRes = yield* Effect.tryPromise({
-      try: () =>
-        fetch(`${run.pageUrl}${AGENT_PATHS.start}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ event: eventId }),
-        }),
-      catch: () => "start-failed" as const,
-    }).pipe(Effect.orElseSucceed(() => undefined));
+    const startRes = yield* Effect.tryPromise(() =>
+      fetch(`${run.pageUrl}${AGENT_PATHS.start}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event: eventId }),
+      }),
+    ).pipe(Effect.orElseSucceed(() => undefined));
     if (startRes !== undefined) {
-      const startText = yield* Effect.tryPromise({
-        try: () => startRes.text(),
-        catch: () => "read-failed" as const,
-      }).pipe(Effect.orElseSucceed(() => ""));
+      const startText = yield* Effect.tryPromise(() => startRes.text()).pipe(
+        Effect.orElseSucceed(() => ""),
+      );
       assert.strictEqual(
         startRes.status,
         200,

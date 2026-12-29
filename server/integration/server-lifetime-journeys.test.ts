@@ -391,10 +391,7 @@ describe("integration/server-lifetime-journeys", () => {
           assert.isTrue(yield* cmdStop(pKeep));
           yield* keepSrv.exitCode;
           // Nudge the half-sent request; socket must close/reset promptly rather than stay open.
-          yield* Effect.try({
-            try: () => sock.write("\r\n"),
-            catch: () => "write-failed" as const,
-          }).pipe(Effect.ignore);
+          yield* Effect.try(() => sock.write("\r\n")).pipe(Effect.ignore);
           yield* Deferred.await(socketClosed).pipe(
             Effect.timeoutOrElse({
               duration: "10 seconds",

@@ -159,58 +159,53 @@ export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* 
     .exists(`${dbPath}-wal`)
     .pipe(Effect.orElseSucceed(() => false));
   return yield* Effect.acquireUseRelease(
-    Effect.try({
-      try: () =>
-        hasWal
-          ? new Database(dbPath, { readonly: true })
-          : new Database(
-              `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
-              constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
-            ),
-      catch: () => "sqlite-open-failed" as const,
-    }),
+    Effect.try(() =>
+      hasWal
+        ? new Database(dbPath, { readonly: true })
+        : new Database(
+            `${Bun.pathToFileURL(dbPath).href}?immutable=1`,
+            constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI,
+          ),
+    ),
     (db) =>
-      Effect.try({
-        try: () => {
-          const row = db
-            .query<
-              {
-                status: unknown;
-                not_fully_idle: unknown;
-                last_modified_time: unknown;
-                title: unknown;
-                has_active_child: unknown;
-              },
-              [string, string]
-            >(
-              "SELECT status, not_fully_idle, last_modified_time, title, " +
-                "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
-                "SELECT 1 FROM conversation_summaries " +
-                "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
-                ") ELSE 0 END AS has_active_child " +
-                "FROM conversation_summaries WHERE conversation_id = ?",
-            )
-            .get(sessionId, sessionId);
-          if (row === null) return null;
-          const rawNotIdle = row.not_fully_idle;
-          const notFullyIdle =
-            typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
-              ? Boolean(rawNotIdle)
-              : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
-          const rawTitle = row.title;
-          const title =
-            typeof rawTitle === "string" && rawTitle.trim().length > 0
-              ? rawTitle.trim()
-              : null;
-          return {
-            status: typeof row.status === "string" ? row.status : "",
-            notFullyIdle,
-            hasActiveChild: Boolean(row.has_active_child),
-            updated: normalizeSummaryInstant(row.last_modified_time),
-            title,
-          } satisfies SummaryRow;
-        },
-        catch: () => "sqlite-query-failed" as const,
+      Effect.try(() => {
+        const row = db
+          .query<
+            {
+              status: unknown;
+              not_fully_idle: unknown;
+              last_modified_time: unknown;
+              title: unknown;
+              has_active_child: unknown;
+            },
+            [string, string]
+          >(
+            "SELECT status, not_fully_idle, last_modified_time, title, " +
+              "CASE WHEN not_fully_idle != 0 THEN EXISTS(" +
+              "SELECT 1 FROM conversation_summaries " +
+              "WHERE parent_conversation_id = ? AND not_fully_idle != 0" +
+              ") ELSE 0 END AS has_active_child " +
+              "FROM conversation_summaries WHERE conversation_id = ?",
+          )
+          .get(sessionId, sessionId);
+        if (row === null) return null;
+        const rawNotIdle = row.not_fully_idle;
+        const notFullyIdle =
+          typeof rawNotIdle === "number" || typeof rawNotIdle === "boolean"
+            ? Boolean(rawNotIdle)
+            : ["1", "true"].includes(String(rawNotIdle).trim().toLowerCase());
+        const rawTitle = row.title;
+        const title =
+          typeof rawTitle === "string" && rawTitle.trim().length > 0
+            ? rawTitle.trim()
+            : null;
+        return {
+          status: typeof row.status === "string" ? row.status : "",
+          notFullyIdle,
+          hasActiveChild: Boolean(row.has_active_child),
+          updated: normalizeSummaryInstant(row.last_modified_time),
+          title,
+        } satisfies SummaryRow;
       }),
     (db) => Effect.sync(() => db.close()),
   ).pipe(Effect.orElseSucceed(() => null));

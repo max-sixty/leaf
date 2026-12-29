@@ -491,7 +491,7 @@ export class PageFinder extends Context.Service                               ()
             };
             const shown = travel.showMatch(segments);
             record();
-            yield* Effect.promise(() => shown.catch(() => undefined));
+            yield* Effect.ignore(Effect.tryPromise(() => shown));
             record();
           }),
         );

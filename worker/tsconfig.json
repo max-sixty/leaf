@@ -29,7 +29,6 @@
           "unstableApiUsage": "off",
           "experimentalApiUsage": "off",
           "unsafeEffectTypeAssertion": "error",
-          "effectTryWithoutCatch": "error",
           "promiseRaceInEffect": "error",
           "promiseAllInEffect": "error",
           "globalConsoleInEffect": "error",

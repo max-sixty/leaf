@@ -198,23 +198,20 @@ export const linesHolding = (
   filePath: string,
   marker: string,
 ): Effect.Effect<ReadonlyArray<string>> =>
-  Effect.try({
-    try: () => {
-      const mapped = Bun.mmap(filePath);
-      // Bun wraps a search's own offset past 2 GiB, so each search starts at a slice.
-      let rest = Buffer.from(mapped.buffer, mapped.byteOffset, mapped.byteLength);
-      const lines: Array<string> = [];
-      while (true) {
-        const hit = rest.indexOf(marker);
-        if (hit === -1) return lines;
-        const start = rest.subarray(0, hit).lastIndexOf("\n") + 1;
-        const length = rest.subarray(hit).indexOf("\n");
-        const end = length === -1 ? rest.length : hit + length;
-        lines.push(rest.subarray(start, end).toString());
-        rest = rest.subarray(end);
-      }
-    },
-    catch: () => "mmap-read-failed" as const,
+  Effect.try(() => {
+    const mapped = Bun.mmap(filePath);
+    // Bun wraps a search's own offset past 2 GiB, so each search starts at a slice.
+    let rest = Buffer.from(mapped.buffer, mapped.byteOffset, mapped.byteLength);
+    const lines: Array<string> = [];
+    while (true) {
+      const hit = rest.indexOf(marker);
+      if (hit === -1) return lines;
+      const start = rest.subarray(0, hit).lastIndexOf("\n") + 1;
+      const length = rest.subarray(hit).indexOf("\n");
+      const end = length === -1 ? rest.length : hit + length;
+      lines.push(rest.subarray(start, end).toString());
+      rest = rest.subarray(end);
+    }
   }).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
 
 export const processRunsByPid =

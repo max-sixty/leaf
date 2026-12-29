@@ -44,7 +44,6 @@ import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
 import {
-  drawNodes,
   SourceNodes,
   sourceText,
 
@@ -57,7 +56,6 @@ import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { OfferAnswers } from "./records/questions/offered.js";
 import { questionScope } from "./state/work/source.js";
 import { ScopeKeys,                     } from "./dom/keyboard/shown-keys.js";
-
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta,                 } from "./state/widget-output.js";
 
@@ -128,24 +126,6 @@ export const InputReading =              () =>
     (reading         )                        =>
       isRecord(reading) && "value" in reading && "origin" in reading,
   );
-
-/** Draw authored `children` inside Leaf's standard `<div data-lf-authored>` slot so
- *  widgets do not repeat `data-lf-authored` wrappers by hand. */
-export function drawAuthored     (
-  h             ,
-  children                       ,
-  options
-
-
-
-   ,
-) {
-  let box = h.span.attr("data-lf-authored", "");
-  if (options?.key !== undefined) box = box.key(options.key);
-  if (options?.class) box = box.class(options.class);
-  box = box.style(options?.style ?? { display: "contents" });
-  return box.children(drawNodes(h, children));
-}
 
 
 

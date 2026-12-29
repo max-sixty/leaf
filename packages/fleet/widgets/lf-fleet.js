@@ -148,7 +148,6 @@ import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
 import {
-  asSearchField,
   draft,
   focusDestination,
   readLivePages,
@@ -505,16 +504,10 @@ const FocusSearchCmd = Command.make(
     }),
 );
 
-// A Fleet drawn anew, as a revision draws it, already holds the list: once the field
-// stands, Fleet takes in the pages it mounted with.
-const SearchFieldMount = Mount.make(
-  "Fleet.SearchField",
-  {},
-  (field                  ) =>
-    Effect.sync(() => {
-      asSearchField(field);
-      return FleetMessage.PagesChanged();
-    }),
+// A Fleet drawn anew, as a revision draws it, already holds the list: once it stands,
+// Fleet takes in the pages it mounted with.
+const InitialPages = Subscription.make("Fleet.initialPages", null, () =>
+  Stream.make(FleetMessage.PagesChanged()),
 );
 
 /* The New session dialog's fields beside its prompt, each standing for one key of the
@@ -2203,6 +2196,7 @@ const Fleet = Html.component({
   // Leaving the window or hiding the tab is the reader looking away from the rail even
   // with the pointer on it, so the rows held there move; a hidden tab draws no glide.
   subscriptions: () => [
+    InitialPages,
     LeftWindow,
     HtmlSubscription.onVisibility((visible) =>
       visible ? undefined : FleetMessage.Settle({ glide: false }),
@@ -2574,7 +2568,6 @@ const Fleet = Html.component({
                       keys
                         .control(filtering.scope(input), "fleet.filter")
                         .ref(SearchRef)
-                        .onMount(SearchFieldMount())
                         .value(model.search)
                         .attr("disabled", exhibit ? "" : undefined)
                         .on("input", ({ value }) =>
@@ -2610,7 +2603,7 @@ const Fleet = Html.component({
                         .class("lf-fleet-list-empty")
                         .attr("data-lf-voice", "leaf")
                         .children(
-                          h.p.children(listEmpty),
+                          h.p.class("lf-rows-empty").children(listEmpty),
                           searching
                             ? h.button
                                 .attrs(

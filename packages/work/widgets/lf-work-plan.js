@@ -164,11 +164,13 @@ const WorkPlan = Html.component({
       const { phase, groups, agent } = h.reads.work;
       const body = root.attr("role", "region").attr("aria-label", "Plan");
       if (!groups.length)
-        return body
-          .class("lf-work-empty")
-          .children(
-            phase === "offline" ? "Plan couldn't be loaded" : "No work on this page",
-          );
+        return body.children(
+          h.p
+            .class("lf-rows-empty")
+            .children(
+              phase === "offline" ? "Plan couldn't be loaded" : "No work on this page",
+            ),
+        );
       const heading = (title        , step       , note                ) =>
         h.div.class("lf-plan-heading").children(
           h.span.class("lf-plan-goal").children(drawInline(h, title)),

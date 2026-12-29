@@ -141,8 +141,8 @@ export const readState: Effect.Effect<
               if (!res.ok) {
                 if (res.status === 401 || NO_SERVER_BEHIND.has(res.status))
                   return { kind: "done", value: NOTHING } as const;
-                const answer = yield* Effect.promise(() =>
-                  res.json().catch(() => null),
+                const answer = yield* Effect.tryPromise(() => res.json()).pipe(
+                  Effect.orElseSucceed(() => null),
                 );
                 return {
                   kind: "done",

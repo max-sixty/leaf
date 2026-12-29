@@ -97,9 +97,9 @@ Checks can miss these mistakes:
 - **Draw the tag with `drawRoot`.** Without it the page holds no `<lf-…>` element, so
   its `id` and its CSS are gone.
 - **Draw the author's children.** What the author wrote inside the tag is in
-  `h.props.children`, and what the view doesn't draw with `drawSource` vanishes from the
-  page. A theme's text rules stop at a box marked `data-lf-gen`, so inside one draw them
-  with `drawAuthored`, and style headings and tables of your own there yourself.
+  `h.props.children`, and what the view doesn't draw with `drawSource` vanishes. A
+  theme's text rules stop at a box marked `data-lf-gen`, so inside one draw them in a
+  `data-lf-authored` element, and style your own headings and tables there.
 - **Guard on `h.props.exhibit`**, which is true where a page quotes the widget as an
   example. Its buttons would look live there and record nothing.
 - **Give lengths as strings with units** in `.style({ marginTop: "1rem" })`. A bare

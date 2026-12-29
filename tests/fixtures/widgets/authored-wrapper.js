@@ -4,8 +4,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -21,7 +21,7 @@ const AuthoredWrapper = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
+    drawRoot(h, (root) => root.children(drawSource(h, h.props.children ?? []))),
 });
 
 export default defineWidget(tag, AuthoredWrapper);

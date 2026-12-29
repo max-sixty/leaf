@@ -3,8 +3,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -24,7 +24,7 @@ const Trial = Html.component({
         h.div
           .style({ display: "contents" })
           .attr("data-decision", decision)
-          .children(drawAuthored(h, h.props.children ?? [])),
+          .children(drawSource(h, h.props.children ?? [])),
       ),
     );
   },

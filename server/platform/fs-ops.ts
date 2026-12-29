@@ -457,11 +457,9 @@ export const settledFileStamp = (filePath: string): Effect.Effect<string | undef
 
 /** Return a regular file's inode change time (`ctimeMs`) asynchronously, or `undefined` if absent. */
 export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined> =>
-  Effect.promise(() =>
-    fsPromises.stat(filePath).then(
-      (st) => (st.isFile() ? st.ctimeMs : undefined),
-      () => undefined,
-    ),
+  Effect.tryPromise(() => fsPromises.stat(filePath)).pipe(
+    Effect.map((st) => (st.isFile() ? st.ctimeMs : undefined)),
+    Effect.orElseSucceed(() => undefined),
   );
 
 export interface NoFollowFileStat {

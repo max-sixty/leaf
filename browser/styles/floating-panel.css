@@ -1289,6 +1289,7 @@
   /* When a narrow phone holds both Next unread and the sibling-thread switcher, wrap the
      thread presses within the card rather than letting them run past its edge. */
   .lf-fp-head > .lf-fp-thread-controls:has(.lf-margin-preview-nav) {
+    block-size: auto;
     max-width: 100%;
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -1363,9 +1364,9 @@
     display: flex;
     min-width: 0;
   }
-  /* The news qualifies the thread, so it takes the size of the head line's words. It
-     stands at the height of its words, a line an em tall, so its arrival grows no line.
-     The room a pointer aims at reaches above and below them, as tall as a control's. */
+  /* The news stands at the height of its words, a line an em tall, so its arrival grows
+     no line. The room a pointer aims at reaches above and below them, as tall as a
+     control's. */
   .lf-fp-head .lf-thread-news {
     --lf-fp-news-reach: calc((max(var(--lf-fp-press), var(--lf-aim-floor)) - 1lh) / 2);
     flex: 0 1 auto;
@@ -1374,7 +1375,6 @@
     min-height: 0;
     padding-block: var(--lf-fp-news-reach);
     margin-block: calc(-1 * var(--lf-fp-news-reach));
-    font-size: inherit;
     line-height: 1;
   }
   .lf-fp-aux {
@@ -1382,7 +1382,6 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 2px;
   }
   /* The tabs stay on one line beside the presses and Close; when the tabs outrun the
      remaining room, the strip scrolls sideways behind `reach.ts`'s edge fade rather than
@@ -1398,6 +1397,7 @@
   }
   .lf-fp-controls > .lf-fp-aux {
     flex: none;
+    gap: 2px;
     min-width: var(--lf-fp-aux-room);
     justify-content: flex-end;
     margin-inline-start: auto;
@@ -1475,11 +1475,6 @@
   }
   .lf-fp-close[data-lf-unoffered] {
     visibility: hidden;
-  }
-  /* Next unread stands in the row at a panel press's height and padding. */
-  .lf-fp-head .lf-next-unread {
-    min-height: var(--lf-fp-press);
-    padding: 0 8px;
   }
 
   /* The stage fills what `.lf-fp-opened` leaves it under `.lf-fp-card`'s cap, the height

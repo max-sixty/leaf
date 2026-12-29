@@ -1256,13 +1256,15 @@ summary {
   padding-inline-end: calc(var(--lf-thread-notice-room) + var(--lf-sp-2));
 }
 /* Next unread is an inline press (controls.css) after its symbol, on the line its
-   container gives the thread (thread-card.js). Once none is left it leaves the line so
-   the title takes the room back; the presses after it are right-aligned and stay put on
-   a single-row head. */
-.lf-next-unread {
+   container gives the thread (thread-card.js), at that line's size. Once none is left it
+   leaves the line so the title takes the room back; the presses after it are
+   right-aligned and stay put on a single-row head. */
+.lf-thread-meta-actions > .lf-next-unread {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-block-size: var(--lf-symbol-action-face);
+  padding-inline: 4px;
   white-space: nowrap;
 }
 .lf-next-unread .lf-action-symbol {
@@ -1350,16 +1352,16 @@ summary {
   flex: none;
   align-items: center;
   block-size: var(--lf-symbol-action-face);
-  gap: 4px;
+  gap: var(--lf-msg-edit-gap);
   margin-inline-start: auto;
 }
 .lf-thread-meta-actions > button {
   block-size: 100%;
 }
-/* Under a finger each control is already a finger's width, its symbol a third of that,
-   so a gap between them only spreads the symbols further apart. */
+/* Under a finger each of a card's controls is already a finger's width, its symbol a
+   third of that, so a gap between them only spreads the symbols further apart. */
 @media (pointer: coarse) {
-  .lf-thread-meta-actions {
+  .lf-thread-line .lf-thread-meta-actions {
     gap: 0;
   }
 }
@@ -1403,6 +1405,10 @@ summary {
 button.lf-thread-news {
   font: var(--lf-font-heading);
   font-variant-numeric: tabular-nums;
+}
+/* On a head line that names the thread, the news takes the size of the name. */
+:is(.lf-thread-line, .lf-fp-head) .lf-thread-news {
+  font-size: inherit;
 }
 .lf-thread-news > span {
   display: block;

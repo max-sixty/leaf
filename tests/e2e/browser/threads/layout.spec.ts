@@ -1430,6 +1430,43 @@ test("a thread card opens on its latest message and fades where words run on", a
   await expectJumps(false, false);
 });
 
+test("a thread's head line looks the same in its card and in the panel", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(PANEL_PAGE);
+  const root = await appendComment(served, "Which store?", {
+    anchor: { element: "how-store" },
+  });
+  for (const opening of ["The first.", "Then the second."])
+    await appendAgentReply(served, root, `${opening} ${LANDING_WORDS.repeat(20)}`);
+  await openPage(page, served.url);
+  await resized(page, 1200, 880);
+  await markerFor(page, "how-store").click();
+  const read = async (frame: string) => {
+    await expect(page.locator(`${frame} .lf-next-unread`)).toBeVisible();
+    return page.locator(frame).evaluate((el) => {
+      const face = (selector: string) => {
+        const { fontSize, fontWeight } = getComputedStyle(el.querySelector(selector)!);
+        return `${fontWeight} ${fontSize}`;
+      };
+      const [resolve, close] = ["Resolve thread", "Close"].map((name) =>
+        el.querySelector(`button[aria-label^="${name}"]`)!.getBoundingClientRect(),
+      );
+      return {
+        title: face("h2"),
+        unread: face(".lf-next-unread"),
+        apart: close!.left - resolve!.left,
+      };
+    });
+  };
+  const card = await read(".lf-margin-preview");
+  expect(card.unread).toBe(card.title);
+  await page.getByRole("button", { name: "Open in panel" }).click();
+  await panelSettled(page);
+  expect(await read(".lf-fp-opened")).toEqual(card);
+});
+
 test("Save takes the press where a thread's jump stood before the edit", async ({
   browser,
   serve,

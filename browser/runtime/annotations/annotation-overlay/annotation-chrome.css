@@ -450,11 +450,6 @@
       calc(-1 * var(--lf-grip-out))
       calc(var(--lf-comment-frame-bottom) - var(--lf-grip-out));
   }
-  .lf-margin-thread-controls .lf-next-unread {
-    min-height: max(var(--lf-line), var(--lf-aim-floor));
-    padding-inline: 4px;
-    font: var(--lf-font-fine);
-  }
   /* Beside Previous and Next, on the line whose room the title takes, the press stands
      on its symbol, its words its tooltip and its name, so the title keeps a few words.
      Under a finger, where each press is a finger wide, even its symbol left the title no
@@ -653,6 +648,7 @@
     gap: var(--lf-sp-2);
     min-height: var(--lf-msg-head-height);
     padding-inline: var(--lf-thread-text-inset) var(--lf-margin-symbol-end);
+    font: var(--lf-font-compact);
   }
   .lf-margin-thread-title {
     flex: 1 1 0;

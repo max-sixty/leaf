@@ -7,4 +7,4 @@ technical reviews led by benchmarks, comparisons, or diagrams take the page's ow
 instead (`references/page-authoring.md`, "Style the page").
 
 A theme that builds on this one is selected after it and states only what it changes
-(`references/extending-leaf.md`, "Themes, styling, and Leaf's chrome").
+(`references/extending-styling.md`, "Themes, styling, and Leaf's chrome").

@@ -80,8 +80,11 @@ work. While iterating, run the browser tests you name in Chromium alone, unless 
 change is about how engines differ, and check CPU, memory pressure and other running
 suites before widening a selection or its parallelism. For anything wider, such as a
 whole browser file, a tier, or the other engines on the head you hand over, dispatch
-`ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs the
-nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
+`ci` on a branch you have pushed: pass `-f spec=<path>` and/or `-f project=<project>`
+(for example `-f project=browser-firefox -f spec=tests/e2e/browser/foo.spec.ts`) so CI
+runs only the targeted Playwright selection instead of launching all three full nightly
+suites (`test`, `test-firefox`, and `test-macos`). Omit both inputs only when you need
+the full multi-platform sweep. That runs on GitHub's runners, which cost nothing
 for this public repository, and leaves the host free. `pnpm run check` runs the gates
 pre-commit, Playwright and the server tests don't, which its `package.json` script
 lists. The website's delivery checks (the site build and

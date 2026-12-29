@@ -94,7 +94,7 @@ function referenceCode() {
   const importedThreads = importedFrom(THREADS_API);
 
   const moduleRefText = refNames
-    .filter((name) => /^(?:module-.*|extending-leaf)\.md$/.test(name))
+    .filter((name) => /^(?:module-.*|extending-.*)\.md$/.test(name))
     .map((name) => read(join(REFERENCES, name)))
     .join("\n");
   const { spans, code } = codeOf(moduleRefText);

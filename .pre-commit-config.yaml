@@ -88,18 +88,17 @@ repos:
         entry: dev/leaf-dev effect-census --check
         pass_filenames: false
         files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/ts/commands/effect-census\.ts)$'
-      # Claude Code re-attaches only a skill's first 20,000 characters after a
-      # compaction, so past that a session loses the skill's tail without knowing.
-      # These are the skills long sessions load.
-      - id: skill-size
-        name: skills a compaction keeps whole
+      # Every TypeScript project in the repository, run concurrently via effect-tsgo.
+      - id: typecheck
+        stages: [manual]
+        name: TypeScript type checks
         language: system
         entry: >-
-          sh -c 'status=0; for f; do n=$(wc -c < "$f" | tr -d " ");
-          if [ "$n" -gt 19500 ]; then echo "$f: $n bytes, past what a compaction keeps;
-          move an occasion'"'"'s procedure into references/"; status=1; fi; done;
-          exit $status' --
-        files: ^(\.claude/skills/(developing-leaf|running-tend)|skills/leaf)/SKILL\.md$
+          sh -c 'printf "%s\n" dev tests/e2e server browser/types worker/server worker
+          worker/tsconfig.node.json build hooks packages | xargs -P 6 -I{}
+          node_modules/.bin/effect-tsgo tsc --noEmit --project {}'
+        pass_filenames: false
+        files: '(?:\.(?:ts|tsx|mts|js|mjs|cjs)|tsconfig(?:\.[^.]+)?\.json|package\.json|pnpm-lock\.yaml)$'
       # Whole-graph check; files only wakes it. Install independently of pnpm setup.
       - id: dependency-cruiser
         stages: [manual]

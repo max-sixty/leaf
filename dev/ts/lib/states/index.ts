@@ -378,12 +378,8 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("page-disclosure", "incident-report", diffCode.pageDisclosure, {
     region: "#incident-cause-key",
   }),
-  makeState("dial-keyboard", "incident-report", widgets.dialKeyboard, {
-    region: "lf-dial",
-  }),
-  makeState("dial-press", "incident-report", widgets.dialPress, {
-    region: "lf-dial",
-  }),
+  makeState("dial-keyboard", "incident-report", widgets.dialKeyboard),
+  makeState("dial-press", "incident-report", widgets.dialPress),
   makeState("image-in-page", "feature-gallery", widgets.imageInPage, {
     region: "#bg-image-viewer",
   }),

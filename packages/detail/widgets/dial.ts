@@ -2,7 +2,7 @@
  *
  * Single-tree Effect UI:
  * - `<lf-dial id="...">` wraps its governed sections as authored children (`content: "markup"`).
- * - The view draws `<lf-dial>` itself (`drawRoot`): the sticky control bar
+ * - The view draws `<lf-dial>` itself (`drawRoot`): the control bar
  *   (`.lf-dial-bar`, carrying `data-lf-root-header`) and hang preview panel, followed by
  *   all governed `Source` children drawn directly via `drawSource` (no wrapper).
  * - `planSkim` reads Skim's plan purely over `Source` and the open awaiting questions:

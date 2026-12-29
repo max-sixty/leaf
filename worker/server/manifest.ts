@@ -209,10 +209,10 @@ export const boundedDetail = (message: string): string =>
 
 export const faultFields = (
   error: unknown,
-): { readonly error: string; readonly detail?: string } => {
-  const detail = boundedDetail(errorMessage(error));
-  return { error: errorClassName(error), ...(detail ? { detail } : {}) };
-};
+): { readonly error: string; readonly detail: string } => ({
+  error: errorClassName(error),
+  detail: boundedDetail(errorMessage(error)),
+});
 
 export const terminalFault = (
   terminal: Readonly<Record<string, unknown>>,

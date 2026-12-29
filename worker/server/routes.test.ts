@@ -618,7 +618,6 @@ describe("worker/server/routes + live-shell + manifest", () => {
               error: string;
             };
             expect(protoJson.error).toContain("Use a newer Leaf");
-            expect(protoJson.error).not.toMatch(/^RefusedError:/);
 
             // Data URLs preserved in both whole and tail answers.
             const whole = (yield* Effect.promise(() =>

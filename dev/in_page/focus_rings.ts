@@ -1094,17 +1094,18 @@ export function seenStop(): string | null {
     cs.outlineStyle === "solid" &&
     cs.outlineWidth === cs.getPropertyValue("--lf-focus-ring-w").trim() &&
     cs.outlineColor === ringInk;
-  // A box whose own content paints over its outline draws the same ring on a later
-  // pseudo-element instead: the scrolling thread list's frame, a page thread over its
-  // pinned reply row, a code block's host over its sticky notes. It answers under the
-  // same rule as an ancestor's outline.
+  // A box can draw the same ring on a pseudo-element instead: a later one where its own
+  // content paints over its outline, as in the scrolling thread list's frame, a page thread
+  // over its pinned reply row and a code block's host over its sticky notes, or the disc a
+  // symbol stands on. It answers under the same rule as an ancestor's outline.
   //
   // Off the stop itself, only the layer's own band answers, since an ancestor contains
   // the focus whatever contour it draws.
-  const overlaid = (el: Element) => {
-    const cs = getComputedStyle(el, "::after");
-    return cs.content !== "none" && ringed(cs);
-  };
+  const overlaid = (el: Element) =>
+    ["::before", "::after"].some((part) => {
+      const cs = getComputedStyle(el, part);
+      return cs.content !== "none" && ringed(cs);
+    });
   // The stop's own outline shows where the keyboard is in any visible ink: an
   // author's outline replaces Leaf's ring as it replaces the browser's
   // (surfaces.css, "The user chose this").

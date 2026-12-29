@@ -139,29 +139,32 @@ export const claimReleaseClick = () => {
 };
 // A press away from a surface puts it away: a primary press that begins outside it and
 // completes outside it, `away(path)` reading each end's composed path. That is how the
-// platform judges its own light dismissal (a popover's, a dialog's `closedby`), so a
-// drag that starts outside and ends inside, or inside and ends outside, leaves the
-// surface open, a touch scroll the browser cancels puts nothing away, and a finger and
-// a mouse are one route. A secondary press, which opens a context menu on one platform
-// before its release and after it on another, puts nothing away. The surface goes as
-// the press completes, after the press's own handlers have read the scene it began in,
-// and before its click, which may open what replaces it; `dismiss(path, from)` hears
-// both ends' paths. Safari on an iPhone sends a tap no click if a control comes into
-// view after the finger lifts, taking it for a menu that opened, as a draft's Edit does
-// once its editor closes. So a tap on a control puts the surface away as the click
-// arrives, or once the press is over without one. Every surface that goes on a press
-// elsewhere goes by this, rather than by a listener of its own on `pointerdown`,
-// `mousedown` or `click`, each of which judged a different press. A surface decides for
-// itself whether a press a pointer mode claims, a stroke or a capture, is one away from
-// it. A control standing in for a place elsewhere (`standsFor`), as the beacon stands
-// for the comment box it points at (annotations/annotation-overlay/writing-beacon.js),
-// is pressed at that place: the place's path comes before its own, so pressing it puts
-// away nothing that a press in the place, or on the control itself, would keep. A press
-// inside a child frame goes to the frame's document, and `onPressAway` hears nothing of
-// it, just as such a press closes no popover in Chromium, Firefox or WebKit. Focus
-// entering the frame doesn't count as that press either. Tab and Shift+Tab also move
-// focus into a frame, and a box holding typed words closes only on a key or press meant
-// to close it (browser/AGENTS.md, "Typed words survive").
+// platform judges its own light dismissal (a popover's), so a drag that starts outside
+// and ends inside, or inside and ends outside, leaves the surface open, a touch scroll
+// the browser cancels puts nothing away, and a finger and a mouse are one route. A
+// secondary press, which opens a context menu on one platform before its release and
+// after it on another, puts nothing away. The surface goes as the press completes,
+// after the press's own handlers have read the scene it began in, and before its click,
+// which may open what replaces it; `dismiss(path, from)` hears both ends' paths. Safari
+// on an iPhone sends a tap no click if a control comes into view after the finger
+// lifts, taking it for a menu that opened, as a draft's Edit does once its editor
+// closes. So a tap on a control puts the surface away as the click arrives, or once the
+// press is over without one. Every surface that goes on a press elsewhere goes by this,
+// rather than by a listener of its own on `pointerdown`, `mousedown` or `click`, each
+// of which judged a different press. Leaf's modal dialogs are the exception
+// (lib/press-outside.js): a press on a dialog's backdrop lies inside the dialog's path,
+// and a dialog put away before the click sends that click to the page it uncovered. A
+// surface decides for itself whether a press a pointer mode claims, a stroke or a
+// capture, is one away from it. A control standing in for a place elsewhere
+// (`standsFor`), as the beacon stands for the comment box it points at
+// (annotations/annotation-overlay/writing-beacon.js), is pressed at that place: the
+// place's path comes before its own, so pressing it puts away nothing that a press in
+// the place, or on the control itself, would keep. A press inside a child frame goes to
+// the frame's document, and `onPressAway` hears nothing of it, just as such a press
+// closes no popover in Chromium, Firefox or WebKit. Focus entering the frame doesn't
+// count as that press either. Tab and Shift+Tab also move focus into a frame, and a box
+// holding typed words closes only on a key or press meant to close it
+// (browser/AGENTS.md, "Typed words survive").
 const standIns: WeakMap<Element, () => Element | null> = new WeakMap();
 export const standsFor = (control: Element, place: () => Element | null) => {
   standIns.set(control, place);

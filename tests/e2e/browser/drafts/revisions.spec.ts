@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
-import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
+import type * as Clock from "../../../../dev/in_page/clock.ts";
 import type * as DraftsRevisions from "../../../in_page/drafts_revisions.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
@@ -69,7 +69,7 @@ type EditorKind =
 
 test.use({ watchShifts: false });
 
-const clock = inPage<typeof Clock>("dev/leaf_dev/in_page/clock.js");
+const clock = inPage<typeof Clock>("dev/in_page/clock.js");
 const draftsRevisions = inPage<typeof DraftsRevisions>(
   "tests/in_page/drafts_revisions.js",
 );

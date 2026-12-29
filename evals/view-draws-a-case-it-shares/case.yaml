@@ -3,7 +3,7 @@
 # context; this is a bounded continuation, not a full session replay.
 description: view-draws-a-case-it-shares
 metadata:
-  executor: leaf_dev.usability_eval
+  executor: usability
   scenario: short-panel-card-existing-page
   conditions: [leaf]
   purpose:

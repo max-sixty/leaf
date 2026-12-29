@@ -9,9 +9,9 @@ import { Effect, Path } from "effect";
 import type * as Playwright from "playwright-core";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
 import { DATA_SOURCE_RECORD, sourceFilePath } from "../../../../server/source/data.ts";
-import { blurActive } from "../../../leaf_dev/in_page/browser_probes.ts";
-import type * as LayoutPassesMod from "../../../leaf_dev/in_page/layout_passes.ts";
-import type * as RaisedErrorsMod from "../../../leaf_dev/in_page/raised_errors.ts";
+import { blurActive } from "../../../in_page/browser_probes.ts";
+import type * as LayoutPassesMod from "../../../in_page/layout_passes.ts";
+import type * as RaisedErrorsMod from "../../../in_page/raised_errors.ts";
 import { armEnvironment } from "../../lib/arms.ts";
 import {
   goToThreads,
@@ -70,16 +70,12 @@ const PAGE_MAP = ".lf-page-map-dialog[open]";
 const REFERENCE = ".lf-command-reference[open]";
 const FIRST_OPTION = ".lf-pick";
 
-const layoutPasses = inPage<typeof LayoutPassesMod>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
-const raisedErrors = inPage<typeof RaisedErrorsMod>(
-  "dev/leaf_dev/in_page/raised_errors.js",
-);
+const layoutPasses = inPage<typeof LayoutPassesMod>("dev/in_page/layout_passes.js");
+const raisedErrors = inPage<typeof RaisedErrorsMod>("dev/in_page/raised_errors.js");
 
 const effectPath = Effect.runSync(Path.Path.pipe(Effect.provide(BunServices.layer)));
 
-/** Structural view of `window.__leafBench` injected by `dev/leaf_dev/in_page/painted.js`. */
+/** Structural view of `window.__leafBench` injected by `dev/in_page/painted.js`. */
 interface LeafBenchGlobal {
   arm(
     goals: ReadonlyArray<{

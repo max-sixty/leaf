@@ -52,7 +52,7 @@ const QUIET_TRIES = 20;
 // How many rounds the count pass takes at least.
 const COUNT_ROUNDS = 2;
 
-const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "in_page", "painted.js");
+const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "painted.js");
 
 const eventPostsFn = () =>
   performance

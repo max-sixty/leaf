@@ -8,13 +8,13 @@ import {
   type Registration,
   standAt,
   withdraw,
-} from "../../dev/leaf_dev/in_page/contributions.js";
+} from "../../dev/in_page/contributions.js";
 import {
   countPasses,
   layoutChanged,
   nextPass,
   passesCounted,
-} from "../../dev/leaf_dev/in_page/layout_passes.js";
+} from "../../dev/in_page/layout_passes.js";
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));
 

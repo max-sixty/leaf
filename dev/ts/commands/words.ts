@@ -19,8 +19,8 @@ import {
 } from "../lib/arms.ts";
 import { inPage, settle, visitEngineFlag, WINDOWS } from "../lib/browser.ts";
 import { runDirectory, userError } from "../lib/cli.ts";
-import type * as KeyRoutesMod from "../../leaf_dev/in_page/key_routes.ts";
-import type * as WordsSurveyMod from "../../leaf_dev/in_page/words_survey.ts";
+import type * as KeyRoutesMod from "../../in_page/key_routes.ts";
+import type * as WordsSurveyMod from "../../in_page/words_survey.ts";
 import { namedSource } from "../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { makeState } from "../lib/states/index.ts";
@@ -69,12 +69,8 @@ const TAB_STOPS = 150;
 const SETTLE_MS = 300;
 const LATER_MS = 4500;
 
-const keyRoutesInPage = inPage<typeof KeyRoutesMod>(
-  "dev/leaf_dev/in_page/key_routes.js",
-);
-const wordsSurveyInPage = inPage<typeof WordsSurveyMod>(
-  "dev/leaf_dev/in_page/words_survey.js",
-);
+const keyRoutesInPage = inPage<typeof KeyRoutesMod>("dev/in_page/key_routes.js");
+const wordsSurveyInPage = inPage<typeof WordsSurveyMod>("dev/in_page/words_survey.js");
 
 type WordsSurveyReading = ReturnType<typeof WordsSurveyMod.read>;
 

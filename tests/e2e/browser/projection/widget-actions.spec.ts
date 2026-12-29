@@ -1,7 +1,7 @@
 /** Widget actions and decisions: verbs local to their owning widget, replay and undo,
  *  shadow animations and bare-text refusal, and suggestion settlements retiring slots. */
 import type { Locator, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as ProjectionWidgetActions from "../../../in_page/projection_widget_actions.ts";
 import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
 import {
@@ -41,9 +41,7 @@ const widgetActionsInPage = inPage<typeof ProjectionWidgetActions>(
   "tests/in_page/projection_widget_actions.js",
 );
 const widgetVerbsInPage = inPage<typeof WidgetVerbs>("tests/in_page/widget_verbs.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
 const TWO_HOLDER_PAGE = leafPage(
   "two owners",

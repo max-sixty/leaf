@@ -11,10 +11,10 @@ import {
   standAt,
   update,
   withdraw,
-} from "../../dev/leaf_dev/in_page/contributions.js";
+} from "../../dev/in_page/contributions.js";
 import { whenApplicationRegionsPresented } from "/runtime/check-api.js";
 import { LAYOUT } from "/runtime/lib/widget-events.js";
-import { afterPass } from "../../dev/leaf_dev/in_page/layout_passes.js";
+import { afterPass } from "../../dev/in_page/layout_passes.js";
 
 type Receipt = NonNullable<Entry["workflowReceipt"]>;
 

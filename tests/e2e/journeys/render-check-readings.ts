@@ -15,7 +15,7 @@ import {
   type Locator,
   type Page,
 } from "playwright/test";
-import type * as FocusRings from "../../../dev/leaf_dev/in_page/focus_rings.ts";
+import type * as FocusRings from "../../../dev/in_page/focus_rings.ts";
 import type * as Aims from "../../in_page/aims.ts";
 import type * as Focus from "../../in_page/focus.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
@@ -50,9 +50,7 @@ import {
 
 const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
-const focusRingsInPage = inPage<typeof FocusRings>(
-  "dev/leaf_dev/in_page/focus_rings.js",
-);
+const focusRingsInPage = inPage<typeof FocusRings>("dev/in_page/focus_rings.js");
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readerInPage = inPage<typeof Reader>("tests/in_page/reader.js");
 const renderCheckInPage = inPage<typeof RenderCheck>("tests/in_page/render_check.js");

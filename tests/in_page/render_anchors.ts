@@ -21,7 +21,7 @@ import {
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { dressCode, focusDestination, shadowStage } from "/runtime/widget-api.js";
 import { reading, type AnchorReading } from "./anchors.js";
-import { layoutChanged } from "../../dev/leaf_dev/in_page/layout_passes.js";
+import { layoutChanged } from "../../dev/in_page/layout_passes.js";
 import { threadRow } from "./thread_reading.js";
 import { renderingSettled } from "./widget_preparation.js";
 

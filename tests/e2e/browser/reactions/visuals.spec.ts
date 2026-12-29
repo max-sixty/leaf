@@ -1,7 +1,7 @@
 /** Responses to pictures and drawings: the parts a visual declares, the proxies that
  *  reach them from the keyboard, and where the box stands beside them. */
 import type { Locator, Page } from "playwright/test";
-import type * as LayoutPasses from "../../../../dev/leaf_dev/in_page/layout_passes.ts";
+import type * as LayoutPasses from "../../../../dev/in_page/layout_passes.ts";
 import type * as RenderReactions from "../../../in_page/render_reactions.ts";
 import {
   accessibleDetails,
@@ -38,9 +38,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const layoutPasses = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
+const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 const visuals = inPage<typeof RenderReactions>("tests/in_page/render_reactions.js");
 
 const PENDING = /\bpending\b/;

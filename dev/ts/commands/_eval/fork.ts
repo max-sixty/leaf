@@ -106,7 +106,7 @@ import {
 } from "../../lib/errors.ts";
 import { preparePage, readFixture, recordRunContext } from "../../lib/fixtures.ts";
 import { armEnvironment } from "../../lib/harnesses/environment.ts";
-import { type EvalHarness, MODELS, priceUsage } from "../../lib/harnesses/models.ts";
+import { MODELS, priceUsage } from "../../lib/harnesses/models.ts";
 import {
   childHome,
   hostHome,
@@ -123,6 +123,8 @@ import {
 } from "../../lib/harnesses/traces.ts";
 import { runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { definition } from "./eval-cases.ts";
+import { type ExecutorOptions, roundedCost, spent } from "./executor.ts";
 
 type Json = Readonly<Record<string, unknown>>;
 
@@ -185,15 +187,14 @@ interface Item {
   readonly repeats_an_item?: true;
 }
 
-const DEFINITION = Bun.YAML.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "evals/workflows/fork_eval.yaml"), "utf8"),
-) as {
+const DEFINITION = definition<{
   readonly start: string;
   readonly conversations: Readonly<Record<string, ReadonlyArray<AuthoredTurn>>>;
   readonly cases: Readonly<Record<string, Scenario>>;
-};
+}>("fork_eval");
 
-// A live fork resends the session's model; the replay takes the author model.
+// A live fork resends the session's model; the replay takes the author model, this one
+// unless the run names another.
 const MODEL = MODELS["claude-code"];
 /** The effort of the sessions a fork serves, which a fork that names none thinks at. */
 const SESSION_EFFORT = "xhigh";
@@ -241,10 +242,7 @@ const UNSPAWNED =
 const caseNamed = (caseName: string) =>
   requireValue(DEFINITION.cases[caseName], `fork_eval has no case ${caseName}`);
 
-export const expectedChecks = (
-  caseName: string,
-  _condition?: string,
-): ReadonlyArray<string> => {
+export const expectedChecks = (caseName: string): ReadonlyArray<string> => {
   const scenario = DEFINITION.cases[caseName]!;
   if (scenario.fork === "line") return ["answered", "lined"];
   if (scenario.fork === "summary") {
@@ -443,15 +441,12 @@ const buildPage = Effect.fnUntraced(
       authoredSource: source,
     });
     if (scenario.log !== undefined) {
-      yield* tryAsync(() =>
-        armRecords({
-          armDir: payload,
-          pageDir: page,
-          events: scenario.log!,
-          stamped: false,
-          acknowledge: true,
-        }),
-      );
+      yield* armRecords({
+        armDir: payload,
+        pageDir: page,
+        events: scenario.log,
+        acknowledge: true,
+      });
     }
     yield* leaf.run(["hook", "--harness", "claude-code"], {
       hook_event_name: "UserPromptSubmit",
@@ -568,52 +563,53 @@ const newestSnapshot = (
 
 /** An API on this machine that answers each message with one word, so that a `claude`
  *  sent there finishes its turn with no model and no login. */
-const oneWordApi = Effect.acquireRelease(
-  Effect.sync(() => {
-    const events = [
-      {
-        type: "message_start",
-        message: {
-          id: "msg_1",
-          type: "message",
-          role: "assistant",
-          model: MODEL,
-          content: [],
-          stop_reason: null,
-          stop_sequence: null,
-          usage: { input_tokens: 1, output_tokens: 1 },
+const oneWordApi = (model: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const events = [
+        {
+          type: "message_start",
+          message: {
+            id: "msg_1",
+            type: "message",
+            role: "assistant",
+            model,
+            content: [],
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 1, output_tokens: 1 },
+          },
         },
-      },
-      {
-        type: "content_block_start",
-        index: 0,
-        content_block: { type: "text", text: "" },
-      },
-      {
-        type: "content_block_delta",
-        index: 0,
-        delta: { type: "text_delta", text: "Ready." },
-      },
-      { type: "content_block_stop", index: 0 },
-      {
-        type: "message_delta",
-        delta: { stop_reason: "end_turn", stop_sequence: null },
-        usage: { output_tokens: 1 },
-      },
-      { type: "message_stop" },
-    ];
-    const body = events
-      .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
-      .join("");
-    return Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: () =>
-        new Response(body, { headers: { "content-type": "text/event-stream" } }),
-    });
-  }),
-  (server) => Effect.promise(() => server.stop(true)),
-);
+        {
+          type: "content_block_start",
+          index: 0,
+          content_block: { type: "text", text: "" },
+        },
+        {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text: "Ready." },
+        },
+        { type: "content_block_stop", index: 0 },
+        {
+          type: "message_delta",
+          delta: { stop_reason: "end_turn", stop_sequence: null },
+          usage: { output_tokens: 1 },
+        },
+        { type: "message_stop" },
+      ];
+      const body = events
+        .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+        .join("");
+      return Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () =>
+          new Response(body, { headers: { "content-type": "text/event-stream" } }),
+      });
+    }),
+    (server) => Effect.promise(() => server.stop(true)),
+  );
 
 /** Run `child` to its end on `input`, or fail once `limit` has passed. */
 const runChild = (
@@ -643,14 +639,14 @@ const FORK_LIMIT: Duration.Input = "15 minutes";
  * holds nothing of the user's and follows each Claude Code update. It lacks what Claude
  * Code gives interactive sessions alone, such as the `AskUserQuestion` tool.
  */
-const madeSnapshot = Effect.gen(function* () {
+const madeSnapshot = Effect.fnUntraced(function* (model: string) {
   const cwd = yield* scratch;
-  const api = yield* oneWordApi;
+  const api = yield* oneWordApi(model);
   const local = "127.0.0.1";
   const child = yield* claudeChild(
     {
       cwd,
-      model: MODEL,
+      model,
       env: {
         ANTHROPIC_BASE_URL: `http://${local}:${api.port}`,
         // Never the login, which this API has no use for.
@@ -671,11 +667,11 @@ const madeSnapshot = Effect.gen(function* () {
     made,
     `claude recorded no prompt snapshot for the fork to resend: ${stderr || stdout}`,
   );
-}).pipe(Effect.scoped);
+}, Effect.scoped);
 
 /** `LEAF_FORK_SNAPSHOT`'s snapshot, or this machine's newest interactive session's, or
  *  one made here. */
-const chooseSnapshot = Effect.gen(function* () {
+const chooseSnapshot = Effect.fnUntraced(function* (model: string) {
   const prefix = (
     source: Prefix["source"],
     record: TranscriptRecord,
@@ -703,15 +699,18 @@ const chooseSnapshot = Effect.gen(function* () {
   const config = yield* hostHome("CLAUDE_CONFIG_DIR", ".claude");
   const live = yield* tryUser(() => newestSnapshot(config, INTERACTIVE));
   if (live !== undefined) return prefix("live", live);
-  return prefix("fallback", yield* madeSnapshot, INTERACTIVE);
+  return prefix("fallback", yield* madeSnapshot(model), INTERACTIVE);
 });
 
 /** The prompt snapshot the run's forks resend, pinned in `run`, the directory that every
  *  arm's samples share, by the first fork to ask, so that every arm resends the same. */
-export const livePrefix = Effect.fn("forkEval.livePrefix")(function* (run: string) {
+export const livePrefix = Effect.fn("forkEval.livePrefix")(function* (
+  run: string,
+  model: string = MODEL,
+) {
   const pinned = path.join(run, "live-prefix.json");
   if (!fs.existsSync(pinned)) {
-    const chosen = yield* chooseSnapshot;
+    const chosen = yield* chooseSnapshot(model);
     yield* tryUser(() => {
       const candidate = path.join(run, `live-prefix-${crypto.randomUUID()}.json`);
       fs.writeFileSync(candidate, JSON.stringify(chosen));
@@ -746,6 +745,7 @@ export const transcript = (
   cwd: string,
   start: string,
   snapshot: Prefix["attachment"],
+  model: string = MODEL,
 ): Array<TranscriptRecord> => {
   const began = DateTime.makeUnsafe(start);
   const records: Array<TranscriptRecord & { readonly uuid: string }> = [];
@@ -775,7 +775,7 @@ export const transcript = (
   let response: { readonly id: string; readonly said: Array<{ stop_reason: string }> };
   const respond = (block: Json, stop_reason: string): string => {
     const message = {
-      model: MODEL,
+      model,
       id: `msg_${response.id}`,
       type: "message",
       role: "assistant",
@@ -904,14 +904,15 @@ const fork = Effect.fnUntraced(function* (
   session: string,
   turns: ReadonlyArray<Turn>,
   work: string,
+  model: string,
 ) {
   const stream = path.join(work, "fork.jsonl");
-  const prefix = yield* livePrefix(path.dirname(work));
+  const prefix = yield* livePrefix(path.dirname(work), model);
   const cwd = yield* scratch;
   const effort = String(asked.request["effort"] ?? SESSION_EFFORT);
   const resume = (env: Readonly<Record<string, string>>) =>
     claudeChild(
-      { cwd, model: MODEL, resume: session, env },
+      { cwd, model, resume: session, env },
       [
         ...["--effort", effort, "--max-turns", "1", "--disable-slash-commands"],
         ...["--settings", JSON.stringify(BLOCKED)],
@@ -924,7 +925,14 @@ const fork = Effect.fnUntraced(function* (
   );
   fs.mkdirSync(project, { recursive: true });
   const kept = path.join(project, `${session}.jsonl`);
-  const records = transcript(turns, session, cwd, DEFINITION.start, prefix.attachment);
+  const records = transcript(
+    turns,
+    session,
+    cwd,
+    DEFINITION.start,
+    prefix.attachment,
+    model,
+  );
   fs.writeFileSync(kept, jsonLines(records));
   // The environment a resume announces, written by one that reaches no API.
   const offline = yield* runChild(
@@ -962,7 +970,7 @@ const fork = Effect.fnUntraced(function* (
     text: failed === null ? text! : null,
     failed,
     usage,
-    cost: priceUsage(usage, MODEL),
+    cost: priceUsage(usage, model),
     wall_s: Math.round(wall / 100) / 10,
     elapsed_ms: result?.duration_ms,
     tool_calls,
@@ -1109,9 +1117,6 @@ interface Score {
   readonly [field: string]: unknown;
 }
 
-const roundCost = (cost: number | null): number | null =>
-  cost === null ? null : Math.round(cost * 1e6) / 1e6;
-
 /** Hand the answer to the arm's Leaf as the module does, with each completion it lists,
  *  and score what Leaf took against the case's labels. */
 const scoreTurnEnd = Effect.fnUntraced(function* (
@@ -1128,7 +1133,8 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     return { score, cost: 0 };
   }
   const costs: Array<number | null> = [];
-  const spent = () => (costs.length === 0 ? 0 : roundCost(observedSum(costs)));
+  const completionsCost = () =>
+    costs.length === 0 ? 0 : roundedCost(observedSum(costs));
   // The writer of the asks' threads, whose report applies the answer. The repair fork a
   // stale passage starts needs the session to fork, which a replay has none of, so the
   // case scores what the check named.
@@ -1136,10 +1142,10 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     const { report, failed, cost } = yield* complete(step, path.dirname(page));
     costs.push(cost);
     if (failed !== null) {
-      const score: Score = { checks: {}, completions_cost: spent() };
+      const score: Score = { checks: {}, completions_cost: completionsCost() };
       return {
         score,
-        cost: spent(),
+        cost: completionsCost(),
         error: `the writer gave no answer: ${failed}`,
       };
     }
@@ -1209,12 +1215,12 @@ const scoreTurnEnd = Effect.fnUntraced(function* (
     named,
     changed,
     told: applied.told ?? [],
-    completions_cost: spent(),
+    completions_cost: completionsCost(),
     texts: {
       judge: judgeText(turns, String(asked.request["prompt"]), items, matched, changed),
     },
   };
-  return { score, cost: spent() };
+  return { score, cost: completionsCost() };
 });
 
 /** Score the summary the arm's Leaf wrote from a summary fork's answer, as its
@@ -1292,9 +1298,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
   caseName: string,
   payload: string,
   work: string,
-  {
-    harness = "claude-code",
-  }: { readonly harness?: EvalHarness; readonly condition?: string } = {},
+  { harness = "claude-code", model = MODEL }: ExecutorOptions = {},
 ) {
   yield* checkFlag(
     harness === "claude-code",
@@ -1318,7 +1322,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
       if (kind === "turn-end") {
         const ended = yield* leaf.fork({ turn_end: true });
         const check = yield* only(ended.do ?? [], "turn-end check");
-        return [check, yield* fork(check, session, turns, directory)] as const;
+        return [check, yield* fork(check, session, turns, directory, model)] as const;
       }
       yield* leaf.lane;
       const reports = yield* leaf.look(page, scenario.waiting ?? []);
@@ -1338,7 +1342,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
         ),
         `${kind} fork`,
       );
-      const ran = yield* fork(wanted, session, turns, directory);
+      const ran = yield* fork(wanted, session, turns, directory, model);
       if (ran.text !== null) yield* leaf.fork(answered(wanted, ran));
       return [wanted, ran] as const;
     }),
@@ -1358,7 +1362,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
   } else {
     const scored = yield* scoreTurnEnd(leaf, page, scenario, asked, run, turns);
     ({ score, error } = scored);
-    cost = roundCost(observedSum([cost, scored.cost]));
+    cost = observedSum([cost, scored.cost]);
   }
   const metadata: Score & Pick<ForkRun, "prefix"> & { readonly session: string } = {
     fork: kind,
@@ -1376,7 +1380,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
   };
   return {
     output: run.text || `(no answer: ${run.failed})`,
-    ...(cost === null ? {} : { cost }),
+    ...spent(cost, {}),
     ...(error === undefined ? {} : { error }),
     metadata,
   };

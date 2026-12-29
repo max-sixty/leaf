@@ -273,8 +273,8 @@ test("a comment another tab puts away stands in this tab's margin", async ({
         },
     );
   const served = await serve(v1);
-  // Interleave seed admission with stamping and acknowledge the seed, matching
-  // `dev/leaf_dev/page_fixtures.py:prepare_page`.
+  // Interleave seed admission with stamping and acknowledge the seed, as `preparePage`
+  // does (`dev/ts/lib/fixtures.ts`).
   const admitUpTo = (version: number) => {
     while (
       pending.length > 0 &&

@@ -178,7 +178,7 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
       "tests/in_page/",
       "tests/fixtures/widgets/",
       "tests/fixtures/packages/",
-      "dev/leaf_dev/in_page/",
+      "dev/in_page/",
     ],
     {
       cwd: repoRoot,
@@ -193,10 +193,8 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
     file.startsWith("server/vendor/") ||
     file.startsWith("browser/styles/vendor/") ||
     file === "browser/runtime/lib/syntax-languages.js" ||
-    (/\.(js|py)$/.test(file) &&
-      existsSync(path.join(repoRoot, file.replace(/\.(js|py)$/, ".ts"))));
-  // The in-page callers `leaf_dev` imports stay searchable (.rgignore).
-  const isHidden = (file) => isGenerated(file) && !file.endsWith(".py");
+    (file.endsWith(".js") &&
+      existsSync(path.join(repoRoot, file.replace(/\.js$/, ".ts"))));
 
   const attrLines = execFileSync(
     "git",
@@ -231,8 +229,8 @@ test(".gitattributes and .rgignore hide compiled outputs without hiding hand-wri
       .trim()
       .split("\n"),
   );
-  const falseHidden = tracked.filter((file) => !isHidden(file) && hidden.has(file));
+  const falseHidden = tracked.filter((file) => !isGenerated(file) && hidden.has(file));
   assert.deepEqual(falseHidden, []);
-  const missedRg = tracked.filter((file) => isHidden(file) && !hidden.has(file));
+  const missedRg = tracked.filter((file) => isGenerated(file) && !hidden.has(file));
   assert.deepEqual(missedRg, []);
 });

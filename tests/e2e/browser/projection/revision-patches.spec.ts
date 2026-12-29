@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
+import type * as Clock from "../../../../dev/in_page/clock.ts";
 import type * as ProjectionRevisionPatches from "../../../in_page/projection_revision_patches.ts";
 import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
 import {
@@ -39,7 +39,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const clockInPage = inPage<typeof Clock>("dev/leaf_dev/in_page/clock.js");
+const clockInPage = inPage<typeof Clock>("dev/in_page/clock.js");
 const revisionPatchesInPage = inPage<typeof ProjectionRevisionPatches>(
   "tests/in_page/projection_revision_patches.js",
 );

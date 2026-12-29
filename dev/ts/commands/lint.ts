@@ -224,7 +224,7 @@ const runtimeReachFinding = (rel: string, line: number, name: string) =>
     severity: "error",
     at: rel,
     values: { line },
-    text: `${rel}:${line}: page code names the runtime's ${name} where no type check reads it — put it in a typed module: tests/in_page/, dev/leaf_dev/in_page/ or tests/fixtures/widgets/`,
+    text: `${rel}:${line}: page code names the runtime's ${name} where no type check reads it — put it in a typed module: tests/in_page/, dev/in_page/ or tests/fixtures/widgets/`,
   }) satisfies SourceFinding;
 
 /**
@@ -318,9 +318,8 @@ export const lintPageScripts = (
 
 /**
  * A page script written in JavaScript, such as a health watch, reads the runtime only
- * through one written in TypeScript (`tests/in_page/watch_runtime.ts`), and so does a
- * script a Python tool holds as text (`dev/leaf_dev/in_page/__init__.py`). The whole file
- * is read, less a JavaScript file's comments.
+ * through one written in TypeScript (`tests/in_page/watch_runtime.ts`). The whole file is
+ * read, less its comments.
  */
 export const lintUntypedPageCode = (
   source: string,
@@ -328,11 +327,9 @@ export const lintUntypedPageCode = (
   reach: RegExp,
 ): Array<SourceFinding> => {
   let code = source;
-  if (rel.endsWith(".js")) {
-    for (const { start, end } of parseSync(rel, source).comments) {
-      const blank = source.slice(start, end).replace(/[^\n]/g, " ");
-      code = code.slice(0, start) + blank + code.slice(end);
-    }
+  for (const { start, end } of parseSync(rel, source).comments) {
+    const blank = source.slice(start, end).replace(/[^\n]/g, " ");
+    code = code.slice(0, start) + blank + code.slice(end);
   }
   const locate = buildLineIndex(code);
   return [...code.matchAll(reach)].map(({ 0: name, index }) =>
@@ -341,13 +338,7 @@ export const lintUntypedPageCode = (
 };
 
 const PAGE_SCRIPT_TS_FILE_RE = /^(?:tests\/e2e|dev\/ts)\/.*\.ts$/;
-const UNTYPED_PAGE_CODE_RE =
-  /^(?:(?:tests|dev\/leaf_dev)\/[^/]+\.js|dev\/leaf_dev\/.*\.py)$/;
-const ALLOW_RUNTIME_REACH = new Set([
-  // Reads the readiness the entry states, as `server/render/probes.ts` does in a typed
-  // function.
-  "dev/leaf_dev/render_probes.py",
-]);
+const UNTYPED_PAGE_CODE_RE = /^(?:tests|dev\/leaf_dev)\/[^/]+\.js$/;
 
 // Runtime-internal owners allowed to call the low-level platform primitives directly.
 const ALLOW_FOCUS = new Set([
@@ -489,7 +480,7 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
     const parts = rel.split("/");
     const ext = path.extname(full);
 
-    if (UNTYPED_PAGE_CODE_RE.test(rel) && !ALLOW_RUNTIME_REACH.has(rel)) {
+    if (UNTYPED_PAGE_CODE_RE.test(rel)) {
       findings.push(...lintUntypedPageCode(readFileSync(full, "utf8"), rel, reach));
     }
 

@@ -6,7 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import axe from "axe-core";
 import type { Browser, Locator, Page } from "playwright/test";
-import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
+import type * as RaisedErrors from "../../../../dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
   dispatchTouch,
@@ -60,9 +60,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const raisedErrors = inPage<typeof RaisedErrors>(
-  "dev/leaf_dev/in_page/raised_errors.js",
-);
+const raisedErrors = inPage<typeof RaisedErrors>("dev/in_page/raised_errors.js");
 const widgetPreparation = inPage<typeof WidgetPreparation>(
   "tests/in_page/widget_preparation.js",
 );

@@ -22,7 +22,7 @@
           {
             "include": [
               "../browser/**/*.ts",
-              "leaf_dev/in_page/*.ts",
+              "in_page/*.ts",
               "../build/**/*.mjs",
               "../tests/e2e/harness/*.ts"
             ],

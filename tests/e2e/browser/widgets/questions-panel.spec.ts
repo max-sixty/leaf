@@ -622,7 +622,7 @@ test("the chosen grouping orders Questions and the q walk alike", async ({
   await expect(chooser).toHaveValue("place");
   const groups = view.locator(".lf-fp-work-list > .lf-rows-head");
   await expect(groups).toHaveText([/^\s*Implementation\s*$/, /^\s*Rollout\s*$/]);
-  const forkRe = new RegExp(RegExp.escape(FORK_QUESTION));
+  const forkRe = new RegExp(FORK_QUESTION.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   let cards = view.locator(".lf-fp-work-item");
   await expect(cards).toHaveText([
     /Which exit code/,

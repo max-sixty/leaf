@@ -983,8 +983,9 @@ for (const navigation of ["form", "script"] as const) {
       expect(completed.document).not.toBe(departedRecord.document);
 
       const departedUrl = new URL(previous);
-      const escapedOriginPath = RegExp.escape(
-        `${departedUrl.host}${departedUrl.pathname}`,
+      const escapedOriginPath = `${departedUrl.host}${departedUrl.pathname}`.replace(
+        /[.*+?^${}()|[\]\\]/g,
+        "\\$&",
       );
       const cancellationError = new RegExp(
         `^.*${escapedOriginPath}\\S* due to access control checks\\.$`,

@@ -875,9 +875,8 @@ function governed(
         if (!folded.has(block)) mark(block, GHOST, "goes");
   if (ghosts && depth === "all")
     for (const details of plan.closedDetails)
-      for (const child of details.children)
-        if (typeof child !== "string" && child.tag !== "summary")
-          mark(child, GHOST, "goes");
+      for (const child of elementChildren(details.children))
+        if (child.tag !== "summary") mark(child, GHOST, "goes");
   if (ghosts && pointed === "all" && depth !== "all")
     for (const details of plan.closedDetails)
       if (!inFold(details)) mark(details, GHOST, "comes");

@@ -131,7 +131,7 @@ export const timelineOf = (w: Locator) =>
   w.getByRole("group", { name: "Recording timeline", exact: true });
 export const momentRow = (w: Locator, label: string) =>
   loc(w, "bookmarks").getByRole("button", {
-    name: new RegExp(RegExp.escape(label)),
+    name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
   });
 
 export const imageView = (w: Locator) =>

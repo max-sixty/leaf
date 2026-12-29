@@ -135,8 +135,11 @@ export type DeckReadingValue = Readonly<{
 // Pure Source helpers & reactive DeckReading atom
 // ---------------------------------------------------------------------------
 
+const isCardNode = (node: SourceNode): node is SourceElement =>
+  typeof node !== "string" && Boolean(node.view);
+
 const cardNodesOf = (children: readonly SourceNode[] | undefined): SourceElement[] =>
-  elementChildren(children).filter(({ view }) => view);
+  elementChildren(children).filter(isCardNode);
 
 const sourceContainsId = (node: SourceElement, targetId: string): boolean => {
   for (const element of walkSourceElements([node]))
@@ -1188,7 +1191,7 @@ export const Deck = Html.component({
     const leavingDisplay = moving ? (move?.leavingDisplay ?? null) : null;
     let cardIndex = 0;
     const authoredCards = (h.props.children ?? []).map((child) => {
-      if (typeof child === "string" || !child.view) return drawSource(h, child);
+      if (!isCardNode(child)) return drawSource(h, child);
       const idx = cardIndex++;
       const isOpen = idx === open;
       const isSettling = idx === settling;

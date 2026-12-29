@@ -63,6 +63,8 @@ interface ArrivalWindow extends Window {
   lfArrivalEnds?: number;
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 function watchArrivals(page: Page): Promise<void> {
   return page.evaluate(() => {
     const win = window as ArrivalWindow;
@@ -316,7 +318,7 @@ test("agent progress stays on the thread control and agrees with the Page Map", 
       await expect(marker).not.toHaveAttribute("data-lf-agent-arrival", /.*/);
       await expect(marker).toHaveAttribute(
         "aria-description",
-        new RegExp(`On it · ${RegExp.escape(detail)}$`),
+        new RegExp(`On it · ${escapeRegExp(detail)}$`),
       );
 
       await expectNoWorkflowTextMutations(marker);

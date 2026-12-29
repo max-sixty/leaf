@@ -487,7 +487,7 @@ test("native CallDiff JSON preserves spaced paths and exact patch destinations",
           ? ".lf-call-root-location a"
           : `.lf-call-line[data-lf-status="${status}"] a`;
       const exactText = `${filePath}:${lineNum}`;
-      const escaped = RegExp.escape(exactText);
+      const escaped = exactText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const link = widget
         .locator(selector)
         .filter({ hasText: new RegExp(`^${escaped}$`) });

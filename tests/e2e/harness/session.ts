@@ -1,6 +1,6 @@
 /** Per-test isolated Leaf environment and shared suite timing/path/browser constants.
- *  Imports no `playwright/test` value, so `leaf-dev` (`dev/ts/lib/browser.ts`) and
- *  Playwright config can share it cleanly. */
+ *  Imports no `playwright/test` value, so `leaf-dev` (`dev/ts/lib/browser.ts`) can load
+ *  it outside the Playwright test runner. */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

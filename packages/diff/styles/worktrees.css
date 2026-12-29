@@ -196,6 +196,11 @@ lf-worktree[inert][aria-busy] {
   min-inline-size: max-content;
 }
 
+/* A side of no lines keeps its column in a row, and takes no gap in the total. */
+.lf-worktree-overview .lf-worktree-stats > :empty {
+  display: none;
+}
+
 .lf-worktree-summary > .lf-worktree-stats {
   display: grid;
   grid-template-columns: subgrid;

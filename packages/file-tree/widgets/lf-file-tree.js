@@ -147,10 +147,10 @@ const selectOnly = (tree       , path        ) => {
   tree.getItem(path)?.select();
 };
 // What happened to a file, its status said where its counts leave that open.
-const changeOf = ({ status = "", additions, deletions }      ) => {
+const changeOf = ({ status, additions, deletions }      ) => {
   const parts = [
     {
-      text: status !== "modified" ? status : additions || deletions ? "" : "changed",
+      text: status === "modified" ? (additions || deletions ? "" : "changed") : status,
       color: "var(--lf-muted)",
     },
     { text: signedCount("+", additions), color: "var(--lf-ok-ink)" },

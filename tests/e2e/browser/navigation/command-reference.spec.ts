@@ -6,15 +6,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as NavigationCommandReference from "../../../in_page/navigation_command_reference.ts";
 import type * as RenderNavigation from "../../../in_page/render_navigation.ts";
-import {
-  appendComment,
-  openPanelThread,
-  openQuestions,
-  openThreads,
-  PANEL_THREAD,
-  panelField,
-  userComment,
-} from "../../harness/actions.ts";
+import { appendComment, openPanelThread, openQuestions, openThreads, PANEL_THREAD, panelField, userComment, openLine } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { NOTED_PAGE, serveQuestions } from "../../harness/pages.ts";
@@ -1799,10 +1791,12 @@ test("the reference lists the options of the group the user is in and no other's
   const card = page.locator(
     `${panelView("work-list")} .lf-fp-work-item[data-lf-key="widget:opts-4"]`,
   );
+  await openLine(card);
   await card.getByRole("button", { name: "Something else", exact: true }).click();
   await expect(page.locator("#opts-4 .lf-options-write leaf-text")).toBeFocused();
   // Questions closed over the field, which it would have covered.
   await openQuestions(page);
+  await openLine(card);
   await card.getByRole("button", { name: "Option 10", exact: true }).click();
   await expect(page.locator("#o4-9")).toHaveAttribute("selected", "");
 });

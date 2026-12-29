@@ -628,7 +628,7 @@ for (const opened of [
       await openThreads(page);
       if (opened === "from Questions") {
         await (await panelTab(page, "Questions")).click();
-        await page.locator(".lf-fp-work-head .lf-fp-reply").click();
+        await page.locator(".lf-fp-reply").click();
       } else {
         await threadRowLoc(page, roots.far).click();
       }

@@ -839,7 +839,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
     `${panelView("work-list")} .lf-fp-work-item[data-lf-list="agent"]`,
   );
   await expect(owed).toHaveCount(1);
-  await expect(owed.getByRole("button").locator(".lf-fp-label")).toHaveText(named);
+  await expect(owed.locator(".lf-fp-work-name")).toHaveText(named);
   await page.keyboard.press("Escape");
 
   await served.appendEvent({

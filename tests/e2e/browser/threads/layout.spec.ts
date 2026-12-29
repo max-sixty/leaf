@@ -28,19 +28,7 @@ import {
   type ServedPage,
 } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import {
-  allowClipboard,
-  expectNear,
-  holdMatching,
-  oneFrame,
-  openPage,
-  rendered,
-  resized,
-  roundTrip,
-  scrollSettled,
-  sending,
-  told,
-} from "../../harness/waits.ts";
+import { allowClipboard, expectNear, holdMatching, oneFrame, openPage, rendered, resized, roundTrip, scrollSettled, sending, told, panelSettled } from "../../harness/waits.ts";
 import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
@@ -775,13 +763,13 @@ test(
     await openPage(page, served.baseUrl);
     await page.keyboard.press("g");
     await page.keyboard.press("Shift+q");
-    await expect(page.locator(".lf-fp-chooser > select")).toBeAttached();
+    await panelSettled(page, true, "work-list");
 
     const faces = await page.evaluate(() => {
       const adopted = new CSSStyleSheet();
       adopted.replaceSync(
         "p { border-top-color: rgb(0, 0, 255); }" +
-          ".lf-fp-chooser > select { appearance: base-select; }",
+          ".lf-chrome select { appearance: base-select; }",
       );
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, adopted];
       const face = (el: Element) => {
@@ -802,9 +790,9 @@ test(
       const own = document.createElement("button");
       own.className = "mine lf-ui";
       document.querySelector("main")!.append(own);
-      const selectStyle = getComputedStyle(
-        document.querySelector(".lf-fp-chooser > select")!,
-      );
+      const select = document.createElement("select");
+      document.querySelector(".lf-chrome")!.append(select);
+      const selectStyle = getComputedStyle(select);
       const drawingStyle = getComputedStyle(document.querySelector("#own-drawing")!);
       return {
         controls: drawn.map(face),

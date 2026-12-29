@@ -1,7 +1,8 @@
 /* Questions and Tasks, the floating panel's Work-list views (`panel/panel.js`): a line for
-   each question, task and goal, whose mark says where it stands
-   (lib/standing-mark.ts), as a plan on the page draws it. A line opens in place: a goal to the lines of its steps, any other to
-   its own words and controls.
+   each question, task and goal. In Tasks its mark says where it stands
+   (lib/standing-mark.ts), as a plan on the page draws it, and the mark of a goal that
+   waits on a question is the way there. A line opens in place: a goal to the lines of
+   its steps, any other to its own words and controls.
 
    A stateless Effect UI view (`workListView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
@@ -322,21 +323,21 @@ const bodyView = <Msg>(
               commentTarget &&
                 itemPress(
                   h,
-                  "",
+                  "lf-fp-comment",
                   { action: "comment", key: `comment:${key}` },
                   PanelEvents.PressedComment({ key, target: commentTarget }),
                 ),
               answers.kind === "reply" &&
                 itemPress(
                   h,
-                  "",
+                  "lf-fp-reply",
                   { action: "reply", key: `reply:${key}` },
                   PanelEvents.PressedReply({ key: answers.thread }),
                 ),
               line.canShow &&
                 itemPress(
                   h,
-                  "",
+                  "lf-fp-show",
                   { action: "show", key: `show:${key}` },
                   PanelEvents.PressedShow({ key }),
                 ),
@@ -384,6 +385,15 @@ const lineView = <Msg>(
       "data-lf-whole": line.whole ? "" : undefined,
     })
     .children(
+      waits &&
+        actionPress(
+          h,
+          "symbol",
+          "lf-fp-work-waits",
+          `Question: ${inlineText(waits.title)}`,
+          { action: "question", key: `waits:${key}` },
+          (press) => press.on("click", PanelEvents.PressedQuestion({ key: waits.key })),
+        ),
       tooltip(
         h,
         h.button
@@ -400,7 +410,7 @@ const lineView = <Msg>(
                   .class("lf-row-lead lf-fp-work-mark")
                   .attr("role", "img")
                   .attr("aria-label", word)
-                  .children(standingSvg(h, line.standing)),
+                  .children(waits ? null : standingSvg(h, line.standing)),
             line.walked ? main.onMount(WalkedCard()) : main,
             end ? h.span.class("lf-row-end").children(end) : null,
           ),
@@ -413,15 +423,6 @@ const lineView = <Msg>(
           }),
         },
       ),
-      waits &&
-        actionPress(
-          h,
-          "symbol",
-          "lf-fp-work-waits",
-          `Question: ${inlineText(waits.title)}`,
-          { action: "question", key: `waits:${key}` },
-          (press) => press.on("click", PanelEvents.PressedQuestion({ key: waits.key })),
-        ),
       steps.length
         ? h.div
             .key("steps")

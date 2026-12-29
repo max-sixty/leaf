@@ -5,6 +5,7 @@ import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.t
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as NavigationThreads from "../../../in_page/navigation_threads.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
+import { panelTabButton } from "../../harness/panel.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -2568,6 +2569,7 @@ test("a space parts New from a thread's title, and a folded group's title from i
   await expect(threads.locator(".lf-fp-settled")).toHaveText("Resolved 1");
 
   await page.locator("#storage-stop").click();
-  const questions = await openQuestions(page);
-  await expect(questions.locator(".lf-fp-settled")).toHaveText("Done 1");
+  const lists = await openQuestions(page);
+  await panelTabButton(page, "Tasks").click();
+  await expect(lists.locator(".lf-fp-settled")).toHaveText("Done 1");
 });

@@ -3761,25 +3761,26 @@ flowchart TD
                     <td>
                       Open tasks: updates still owed a reply or
                       <code>leaf task status … done</code>, and the tasks the agent
-                      opened itself. The agent’s own stand under <em>Running</em>,
-                      <em>Up next</em>, <em>Later</em> or <em>On hold</em>.
+                      opened itself. What stopped or failed comes first with its
+                      reason, then what runs, then what is ahead. A goal is one line,
+                      which opens to its steps.
                     </td>
                   </tr>
                   <tr>
                     <td>Done</td>
                     <td>
-                      Each list’s finished records: answered questions, a widget’s
-                      withdrawn ones and ended tasks. User decisions appear under
-                      Questions; answered conversations under the agent’s list. An
-                      answer on a page widget is listed once, under its question; the
-                      task it opened leaves no record.
+                      Finished records, folded at the foot of Tasks: answered questions,
+                      a widget’s withdrawn ones and ended tasks. An answer on a page
+                      widget is listed once, as its question; the task it opened leaves
+                      no record.
                     </td>
                   </tr>
                 </tbody>
               </table>
               <p id="progress-lists-answer">
-                The user answers a question in the widget or thread that asks it, or on
-                its card in Questions; Leaf adds no control of its own for ending one. A
+                The user answers a question in the widget or thread that asks it, or in
+                Questions, where each question is one line that opens to its choices and
+                the first stands open; Leaf adds no control of its own for ending one. A
                 widget’s question is answered when the widget says so
                 (<code>question</code>): after a pick, or after Done on a multi-select
                 choice. A question in a thread is answered by the user’s reply there, in
@@ -3790,6 +3791,13 @@ flowchart TD
                 thread question the user answered elsewhere, such as in chat, by
                 resolving its thread, which leaves no record of the question in Done.
                 Done also records failed and dropped tasks.
+              </p>
+
+              <p id="progress-lists-held">
+                Each list keeps its lines in place while it stands open. What is
+                answered or ends changes its own line, and what arrives counts on the
+                tab and joins the list when the user next opens it, or when
+                <kbd>q</kbd> goes to it.
               </p>
 
               <p id="progress-lists-thread">
@@ -3981,9 +3989,10 @@ flowchart TD
                 the goal, and opens each step under it: a task of its own, or a question
                 to the user. The plan shows each goal with its steps, the one under way,
                 the finished ones and where their results are, and the ones ahead,
-                including those waiting on the user. It heads the tabbed view's list of
-                the agent's work, and Questions can group its items by it. The plan is
-                read from the tasks and questions themselves, so it never runs ahead of
+                including those waiting on the user. In Tasks, each open goal is a line
+                that opens to its steps. A question under a goal stands only in
+                Questions, where its line names the goal, and the goal's mark in Tasks
+                leads to it. The plan is read from the tasks and questions themselves, so it never runs ahead of
                 the work.
               </p>
               <details id="progress-plan-contract">
@@ -6165,8 +6174,8 @@ sequenceDiagram
               <p id="navigation-queue-rule">
                 <kbd>q</kbd> / <kbd>Shift</kbd> + <kbd>q</kbd> walk work waiting on the
                 user: open questions and updates to send again, in the order Questions
-                lists them, which the user can group by place on the page, by kind or by
-                the agent’s plan. The walk reveals closed tabs or disclosures. A
+                lists them. While Questions is open, the walk opens each one’s line as
+                it arrives. The walk reveals closed tabs or disclosures. A
                 single-choice question ends when answered; a multi-select choice waits
                 for Done. Later presses walk the remaining work. The answer that leaves
                 none confirms with a brief green check on the icon (and announces “No

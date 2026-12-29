@@ -235,7 +235,7 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
   const card = page.locator('.lf-fp-work-item[data-lf-key="widget:opt-math"]');
   await expect(
     card.locator(
-      '.lf-fp-prompt .lf-phrasing code.language-math[data-lf-formula="inline"]',
+      '.lf-fp-work-name .lf-phrasing code.language-math[data-lf-formula="inline"]',
     ),
   ).toHaveCount(1);
   await expect(

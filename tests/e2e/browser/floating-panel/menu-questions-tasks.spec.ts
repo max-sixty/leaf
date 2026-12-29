@@ -740,7 +740,7 @@ test("the tabbed view is titled by its tab with Done folded under it", async ({
   const sent = await showDone(page);
   await expect(sent).toHaveCount(1);
   await expect(sent).toContainText("Forty-eight hours covers the first cohort.");
-  await expect(sent.locator(".lf-fp-work-says > .lf-fp-value")).toHaveText(/^Answered/);
+  await expect(sent.getByRole("img")).toHaveAccessibleName("Done");
 
   await (await panelTab(page, "Questions")).click();
   await expect(title).toHaveText("Questions");
@@ -775,7 +775,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
     ]);
     expectNear(least, height, 1);
 
-    await card.locator(".lf-fp-work-head .lf-fp-reply").click();
+    await card.locator(".lf-fp-reply").click();
     await expect(viewOf(page, "thread")).toBeVisible();
     await writeField(field(page), "Ship #4812.");
     await sending(page, "the answer", () => pressKeys(page, "ControlOrMeta+Enter"));
@@ -915,7 +915,7 @@ test("Questions answers in place with Undo and Comment button opens the anchored
   });
 });
 
-test("Questions groups by goal and Tasks shows plan steps by state", async ({
+test("Questions names a question's goal, and the goal in Tasks opens to its steps and leads to the question", async ({
   page,
   serve,
 }) => {
@@ -965,13 +965,8 @@ test("Questions groups by goal and Tasks shows plan steps by state", async ({
   await floating(page, served.url);
   const view = await openQuestions(page);
   const title = page.locator(".lf-fp-title");
-  await expect(page.getByRole("combobox", { name: "Group questions" })).toHaveValue(
-    "plan",
-  );
-  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText([
-    /^\s*Ship the migration\s*$/,
-    /^\s*Not in the plan\s*$/,
-  ]);
+  const asks = view.locator(".lf-fp-work-item", { hasText: "Downtime" });
+  await expect(asks.locator(".lf-fp-work-under")).toHaveText("Ship the migration");
   await expect(page.locator(".lf-fp-filters button")).toHaveText([
     "Menu",
     "Questions 2",
@@ -981,42 +976,40 @@ test("Questions groups by goal and Tasks shows plan steps by state", async ({
 
   await pressKeys(page, "g", "Shift+A");
   await expect(title).toHaveText("Tasks");
-  await expect(view.locator(".lf-fp-work-line .lf-fp-label")).toHaveText([
+  const line = view.locator(".lf-fp-work-list > .lf-fp-work-item");
+  await expect(line).toHaveCount(1);
+  await expect(line.locator(".lf-fp-work-name")).toHaveText("Ship the migration");
+  await expect(line.locator(".lf-row-end")).toHaveText("1 of 3");
+  await expect(line.locator(":scope > .lf-row")).toBeFocused();
+  await pressKeys(page, "Enter");
+
+  // The question stands in Questions alone, and the goal's line leads to it.
+  const steps = line.locator(":scope > .lf-fp-work-steps > .lf-fp-work-item");
+  await expect(steps.locator(".lf-fp-work-name")).toHaveText([
+    "Read the old schema",
+    "Ask the DBA",
     "Write the note",
   ]);
-  await expect(view.locator(".lf-fp-latest")).toContainText("In the changelog");
-
-  const outline = view.locator(".lf-fp-settled", { hasText: "Plan" });
-  await expect(outline).toHaveText(/^\s*Plan · Ship the migration\s*1 of 3$/);
-  await expect(outline).toHaveAttribute("aria-expanded", "false");
-  await expect(view.locator(".lf-fp-work-line")).toBeFocused();
-  await pressKeys(page, "ArrowUp");
-  await expect(outline).toBeFocused();
-  await pressKeys(page, "Enter");
-  await expect(outline).toHaveText(/^\s*Plan$/);
-  await expect(page.locator(".lf-fp-plan-goal")).toHaveText(
-    /Ship the migration\s*1 of 3/,
-  );
-
-  const steps = page
-    .locator(".lf-fp-plan")
-    .first()
-    .locator(":scope > .lf-fp-plan-steps > .lf-fp-plan-step");
-  await expect(steps).toHaveCount(4);
   await expect(steps.nth(0).getByRole("img")).toHaveAccessibleName("Done");
-  const detail = steps.nth(0).locator(".lf-fp-plan-detail");
+  const detail = steps.nth(0).locator(".lf-fp-work-said");
   await expect(detail).toHaveText(noted);
   expect(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await steps.nth(2).locator(".lf-fp-plan-tag").click();
+  await line.getByRole("button", { name: "Question: Downtime" }).click();
   await expect(title).toHaveText("Questions");
-  await expect(await panelTab(page, "Questions")).toBeFocused();
+  await expect(asks).toHaveAttribute("data-lf-open", "");
+  await expect(asks.locator(":scope > .lf-row")).toBeFocused();
+
   await panelTabButton(page, "Tasks").click();
-  await expect(outline).toHaveAttribute("aria-expanded", "true");
-  await expect(detail).toBeVisible();
-  await expect(await showDone(page)).toHaveCount(4);
+  // What finished in an open goal stands in the goal, and the rest in Done.
+  const done = await showDone(page);
+  await expect(done.locator(".lf-fp-work-name")).toHaveText([
+    "Tidy the changelog",
+    "Sort the entries",
+  ]);
+  await expect(done.first()).toContainText("In the changelog");
 });
 
-test("Tasks lists work in hand, stalled, queued, and done or summarizes it across reload", async ({
+test("Tasks lists what stopped, what runs, what is ahead, and done", async ({
   isolatedSession,
   page,
   serve,
@@ -1057,64 +1050,36 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
   const view = viewOf(page, "work-list");
   await showDone(page);
 
-  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText([
-    /^\s*Running\s*$/,
-    /^\s*Stalled\s*$/,
-    /^\s*Up next\s*$/,
-    /^\s*Later\s*$/,
-    /^\s*On hold\s*$/,
-    /^\s*Done\s*1\s*$/,
-  ]);
   const lines = view.locator(".lf-fp-work-line");
-  await expect(lines.locator(".lf-fp-label")).toHaveText([
-    "Draft the release note",
+  await expect(lines.locator(".lf-fp-work-name")).toHaveText([
     "Replay the trace",
+    "Draft the release note",
     "Check the rollout",
-    "Polish the docs",
     "Merge the release",
+    "Polish the docs",
     "Tidy the wording",
   ]);
-  await expect(lines.locator(".lf-fp-work-says > .lf-fp-value")).toHaveText([
-    /^\s*\S+$/,
-    /^Stopped \S+$/,
+  for (const [at, says] of [
+    /^Stopped/,
+    /^Working/,
+    /./,
+    /^Waiting on/,
+    /./,
+    /^Done$/,
+  ].entries())
+    await expect(lines.nth(at).getByRole("img")).toHaveAccessibleName(says);
+  await expect(lines.locator(".lf-fp-work-said")).toHaveText([
+    "Stopped · Replaying the trace",
+    "Drafting the note's first line",
     "Waiting on its review",
-    /^Done \S+$/,
   ]);
-  await expect(lines.locator(".lf-fp-running")).toHaveText([
+  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText(
+    /^\s*Done\s*1\s*$/,
+  );
+  await lines.nth(1).click();
+  await expect(view.locator(".lf-fp-work-item[data-lf-open]")).toContainText(
     "Drafting the note's first line",
-    "Replaying the trace",
-  ]);
-  await lines.first().click();
-  await expect(
-    view.locator(".lf-fp-work-item[data-lf-open] .lf-fp-running"),
-  ).toHaveText("Drafting the note's first line");
-  await expect(view.locator(".lf-fp-answers .lf-fp-said")).toHaveCount(0);
-
-  const chooser = page.getByRole("combobox", { name: "Show tasks as" });
-  await expect(chooser).toHaveValue("list");
-  await chooser.selectOption("summary");
-  const summary = view.locator(".lf-fp-work-summary");
-  await expect(summary).toContainText(
-    "Working on 1; 1 stalled, 1 up next, 1 later, 1 on hold. Now: Drafting the note's first line.",
   );
-  await expect(summary.locator(".lf-fp-latest")).toContainText("Tidy the wording");
-  expect((await previewParts(summary.locator("time"))).join("")).toMatch(
-    /^\w{3},? .+ \d{4}, \d{1,2}:\d{2}.* .+$/,
-  );
-  await expect(summary.locator('[data-lf-voice="agent"]')).toHaveText([
-    "Drafting the note's first line",
-    "Done",
-  ]);
-  await expect(view.locator(".lf-fp-work-line")).toHaveCount(0);
-
-  await page.reload();
-  await waitUntilReady(page);
-  await openQuestions(page);
-  await panelTabButton(page, "Tasks").click();
-  await expect(page.getByRole("combobox", { name: "Show tasks as" })).toHaveValue(
-    "summary",
-  );
-  await expect(view.locator(".lf-fp-work-summary")).toBeVisible();
 });
 
 test("arriving answers and badge counts move nothing under mouse or finger", async ({
@@ -1189,7 +1154,7 @@ test("arriving answers and badge counts move nothing under mouse or finger", asy
   });
 });
 
-test("focusing the page field closes open tabbed views and Reply sits beside Show in card head", async ({
+test("focusing the page field closes open tabbed views and Reply sits beside Show under its question", async ({
   page,
   serve,
 }) => {
@@ -1211,9 +1176,10 @@ test("focusing the page field closes open tabbed views and Reply sits beside Sho
     hasText: "Which build should ship?",
   });
   const [replyBtn, showBtn] = [
-    card.locator(".lf-fp-work-head .lf-fp-reply"),
-    card.locator(".lf-fp-work-head .lf-fp-show"),
+    card.locator(".lf-fp-reply"),
+    card.locator(".lf-fp-show"),
   ];
+  await card.locator(":scope > .lf-row").click();
   await expect(replyBtn).toBeVisible();
   const [rb, sb] = [await boxOf(replyBtn), await boxOf(showBtn)];
   expect(rb.x + rb.width).toBeLessThanOrEqual(sb.x + 1);

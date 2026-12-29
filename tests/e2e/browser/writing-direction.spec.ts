@@ -251,17 +251,16 @@ test(
         await openQuestions(page);
         expect(
           await page
-            .locator(".lf-rows-head .lf-row-main", { hasText: LONG })
+            .locator(".lf-fp-work-under", { hasText: LONG })
             .evaluate(cutsItsEnd, LONG),
         ).toEqual([true, false]);
         await page.locator(".lf-fp-filters button", { hasText: "Tasks" }).click();
-        const plan = page.locator(".lf-fp-settled .lf-row-main", { hasText: "Plan" });
-        await expect(plan).toContainText(LONG);
-        expect(await plan.evaluate(cutsItsEnd, LONG)).toEqual([true, false]);
-        await plan.click();
+        const goal = page.locator(".lf-fp-work-name", { hasText: LONG });
+        expect(await goal.evaluate(cutsItsEnd, LONG)).toEqual([true, false]);
+        await goal.click();
         expect(
           await page
-            .locator(".lf-fp-plan-title", { hasText: LONG })
+            .locator(".lf-fp-work-steps .lf-fp-work-name", { hasText: LONG })
             .first()
             .evaluate(startsAtItsRight),
         ).toBe(true);

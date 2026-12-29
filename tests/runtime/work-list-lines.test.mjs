@@ -1,0 +1,226 @@
+/* The lines Questions and Tasks draw of the page's state (panel/work-lists.ts): what each
+   list holds and in which order, and that a line keeps its place while the list stands. */
+import assert from "node:assert/strict";
+import test from "node:test";
+import "./boot.mjs";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { servedWorkListRow, servedState } from "../served.mjs";
+import { standingPanel } from "./panel-fixtures.mjs";
+import { answering } from "./acts.mjs";
+
+const { registry } = documentRuntime;
+const at = (/** @type {number} */ hour) =>
+  `2026-12-02T${String(hour).padStart(2, "0")}:00:00+00:00`;
+
+/** A task of the agent's in `state`, or a goal over `steps` led by the record `leading`. */
+const task = (
+  /** @type {string} */ id,
+  { state = "waiting", outcome = null, detail = null, steps, leading, text, ...facts } =
+    /** @type {any} */ ({}),
+) => ({
+  id,
+  source: { kind: "task", id, subject: { kind: "page" } },
+  thread: null,
+  message: null,
+  prompt: { text: `Task ${id}`, target: null },
+  answer: null,
+  end: outcome
+    ? { detail, event: { id: `end-${id}`, seq: 2, ts: at(12), author: "agent" } }
+    : null,
+  next_actor: outcome ? null : "agent",
+  state: outcome ? "ended" : state,
+  reason: state === "stalled" ? "quiet" : null,
+  outcome,
+  answered: false,
+  start: text ? { text, ts: at(11), session: null } : null,
+  ts: at(10),
+  ...(steps && { steps, leading }),
+  ...facts,
+});
+/** A question the page asks, answered where `answered`. */
+const question = (/** @type {string} */ id, answered = false) => ({
+  id: `widget:${id}`,
+  source: { kind: "widget", id, tag: "lf-options" },
+  thread: null,
+  message: null,
+  prompt: { text: `Question ${id}`, target: null },
+  answer: answered ? { event: { id: `pick-${id}` } } : null,
+  next_actor: answered ? null : "user",
+  state: answered ? "ended" : "waiting",
+  reason: null,
+  outcome: answered ? "done" : null,
+  answered,
+});
+
+/** Serve `tasks` and `questions`, each on the list it stands on. */
+let taken = 5000;
+function serve(
+  /** @type {{ tasks?: any[]; questions?: any[] }} */ { tasks = [], questions = [] },
+) {
+  const state = servedState({ taken: ++taken });
+  const view = state.browser.views[1];
+  view.tasks = tasks;
+  view.questions = questions;
+  const row = (/** @type {any} */ record) =>
+    servedWorkListRow(record, {
+      kind: record.id.startsWith("widget:") ? "question" : "task",
+      owner: record.id.startsWith("widget:") ? "user" : "agent",
+    });
+  view.work_lists.questions = questions.filter(({ next_actor }) => next_actor).map(row);
+  view.work_lists.tasks = tasks
+    .filter(({ next_actor, leading }) => next_actor && !leading)
+    .map(row);
+  view.work_lists.done = [...questions, ...tasks]
+    .filter(({ next_actor }) => !next_actor)
+    .map(row);
+  applicationState.identify(1);
+  applicationState.adopt(state);
+}
+/** The work lists with the panel's view on `tab`, reading the page's own state. */
+async function listsOver(/** @type {any} */ t, /** @type {"user" | "agent"} */ tab) {
+  const { createWorkLists } = await import("/runtime/panel/work-lists.js");
+  const { pushRoute, selectWorkListTab } =
+    await import("/runtime/panel/panel-state.js");
+  await standingPanel();
+  pushRoute({ view: "work-list" });
+  selectWorkListTab(tab);
+  const workLists = answering(createWorkLists);
+  const stops = [workLists.bind(), registry.mount(workLists.list)];
+  t.after(() => {
+    for (const stop of stops) stop();
+    serve({});
+  });
+  return { workLists, read: () => registry.get(workLists.list) };
+}
+const keys = (/** @type {readonly any[]} */ lines) => lines.map(({ key }) => key);
+
+test("Tasks lists what stopped, what failed and why, what runs, then what is ahead", async (t) => {
+  serve({
+    tasks: [
+      task("later", { state: "later" }),
+      task("next"),
+      task("run", { state: "running", text: "Reading files" }),
+      task("failed", { outcome: "failed", detail: "Out of memory" }),
+      task("done", { outcome: "done" }),
+      task("held", { state: "on_hold", reason: null }),
+      task("stopped", { state: "stalled", text: "Porting" }),
+    ],
+  });
+  const { read } = await listsOver(t, "agent");
+  const { lines, done } = read();
+  assert.deepEqual(keys(lines), ["stopped", "failed", "run", "next", "held", "later"]);
+  assert.deepEqual(lines[1].said, ["Out of memory"]);
+  assert.equal(lines[1].whole, true);
+  assert.equal(done?.count, 1);
+});
+
+test("a goal in Tasks holds its own steps and leads to the question it waits on", async (t) => {
+  const goal = task("goal", {
+    steps: ["widget:ask", "step", "broke"],
+    leading: "widget:ask",
+  });
+  const tasks = [
+    goal,
+    task("step", { state: "running", text: "Reading" }),
+    task("broke", { outcome: "failed", detail: "No key" }),
+  ];
+  serve({ tasks, questions: [question("ask")] });
+  const { workLists, read } = await listsOver(t, "agent");
+  // What failed in it stands on a line of its own until the goal opens.
+  assert.deepEqual(keys(read().lines), ["broke", "goal"]);
+  const [, shut] = read().lines;
+  assert.equal(shut.standing, "running");
+  assert.equal(shut.waits?.key, "widget:ask");
+  assert.equal(shut.count, "0 of 3");
+  workLists.toggleItem("goal");
+  const [open] = read().lines;
+  assert.deepEqual(keys(read().lines), ["goal"]);
+  assert.deepEqual(keys(open.steps), ["step", "broke"]);
+
+  // Answered, the question is a row of Done and no step of the goal's.
+  serve({ tasks: [{ ...goal, leading: "step" }, ...tasks.slice(1)], questions: [question("ask", true)] });
+  assert.deepEqual(keys(read().lines[0].steps), ["step", "broke"]);
+  assert.equal(read().lines[0].waits, null);
+  assert.equal(read().done?.count, 1);
+});
+
+test("Tasks' lines keep their places as work ends and arrives, and Done keeps what the user opened", async (t) => {
+  const tasks = [task("one", { state: "running", text: "One" }), task("two")];
+  const finished = task("finished", { outcome: "done" });
+  serve({ tasks: [...tasks, finished] });
+  const { workLists, read } = await listsOver(t, "agent");
+  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
+  toggleUnfolded("done");
+  workLists.toggleItem("finished");
+  workLists.toggleItem("two");
+  serve({
+    tasks: [
+      task("one", { outcome: "done" }),
+      task("two", { state: "running", text: "Two" }),
+      task("new", { state: "running", text: "New" }),
+      finished,
+    ],
+  });
+  assert.deepEqual(keys(read().lines), ["one", "two"]);
+  assert.equal(read().lines[0].standing, "done");
+  assert.equal(read().lines[1].opened, true);
+  assert.deepEqual(keys(read().done?.items ?? []), ["finished"]);
+  toggleUnfolded("done");
+  assert.equal(read().lines[1].opened, true);
+  toggleUnfolded("done");
+  assert.equal(read().done?.items[0]?.opened, true);
+});
+
+test("Questions opens its first, keeps an answered one in place, and lists a new one when it opens again", async (t) => {
+  serve({ questions: [question("a"), question("b")] });
+  const { workLists, read } = await listsOver(t, "user");
+  const open = () =>
+    read()
+      .lines.filter(({ opened }) => opened)
+      .map(({ key }) => key);
+  assert.deepEqual(open(), ["widget:a"]);
+  // Opening another folds none, so nothing over the press moves.
+  workLists.toggleItem("widget:b");
+  assert.deepEqual(open(), ["widget:a", "widget:b"]);
+
+  serve({ questions: [question("new"), question("a", true), question("b")] });
+  assert.deepEqual(keys(read().lines), ["widget:a", "widget:b"]);
+  assert.equal(read().lines[0].answers.kind, "answered");
+
+  const { closeRoutes, pushRoute } = await import("/runtime/panel/panel-state.js");
+  closeRoutes();
+  pushRoute({ view: "work-list" });
+  assert.deepEqual(keys(read().lines), ["widget:new", "widget:b"]);
+});
+
+test("a finished line follows its widget's words as a revision changes them", async (t) => {
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { EMPTY_SOURCE, pageSourceAtom } =
+    await import("/runtime/state/page-source.js");
+  // The page Leaf draws from its Source, which a revision replaces.
+  const revise = (/** @type {string} */ markup) => {
+    document.body.innerHTML = markup;
+    registry.set(pageSourceAtom, walkSource(document.body));
+  };
+  t.after(() => {
+    registry.set(pageSourceAtom, EMPTY_SOURCE);
+    document.body.replaceChildren();
+  });
+  revise('<main><p id="w1">Old widget text</p></main>');
+  // An update about a widget, which the agent finished: it names no words of its own,
+  // so it goes by the widget's.
+  const update = task("e1", {
+    outcome: "done",
+    source: { kind: "update", id: "e1", subject: { kind: "widget", id: "w1" } },
+    prompt: { text: null, target: "w1" },
+    workflow: null,
+  });
+  serve({ tasks: [update] });
+  const { read } = await listsOver(t, "agent");
+  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
+  toggleUnfolded("done");
+  assert.equal(read().done?.items[0]?.name.name, "Old widget text");
+  revise('<main><p id="w1">Renamed widget text</p></main>');
+  assert.equal(read().done?.items[0]?.name.name, "Renamed widget text");
+});

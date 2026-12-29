@@ -50,7 +50,9 @@ import {
   menuControl,
   menuOf,
   menuRule,
-  workListItem,
+  questionLine,
+  workLine,
+  workListOf,
   openThread,
   versionsReading,
 } from "./panel-fixtures.mjs";
@@ -354,7 +356,7 @@ test("renders Versions view inline and emits its events directly", () =>
     },
   ));
 
-test("emits dock, tab, search, arrangement, queue, and thread head events", () => {
+test("emits dock, tab, search, work list, and thread head events", () => {
   scene(
     baseProps({
       searchMode: "threads",
@@ -370,47 +372,15 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
         route: "work-list",
         body: {
           kind: "work-list",
-          props: {
-            kind: "list",
-            empty: null,
-            groups: [
-              {
-                key: "plan",
-                title: "Plan · Ship",
+          props: workListOf(
+            [
+              workLine("goal", {
                 count: "0 of 1",
-                folds: true,
-                open: true,
-                items: [
-                  {
-                    key: "goal:0",
-                    title: "Ship",
-                    done: 0,
-                    total: 1,
-                    steps: [
-                      {
-                        key: "goal:0.0",
-                        standing: "user",
-                        word: "Waiting on me",
-                        title: "Approve",
-                        runningAge: null,
-                        runningText: null,
-                        detail: null,
-                        steps: [],
-                      },
-                    ],
-                  },
-                ],
-              },
-              {
-                key: "done:user",
-                title: "Done",
-                count: 1,
-                folds: true,
-                open: false,
-                items: [],
-              },
+                waits: { key: "widget:rollout", title: "Approve" },
+              }),
             ],
-          },
+            { done: 1 },
+          ),
         },
       },
       controls: {
@@ -425,29 +395,19 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
             command: "navigation.panel.threads",
           },
         ],
-        aux: {
-          kind: "chooser",
-          label: "Group questions",
-          current: "place",
-          currentName: "By place",
-          options: [
-            { value: "place", label: "By place" },
-            { value: "kind", label: "By kind" },
-          ],
-        },
+        aux: null,
         closeUnoffered: false,
       },
     }),
     (s) => {
       s.expectMount(PresentView({ opening: "3", route: "work-list" }));
       s.expectMount(HoldCardSeats({ open: [] }));
-      s.click(HtmlLocator.role("button", { name: "Question" }));
-      assert.deepEqual(settlePresses(s), [["TurnedTab", { tab: "user" }]]);
-      assert.deepEqual(settleHtmlCommands(s), [
-        ["HtmlCommand.focus", "FloatingPanel.tab[user]"],
+      s.click(HtmlLocator.role("button", { name: "Question: Approve" }));
+      assert.deepEqual(settlePresses(s), [
+        ["PressedQuestion", { key: "widget:rollout" }],
       ]);
-      s.click(Locator.attr("data-lf-walk-key", "group:done:user"));
-      assert.deepEqual(settlePresses(s), [["ToggledGroup", { key: "done:user" }]]);
+      s.click(Locator.attr("data-lf-walk-key", "group:done"));
+      assert.deepEqual(settlePresses(s), [["ToggledGroup", { key: "done" }]]);
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       assert.deepEqual(settlePresses(s), [["ToggledExpand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
@@ -469,8 +429,6 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       assert.deepEqual(settlePresses(s), [["ToggledExpand", {}]]);
       s.type(Locator.attr("class", "lf-fp-search lf-search-input"), "beta");
       assert.deepEqual(settlePresses(s), [["UpdatedQuery", { value: "beta" }]]);
-      s.change(HtmlLocator.role("combobox", { name: "Group questions" }), "kind");
-      assert.deepEqual(settlePresses(s), [["SelectedArrangement", { value: "kind" }]]);
     },
   );
 });
@@ -708,17 +666,11 @@ test("renders Menu and Threads views inline and emits their events directly", as
           route: "work-list",
           body: {
             kind: "work-list",
-            props: {
-              kind: "summary",
-              summary: {
-                inHandCount: 1,
-                longest: { datetime: "2026-11-30T16:50:00.000Z", text: "2m" },
-                owed: "",
-                now: null,
-                progress: null,
-                lastDone: null,
-              },
-            },
+            props: workListOf([
+              workLine("task-1", {
+                age: { datetime: "2026-11-30T16:50:00.000Z", text: "2m" },
+              }),
+            ]),
           },
         },
       }),
@@ -893,73 +845,37 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
     assert.equal(walked(s, "End", null), "t-done");
   });
 
-  // Queue: card/line prefixes + folded/unfolded Done band; summary, errors, and thread have no stops.
+  // A work list: its lines, a goal's steps where it stands open, and Done, folded or not;
+  // errors and a thread have no stops.
   const workListStage = (doneOpen) => ({
     openingKey: "q-1",
     route: "work-list",
     body: {
       kind: "work-list",
-      props: {
-        kind: "list",
-        groups: [
-          {
-            key: "open",
-            title: "Open",
-            folds: false,
-            open: true,
-            count: 2,
-            items: [
-              workListItem("q-1", { list: "user", card: true, opened: true }),
-              workListItem("q-2", { list: "agent", card: false, opened: false }),
-            ],
-          },
-          {
-            key: "done",
-            title: "Done",
-            folds: true,
-            open: doneOpen,
-            count: 1,
-            items: [workListItem("q-3", { list: "done", card: false, opened: false })],
-          },
-        ],
-        empty: null,
-      },
+      props: workListOf(
+        [workLine("goal", { opened: true, steps: [workLine("step")] }), workLine("task")],
+        { done: 1, items: doneOpen ? [workLine("done-1")] : [] },
+      ),
     },
   });
   story(baseProps({ stage: workListStage(false) }), () => {
     assert.deepEqual(panelWalkModel(workListStage(false)).stops, [
-      "card:q-1",
-      "line:q-2",
+      "line:goal",
+      "line:step",
+      "line:task",
       "group:done",
     ]);
   });
   story(baseProps({ stage: workListStage(true) }), () => {
     assert.deepEqual(panelWalkModel(workListStage(true)).stops, [
-      "card:q-1",
-      "line:q-2",
+      "line:goal",
+      "line:step",
+      "line:task",
       "group:done",
-      "line:q-3",
+      "line:done-1",
     ]);
   });
   for (const emptyStage of [
-    {
-      openingKey: "qs-1",
-      route: "work-list",
-      body: {
-        kind: "work-list",
-        props: {
-          kind: "summary",
-          summary: {
-            inHandCount: 1,
-            longest: null,
-            owed: "",
-            now: null,
-            progress: null,
-            lastDone: null,
-          },
-        },
-      },
-    },
     {
       openingKey: "e-1",
       route: "errors",
@@ -1421,33 +1337,13 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       route: "work-list",
       body: {
         kind: "work-list",
-        props: {
-          kind: "list",
-          groups: [
-            {
-              key: "open",
-              title: "Open",
-              folds: false,
-              open: true,
-              count: 2,
-              items: [
-                workListItem("q-1", { list: "user", card: true, opened: true }),
-                workListItem("q-2", { list: "agent", card: false, opened: false }),
-              ],
-            },
-            {
-              key: "done",
-              title: "Done",
-              folds: true,
-              open: true,
-              count: 1,
-              items: [
-                workListItem("q-3", { list: "done", card: false, opened: false }),
-              ],
-            },
+        props: workListOf(
+          [
+            questionLine("q-1", { opened: true }),
+            workLine("q-2", { opened: true, count: "0 of 1", steps: [workLine("q-3")] }),
           ],
-          empty: null,
-        },
+          { done: 1, items: [workLine("q-4")] },
+        ),
       },
     },
     {

@@ -98,12 +98,6 @@ async function serveThreadOnPassage(serve: ServeFixture, more: number = 12) {
   );
 }
 
-function bandOver(row: Locator): Locator {
-  return row.locator(
-    "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' lf-rows-head ')][1]",
-  );
-}
-
 test("modal tooltips take Escape before the modal and placed focus opens no tooltip until hover or Tab", async ({
   page,
   serve,
@@ -770,12 +764,6 @@ ${"<p>More of the page.</p>".repeat(20)}`,
     "iOS reconnect stall",
   );
   await page.mouse.move(1, 1);
-  await controlsPreviews.call("groupQuestionsBy", page, "place");
-  await openQuestions(page);
-  const card = page
-    .locator(".lf-fp-work-item")
-    .filter({ hasText: "Should this wait for the vendor's release?" });
-  await expect(bandOver(card).locator(".lf-row-main")).toHaveText("Link previews");
 });
 
 test("an incoming edit held behind card news updates the message outline once shown", async ({
@@ -1556,7 +1544,7 @@ for (const theme of ["reading", "ui"] as const) {
     // A question's prompt, an answer it offers, and the answer given.
     await page.locator(".lf-fp-exit").click();
     const card = (await openQuestions(page)).locator('[data-lf-key="widget:opt-open"]');
-    await echoes(card.locator(".lf-fp-prompt"));
+    await echoes(card.locator(".lf-fp-work-name"));
     const answer = card.locator(".lf-fp-answer");
     await echoes(answer);
     await answer.locator(".lf-phrasing code").click();

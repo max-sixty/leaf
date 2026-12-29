@@ -2,15 +2,7 @@
  *  passage lighting, Threads search, keyboard navigation, Back scroll/triple-click,
  *  and cross-browser key & wheel regressions (`@firefox`, `@webkit`). */
 import type { Page } from "playwright/test";
-import {
-  appendAgentReply,
-  appendComment,
-  boxOf,
-  openThreads,
-  pressKeys,
-  selectionText,
-  writeField,
-} from "../../harness/actions.ts";
+import { appendAgentReply, appendComment, boxOf, openThreads, pressKeys, selectionText, writeField, openLine } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
@@ -716,14 +708,15 @@ test("Back restores list scroll and never passes a triple-click to the page", as
     await (await panelTab(page, "Questions")).click();
     const questions = viewOf(page, "work-list");
     const card = questions.locator(".lf-fp-work-item").nth(4);
-    const reply = card.locator(".lf-fp-work-head .lf-fp-reply");
+    await openLine(card);
+    const reply = card.locator(".lf-fp-reply");
     const qRead = await centreScroll(reply);
     expect(qRead).toBeGreaterThan(0);
     await settled(page);
     await reply.click();
     await expect(viewOf(page, "thread")).toBeVisible();
     await back.click();
-    await expect(card).toBeFocused();
+    await expect(card.locator(".lf-fp-work-line")).toBeFocused();
     await expect(questions).toHaveJSProperty("scrollTop", qRead);
   });
 
@@ -789,7 +782,7 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
         .getByRole("button", { name: "Threads 2", exact: true })
         .locator(".lf-fp-count"),
     ).toHaveText("2");
-    const cards = questions.locator(".lf-fp-work-item");
+    const cards = questions.locator(".lf-fp-work-line");
     await expect(cards).toHaveCount(2);
     await expect(cards.first()).toBeFocused();
     await pressKeys(page, "ArrowDown");

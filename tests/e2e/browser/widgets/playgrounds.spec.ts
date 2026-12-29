@@ -6,19 +6,7 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
-import {
-  boxOf,
-  commentOn,
-  dispatchTouch,
-  openDevtools,
-  openPanelThread,
-  openQuestions,
-  panelField,
-  saveSource,
-  textField,
-  undo,
-  writeField,
-} from "../../harness/actions.ts";
+import { boxOf, commentOn, dispatchTouch, openDevtools, openPanelThread, openQuestions, panelField, saveSource, textField, undo, writeField, openLine, showDone } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
@@ -871,7 +859,7 @@ test("a playground keeps one typed working state until the user chooses", async 
   // The choice made before reload is theirs to take back from Questions.
   await sending(page, "Questions undo", async () => {
     const view = await openQuestions(page);
-    await view.getByText(/^Done/).first().click();
+    await showDone(page);
     const row = view.locator('.lf-fp-work-item[data-lf-key="widget:card-playground"]');
     await row.locator(".lf-fp-work-line").click();
     await btn(row, "Undo").click();
@@ -4394,6 +4382,7 @@ test("Questions offers a form's answers only with all they would send", async ({
       name: /Refund|Fix|Escalate|Close|Send my|Approve/,
     });
 
+  for (let at = 1; at < 5; at += 1) await openLine(card.nth(at));
   await expect(offered("ticket")).toHaveText([/Refund/, /Fix/, /Escalate/, /Close/]);
   await expect(offered("approve")).toHaveText([/Approve/]);
   await expect(card).toHaveCount(5);
@@ -4462,6 +4451,7 @@ test("Questions and the digits send only what the form would", async ({
   // What the author hears of the box, which has no name on purpose.
   await consumeBrowserErrors(page, "which has no name");
   const card = (await openQuestions(page)).locator(".lf-fp-work-item");
+  for (let at = 1; at < 3; at += 1) await openLine(card.nth(at));
   const answers = ".lf-fp-answer";
   await expect(card.filter({ hasText: "Ship it?" }).locator(answers)).toHaveText([
     "Wait",
@@ -4502,10 +4492,13 @@ test("an answer goes by the words its button shows", async ({ page, serve }) => 
   const says = page.locator(".lf-live");
 
   const offered = async (question: string) =>
-    (await openQuestions(page))
-      .locator(".lf-fp-work-item")
-      .filter({ hasText: question })
-      .locator(".lf-fp-answer");
+    (
+      await openLine(
+        (await openQuestions(page))
+          .locator(".lf-fp-work-item")
+          .filter({ hasText: question }),
+      )
+    ).locator(".lf-fp-answer");
 
   await expect(await offered("Friday")).toHaveText([
     "Pizza from scratch",

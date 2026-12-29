@@ -409,7 +409,7 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
         expect(
           await page.evaluate(() => {
             const aux = document.querySelector(".lf-fp-controls .lf-fp-aux")!;
-            const first = aux.querySelector("button, .lf-fp-chooser");
+            const first = aux.querySelector("button");
             if (!first || first.classList.contains("lf-fp-close")) return false;
             const r = first.getBoundingClientRect();
             const hit = document.elementFromPoint(r.x + 1, r.y + r.height / 2);

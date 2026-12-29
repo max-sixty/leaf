@@ -117,7 +117,7 @@ export type WorkLine = Readonly<{
   age: AgeProps | null;
   /** The goal a question stands under. */
   under: Inline | null;
-  /** The question a goal waits on. */
+  /** The question a goal waits on, which its mark leads to. */
   waits: Readonly<{ key: string; title: Inline }> | null;
   steps: readonly WorkLine[];
   prompt: string;
@@ -167,9 +167,9 @@ const wordOf = ({ outcome, lead }: PlanStep, standing: StandingMark, agent: stri
         ? `Waiting on ${agent}`
         : ownTaskWord(lead, agent).text;
 
-// A goal without the questions in it, which stands where the agent's own work on it does:
-// where it waits on a question, at a step that stopped or runs, else as one not started.
-// The question it waits on ends its line (`waits`).
+// A goal without the questions in it, which stands in Tasks where the agent's own work on
+// it does: where it waits on a question, at a step that stopped or runs, else as one not
+// started.
 const ownWork = (goal: PlanStep): PlanStep => {
   const steps = goal.steps.filter(({ record }) => isTask(record)).map(ownWork);
   if (goal.lead === goal.record || isTask(goal.lead)) return { ...goal, steps };
@@ -506,11 +506,8 @@ export const createWorkLists = Effect.gen(function* () {
             ],
     );
     const since = isGoal && open ? null : (work?.since ?? ending?.ended ?? null);
-    const standing = stepStanding(own);
-    // A goal standing open leaves the questions of the goals in it to their lines.
-    const asked = (opened ? step.steps : step.steps.flatMap(withSteps)).find(
-      isAsked,
-    )?.record;
+    const standing = stepStanding(step);
+    const asked = step.steps.flatMap(withSteps).find(isAsked)?.record;
     return {
       key: id,
       list,
@@ -519,13 +516,19 @@ export const createWorkLists = Effect.gen(function* () {
       walked,
       name,
       standing,
-      word: wordOf(own, standing, agent),
+      word: wordOf(step, standing, agent),
       count: isGoal ? `${done} of ${total}` : null,
       said,
       whole,
       age: since ? ageProps(since, get) : null,
       under: null,
-      waits: asked ? { key: asked.id, title: workListTitleWith(get, asked) } : null,
+      waits: asked
+        ? {
+            // A decision's line carries the question asked about it.
+            key: heldQuestions(get).find(({ also }) => also.includes(asked.id))?.id ?? asked.id,
+            title: workListTitleWith(get, asked),
+          }
+        : null,
       steps: opened
         ? step.steps
             .filter(({ record: under }) => isTask(under))
@@ -625,16 +628,16 @@ export const createWorkLists = Effect.gen(function* () {
         .flatMap(withSteps)
         .map((step) => [step.record.id, step]),
     );
-    const goalOf = (id: string) =>
+    const goalOf = (ids: readonly string[]) =>
       [...steps.values()].find((goal) =>
-        goal.steps.some(({ record }) => record.id === id),
+        goal.steps.some(({ record }) => ids.includes(record.id)),
       );
     const lines = [...held].flatMap(([id, line]) => {
       const record = standing.get(id)?.item.record ?? steps.get(id)?.record;
       if (!record) return [];
       if (owner === "agent")
         return [lineOf(get, steps.get(id) ?? leaf(record), drawing, line)];
-      const goal = goalOf(id)?.record;
+      const goal = goalOf([id, ...line.also])?.record;
       const under = goal ? workListTitleWith(get, goal) : null;
       return [{ ...lineOf(get, leaf(record), drawing, line), under, word: null }];
     });

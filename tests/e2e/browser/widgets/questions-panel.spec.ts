@@ -51,12 +51,8 @@ function readWorkItems(page: Page) {
     ].map((c) => ({
       id: c.dataset["lfKey"] ?? null,
       list: c.dataset["lfList"] ?? null,
-      prompt: c.querySelector(".lf-fp-prompt")?.textContent ?? null,
-      said:
-        (
-          c.querySelector(".lf-fp-said") ??
-          c.querySelector(".lf-fp-work-says > .lf-fp-value")
-        )?.textContent ?? null,
+      name: c.querySelector(".lf-fp-work-name")?.textContent ?? null,
+      said: c.querySelector(".lf-fp-work-said")?.textContent ?? null,
       w: Math.round(c.getBoundingClientRect().width),
       h: Math.round(c.getBoundingClientRect().height),
     })),
@@ -163,35 +159,37 @@ async function threadAboutTheTimeline(served: ServedPage) {
   return { root, reply };
 }
 
-test("Questions lists open and answered questions", async ({ page, serve }) => {
+test("Questions lists what waits on the user, and Done in Tasks what they answered", async ({ page, serve }) => {
   const served = await serveQuestions(serve);
   await openPage(page, served.url);
   await resized(page, 1920, 900);
   expect(await readWorkItems(page)).toEqual([]);
 
   await openQuestions(page);
-  await showDone(page);
   const cards = await readWorkItems(page);
   expect(cards.map((c) => [c.id, c.list])).toEqual([
     ["widget:live-question", "user"],
     ["widget:sug-refill", "user"],
     ["widget:t-baffles-review", "user"],
     ["widget:t-bath-choice", "user"],
-    ["widget:honored", "done"],
   ]);
-  for (const c of cards.filter((item) => item.list === "user")) {
+  for (const c of cards) {
     expect(c.w > 100 && c.h > 20, String(c.id)).toBe(true);
   }
   const byId = Object.fromEntries(cards.map((c) => [c.id!, c]));
-  expect(byId["widget:live-question"]!.prompt).toMatch(/^Where should sessions live\?/);
-  expect(byId["widget:t-baffles-review"]!.prompt).toMatch(/^Are the baffles ready\?/);
-  expect(byId["widget:honored"]!.said).toMatch(/^Answered: Two-tier gates/);
+  expect(byId["widget:live-question"]!.name).toMatch(/^Where should sessions live\?/);
+  expect(byId["widget:t-baffles-review"]!.name).toMatch(/^Are the baffles ready\?/);
+  await showDone(page);
+  const done = await readWorkItems(page);
+  expect(done.map((c) => [c.id, c.list])).toEqual([["widget:honored", "done"]]);
+  expect(done[0]!.said).toMatch(/^Answered: Two-tier gates/);
 
   await page.locator("#lq-token").click();
   await expectQuestionsAnswered(page, "2/5");
   await openQuestions(page);
+  await expect(page.locator(`${QUESTIONS_VIEW} .lf-fp-work-item`)).toHaveCount(3);
   await showDone(page);
-  await expect(page.locator(`${QUESTIONS_VIEW} .lf-fp-work-item`)).toHaveCount(5);
+  await expect(page.locator(`${QUESTIONS_VIEW} .lf-fp-work-item`)).toHaveCount(2);
   const afterPick = Object.fromEntries(
     (await readWorkItems(page)).map((c) => [c.id!, c]),
   );
@@ -272,19 +270,18 @@ test("an answered question's words are its widget's semantic state", async ({
     "widget:tone": "Build the strip one.",
   })) {
     await expect(
-      onCard(page, at).locator(".lf-fp-work-says > .lf-fp-value"),
+      onCard(page, at).locator(".lf-fp-work-said"),
     ).toContainText(`Answered: ${words}`);
   }
 });
 
-test("question cards keep identity and walk order when the live DOM moves", async ({
+test("question lines keep identity and order when the live DOM moves", async ({
   page,
   serve,
 }) => {
   const served = await serveQuestions(serve);
   await openPage(page, served.url);
   await openQuestions(page);
-  await showDone(page);
 
   const cards = page.locator(`${QUESTIONS_VIEW} .lf-fp-work-item`);
   const order = [
@@ -292,7 +289,6 @@ test("question cards keep identity and walk order when the live DOM moves", asyn
     "widget:sug-refill",
     "widget:t-baffles-review",
     "widget:t-bath-choice",
-    "widget:honored",
   ];
   await expect(cards).toHaveCount(order.length);
   const cardKeys = () =>
@@ -305,23 +301,16 @@ test("question cards keep identity and walk order when the live DOM moves", asyn
       .before(document.querySelector("#honored-decision")!),
   );
   const sugRefill = onCard(page, "widget:sug-refill");
-  await sugRefill.focus();
+  await sugRefill.locator(".lf-fp-work-line").focus();
   await panelInPage.call("present", page);
   expect(await cardKeys()).toEqual(order);
   expect(await panelInPage.all("keptCards", cards)).toBe(true);
-  await expect(sugRefill).toBeFocused();
+  await expect(sugRefill.locator(".lf-fp-work-line")).toBeFocused();
 
   await page.evaluate(() => document.querySelector("#sug-refill")!.remove());
   await panelInPage.call("present", page);
-  expect(await cardKeys()).toEqual([order[0], order[2], order[3], order[1], order[4]]);
-  await expect(sugRefill).toBeFocused();
-  await expect(
-    sugRefill
-      .locator(
-        "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' lf-rows-head ')][1]",
-      )
-      .locator(".lf-row-main"),
-  ).toHaveText("The whole page");
+  expect(await cardKeys()).toEqual(order);
+  await expect(sugRefill.locator(".lf-fp-work-line")).toBeFocused();
   expect(
     await panelInPage.all(
       "keptCards",
@@ -332,7 +321,7 @@ test("question cards keep identity and walk order when the live DOM moves", asyn
   ).toBe(true);
 });
 
-test("a completed question persists and Questions says its current answer", async ({
+test("a completed question persists and Done says its current answer", async ({
   page,
   serve,
 }) => {
@@ -354,10 +343,10 @@ test("a completed question persists and Questions says its current answer", asyn
   await expectQuestionsAnswered(page, "1/1");
 
   await page.keyboard.press("g");
-  await page.keyboard.press("Shift+q");
+  await page.keyboard.press("Shift+a");
   await panelSettled(page, true, "work-list");
   await page.keyboard.press("ArrowDown");
-  const done = page.locator(`${QUESTIONS_VIEW} .lf-fp-settled`);
+  const done = page.locator(`${QUESTIONS_VIEW} [data-lf-walk-key="group:done"]`);
   await expect(done).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(done).toHaveAttribute("aria-expanded", "true");
@@ -365,7 +354,7 @@ test("a completed question persists and Questions says its current answer", asyn
   const card = onCard(page, "widget:storage-options");
   await expect(card.locator(".lf-fp-work-line")).toBeFocused();
   await expect(card).toHaveAttribute("data-lf-list", "done");
-  await expect(card.locator(".lf-fp-work-says > .lf-fp-value")).toContainText(
+  await expect(card.locator(".lf-fp-work-said")).toContainText(
     "Answered: Pause offline editing",
   );
 
@@ -375,12 +364,12 @@ test("a completed question persists and Questions says its current answer", asyn
   await expectQuestionsAnswered(page, "1/1");
   await openQuestions(page);
   await showDone(page);
-  await expect(card.locator(".lf-fp-work-says > .lf-fp-value")).toContainText(
+  await expect(card.locator(".lf-fp-work-said")).toContainText(
     "Answered: Drop the oldest documents",
   );
 });
 
-test("an answered boxless question is taken back from its card", async ({
+test("an answered boxless question is taken back from its line in Done", async ({
   page,
   serve,
 }) => {
@@ -400,7 +389,7 @@ test("an answered boxless question is taken back from its card", async ({
   await showDone(page);
   const card = onCard(page, "widget:sug-delete");
   await expect(card).toHaveAttribute("data-lf-list", "done");
-  await expect(card.locator(".lf-fp-work-says > .lf-fp-value")).toContainText(
+  await expect(card.locator(".lf-fp-work-said")).toContainText(
     "Answered: Accepted",
   );
   await card.locator(".lf-fp-work-line").click();
@@ -453,7 +442,7 @@ test("Questions' tabs stand where a view names itself", async ({ page, serve }) 
   expect((await boxOf(page.locator(".lf-fp-head"))).height).toBe(0);
 });
 
-test("Show on a card goes where q arrives and only where that is elsewhere", async ({
+test("Show on a question goes where q arrives and only where that is elsewhere", async ({
   page,
   serve,
 }) => {
@@ -471,19 +460,21 @@ test("Show on a card goes where q arrives and only where that is elsewhere", asy
   const show = (at: string) =>
     onCard(page, at).getByRole("button", { name: "Show", exact: true });
   for (const at of ["sug-rewrite", "sug-insert", "sug-delete", "shapes-q"]) {
+    const line = onCard(page, `widget:${at}`).locator(".lf-fp-work-line");
+    if ((await line.getAttribute("aria-expanded")) === "false") await line.click();
     await expect(show(`widget:${at}`)).toHaveCount(1);
   }
   await show("widget:shapes-q").click();
   await expect(page.locator(`#${landed}`)).toBeFocused();
 });
 
-test("the q walk brings its card into Questions' view and rings it", async ({
+test("the q walk opens its question's line in view and rings it", async ({
   page,
   serve,
 }) => {
   const served = await serve(WALKED_PAGE);
   await openPage(page, served.url);
-  await resized(page, 1000, 560);
+  await resized(page, 1000, 420);
   const view = await openQuestions(page);
   await expect(view.locator(".lf-fp-work-item")).toHaveCount(8);
   expect(await view.evaluate((v) => v.scrollHeight > v.clientHeight + 40)).toBe(true);
@@ -504,6 +495,7 @@ test("the q walk brings its card into Questions' view and rings it", async ({
   await expect(last).toHaveAttribute("data-lf-walked", "");
   expect(await last.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
   expect(await shown(last)).toBe(true);
+  await expect(last.getByRole("button", { name: "Yes" })).toBeVisible();
 
   const first = onCard(page, "widget:pick-1");
   await page.keyboard.press("q");
@@ -511,9 +503,10 @@ test("the q walk brings its card into Questions' view and rings it", async ({
   await expect(first).toHaveAttribute("data-lf-walked", "");
   await expect(last).not.toHaveAttribute("data-lf-walked", "");
   expect(await shown(first)).toBe(true);
+  await expect(first.getByRole("button", { name: "Yes" })).toBeVisible();
 });
 
-test("Questions lists its cards in the order q walks them", async ({ page, serve }) => {
+test("Questions lists its questions in the order q walks them", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
       "walk order",
@@ -537,56 +530,7 @@ test("Questions lists its cards in the order q walks them", async ({ page, serve
   await expectWalkCyclesCards(page, view, 3);
 });
 
-test("the chosen grouping orders Questions and the q walk alike", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(GROUPED_PAGE);
-  await askInThread(served, "reap", FORK_QUESTION);
-  await openPage(page, served.url);
-  // 1400px height keeps every stop above the open panel.
-  await resized(page, 1440, 1400);
-
-  let view = await openQuestions(page);
-  const chooser = page.getByRole("combobox", { name: "Group questions" });
-  await expect(chooser).toHaveValue("place");
-  const groups = view.locator(".lf-fp-work-list > .lf-rows-head");
-  await expect(groups).toHaveText([/^\s*Implementation\s*$/, /^\s*Rollout\s*$/]);
-  const forkRe = new RegExp(FORK_QUESTION.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  let cards = view.locator(".lf-fp-work-item");
-  await expect(cards).toHaveText([
-    /Which exit code/,
-    forkRe,
-    /Include self-hosted runners/,
-  ]);
-  await expect(cards.locator(".lf-fp-work-place")).toHaveCount(0);
-  await expect(
-    onCard(page, "widget:exit").getByRole("button", { name: "75" }),
-  ).toBeVisible();
-
-  await chooser.selectOption("kind");
-  await expect(groups).toHaveText([/^\s*Options\s*$/, /^\s*Reply\s*$/]);
-  await page.reload();
-  await waitUntilReady(page);
-  view = await openQuestions(page);
-  await expect(page.getByRole("combobox", { name: "Group questions" })).toHaveValue(
-    "kind",
-  );
-  cards = view.locator(".lf-fp-work-item");
-  await expect(cards).toHaveText([
-    /Which exit code/,
-    /Include self-hosted runners/,
-    forkRe,
-  ]);
-  await expect(cards.locator(".lf-fp-work-place")).toHaveText([
-    "Implementation",
-    "Rollout",
-    "Implementation",
-  ]);
-  await expectWalkCyclesCards(page, view, 3);
-});
-
-test("a regrouping that keeps Questions' order keeps one tab stop", async ({
+test("Questions keeps one tab stop as its lines open", async ({
   page,
   serve,
 }) => {
@@ -595,66 +539,18 @@ test("a regrouping that keeps Questions' order keeps one tab stop", async ({
   const view = await openQuestions(page);
   const cards = view.locator(".lf-fp-work-item");
   await expect(cards).toHaveCount(8);
-  const walkKeys = () =>
-    cards.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["lfWalkKey"]));
-  const order = await walkKeys();
-  const stops = view.locator('.lf-fp-work-item[tabindex="0"]');
+  const stops = view.locator('.lf-fp-work-line[tabindex="0"]');
   await expect(stops).toHaveCount(1);
 
-  await page.getByRole("combobox", { name: "Group questions" }).selectOption("kind");
-  await expect(cards.locator(".lf-fp-work-place")).toHaveCount(8);
-  expect(await walkKeys()).toEqual(order);
+  await cards.nth(4).locator(".lf-fp-work-line").click();
+  await expect(cards.nth(4)).toHaveAttribute("data-lf-open", "");
+  await expect(stops).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
+  await expect(cards.nth(5).locator(".lf-fp-work-line")).toBeFocused();
   await expect(stops).toHaveCount(1);
 });
 
-test("By place, Questions and the q walk go down the page", async ({ page, serve }) => {
-  const served = await serve(
-    leafPage(
-      "a part the page returns to",
-      `<h1 id="title">Returning</h1>${ask("one", "h2")}<section id="umbrella"><h2>Umbrella</h2>${ask("two", "h3")}${ask("three", "h3")}</section>${ask("four", "h2")}`,
-    ),
-  );
-  await openPage(page, served.url);
-  // 1400px height keeps every stop above the open panel.
-  await resized(page, 1440, 1400);
-  const view = await openQuestions(page);
-  await expect(
-    view.locator(".lf-fp-work-list > .lf-rows-head .lf-row-main"),
-  ).toHaveText(["Returning", "Umbrella", "Returning"]);
-  const cards = view.locator(".lf-fp-work-item");
-  const keys = ["widget:one-q", "widget:two-q", "widget:three-q", "widget:four-q"];
-  for (const [at, key] of keys.entries()) {
-    await expect(cards.nth(at)).toHaveAttribute("data-lf-key", key);
-  }
-  await expectWalkCyclesCards(page, view, 4);
-});
-
-test("Questions places an item by its tab's title or label", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "tabbed asks",
-      '<h1 id="title">Every plan</h1><lf-tabs id="plans">' +
-        '<lf-tab id="tab-first" label="First plan"><header><h1 id="first-title">Move the runs into one sandbox</h1></header>' +
-        '<section><h2 id="first-context">What needs to change</h2><p>The checkout stays fixed.</p></section>' +
-        '<section><lf-group id="first-ask" label="Include self-hosted runners?"><h3 id="first-ask-h">Include self-hosted runners?</h3>' +
-        '<lf-options id="first-q"><lf-option id="first-yes">Yes</lf-option><lf-option id="first-no">No</lf-option></lf-options></lf-group></section></lf-tab>' +
-        '<lf-tab id="tab-second" label="Second plan"><lf-group id="second-ask" label="Ship on Tuesday?"><h3 id="second-ask-h">Ship on Tuesday?</h3>' +
-        '<lf-options id="second-q"><lf-option id="second-yes">Yes</lf-option><lf-option id="second-no">No</lf-option></lf-options></lf-group></lf-tab></lf-tabs>',
-    ),
-  );
-  await openPage(page, served.url);
-  await resized(page, 1440, 900);
-  const view = await openQuestions(page);
-  await expect(view.locator(".lf-rows-group > .lf-rows-head .lf-row-main")).toHaveText([
-    "Move the runs into one sandbox",
-    "Second plan",
-  ]);
-});
-
-test("Questions follows a name or an id the page changes", async ({ page, serve }) => {
+test("Questions follows an id the page changes", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
       "two parts",
@@ -667,15 +563,6 @@ test("Questions follows a name or an id the page changes", async ({ page, serve 
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const view = await openQuestions(page);
-  const heads = view.locator(".lf-fp-work-list > .lf-rows-head .lf-row-main");
-  await expect(heads).toHaveText(["First part", "Second part"]);
-
-  await page.evaluate(() =>
-    document.querySelector("#inner")!.setAttribute("aria-label", "Third part"),
-  );
-  await panelInPage.call("present", page);
-  await expect(heads).toHaveText(["First part", "Second part", "Third part"]);
-
   await page.evaluate(() => {
     const first = document.querySelector("#ask-a")!;
     const last = document.querySelector("#ask-c")!;
@@ -697,7 +584,7 @@ test("Questions follows a name or an id the page changes", async ({ page, serve 
   );
 });
 
-test("an answer in Questions keeps its groups and the q walk in one order", async ({
+test("an answer in Questions keeps its line and the q walk in order", async ({
   page,
   serve,
 }) => {
@@ -708,15 +595,16 @@ test("an answer in Questions keeps its groups and the q walk in one order", asyn
   await resized(page, 1440, 1400);
 
   const view = await openQuestions(page);
-  await page.getByRole("combobox", { name: "Group questions" }).selectOption("kind");
+  const lines = view.locator(".lf-fp-work-item");
+  const keys = () =>
+    lines.evaluateAll((all) => all.map((line) => (line as HTMLElement).dataset["lfKey"]));
+  const order = await keys();
+  expect(order).toHaveLength(3);
   const exitCode = onCard(page, "widget:exit");
   await exitCode.getByRole("button", { name: "75" }).click();
   await roundTrip(page);
   await expect(exitCode.locator(".lf-fp-said")).toContainText("Answered: 75");
-  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText([
-    /^\s*Options\s*$/,
-    /^\s*Reply\s*$/,
-  ]);
+  expect(await keys()).toEqual(order);
   await expect(
     page.locator(".lf-fp-filters button", { hasText: "Questions" }),
   ).toHaveText("Questions 2");
@@ -733,205 +621,120 @@ test("an answer in Questions keeps its groups and the q walk in one order", asyn
   await expectWalkPosition(page, "Question 2 of 2");
 });
 
-const ARRIVAL_CASES: readonly (readonly [
-  string,
-  string,
-  string,
-  number,
-  number,
-  string,
-  number | "band" | null,
-])[] = [
-  ["in-its-band", WALKED_PAGE, "title", 0, 8, "widget:pick-7", null],
-  [
-    "heading-a-band",
-    leafPage(
-      "a part the page returns to, asked about above",
-      `<h1 id="title">Parent</h1><p id="opening">Where the work starts.</p><section id="inside"><h2>Inside</h2>${ask("in", "h3")}</section>` +
-        Array.from({ length: 6 }, (_, i) => ask(`after-${i + 1}`, "h2")).join(""),
-    ),
-    "opening",
-    0,
-    7,
-    "widget:after-6-q",
-    null,
-  ],
-  [
-    "splitting-its-band",
-    leafPage(
-      "a band a part splits",
-      `<h1 id="title">Parent</h1>${Array.from({ length: 2 }, (_, i) => ask(`before-${i + 1}`, "h2")).join("")}` +
-        `<section id="inside"><h2>Inside</h2><p id="inner">Inner words.</p></section>` +
-        Array.from({ length: 6 }, (_, i) => ask(`after-${i + 1}`, "h2")).join(""),
-    ),
-    "inner",
-    2,
-    8,
-    "widget:after-5-q",
-    null,
-  ],
-  [
-    "above-its-band-s-first-card",
-    WALKED_PAGE.replace(
-      '<lf-group id="ask-1"',
-      '<p id="intro">Preparation.</p><lf-group id="ask-1"',
-    ).replace(
-      '<lf-option id="yes-1">',
-      Array.from(
-        { length: 10 },
-        (_, n) =>
-          `<lf-option id="extra-${n}">Choose the complete deployment configuration for environment number ${n}</lf-option>`,
-      ).join("") + '<lf-option id="yes-1">',
-    ),
-    "intro",
-    0,
-    8,
-    "widget:pick-2",
-    205,
-  ],
-  [
-    "under-the-stuck-band",
-    WALKED_PAGE.replace(
-      '<lf-group id="ask-3"',
-      '<p id="between">Between.</p><lf-group id="ask-3"',
-    ),
-    "between",
-    2,
-    8,
-    "widget:pick-3",
-    "band",
-  ],
-];
-
-for (const [name, source, askedOn, askedAt, count, readKey, readAt] of ARRIVAL_CASES) {
+for (const [name, first] of [
+  ["a question", false],
+  ["the agent's first goal", true],
+] as const) {
   test(
-    `an item arriving above takes its walk place and moves no card read (${name})`,
-    { tag: name === "heading-a-band" ? "@firefox" : [] },
+    `${name} arriving moves nothing in Questions and waits for the next opening`,
+    { tag: "@firefox" },
     async ({ page, serve }) => {
-      const served = await serve(source);
+      const served = await serve(WALKED_PAGE);
       await openPage(page, served.url);
-      await resized(page, 1000, 560);
+      await resized(page, 1000, 420);
       const view = await openQuestions(page);
       const cards = view.locator(".lf-fp-work-item");
-      await expect(cards).toHaveCount(count);
-      const read = onCard(page, readKey);
-
-      const offset =
-        readAt === "band"
-          ? (await boxOf(view.locator(".lf-rows-head").first())).height
-          : readAt;
-      if (offset === null) {
-        await view.evaluate((v) => {
-          v.scrollTop = v.scrollHeight;
+      await expect(cards).toHaveCount(8);
+      const tops = async () => ({
+        scroll: await view.evaluate((v) => v.scrollTop),
+        lines: await cards.evaluateAll((all) =>
+          all.map((line) => line.getBoundingClientRect().top),
+        ),
+      });
+      await view.evaluate((v) => {
+        v.scrollTop = v.scrollHeight;
+      });
+      const before = await tops();
+      expect(before.scroll).toBeGreaterThan(0);
+      if (first)
+        await served.appendEvent({
+          kind: "task",
+          author: "agent",
+          agent: "Claude",
+          id: "release",
+          subject: { kind: "page" },
+          title: "Settle the release",
+          state: "running",
         });
-      } else {
-        await view.evaluate(
-          (v, [key, at]) => {
-            const card = v.querySelector(`.lf-fp-work-item[data-lf-key="${key}"]`)!;
-            v.scrollTop +=
-              card.getBoundingClientRect().top - v.getBoundingClientRect().top - at;
-          },
-          [readKey, offset] as const,
-        );
-      }
-      const before = await boxOf(read);
-      await askInThread(served, askedOn, "Can you check this part?");
+      await served.appendEvent({
+        kind: "comment",
+        author: "agent",
+        agent: "Claude",
+        revision: 1,
+        anchor: { element: "title" },
+        text: "Can you check this part?",
+        question: true,
+        ...(first && { parent_task: "release" }),
+      });
       await told(page);
-      await expect(cards).toHaveCount(count + 1);
-      await expect(cards.nth(askedAt)).toContainText("Can you check this part?");
-      expectNear((await boxOf(read)).y, before.y, 1);
+      await expect(page.locator(".lf-fp-filters button").nth(1)).toHaveText(
+        "Questions 9",
+      );
+      await rendered(page);
+      expect(await tops()).toEqual(before);
+
+      await page.keyboard.press("Escape");
+      await panelSettled(page, false);
+      await openQuestions(page);
+      await expect(cards).toHaveCount(9);
+      const arrived = cards.filter({ hasText: "Can you check this part?" });
+      await expect(arrived.locator(".lf-fp-work-under")).toHaveText(
+        first ? ["Settle the release"] : [],
+      );
     },
   );
 }
 
-test("the agent's first goal regroups Questions and moves no card read", async ({
+test("work arriving and ending leaves the lines read while a Done line stands open", async ({
   page,
   serve,
 }) => {
   const served = await serve(WALKED_PAGE);
+  const task = (id: string, state: string, text?: string) =>
+    served.appendEvent({
+      kind: "task",
+      author: "agent",
+      agent: "Claude",
+      id,
+      subject: { kind: "page" },
+      title: `Pack ${id}`,
+      state,
+      ...(text && { text }),
+    });
+  for (let i = 1; i <= 12; i += 1) await task(`part-${i}`, "queued");
   await openPage(page, served.url);
-  await resized(page, 1000, 560);
-  const view = await openQuestions(page);
-  const chooser = page.getByRole("combobox", { name: "Group questions" });
-  await expect(chooser).toHaveValue("place");
-  const read = onCard(page, "widget:pick-5");
-  await view.evaluate((v) => {
-    v.scrollTop = 298;
-  });
-  const before = await boxOf(read);
-
-  const goal = (
-    await served.leafJson<{ id: string }>([
-      "task",
-      "create",
-      served.pageDir,
-      "page",
-      "--title",
-      "Settle the release",
-    ])
-  ).id;
-  await served.run([
-    "thread",
-    "create",
-    served.pageDir,
-    "--title",
-    "Release day",
-    "--question",
-    "--parent",
-    goal,
-    "--text",
-    "Which day?",
-  ]);
-  await told(page);
-  await expect(chooser).toHaveValue("plan");
-  await expect(view.locator(".lf-rows-head").first()).toContainText(
-    "Settle the release",
-  );
-  expectNear((await boxOf(read)).y, before.y, 1);
-
-  await chooser.selectOption("kind");
-  await expect(view.locator(".lf-rows-head").first()).toContainText("Options");
-  expect(await view.evaluate((v) => v.scrollTop)).toBe(0);
-});
-
-test("an arrival leaves the card read while a Done card stands open", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "a long kit list",
-      '<h1 id="title">Kit</h1><p id="lead">Preparation.</p>' +
-        Array.from({ length: 20 }, (_, i) => ask(`part-${i + 1}`, "h2")).join(""),
-    ),
-  );
-  await openPage(page, served.url);
-  await resized(page, 1000, 560);
-  await page.locator("#part-20-yes").click();
+  await resized(page, 1000, 420);
+  await page.locator("#yes-8").click();
   await roundTrip(page);
 
-  const view = await openQuestions(page);
+  await openQuestions(page);
   await showDone(page);
-  const done = onCard(page, "widget:part-20-q");
-  await done.locator(".lf-row").first().click();
+  const done = onCard(page, "widget:pick-8");
+  await done.locator(".lf-fp-work-line").click();
   await expect(done).toHaveAttribute("data-lf-open", "");
   await rendered(page);
 
-  const read = onCard(page, "widget:part-10-q");
+  const view = page.locator(QUESTIONS_VIEW);
   await view.evaluate((v) => {
-    const card = v.querySelector('.lf-fp-work-item[data-lf-key="widget:part-10-q"]')!;
-    v.scrollTop +=
-      card.getBoundingClientRect().top - v.getBoundingClientRect().top - 115;
+    v.scrollTop = v.scrollHeight / 2;
   });
-  const before = await boxOf(read);
-  await askInThread(served, "lead", "Is the kit ready?");
+  const lines = view.locator(".lf-fp-work-item");
+  const tops = () =>
+    lines.evaluateAll((all) =>
+      all.map((line) => [
+        (line as HTMLElement).dataset["lfKey"],
+        line.getBoundingClientRect().top,
+      ]),
+    );
+  const before = await tops();
+  await task("part-13", "running", "Packing");
+  await task("part-2", "failed", "It doesn't fit");
+  await task("part-3", "done", "Packed");
   await told(page);
-  await expect(
-    view.locator(".lf-fp-work-item").filter({ hasText: "Is the kit ready?" }),
-  ).toHaveCount(1);
+  await expect(onCard(page, "part-3")).toHaveAttribute("data-lf-state", "done");
   await waitUntilReady(page);
   await rendered(page);
-  expectNear((await boxOf(read)).y, before.y, 1);
+  expect(await tops()).toEqual(before);
 });
 
 test(
@@ -1094,9 +897,8 @@ test("a choice asked in a thread answers on its card", async ({ page, serve }) =
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+q");
   await panelSettled(page, true, "work-list");
-  await page.keyboard.press("ArrowDown");
   const card = onCard(page, "widget:ship");
-  await expect(card).toBeFocused();
+  await expect(card.locator(".lf-fp-work-line")).toBeFocused();
   await expectKeyFaces(card.locator("#ship-friday .lf-key-badge"), "1");
   await expectKeyFaces(card.locator("#ship-wait .lf-key-badge"), "2");
   await rendered(page);
@@ -1118,7 +920,7 @@ test("a choice asked in a thread answers on its card", async ({ page, serve }) =
     await openQuestions(page);
     await showDone(page);
     await expect(card).toHaveAttribute("data-lf-list", "done");
-    await expect(card.locator(".lf-fp-work-says > .lf-fp-value")).toHaveText(
+    await expect(card.locator(".lf-fp-work-said")).toHaveText(
       "Answered: Ship Friday",
     );
   };
@@ -1167,9 +969,8 @@ test("a choice in a thread the page shows stays there with Questions open", asyn
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+q");
   await panelSettled(page, true, "work-list");
-  await page.keyboard.press("ArrowDown");
   const card = onCard(page, "widget:ship");
-  await expect(card).toBeFocused();
+  await expect(card.locator(".lf-fp-work-line")).toBeFocused();
   await expect(card.locator(".lf-fp-asked .lf-msg")).toContainText("Ship on Friday?");
   await expect(card.locator("#ship")).toBeVisible();
   await expect(card.locator(".lf-fp-answer")).toHaveCount(0);
@@ -1259,7 +1060,7 @@ test("an answer about a decision rides on the decision's card", async ({
   const carrier = onCard(page, "widget:timeline");
   await expect(carrier.locator(".lf-fp-asked")).toContainText("Previews added");
 
-  const name = await boxOf(carrier.locator(".lf-fp-prompt"));
+  const name = await boxOf(carrier.locator(".lf-fp-work-name"));
   const said = await boxOf(carrier.locator(".lf-fp-asked .lf-msg-head"));
   const gap = said.y - (name.y + name.height);
   expect(gap >= 0 && gap < said.height / 2).toBe(true);
@@ -1280,7 +1081,7 @@ test("an answer about a decision rides on the decision's card", async ({
   ).toBeVisible();
 });
 
-test("a decision answered on its card stays under the goal the card carries", async ({
+test("a decision answered on its card keeps the goal its line names", async ({
   page,
   serve,
 }) => {
@@ -1310,14 +1111,14 @@ test("a decision answered on its card stays under the goal the card carries", as
     "When does the freeze start?",
   ]);
   await openPage(page, served.url);
-  const view = await openQuestions(page);
-  const heads = view.locator(".lf-fp-work-list > .lf-rows-head");
-  await expect(heads).toHaveText([/Set the timeline/, /Not in/]);
+  await openQuestions(page);
+  const under = onCard(page, "widget:timeline").locator(".lf-fp-work-under");
+  await expect(under).toHaveText("Set the timeline");
   await onCard(page, "widget:timeline")
     .getByRole("button", { name: "Land it" })
     .click();
   await roundTrip(page);
-  await expect(heads).toHaveText([/Set the timeline/, /Not in/]);
+  await expect(under).toHaveText("Set the timeline");
 });
 
 test("a decision answered on the page keeps the answer it carries listed", async ({
@@ -1580,28 +1381,33 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
 
   const view = await openQuestions(page);
   await panelTabButton(page, "Tasks").click();
-  await view.locator(".lf-fp-settled", { hasText: "Plan" }).click();
-  // The page's plan and the panel's mark a step alike.
-  for (const steps of [checks!, view.locator(".lf-fp-plan").first()]) {
-    const marks = steps.locator("svg[data-lf-symbol]");
-    await expect(marks).toHaveCount(8);
-    expect(
-      await marks.evaluateAll((all) =>
-        all.map((mark) =>
-          ["data-lf-symbol", "data-lf-tone"].map((name) => mark.getAttribute(name)),
-        ),
-      ),
-    ).toEqual([
-      ["check", "muted"],
-      ["waiting", "warn"],
-      ["pause", "warn"],
-      ["inbox", "ok"],
-      ["inbox", "ok"],
-      ["inbox", "ok"],
-      ["inbox", "ok"],
-      ["waiting", "accent"],
-    ]);
-  }
+  const shut = view.locator(
+    '.lf-fp-work-list > .lf-fp-work-item .lf-fp-work-line[aria-expanded="false"]',
+    { hasText: /Launch the pilot|Sign the release/ },
+  );
+  while (await shut.count()) await shut.first().click();
+  // The page's plan and the panel mark a step alike.
+  const marksOf = (rows: Locator, title: string) =>
+    rows.evaluateAll(
+      (all, name) =>
+        all.map((row) => {
+          const mark = row.querySelector("svg[data-lf-symbol]")!;
+          return [
+            row.querySelector(name)!.textContent!.trim(),
+            mark.getAttribute("data-lf-symbol"),
+            mark.getAttribute("data-lf-tone"),
+          ];
+        }),
+      title,
+    );
+  const inPanel = await marksOf(
+    view.locator(".lf-fp-work-item", { hasText: "Launch the pilot" }).first()
+      .locator(".lf-fp-work-steps .lf-fp-work-item"),
+    ".lf-fp-work-name",
+  );
+  expect(inPanel).toHaveLength(4);
+  const onPage = await marksOf(checks!.locator(".lf-plan-line"), ".lf-plan-title");
+  for (const step of inPanel) expect(onPage).toContainEqual(step);
   await page.keyboard.press("Escape");
 
   await served.run([
@@ -1683,11 +1489,21 @@ test("a plan row reads with a long agent name on a phone", async ({
   expect(order[0]).toBeLessThan(order[1]);
 });
 
-test("a Done card that draws late leaves the card the reader scrolled to", async ({
+test("a line in Done that draws late leaves the line the reader scrolled to", async ({
   page,
   serve,
 }) => {
   const served = await serve(WALKED_PAGE);
+  for (let i = 1; i <= 16; i += 1)
+    await served.appendEvent({
+      kind: "task",
+      author: "agent",
+      agent: "Claude",
+      id: `part-${i}`,
+      subject: { kind: "page" },
+      title: `Pack part ${i}`,
+      state: "queued",
+    });
   await openPage(page, served.url);
   await resized(page, 1000, 560);
   await served.appendEvent({
@@ -1710,12 +1526,13 @@ test("a Done card that draws late leaves the card the reader scrolled to", async
   await told(page);
   await openQuestions(page);
   const done = onCard(page, "widget:ship");
+  await done.locator(".lf-fp-work-line").click();
   await sending(page, "the pick", () => done.locator("#ship-yes").click());
   await expect(done.locator(".lf-fp-said")).toContainText("Answered");
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
 
-  // A fresh page loads the diff's renderer once the Done card opens, and it is held until
+  // A fresh page loads the diff's renderer once its line in Done opens, and it is held until
   // the reader has moved on.
   const renderer = await holdMatching(
     page,
@@ -1730,7 +1547,7 @@ test("a Done card that draws late leaves the card the reader scrolled to", async
   await expect(done).toHaveAttribute("data-lf-open", "");
   const drawing = await renderer.next();
 
-  const read = onCard(page, "widget:pick-4");
+  const read = onCard(page, "part-6");
   const box = await boxOf(view);
   await page.mouse.move(box.x + 100, box.y + 110);
   const distance = Math.round((await boxOf(read)).y - box.y - 115);

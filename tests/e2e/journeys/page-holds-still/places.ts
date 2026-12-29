@@ -3,14 +3,7 @@
 import type { Locator, Page } from "playwright/test";
 import { swipe } from "../../browser/controls/touch.ts";
 import { seatedReply } from "../../browser/drafts/helpers.ts";
-import {
-  boxOf,
-  openDevtools,
-  openPanelThread,
-  openQuestions,
-  selectWords,
-  textField,
-} from "../../harness/actions.ts";
+import { boxOf, openDevtools, openPanelThread, openQuestions, selectWords, textField, openLine } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { PANEL, panelSettled, resized, scrollSettled } from "../../harness/waits.ts";
 import { type PlaceWindow, SCROLL, settle } from "./measure.ts";
@@ -577,7 +570,7 @@ const putQuestionsRow: Put = async (page) => {
     throw new Error("Questions does not scroll");
   });
   const row = rows.filter({ hasText: "Ask 6:" });
-  await row.focus();
+  await row.locator(".lf-fp-work-line").focus();
   await expect(row).toBeInViewport();
   await page.mouse.move(...ASIDE);
 };
@@ -592,9 +585,7 @@ const putQuestionsRow: Put = async (page) => {
  *
  *  With `backFrom`, Questions was first turned to that tab and back, which draws its list
  *  afresh by one of two paths: back from Tasks, the same view draws Questions' cards
- *  again, and back from Threads, Questions opens in a new view. A card joining between
- *  cards in sight moves those below it, which anchoring on the first card in view leaves,
- *  so the answer under the pointer is the control the hold keeps. */
+ *  again, and back from Threads, Questions opens in a new view. */
 const putQuestions =
   (
     on: "card" | "North" | "words",
@@ -617,11 +608,11 @@ const putQuestions =
     await page.mouse.wheel(0, 3 * (await boxOf(cards.first())).height);
     await expect(view).not.toHaveJSProperty("scrollTop", 0);
     await scrollSettled(page, QUESTIONS_VIEW);
-    const card = cards.filter({ hasText: "Ask 6:" });
+    const card = await openLine(cards.filter({ hasText: "Ask 6:" }));
     const target = {
       card,
       North: card.getByRole("button", { name: "North" }),
-      words: card.locator(".lf-fp-prompt"),
+      words: card.locator(".lf-fp-work-name"),
     }[on];
     await expect(target).toBeInViewport();
     if (!options.finger) {

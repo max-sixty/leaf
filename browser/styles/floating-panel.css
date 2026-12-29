@@ -1956,23 +1956,19 @@
     place-items: center;
     inline-size: 16px;
   }
+  /* The mark of a goal that waits on a question is the way to it. */
+  .lf-fp-work-item:has(> .lf-fp-work-waits) {
+    position: relative;
+  }
   .lf-fp-work-waits {
+    position: absolute;
+    z-index: 1;
+    inline-size: 32px;
     color: var(--lf-ok-ink);
   }
   :is([data-lf-state="later"], [data-lf-state="done"], [data-lf-state="dropped"])
     > .lf-row {
     color: var(--lf-muted);
-  }
-  /* The way to the question a goal waits on ends the goal's line. */
-  .lf-fp-work-item:has(> .lf-fp-work-waits) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    > .lf-row {
-      grid-column: 1;
-    }
-    > .lf-fp-work-steps {
-      grid-column: 1 / -1;
-    }
   }
   /* What a line opens to starts under its title. A card has a ground, which a message in
      it stands its controls on. */
@@ -2048,9 +2044,25 @@
     min-height: var(--lf-fp-press);
   }
   /* Keep the result beside the question. The card itself retains the height
-     of the choices so the next question stays under the reader's pointer. */
-  .lf-fp-work-item[data-lf-answered] .lf-fp-answers {
-    color: var(--lf-ok-ink);
+     of the choices so the next question stays under the reader's pointer, and its
+     ways stand where they did at its foot. */
+  .lf-fp-work-item[data-lf-answered] {
+    &,
+    > .lf-fp-work-body {
+      display: flex;
+      flex-direction: column;
+    }
+    > .lf-fp-work-body,
+    .lf-fp-answers {
+      flex: 1;
+    }
+    .lf-fp-answers {
+      align-items: start;
+      color: var(--lf-ok-ink);
+    }
+    .lf-fp-work-ways {
+      align-self: end;
+    }
   }
   /* A commit among the answers, a group's Done (panel/work-list-view.js, `choiceView`),
      stands as tall as the answers beside it, inside its one-pixel contour. */

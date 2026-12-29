@@ -1,8 +1,7 @@
 /* What the floating panel's views draw and emit (panel/menu-view.ts,
    panel/threads-list.ts, panel/work-list-view.ts): the menu's status block,
    seated/copy/group rows and search matches, Threads' drafts, open threads, folded
-   resolved disclosure and empty/loading states, and Questions' and Tasks' cards, plan
-   steps, work lines, and summary view. */
+   resolved disclosure and empty/loading states, and the lines of Questions and Tasks. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
@@ -17,6 +16,7 @@ import {
   workListView,
   WalkedCard,
 } from "/runtime/panel/work-list-view.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { NamePending } from "/runtime/records/thread/messages.js";
 import { Exposure } from "/runtime/records/thread/read.js";
@@ -27,7 +27,9 @@ import {
   menuControl,
   menuOf,
   menuRule,
-  workListItem,
+  questionLine,
+  workLine,
+  workListOf,
 } from "./panel-fixtures.mjs";
 
 const wrapView = (name, props, events, render) =>
@@ -61,7 +63,10 @@ const WorkListView = wrapView(
 /** @template C @template T @param {C} component @param {object} props @param {(s: any) => T} steps */
 const scene = (component, props, steps) =>
   Effect.gen(function* () {
-    return steps(yield* HtmlScene.make(component, props));
+    const s = yield* HtmlScene.make(component, props);
+    s.shared(ScopeBindings, {});
+    s.shared(AdvertisesKeys, true);
+    return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 // ---------- MenuView ----------
@@ -365,15 +370,14 @@ test("ThreadsList shows empty, no-match, and offline states", () => {
 
 // ---------- WorkListView ----------
 
-test("WorkListView draws Questions cards with choices, answered undo/reply, outlets, and folded Done", () => {
-  const choiceCard = workListItem("ob-1", {
-    list: "user",
-    card: true,
-    questionId: "ob-1",
+test("WorkListView draws a question's choices, its answer with Undo and Reply, and what it carries", () => {
+  const to = { question: "question:ob-1", of: "cache-q", command: "1" };
+  const choice = questionLine("ob-1", {
+    opened: true,
     walked: true,
-    where: "Design",
     name: "Pick a caching strategy",
     prompt: "Which layer should own invalidation?",
+    under: "Ship migration",
     carried: [{ threadKey: "t-carry", messageKey: "m-2", text: null }],
     canShow: true,
     commentTarget: "cache-q",
@@ -382,28 +386,32 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       choices: [
         {
           key: "answer:1",
+          id: "1",
           label: "edge",
           chosen: false,
           commits: false,
           recommended: true,
           description: "Fastest reads",
+          to,
         },
         {
           key: "commit:2",
+          id: "2",
           label: "done",
           chosen: false,
           commits: true,
           recommended: false,
           description: "Record picks",
+          to: { ...to, command: "2" },
         },
       ],
     },
     discussThread: "t-1",
   });
-  const answeredCard = workListItem("ob-2", {
+  const answered = questionLine("ob-2", {
+    opened: true,
     list: "done",
-    card: true,
-    questionId: "ob-2",
+    standing: "done",
     name: "API shape",
     message: { threadKey: "t-2", messageKey: "m-1" },
     answers: {
@@ -414,218 +422,94 @@ test("WorkListView draws Questions cards with choices, answered undo/reply, outl
       waitingThread: "t-wait",
     },
   });
-  scene(
-    WorkListView,
-    {
-      kind: "list",
-      empty: null,
-      groups: [
-        {
-          key: "el:1",
-          title: "Design",
-          count: 1,
-          folds: false,
-          open: true,
-          items: [choiceCard, answeredCard],
-        },
-        {
-          key: "done:user",
-          title: "Done",
-          count: 3,
-          folds: true,
-          open: false,
-          items: [],
-        },
-      ],
-    },
-    (s) => {
-      s.expectMount(HoldCardSeats({ open: ["ob-1", "ob-2"] }));
-      s.expectMount(WalkedCard());
-      const card1 = s.get(Locator.attr("data-lf-key", "ob-1"));
-      assert.equal(card1.attrs["data-lf-card"], "");
-      assert.equal(card1.attrs["data-lf-walked"], "");
-      s.expect(Locator.attr("data-lf-message", "m-1")).toExist();
+  scene(WorkListView, workListOf([choice, answered]), (s) => {
+    s.expectMount(HoldCardSeats({ open: ["ob-1", "ob-2"] }));
+    s.expectMount(WalkedCard());
+    assert.equal(
+      s.get(Locator.attr("data-lf-key", "ob-1")).attrs["data-lf-walked"],
+      "",
+    );
+    s.expect(Locator.text("Ship migration")).toExist();
+    s.expect(Locator.text("Which layer should own invalidation?")).toExist();
+    s.expect(Locator.attr("data-lf-message", "m-1")).toExist();
+    s.expect(Locator.attr("data-lf-message", "m-2")).toExist();
+    // Every line of Questions waits on the user, so none wears a mark.
+    s.expect(HtmlLocator.role("img")).toHaveCount(0);
 
-      s.click(Locator.attr("data-lf-told", ""));
-      s.emitted({
-        _tag: "PressedChoice",
-        key: "ob-1",
-        choiceKey: "answer:1",
-      });
-      s.click(HtmlLocator.role("button", { name: "Done" }));
-      s.emitted({
-        _tag: "PressedChoice",
-        key: "ob-1",
-        choiceKey: "commit:2",
-      });
-      s.click(HtmlLocator.role("button", { name: "Discuss" }));
-      s.emitted({ _tag: "PressedThread", key: "t-1" });
-      s.click(HtmlLocator.role("button", { name: "Comment" }));
-      s.emitted({ _tag: "PressedComment", key: "ob-1", target: "cache-q" });
-      s.click(HtmlLocator.role("button", { name: "Show" }));
-      s.emitted({ _tag: "PressedShow", key: "ob-1" });
-      s.click(HtmlLocator.role("button", { name: "Undo" }));
-      s.emitted({ _tag: "PressedUndo", key: "ob-2" });
-      s.click(HtmlLocator.role("button", { name: "Reply" }));
-      s.emitted({ _tag: "PressedReply", key: "t-wait" });
-      s.click(Locator.attr("data-lf-band", ""));
-      s.emitted({ _tag: "ToggledGroup", key: "done:user" });
-    },
-  );
+    s.click(Locator.attr("data-lf-told", ""));
+    s.emitted({ _tag: "PressedChoice", key: "ob-1", choiceKey: "answer:1" });
+    s.click(HtmlLocator.role("button", { name: "Done" }));
+    s.emitted({ _tag: "PressedChoice", key: "ob-1", choiceKey: "commit:2" });
+    s.click(HtmlLocator.role("button", { name: "Discuss" }));
+    s.emitted({ _tag: "PressedThread", key: "t-1" });
+    s.click(HtmlLocator.role("button", { name: "Comment" }));
+    s.emitted({ _tag: "PressedComment", key: "ob-1", target: "cache-q" });
+    s.click(HtmlLocator.role("button", { name: "Show" }));
+    s.emitted({ _tag: "PressedShow", key: "ob-1" });
+    s.click(HtmlLocator.role("button", { name: "Undo" }));
+    s.emitted({ _tag: "PressedUndo", key: "ob-2" });
+    s.click(HtmlLocator.role("button", { name: "Reply" }));
+    s.emitted({ _tag: "PressedReply", key: "t-wait" });
+  });
 
-  // On a message question card, Reply stands as a symbol button beside Show in the
-  // card header, leaving no empty `.lf-fp-answers` footer below the message.
-  const messageCard = {
-    ...answeredCard,
-    key: "ob-3",
-    list: "user",
-    questionId: "ob-3",
+  // A question asked in words offers Reply by its symbol, beside Show.
+  const asked = questionLine("ob-3", {
+    opened: true,
+    message: { threadKey: "t-2", messageKey: "m-1" },
     canShow: true,
     answers: { kind: "reply", thread: "t-msg" },
-  };
-  scene(
-    WorkListView,
-    {
-      kind: "list",
-      empty: null,
-      groups: [
-        {
-          key: "page",
-          title: "The whole page",
-          count: 1,
-          folds: false,
-          open: true,
-          items: [messageCard],
-        },
-      ],
-    },
-    (s) => {
-      s.expectMount(HoldCardSeats({ open: ["ob-3"] }));
-      const head = s.get(Locator.attr("class", "lf-fp-work-head"));
-      const reply = Locator.get(head, HtmlLocator.role("button", { name: "Reply" }));
-      assert.ok(Locator.get(reply, Locator.attr("data-lf-symbol", "reply")));
-      assert.ok(Locator.get(head, HtmlLocator.role("button", { name: "Show" })));
-      s.expect(Locator.attr("class", "lf-fp-answers")).toHaveCount(0);
-      s.click(HtmlLocator.role("button", { name: "Reply" }));
-      s.emitted({ _tag: "PressedReply", key: "t-msg" });
-    },
-  );
+  });
+  scene(WorkListView, workListOf([asked]), (s) => {
+    s.expectMount(HoldCardSeats({ open: ["ob-3"] }));
+    const reply = s.get(HtmlLocator.role("button", { name: "Reply" }));
+    assert.ok(Locator.get(reply, Locator.attr("data-lf-symbol", "reply")));
+    s.expect(HtmlLocator.role("button", { name: "Show" })).toExist();
+    s.click(HtmlLocator.role("button", { name: "Reply" }));
+    s.emitted({ _tag: "PressedReply", key: "t-msg" });
+  });
 });
 
-test("WorkListView draws Tasks plans, expandable work lines, and WorkSummary", () => {
-  scene(
-    WorkListView,
-    {
-      kind: "list",
-      empty: null,
-      groups: [
-        {
-          key: "plan",
-          title: "Plan · Ship migration",
-          count: "1 of 2",
-          folds: true,
-          open: true,
-          items: [
-            {
-              key: "goal:0",
-              title: "Ship migration",
-              done: 1,
-              total: 2,
-              steps: [
-                {
-                  key: "goal:0.0",
-                  standing: "running",
-                  word: "On it",
-                  title: "Port WorkListView",
-                  runningAge: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
-                  runningText: "Running runtime tests",
-                  detail: null,
-                  steps: [],
-                },
-                {
-                  key: "goal:0.1",
-                  standing: "user",
-                  word: "Waiting on me",
-                  title: "Approve rollout",
-                  runningAge: null,
-                  runningText: null,
-                  detail: null,
-                  steps: [],
-                },
-              ],
-            },
-          ],
-        },
-        {
-          key: "running",
-          title: "Running",
-          count: 1,
-          folds: false,
-          open: true,
-          items: [
-            workListItem("task-1", {
-              list: "agent",
-              opened: true,
-              questionId: "task-1",
-              where: "Intro",
-              kind: "Task",
-              name: "Check benchmarks",
-              prompt: "Compare base and head",
-              canShow: true,
-              end: {
-                words: [{ text: "Working", voice: "leaf" }],
-                age: { datetime: "2026-11-30T17:01:00.000Z", text: "1m" },
-              },
-              runningLine: { text: "Measuring threads 256", voice: "agent" },
-              previewAt: "Mon, Nov 30, 9:01 AM PT",
-            }),
-          ],
-        },
-      ],
-    },
-    (s) => {
-      s.expectMount(HoldCardSeats({ open: ["task-1"] }));
-      s.expect(Locator.text("Ship migration")).toExist();
-      s.expect(Locator.text("1 of 2")).toExist();
-      s.expect(Locator.text("Running runtime tests")).toExist();
-      s.expect(Locator.text("Compare base and head")).toExist();
+test("WorkListView draws a goal over its steps, the question it waits on, and folded Done", () => {
+  const goal = workLine("goal", {
+    opened: true,
+    name: "Ship migration",
+    standing: "running",
+    word: "On it",
+    count: "1 of 2",
+    waits: { key: "widget:rollout", title: "Approve rollout" },
+    steps: [
+      workLine("task-1", {
+        opened: true,
+        name: "Port WorkListView",
+        standing: "running",
+        word: "On it",
+        said: [{ text: "Running runtime tests", voice: "agent" }],
+        age: { datetime: "2026-11-30T17:00:00.000Z", text: "2m" },
+        canShow: true,
+      }),
+      workLine("task-2", { name: "Delete the old view", standing: "stalled" }),
+    ],
+  });
+  scene(WorkListView, workListOf([goal], { done: 3 }), (s) => {
+    s.expectMount(HoldCardSeats({ open: ["goal", "task-1"] }));
+    s.expect(Locator.text("Ship migration")).toExist();
+    s.expect(Locator.text("1 of 2")).toExist();
+    s.expect(Locator.text("Running runtime tests")).toExist();
+    assert.equal(
+      Locator.textOf(s.get(Locator.attr("datetime", "2026-11-30T17:00:00.000Z"))),
+      "2m",
+    );
+    // The mark is the one a plan on the page draws for the same standing.
+    const stalled = s.get(Locator.attr("data-lf-key", "task-2"));
+    assert.ok(Locator.get(stalled, Locator.attr("data-lf-symbol", "waiting")));
 
-      s.click(HtmlLocator.role("button", { name: "Question" }));
-      s.emitted({ _tag: "TurnedTab", tab: "user" });
-      s.click(Locator.attr("data-lf-walk-key", "line:task-1"));
-      s.emitted({ _tag: "ToggledItem", key: "task-1" });
-    },
-  );
-
-  scene(
-    WorkListView,
-    {
-      kind: "summary",
-      summary: {
-        inHandCount: 2,
-        longest: { datetime: "2026-11-30T16:50:00.000Z", text: "15m" },
-        owed: "1 up next",
-        now: { text: "Running checks", voice: "agent" },
-        progress: { done: 3, total: 5 },
-        lastDone: {
-          title: "Port MenuView",
-          outcome: { text: "Failed", voice: "agent" },
-          detail: "Missing an action",
-          ended: { datetime: "2026-11-30T16:00:00.000Z", text: "1h ago" },
-        },
-      },
-    },
-    (s) => {
-      s.expect(Locator.text("Working on 2, the longest for")).toExist();
-      s.expect(Locator.text("15m")).toExist();
-      s.expect(Locator.text("Running checks")).toExist();
-      s.expect(Locator.text("Plan: 3 of 5.")).toExist();
-      s.expect(Locator.text("Port MenuView")).toExist();
-      s.expect(Locator.text("Failed")).toExist();
-      s.expect(Locator.text("Missing an action")).toExist();
-      s.expect(Locator.text("1h ago", { exact: false })).toExist();
-    },
-  );
+    s.click(HtmlLocator.role("button", { name: "Question: Approve rollout" }));
+    s.emitted({ _tag: "PressedQuestion", key: "widget:rollout" });
+    s.click(Locator.attr("data-lf-walk-key", "line:task-1"));
+    s.emitted({ _tag: "ToggledItem", key: "task-1" });
+    s.click(Locator.attr("data-lf-band", ""));
+    s.emitted({ _tag: "ToggledGroup", key: "done" });
+  });
 });
 
 test("WorkListView preserves choice button identity by choice id and keeps Done connected when items arrive", async (t) => {
@@ -634,19 +518,7 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
 
   // Start with empty notice + folded Done, then let an open question arrive:
   // the Done disclosure button stays the exact same connected DOM node.
-  const doneGroup = {
-    key: "done:user",
-    title: "Done",
-    count: 1,
-    folds: true,
-    open: false,
-    items: [],
-  };
-  const props = createStateAtom({
-    kind: "list",
-    empty: "No questions.",
-    groups: [doneGroup],
-  });
+  const props = createStateAtom(workListOf([], { empty: "No tasks.", done: 1 }));
   const root = mountChrome(WorkListView, host, props.atom);
   t.after(() => {
     root.close();
@@ -660,74 +532,38 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
 
   // Switching to another empty list keeps the .lf-fp-work-list container in place
   // instead of replacing an empty wrapper with an identical one.
-  props.set({
-    kind: "list",
-    empty: "No tasks.",
-    groups: [],
-  });
+  props.set(workListOf([], { empty: "No questions." }));
   await root.committed();
   assert.equal(host.querySelector(".lf-fp-work-list"), listBefore);
 
-  props.set({
-    kind: "list",
-    empty: "No questions.",
-    groups: [doneGroup],
-  });
+  props.set(workListOf([], { empty: "No tasks.", done: 1 }));
   await root.committed();
   const doneRestored = host.querySelector(".lf-fp-settled");
   assert.ok(doneRestored);
 
-  const makeCard = (choices) =>
-    workListItem("ob-1", {
-      list: "user",
-      card: true,
-      questionId: "ob-1",
-      name: "Pick options",
-      answers: { kind: "choices", choices },
-    });
-
-  props.set({
-    kind: "list",
-    empty: null,
-    groups: [
-      {
-        key: "el:1",
-        title: "Design",
-        count: 1,
-        folds: false,
-        open: true,
-        items: [
-          makeCard([
-            {
-              key: "answer:1",
-              label: "A",
-              chosen: false,
-              commits: false,
-              recommended: false,
-              description: null,
-            },
-            {
-              key: "answer:2",
-              label: "B",
-              chosen: false,
-              commits: false,
-              recommended: false,
-              description: null,
-            },
-            {
-              key: "commit:3",
-              label: "Done",
-              chosen: false,
-              commits: true,
-              recommended: false,
-              description: null,
-            },
-          ]),
-        ],
-      },
-      doneGroup,
-    ],
+  const choice = (command, label, commits = false) => ({
+    key: `${commits ? "commit" : "answer"}:${command}`,
+    id: command,
+    label,
+    chosen: false,
+    commits,
+    recommended: false,
+    description: null,
+    to: { question: "question:ob-1", of: "w", command },
   });
+  const asking = (choices) =>
+    workListOf(
+      [
+        questionLine("ob-1", {
+          opened: true,
+          name: "Pick options",
+          answers: { kind: "choices", choices },
+        }),
+      ],
+      { done: 1 },
+    );
+
+  props.set(asking([choice("1", "A"), choice("2", "B"), choice("3", "Done", true)]));
   await root.committed();
   assert.equal(host.querySelector(".lf-fp-settled"), doneRestored);
 
@@ -739,40 +575,7 @@ test("WorkListView preserves choice button identity by choice id and keeps Done 
   assert.ok(doneButtonBefore);
 
   // Removing option B must not reuse B's DOM button for Done.
-  props.set({
-    kind: "list",
-    empty: null,
-    groups: [
-      {
-        key: "el:1",
-        title: "Design",
-        count: 1,
-        folds: false,
-        open: true,
-        items: [
-          makeCard([
-            {
-              key: "answer:1",
-              label: "A",
-              chosen: false,
-              commits: false,
-              recommended: false,
-              description: null,
-            },
-            {
-              key: "commit:3",
-              label: "Done",
-              chosen: false,
-              commits: true,
-              recommended: false,
-              description: null,
-            },
-          ]),
-        ],
-      },
-      doneGroup,
-    ],
-  });
+  props.set(asking([choice("1", "A"), choice("3", "Done", true)]));
   await root.committed();
   const doneButtonAfter = host.querySelector(".lf-fp-commit");
   assert.equal(doneButtonAfter, doneButtonBefore);

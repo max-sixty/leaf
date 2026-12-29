@@ -4,13 +4,7 @@ import { devices, type Locator, type Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
-import {
-  openQuestions,
-  saveSource,
-  showDone,
-  userComment,
-  writeField,
-} from "../../harness/actions.ts";
+import { openQuestions, saveSource, showDone, userComment, writeField, openLine } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { tokenColour } from "../../harness/rings.ts";
@@ -821,6 +815,7 @@ for (const [label, html, offer, field, walked, phone] of [
         await scrollSettled(page);
         await panelSettled(page, true, "work-list");
       }
+      await openLine(items.last());
       const button = items.last().getByRole("button", { name: offer, exact: true });
       if (phone) await button.tap();
       else await button.click();
@@ -1326,10 +1321,9 @@ test("Show on an answered question leaves the walk standing", async ({
   await expect(page.locator("#ask-2")).toBeFocused();
   await expectWalkPosition(page, "Question 1 of 2");
 
-  const view = await openQuestions(page);
-  await showDone(page);
-  const done = view.locator('.lf-fp-work-item[data-lf-list="done"]');
-  await done.locator("button").first().click();
+  await openQuestions(page);
+  const done = await showDone(page);
+  await openLine(done);
   await done.locator(".lf-fp-show").click();
   await expect(page.locator("#ask-1")).toBeFocused();
   await expectWalkPosition(page, "2 questions");

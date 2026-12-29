@@ -415,11 +415,9 @@ export async function tasksPlan(
   ]);
   await waitUntilReady(page, await served.client.state());
   await tasks(page, ctx);
-  const outline = page.locator('[data-lf-walk-key="group:plan"]');
-  if ((await outline.count()) > 0) {
-    await outline.click();
-  }
-  await ctx.expect(page.locator(".lf-fp-plan")).toBeVisible();
+  const goal = page.locator('.lf-fp-work-line[aria-expanded="false"]').first();
+  await goal.click();
+  await ctx.expect(page.locator(".lf-fp-work-steps").first()).toBeVisible();
 }
 
 export async function reactionPalette(

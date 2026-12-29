@@ -513,7 +513,7 @@ test.describe("agent replies", () => {
     await page.locator(".lf-fp-filters button").filter({ hasText: "Tasks" }).click();
     await expect(
       page.locator(
-        '.lf-fp-work-item[data-lf-list="agent"] .lf-fp-work-line .lf-fp-running',
+        '.lf-fp-work-item[data-lf-list="agent"] .lf-fp-work-line .lf-fp-work-said',
       ),
     ).toHaveText("Trying a lighter weight.");
     await expect(await threadRow(page, root)).not.toHaveAttribute("data-lf-unread", "");

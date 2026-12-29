@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { panelTabButton } from "../harness/panel.ts";
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as ChromeContracts from "../../in_page/chrome_contracts.ts";
 import type * as Landing from "../../in_page/landing.ts";
@@ -3442,7 +3443,7 @@ test(
         });
       }
       await told(page);
-      await expect(view.locator(".lf-fp-work-item")).toHaveCount(7);
+      await expect(panelTabButton(page, "Questions")).toHaveText("Questions 7");
       await rendered(page);
       expectNear(await viewHeight(), stood, 1);
 

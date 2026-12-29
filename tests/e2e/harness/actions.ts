@@ -26,7 +26,7 @@ import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as TabDrafts from "../../in_page/tab_drafts.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import { inPage } from "./in-page.ts";
-import { PANEL } from "./panel.ts";
+import { PANEL, panelTabButton } from "./panel.ts";
 import { authenticatedUrl, type ServedPage } from "./serve.ts";
 import { PROBE_POLL_MS } from "./session.ts";
 import {
@@ -809,10 +809,18 @@ export async function markPoint(page: Page, name: string, index = 0): Promise<Po
   return [box.x, box.y];
 }
 
-/** Expand the Done group inside the open Questions panel view and return its items. */
+/** Open a line of the work lists that stands folded, and return it. */
+export async function openLine(line: Locator): Promise<Locator> {
+  const row = line.locator(":scope > .lf-row");
+  if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
+  return line;
+}
+
+/** Turn the open work lists to Tasks, unfold its Done, and return the lines there. */
 export async function showDone(page: Page): Promise<Locator> {
   const view = page.locator(panelView("work-list"));
-  const done = '[data-lf-walk-key^="group:done:"]';
+  await panelTabButton(page, "Tasks").click();
+  const done = '[data-lf-walk-key="group:done"]';
   const heading = view.locator(done);
   if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
   await panelSettled(page, true, "work-list");

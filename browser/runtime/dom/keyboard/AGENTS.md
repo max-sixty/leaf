@@ -58,8 +58,8 @@ the control they last pressed where the browser gave it no focus, and walking up
 ancestors: each element with `data-lf-key-scope` lists the scopes active there by
 one-word names, nearest first (`key-location.ts`). So a thread rendered in the margin,
 the panel or a widget inherits whatever scopes surround it. When one scope appears in
-several places, such as a question whose digits work from its thread, its Questions card
-and the authored group around the widget, each of those elements names it. One exception reaches outside the climb, from a selected tab to its panel's question
+several places, such as a question whose digits work from its thread, its line in
+Questions and the authored group around the widget, each of those elements names it. One exception reaches outside the climb, from a selected tab to its panel's question
 (`key-location.ts` header).
 
 Most scopes attach `around` the DOM elements that name them; some register instead at a

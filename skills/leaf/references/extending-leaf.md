@@ -64,13 +64,12 @@ part is optional:
 | `vendor/`, `scripts/`        | libraries; `leaf package run` runs `.ts`, or `.py` with `uv`  |
 
 `leaf package list` shows the first paragraph of `instructions/author.md`, so say there
-when to use the package. Whatever their selectors, `theme.css` ranks below every
-package's `defaults.css`, then come the Layouts, `overrides.css` and the page's own CSS.
+when to use the package. Cascade order: `theme.css`, package `defaults.css`, Layouts,
+`overrides.css`, page CSS.
 
-A page keeps its own copy of a package given by path, so after you edit the package run
-`leaf page init` again with the same `--package` options. A later package's declaration
-of a tag replaces an earlier one whole. A `$` map, such as `$data`, merges by its
-members, and a member set to `null` is deleted.
+Path packages copy into the page, so rerun `leaf page init` with the same `--package`
+flags after edits. Later tag declarations replace earlier ones whole; `$` maps (such as
+`$data`) merge by key, and `null` deletes a key.
 
 ### Declaring a widget
 
@@ -170,10 +169,9 @@ and `record: { kind: "attribute", attr }` a list of the members that carry it. W
 a member's place have kinds of their own (`$verbs`). A `detail` schema holds the rest.
 `h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
 verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
-`units[id]`. The tag's `question` verb also gives `delivered`, true once the agent has
-the answer. The margin omits routine _Queued_ and _Delivered_ marks for a question's
-answer, so draw them on the picked answer with `symbolSvg` from
-`/runtime/lib/symbols.js` and `.lf-picked` (as the starter widget does).
+`units[id]`. The `question` verb also gives `delivered` (true once the agent has the
+answer); the margin omits routine ticks for answers, so draw `.lf-picked` with
+`symbolSvg` from `/runtime/lib/symbols.js` (as the starter widget does).
 
 **Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
 of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a
@@ -240,10 +238,9 @@ WidgetField(h, {
 Where a press opens the field, start it open on kept words:
 `open: Boolean(draft(id, "answer").read()?.text)` in `init`.
 
-Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
-own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s props and as
-the third argument of each `draft`, or every row shows the same words. Omit it only
-where a field's words start a new unit.
+For a verb with a `unit`, pass `unit` in `WidgetField`'s props and as the third argument
+of `draft` so each unit keeps its own draft (omit it only when a field starts a new
+unit).
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words
@@ -328,13 +325,12 @@ before the widget's `reads` are bound.
   `sourceText(node)` and `sourceInline(node)` from `effect-widget.js`, which take no
   `get`.
 - **Work on the page**: `readWork(get)` gives `{ phase, work }`. Until `phase` is
-  `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds what
-  waits on the user, a row for each answer, and `answered` the questions that ended, the
-  dropped ones too. `tasks` holds open tasks and `finished` those that ended. `plan`
-  holds the agent's goals, the tasks that other questions and tasks were opened under.
-  `listsAtom` in `browser/runtime/records/work/place.ts` shows what each row holds, and
-  `PlanStep` in `browser/runtime/state/work-list-api.ts` a goal.
-  `Navigate.make({ to: { work: id } })` goes to one.
+  `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds
+  open questions (one row per answer), `answered` ended or dropped ones, `tasks` open
+  tasks, `finished` ended ones, and `plan` top-level goals (row shapes: `listsAtom` in
+  `browser/runtime/records/work/place.ts` and `PlanStep` in
+  `browser/runtime/state/work-list-api.ts`). `Navigate.make({ to: { work: id } })` goes
+  to one.
 - **Threads**: `readThreads(get)` from `threads.js`.
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
   `readWork` then returns other fields, which `place.ts` lists too.
@@ -435,10 +431,9 @@ the current one, with `step` raised at each landing.
   }
   ```
 
-  The body's `isolation` holds the author's own `z-index` below the header.
-  `--lf-head-inset` stops the page from creeping at each Tab within the header. To clip
-  a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
-  header from sticking.
+  `isolation` keeps authored `z-index` below the header, `--lf-head-inset` stops Tab
+  from creeping the page, and `overflow: clip` clips without breaking sticky (unlike
+  `hidden`).
 
   Where a box sticks at the foot, set two properties on the content above it:
   `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and
@@ -482,10 +477,9 @@ with `--lf-accent` for links and what is current, and `--lf-ok` for what is the 
 what they picked, what waits on them, and the focus ring. Write each colour as
 `light-dark(…)` where the theme has a dark version. `body` needs
 `background: var(--lf-ground)`, `color: var(--lf-ink)` and a font. `--lf-sans`,
-`--lf-serif`, `--lf-mono` and `--lf-r` set faces and corners. Where a page lists no
-other theme, yours must also style code, tables and quotations. Where it lists `reading`
-or `ui` first, yours states only what differs. `packages/reading/theme.css` is one to
-copy from.
+`--lf-serif`, `--lf-mono` and `--lf-r` set faces and corners. Style code, tables and
+quotations unless the page lists `reading` or `ui` first (copy from
+`packages/reading/theme.css`).
 
 Four things keep Leaf's own colours until a theme sets them, so look at each in both of
 the schemes that `leaf page check --render` draws:

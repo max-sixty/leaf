@@ -714,7 +714,7 @@ test("work arriving and ending leaves the lines read while a Done line stands op
   serve,
 }) => {
   const served = await serve(WALKED_PAGE);
-  const task = (id: string, state: string, text?: string) =>
+  const task = (id: string, state: string) =>
     served.appendEvent({
       kind: "task",
       author: "agent",
@@ -723,7 +723,15 @@ test("work arriving and ending leaves the lines read while a Done line stands op
       subject: { kind: "page" },
       title: `Pack ${id}`,
       state,
-      ...(text && { text }),
+    });
+  const status = (item: string, state: string, detail: string) =>
+    served.appendEvent({
+      kind: "task_status",
+      author: "agent",
+      agent: "Claude",
+      item,
+      state,
+      detail,
     });
   for (let i = 1; i <= 12; i += 1) await task(`part-${i}`, "later");
   await openPage(page, served.url);
@@ -751,9 +759,9 @@ test("work arriving and ending leaves the lines read while a Done line stands op
       ]),
     );
   const before = await tops();
-  await task("part-13", "running", "Packing");
-  await task("part-2", "failed", "It doesn't fit");
-  await task("part-3", "done", "Packed");
+  await task("part-13", "running");
+  await status("part-2", "failed", "It doesn't fit");
+  await status("part-3", "done", "Packed");
   await told(page);
   await expect(onCard(page, "part-3")).toHaveAttribute("data-lf-state", "done");
   await waitUntilReady(page);

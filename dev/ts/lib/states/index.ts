@@ -104,6 +104,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-session-menu", "fleet", fleet.fleetSessionMenu, {
     region: ".lf-fleet-popover:visible",
   }),
+  makeState("fleet-page-menu", "fleet", fleet.fleetPageMenu, {
+    region: ".lf-fleet-popover:visible",
+  }),
   makeState("fleet-sessions", "fleet", fleet.fleetSessions, {
     region: ".lf-fleet-list",
   }),

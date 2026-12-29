@@ -11,7 +11,7 @@ lf-trace {
   max-inline-size: 100%;
   box-sizing: border-box;
   container-type: inline-size;
-  margin-block: var(--lf-sp-4);
+  margin: var(--lf-block-gap) 0;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3);
@@ -633,6 +633,7 @@ lf-trace-compare {
   overflow-anchor: none;
   display: flex;
   flex-direction: column;
+  margin: var(--lf-block-gap) 0;
   container-type: inline-size;
   min-inline-size: 0;
   font: var(--lf-font-ui);

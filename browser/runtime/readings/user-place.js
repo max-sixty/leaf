@@ -18,7 +18,7 @@
    Anchoring can't hold four places the user relies on, and one hold keeps each, once,
    after the change has drawn:
    - a control the user sets, such as a radio, as the page's own code scrolls the page or
-     closes a section above it in answer (`settingHoldLayer`, below);
+     closes a section above it in answer (`holdSetting`, below);
    - a control under the user's hands below growth on screen, as an agent's turn
      arriving just above the reply box they type in, or an action joining Page Map
      just above the row they are on, which anchoring keeps still only where its anchor
@@ -112,7 +112,13 @@ import {
   steeredSince,
 } from "../dom/scrolling.js";
 import { followingItsEnd } from "./bounds.js";
-import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
+import {
+  carriersOf,
+  edgeAt,
+  returnTo,
+  scrollChainOf,
+  scrollersOf,
+} from "./scroll-containers.js";
 import {
   closestAcross,
   hostIn,
@@ -214,7 +220,8 @@ export const recentPlaceInput = () => {
   const at = focused(readAtom);
   return !over || (at !== over.deref() && at !== document.body) ? "focus" : "pointer";
 };
-/** Hears what names the user's place for as long as the root stands. */
+/** Hears what names the user's place, and what they set on the page, for as long as the
+ *  root stands. */
 export const placeInputLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
@@ -231,6 +238,22 @@ export const placeInputLayer = Layer.effectDiscard(
     const capture = { capture: true, passive: true, signal };
     for (const type of ["pointerdown", "pointermove", "wheel"]         )
       window.addEventListener(type, point, capture);
+    // A control the user sets stays where they pressed it, whatever the page's own code
+    // does in answer (`holdSetting`): `scrollIntoView` and `focus` can scroll every box
+    // around their target, the page included, even from inside an embedded frame, and a
+    // section closing above the control carries it up with nothing scrolled at all. A key
+    // turns a range or a select with no click, so its `input` is heard too.
+    let endHold                      = null;
+    const set = (event       ) => {
+      const at = event.composedPath()[0];
+      const press = !endHold && at instanceof Element ? pressAt(at) : null;
+      if (!press?.control?.matches(SETTINGS) || inChrome(press.box)) return;
+      endHold = holdSetting(focusBox(press.box) ?? press.box, () => {
+        endHold = null;
+      });
+    };
+    for (const type of ["click", "input"]) window.addEventListener(type, set, capture);
+    yield* Effect.addFinalizer(() => Effect.sync(() => endHold?.()));
     const named = () => scrollsAtFocus.set(scrollChoices());
     window.addEventListener(
       "keydown",
@@ -606,25 +629,32 @@ export function holdUserPlace(holds                                      = () =>
 
 // How long after a press first draws the page's code may still answer it by scrolling:
 // Firefox starts a smooth scroll some frames later, and code may wait on a message or a
-// short request. It is too short for a hand to reach what the page hears scroll with no
-// input behind it: an embedded frame under the wheel, or Firefox's scrollbar.
-const ANSWER_MS = 100;
-// Reads where `control`, which the user is setting, stands on screen and keeps it there
-// until `ANSWER_MS` have passed, the user acts again or Leaf lands them somewhere. A
-// control no scroll moves, as one in a stuck bar, leaves what the user reads to be kept,
-// from a scroll alone, since what the setting itself lays out anew may move it. The
-// return ends the hold. Null where nothing is held.
+// short request. Short, since the page hears a wheel over an embedded frame, or a drag of
+// Firefox's scrollbar, only as a scroll, which the hold would undo.
+const ANSWER_MS = 300;
+// Keeps `control`, which the user is setting, where it stands on screen until `ANSWER_MS`
+// have passed, the user acts again, or Leaf or a change of the address's fragment takes
+// them somewhere. A control no scroll moves, as one in a stuck bar, leaves what the user
+// reads to be kept, from a scroll alone, since what the setting itself lays out anew may
+// move it. The return ends the hold. Null where nothing is held.
 function holdSetting(control         , ended            ) {
   const rides = placeOf(control);
-  const place = rides ?? readingAt(document.body);
+  let place = rides ?? readingAt(document.body);
   const boxes = [...scrollersOf(place)];
   if (!place || boxes.some(browserScrolls)) return null;
-  // Each box takes back its own scroll, outermost first: it holds the next box in, and
-  // the innermost holds the control.
+  // A box the page's CSS makes scroll goes where the page's code scrolls it, so the box
+  // is what stays (reading-regions.js).
+  for (const box of scrollChainOf(placeHolder(place))) {
+    if (box === boxes[0]) break;
+    place = box;
+  }
+  // Each region takes back its own scroll, outermost first: it holds the next one in, and
+  // the innermost holds the place.
   const holds = [place, ...boxes.slice(0, -1)].map(holdPlaceOf).reverse();
   const choices = scrollChoices();
+  const { hash } = location;
   const keep = () => {
-    if (steeredSince(choices)) end();
+    if (location.hash !== hash || steeredSince(choices)) end();
     else for (const hold of holds) hold();
   };
   const unwatch = watchScrolls((box) => {
@@ -645,28 +675,6 @@ function holdSetting(control         , ended            ) {
   };
   return end;
 }
-/** Keeps a control the user sets on the page (`SETTINGS`) where they pressed it, whatever
- *  the page's own code does in answer. `scrollIntoView` and `focus` scroll every box
- *  around their target, the page included, even from inside an embedded frame, and a
- *  section closing above the control carries it up with nothing scrolled at all. A key
- *  turns a range or a select with no click, so its `input` is heard too. */
-export const settingHoldLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    let end                      = null;
-    const set = (event       ) => {
-      const at = event.composedPath()[0];
-      const press = !end && at instanceof Element ? pressAt(at) : null;
-      if (!press?.control?.matches(SETTINGS) || inChrome(press.box)) return;
-      end = holdSetting(focusBox(press.box) ?? press.box, () => {
-        end = null;
-      });
-    };
-    const signal = yield* Effect.abortSignal;
-    const capture = { capture: true, passive: true, signal };
-    for (const type of ["click", "input"]) window.addEventListener(type, set, capture);
-    yield* Effect.addFinalizer(() => Effect.sync(() => end?.()));
-  }),
-);
 
 /** The document root's hold on the user's place across what Effect UI draws of a
  *  reading (the header): around each flush from the reading's adoption to the frame it

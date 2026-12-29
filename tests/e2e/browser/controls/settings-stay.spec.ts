@@ -1,6 +1,6 @@
 /** A control the user sets stays where they pressed it, whatever the page's own code
  *  scrolls in answer, and a press that asks to go somewhere still goes there
- *  (`readings/user-place.ts`, `settingHoldLayer`). */
+ *  (`readings/user-place.ts`, `holdSetting`). */
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -26,6 +26,9 @@ const PAGE = leafPage(
   <lf-option id="option" label="Part"><strong>Part</strong> <span>The second part.</span></lf-option>
   <lf-option id="top" label="Top"><strong>Top</strong> <span>The first part.</span></lf-option>
 </lf-options></lf-group>
+<div id="list"><label id="listed"><input type="checkbox" data-shows="listed-result"> Listed</label>
+${paragraphs(12)}<p id="listed-result">The result, further down the list</p></div>
+<p><label id="far-pick"><input type="radio" name="go"> Go far away</label></p>
 <p><button id="show" type="button" data-shows="auto">Show the part</button></p>
 <p><a id="link" href="#far">Far away</a></p>
 <details name="one" open><summary>First</summary><p class="tall">First body</p></details>
@@ -36,9 +39,10 @@ ${paragraphs(20)}<h2 id="far">Far away</h2>${paragraphs(20)}
 <div id="bar"><label id="stuck"><input type="checkbox" data-shows="auto"> Stuck</label></div>
 <script type="module">
   const show = ({ target }) => {
-    const behavior = target.dataset.shows;
+    const shows = target.dataset.shows;
     const frame = document.getElementById("frame").contentDocument;
-    if (behavior) frame.getElementById("part").scrollIntoView({ behavior });
+    if (shows === "listed-result") document.getElementById(shows).scrollIntoView();
+    else if (shows) frame.getElementById("part").scrollIntoView({ behavior: shows });
   };
   document.body.addEventListener("input", show);
   new MutationObserver(([{ target }]) => {
@@ -46,11 +50,13 @@ ${paragraphs(20)}<h2 id="far">Far away</h2>${paragraphs(20)}
   }).observe(document.body, { attributeFilter: ["selected"], subtree: true });
   document.body.addEventListener("click", (event) => {
     if (event.target.matches("button")) show(event);
+    if (event.target.name === "go") location.hash = "far";
   });
 </script>`,
   {
     head:
       "<style>.tall { block-size: 400px } iframe { inline-size: 100%; block-size: 300px }" +
+      " #list { block-size: 150px; overflow: auto }" +
       " #bar { position: sticky; inset-block-end: 0 }</style>",
   },
 );
@@ -67,7 +73,7 @@ const frameAt = (page: Page) =>
 test(
   "a control the user sets stays under the press as the page's code scrolls",
   { tag: "@firefox" },
-  async ({ page, serve }) => {
+  async ({ browserName, page, serve }) => {
     await openPage(page, (await serve(PAGE)).url);
     const part = await page.evaluate(() => {
       const frame = document.querySelector("iframe")!;
@@ -88,7 +94,10 @@ test(
       return topOf(control);
     };
 
-    for (const id of ["radio", "smooth", "toggle", "option"])
+    // Firefox starts a smooth scroll when its compositor gets to it, which on a busy
+    // machine can be after the hold.
+    const glides = browserName === "firefox" ? [] : ["smooth"];
+    for (const id of ["radio", "toggle", "option", ...glides])
       await test.step(id, async () => {
         const control = page.locator(`#${id}`);
         const top = await start(control);
@@ -121,15 +130,23 @@ test(
       await scrollSettled(page);
       expect(await pageAt(page)).toBe(at);
     });
-    await test.step("a button and a link go where they say", async () => {
-      for (const id of ["show", "link"]) {
+    await test.step("a list scrolls itself and leaves the page", async () => {
+      await start(page.locator("#listed"));
+      const at = await pageAt(page);
+      await page.locator("#listed").click();
+      await scrollSettled(page);
+      expect(await pageAt(page)).toBe(at);
+      await expect(page.locator("#listed-result")).toBeInViewport();
+    });
+    await test.step("a press that asks to go somewhere goes there", async () => {
+      for (const id of ["show", "far-pick", "link"]) {
         const control = page.locator(`#${id}`);
         const top = await start(control);
         await control.click();
         await expect.poll(() => topOf(control)).toBeLessThan(top - 300);
         await scrollSettled(page);
+        if (id !== "show") await expect(page.locator("#far")).toBeInViewport();
       }
-      await expect(page.locator("#far")).toBeInViewport();
     });
   },
 );

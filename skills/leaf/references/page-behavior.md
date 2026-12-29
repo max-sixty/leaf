@@ -59,7 +59,7 @@ Leaf delivers each declared shadow root (`<template shadowrootmode>`) open, what
 the template names, so that Leaf can draw the root and keep the words typed in it. A
 script finds the root at `host.shadowRoot`.
 
-Leaf asks five things of page code:
+Leaf asks this of page code:
 
 - **Give each part you draw an `id`**: the user can point at anything you draw and ask
   about it, and unless they select words, you are told only the nearest element's `id`,
@@ -84,12 +84,11 @@ Leaf asks five things of page code:
   after each in-place revision, so one listener for it can draw and bind to new elements
   both times. Fill a form's fields as the script starts, not in that listener, which would
   write over the user's settings at each revision.
-- **Scroll only the box you mean**: `scrollIntoView()` and `focus()` scroll every box around
-  their target, the page included, even when called inside an embedded frame. To show a
-  part of a preview, call `scrollTo` on the box or frame window that holds the part, and
-  `focus({ preventScroll: true })`. Leaf keeps a checkbox, radio, slider, select, toggle
-  or disclosure where the user pressed it, undoing what a script scrolls in answer. To
-  take the user somewhere from one, set `location.hash` to the place's `id`.
+- **Keep preview changes local**: to show a part of a preview, call `scrollTo` on the box or
+  frame window that holds it, and move focus with `focus({ preventScroll: true })`.
+  `scrollIntoView()` and a plain `focus()` can also move the whole page, even when called
+  inside an embedded frame. Leaf undoes that where it answers a control the user sets,
+  such as a radio or a toggle, so take the user to a section with a link to its `id`.
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
 

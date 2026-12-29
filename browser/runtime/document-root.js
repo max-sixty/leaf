@@ -67,11 +67,7 @@ import { KeepChromeKeys } from "./base/field-keys.js";
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
 import { pressLayer } from "./dom/press.js";
-import {
-  placeInputLayer,
-  recentPlaceInput,
-  settingHoldLayer,
-} from "./readings/user-place.js";
+import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
 import { Keys, searchFieldsLayer } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { fieldCaretsLayer } from "./dom/focus-targets.js";
@@ -567,7 +563,6 @@ const pageInputsLayer = Layer.mergeAll(
   pressLayer,
   currentLocationLayer,
   placeInputLayer,
-  settingHoldLayer,
   userInputsLayer,
   scrollAimLayer,
   fieldCaretsLayer,

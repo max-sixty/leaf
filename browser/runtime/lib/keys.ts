@@ -52,29 +52,36 @@ export const plainClick = ({ button, alt, ctrl, meta, shift }: Html.PointerPaylo
 export const rowArrows = (node: Element) =>
   ListNavigation.arrowKeys("horizontal", node.matches(":dir(rtl)"));
 
-export const WALK_STEPS = [
+const WALK_STEPS = [
   ["ArrowUp", "previous"],
   ["ArrowDown", "next"],
   ["Home", "first"],
   ["End", "last"],
 ] as const;
 
-// The keyboard-walk rows (`ArrowUp`, `ArrowDown`, `Home`, `End`) for a vertical list of
-// items (`rowWalk`): `prefix` names the dotted command ids (`${prefix}.next`), `noun`
-// completes each title (`Next ${noun}`), and `message` builds the view's message for
-// each binding.
+// The four vertical-walk entries (`ArrowUp`, `ArrowDown`, `Home`, `End`) for a list:
+// each step's dotted id (`${id}.next`), key, title (`Next ${noun}`), and whether a held
+// key repeats. Callers map these to their own row shape (`DrawnKeys` or `KeyRow`).
+export const walkStepRows = (id: string, noun: string) =>
+  WALK_STEPS.map(([key, step]) => ({
+    id: `${id}.${step}`,
+    keys: [key],
+    title: `${capitalized(step)} ${noun.toLowerCase()}`,
+    repeat: key.startsWith("Arrow"),
+  }));
+
+// Vertical-walk `DrawnKeys` rows for a widget list: `id` names the dotted command ids
+// (`${id}.next`), `noun` completes each title (`Next ${noun}`), and `message` builds
+// the view's message for each binding.
 export const rowWalkKeys = <Msg>(
-  prefix: string,
+  id: string,
   noun: string,
   message: (binding: string) => Msg,
 ) =>
-  WALK_STEPS.map(([binding, step]) => ({
-    id: `${prefix}.${step}`,
-    keys: [binding],
-    title: `${capitalized(step)} ${noun}`,
-    repeat: binding.startsWith("Arrow"),
+  walkStepRows(id, noun).map((row) => ({
+    ...row,
     travels: true as const,
-    message: message(binding),
+    message: message(row.keys[0]!),
   }));
 
 // Observe whether a modifier state holds without claiming keys: reads keydown and keyup

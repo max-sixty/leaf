@@ -94,7 +94,7 @@ where a package answers with the browser's own call instead.
 | Whether a press is a plain primary-button press with no modifier                                           | `lib/keys.js` `plainPress`, `plainClick`                                               |
 | Which arrow means back along a row, given its text direction                                               | Effect UI's `ListNavigation.arrowKeys`                                                 |
 | Which arrow means back along a row, in the text direction of the node it lays out in                       | `lib/keys.js` `rowArrows`                                                              |
-| Vertical list walk keys (`ArrowUp`, `ArrowDown`, `Home`, `End`) and widget walk rows                       | `lib/keys.js` `WALK_STEPS`, `rowWalkKeys`                                              |
+| Vertical list walk rows (`ArrowUp`, `ArrowDown`, `Home`, `End`) and widget walk rows                       | `lib/keys.js` `walkStepRows`, `rowWalkKeys`                                            |
 | Whether any of a node is in front of the user                                                              | `dom/geometry.js` `seenRect`; past the chrome's covers, `shownRect`                    |
 | Whether a box, one with no height included, stands wholly above or below the window                        | `dom/geometry.js` `outOfWindow`                                                        |
 | Whether a size change there would move what is seen                                                        | `dom/geometry.js` `growthIsSeen`, `growthAfterIsSeen`                                  |

@@ -219,10 +219,10 @@ test("what a session is doing shows on its own row, once, and on none of its pag
   const [busy] = entriesOf(holding(AT_WORK));
   assert.deepEqual([busy.band, busy.standing.text], ["working", "Drafting"]);
   assert.deepEqual(
-    busy.pages.map((page) => [page.page_key, page.standing.mark]),
+    busy.pages.map((page) => [page.page_key, page.standing?.text]),
     [
-      ["drafting", "running"],
-      ["finished", "idle"],
+      ["drafting", "Drafting"],
+      ["finished", undefined],
     ],
   );
   assert.equal(rowTooltipDetail(busy.pages[1], null), "");
@@ -242,6 +242,15 @@ test("what a session is doing shows on its own row, once, and on none of its pag
     ["Question waiting in Claude"],
   );
   assert.deepEqual(priorityCounters(stopped.pages, null), []);
+  assert.deepEqual(
+    priorityCounters([], stopped).map(({ text }) => text),
+    [">_"],
+  );
+
+  // The filter finds a session by how its row says it stands.
+  const shown = (search) =>
+    railRows(buildRailSections([stopped], { ...OPTIONS, search })).length > 0;
+  assert.deepEqual([shown("question waiting"), shown("idle")], [true, false]);
 });
 
 test("a session's pages make one entry, standing where its most urgent page would", () => {
@@ -674,8 +683,8 @@ test("standing words are the panel's, a silence dated by the page's live age", (
     true,
   ]);
   assert.equal(standing({ state: "stalled", ts: null }).dated, false);
-  assert.equal(standing({ state: "idle" }).text, "Idle");
-  assert.equal(standing({ state: "waiting" }).text, "Idle");
+  // With nothing in hand there, a page has no standing, and its session's is the words.
+  assert.equal(standing({ state: "waiting" }), null);
 
   // The row keeps the age beside a dated silence, and in its corner otherwise.
   const [quiet, located] = entriesOf([
@@ -718,6 +727,13 @@ test("park parks a whole session until any of its pages changes", () => {
   const parked = parkedAt(session);
   assert.equal(isParked(session, parked), true);
   assert.deepEqual([...parkedPages([session], parked)], ["p1", "p2"]);
+
+  // A step that starts or ends under the agent's own line moves nothing the row says.
+  const drafting = (step) =>
+    entriesOf([
+      livePage({ activity: { state: "running", detail: "Drafting", step } }),
+    ])[0];
+  assert.equal(isParked(drafting(null), parkedAt(drafting(AT_WORK))), true);
 
   const [changed] = entriesOf(two("2026-12-16T20:05:00Z"));
   assert.equal(isParked(changed, parked), false);
@@ -896,23 +912,21 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
 
   // A stop has left the queue once its question leaves Questions, or its terminal
   // stops waiting.
-  const later = normalizePages(
-    [
-      livePage({ page_key: "a", title: "A", questions: [ask("a2")] }),
-      livePage({ page_key: "t", title: "T", questions: [] }),
-    ],
-    BASE,
-  );
-  assert.deepEqual(
-    stops.map((stop) => sweepStopLeft(stop, later)),
-    [true, true, true, false],
-  );
+  const later = entriesOf([
+    livePage({ page_key: "a", title: "A", questions: [ask("a2")] }),
+    livePage({ page_key: "t", title: "T", questions: [] }),
+  ]);
+  const left = (among) =>
+    stops.map((stop) =>
+      sweepStopLeft(
+        stop,
+        among.find(({ pages: held }) => held[0].page_key === stop.pageKey),
+      ),
+    );
+  assert.deepEqual(left(later), [true, true, true, false]);
 
   // A page off the list, as while its server restarts, leaves no stop.
-  assert.deepEqual(
-    stops.map((stop) => sweepStopLeft(stop, [])),
-    [false, false, false, false],
-  );
+  assert.deepEqual(left([]), [false, false, false, false]);
 
   // Stepping passes over the stops of a page parked since the Sweep began, and finds
   // none once every stop's page is parked.

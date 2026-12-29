@@ -11,11 +11,7 @@ import { eventInvalidation, type AtomRead } from "../base/state-atom.js";
 import { itemNoun } from "./work-lists.js";
 import { inSample } from "../base/sample-port.js";
 import { agentSays, leafSays, waitsInAgent, wordsText } from "../base/voice.js";
-import type {
-  ServedActivity,
-  ServedReading,
-  ServedStep,
-} from "../../types/contract.js";
+import type { ServedActivity, ServedReading } from "../../types/contract.js";
 import type { Immutable } from "../base/snapshot.js";
 import { isUnheld } from "./unheld.js";
 import type { CurrentWorkListItem, Reach } from "./semantic-application.js";
@@ -66,14 +62,6 @@ const toneOf = (activity: Activity) =>
       : activity.presence === "away" || activity.intervention === "reclaim"
         ? "away"
         : "";
-// Every step the server may report (`ServedStep`) has its words here, in Leaf's
-// voice, since the harness observed the step and the agent said none of them
-// (glossary.md, "Reader-facing words").
-const WORK_WORDS: Record<ServedStep["kind"], (agent: string) => Said> = {
-  working: () => leafSays("Working"),
-  background: () => leafSays("Working"),
-  terminal: waitsInAgent,
-};
 // What the status reads off one page's server-owned `activity` before wording it:
 //
 // - `working` says the agent's turn is at work, including while held by a dialog in its
@@ -81,8 +69,9 @@ const WORK_WORDS: Record<ServedStep["kind"], (agent: string) => Said> = {
 // - `left` says the turn's ending retired the belief (reason `stopped`), and
 //   `silentSince` dates the silence by the reading's own `ts`, which the server
 //   already sets to that ending.
-// - `work` names the step, which for a dialog in the agent's own window says the user
-//   answers it there, since nothing on the page does.
+// - `work` names the step, in Leaf's voice since the harness observed it
+//   (glossary.md, "Reader-facing words"), which for a dialog in the agent's own window
+//   says the user answers it there, since nothing on the page does.
 // - `waiting` phrases updates no turn has taken in yet (server/records/activity.ts), or
 //   `""` when none.
 //   It gives no number, since the server counts the answers owed, and one answer can
@@ -97,7 +86,7 @@ function activityFacts(
     tone: toneOf(activity),
     working: atWork(activity),
     waits,
-    work: WORK_WORDS[activity.step?.kind ?? "working"](agent),
+    work: waits ? waitsInAgent(agent) : leafSays("Working"),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered ? `Answers and comments are queued for ${agent}` : "",
@@ -361,7 +350,7 @@ export function pageStatus(
     ? `${capitalized(agent)} went quiet ${facts.silentSince}`
     : `Not heard from ${agent} yet`;
   const ended = `Stopped${facts.silentSince ? " " + facts.silentSince : ""}`;
-  const since = activity.state === "running" ? activity.ts : activity.step?.since;
+  const since = activity.detail || !activity.step ? activity.ts : activity.step.since;
   const age = facts.working && since ? ago(get, since) : "";
   const [summaryWords, explanationWords, beyond, asked = false] = statusWords({
     agent,

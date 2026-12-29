@@ -39,7 +39,6 @@ import {
 import {
   type PresenceReading,
   TERMINAL,
-  WORKING,
   answerCommand,
   canonicalActivity,
   claimantTurn,
@@ -800,7 +799,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     };
     const termTurn = claimantTurn(terminalPresent, [], now);
     expect(termTurn.running).toBe(true);
-    expect(termTurn.step).toBe(TERMINAL);
+    expect(termTurn.step?.kind).toBe("terminal");
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
@@ -812,7 +811,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     };
     const bgTurn = claimantTurn(bgPresent, [], now);
     expect(bgTurn.running).toBe(false);
-    expect(bgTurn.step).toBe(WORKING);
+    expect(bgTurn.step?.kind).toBe("background");
     expect(nudgeDue(bgPresent, bgTurn)).toBe(true);
     expect(
       sourceHandedOver(

@@ -32,6 +32,7 @@ import {
   bySession,
   holder,
   NOTHING_WAITING,
+  sessionStep,
   sessionWaiting,
   type Waiting,
   waitingChanged,
@@ -62,8 +63,8 @@ directory.
 const ORDER_INSTRUCTIONS = `\
 You order the sessions of a sidebar listing a user's live agent sessions, so the
 session most worth their attention comes first. Each session is listed by its name, its
-agent, where it works and whether it is working now, then each page it holds: its title,
-where the agent's work on it stands, and what waits on the user (the questions in their
+agent, where it works and, where that shows, what it is doing now, then each page it
+holds: its title, where the agent's work on it stands, and what waits on the user (the questions in their
 Questions, and threads with messages they haven't read). The sidebar shows a session's
 pages beneath it in an order of its own, so you rank sessions, not pages.
 
@@ -189,16 +190,16 @@ function age(ts: string | null): string | null {
   return "just now";
 }
 
-/** What the session holding `pages` is doing now, on whichever of them. */
+/** What the session holding `pages` is doing now, where its harness shows it. */
 function sessionDoing(pages: Session["pages"]): string {
-  const step = pages.find(({ activity }) => activity.step)?.activity.step;
-  const doing = !step
-    ? "not working now"
-    : step.kind === "terminal"
-      ? "stopped at a question in its terminal"
-      : "working";
-  const when = age(step?.since ?? null);
-  return `${doing}${when ? ` (began ${when})` : ""}`;
+  const step = sessionStep(pages);
+  if (step === null) return "";
+  const when = age(step.since);
+  return (
+    (step.kind === "terminal"
+      ? " · stopped at a question in its terminal"
+      : " · working") + (when ? ` (began ${when})` : "")
+  );
 }
 
 /** Where the agent's work on a page stands, its own status line, and since when. */
@@ -272,7 +273,7 @@ function orderRequest(
     const [first] = pages;
     lines.push(
       `[${index + 1}]${mark} ${clip(title, 90)}`,
-      `    ${first.agent || "Agent"} · ${first.session_cwd || "no working directory"} · ${sessionDoing(pages)}`,
+      `    ${first.agent || "Agent"} · ${first.session_cwd || "no working directory"}${sessionDoing(pages)}`,
     );
     for (const row of pages)
       lines.push(

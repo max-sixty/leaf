@@ -1383,10 +1383,7 @@ function renderPageRow(
   const request = ending ?? closing;
   const asked =
     request && requestLine(request, ending ? "End requested" : "Close requested");
-  // Beneath its session's row, a page has a standing only of its own work.
-  const standing =
-    entry?.entry.standing ??
-    (["running", "stalled"].includes(page.standing.mark) ? page.standing : null);
+  const { standing } = entry?.entry ?? page;
   return drawRow(
     h,
     page.page_key,
@@ -1454,6 +1451,7 @@ function renderSession(
         lines: {
           mark: standing.mark,
           title: entry.title,
+          counters: priorityCounters([], entry),
           subtitle: ending
             ? requestLine(ending, "End requested")
             : rowSubtitle(entry, options.group, options.reason),
@@ -1700,7 +1698,6 @@ const symbolPress = (
 function renderSweep(
   h                      ,
   sweep                                                                  ,
-  pages                      ,
   entries                      ,
   parked           ,
   exhibit         ,
@@ -1732,7 +1729,7 @@ function renderSweep(
         .class("lf-fleet-sweep-count")
         .children(`${sweep.index + 1} of ${sweep.stops.length}`),
       h.span.class("lf-fleet-sweep-text").attr("title", words).children(words),
-      sweepStopLeft(stop, pages)
+      sweepStopLeft(stop, entry)
         ? h.span
             .class("lf-fleet-sweep-left")
             .attr("data-lf-voice", "leaf")
@@ -2717,7 +2714,7 @@ const Fleet = Html.component({
                       : null,
                   ),
                   model.sweep
-                    ? renderSweep(h, model.sweep, pages, entries, parked, exhibit)
+                    ? renderSweep(h, model.sweep, entries, parked, exhibit)
                     : null,
                   // Keyed, so the Sweep's strip coming and going above it keeps the
                   // loaded pages.

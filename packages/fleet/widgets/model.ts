@@ -12,8 +12,8 @@
  * Each fact shows on the row of what it is true of. A session works, or stops at a
  * dialog in its own window, and no harness says which page that is for
  * (`activity.step`), so only the session's entry says it, once, however many pages it
- * holds (`sessionStanding`). A page has its questions and threads, what the agent has in
- * hand there and what has stalled there (`pageStanding`), and says nothing of its
+ * holds (`sessionStanding`). A page says what the agent has in hand there or what has
+ * stalled there (`pageStanding`), beside its questions and threads, and nothing of its
  * session: a finished page of a busy session shows no ring. Where a session holds one
  * page, their one row says both.
  *
@@ -93,6 +93,7 @@ import type { WidgetState } from "../../../browser/types/domain.js";
 import {
   bySession,
   holder,
+  sessionStep,
   sessionWaiting,
   type Waiting,
   waitingChanged,
@@ -128,7 +129,8 @@ export type FleetPage = ServedLivePage &
   Readonly<{
     repo: string;
     worktree: string;
-    standing: Standing;
+    // Null where the agent has nothing of the page in hand and nothing stalled there.
+    standing: Standing | null;
     rank: number;
     waiting: Waiting;
     parkSignature: string;
@@ -294,17 +296,6 @@ function repoLocation(cwd: string | null): string | null {
   return worktree ? `${repo} · ${worktree}` : repo;
 }
 
-type Pages = readonly [FleetPage, ...FleetPage[]];
-
-/** What the session holding `pages` is doing now, whichever of them it is for, or null.
- *  Each page's server publishes the session's step for itself, so any copy says it. */
-const sessionStep = (pages: readonly ServedLivePage[]) =>
-  pages.find((page) => page.activity.step)?.activity.step ?? null;
-
-/** Whether a question waits in the window of the agent whose session holds `pages`. */
-export const waitsInWindow = (pages: readonly ServedLivePage[]): boolean =>
-  sessionStep(pages)?.kind === "terminal";
-
 /** Whether nothing on a page is its agent's move while something waits on the user. */
 const waitsOnlyOnReader = (page: ServedLivePage): boolean =>
   page.questions.length > 0 &&
@@ -312,7 +303,7 @@ const waitsOnlyOnReader = (page: ServedLivePage): boolean =>
 
 function pageParkSignature(page: ServedLivePage, waiting: Waiting): string {
   const act = page.activity;
-  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${act.step?.kind ?? ""}|${act.step?.since ?? ""}|${waiting.questions.join(",")}|${waiting.unread.join(",")}`;
+  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.questions.join(",")}|${waiting.unread.join(",")}`;
 }
 
 const leafSaid = (
@@ -322,29 +313,57 @@ const leafSaid = (
   dated = false,
 ): Standing => ({ mark, text, voice: "leaf", dated, ts });
 
-/** Where a page stands, by its own work alone. */
-export function pageStanding(page: ServedLivePage): Standing {
-  const { presence, state, reason, detail, ts } = page.activity;
-  const said = (mark: StandingMark, text: string, dated?: boolean) =>
-    leafSaid(mark, text, ts, dated);
-
-  if (presence === "gone") return said("detached", "No agent on the page");
+/** Where the agent's work on a page stands: in hand, or stalled, or else null. */
+export function pageStanding({ activity, agent }: ServedLivePage): Standing | null {
+  const { state, reason, detail, ts } = activity;
   if (state === "stalled") {
     return reason === "stopped"
-      ? said("stalled", "Stopped", Boolean(ts))
+      ? leafSaid("stalled", "Stopped", ts, Boolean(ts))
       : ts
-        ? said("stalled", `${page.agent} went quiet`, true)
-        : said("stalled", `Not heard from ${page.agent} yet`);
+        ? leafSaid("stalled", `${agent} went quiet`, ts, true)
+        : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
   }
-  if (state === "running") {
-    return detail
-      ? { mark: "running", text: detail, voice: "agent", dated: false, ts }
-      : said("running", "Working");
+  if (state !== "running") return null;
+  return detail
+    ? { mark: "running", text: detail, voice: "agent", dated: false, ts }
+    : leafSaid("running", "Working", ts);
+}
+
+const lastMoved = ({ ts }: Pick<Standing, "ts">) => (ts ? Date.parse(ts) : 0);
+
+/** Where the session holding `pages` stands, `step` being what its harness shows it doing:
+ *  at a question in its agent's window, else its newest stall on any page, else its
+ *  newest work, where what the agent says of an item comes before Leaf's word that it
+ *  works, and else whether it awaits the user. A page no session holds says so. */
+function sessionStanding(
+  pages: readonly [FleetPage, ...FleetPage[]],
+  step: ReturnType<typeof sessionStep>,
+): Standing {
+  const [{ agent }] = pages;
+  const { ts } = pages
+    .map((page) => page.activity)
+    .reduce((a, b) => (lastMoved(b) > lastMoved(a) ? b : a));
+  const present = pages.map((page) => page.activity.presence);
+  if (present.includes("gone")) return leafSaid("detached", "No agent on the page", ts);
+  if (step?.kind === "terminal") {
+    // The agent's window may be a terminal, an editor's panel or a desktop app, so its
+    // name says where.
+    return leafSaid("terminal", `Question waiting in ${agent}`, step.since);
   }
-  if (page.questions.length > 0) {
-    return said("waiting_me", page.agent ? `${page.agent} awaits` : "Waiting on me");
+  const own = pages
+    .flatMap((page) => page.standing ?? [])
+    .sort((a, b) => lastMoved(b) - lastMoved(a));
+  const at = (mark: StandingMark) => own.filter((standing) => standing.mark === mark);
+  const [stalled] = at("stalled");
+  if (stalled) return stalled;
+  const working = at("running");
+  if (step) working.push(leafSaid("running", "Working", step.since));
+  const [work] = working;
+  if (work) return working.find(({ voice }) => voice === "agent") ?? work;
+  if (pages.some((page) => page.questions.length > 0)) {
+    return leafSaid("waiting_me", agent ? `${agent} awaits` : "Waiting on me", ts);
   }
-  return said("idle", presence === "here" ? "Idle" : "Away");
+  return leafSaid("idle", present.includes("here") ? "Idle" : "Away", ts);
 }
 
 /** Whether a page's row draws its title heavier: something on the page waits on the
@@ -455,42 +474,6 @@ export function normalizePages(
     .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : compareTitleThenKey(a, b)));
 }
 
-// The order in which a session's row shows its own step and its pages' standings: the
-// first there wins, so a question in the agent's window or a stall on any page marks the
-// session.
-const STANDING_ORDER: readonly StandingMark[] = [
-  "detached",
-  "terminal",
-  "stalled",
-  "running",
-  "waiting_me",
-  "idle",
-];
-
-const lastMoved = ({ ts }: Standing) => (ts ? Date.parse(ts) : 0);
-
-/** Where a session stands: the first in `STANDING_ORDER` of its pages' standings and its
- *  own step, the newest among equals. What the agent says of an item it has in hand
- *  comes before Leaf's word that it works. */
-function sessionStanding(pages: Pages): Standing {
-  const step = sessionStep(pages);
-  const own =
-    step === null
-      ? []
-      : step.kind === "terminal"
-        ? // The agent's window may be a terminal, an editor's panel or a desktop app, so
-          // its name says where.
-          [leafSaid("terminal", `Question waiting in ${pages[0].agent}`, step.since)]
-        : [leafSaid("running", "Working", step.since)];
-  return [...pages.map((page) => page.standing), ...own].reduce((first, other) => {
-    const order =
-      STANDING_ORDER.indexOf(first.mark) - STANDING_ORDER.indexOf(other.mark) ||
-      Number(other.voice === "agent") - Number(first.voice === "agent") ||
-      lastMoved(other) - lastMoved(first);
-    return order > 0 ? other : first;
-  });
-}
-
 /** The rail's entries, most urgent first: each session holding pages in `pages`, with
  *  those pages, and each page no session holds alone. `pages` comes in Fleet's order of
  *  urgency (`normalizePages`), which each entry keeps. A session of
@@ -499,14 +482,14 @@ function sessionStanding(pages: Pages): Standing {
 export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
   const ranked = bySession(pages).map((group) => {
     const step = sessionStep(group);
-    const ranks = group.map((page) => page.rank);
-    if (step) ranks.push(step.kind === "terminal" ? 0 : 6);
-    return { group, step, rank: Math.min(...ranks) };
+    const own = step === null ? Infinity : step.kind === "terminal" ? 0 : 6;
+    return { group, step, rank: Math.min(group[0].rank, own) };
   });
-  ranked.sort((a, b) => a.rank - b.rank);
+  ranked.sort((a, b) => a.rank - b.rank || compareTitleThenKey(a.group[0], b.group[0]));
   return ranked.map(({ group, step, rank }): RailEntry => {
     const [first] = group;
     const session = holder(first);
+    const standing = sessionStanding(group, step);
     return {
       key: session ?? first.page_key,
       session,
@@ -515,7 +498,7 @@ export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
           ? first.title
           : first.session_name || repoLocation(first.session_cwd) || "Untitled session",
       pages: group,
-      standing: sessionStanding(group),
+      standing,
       band: bandForRank(rank),
       // A session sits idle until the user answers where it waits in its own window, or
       // where one of its pages waits only on the user and its agent is at work on none.
@@ -525,10 +508,10 @@ export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
           group.some(waitsOnlyOnReader) &&
           group.every((page) => page.activity.state !== "running")),
       waiting: sessionWaiting(group),
-      parkSignature: [...group]
-        .sort((a, b) => a.page_key.localeCompare(b.page_key))
-        .map((page) => `${page.page_key}=${page.parkSignature}`)
-        .join(";"),
+      parkSignature: [
+        `${standing.mark}|${standing.ts ?? ""}`,
+        ...group.map((page) => `${page.page_key}=${page.parkSignature}`).sort(),
+      ].join(";"),
     };
   });
 }
@@ -556,7 +539,7 @@ function pageMatches(page: FleetPage, needle: string): boolean {
     page.repo.toLowerCase().includes(needle) ||
     page.worktree.toLowerCase().includes(needle) ||
     page.agent.toLowerCase().includes(needle) ||
-    page.standing.text.toLowerCase().includes(needle) ||
+    page.standing?.text.toLowerCase().includes(needle) ||
     page.questions.some((item) => (item.title ?? "").toLowerCase().includes(needle)) ||
     page.unread_threads.some((thread) =>
       (thread.title ?? "").toLowerCase().includes(needle),
@@ -564,7 +547,8 @@ function pageMatches(page: FleetPage, needle: string): boolean {
   );
 }
 
-/** The entries a filter's words match, in their title or any of their pages. */
+/** The entries a filter's words match, in their title, how they stand or any of their
+ *  pages. */
 function filterEntries(
   entries: readonly RailEntry[],
   query: string,
@@ -574,6 +558,7 @@ function filterEntries(
   return entries.filter(
     (entry) =>
       entry.title.toLowerCase().includes(needle) ||
+      entry.standing.text.toLowerCase().includes(needle) ||
       entry.pages.some((page) => pageMatches(page, needle)),
   );
 }
@@ -1132,10 +1117,10 @@ export function sweepStops(
  *  the page's Questions, or its agent's window stopped waiting. The listing doesn't say
  *  why, and a question also leaves when a task gates it or its agent withdraws it, so
  *  this isn't an answer. */
-export function sweepStopLeft(stop: SweepStop, pages: readonly FleetPage[]): boolean {
-  const page = pages.find((entry) => entry.page_key === stop.pageKey);
+export function sweepStopLeft(stop: SweepStop, entry: RailEntry | undefined): boolean {
+  const page = entry?.pages.find(({ page_key }) => page_key === stop.pageKey);
   if (!page) return false;
-  if (stop.item === null) return !waitsInWindow([page]);
+  if (stop.item === null) return entry?.standing.mark !== "terminal";
   return !page.questions.some((item) => item.id === stop.item);
 }
 

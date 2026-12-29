@@ -53,6 +53,12 @@ export function sessionWaiting(pages: readonly ServedLivePage[]): Waiting {
   };
 }
 
+/** What the session holding `pages` is doing now, on whichever of them, or null where its
+ *  harness shows nothing. Each page's server publishes it for itself, so any copy says
+ *  it. */
+export const sessionStep = (pages: readonly ServedLivePage[]) =>
+  pages.find((page) => page.activity.step)?.activity.step ?? null;
+
 /** The session holding a page, or null where none does. */
 export const holder = (page: ServedLivePage): string | null =>
   page.activity.presence === "gone" ? null : page.claim_session;

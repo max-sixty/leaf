@@ -51,7 +51,11 @@ import {
   viewThreadLeading,
   workLists,
 } from "../records/activity";
-import { ActivityCounts, ActivityDetailSource } from "../records/served-readings";
+import {
+  ActivityCounts,
+  ActivityDetailSource,
+  ServedStep,
+} from "../records/served-readings";
 import { makeCheckFinding } from "../records/findings";
 import type { EventRecord } from "../records/events";
 import { unacknowledged } from "../records/events";
@@ -315,14 +319,16 @@ const ActivitySummarySchema = Schema.Struct({
   presence: Schema.Literals(["here", "away", "gone"]),
   state: Schema.Literals(["running", "stalled", "waiting", "idle"]),
   reason: Schema.NullOr(Schema.String),
-  intervention: Schema.NullOr(Schema.Literals(["terminal", "nudge", "reclaim"])),
+  intervention: Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
   detail: Schema.String,
   detail_source: ActivityDetailSource,
-  observed: Schema.String,
-  observed_kind: Schema.NullOr(Schema.String),
   counts: ActivityCounts,
   ts: Schema.NullOr(Schema.String),
   next_transition_at: Schema.NullOr(Schema.String),
+  step: Schema.NullOr(ServedStep).annotateKey({
+    description:
+      "what the session holding the page is doing now, on whichever page, or null",
+  }),
   answers: Schema.Array(OwedAnswerSchema).annotateKey({
     description: "answers the agent owes, each with its task id and answer ref",
   }),

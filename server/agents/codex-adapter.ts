@@ -25,7 +25,7 @@ import {
   type StartLock,
 } from "../platform/file-lock";
 import { isDarwin, writeFdLine } from "../platform/fs-ops";
-import { retryDelaySeconds } from "../platform/util";
+import { readEnv, retryDelaySeconds } from "../platform/util";
 import { findExecutable } from "../platform/which";
 import { Leases } from "../platform/leases";
 import {
@@ -96,11 +96,15 @@ const checkQueueCommand = (codexPath: string) =>
 const queueDelivery = (codexPath: string, threadId: string, prompt: string) =>
   runCodexCommand(codexPath, ["queue", "--thread", threadId, "--message", prompt]);
 
+const DESKTOP_ORIGINATORS = new Set(["Codex Desktop", "Codex"]);
+
 /** Best-effort macOS Codex Desktop wake via `open -g codex://threads/wake/<id>`. */
 const wakeDesktopQueue = Effect.fn("codexAdapter.wakeDesktopQueue")(function* (
   threadId: string,
 ): Effect.fn.Return<void, never, ChildProcessSpawner.ChildProcessSpawner> {
   if (!isDarwin) return;
+  const originator = yield* readEnv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE");
+  if (originator === undefined || !DESKTOP_ORIGINATORS.has(originator)) return;
   yield* runCodexCommand(
     "open",
     ["-g", `codex://threads/wake/${threadId}`],

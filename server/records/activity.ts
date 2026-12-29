@@ -624,10 +624,11 @@ export const canonicalActivity = (
   const missed =
     woken !== null &&
     answers.some((item) => !item.taken_in && isQuiet(item.ts, woken, ZERO_GRACE));
+  const turnActive = turn.running || turn.step?.kind === "working";
   const takingInput =
     !missed &&
     (takesInput(present, turn) ||
-      (turn.step?.kind === "working" && present.turn_takes_input) ||
+      (turnActive && (present.turn_takes_input || present.input_wakes)) ||
       (nudgeDue(present, turn) && present.input_wakes));
   const presence: "here" | "away" | "gone" = unheld
     ? "gone"

@@ -1878,14 +1878,21 @@ describe("codex adapter contracts — resume, mid-turn claims, quiet path & race
 // ============================================================================
 
 describe("codex adapter contracts — desktop wake, partial ack, pointer windows & retries", () => {
-  it.live.each(["ok", "failed", "terminal"] as const)(
-    "desktop wake runs after queue pickup for codex-chat owners without resending (%s)",
+  it.live.each(["desktop", "chatgpt", "failed", "ide", "terminal"] as const)(
+    "desktop wake runs after queue pickup only for Codex Desktop codex-chat owners without resending (%s)",
     (mode) => {
       const opened: Array<ReadonlyArray<string>> = [];
       let pickupsAtOpen: ReadonlyArray<
         readonly [unknown, unknown, ReadonlyArray<string>]
       > = [];
       let pageRef = "";
+      const shouldWake = mode === "desktop" || mode === "chatgpt" || mode === "failed";
+      const originator =
+        mode === "chatgpt" || mode === "failed"
+          ? "Codex"
+          : mode === "ide"
+            ? "codex_vscode"
+            : "Codex Desktop";
       return withCodexTask(
         {
           owner:
@@ -1893,10 +1900,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
               ? { kind: "pid", pid: process.pid }
               : { kind: "codex-chat" },
           env: {
-            // Dispatched desktop sessions wake even with a non-desktop originator, while
-            // terminal (`pid`) sessions do not wake even with a desktop originator.
-            CODEX_INTERNAL_ORIGINATOR_OVERRIDE:
-              mode === "terminal" ? "Codex Desktop" : "mackup_dispatch",
+            CODEX_INTERNAL_ORIGINATOR_OVERRIDE: originator,
           },
           onSpawn: (command, args) =>
             Effect.gen(function* () {
@@ -1920,15 +1924,11 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
             assert.deepStrictEqual(yield* pickupsOf(t.pageDir), [
               ["queued", null, [asked.id]],
             ]);
-            if (isDarwin) {
-              assert.deepStrictEqual(
-                opened,
-                mode === "terminal"
-                  ? []
-                  : [["open", "-g", `codex://threads/wake/${SESSION_ID}`]],
-              );
-              if (mode !== "terminal")
-                assert.deepStrictEqual(pickupsAtOpen, [["queued", null, [asked.id]]]);
+            if (isDarwin && shouldWake) {
+              assert.deepStrictEqual(opened, [
+                ["open", "-g", `codex://threads/wake/${SESSION_ID}`],
+              ]);
+              assert.deepStrictEqual(pickupsAtOpen, [["queued", null, [asked.id]]]);
             } else {
               assert.deepStrictEqual(opened, []);
             }

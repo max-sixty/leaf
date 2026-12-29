@@ -67,7 +67,7 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import { failureView, reportFailure } from "/runtime/lib/failure.js";
 import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
 import { clamp } from "/runtime/lib/rect.js";
-import { walkSource } from "/runtime/lib/source-nodes.js";
+import { walkSourceElements } from "/runtime/lib/source-nodes.js";
 
 const RATES = [1, 0.5, 0.25];
 // The input that pauses playback is the user's own, inside the previews. Scrolling
@@ -196,7 +196,7 @@ const durationOf = (
 )         => explicitDurationOf(props) ?? model.inferredDuration;
 
 const hasVideoInSource = (children                                   )          => {
-  for (const node of walkSource(children, ({ tag }) => tag === "lf-motion"))
+  for (const node of walkSourceElements(children, ({ tag }) => tag === "lf-motion"))
     if (node.tag === "video") return true;
   return false;
 };

@@ -43,7 +43,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { isSourceElement, sourceElements } from "/runtime/lib/source-nodes.js";
+import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { labelWords } from "/runtime/lib/words.js";
 import {
@@ -154,7 +154,7 @@ const oneLine = (node: SourceNode) => labelWords(sourceText(node));
 const stated = (node: SourceElement): string | undefined =>
   node.tag === "data" && node.attrs.value !== undefined
     ? node.attrs.value
-    : sourceElements(node.children)
+    : elementChildren(node.children)
         .map(stated)
         .find((value) => value !== undefined);
 
@@ -191,16 +191,16 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
   // unless it gives a field.
   const boxes = ({ tag, attrs, children }: SourceElement) =>
     tag === "div" &&
-    sourceElements(children).some((node) => node.tag === "table") &&
+    elementChildren(children).some((node) => node.tag === "table") &&
     children.every((node) =>
       typeof node === "string" ? !node.trim() : node.tag === "table",
     ) &&
     !slugs.some((slug) => slug in attrs);
 
   const table = (node: SourceElement, words: string) => {
-    const parts = sourceElements(node.children);
+    const parts = elementChildren(node.children);
     const head = parts.find((part) => part.tag === "thead");
-    const names = sourceElements(sourceElements(head?.children).at(-1)?.children).map(
+    const names = elementChildren(elementChildren(head?.children).at(-1)?.children).map(
       oneLine,
     );
     const columns = fields.map((field) =>
@@ -214,13 +214,13 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
     for (const body of parts.filter((part) => part.tag === "tbody")) {
       holders.add(body);
       // A row that names the rows under it.
-      const bands = sourceElements(body.children).filter((line) =>
-        sourceElements(line.children).some((cell) => cell.attrs.scope === "rowgroup"),
+      const bands = elementChildren(body.children).filter((line) =>
+        elementChildren(line.children).some((cell) => cell.attrs.scope === "rowgroup"),
       );
       const heading = bands.map(oneLine).join(" ");
-      for (const line of sourceElements(body.children)) {
+      for (const line of elementChildren(body.children)) {
         if (bands.includes(line)) continue;
-        const cells = sourceElements(line.children);
+        const cells = elementChildren(line.children);
         rows.set(line, {
           group: body,
           values: columns.map((at) => {
@@ -233,7 +233,7 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
     }
   };
   const read = (children: readonly SourceNode[], group?: SourceElement, words = "") => {
-    for (const node of sourceElements(children)) {
+    for (const node of elementChildren(children)) {
       if (node.tag === "table") {
         holders.add(node);
         table(node, words);
@@ -242,7 +242,7 @@ function inventory(nodes: readonly SourceNode[], fields: readonly string[]) {
         read(node.children, group, words);
       } else if (node.tag === "section" && !group) {
         holders.add(node);
-        const [first] = sourceElements(node.children);
+        const [first] = elementChildren(node.children);
         const title = first && /^(h[1-6]|hgroup)$/u.test(first.tag) ? first : null;
         read(
           node.children.filter((child) => child !== title),
@@ -368,7 +368,7 @@ const keptCriteria = (
 ) => Kept.set({ id: props.id ?? "", name: "filter", scope: props.scope }, criteria);
 
 const isOptions = (node: SourceNode): node is SourceElement =>
-  isSourceElement(node) && node.tag === "lf-options";
+  typeof node !== "string" && node.tag === "lf-options";
 
 const nextHeldHidden = (
   children: readonly SourceNode[] | undefined,

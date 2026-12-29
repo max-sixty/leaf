@@ -69,9 +69,9 @@
  * start, so overlapping extents never share a row and the row count is the smallest
  * that greedy order allows.
  */
-/** How far inside the drawing the axis's span starts and ends, in pixels. */
 import type { Html } from "/vendor/effect-ui.js";
 
+/** How far inside the drawing the axis's span starts and ends, in pixels. */
 export const AXIS_EDGE = 12;
 /** The least distance between major ticks, in pixels. */
 export const AXIS_TICK_SPACING = 84;
@@ -273,15 +273,6 @@ function axisTicks(
   return ticks;
 }
 
-type AxisMark = Readonly<{
-  key: string;
-  class: "lf-axis-tick" | "lf-axis-gridline";
-  major: boolean;
-  flip: boolean;
-  at: string;
-  label: string | null;
-}>;
-
 /** The axis from `from` to `to`, as marks a view draws whatever renders it: `ruler`,
  * a tick at each time, and `grid`, a line at each major tick's time. Each mark is a
  * `span` of class `class`, keyed by `key`, with `data-lf-major` and `data-lf-flip`
@@ -297,9 +288,9 @@ export function axisMarks(
   duration: number,
   pxPerMs: number,
   start?: string | null,
-): { ruler: AxisMark[]; grid: AxisMark[] } {
+) {
   const ticks = axisTicks(from, to, duration, pxPerMs, start);
-  const mark = (tick: AxisTick, cls: "lf-axis-tick" | "lf-axis-gridline"): AxisMark => {
+  const mark = (tick: AxisTick, cls: "lf-axis-tick" | "lf-axis-gridline") => {
     const ruler = cls === "lf-axis-tick";
     return {
       key: `${tick.step}:${tick.time}`,
@@ -319,7 +310,10 @@ export function axisMarks(
 }
 
 /** Draws ticks or gridlines from `axisMarks` as Effect UI `<span>`s. */
-export const drawAxisMarks = <Msg>(h: Html.H<Msg>, marks: readonly AxisMark[]) =>
+export const drawAxisMarks = <Msg>(
+  h: Html.H<Msg>,
+  marks: readonly ReturnType<typeof axisMarks>["ruler"][number][],
+) =>
   marks.map((mark) =>
     h.span
       .key(mark.key)
@@ -327,7 +321,7 @@ export const drawAxisMarks = <Msg>(h: Html.H<Msg>, marks: readonly AxisMark[]) =
       .attr("data-lf-major", mark.major ? "" : undefined)
       .attr("data-lf-flip", mark.flip ? "" : undefined)
       .style({ "--lf-axis-at": mark.at })
-      .children(mark.label ?? null),
+      .children(mark.label),
   );
 
 /** Greedy rows for extents: a Map from each item's `id` to its row, from 0. */

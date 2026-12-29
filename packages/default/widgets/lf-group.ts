@@ -17,20 +17,19 @@ import { offerAttributes } from "/runtime/lib/controls.js";
 import { type MarkupReader, openingTitle } from "/runtime/lib/element-title.js";
 import { ThreadMark } from "/runtime/threads.js";
 
-type VisibleNode = Pick<SourceElement, "tag" | "attrs" | "children">;
-
-// Matches `lib/element-title.js`'s `openingTitle` of a group on visible elements so
-// the Thread button appears only where `group.css` pads the opening heading clear of it:
-// a hidden element keeps its slot as `""` rather than being skipped, so a hidden child
-// ahead of a heading still suppresses the button.
-const visibleHeadingReader: MarkupReader<VisibleNode> = {
+// Hidden elements keep their slot as `""` so a hidden child ahead of a heading still
+// suppresses the Thread button where `group.css` does not pad the heading clear of it.
+const visibleHeadingReader: MarkupReader<SourceElement> = {
   tagOf: (node) => (Object.hasOwn(node.attrs, "hidden") ? "" : node.tag),
   childrenOf: (node) => node.children,
 };
 
 const hasOpeningHeading = (children: readonly SourceNode[]): boolean =>
-  openingTitle(visibleHeadingReader, { tag: "lf-group", attrs: {}, children }, true) !==
-  null;
+  openingTitle(
+    visibleHeadingReader,
+    { tag: "lf-group", key: "", attrs: {}, children },
+    true,
+  ) !== null;
 
 export const Group = Html.component({
   name: "Group",

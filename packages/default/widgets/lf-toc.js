@@ -50,7 +50,7 @@ import { drawInline,             } from "/runtime/lib/inline.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
-import { childElements, isSourceElement } from "/runtime/lib/source-nodes.js";
+import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
 import { searchCounts } from "./search-counts.js";
@@ -79,7 +79,7 @@ function scopeOf(
   around                       = null,
 )                                   {
   for (const node of nodes) {
-    if (!isSourceElement(node)) continue;
+    if (typeof node === "string") continue;
     if (node.tag === "lf-toc" && node.attrs.id === id) return around;
     const holder = node.view || node.tag === "main" ? node : around;
     const found = scopeOf(childElements(node), id, holder);
@@ -112,10 +112,7 @@ export function readOutline(
   { id, maxLevel }     ,
 )                                                                {
   const scope =
-    scopeOf(page, id) ??
-    page.find(
-      (node)                        => isSourceElement(node) && node.tag === "main",
-    );
+    scopeOf(page, id) ?? elementChildren(page).find(({ tag }) => tag === "main");
   if (!scope) return { scope: null, sections: [] };
   const headings                                                           = [];
   const walk = (node               , holders                          ) => {

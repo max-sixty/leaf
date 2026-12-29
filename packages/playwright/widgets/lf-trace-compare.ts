@@ -28,7 +28,7 @@ import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
-import { viewChildren, walkSource } from "/runtime/lib/source-nodes.js";
+import { elementChildren, walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   TraceCompareReport,
@@ -43,20 +43,22 @@ type View = {
   readonly label: string | null;
 };
 const recordingViews = (children: readonly SourceNode[] = []) =>
-  viewChildren(children).map((source): View => {
-    const nodes = [...walkSource([source])];
-    const attrs = nodes.find(({ tag }) => tag === "lf-trace")?.attrs;
-    if (!attrs?.id)
-      throw new Error(
-        "Each lf-trace-compare child must be an lf-trace with an id or contain one; put shared introductory text outside the comparison.",
-      );
-    return {
-      source,
-      ids: nodes.map((node) => node.attrs.id),
-      id: attrs.id,
-      label: attrs.label ?? attrs.source ?? null,
-    };
-  });
+  elementChildren(children)
+    .filter(({ view }) => view)
+    .map((source): View => {
+      const nodes = [...walkSourceElements([source])];
+      const attrs = nodes.find(({ tag }) => tag === "lf-trace")?.attrs;
+      if (!attrs?.id)
+        throw new Error(
+          "Each lf-trace-compare child must be an lf-trace with an id or contain one; put shared introductory text outside the comparison.",
+        );
+      return {
+        source,
+        ids: nodes.map((node) => node.attrs.id),
+        id: attrs.id,
+        label: attrs.label ?? attrs.source ?? null,
+      };
+    });
 
 const Message = UiSchema.TaggedEnum({
   ChoseSource: { id: Schema.String },

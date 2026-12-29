@@ -22,7 +22,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { walkSource } from "/runtime/lib/source-nodes.js";
+import { walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { counted } from "/runtime/lib/words.js";
 import { DiffSummaryReport, DiffSummaryShare, type DiffSummary } from "./lf-diff.js";
 
@@ -30,7 +30,7 @@ const COUNT_ATTRS = ["files", "additions", "deletions", "binary-files"] as const
 
 function countChildDiffs(children: readonly SourceNode[] | undefined): number {
   let total = 0;
-  for (const node of walkSource(
+  for (const node of walkSourceElements(
     children,
     ({ tag }) => tag === "lf-diff" || tag === "lf-worktree",
   ))

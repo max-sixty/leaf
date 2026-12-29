@@ -63,7 +63,7 @@ import { reportFailure } from "/runtime/lib/failure.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { paper } from "/runtime/lib/paper.js";
 import { clamp } from "/runtime/lib/rect.js";
-import { sourceElements } from "/runtime/lib/source-nodes.js";
+import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import {
   assignRows,
@@ -144,7 +144,7 @@ export function readTimeline(source: {
     const index = lanes.length;
     const label = attrOf(lane.attrs, "label") ?? "";
     const first = events.length;
-    for (const event of sourceElements(lane.children)) {
+    for (const event of elementChildren(lane.children)) {
       if (event.tag !== "lf-event") continue;
       const id = event.attrs.id ?? "";
       const label = attrOf(event.attrs, "label") ?? "";
@@ -184,7 +184,7 @@ export function readTimeline(source: {
     });
   };
   let bare: SourceElement | null = null;
-  for (const child of sourceElements(source.children)) {
+  for (const child of elementChildren(source.children)) {
     if (child.tag === "lf-lane") {
       readLane(child, null);
       bare ??= child;
@@ -196,7 +196,7 @@ export function readTimeline(source: {
       abbr: attrOf(child.attrs, "abbr"),
       row: ++row,
     });
-    for (const lane of sourceElements(child.children))
+    for (const lane of elementChildren(child.children))
       if (lane.tag === "lf-lane") readLane(lane, run);
   }
   if (runs.length && bare)

@@ -284,11 +284,6 @@ lf-text-document .lf-text-document-listing > pre {
 lf-text-document .lf-text-document-listing::after {
   z-index: 1;
 }
-/* The listing's Copy sits on a corner-seated toolbar (defaults.css; integration.css,
-   `.lf-mark-bar`), stacked above the listing's focus-ring overlay (`::after`). */
-lf-text-document .lf-text-document-bar {
-  --lf-corner-bar-z: 2;
-}
 
 /* Source and preview share one inspection viewport, whose height the preview sets
    (lf-text-document.js, `holdSource`), so switching keeps the strip and following page

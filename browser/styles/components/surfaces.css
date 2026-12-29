@@ -547,11 +547,9 @@ summary {
 /* The shared boxes of a thread a widget seats in an outlet of its own. The same
    Thread view may be seated inside a widget's shadow tree, so this whole vocabulary
    is in this file. */
-/* The thread's view, which its node holds (thread-view.js), and the boxes it keeps a
-   container's head line, that line's own controls and the anchored comment box's reply row in, lay
-   out as what they hold, so the thread's grid and the line's row place each part. */
+/* The thread's view, which its node holds (thread-view.js), and the box it keeps the
+   reply row in lay out as what they hold, so the thread's grid places each part. */
 .lf-thread-view,
-.lf-thread-line,
 .lf-thread-reply-box {
   display: contents;
 }
@@ -726,23 +724,53 @@ summary {
   inherits: false;
   initial-value: 0;
 }
-/* Embedded content, and a block an agent wrote in HTML, can get shorter as it narrows,
-   where words only get taller, so beside one a scrollbar could come and go on every
-   frame. A fold can bring the bar as the user opens it, which would move the message's
-   controls. A thread that holds either keeps the bar's room, in a margin card and in
-   the panel. */
-.lf-margin-thread
-  .lf-thread-transcript:has(
-    .lf-msg-text > :not([data-lf-gap], span),
-    :is(.lf-msg-text, .lf-msg-media)
-      :is(canvas, details, iframe, img, svg:not([data-lf-symbol]), video)
-  ),
-.lf-fp-view[data-lf-route="thread"]:has(
+/* The box that scrolls a thread is a margin card's transcript, or the floating panel's
+   view of it. Its messages fade out over 12px where they run on past an edge, so no line
+   is cut in half, and a landing stops clear of the fade. The fades stay while the user
+   is in the thread, where another scroller drops its own (controls.css), so a press
+   changes nothing at the edges. New reply stands at the foot on a ground that fades what
+   passes under it, so there the foot fades nothing itself. */
+[data-lf-scroll]:is(
+  .lf-margin-thread .lf-thread-transcript,
+  .lf-fp-view[data-lf-route="thread"]
+) {
+  &[data-lf-more-above] {
+    --lf-more-up: transparent, #000 12px;
+    scroll-padding-block-start: 12px;
+  }
+  &[data-lf-more-below] {
+    --lf-more-down: #000 calc(100% - 12px), transparent;
+    scroll-padding-block-end: 12px;
+  }
+  &:has(.lf-awaited) {
+    --lf-more-down: initial;
+    scroll-padding-block-end: 0;
+  }
+  &:focus-within {
+    --lf-more-mask: initial;
+  }
+  /* Embedded content, and a block an agent wrote in HTML, can get shorter as it narrows,
+     where words only get taller, so beside one a scrollbar could come and go on every
+     frame. A fold can bring the bar as the user opens it, which would move the message's
+     controls. A thread that holds either keeps the bar's room. */
+  &:has(
     .lf-msg-text > :not([data-lf-gap], span),
     :is(.lf-msg-text, .lf-msg-media)
       :is(canvas, details, iframe, img, svg:not([data-lf-symbol]), video)
   ) {
-  scrollbar-gutter: stable;
+    scrollbar-gutter: stable;
+  }
+}
+/* A thread and a draft in a text box scroll under one bar, so Send changes nothing
+   there. No gutter is reserved before it scrolls. Deliberate visual tradeoff: this pale
+   thumb falls below WCAG's usual 3:1 contrast guidance for custom controls, chosen to
+   keep the card's chrome quiet. Native scrolling, hiding, and hover widening remain
+   browser-controlled. */
+.lf-margin-thread .lf-thread-transcript,
+.lf-fp-view[data-lf-route="thread"],
+.lf-compose-field > leaf-text {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper)) transparent;
 }
 /* A message and a step's face arrive in one tint (messages.js, `arrivalTint`). */
 .lf-msg,
@@ -821,8 +849,8 @@ summary {
    reactions must not change its metadata-to-body gap. A head too narrow for what it
    holds, as a first message's beside a page thread's controls can be, cuts it at its
    end, a gap past it, so it never runs under them; it cuts nothing above or below,
-   where its controls' rings and a finger's reach stand, or at its start, where a card
-   hangs an unread reply's dot (annotation-chrome.css). It holds what is placed
+   where its controls' rings and a finger's reach stand, or at its start, where an unread
+   reply's dot hangs (controls.css). It holds what is placed
    against its own box, such as the rule past a first message's controls
    (controls.css). A clip's sides are physical, so a right-to-left head names its end
    on the left. */
@@ -1223,13 +1251,15 @@ summary {
   padding-inline-end: calc(var(--lf-thread-notice-room) + var(--lf-sp-2));
 }
 /* Next unread is an inline press (controls.css) after its symbol, on the line its
-   container gives the thread (thread-card.js). Once none is left it leaves the line so
-   the title takes the room back; the presses after it are right-aligned and stay put on
-   a single-row head. */
-.lf-next-unread {
+   container gives the thread (thread-card.js), at that line's size. Once none is left it
+   leaves the line so the title takes the room back; the presses after it are
+   right-aligned and stay put on a single-row head. */
+.lf-thread-meta-actions > .lf-next-unread {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-block-size: var(--lf-symbol-action-face);
+  padding-inline: 4px;
   white-space: nowrap;
 }
 .lf-next-unread .lf-action-symbol {
@@ -1317,16 +1347,16 @@ summary {
   flex: none;
   align-items: center;
   block-size: var(--lf-symbol-action-face);
-  gap: 4px;
+  gap: var(--lf-msg-edit-gap);
   margin-inline-start: auto;
 }
 .lf-thread-meta-actions > button {
   block-size: 100%;
 }
-/* Under a finger each control is already a finger's width, its symbol a third of that,
-   so a gap between them only spreads the symbols further apart. */
+/* Under a finger each of a card's controls is already a finger's width, its symbol a
+   third of that, so a gap between them only spreads the symbols further apart. */
 @media (pointer: coarse) {
-  .lf-thread-meta-actions {
+  .lf-margin-thread-controls > .lf-thread-meta-actions {
     gap: 0;
   }
 }
@@ -1370,6 +1400,10 @@ summary {
 button.lf-thread-news {
   font: var(--lf-font-heading);
   font-variant-numeric: tabular-nums;
+}
+/* On a head line that names the thread, the news takes the size of the name. */
+:is(.lf-margin-thread-controls, .lf-fp-head) .lf-thread-news {
+  font-size: inherit;
 }
 .lf-thread-news > span {
   display: block;

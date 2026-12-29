@@ -33,7 +33,8 @@ keeps a turn going.
 ### Turns that Leaf starts
 
 - **A wake between turns**, from a watch or a nudge: one line for new input or for what
-  the last turn left owed, each quoting the user whole (`wake.ts`).
+  the last turn left owed, each quoting the user whole (`wake.ts`). On a hookless harness
+  such as T3 Code, the wake records a delivery and names `leaf delivery read <id>`.
 - **A turn on Codex**: a pointer through `codex queue` (`deliveryPointerXml` in
   `delivery.ts`), or, from the website's host, the whole delivery as a tool output
   (`worker/server/agent.ts`).

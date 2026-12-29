@@ -14,7 +14,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
-import { makeRealLiveLayer } from "../agents/journeys-test-helpers";
+import { killServerProcs, makeRealLiveLayer } from "../agents/journeys-test-helpers";
 import { hook, hookContext } from "../agents/test-helpers";
 import { Sessions } from "../agents/sessions";
 import { type EventRecord, readEvents } from "../records/events";
@@ -24,6 +24,7 @@ import { buildThreads, updatesToAnswer } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { FileLock } from "../platform/file-lock";
+import { listProcesses, ProcessInfo } from "../platform/process-info";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import {
@@ -93,7 +94,7 @@ const untilAnswers = Effect.fnUntraced(function* (url: string, wanted: boolean) 
 });
 
 const killServer = Effect.fnUntraced(function* (page: string, url: string) {
-  assert.isTrue(Bun.spawnSync(["pkill", "-KILL", "-f", `_serve ${page}`]).success);
+  yield* killServerProcs(page);
   yield* untilAnswers(url, false);
 });
 
@@ -2362,10 +2363,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         // The wait stands still while its page's server dies and loses the address.
         const later = yield* Effect.forkChild(runMainProcess(["wait", page], { env }));
         yield* handedOver(page, later);
-        const signal = (name: string, pattern: string) =>
-          assert.isTrue(Bun.spawnSync(["pkill", `-${name}`, "-f", pattern]).success);
-        signal("STOP", ` wait ${page}`);
-        signal("KILL", `_serve.*${page}`);
+        const [waitProc] = (yield* listProcesses.pipe(
+          Effect.provide(ProcessInfo.layer),
+        )).filter(
+          ({ argv }) => argv.includes("wait") && argv.some((a) => a.endsWith(page)),
+        );
+        assert.isDefined(waitProc);
+        process.kill(waitProc!.pid, "SIGSTOP");
+        yield* killServer(page, url);
         yield* Effect.acquireRelease(
           Effect.try(() =>
             Bun.serve({
@@ -2376,7 +2381,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ).pipe(Effect.retry(Schedule.spaced("20 millis"))),
           (other) => Effect.promise(() => other.stop(true)),
         );
-        signal("CONT", ` wait ${page}`);
+        process.kill(waitProc!.pid, "SIGCONT");
         const ended = yield* Fiber.join(later);
         assert.strictEqual(ended.exitCode, 2, ended.stderr);
         assert.deepStrictEqual(codes(JSON.parse(ended.stdout).findings), down);

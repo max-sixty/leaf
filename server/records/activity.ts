@@ -8,6 +8,7 @@
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
 import { isReactionChip } from "../../browser/runtime/lib/thread-readings";
 import { isTask, rowList, waitsOnStep } from "../../browser/runtime/lib/work-standing";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { getOrInsert } from "../platform/util";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
@@ -65,21 +66,8 @@ const PICKUP_GRACE = Duration.minutes(2);
 const ZERO_GRACE = Duration.zero;
 export const TERMINAL = "terminal";
 
-const AWARE_ISO_RE = /(?:[Zz]|[+-]\d{2}:\d{2})$/;
-
-export const parseMoment = (
-  value: string | null | undefined,
-): DateTime.DateTime | null => {
-  if (!Predicate.isString(value) || !AWARE_ISO_RE.test(value)) return null;
-  const zoned = DateTime.makeZonedFromString(value);
-  if (Option.isSome(zoned)) return zoned.value;
-  return Option.getOrNull(DateTime.make(value));
-};
-
-export const formatMomentIso = (moment: DateTime.DateTime): string =>
-  DateTime.isZoned(moment)
-    ? DateTime.formatIsoOffset(moment)
-    : DateTime.formatIso(moment);
+const parseMoment = (value: string | null | undefined): DateTime.DateTime | null =>
+  Predicate.isString(value) ? Option.getOrNull(parseRfc3339DateTime(value)) : null;
 
 const latestMoment = (
   moments: ReadonlyArray<DateTime.DateTime | null | undefined>,
@@ -287,7 +275,7 @@ export const claimantTurn = (
     DateTime.toEpochMillis(moment) === DateTime.toEpochMillis(newest);
   const taking = (kind: ServedStep["kind"], from: DateTime.DateTime | null) => ({
     kind,
-    since: from !== null ? formatMomentIso(from) : null,
+    since: from !== null ? DateTime.formatIsoOffset(from) : null,
   });
   const atDialog =
     said === TERMINAL && isNewest(since) ? taking(TERMINAL, since) : null;
@@ -619,6 +607,34 @@ export const canonicalActivity = (
 
   const inHandStarts = new Map<string, ServedStart>([...starts, ...ownStarts]);
 
+  const answers = mutableWorkflows.filter((item) => owing.has(item.input));
+  const woken = parseMoment(present.unanswered_wake);
+  const missed =
+    woken !== null &&
+    answers.some((item) => !item.taken_in && isQuiet(item.ts, woken, ZERO_GRACE));
+  const turnActive = turn.running || turn.step?.kind === "working";
+  const takingInput =
+    !missed &&
+    (takesInput(present, turn) ||
+      (turnActive && (present.turn_takes_input || present.input_wakes)) ||
+      (nudgeDue(present, turn) && present.input_wakes));
+  const presence: "here" | "away" | "gone" = unheld
+    ? "gone"
+    : takingInput
+      ? "here"
+      : "away";
+
+  // While the session is away nothing can wake it, so an unpicked update is
+  // undelivered at once instead of waiting out PICKUP_GRACE.
+  if (presence === "away") {
+    for (const item of mutableWorkflows) {
+      if (!item.taken_in && !item.queued && item.state === "waiting") {
+        item.state = "stalled";
+        item.reason = "undelivered";
+      }
+    }
+  }
+
   if (turn.step?.kind === TERMINAL) {
     for (const item of [...mutableWorkflows, ...ownTasks]) {
       const start = inHandStarts.get(item.id);
@@ -664,25 +680,11 @@ export const canonicalActivity = (
     }
   }
 
-  const answers = mutableWorkflows.filter((item) => owing.has(item.input));
   const handling = answers.filter((item) => item.handling);
   const stranded = answers.filter(
     (item) =>
       item.state === "stalled" && item.reason !== null && STRANDED.has(item.reason),
   );
-
-  const woken = parseMoment(present.unanswered_wake);
-  const missed =
-    woken !== null &&
-    answers.some((item) => !item.taken_in && isQuiet(item.ts, woken, ZERO_GRACE));
-  const takingInput =
-    !missed &&
-    (takesInput(present, turn) || (nudgeDue(present, turn) && present.input_wakes));
-  const presence: "here" | "away" | "gone" = unheld
-    ? "gone"
-    : takingInput
-      ? "here"
-      : "away";
   const attended = presence === "here" || presence === "away";
   const silent = turn.renewed !== null && !turn.running;
   // A session still taking a step may yet come back to what its last turn left.
@@ -727,7 +729,7 @@ export const canonicalActivity = (
     state = "stalled";
     reason = strongestLeft.reason as ServedStallReason;
     const seen = latestMoment([parseMoment(ts), turn.ended ?? turn.renewed]);
-    ts = seen !== null ? formatMomentIso(seen) : null;
+    ts = seen !== null ? DateTime.formatIsoOffset(seen) : null;
   } else if (
     answers.length > 0 ||
     ownTasks.some((task) => task.state !== "later" && !waitsOnStep(task))
@@ -763,7 +765,7 @@ export const canonicalActivity = (
     counts,
     ts,
     next_transition_at:
-      nextTransition !== null ? formatMomentIso(nextTransition) : null,
+      nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,

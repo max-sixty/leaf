@@ -1,4 +1,5 @@
 /** Shared Effect filesystem write helpers for tests under `server/`. */
+export { renameSync } from "node:fs";
 import { Effect, FileSystem, Path } from "effect";
 
 /** Write `content` to `filePath`, creating parent directories as needed. */

@@ -210,7 +210,7 @@ export class Delivery extends Context.Service                           ()(
                   // can't be reached, the status and the gesture itself say when it goes.
                   retrying(
                     serverClient.keyRefused()
-                      ? "Lost access — open the agent's link in a new tab"
+                      ? "Lost access — open the agent’s link in a new tab"
                       : unreachable()
                         ? null
                         : waits,

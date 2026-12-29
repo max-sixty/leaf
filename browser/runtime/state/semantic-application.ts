@@ -18,7 +18,7 @@ import {
 import { foldedRecordValue } from "../lib/question.js";
 import { turnMessage } from "../lib/thread-readings.js";
 import { collection, ended, on, rowList } from "../lib/work-standing.js";
-import { isUnheld } from "./unheld.js";
+import { isAway, isUnheld } from "./unheld.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
@@ -769,6 +769,7 @@ export function createSemanticApplication({
       return thread ? [thread] : [];
     };
     const unheld = isUnheld(state);
+    const away = isAway(state);
     // A send this tab has not delivered, in the served workflow's shape. It serves a task
     // of its own until `localUpdates` names the thread's newest.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -801,6 +802,7 @@ export function createSemanticApplication({
         started_by: [],
         launching: entry.launching,
         unheld,
+        away,
         unsent:
           SENDING.has(entry.state) &&
           (reach.reach !== "reached" || (missed && !entry.launching)),
@@ -812,8 +814,8 @@ export function createSemanticApplication({
       stands(input),
     );
     const sends = localUpdates([
-      ...(unheld
-        ? servedWorkflows.map((workflow) => ({ ...workflow, unheld: true }))
+      ...(unheld || away
+        ? servedWorkflows.map((workflow) => ({ ...workflow, unheld, away }))
         : servedWorkflows),
       ...local.flatMap((entry) => localWorkflow(entry) ?? []),
     ]);

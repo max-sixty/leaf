@@ -135,11 +135,13 @@ export interface NudgeOptions {
   readonly onFailure?:
     | ((code: number, detail: string) => Effect.Effect<void>)
     | undefined;
+  readonly onUnavailable?: ((reason: string, detail: string) => void) | undefined;
 }
 
 export interface HarnessRuntime {
   readonly spec: HarnessSpec;
   readonly processPid?: () => Effect.Effect<number | undefined>;
+  readonly refreshFromEnv?: () => Effect.Effect<void>;
   readonly ownsChild?: (
     session: string,
     childSession: string,

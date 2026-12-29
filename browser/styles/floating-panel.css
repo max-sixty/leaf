@@ -1706,6 +1706,7 @@
   .lf-fp-error-words b {
     display: block;
     color: var(--lf-danger-ink);
+    font-style: italic;
     font-weight: 500;
   }
   .lf-fp-error .lf-fp-note {

@@ -780,11 +780,19 @@ test("a local send's workflow takes the served workflow's shape", () => {
   // whether it waits for a server the tab can't reach.
   assert.deepEqual(
     Object.keys(send).sort(),
-    [...Object.keys(servedWorkflow()), "local", "launching", "unheld", "unsent"].sort(),
+    [
+      ...Object.keys(servedWorkflow()),
+      "local",
+      "launching",
+      "unheld",
+      "away",
+      "unsent",
+    ].sort(),
   );
   assert.equal(send.unheld, true);
+  assert.equal(send.away, false);
   // Claiming the page (or serving a hosted publication) clears `unheld` on served and
-  // local workflows alike.
+  // local workflows alike; `away` tracks local `presence === "away"` the same way.
   const served = servedWorkflow({ id: "w-served", input: "c1" });
   const unheldState = state(2, [], {
     workflows: [served],
@@ -792,41 +800,84 @@ test("a local send's workflow takes the served workflow's shape", () => {
   });
   app.adopt(unheldState);
   assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unheld),
+        Boolean(item.away),
+      ]),
     [
-      ["w-served", true],
-      ["pending:send", true],
+      ["w-served", true, false],
+      ["pending:send", true, false],
     ],
   );
   app.adopt(
     state(3, [], {
       workflows: [served],
+      activity: { presence: "away" },
+    }),
+  );
+  assert.deepEqual(
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unheld),
+        Boolean(item.away),
+      ]),
+    [
+      ["w-served", false, true],
+      ["pending:send", false, true],
+    ],
+  );
+  app.adopt(
+    state(4, [], {
+      workflows: [served],
       activity: { presence: "here" },
     }),
   );
   assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unheld),
+        Boolean(item.away),
+      ]),
     [
-      ["w-served", false],
-      ["pending:send", false],
+      ["w-served", false, false],
+      ["pending:send", false, false],
     ],
   );
-  app.adopt({
-    ...state(4, [], {
-      workflows: [served],
-      activity: { presence: "gone" },
-    }),
-    publication: { agent: "Agent" },
-  });
-  assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
-    [
-      ["w-served", false],
-      ["pending:send", false],
-    ],
-  );
+  for (const [taken, presence] of [
+    [5, "gone"],
+    [6, "away"],
+  ]) {
+    app.adopt({
+      ...state(taken, [], {
+        workflows: [served],
+        activity: { presence },
+      }),
+      publication: { agent: "Agent" },
+    });
+    assert.deepEqual(
+      app
+        .peek()
+        .effective.workflows.map((item) => [
+          item.id,
+          Boolean(item.unheld),
+          Boolean(item.away),
+        ]),
+      [
+        ["w-served", false, false],
+        ["pending:send", false, false],
+      ],
+      presence,
+    );
+  }
   // A send is unsent once the server stops answering, though the user made it before.
-  app.adopt(state(5));
+  app.adopt(state(7));
   assert.equal(app.peek().effective.workflows[0].unsent, false);
   for (const reach of ["unreachable", "refused", "faulted", "broken"]) {
     app.setReach({ reach });

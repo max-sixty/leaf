@@ -958,8 +958,7 @@ function controlsView(
                 .onMount(
                   PresentCopy({
                     action: "copy-link",
-                    success: "Link copied",
-                    error: "Unable to copy link",
+                    noun: "link",
                     beforeCopy: () => messageLink(message.id),
                   }),
                 ),
@@ -982,8 +981,7 @@ function controlsView(
                 .onMount(
                   PresentCopy({
                     value: markdown,
-                    success: "Message copied as Markdown",
-                    error: "Message not copied · select its words to copy",
+                    noun: "message",
                   }),
                 ),
           )

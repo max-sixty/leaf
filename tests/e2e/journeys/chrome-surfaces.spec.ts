@@ -59,7 +59,7 @@ const SHOWN_SOMEWHERE = [
   ".lf-fp-thread-controls .lf-reopen",
   ".lf-react-strip .lf-react",
   ".lf-fp-chooser > select",
-  '.lf-about-dialog button[aria-label="Copy Link"]',
+  '.lf-about-dialog button[aria-label="Copy link"]',
   ".lf-fp-compare",
   ".lf-command-reference-command",
 ];
@@ -134,7 +134,7 @@ async function eachSurface(
   await panelSettled(page, true, "menu");
   await menu.locator('[data-lf-row="about"]').click();
   await expect(
-    page.getByRole("button", { name: "Copy Link", exact: true }),
+    page.getByRole("button", { name: "Copy link", exact: true }),
   ).toBeVisible();
   await read("About");
   await page.keyboard.press("Escape");

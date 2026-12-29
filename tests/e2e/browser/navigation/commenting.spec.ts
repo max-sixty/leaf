@@ -841,7 +841,7 @@ test("resting box beside a target opens, hides when narrow or scrolled away, and
     await page.keyboard.press("c");
     const field = page.locator(".lf-response-control");
     await expect(field).toBeFocused();
-    await raisedErrors.call("raiseAbout", field, "Draft kept; can't be edited here");
+    await raisedErrors.call("raiseAbout", field, "Draft kept; can’t be edited here");
     await expect(
       page.locator(".lf-anchored-comment-box .lf-compose-error"),
     ).toBeVisible();

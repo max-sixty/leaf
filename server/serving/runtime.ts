@@ -22,6 +22,7 @@ import {
 } from "effect";
 import { compiledFolder } from "../platform/compiled";
 import { RefusedError } from "../platform/refusals";
+import { hashKernelInputsFromFs, readShipped } from "../platform/shipped-js";
 import {
   canonicalJsonBytes,
   parseSourceDocument,
@@ -72,7 +73,6 @@ import {
   pluginRoot,
   statIfExists,
 } from "../storage/files";
-import { sha256Hex } from "../storage/state-home";
 
 const textEncoder = new TextEncoder();
 
@@ -224,20 +224,24 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
   root: string,
   names: ReadonlyArray<string>,
   dirs: ReadonlyArray<string>,
+  options?: {
+    readonly shipped?: boolean;
+    readonly skip?: ReadonlySet<string> | undefined;
+  },
 ): Effect.fn.Return<
   ReadonlyMap<string, ServingResource>,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const info = yield* statIfExists(root);
   if (info?.type !== "Directory") return new Map();
 
-  const relFiles = yield* readPackageFiles(root, names, dirs);
+  const relFiles = yield* readPackageFiles(root, names, dirs, options);
   const resources = new Map<string, ServingResource>();
   for (const rel of relFiles) {
     const logical = `/${rel}`;
+    if (options?.skip?.has(logical)) continue;
     if (rel.endsWith(".css")) {
       const expanded = yield* expandCssSheet(root, rel);
       resources.set(logical, {
@@ -246,7 +250,7 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
       });
     } else {
       resources.set(logical, {
-        data: yield* fs.readFile(pathService.join(root, rel)),
+        data: yield* readShipped(pathService.join(root, rel)),
         mime: resourceType(logical),
       });
     }
@@ -292,8 +296,7 @@ const KernelBuildManifestSchema = Schema.fromJsonString(
 
 const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(function* (
   rootDir: string,
-  source: ReadonlyMap<string, ServingResource>,
-  kernelWidgets: ReadonlyMap<string, Uint8Array>,
+  assetsDir: string,
 ): Effect.fn.Return<
   {
     readonly kernel: ReadonlyMap<string, ServingResource> | undefined;
@@ -323,18 +326,10 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
   }
   const built = decoded.success;
 
-  const currentInputs: Record<string, string> = {};
-  for (const [logical, resource] of source) {
-    const rel = logical.slice(1);
-    if (rel.endsWith(".js") || rel in built.inputs) {
-      currentInputs[rel] = sha256Hex(resource.data);
-    }
-  }
-  for (const [rel, data] of kernelWidgets) {
-    if (rel.endsWith(".js") || rel in built.inputs) {
-      currentInputs[rel] = sha256Hex(data);
-    }
-  }
+  const currentInputs = yield* hashKernelInputsFromFs(assetsDir).pipe(
+    Effect.orElseSucceed(() => undefined),
+  );
+  if (currentInputs === undefined) return { kernel: undefined, replaces: new Set() };
   const builtKeys = Object.keys(built.inputs).sort();
   const currentKeys = Object.keys(currentInputs).sort();
   if (
@@ -378,9 +373,9 @@ const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageC
 );
 
 /** What a page's browser receives of the package at `root`: every file but its instructions. */
-const readBrowserFiles = (root: string) =>
+const readBrowserFiles = (root: string, options?: { readonly shipped?: boolean }) =>
   Effect.map(
-    readPackageBytes(root),
+    readPackageBytes(root, options),
     ({ bytes }) =>
       new Map([...bytes].filter(([rel]) => !rel.startsWith(`${INSTRUCTIONS_DIR}/`))),
   );
@@ -456,22 +451,24 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
     pathService.join(rootDir, "packages"),
   );
 
-  const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS);
+  // Check compiled kernel freshness from raw source hashes first so installed
+  // copies skip reading and stripping replaced kernel `.ts` modules.
+  const { kernel, replaces } = yield* readKernelIfCurrent(rootDir, assetsDir);
+  const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS, {
+    shipped: true,
+    skip: kernel !== undefined ? replaces : undefined,
+  });
   const kernelBrowserFiles = new Map<string, Uint8Array>();
-  const kernelWidgets = new Map<string, Uint8Array>();
-  for (const rel of yield* readPackageFiles(assetsDir, KERNEL_BROWSER_FILES, [
-    "widgets",
-  ])) {
-    const data = yield* fs.readFile(pathService.join(assetsDir, rel));
+  for (const rel of yield* readPackageFiles(
+    assetsDir,
+    KERNEL_BROWSER_FILES,
+    ["widgets"],
+    { shipped: true },
+  )) {
+    const data = yield* readShipped(pathService.join(assetsDir, rel));
     kernelBrowserFiles.set(rel, data);
-    if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
   }
   yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
-  const { kernel, replaces } = yield* readKernelIfCurrent(
-    rootDir,
-    source,
-    kernelWidgets,
-  );
 
   const identityInputs = new Map<string, Uint8Array>();
   for (const [logical, resource] of source) {
@@ -496,6 +493,7 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
     // A misshapen package stops only the pages that select it.
     const bytes = yield* readBrowserFiles(
       pathService.join(bundledPackagesDir, pkgName),
+      { shipped: true },
     ).pipe(
       Effect.catchTag("RefusedError", () =>
         Effect.succeed(new Map<string, Uint8Array>()),

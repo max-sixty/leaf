@@ -110,7 +110,7 @@ export async function shareLink(
   await openMenu(page);
   await page.locator('.lf-fp-item[data-lf-row="share"]').click();
   const about = page.getByRole("dialog", { name: "About this page", exact: true });
-  const link = about.getByRole("button", { name: "Copy Link", exact: true });
+  const link = about.getByRole("button", { name: "Copy link", exact: true });
   await about.locator(".lf-dialog-title").hover();
   await page.keyboard.press("Shift");
   await link.focus();
@@ -181,7 +181,7 @@ export async function panelErrors(
   await raisedErrorsInPage.call(
     "raisePassed",
     page,
-    "Draft kept; can't be edited here",
+    "Draft kept; can’t be edited here",
   );
   await ctx.expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).toBeAttached();
   await page.locator(".lf-fp-icon").click();

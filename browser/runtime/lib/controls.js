@@ -93,11 +93,7 @@ export function offerActionElement(
 // the input wears Leaf's face (`data-lf-voice`, base/voice.js).
 export const searchFieldMarks = (
   cls        ,
-  {
-    name,
-    label,
-    placeholder = "Find…",
-  }                                                                   ,
+  { name, label }                                 ,
 ) => ({
   wrapper: {
     ...offerAttributes("div", `lf-search-field ${cls}`),
@@ -109,7 +105,7 @@ export const searchFieldMarks = (
     name,
     "data-lf-carry": name,
     "aria-label": label,
-    placeholder,
+    placeholder: "Find…",
     enterkeyhint: "search",
     autocomplete: "off",
     spellcheck: "false",

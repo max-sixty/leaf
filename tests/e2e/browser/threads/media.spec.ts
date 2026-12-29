@@ -671,7 +671,7 @@ test("a step from an enlarged image to one that cannot show still steps", async 
   await expect(zoom).toHaveText("Fit");
   await btn(viewer, "Next image").click();
   const stage = viewer.locator(".lf-media-viewer-stage");
-  await expect(stage).toContainText("This image can't be shown");
+  await expect(stage).toContainText("This image can’t be shown");
   await expect(stage.getByRole("link", { name: "Open original" })).toHaveAttribute(
     "href",
     new RegExp(`/media/${name.replace(".", "\\.")}$`),

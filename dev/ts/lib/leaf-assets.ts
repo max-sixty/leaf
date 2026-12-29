@@ -11,8 +11,8 @@ import path from "node:path";
 import { Effect, FileSystem, Path } from "effect";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { readEnv } from "../../../server/platform/util.ts";
-import { asUserError, userError } from "./errors.ts";
-import { runChecked } from "./process.ts";
+import { asUserError, tryAsync, userError } from "./errors.ts";
+import { runChecked, runCheckedBytes } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 export const ASSETS_LOCK = ".config/leaf-assets.json";
@@ -58,11 +58,11 @@ const downloadAssets = Effect.fn("leafAssets.download")(function* (
         .pipe(Effect.mapError(asUserError));
       const payload = pathService.join(raw, "payload");
       const gitDir = pathService.join(raw, "repository.git");
-      const archive = pathService.join(raw, "assets.tar");
       fs.mkdirSync(payload, { recursive: true });
       yield* runGit(["init", "--bare", gitDir], raw);
       yield* runGit(["fetch", "--depth", "1", url, revision], gitDir);
-      yield* runGit(
+      const archive = yield* runCheckedBytes(
+        "git",
         [
           "-c",
           `core.attributesFile=${os.devNull}`,
@@ -70,12 +70,11 @@ const downloadAssets = Effect.fn("leafAssets.download")(function* (
           "core.autocrlf=false",
           "archive",
           "--worktree-attributes",
-          `--output=${archive}`,
           revision,
         ],
-        gitDir,
+        { cwd: gitDir },
       );
-      yield* runChecked("tar", ["-xf", archive, "-C", payload], { cwd: raw });
+      yield* tryAsync(() => new Bun.Archive(archive).extract(payload));
       yield* Effect.try({
         try: () => fs.renameSync(payload, target),
         catch: asUserError,

@@ -512,12 +512,7 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
   };
 
   const { animated, gaps } = uncoveredMotionPseudos(shippedSheets, shippedGates);
-  assert.deepEqual(animated, [
-    "::after",
-    "::backdrop",
-    "::before",
-    "::details-content",
-  ]);
+  assert.deepEqual(animated, ["::after", "::backdrop", "::before"]);
   assert.deepEqual(gaps, []);
 
   // Fault controls: a new animated pseudo-element (including under
@@ -536,7 +531,15 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
   assert.equal(synthetic.gaps.length, 4);
   assert.ok(synthetic.gaps.every((gap) => gap.includes("missing ::marker")));
 
-  const missingDetails = uncoveredMotionPseudos(shippedSheets, {
+  // No sheet of Leaf's moves a fold's content, and the gates hold a page's that does.
+  const folding = [
+    ...shippedSheets,
+    {
+      filename: pkgSheet,
+      code: ".probe::details-content { transition: block-size var(--lf-motion-fold); }",
+    },
+  ];
+  const missingDetails = uncoveredMotionPseudos(folding, {
     ...shippedGates,
     state: {
       ...shippedGates.state,
@@ -549,7 +552,7 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
     /^browser\/state\.css \(reduced-motion document\) missing ::details-content\b/,
   );
 
-  const separateRule = uncoveredMotionPseudos(shippedSheets, {
+  const separateRule = uncoveredMotionPseudos(folding, {
     ...shippedGates,
     shadow: {
       ...shippedGates.shadow,

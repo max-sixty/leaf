@@ -933,8 +933,7 @@ async function readManifest(env: Env, root: string): Promise<HeldRelease> {
 function requestedViewRevision(url: URL, request: Request): string | null {
   return (
     url.searchParams.getAll("revision").at(-1) ||
-    request.headers.get("Leaf-View-Revision") ||
-    null
+    request.headers.get("Leaf-View-Revision")
   );
 }
 

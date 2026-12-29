@@ -6,7 +6,6 @@
  */
 
 const REVISION_NAME_PATTERN = "r([1-9][0-9]*)-[a-f0-9]{16}";
-const VERSION_DOC_PATTERN = "v([1-9][0-9]*)\\.html";
 const SAMPLE_ID_PATTERN = "[a-f0-9]{32}";
 const SAMPLE_OBJECT_PATTERN = "[a-f0-9]{64}";
 const SAMPLE_SEGMENT_PATTERN = `${SAMPLE_ID_PATTERN}(?:~${SAMPLE_OBJECT_PATTERN})?`;
@@ -28,7 +27,7 @@ export const REVISION_NAME_RE = new RegExp(`^${REVISION_NAME_PATTERN}$`);
 export const REVISION_DOC_RE = new RegExp(`^${REVISION_NAME_PATTERN}\\.html$`);
 
 /** Version document filename (`v3.html`), capturing the version number. */
-export const VERSION_DOC_RE = new RegExp(`^${VERSION_DOC_PATTERN}$`);
+export const VERSION_DOC_RE = /^v([1-9][0-9]*)\.html$/;
 
 /** One or more sample route segments, as an interaction `sample` address carries. */
 export const SAMPLE_ADDRESS_RE = new RegExp(
@@ -46,6 +45,6 @@ export const SAMPLE_ROUTE_RE = new RegExp(
 );
 
 /** Hosted sample route inside a page root (no leading slash), capturing the Durable Object id. */
-export const SAMPLE_ROUTE = new RegExp(
+export const SAMPLE_OBJECT_ROUTE_RE = new RegExp(
   `^api/samples/${SAMPLE_ID_PATTERN}~(${SAMPLE_OBJECT_PATTERN})(?:/|$)`,
 );

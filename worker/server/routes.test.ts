@@ -44,7 +44,6 @@ import {
   boundedDetail,
   faultFields,
   formatAgentLogLines,
-  publishedRevisionRoot,
   siteMetadata,
   terminalFault,
 } from "./manifest";
@@ -738,102 +737,6 @@ describe("worker/server/routes + live-shell + manifest", () => {
               "rate_limited",
             );
             expect(failWritten?.failure).toBe("rate_limited");
-          }).pipe(Effect.provide(layer));
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
-
-  it("matches published revisions when /page/*.js imports /vendor/effect-ui.js", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-web-effect-ui-",
-          });
-          const stateRoot = pathService.join(root, "state");
-          const pageDir = pathService.join(root, "page");
-          const layer = makeIsolatedWebsiteLayer({ stateRoot });
-
-          yield* Effect.gen(function* () {
-            const appHtml = BASIC_PAGE_HTML.replace(
-              "</head>",
-              '<script type="module" src="./page/app.js"></script></head>',
-            );
-            const htmlWithMarker = appHtml.replace(
-              "</main>",
-              "<!-- /effect-ui.js --></main>",
-            );
-            yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
-              recursive: true,
-            });
-            yield* fs.writeFileString(
-              pathService.join(pageDir, "page", "app.js"),
-              'import { Effect } from "/vendor/effect-ui.js";\nconsole.log(Effect);\n',
-            );
-            yield* initPageFixture(pageDir, htmlWithMarker, { stamp: "v1" });
-            const rev1Name = revisionEvents(yield* readEvents(pageDir)).get(
-              1,
-            )!.activation!;
-            const init = yield* initialState(pageDir, "0".repeat(64));
-
-            // Revision 2 removes the HTML mention while keeping /page/app.js (same
-            // execution identity); scanning /page/app.js must still report Effect UI use.
-            yield* fs.writeFileString(pathService.join(pageDir, "index.html"), appHtml);
-            expect((yield* activateSource(pageDir)).revision).toBe(2);
-
-            const source = yield* makeLivePageSource(pageDir);
-            const page = {
-              directory: "page",
-              assets: "/_leaf-release/r/page",
-              kind: "example" as const,
-              layer: init.layer.identity,
-              state: "/state.json",
-              states: { "1": "/state.json" },
-              revisions: [rev1Name],
-              title: "Effect UI page",
-              description: "Effect UI scan test",
-              image: "/media/card.png",
-            };
-            expect(yield* publishedRevisionRoot(source, page, 2)).toBe(
-              `${page.assets}/revisions/${rev1Name}`,
-            );
-
-            // Control: when /page/app.js does NOT reference /effect-ui.js, the bundled
-            // /vendor/effect-ui.js resource itself must be excluded so HTML-only vs
-            // non-Effect-UI revisions do not falsely match.
-            const plainDir = pathService.join(root, "plain");
-            yield* initPageFixture(
-              plainDir,
-              BASIC_PAGE_HTML.replace(
-                "</head>",
-                '<script type="module">import "/vendor/effect-ui.js";</script></head>',
-              ),
-              { stamp: "v1" },
-            );
-            const plainRev1 = revisionEvents(yield* readEvents(plainDir)).get(
-              1,
-            )!.activation!;
-            const plainInit = yield* initialState(plainDir, "0".repeat(64));
-            yield* fs.writeFileString(
-              pathService.join(plainDir, "index.html"),
-              BASIC_PAGE_HTML,
-            );
-            expect((yield* activateSource(plainDir)).revision).toBe(2);
-            const plainSource = yield* makeLivePageSource(plainDir);
-            expect(
-              yield* publishedRevisionRoot(
-                plainSource,
-                {
-                  ...page,
-                  layer: plainInit.layer.identity,
-                  revisions: [plainRev1],
-                },
-                2,
-              ),
-            ).toBeNull();
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),

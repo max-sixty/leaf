@@ -88,7 +88,6 @@ import {
   terminalFault,
 } from "./manifest";
 
-export { HOSTED_MODEL };
 export const THREAD_CONFIG = { bypass_hook_trust: true } as const;
 const STREAM_SILENCE = Duration.seconds(120);
 const TURN_ABORT_WAIT = Duration.seconds(20);

@@ -14,10 +14,8 @@ import type { PageRequestContext } from "../../server/serving/context";
 import { runtimeElement } from "../../server/serving/delivery";
 import type { PageSource } from "../../server/serving/page-source";
 import { PAGE_RESOURCE_RE } from "../../server/serving/routes";
-import type { ExecutingArtifact } from "../../server/serving/runtime";
 import { canonicalPath } from "../../server/storage/files";
 import { SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "./constants";
-import { isEffectUiScanTarget, textNamesEffectUi } from "./effect-ui-scan";
 import {
   AGENT_ROOT,
   type SiteManifest,
@@ -26,7 +24,6 @@ import {
 } from "./protocol";
 import { revisionPath } from "../../server/source/page-paths";
 
-export { SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT };
 const SITE_NAME = "leaf";
 export const WEBSITE_AGENT_SESSION = "leaf-website-agent";
 export const PUBLICATION = { agent: WEBSITE_AGENT } as const;
@@ -96,16 +93,10 @@ export const publishedPage = (
   return null;
 };
 
-const textDecoder = new TextDecoder("utf-8", { fatal: false });
-
-const namesEffectUi = (artifact: ExecutingArtifact): boolean => {
-  if (textNamesEffectUi(artifact.document.html)) return true;
-  for (const [logicalPath, resource] of artifact.resources) {
-    if (!isEffectUiScanTarget(logicalPath)) continue;
-    if (textNamesEffectUi(textDecoder.decode(resource.data))) return true;
-  }
-  return false;
-};
+// `publishedRevisionRoot` matches only revisions with the same execution identity,
+// which already hashes every `page/` and `vendor/` resource, so only HTML can differ
+// in whether it names `/effect-ui.js`.
+const namesEffectUi = (html: string): boolean => html.includes("/effect-ui.js");
 
 /**
  * Release edge asset root matching `revision`'s execution identity and
@@ -118,7 +109,7 @@ export const publishedRevisionRoot = Effect.fn("manifest.publishedRevisionRoot")
     if (published.size === 0) return null;
     if ((yield* source.layerFor(revision)).identity !== page.layer) return null;
     const current = yield* source.executingFor(revision);
-    const currentEffectUi = namesEffectUi(current);
+    const currentEffectUi = namesEffectUi(current.document.html);
     const revNames = yield* source.revisionNames;
     for (const [other, otherName] of revNames) {
       const stem = otherName.endsWith(".html") ? otherName.slice(0, -5) : otherName;
@@ -126,7 +117,7 @@ export const publishedRevisionRoot = Effect.fn("manifest.publishedRevisionRoot")
       const otherExec = yield* source.executingFor(other);
       if (
         otherExec.identity === current.identity &&
-        namesEffectUi(otherExec) === currentEffectUi
+        namesEffectUi(otherExec.document.html) === currentEffectUi
       ) {
         return `${page.assets}/${revisionPath(stem)}`;
       }

@@ -23,10 +23,10 @@ import {
   deliverResource,
   deliveredResource,
   deliveryAddress,
-  jsonScript,
   pageDelivery,
   runtimeElement,
 } from "./delivery";
+import { jsonScript } from "./document-markers";
 import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 import type { ServingResource } from "./runtime";

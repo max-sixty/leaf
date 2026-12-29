@@ -15,7 +15,7 @@ import type * as CodexModelMod from "../../../../server/agents/inference/codex-m
 import { parseJsonlObjects } from "../../../../server/records/events.ts";
 import type { ObservationRecord } from "../../../../server/records/observations.ts";
 import { HOSTED_TURN_RECORDS } from "../../../../worker/server/agent.ts";
-import { SITE_MANIFEST, WEBSITE_AGENT } from "../../../../worker/server/manifest.ts";
+import { SITE_MANIFEST, WEBSITE_AGENT } from "../../../../worker/server/constants.ts";
 import { AGENT_PATHS, type SiteManifest } from "../../../../worker/server/protocol.ts";
 import { loadArm } from "../../lib/arm-records.ts";
 import { tryAsync, tryUser } from "../../lib/cli.ts";

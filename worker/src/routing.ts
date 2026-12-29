@@ -1,7 +1,7 @@
 /** Request routing for the public Leaf pages. */
 
 import { SAMPLE_POLICY, sampleCorsHeaders } from "../../server/serving/http-policy";
-import { SAMPLE_ROUTE } from "../../server/source/page-paths";
+import { SAMPLE_OBJECT_ROUTE_RE } from "../../server/source/page-paths";
 import {
   releasedPath,
   type PageRoutes,
@@ -92,7 +92,7 @@ export function isPrivatePageRequest(pathname: string): boolean {
 
 /** Durable Object ID carried in a hosted live-sample route, or null. */
 export function sampleObjectId(inside: string): string | null {
-  return SAMPLE_ROUTE.exec(inside)?.[1] ?? null;
+  return SAMPLE_OBJECT_ROUTE_RE.exec(inside)?.[1] ?? null;
 }
 
 const SAMPLE_ANSWER = new Set([

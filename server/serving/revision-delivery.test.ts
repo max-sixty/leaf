@@ -44,9 +44,9 @@ import {
   deliverResource,
   deliveredResource,
   deliveryAddress,
-  jsonScript,
   rebaseCss,
 } from "./delivery";
+import { jsonScript } from "./document-markers";
 import { ServingRuntime, type ServingResource } from "./runtime";
 
 const PAGE_ROOT = "/p/user";

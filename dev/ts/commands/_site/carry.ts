@@ -12,11 +12,8 @@ import path from "node:path";
 import { Console, Effect, FileSystem } from "effect";
 import { Command } from "effect/cli";
 import { readEnv } from "../../../../server/platform/util.ts";
-import {
-  readSiteManifest,
-  SITE_MANIFEST,
-  SITE_ORIGIN,
-} from "../../../../worker/server/manifest.ts";
+import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
+import { readSiteManifest } from "../../../../worker/server/manifest.ts";
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
 import { runChecked, runCheckedBytes } from "../../lib/process.ts";
 import { assetSite, SITE } from "./common.ts";

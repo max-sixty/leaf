@@ -33,13 +33,12 @@ import {
   recordName,
 } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
+import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import { initialState, writeLiveShell } from "../../../../worker/server/live-shell.ts";
 import {
   pageRoutes,
   publishedPage,
   readSiteManifest,
-  SITE_MANIFEST,
-  SITE_ORIGIN,
   siteMetadata,
 } from "../../../../worker/server/manifest.ts";
 import {

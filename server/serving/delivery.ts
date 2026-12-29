@@ -53,8 +53,6 @@ import {
   type ServingResource,
 } from "./runtime";
 
-export { jsonScript };
-
 export type Address = (pathWithSuffix: string) => string | undefined;
 
 const textEncoder = new TextEncoder();

@@ -120,6 +120,15 @@ export const localNowIso: Effect.Effect<string> = Effect.map(
   formatLocalIsoFromMs,
 );
 
+const nonEmptyString = (value: unknown): string | undefined =>
+  Predicate.isString(value) && value.length > 0 ? value : undefined;
+
+/** Tag or error name of a failed or thrown value, for structured fault records. */
+export const errorClassName = (error: unknown): string =>
+  (Predicate.isObject(error) ? nonEmptyString(error["_tag"]) : undefined) ??
+  (error instanceof Error ? nonEmptyString(error.name) : undefined) ??
+  "Error";
+
 /** What failed, for a person or agent: the file and the system's reason, or the error with its cause. */
 export const errorMessage = (error: unknown): string => {
   if (PlatformError.isPlatformError(error)) {
@@ -129,15 +138,21 @@ export const errorMessage = (error: unknown): string => {
       ? `${reason.pathOrDescriptor}: ${words}`
       : words;
   }
-  if (!(error instanceof Error)) return String(error);
+  if (!(error instanceof Error)) {
+    return (
+      (Predicate.isObject(error)
+        ? (nonEmptyString(error["message"]) ?? nonEmptyString(error["reason"]))
+        : undefined) ?? String(error)
+    );
+  }
   const base =
-    error.message.length > 0
-      ? error.message
-      : error instanceof AggregateError
-        ? error.errors.map(errorMessage).filter(Boolean).join("; ") ||
-          errorCode(error) ||
-          error.name
-        : errorCode(error) || error.name;
+    nonEmptyString(error.message) ??
+    ("reason" in error ? nonEmptyString(error.reason) : undefined) ??
+    (error instanceof AggregateError
+      ? nonEmptyString(error.errors.map(errorMessage).filter(Boolean).join("; "))
+      : undefined) ??
+    nonEmptyString(errorCode(error)) ??
+    error.name;
   const cause = error.cause === undefined ? "" : errorMessage(error.cause);
   return base.includes(cause) ? base : `${base}: ${cause}`;
 };

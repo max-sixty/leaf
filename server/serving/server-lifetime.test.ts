@@ -707,10 +707,11 @@ describe("serving/server-lifetime contracts", () => {
           );
           assert.isNotNull(noted);
           yield* noteServerFault(page, "probe_failed", fault, noted);
-          assert.strictEqual(
-            (yield* readObservations(page, { types: ["probe_failed"] })).length,
-            1,
-          );
+          const probeFaults = yield* readObservations(page, {
+            types: ["probe_failed"],
+          });
+          assert.strictEqual(probeFaults.length, 1);
+          assert.strictEqual(probeFaults[0]!["error"], "RangeError");
 
           // 2. watchServiceLifetime: disabled -> "stopped", unclaimed session -> "orphaned".
           //    A stop is heard as it is written, however far off the next poll is.

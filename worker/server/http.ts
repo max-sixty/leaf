@@ -13,7 +13,6 @@ import { elapsedMs } from "../../server/platform/util";
 import { resourceResponse } from "../../server/serving/assets";
 import {
   PageRequest,
-  browserWords,
   decodeJsonSchema,
   httpError,
   jsonError,
@@ -54,8 +53,6 @@ import {
 } from "./agent";
 import {
   PUBLICATION,
-  errorClassName,
-  errorDetailMessage,
   faultFields,
   hostedPageRequest,
   logAgent,
@@ -88,15 +85,6 @@ interface BoundPageHolder {
   readonly source: PageSource;
   readonly liveSamples: SampleRegistry;
 }
-
-const formatBrowserFault = (error: unknown): string => {
-  const name = errorClassName(error);
-  const detail = errorDetailMessage(error);
-  return detail.length > 0 ? `${name}: ${detail}` : name;
-};
-
-const formatWebsiteFault = (error: unknown, pageDir: string): string =>
-  browserWords(formatBrowserFault(error), pageDir);
 
 const agentAnswer = (answer: AgentAnswer) => jsonOk(answer);
 
@@ -203,11 +191,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
     const routerEffect: PageRouterEffect<HostedAgentError> = yield* exactRouter(
       Layer.mergeAll(PageRoutesLayer, makeAgentRoutesLayer(agentHarness)),
     );
-    const dispatch = makePageRouteDispatcher(
-      routerEffect,
-      serviceContext,
-      formatWebsiteFault,
-    );
+    const dispatch = makePageRouteDispatcher(routerEffect, serviceContext);
     const shutdownSignal = yield* Deferred.make<void>();
     const serverId = serverIdOf(manifest);
     const hostHeaders = {
@@ -369,13 +353,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
             wait: method !== "GET" && method !== "HEAD",
           });
           return response;
-        }).pipe(
-          Effect.catchCause(
-            makeFaultCauseHandler(recordFault, (error) =>
-              formatWebsiteFault(error, pageDir),
-            ),
-          ),
-        );
+        }).pipe(Effect.catchCause(makeFaultCauseHandler(recordFault, pageDir)));
       });
 
       return yield* pageResponseMiddleware({

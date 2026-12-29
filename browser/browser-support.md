@@ -559,7 +559,8 @@ padding from buttons.
 - **`revert-layer` drops a logical shorthand that holds a `var()`**, such as
   `padding-inline: var(--x)` or `border-block-end: 1px solid var(--c)`. The chrome's
   guard resets everything Leaf draws that way (`chrome-guard.css`), so the layered rules
-  for it write the longhands, and ESLint refuses the shorthand there.
+  for it write the longhands, and ESLint refuses the shorthand in
+  `browser/styles/components/`.
 - **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a

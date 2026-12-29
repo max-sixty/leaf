@@ -2061,7 +2061,7 @@ export default [
         "error",
         {
           selector:
-            'Declaration[property=/^(?:(?:padding|margin|inset|border)-(?:inline|block)|border-(?:inline|block)-(?:start|end))$/]:has(Function[name="var"])',
+            'Declaration[property=/^(?:padding|margin|inset|border)-(?:inline|block)$|^border-(?:inline|block)-(?:start|end|color|style|width)$/]:has(Function[name="var"])',
           message:
             "Safari 26 loses a logical shorthand holding a `var()` where the chrome's guard rolls back to it (browser/browser-support.md, “Style rules Safari 26 loses”). Write the longhands, such as `padding-inline-start` and `-end`.",
         },

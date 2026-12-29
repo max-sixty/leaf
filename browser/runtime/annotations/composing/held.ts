@@ -11,7 +11,7 @@
  * mode, which also reaches whole paragraphs and options. */
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { eventSource } from "../../base/pointer.js";
-import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { inlineText } from "../../lib/inline.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import {
@@ -34,7 +34,12 @@ export const heldName = (get: AtomRead) => {
     ? inlineText(anchorLabelWith(get, target.anchor)).split(" · ").at(-1)!
     : null;
 };
-export const dropHeld = () => held.set(null);
+/** Lets go of what the finger held, for the press that comments on it. */
+export const takeHeld = () => {
+  const target = held.peek();
+  held.set(null);
+  return target;
+};
 
 const HOLD_MS = 500;
 const SLOP = 10;
@@ -59,13 +64,13 @@ export const heldLayer = Layer.effectDiscard(
     };
     // A finger that moves on, however long it rested, was scrolling or sliding.
     const movedOn = () => {
-      if (from) dropHeld();
+      if (from) held.set(null);
       lift();
     };
     listen("pointerdown", (event) => {
       lift();
       if (leafSurface(eventSource(event))) return;
-      dropHeld();
+      held.set(null);
       if (event.pointerType !== "touch" || !event.isPrimary || !onPicture(event))
         return;
       from = { x: event.clientX, y: event.clientY };
@@ -87,7 +92,7 @@ export const heldLayer = Layer.effectDiscard(
       if (from && onPicture(event)) event.preventDefault();
     });
     listen("click", (event) => {
-      if (!readAtom(heldTarget) || !onPicture(event)) return;
+      if (!held.peek() || !onPicture(event)) return;
       event.preventDefault();
       event.stopPropagation();
     });

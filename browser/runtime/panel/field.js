@@ -18,7 +18,7 @@ import {
   offeredWords,
   offersToFinger,
 } from "../annotations/composing/page-selection.js";
-import { dropHeld, heldName, heldTarget } from "../annotations/composing/held.js";
+import { heldName, takeHeld } from "../annotations/composing/held.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
 import {
@@ -824,12 +824,11 @@ export const createField = Effect.fnUntraced(function* (
       if (!pressedEditor(event)) return;
       const { says, opens } = readAtom(reading);
       const quoted = says === "selection" ? readAtom(offeredWords) : null;
-      const target = says === "selection" ? readAtom(heldTarget) : null;
       if (quoted) taken = () => commentOnWords(comment, quoted);
-      else if (target)
+      else if (says === "selection")
         taken = () => {
-          dropHeld();
-          comment.commentOn(target);
+          const target = takeHeld();
+          if (target) comment.commentOn(target);
         };
       else if (says === "notice" && pressedEditor(event, PAGE_BOX)) taken = opens;
     };

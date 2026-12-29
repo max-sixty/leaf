@@ -523,9 +523,10 @@
    picture, or select the nearest words, which Leaf would offer instead. Leaf's picture
    viewer keeps what the phone does, such as saving the picture. */
 @media (pointer: coarse) {
-  :where(img, video, canvas, svg:not(:is(a[href], button) *)):not(
-    :where(.lf-chrome *)
-  ) {
+  :where(img:not(.lf-chrome *)),
+  :where(video:not(.lf-chrome *)),
+  :where(canvas:not(.lf-chrome *)),
+  :where(svg:not(:is(a[href], button, .lf-chrome) *)) {
     -webkit-touch-callout: none;
     user-select: none;
     -webkit-user-select: none;

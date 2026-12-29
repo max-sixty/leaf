@@ -582,7 +582,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             const logPath = p.join(page, EVENTS_FILE);
             const savedLog = yield* fs.readFileString(logPath);
             let why = "server was down and did not start again: ";
-            let reason = "";
+            let reason: string;
             const blockScope = yield* Scope.make();
 
             if (cause === "newer Leaf") {

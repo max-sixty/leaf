@@ -849,7 +849,7 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
       options?.active as LoadedRevision | null | undefined,
     ));
   let registry: ComposedRegistry = EMPTY_COMPOSED_REGISTRY;
-  let pageDoc: SourceDocument = parseSourceDocument("");
+  let pageDoc: SourceDocument;
   if (active !== null) {
     registry = active.reading.registry;
     pageDoc = active.reading.document;

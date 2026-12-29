@@ -25,7 +25,7 @@ describe("dev/leaf-dev", () => {
     const { status, stdout } = leafDev(...args);
     expect(status).toBe(0);
     const listed = stdout.split("SUBCOMMANDS\n")[1]!.trimEnd().split("\n");
-    expect(listed.map((line) => /^  (\S+) {2,}\S/.exec(line)?.[1])).toEqual(commands);
+    expect(listed.map((line) => /^ {2}(\S+) {2,}\S/.exec(line)?.[1])).toEqual(commands);
     expect(commands).toEqual(expect.arrayContaining(["eval", "setup"]));
   });
 

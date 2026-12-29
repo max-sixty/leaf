@@ -154,7 +154,6 @@ test("a body the module cannot draw says why beside its source", async ({
   // The parser's own words, as this engine's parser says them.
   said["bad-syntax"] = await page.evaluate((body: string) => {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-implied-eval
       new Function(`return (\n${body}\n);`);
       return "";
     } catch (error) {

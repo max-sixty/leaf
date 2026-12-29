@@ -175,7 +175,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const request = yield* HttpServerRequest.HttpServerRequest;
 
         const { state, answer } = yield* firstAnswer(ctx, request, undefined);
-        let revision: number | null = null;
+        let revision: number | null;
         let version: number | null = null;
 
         if (state !== null) {

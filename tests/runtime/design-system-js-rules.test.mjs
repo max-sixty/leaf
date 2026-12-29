@@ -165,6 +165,20 @@ test("no-unsafe-cast bans as any everywhere and double casts outside allowDouble
     }),
     [],
   );
+  assert.deepEqual(
+    ruleReports(noUnsafeCastRule, "const x = value as unknown as HTMLElement;", {
+      filename: pkgTsFile,
+      options: [{ allowDoubleCast: true }],
+    }),
+    [],
+  );
+  assert.equal(
+    ruleReports(noUnsafeCastRule, "const x = value as any;", {
+      filename: pkgTsFile,
+      options: [{ allowDoubleCast: true }],
+    }).length,
+    1,
+  );
 });
 
 test("effect-component-hardening admits the guides' update forms and bans throw and casts in pure phases", () => {

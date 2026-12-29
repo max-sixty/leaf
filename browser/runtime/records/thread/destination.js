@@ -237,9 +237,10 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 
-/** The registered primary reader: its owner, how it opens a thread, its reader, and
- *  which threads it takes by its own choice (`takes`), which a reader that omits it does
- *  with every thread. */
+/** The registered primary reader: its owner, how it opens a thread, its reader, which
+ *  threads it takes by its own choice (`takes`), which a reader that omits it does with
+ *  every thread, and whether a send leaves the user in the box they wrote in (`keeps`). */
+
 
 
 
@@ -294,6 +295,11 @@ const marginCard = createStateAtom                   (null);
 const travel = createStateAtom                   (null);
 /** The primary reader holding the place now. */
 export const primaryNow = () => readAtom(primary);
+/** Whether `at` stands in a reader that keeps the user where they write as they send. */
+export const keepsWriter = (get          , at                ) => {
+  const reader = get(primary);
+  return Boolean(at && reader?.keeps && renderedUnder(at, reader.owner));
+};
 /** The margin's card, where the margin stands. */
 export const marginCardNow = () => marginCard.peek();
 /** The margin's card reports what it can draw until what this returns lets go. */

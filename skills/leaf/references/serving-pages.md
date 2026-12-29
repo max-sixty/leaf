@@ -91,7 +91,11 @@ that serve pages:
 3. In the environment's settings at [claude.ai/code](https://claude.ai/code), keep
    network access limited with package managers allowed, add `*.tailscale.com` to the
    allowed domains, set the variable `TS_AUTHKEY` to the credential's client secret, and
-   make this the setup script:
+   make this the setup script. Claude may ask the user to sign in again before it saves,
+   and **Done** in the variables box saves nothing until **Save changes**. Its warning
+   against secrets there is about others who use the environment. Anyone who reads this
+   secret can add machines to the user's network, but only as `tag:leaf`, which reach
+   none of the user's devices.
 
    ```bash
    set -o pipefail
@@ -99,7 +103,9 @@ that serve pages:
    ```
 
 A session started there has Leaf installed, and the links it gives open on the user's
-devices while the session's machine runs.
+devices while the session's machine runs. The machine stops about five minutes after the
+session's last work. Once a message to the session starts it again, the agent can serve
+its pages at the same links.
 
 ## Leaf updates
 

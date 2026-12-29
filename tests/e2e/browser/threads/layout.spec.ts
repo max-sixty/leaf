@@ -1467,6 +1467,7 @@ test("a thread's head line and unread dots look the same in its card and in the 
   };
   const card = await read(".lf-margin-preview");
   expect(card.unread).toBe(card.title);
+  expect(card.dotToName, "the dot stands before the name").toBeGreaterThan(0);
   await page.getByRole("button", { name: "Open in panel" }).click();
   await panelSettled(page);
   expect(await read(".lf-fp-opened")).toEqual(card);

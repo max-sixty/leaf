@@ -9,6 +9,7 @@ import { EventRecord } from "../../../../server/records/events.ts";
 import {
   browserProbes,
   goToThreads,
+  openLine,
   openMenu,
   PANEL,
   panelTab,
@@ -415,8 +416,7 @@ export async function tasksPlan(
   ]);
   await waitUntilReady(page, await served.client.state());
   await tasks(page, ctx);
-  const goal = page.locator('.lf-fp-work-line[aria-expanded="false"]').first();
-  await goal.click();
+  await openLine(page.locator(".lf-fp-work-item", { hasText: "Ship the resend" }));
   await ctx.expect(page.locator(".lf-fp-work-steps").first()).toBeVisible();
 }
 
@@ -740,9 +740,7 @@ export async function questionsQuestion(
   await page.reload();
   await waitUntilReady(page, await ctx.requireServed().client.state());
   await questions(page, ctx);
-  await page
-    .locator(".lf-fp-work-item", { hasText: question })
-    .scrollIntoViewIfNeeded();
+  await openLine(page.locator(".lf-fp-work-item", { hasText: question }));
 }
 
 export async function questionsThreadChoice(
@@ -765,8 +763,8 @@ export async function questionsThreadChoice(
   await waitUntilReady(page, await ctx.requireServed().client.state());
   await questions(page, ctx);
   const card = page.locator('.lf-fp-work-item[data-lf-question-id="widget:pr-timing"]');
-  await card.scrollIntoViewIfNeeded();
-  await card.focus();
+  await openLine(card);
+  await card.locator(".lf-fp-work-line").focus();
 }
 
 export async function questionsChoice(
@@ -777,7 +775,7 @@ export async function questionsChoice(
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]',
   );
-  await card.scrollIntoViewIfNeeded();
+  await openLine(card);
 }
 
 export async function questionsChoiceAnswered(
@@ -802,7 +800,7 @@ export async function questionsLongAnswerHeld(
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:cu-nextest-choice"]',
   );
-  await card.scrollIntoViewIfNeeded();
+  await openLine(card);
   await card.locator(".lf-fp-answer", { hasText: "Ask Tomasz" }).click();
   await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
 }

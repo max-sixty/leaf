@@ -2059,6 +2059,9 @@
     .lf-fp-answers {
       align-items: start;
       color: var(--lf-ok-ink);
+      > :is(.lf-fp-said, .lf-fp-handoff) {
+        padding-block: calc((var(--lf-fp-press) - 1lh) / 2);
+      }
     }
     .lf-fp-work-ways {
       align-self: end;

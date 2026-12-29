@@ -1,6 +1,7 @@
 /** Where the user is: each place's page, how a user gets there, and the box that marks
  *  it. */
 import type { Locator, Page } from "playwright/test";
+import { openLine } from "../../harness/panel.ts";
 import { swipe } from "../../browser/controls/touch.ts";
 import { seatedReply } from "../../browser/drafts/helpers.ts";
 import {
@@ -10,7 +11,6 @@ import {
   openQuestions,
   selectWords,
   textField,
-  openLine,
 } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { PANEL, panelSettled, resized, scrollSettled } from "../../harness/waits.ts";

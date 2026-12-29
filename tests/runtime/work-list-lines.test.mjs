@@ -24,7 +24,7 @@ const task = (
     leading,
     text,
     ...facts
-  } = ({}),
+  } = {},
 ) => ({
   id,
   source: { kind: "task", id, subject: { kind: "page" } },

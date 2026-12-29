@@ -6,6 +6,7 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
+import { openLine } from "../../harness/panel.ts";
 import {
   boxOf,
   commentOn,
@@ -18,7 +19,6 @@ import {
   textField,
   undo,
   writeField,
-  openLine,
   showDone,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";

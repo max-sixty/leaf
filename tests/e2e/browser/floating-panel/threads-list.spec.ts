@@ -2,6 +2,7 @@
  *  passage lighting, Threads search, keyboard navigation, Back scroll/triple-click,
  *  and cross-browser key & wheel regressions (`@firefox`, `@webkit`). */
 import type { Page } from "playwright/test";
+import { openLine } from "../../harness/panel.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -10,7 +11,6 @@ import {
   pressKeys,
   selectionText,
   writeField,
-  openLine,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";

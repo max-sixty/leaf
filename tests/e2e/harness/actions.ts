@@ -809,13 +809,6 @@ export async function markPoint(page: Page, name: string, index = 0): Promise<Po
   return [box.x, box.y];
 }
 
-/** Open a line of the work lists that stands folded, and return it. */
-export async function openLine(line: Locator): Promise<Locator> {
-  const row = line.locator(":scope > .lf-row");
-  if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
-  return line;
-}
-
 /** Turn the open work lists to Tasks, unfold its Done, and return the lines there. */
 export async function showDone(page: Page): Promise<Locator> {
   const view = page.locator(panelView("work-list"));

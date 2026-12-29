@@ -29,6 +29,7 @@ import type * as ClockMod from "../../in_page/clock.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
 import { inPage } from "../../../tests/e2e/harness/in-page.ts";
 import {
+  openLine,
   openMenu,
   PANEL,
   panelTabButton as panelTab,
@@ -40,6 +41,7 @@ import { REPO_ROOT } from "./repo.ts";
 export {
   inPage,
   oneFrame,
+  openLine,
   openMenu,
   PANEL,
   panelTab,

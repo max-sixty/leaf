@@ -1,5 +1,6 @@
 /** What waits on the user: the `q` walk, the panel's Questions count and tabbed view,
  *  section placement updates, `<lf-tally>`, and icon gestures. */
+import { openLine } from "../../harness/panel.ts";
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
@@ -10,7 +11,6 @@ import {
   showDone,
   userComment,
   writeField,
-  openLine,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";

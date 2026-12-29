@@ -6,6 +6,7 @@ import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as NavigationCommandReference from "../../../in_page/navigation_command_reference.ts";
 import type * as RenderNavigation from "../../../in_page/render_navigation.ts";
+import { openLine } from "../../harness/panel.ts";
 import {
   appendComment,
   openPanelThread,
@@ -14,7 +15,6 @@ import {
   PANEL_THREAD,
   panelField,
   userComment,
-  openLine,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";

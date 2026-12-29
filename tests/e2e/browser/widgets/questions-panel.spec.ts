@@ -3,7 +3,8 @@
 import type { Locator, Page } from "playwright/test";
 import type * as WidgetsQuestionsPanel from "../../../in_page/widgets_questions_panel.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
-import { boxOf, openLine, openQuestions, showDone } from "../../harness/actions.ts";
+import { openLine } from "../../harness/panel.ts";
+import { boxOf, openQuestions, showDone } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
@@ -548,6 +549,28 @@ test("Questions keeps one tab stop as its lines open", async ({ page, serve }) =
   await page.keyboard.press("ArrowDown");
   await expect(cards.nth(5).locator(".lf-fp-work-line")).toBeFocused();
   await expect(stops).toHaveCount(1);
+});
+
+test("Questions and the q walk go down the page", async ({ page, serve }) => {
+  const ask = (name: string, heading: string) =>
+    `<lf-group id="${name}" label="Question ${name}?"><${heading}>Question ${name}?</${heading}>` +
+    `<lf-options id="${name}-q"><lf-option id="${name}-yes">Yes</lf-option><lf-option id="${name}-no">No</lf-option></lf-options></lf-group>`;
+  const served = await serve(
+    leafPage(
+      "a part the page returns to",
+      `<h1 id="title">Returning</h1>${ask("one", "h2")}<section id="umbrella"><h2>Umbrella</h2>${ask("two", "h3")}${ask("three", "h3")}</section>${ask("four", "h2")}`,
+    ),
+  );
+  await openPage(page, served.url);
+  // 1400px height keeps every stop above the open panel.
+  await resized(page, 1440, 1400);
+  const view = await openQuestions(page);
+  const cards = view.locator(".lf-fp-work-item");
+  const keys = ["widget:one-q", "widget:two-q", "widget:three-q", "widget:four-q"];
+  for (const [at, key] of keys.entries()) {
+    await expect(cards.nth(at)).toHaveAttribute("data-lf-key", key);
+  }
+  await expectWalkCyclesCards(page, view, 4);
 });
 
 test("Questions follows an id the page changes", async ({ page, serve }) => {

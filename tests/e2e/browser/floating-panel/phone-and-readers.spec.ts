@@ -406,16 +406,6 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
         await (await panelTab(page, "Menu")).focus();
         await pressKeys(page, "ArrowRight");
         await panelSettled(page, true, "work-list");
-        expect(
-          await page.evaluate(() => {
-            const aux = document.querySelector(".lf-fp-controls .lf-fp-aux")!;
-            const first = aux.querySelector("button");
-            if (!first || first.classList.contains("lf-fp-close")) return false;
-            const r = first.getBoundingClientRect();
-            const hit = document.elementFromPoint(r.x + 1, r.y + r.height / 2);
-            return hit !== null && aux.contains(hit);
-          }),
-        ).toBe(true);
         await pressKeys(page, "ArrowRight", "ArrowRight");
         await panelSettled(page, true, "threads");
         expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);

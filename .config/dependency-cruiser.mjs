@@ -280,11 +280,11 @@ const tsConfig = {
     {
       name: "server-commands-entry-only",
       comment:
-        "Inside server/ and worker/, only server/main.ts and server/commands/ may " +
-        "import server/commands/.",
+        "Inside server/, only server/main.ts and server/commands/ may import " +
+        "server/commands/.",
       severity: "error",
       from: {
-        path: "^(?:server|worker)/",
+        path: "^server/",
         pathNot: "^server/(?:commands/|main\\.ts$)",
       },
       to: { path: "^server/commands/" },

@@ -29,6 +29,7 @@ import {
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import {
+  actionPress,
   offerAttributes,
   pressAttributes,
   radioGroup,
@@ -661,10 +662,14 @@ const Filter = Html.component({
         selectionControls,
         h.div.class("lf-filter-results").children([
           h.span.attr("role", "status").children(statusText),
-          h.button
-            .attrs(pressAttributes("word"))
-            .on("click", Message.Changed({ criteria: empty }))
-            .children("Reset"),
+          actionPress(
+            h,
+            "symbol",
+            undefined,
+            undefined,
+            { key: "reset", action: "reset" },
+            (press) => press.on("click", Message.Changed({ criteria: empty })),
+          ),
         ]),
         numberFields.length
           ? h.div

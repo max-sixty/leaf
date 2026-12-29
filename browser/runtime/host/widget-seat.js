@@ -794,8 +794,7 @@ const SeatDrafts = Html.component({
                   press.onMount(
                     PresentCopy({
                       value: words,
-                      success: "Draft copied",
-                      error: "Draft not copied",
+                      noun: "draft",
                     }),
                   ),
               ),

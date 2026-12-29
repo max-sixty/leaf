@@ -438,7 +438,7 @@ test("menu groups, chevrons, Navigate routes, sub-views, and layers close cleanl
     await (
       await panelMenu(page)
     )
-      .locator(".lf-fp-item", { hasText: "Fold to the icon" })
+      .locator(".lf-fp-item", { hasText: "Fold the panel" })
       .click();
     await expectRest(page, "mark");
     await expect(leafBtn(page)).toBeFocused();
@@ -689,7 +689,7 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   await expect(menu.locator('[data-lf-row="errors"]')).toContainText("1");
   await menu.locator('.lf-fp-item[data-lf-row="versions"]').click();
   const failed = viewOf(page, "versions").locator(".lf-fp-failed");
-  await expect(failed).toContainText("Latest edit couldn't be shown");
+  await expect(failed).toContainText("Latest edit couldn’t be shown");
   await expect(failed.locator(".lf-fp-failed-error")).not.toBeEmpty();
   await pressKeys(page, "Escape");
   await panelSettled(page, true, "menu");

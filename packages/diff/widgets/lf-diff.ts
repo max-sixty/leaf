@@ -2475,7 +2475,7 @@ function fileEntry(h: H, props: FileProps) {
                 .class("lf-callout lf-error")
                 .attr("data-lf-tone", "danger")
                 .attr("data-lf-gen", "1")
-                .children(`Couldn't be shown: ${error}`)
+                .children(`Couldn’t be shown: ${error}`)
             : rendering
               ? fileRows(
                   h,

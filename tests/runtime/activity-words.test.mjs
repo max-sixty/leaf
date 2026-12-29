@@ -360,8 +360,8 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
     tone: "blocked",
-    summary: "Lost access — open the agent's link in a new tab",
-    explanation: "Lost access — open the agent's link in a new tab",
+    summary: "Lost access — open the agent’s link in a new tab",
+    explanation: "Lost access — open the agent’s link in a new tab",
     adds: "",
     asks: true,
   });

@@ -97,7 +97,7 @@ test("a registry that never arrives releases every authored tab", async ({
   await page.goto(recoveryUrl, { waitUntil: "load" });
 
   await expect(
-    page.getByText("Leaf couldn't start. Reload to try again."),
+    page.getByText("Leaf couldn’t start. Reload to try again."),
   ).toBeVisible();
   await expect(page.locator("#prose")).toBeVisible();
   await expect(page.locator("#first-panel")).toBeVisible();

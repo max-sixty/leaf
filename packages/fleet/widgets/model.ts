@@ -353,7 +353,7 @@ function sessionStanding(
   if (step?.kind === "terminal") {
     // The agent's window may be a terminal, an editor's panel or a desktop app, so its
     // name says where.
-    return leafSaid("terminal", `Question waiting in ${agent}`, step.since);
+    return leafSaid("terminal", `Waiting for you in ${agent}`, step.since);
   }
   const own = pages
     .flatMap((page) => page.standing ?? [])

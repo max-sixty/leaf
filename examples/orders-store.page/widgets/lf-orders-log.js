@@ -501,11 +501,7 @@ function codeBlock(h, sql, params) {
     h.div.attrs(offerAttributes("div", "code-tools lf-mark-bar")).children(
       actionPress(h, "mark", undefined, "Copy code", { action: "copy" }, (press) =>
         press.onMount(
-          PresentCopy({
-            value: sql,
-            success: "Code copied",
-            error: "Unable to copy code",
-          }),
+          PresentCopy({ value: sql, noun: "code" }),
         ),
       ),
     ),

@@ -416,7 +416,7 @@ test("a secondary thread keeps card ownership through membership and posture", a
   await expect(thread).toHaveAttribute("data-stable-proof", "same-thread-button");
   await expect(thread.locator(".lf-badge-count")).toHaveText("2");
   await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
-  await expect(page.locator(".lf-margin-preview-position")).toHaveText("1/2");
+  await expect(page.locator(".lf-margin-preview-position")).toHaveText("1 of 2");
   await expect(thread).toHaveAttribute("aria-expanded", "true");
 
   await resized(page, 1207, 900);
@@ -1827,7 +1827,7 @@ test("a shared passage steps between single-thread cards", async ({ page, serve 
   const reply = preview.locator(".lf-thread-reply leaf-text");
 
   await expect(preview.locator(".lf-margin-thread")).toHaveCount(1);
-  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("1/2");
+  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("1 of 2");
   await expect(reply).toBeFocused();
   const previous = preview.getByRole("button", { name: "Previous thread" });
   const nextThread = preview.getByRole("button", { name: "Next thread" });
@@ -1854,7 +1854,7 @@ test("a shared passage steps between single-thread cards", async ({ page, serve 
 
   await expect(preview).toContainText(COMMENT_ON_QUESTION.text);
   await nextThread.click();
-  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("2/2");
+  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("2 of 2");
   await expect(preview).toContainText(secondComment.text);
   await expect(preview).not.toContainText(COMMENT_ON_QUESTION.text);
   await expect(previous).toBeEnabled();
@@ -1909,20 +1909,20 @@ test("an open preview reconciles arriving threads and hands focus to Close when 
   await told(page);
   await expect(marker.locator(".lf-badge-count")).toHaveText("2");
   await expect(page.locator(".lf-margin-thread")).toHaveCount(1);
-  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("1/2");
+  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("1 of 2");
   await expect(page.locator(".lf-margin-thread")).not.toContainText(
     "A second reading arrived while the preview was pinned.",
   );
   const nextThread = preview.getByRole("button", { name: "Next thread" });
   await nextThread.click();
-  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("2/2");
+  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("2 of 2");
   await expect(page.locator(".lf-margin-thread")).toContainText(
     "A second reading arrived while the preview was pinned.",
   );
 
   await scrollSettled(page);
   await preview.getByRole("button", { name: "Previous thread" }).click();
-  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("1/2");
+  await expect(preview.locator(".lf-margin-preview-position")).toHaveText("1 of 2");
   await expect(preview.locator(".lf-thread-reply leaf-text")).toBeFocused();
   await nextThread.focus();
   await expect(nextThread).toBeFocused();

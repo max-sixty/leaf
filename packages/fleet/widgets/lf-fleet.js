@@ -632,8 +632,7 @@ const StageMount = makeStageMount              ({
 
 const SEARCH_MARKS = searchFieldMarks("lf-fleet-search", {
   name: "fleet-filter",
-  label: "Filter pages",
-  placeholder: "Filter…",
+  label: "Find a page",
 });
 
 const GROUP_ITEMS                                                                = [
@@ -1040,7 +1039,7 @@ function menuHead(
             .class("lf-fleet-pop-standing")
             .children(
               standingMark(h, standing.mark),
-              h.span.children(
+              h.span.attr("data-lf-voice", standing.voice).children(
                 standing.text,
                 standing.dated ? [" ", liveAge(h, standing.ts)] : null,
               ),
@@ -1601,7 +1600,7 @@ function pageMenuItems(
                 ? "Reply"
                 : kind === "update"
                   ? "Send it again"
-                  : "Question",
+                  : "Answer",
               { target, thread },
             ),
           ),
@@ -2186,7 +2185,7 @@ const Fleet = Html.component({
         },
         {
           id: "fleet.filter",
-          title: "Filter pages",
+          title: "Find a page",
           keys: ["/"],
           when: true,
           message: FleetMessage.FocusSearch(),
@@ -2321,8 +2320,8 @@ const Fleet = Html.component({
     const listEmpty = loading
       ? "Loading pages…"
       : searching
-        ? "No matching pages"
-        : "No other live pages";
+        ? "Nothing matches."
+        : "No other live pages.";
 
     const drawSummaryRow = (shownRow            ) => {
       const row = h.button

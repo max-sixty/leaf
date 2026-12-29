@@ -104,7 +104,7 @@ export const nextUnreadView = <M>(
           .children(symbolSvg(h, "down", "lf-action-symbol"), "Next unread"),
       );
 
-// Previous, the thread's place (`1/2`) and Next when two or more threads share one
+// Previous, the thread's place (`1 of 2`) and Next when two or more threads share one
 // margin entry. Stable keys keep the step buttons' DOM nodes across steps.
 export const threadNavView = <M>(
   h: Html.H<M>,
@@ -131,7 +131,7 @@ export const threadNavView = <M>(
           h.span
             .key("position")
             .class("lf-margin-preview-position")
-            .children(`${place.index + 1}/${place.count}`),
+            .children(`${place.index + 1} of ${place.count}`),
           actionPress(
             h,
             "symbol",

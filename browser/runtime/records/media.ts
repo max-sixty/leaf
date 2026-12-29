@@ -656,7 +656,7 @@ const prepared = (
       failure,
     });
     const unavailable = (message: string) =>
-      `This image can't be shown: ${message.replace(/\.+$/, "")}.`;
+      `This image can’t be shown: ${message.replace(/\.+$/, "")}.`;
     const url =
       typeof source === "string"
         ? source
@@ -1114,8 +1114,8 @@ const viewerView = (
               ),
               h.span
                 .class("lf-media-viewer-place")
-                .attr("data-lf-room", `${of}/${of}`)
-                .children(h.span.children(at ? `${at}/${of}` : "")),
+                .attr("data-lf-room", `${of} of ${of}`)
+                .children(h.span.children(at ? `${at} of ${of}` : "")),
               actionPress(
                 h,
                 "symbol",

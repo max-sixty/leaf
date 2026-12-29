@@ -854,7 +854,7 @@ function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
           press(h, "Whole recording", "fit", whole, { quoted, key: "zoom-fit" }),
         ),
       h.label.attrs(offerAttributes("label", "lf-trace-pace")).children(
-        "Pace ",
+        "Speed ",
         h.select
           .attrs(offerAttributes("select", ""))
           .attrs({
@@ -972,7 +972,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
                       pending
                         ? "Loading image…"
                         : model.shown
-                          ? "Image couldn’t load"
+                          ? "Image couldn’t be loaded"
                           : "No image yet.",
                     ),
               sent &&

@@ -172,7 +172,7 @@ const aboutRows = (get: AtomRead) => {
     rows.push({
       label: "Link",
       value: shareUrl(SHARE_ROOT),
-      copies: true,
+      copies: "copy-link",
       note: LINK_GRANTS,
     });
   if (state?.claim_session)
@@ -193,7 +193,7 @@ const aboutRows = (get: AtomRead) => {
     rows.push({
       label: "Session reference",
       value: sessionReference,
-      copies: true,
+      copies: "copy",
     });
   return rows;
 };
@@ -201,7 +201,8 @@ const LINK_GRANTS = "Grants access to all Leaf pages on this machine.";
 const AboutRow = Schema.Struct({
   label: Schema.String,
   value: Schema.String,
-  copies: Schema.optional(Schema.Boolean),
+  /** The action its button shows, where it can be copied. */
+  copies: Schema.optional(Schema.Literals(["copy", "copy-link"])),
   note: Schema.optional(Schema.String),
 });
 
@@ -283,12 +284,8 @@ const DismissAbout = Command.make(
     ),
 );
 
-const copying = (value: string, name: string) =>
-  PresentCopy({
-    value,
-    success: `${name} copied`,
-    error: `${name} not copied · select the text to copy`,
-  });
+const copying = (value: string, noun: string, action = "copy") =>
+  PresentCopy({ value, noun, action });
 
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
   h.div
@@ -302,9 +299,9 @@ const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
               h,
               "symbol",
               "",
-              `Copy ${label}`,
-              { key: `copy:${label}`, action: "copy" },
-              (press) => press.onMount(copying(value, label)),
+              `Copy ${label.toLowerCase()}`,
+              { key: `copy:${label}`, action: copies },
+              (press) => press.onMount(copying(value, label, copies)),
             )
           : null,
         note ? h.small.children(note) : null,

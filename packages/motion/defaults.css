@@ -51,9 +51,12 @@ lf-motion {
     align-items: center;
     gap: 6px;
     white-space: nowrap;
+    font: inherit;
+    color: var(--lf-muted);
   }
   :scope [part~="speed-select"] {
     min-block-size: var(--lf-line);
+    font: inherit;
   }
   :scope [part~="play"] {
     --lf-symbol-action-face: var(--lf-motion-control-height);

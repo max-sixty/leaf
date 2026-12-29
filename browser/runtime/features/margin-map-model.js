@@ -7,7 +7,7 @@ import {
   spokenSubject,
   visibleContributionEntryLabel,
 } from "../base/contribution-model.js";
-import { annotationItems, entryControls } from "./margin-model.js";
+import { annotationItems, awaitingUser, entryControls } from "./margin-model.js";
 import { wordsText } from "../base/voice.js";
 import { inlineText } from "../lib/inline.js";
 
@@ -85,8 +85,7 @@ export function marginMapGroups                 (
       const controls = entryControls(entry);
       const items = [...annotationItems(entry)].sort(
         (left, right) =>
-          Number(Boolean(right.userAttention || right.kind === "question")) -
-          Number(Boolean(left.userAttention || left.kind === "question")),
+          Number(awaitingUser([right])) - Number(awaitingUser([left])),
       );
       const actions                                       = [
         ...items.map((item)                => {
@@ -106,7 +105,7 @@ export function marginMapGroups                 (
             // comparisons do: their pair is provenance, separate from the account.
             context: item.mapContext,
             receipt: item.workflowReceipt,
-            awaitsUser: Boolean(item.userAttention),
+            awaitsUser: awaitingUser([item]),
           };
         }),
         ...controls.map(({ offered, record, receipt })                   => ({

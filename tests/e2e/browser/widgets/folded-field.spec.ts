@@ -76,7 +76,7 @@ async function inComment(page: Page) {
   await expect(comment(page)).toHaveJSProperty("value", WORDS);
   expect(await readCaret(comment(page))).toEqual([WORDS.length, WORDS.length]);
   await expect(page.locator(".lf-live")).toHaveText(
-    "Draft moved to the page's comment box",
+    "Draft moved to the page’s comment box",
   );
   expect(await storedDraftText(page, DRAFT)).toBeNull();
 }

@@ -377,9 +377,9 @@ test("a widget module staging bare text on its shadow root is refused once in it
   expect(refusal).toContain("They came over the fence");
   expect(refusal).not.toContain("closest");
 
-  const notice = page.getByRole("status").filter({ hasText: "Leaf couldn't start" });
+  const notice = page.getByRole("status").filter({ hasText: "Leaf couldn’t start" });
   await expect(notice).toHaveText(
-    "Leaf couldn't start: this page has a problem its author needs to fix.",
+    "Leaf couldn’t start: this page has a problem its author needs to fix.",
   );
   expect(
     await page.evaluate(() =>

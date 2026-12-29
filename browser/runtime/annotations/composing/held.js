@@ -12,7 +12,7 @@
  * mode, which also reaches whole paragraphs and options. */
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { coarsePointer, eventSource } from "../../base/pointer.js";
-import {                createStateAtom } from "../../base/state-atom.js";
+import { createStateAtom } from "../../base/state-atom.js";
 import { clearSelection } from "../../dom/native-selection.js";
 import { claimReleaseClick } from "../../dom/press.js";
 import { FINGER_SLOP } from "../../dom/scrolling.js";
@@ -29,13 +29,7 @@ const held = createStateAtom                  (null);
 export const heldTarget = Atom.make((get) =>
   get(box.atom).on ? null : get(held.atom),
 );
-export const heldName = (get          ) => get(heldTarget)?.label ?? null;
-/** Lets go of what the finger held, for the press that comments on it. */
-export const takeHeld = () => {
-  const target = held.peek();
-  held.set(null);
-  return target;
-};
+export const letHeldGo = () => held.set(null);
 
 const HOLD_MS = 500;
 // An icon in a control is how the control looks.
@@ -61,13 +55,13 @@ export const heldLayer = Layer.effectDiscard(
     };
     // A finger that moves on, however long it rested, was scrolling or sliding.
     const movedOn = () => {
-      if (from) held.set(null);
+      if (from) letHeldGo();
       lift();
     };
     listen("pointerdown", (event) => {
       lift();
       if (leafSurface(eventSource(event))) return;
-      held.set(null);
+      letHeldGo();
       if (!coarsePointer.matches || event.pointerType !== "touch" || !event.isPrimary)
         return;
       if (!onPicture(event)) return;
@@ -76,7 +70,7 @@ export const heldLayer = Layer.effectDiscard(
       const under = captured(aimTargetAt(elementFromPointAcross(from.x, from.y)));
       timer = window.setTimeout(() => {
         clearSelection(getSelection());
-        // Safari sends one as the finger lifts, which would do what a tap on it does.
+        // Safari sends a click as the finger lifts, which would do what a tap does.
         claimReleaseClick();
         held.set(under);
       }, HOLD_MS);

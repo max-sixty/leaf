@@ -2125,7 +2125,9 @@ describe("delivery contracts — decisions, playground unsent, meaning.state & s
             );
             assert.deepStrictEqual(
               idsOf(
-                (yield* p.freeze([early])).batch.events[0]!["waiting"] as ReadonlyArray<Rec>,
+                (yield* p.freeze([early])).batch.events[0]![
+                  "waiting"
+                ] as ReadonlyArray<Rec>,
               ),
               [`message:${aboutQ.id}`],
             );

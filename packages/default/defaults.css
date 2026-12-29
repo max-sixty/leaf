@@ -6,7 +6,6 @@
  * wear the rules imported here, each widget's from its own file. The import order is the
  * cascade order. */
 
-@import "./styles/chip.css";
 @import "./styles/group.css";
 @import "./styles/shot.css";
 @import "./styles/gloss.css";

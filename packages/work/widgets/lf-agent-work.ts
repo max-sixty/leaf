@@ -142,7 +142,7 @@ const AgentWork = Html.component({
               h.span.children("Tasks"),
               open.length
                 ? h.span
-                    .class("lf-chip")
+                    .class("lf-tag")
                     .attr("data-lf-tone", "accent")
                     .children(String(open.length))
                 : null,

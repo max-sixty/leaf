@@ -122,7 +122,7 @@ export const Tally = Html.component({
                   )
                 : null,
               h.span
-                .class("lf-tally-count lf-chip")
+                .class("lf-tally-count lf-tag")
                 .attr("data-lf-gen", "1")
                 .attr("data-lf-tone", tone)
                 .children(words),

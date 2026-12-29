@@ -14,6 +14,9 @@ lf-agent-work {
   align-items: center;
   gap: var(--lf-sp-2);
   font-weight: 600;
+  & > .lf-tag {
+    font-weight: 400;
+  }
 }
 .lf-work-summary {
   cursor: pointer;

@@ -71,9 +71,16 @@ jobs:
       - name: Check bundles, browser, runtime and Worker
         run: pnpm run check
 
-      # Bun compiles Leaf's source again for every command a test runs. A pull request's
-      # tests run the bundle an installed copy makes of itself, which saves that, and
-      # main's suites run the source, as a checkout and Codex do.
+      # Before the bundle, as main's suites run them: a test that changes a copy of Leaf
+      # needs the copy to run its own files, and a bundle reads those of the folder it was
+      # built in (`server/platform/build.ts`).
+      - name: Run the integration server tests in edited files
+        if: github.event_name == 'pull_request'
+        run: pnpm run test:server:edited HEAD^1
+
+      # Bun compiles Leaf's source again for every command a test runs. The rest of a pull
+      # request's tests run the bundle an installed copy makes of itself, which saves that,
+      # and main's suites run the source, as a checkout and Codex do.
       - name: Bundle Leaf as an installed copy does
         if: github.event_name == 'pull_request'
         run: |
@@ -87,10 +94,6 @@ jobs:
         run: >-
           pnpm run test:server
           ${{ github.event_name == 'pull_request' && '--tags-filter=!integration' || '--reporter=default --reporter=github-actions --reporter=json --outputFile.json=.tmp/test-results/server-results.json' }}
-
-      - name: Run the integration server tests in edited files
-        if: github.event_name == 'pull_request'
-        run: pnpm run test:server:edited HEAD^1
 
       # Every pull request runs smoke, so a runtime-only change still meets a real
       # browser. Other events run it in the single E2E step below, so a smoke failure's

@@ -669,7 +669,7 @@ test("a launch request stands in the list until its answer is resolved", async (
 
   const attention = page.locator(".lf-fleet-band", { hasText: "Needs attention" });
   await expect(attention.locator(".lf-fleet-row")).toHaveText(
-    new RegExp(`^${PROMPT}.*${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+    new RegExp(`^${PROMPT}.*${RegExp.escape(line)}`),
   );
   await asked.click();
   await expect(

@@ -36,7 +36,7 @@ export async function expectPreviewWords(
   const page = target.page();
   await page.mouse.move(2, 2);
   await target.hover();
-  const exact = new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
+  const exact = new RegExp(`^${RegExp.escape(words)}$`);
   await expect(
     page
       .locator(".lf-preview :is(.lf-preview-word, .lf-preview-detail)")

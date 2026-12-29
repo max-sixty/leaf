@@ -67,6 +67,11 @@ import { keepsFocus } from "/runtime/lib/effect-helpers.js";
 import { drawInline, type Inline } from "/runtime/lib/inline.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
+import {
+  childElements,
+  elementChildren,
+  walkSourceElements,
+} from "/runtime/lib/source-nodes.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
@@ -156,8 +161,7 @@ function collectAskingKeys(
 ): string[] {
   const found: string[] = [];
   const visit = (list: readonly SourceNode[]) => {
-    for (const child of list) {
-      if (typeof child === "string") continue;
+    for (const child of elementChildren(list)) {
       if (child.tag === "template" || child.opaque) continue;
       if (child.tag.startsWith("lf-") && readWork(get, child).asks) {
         found.push(child.attrs.id || child.key);
@@ -235,9 +239,8 @@ const isSourceHeading = (node: SourceElement): boolean =>
 const sourceRank = (node: SourceElement): number => {
   if (SOURCE_RANKED.has(node.tag)) return Number(node.tag[1]);
   if (node.tag === "hgroup") {
-    for (const child of node.children) {
-      if (typeof child !== "string" && SOURCE_RANKED.has(child.tag))
-        return Number(child.tag[1]);
+    for (const child of elementChildren(node.children)) {
+      if (SOURCE_RANKED.has(child.tag)) return Number(child.tag[1]);
     }
   }
   return 7;
@@ -250,9 +253,8 @@ const isSourceLine = (node: SourceElement): boolean => {
   for (const child of node.children) {
     if (typeof child === "string" && /\S/.test(child)) return true;
   }
-  const elements = node.children.filter(
-    (child): child is SourceElement =>
-      typeof child !== "string" && !isSourceStands(child),
+  const elements = elementChildren(node.children).filter(
+    (child) => !isSourceStands(child),
   );
   return elements.length > 0 && elements.every(phrasing);
 };
@@ -270,22 +272,15 @@ const outermostSourceHeadingNames = (
 ): Inline[] => {
   const names: Inline[] = [];
   let top = 7;
-  const visit = (node: SourceElement) => {
-    if (SOURCE_RANKED.has(node.tag)) {
-      const r = Number(node.tag[1]);
-      if (r <= top) {
-        top = r;
-        const inline = named(get, node);
-        if (inline) names.push(inline);
-      }
-      return;
+  for (const node of walkSourceElements(blocks, (el) => SOURCE_RANKED.has(el.tag))) {
+    if (!SOURCE_RANKED.has(node.tag)) continue;
+    const r = Number(node.tag[1]);
+    if (r <= top) {
+      top = r;
+      const inline = named(get, node);
+      if (inline) names.push(inline);
     }
-    if (node.tag === "template" || node.opaque) return;
-    for (const child of node.children) {
-      if (typeof child !== "string") visit(child);
-    }
-  };
-  for (const block of blocks) visit(block);
+  }
   return names;
 };
 
@@ -354,12 +349,11 @@ export function planSkim(
   };
 
   const walkOpen = (
-    nodes: readonly SourceNode[],
+    nodes: readonly SourceElement[],
     parent: SourceElement | null,
     insideClosed: boolean,
   ) => {
     for (const child of nodes) {
-      if (typeof child === "string") continue;
       parentOf.set(child, parent);
       if (isSourceStands(child)) continue;
       if (isSourceClosedDetails(child) && !child.opaque) closedDetails.push(child);
@@ -371,15 +365,13 @@ export function planSkim(
         }
       }
       const nextClosed = insideClosed || isSourceClosedDetails(child);
-      if (child.tag !== "template" && !child.opaque) {
-        walkOpen(child.children, child, nextClosed);
-      }
+      walkOpen(childElements(child), child, nextClosed);
       if (!insideClosed) {
         endIndex.set(child, preorderOpen.length);
       }
     }
   };
-  walkOpen(children, null, false);
+  walkOpen(elementChildren(children), null, false);
 
   const heads = new Set<SourceElement>();
   const holds = new Set<SourceElement>(summarizes);
@@ -416,8 +408,7 @@ export function planSkim(
   const blocks: SourceElement[] = [];
   const entered = new Set<SourceElement>();
   const collectBlocks = (nodes: readonly SourceNode[]) => {
-    for (const child of nodes) {
-      if (typeof child === "string") continue;
+    for (const child of elementChildren(nodes)) {
       if (isSourceStands(child)) continue;
       if (Object.hasOwn(child.attrs, "hidden")) continue;
       if (!kept(child) && sourceEnters(child) && holds.has(child)) {
@@ -526,18 +517,15 @@ function wordsIn(block: SourceElement, all: boolean): number {
 // itself without declaring its content, and at `all` those in closed disclosures too.
 function picturesIn(block: SourceElement, all: boolean): number {
   let pictures = 0;
-  const visit = (node: SourceElement) => {
-    if (isDecorative(node)) return;
-    if (isPicture(node)) {
-      pictures++;
-      return;
-    }
-    if (isSourceStands(node) || node.tag === "template" || node.opaque) return;
-    if (isSourceLeaf(node) && contentOf(node) === undefined) return;
-    if (!all && isSourceClosedDetails(node)) return;
-    for (const child of node.children) if (typeof child !== "string") visit(child);
-  };
-  visit(block);
+  const stop = (node: SourceElement): boolean =>
+    isDecorative(node) ||
+    isPicture(node) ||
+    isSourceStands(node) ||
+    (isSourceLeaf(node) && contentOf(node) === undefined) ||
+    (!all && isSourceClosedDetails(node));
+  for (const node of walkSourceElements([block], stop)) {
+    if (!isDecorative(node) && isPicture(node)) pictures++;
+  }
   return pictures;
 }
 

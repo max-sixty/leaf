@@ -1857,16 +1857,18 @@ test("monitoring evidence moves without stealing position or the summary", async
     ['<td align="right">1,999 rows</td>', '<td align="right">2,000 rows</td>'],
   ];
   for (const [before, after] of revisions) {
-    const escaped = before
-      .trim()
-      .split(/\s+/)
-      .map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .join("\\s+");
     const pattern = new RegExp(
-      escaped
-        .replace(/>(?!$)/g, "\\s*>\\s*")
-        .replace(/>$/g, "\\s*>")
-        .replace(/(?<!^)</g, "\\s*<"),
+      before
+        .trim()
+        .split(/(\s+|[<>])/)
+        .filter(Boolean)
+        .map((part, index, parts) => {
+          if (/^\s+$/.test(part)) return "\\s+";
+          if (part === ">") return index === parts.length - 1 ? "\\s*>" : "\\s*>\\s*";
+          if (part === "<") return index === 0 ? "<" : "\\s*<";
+          return RegExp.escape(part);
+        })
+        .join(""),
     );
     expect(pattern.test(incorporated), before).toBe(true);
     incorporated = incorporated.replace(pattern, () => after);

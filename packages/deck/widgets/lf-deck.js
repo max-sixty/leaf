@@ -92,6 +92,7 @@ import { atLayoutPrecision } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { userScrollsAcross } from "/runtime/lib/scroll-range.js";
+import { elementChildren, walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { counted } from "/runtime/lib/words.js";
 
@@ -134,17 +135,12 @@ const TOUCH_CONTROLS =
 // Pure Source helpers & reactive DeckReading atom
 // ---------------------------------------------------------------------------
 
-const isCardNode = (node            )                        =>
-  typeof node !== "string" && Boolean(node.view);
-
 const cardNodesOf = (children                                   )                  =>
-  (children ?? []).filter(isCardNode);
+  elementChildren(children).filter(({ view }) => view);
 
 const sourceContainsId = (node               , targetId        )          => {
-  if (node.attrs.id === targetId) return true;
-  if (node.tag === "template" || node.opaque) return false;
-  for (const child of node.children)
-    if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
+  for (const element of walkSourceElements([node]))
+    if (element.attrs.id === targetId) return true;
   return false;
 };
 
@@ -1192,7 +1188,7 @@ export const Deck = Html.component({
     const leavingDisplay = moving ? (move?.leavingDisplay ?? null) : null;
     let cardIndex = 0;
     const authoredCards = (h.props.children ?? []).map((child) => {
-      if (!isCardNode(child)) return drawSource(h, child);
+      if (typeof child === "string" || !child.view) return drawSource(h, child);
       const idx = cardIndex++;
       const isOpen = idx === open;
       const isSettling = idx === settling;

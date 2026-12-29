@@ -577,13 +577,19 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
       "true",
     );
 
+    // The pick takes the answer back first, so the server refuses two requests.
     const gestures = await holdMatching(page, isGestureRequest);
     await page.locator("#tq-metrics").click();
-    const route = await gestures.next();
-    await expect(page.locator("#tq-metrics")).toHaveAttribute("selected", "");
-    const res = page.waitForResponse("**/api/event");
-    await refuseAttempt(route);
-    await res;
+    const refusal = async () => {
+      const route = await gestures.next();
+      await expect(page.locator("#tq-metrics")).toHaveAttribute("selected", "");
+      const res = page.waitForResponse("**/api/event");
+      await refuseAttempt(route);
+      await res;
+      await consumeBrowserErrors(page, httpErrorConsole(400));
+    };
+    await refusal();
+    await refusal();
 
     await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
     await expect(page.locator("#tq-metrics")).not.toHaveAttribute("selected", "");
@@ -598,7 +604,6 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
       ["mark", { value: ["tq-logs"] }],
       ["choose", { value: ["tq-logs"] }],
     ]);
-    await consumeBrowserErrors(page, httpErrorConsole(400));
   });
 });
 
@@ -650,16 +655,12 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
 
   await roundTrip(page);
   await expect(done).toHaveAttribute("aria-pressed", "true");
-  const events = await served.readEvents();
-  const withdrawn = new Set(
-    events.filter((e) => e.kind === "undo").map((e) => e["undoes"]),
-  );
-  const standing = events
-    .filter(
-      (e) => e.kind === "action" && e["widget"] === "tq-set" && !withdrawn.has(e["id"]),
-    )
-    .map((e) => e["verb"]);
-  expect(standing).toEqual(["choose"]);
+  const presses = (await served.readEvents()).filter((e) => e["widget"] === "tq-set");
+  expect(presses.map((e) => [e["verb"], e["detail"]])).toEqual([
+    ["choose", { value: [] }],
+    ["choose", { value: null }],
+    ["choose", { value: [] }],
+  ]);
 });
 
 test("closing a thread withdraws the question inside it", async ({

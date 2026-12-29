@@ -116,14 +116,12 @@ function picksAt(
   const { value, words } = held.detail                                            ;
   return { value: value ?? [], words: words ?? [] };
 }
-/** What the user has answered, or else the marks they never sent. */
-const answerOf = (state                         )               =>
-  picksAt(state, "choose") ?? picksAt(state, "mark");
 /** What the user has picked, sent or not. A group that takes one has no marks to add to
  *  its answer, though it may hold some from when it took several. */
 const picksOf = ({ attrs, state }              )               =>
   (Object.hasOwn(attrs ?? {}, "multiple") ? picksAt(state, "mark") : null) ??
-  answerOf(state);
+  picksAt(state, "choose") ??
+  picksAt(state, "mark");
 const ownWords = (props              ) => picksOf(props)?.words ?? [];
 const ownName = (words        )         =>
   inlineFromHtml(renderInlineMarkdown(words, pageLinks));
@@ -355,9 +353,8 @@ const allOptions = (
 const pickedIds = (
   props              ,
   options                        ,
-  picks = picksOf(props),
 )           => [
-  ...(picks?.value ??
+  ...(picksOf(props)?.value ??
     options.filter((option) => option.selected).map((option) => option.id)),
 ];
 
@@ -838,10 +835,6 @@ export const Options = Html.component({
     const own = ownWords(props).map((words) => ({ words, name: ownName(words) }));
     const { open } = model;
     const collapsed = settled && !open;
-    // What the row says the question settled on: the answer, whatever the user has
-    // marked since and not sent.
-    const answer = answerOf(state);
-    const settledOn = new Set(pickedIds(props, options, answer));
     const done = doneStands(props, h.reads.facts);
     const canChoose = available(state);
     // The one answer a question keeps as it is asked again waits to be confirmed.
@@ -888,9 +881,9 @@ export const Options = Html.component({
                   controls: optionIds,
                   names: [
                     ...options
-                      .filter((option) => settledOn.has(option.id))
+                      .filter((option) => picked.has(option.id))
                       .map((option) => option.label),
-                    ...(answer?.words ?? []).map(ownName),
+                    ...own.map(({ name }) => name),
                   ].filter(Boolean),
                   changes,
                   toggled: OptionsMessage.ToggledSettled(),

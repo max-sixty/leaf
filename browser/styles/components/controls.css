@@ -1144,11 +1144,12 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-accent);
   background: var(--lf-accent-tint);
 }
-/* Forced colours drop the tint and paint an unselected word's transparent border, which
-   would frame every word as the selected one is. Keep that border on the canvas. A
-   commit is framed at rest. */
+/* Forced colours drop the tint and paint an unselected toggle's transparent border,
+   which would frame every toggle as the selected one is. Keep that border on the
+   canvas. A commit is framed at rest. */
 @media (forced-colors: active) {
-  .lf-btn:not(.lf-commit):is([aria-pressed="false"], [aria-checked="false"]) {
+  .lf-btn:not(.lf-commit):is([aria-pressed="false"], [aria-checked="false"]),
+  .lf-symbol-action:is([aria-pressed="false"], [aria-checked="false"]) {
     border-color: Canvas;
   }
 }

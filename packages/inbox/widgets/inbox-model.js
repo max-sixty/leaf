@@ -1,15 +1,13 @@
-/* Compiled from inbox-model.ts by build/typescript.mjs; edit that file. */ /* Pure decision-flattening, filtering, snooze-signature, URL-building, and prefetch
+/* Compiled from inbox-model.ts by build/typescript.mjs; edit that file. */ /* Pure decision-flattening, filtering, park-signature, URL-building, and prefetch
  * rules for `<lf-inbox>`. Reads `ServedLivePage` entries from `readLivePages` directly
  * (no DOM globals, no extra server endpoint). */
+
 import {
   buildPageTargetUrl,
   rewriteSameHostUrl,
 
 } from "/runtime/lib/same-host-url.js";
 import { Schema } from "/vendor/effect-ui.js";
-
-
-/** The signature each decision was snoozed at, or null once unsnoozed. */
 
 
 export const InboxDecision = Schema.Struct({
@@ -85,20 +83,20 @@ export function buildOpenPageUrl(decision               , base          )       
   });
 }
 
-/** Signature identifying one version of a decision so a snoozed item automatically
+/** Signature identifying one version of a decision so a parked item automatically
  *  resurfaces if its id or prompt changes. */
-export function snoozeSignature(decision               )         {
+export function parkSignature(decision               )         {
   return `${decision.id}:${decision.title}`;
 }
 
-export function isSnoozed(decision               , snoozed            )          {
-  return snoozed[decision.key] === snoozeSignature(decision);
+export function isParked(decision               , parked           )          {
+  return parked[decision.key] === parkSignature(decision);
 }
 
-/** Partition live decisions into open and snoozed lists, applying the filter query. */
+/** Partition live decisions into open and parked lists, applying the filter query. */
 export function partitionDecisions(
   decisions                          ,
-  snoozed            ,
+  parked           ,
   search        ,
 )
 
@@ -116,16 +114,16 @@ export function partitionDecisions(
   };
 
   const open                  = [];
-  const snoozedItems                  = [];
+  const parkedItems                  = [];
   for (const item of decisions) {
     if (!matches(item)) continue;
-    if (isSnoozed(item, snoozed)) snoozedItems.push(item);
+    if (isParked(item, parked)) parkedItems.push(item);
     else open.push(item);
   }
-  return { open, snoozedItems };
+  return { open, parkedItems };
 }
 
-/** Next open decision key to offer after acting on or snoozing `currentKey`. */
+/** Next open decision key to offer after acting on or parking `currentKey`. */
 export function nextKeyAfter(
   open                          ,
   currentKey               ,

@@ -20,6 +20,7 @@
     "allowJs": true,
     "allowUnusedLabels": false,
     "allowUnreachableCode": false,
+    "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
@@ -35,13 +36,19 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        "ignoreEffectSuggestionsInTscExitCode": false,
         "diagnosticSeverity": {
           "unstableApiUsage": "off",
           "experimentalApiUsage": "off",
           "schemaNumber": "off",
-          "abortControllerInEffect": "off",
-          "globalErrorInEffectCatch": "off",
-          "unknownInEffectCatch": "off"
+          "globalDateInEffect": "error",
+          "runEffectInsideEffect": "error",
+          "unsafeEffectTypeAssertion": "error",
+          "promiseRaceInEffect": "error",
+          "promiseAllInEffect": "error",
+          "globalConsoleInEffect": "error",
+          "globalRandomInEffect": "error",
+          "cryptoRandomUUIDInEffect": "error"
         }
       }
     ]
@@ -58,7 +65,7 @@
     "../../tests/in_page/*.ts",
     "../../tests/fixtures/widgets/*.ts",
     "../../tests/fixtures/packages/*/widgets/*.ts",
-    "../../dev/leaf_dev/in_page/*.ts"
+    "../../dev/in_page/*.ts"
   ],
   "exclude": ["../../packages/*/scripts"]
 }

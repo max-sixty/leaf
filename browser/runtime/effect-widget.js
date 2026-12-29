@@ -19,8 +19,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { Views } from "./base/views.js";
-import { isWidgetHost } from "./base/ui-marks.js";
-import { drawingWidget } from "./base/widget-roots.js";
+import { widgetAt } from "./base/widget-roots.js";
 
 import { registerContribution } from "./features/contributions.js";
 
@@ -45,7 +44,6 @@ import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
 import {
-  drawNodes,
   SourceNodes,
   sourceText,
 
@@ -54,11 +52,10 @@ import { sourceInline } from "./readings/passages.js";
 import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 
-import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { OfferAnswers } from "./records/questions/offered.js";
 import { questionScope } from "./state/work/source.js";
 import { ScopeKeys,                     } from "./dom/keyboard/shown-keys.js";
-
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta,                 } from "./state/widget-output.js";
 
@@ -130,24 +127,6 @@ export const InputReading =              () =>
       isRecord(reading) && "value" in reading && "origin" in reading,
   );
 
-/** Draw authored `children` inside Leaf's standard `<div data-lf-authored>` slot so
- *  widgets do not repeat `data-lf-authored` wrappers by hand. */
-export function drawAuthored     (
-  h             ,
-  children                       ,
-  options
-
-
-
-   ,
-) {
-  let box = h.span.attr("data-lf-authored", "");
-  if (options?.key !== undefined) box = box.key(options.key);
-  if (options?.class) box = box.class(options.class);
-  box = box.style(options?.style ?? { display: "contents" });
-  return box.children(drawNodes(h, children));
-}
-
 
 
 // ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
@@ -160,8 +139,7 @@ const declaredOn = new WeakMap                                       ();
 
 // The widget whose view drew `at`: `at` itself where it is the widget's own `<tag>`.
 const drawerOf = (at             )                          => {
-  const owner =
-    at instanceof Element && isWidgetHost(at) ? at : at ? drawingWidget(at) : null;
+  const owner = at && widgetAt(at);
   return owner instanceof HTMLElement ? owner : undefined;
 };
 
@@ -198,8 +176,6 @@ export function declare(node      , declarations              )             {
 }
 
 /** One command of a widget's keys, as the view knows it now (`withKeys`). */
-
-
 
 
 
@@ -288,13 +264,13 @@ const HostKeyScope = Component.define({
   },
 }).logic({ init: () => null, update: {} });
 
-const keyRow =      (row               , keys                   )         => {
+const keyRow =      (row               )         => {
   const description = inlineText(row.description);
   return {
     command: row.id,
     title: inlineText(row.title),
     ...(description && { description }),
-    keys,
+    keys: row.keys ?? [],
     ...(row.label && { label: row.label }),
     does:
       row.when === false
@@ -326,9 +302,9 @@ const fieldMarks = (scope        , bindings                   ) => {
  *  message, as a click on the control does.
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
- *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
- *  `decision`, to a surface that answers it away from the widget, as Questions does
- *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
+ *  a question (`question`, as `h.props.id` names it) offers its answers, the rows marked
+ *  `answer`, to a surface that answers it away from the widget, as Questions does
+ *  (records/questions/offered.ts), and their digits report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
  *  that stands for the question (state/work/source.ts, `questionScope`). */
 export function withKeys
@@ -337,27 +313,25 @@ export function withKeys
  (h             , { title, rows, at }                , view                         ) {
   // A view that draws two scopes gives each its own title, which tells them apart.
   const name = `widget:${h.id("keys", title ?? "")}`;
-  const pressed = (scoped                          ) => ({
+  const pressed = {
     Pressed: ({ command }                     ) =>
-      scoped.find(({ id }) => id === command)?.message       ,
-  });
-  // An answer whose keys answer the question wherever the user is in it stands only in
-  // the question's scope; any other row stands where the view's scope does.
-  const local = rows.filter(({ decision, contextKeys }) => !decision || !contextKeys);
+      rows.find(({ id }) => id === command)?.message       ,
+  };
+  // An answer with no keys of its own stands in the question's scope alone.
   const scope           = {
     scope: name,
     title,
     stands: "around",
-    rows: local.map((row) => keyRow(row, row.keys ?? [])),
+    rows: rows.filter(({ answer, keys }) => !answer || keys?.length).map(keyRow),
   };
-  const answers = rows.filter(({ decision }) => decision);
+  // An answer with no message is one the browser gives itself.
+  const answers = rows.filter(({ answer, message }) => answer && message !== undefined);
   const { id: asking, exhibit } = (h.props ?? {})
 
 
    ;
   const question =
     answers.length && asking && !exhibit ? questionScope(`widget:${asking}`) : null;
-  const keyed = answers.filter(({ contextKeys }) => contextKeys?.length);
   return ScopeKeys(h, {
     key: `keys:${title ?? ""}`,
     // The keys stand around the widget's own drawing, so a failure there is the
@@ -367,23 +341,8 @@ export function withKeys
     props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
     view: (keys) =>
       contents(h, [
-        KeyScopeHere(h, { key: "keys", props: { scope }, onEmit: pressed(local) }),
+        KeyScopeRows(h, { key: "keys", props: { scope }, onEmit: pressed }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
-        question &&
-          keyed.length > 0 &&
-          KeyScopeHere(h, {
-            key: "answers",
-            props: {
-              scope: {
-                scope: question,
-                of: name,
-                title,
-                stands: "around",
-                rows: keyed.map((row) => keyRow(row, row.contextKeys ?? [])),
-              },
-            },
-            onEmit: pressed(keyed),
-          }),
         question &&
           OfferAnswers(h, {
             key: "offer",
@@ -391,22 +350,19 @@ export function withKeys
               offer: {
                 question,
                 of: name,
-                // An answer with no message is one the browser gives itself.
-                answers: answers
-                  .filter(({ message }) => message !== undefined)
-                  .map((row) => ({
-                    command: row.id,
-                    title: row.title,
-                    ...(row.description && { description: row.description }),
-                    keys: row.contextKeys ?? [],
-                    available: row.when !== false,
-                    recommended: Boolean(row.recommended),
-                    chosen: Boolean(row.chosen),
-                    commits: Boolean(row.commits),
-                  })),
+                title,
+                answers: answers.map((row) => ({
+                  command: row.id,
+                  title: row.title,
+                  ...(row.description && { description: row.description }),
+                  available: row.when !== false,
+                  recommended: Boolean(row.recommended),
+                  chosen: Boolean(row.chosen),
+                  commits: Boolean(row.commits),
+                })),
               },
             },
-            onEmit: pressed(answers),
+            onEmit: pressed,
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
         // A view may give several nodes as an array, which stand in its place in order.

@@ -1,14 +1,10 @@
-/* The keyboard: what the document's root hosts for every owner that gives it commands
-   (key-scopes.ts), and the one child that hears a key.
+/* The one child of the document's root that hears a key.
 
-   `Keyboard` folds the scopes reported and where the user is into one reading
-   (`readKeys`), which every reader of the keys takes from it, and `Keys` folds the same
-   reads as it draws the listeners, so a key reaches the reading as it stands when the key
-   is heard. `KeyListener` subscribes to the keys that reading says run something, and
-   `CloseRequests` to the platform's request to close something; each tells `KeyPresses`
-   which command was asked for, and its owner, and no other, takes it from there. A click
-   on a control that runs a command of its own scope says that command ran, as a press
-   does (`clickedCommands`).
+   `KeyListener` subscribes to the keys the keyboard's reading says run something
+   (shown-keys.ts, `Keyboard`), and `CloseRequests` to the platform's request to close
+   something; each asks for the command (key-scopes.ts, `askKey`), and its owner, and no
+   other, hears it. A click on a control that runs a command of its own scope says that
+   command ran, as a press does (`clickedCommands`).
 
    So a press decides nothing. What it does was settled when the owner last drew or the
    user last moved, and the owner that hears it acts as it would for its button. */
@@ -26,134 +22,18 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
-import { offlineInteractive } from "../../state/context.js";
+import { isHTML } from "../../lib/shadow-tree.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
+import { onCurrentLocation } from "../focus.js";
 import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
-import { hearHandedKeys } from "../../base/field-keys.js";
-import { KeyLocationShare, scopesAround } from "./key-location.js";
-import {
-  KeyAddress,
-  KeyInput,
-  KeyReading,
-  KeyScope,
-  KeyBinding,
-  readKeys,
-  type KeyLocation,
-} from "./key-reading.js";
-import {
-  FiledPresses,
-  KeyPress,
-  KeyPresses,
-  KeyPressesMessage,
-  KeyReports,
-  SayRan,
-  ScopesHere,
-  pressedRow,
-  sayRan,
-} from "./key-scopes.js";
-import { AskedOutside } from "./outside-keys.js";
-import { KeyboardMirror, keyReading } from "./shown-keys.js";
-
-/** The scopes owners report, while they report them. */
-const ReportedKeys = Component.define({
-  name: "KeyReports",
-  model: Schema.Null,
-  message: Schema.Never,
-  shares: {
-    key: KeyReports,
-    schema: Schema.Array(KeyScope),
-    value: ({ collected }) => collected,
-    collects: { schema: KeyScope },
-  },
-}).make({ init: () => null, update: {} });
-
-/** What the reading is folded from: the scopes reported and filed, where the user is, and
- *  whether the printed keys are on. */
-const readFrom = {
-  scopes: KeyReports,
-  here: ScopesHere,
-  location: KeyLocationShare,
-  quick: QuickShortcuts,
-};
-const readingOf = ({
-  scopes,
-  here,
-  location,
-  quick,
-}: {
-  scopes: readonly KeyScope[];
-  here: readonly KeyScope[];
-  location: KeyLocation;
-  quick: boolean;
-}) => {
-  const reported = [...scopes, ...here];
-  // An exported page keeps the keys of what it shows, a widget's or an element's, and
-  // none of the page's or the chrome's, whose commands need the live page.
-  const input = {
-    location,
-    scopes: offlineInteractive
-      ? reported.filter(({ stands }) => stands === "around")
-      : reported,
-  };
-  return { input, reading: readKeys(input, quick) };
-};
-
-/** What each key does now, with what it was read from. It keeps no state. */
-export const Keyboard = Component.define({
-  name: "Keyboard",
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: readFrom,
-  shares: { value: ({ reads }) => readingOf(reads) },
-}).make({ init: () => null, update: {} });
-
-/** The last command asked for. */
-const PressedKeys = Component.define({
-  name: "KeyPresses",
-  model: Schema.NullOr(KeyPress),
-  message: KeyPressesMessage,
-  reads: {
-    asked: {
-      provider: AskedOutside,
-      onChange: (asked) => (asked ? KeyPressesMessage.Pressed(asked) : undefined),
-    },
-    reported: KeyReports,
-    here: ScopesHere,
-  },
-  shares: {
-    key: KeyPresses,
-    schema: Schema.NullOr(KeyPress),
-    value: ({ model }) => model,
-    receives: ["Pressed"],
-  },
-  // A press belongs to the visit it happened in.
-  restore: false,
-}).make({
-  init: () => null,
-  update: {
-    // A view's command says it ran here, from its row as the view reported it. A row with
-    // a key of its own and a door (`through`) is the copy a door's scope offers of a row
-    // its owner reports with none, as Go-to's `g T` is: its press goes on to that row,
-    // which says it ran.
-    Pressed: ($, { to, binding }) => {
-      const press = { count: ($.model?.count ?? 0) + 1, to, binding };
-      const row = pressedRow(press, ...$.reads.reported, ...$.reads.here);
-      const told = $.set(press).run(FiledPresses.set(to.scope, press));
-      return row && !(row.through && row.keys.length)
-        ? told.run(SayRan.make({ row, binding }))
-        : told;
-    },
-  },
-});
-
-/** The keyboard's state, for the document's root to host (document-root.ts). */
-export const keyboardProviders = [ReportedKeys, Keyboard, PressedKeys] as const;
-
-// ---------------------------------------------------------------------------
-// Hearing a key
-// ---------------------------------------------------------------------------
+import { hearHandedKeys, keepFieldKeys } from "../../base/field-keys.js";
+import { coarsePointer } from "../../base/pointer.js";
+import { scopesAround } from "./key-location.js";
+import { KeyAddress, KeyBinding } from "./key-reading.js";
+import { AskKey, sayRan } from "./key-scopes.js";
+import { Keyboard, keyReading } from "./shown-keys.js";
 
 const ListenerMessage = UiSchema.TaggedEnum({
   PressedKey: { binding: Schema.NullOr(Schema.String), to: KeyAddress },
@@ -210,7 +90,7 @@ const printedKey = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
    scripts once it has drawn the page (records/leaf-root.ts, `runHeadScripts`), so the
    page's listeners on the document and the window stand after this one, and hear only the
    keys Leaf leaves (`hearing`). */
-const KeyListener = Html.component({
+const KeyListener = Component.define({
   name: "KeyListener",
   props: Schema.Struct({
     bindings: Schema.Array(KeyBinding),
@@ -229,11 +109,10 @@ const KeyListener = Html.component({
   }),
   model: Schema.Null,
   message: ListenerMessage,
-}).make({
+}).logic({
   init: () => null,
   update: {
-    PressedKey: ($, { binding, to }) =>
-      $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
+    PressedKey: ($, { binding, to }) => $.run(AskKey.make({ to, binding })),
     HeldKey: ($) => $.model,
   },
   subscriptions: ({ props: { bindings, waits, misses, printed, spares, quick } }) => {
@@ -256,7 +135,6 @@ const KeyListener = Html.component({
     };
     return [HtmlSubscription.onDocument("keydown", hear, { preventDefault: true })];
   },
-  view: (h) => contents(h, []),
 });
 /* The host's own source, with the keys handed over from short of the document heard as a
    key on the document is. A `native` listener takes its keys and leaves the browser its
@@ -350,30 +228,25 @@ const closeRequests = (layers: number) =>
       );
     }),
   );
-const CloseRequests = Html.component({
+const CloseRequests = Component.define({
   name: "CloseRequests",
   props: Schema.Struct({ closes: KeyAddress, layers: Schema.Number }),
   model: Schema.Null,
   message: CloseMessage,
-}).make({
+}).logic({
   init: () => null,
   update: {
-    Requested: ($) =>
-      $.send(
-        KeyPresses,
-        KeyPressesMessage.Pressed({ binding: null, to: $.props.closes }),
-      ),
+    Requested: ($) => $.run(AskKey.make({ to: $.props.closes, binding: null })),
   },
   subscriptions: ({ props: { layers } }) => [closeRequests(layers)],
-  view: (h) => contents(h, []),
 });
 
 /* A click on a control that names a command its own scope offers (`data-lf-command`, which
    `ScopeKeys`' `control` part marks) runs that command there, as a key in that scope would,
    so it says it ran as a press does (`sayRan`), with the command's words and whether
    it takes the user somewhere. A control that only asks for a command by its address,
-   as a menu row or a tab does, stands in no scope offering it, and its press says it
-   ran where it reaches the owner. */
+   as a menu row or a tab does, stands in no scope offering it, and `askKey` says it
+   ran. */
 const KEY_COMMAND = "data-lf-command";
 const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistry> =
   Subscription.make("clicked-commands", [], () =>
@@ -400,7 +273,7 @@ const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistr
           const names = scopesAround(control);
           const offered = () =>
             keyReading((atom) => registry.get(atom))
-              ?.input.scopes.filter(
+              .input.scopes.filter(
                 ({ stands, scope }) => stands === "around" && names.has(scope),
               )
               .flatMap(({ rows }) => rows)
@@ -438,33 +311,23 @@ const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistr
     ).pipe(Stream.fromEffect, Stream.drain),
   );
 
-const KeysMessage = UiSchema.TaggedEnum({
-  ReadKeys: { input: KeyInput, reading: KeyReading },
-});
-/** Hears the page's keys, from a reading it folds as it draws from what `Keyboard` reads.
- *  A component's `subscriptions` see its props and not what it reads, so the reading
- *  reaches the listener as a prop. Effect UI draws the components above a listener
- *  before it hands the listener a key, and a provider the root hosts is not among them,
- *  so the listener reads the scopes and the user's place as they stand when the key is
- *  heard: a key the let-go hands over reads from where it left the user
- *  (panel/page-keys/controller.ts). Every other reader takes `Keyboard`'s, through the
- *  mirror or `reads`. */
+/** Hears the page's keys, and draws nothing. A component's `subscriptions` see its
+ *  props and not what it reads, so the reading reaches the listener as a prop. Effect UI
+ *  draws the components above a listener before it hands the listener a key, so a
+ *  key reads the scopes and the user's place as they stand when it is heard: one the
+ *  let-go hands over reads from where it left the user
+ *  (panel/page-keys/controller.ts). */
 export const Keys = Html.component({
   name: "Keys",
   model: Schema.Null,
-  message: KeysMessage,
-  reads: {
-    ...readFrom,
-    keyboard: { provider: Keyboard, onChange: (value) => KeysMessage.ReadKeys(value) },
-  },
+  message: Schema.Never,
+  reads: { keyboard: Keyboard, quick: QuickShortcuts },
 }).make({
   init: () => null,
-  update: {
-    ReadKeys: ($, { input, reading }) => $.run(KeyboardMirror.set({ input, reading })),
-  },
+  update: {},
   subscriptions: () => [clickedCommands],
   view: (h) => {
-    const { input, reading } = readingOf(h.reads);
+    const { input, reading } = h.reads.keyboard;
     const { bindings, waits, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [
@@ -494,3 +357,23 @@ export const Keys = Html.component({
     ]);
   },
 });
+
+/** Makes each `.lf-search-input` (lib/controls.js, `searchFieldMarks`) keep its keys with
+ *  Leaf once focus lands on it, after the listeners its own view gave it, across open
+ *  shadow trees too. On a phone, a Return neither answers puts the keyboard away, which
+ *  can cover all the search found: the browser reports the words as changed at that Return. */
+export const searchFieldsLayer = Layer.effectDiscard(
+  registered(() => {
+    const kept = new WeakSet<HTMLElement>();
+    const keep = (node: Element | null) => {
+      if (!isHTML(node, "input") || !node.matches(".lf-search-input") || kept.has(node))
+        return;
+      kept.add(node);
+      keepFieldKeys(node);
+      node.addEventListener("change", () => {
+        if (coarsePointer.matches) node.blur();
+      });
+    };
+    return onCurrentLocation(keep);
+  }),
+);

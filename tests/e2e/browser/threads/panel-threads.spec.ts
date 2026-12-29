@@ -5,13 +5,11 @@ import {
   openPanelThread,
   PANEL_THREAD,
   panelField,
-  postUserEvent,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { runLeaf } from "../../harness/serve.ts";
 import {
   openPage,
   panelSettled,
@@ -28,12 +26,11 @@ const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 
 for (const replySize of ["short", "tall"] as const) {
   test(`an idle open panel thread shows appended replies without moving reading (${replySize})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = await postUserEvent(served.baseUrl, {
+    const root = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Keep the discussion here.",
@@ -57,12 +54,14 @@ for (const replySize of ["short", "tall"] as const) {
     const sentence = "The answer arrived without another click.";
     const words =
       replySize === "tall" ? Array(30).fill(sentence).join("\n\n") : sentence;
-    const reply = JSON.parse(
-      await runLeaf(
-        ["thread", "reply", served.pageDir, root.id, "--text", words],
-        isolatedSession.env,
-      ),
-    ) as { id: string };
+    const reply = await served.leafJson<{ id: string }>([
+      "thread",
+      "reply",
+      served.pageDir,
+      root.id,
+      "--text",
+      words,
+    ]);
 
     await told(page);
     await expect(thread.locator(`.lf-msg[data-lf-event="${reply.id}"]`)).toBeVisible();
@@ -85,14 +84,13 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
   test.use({ watchShifts: false });
 
   test("walking the threads lands each on its latest message", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
     const roots: string[] = [];
     for (let i = 0; i < 8; i += 1) {
-      const root = await postUserEvent(served.baseUrl, {
+      const root = await served.postEvent({
         kind: "comment",
         revision: 1,
         text: `Thread ${i} opening. ${LANDING_WORDS}`,
@@ -102,12 +100,16 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
       for (let turn = 1; turn < turns; turn += 1) {
         const text = `Turn ${turn} of thread ${i}. ${LANDING_WORDS}`;
         if (turn % 2 === 1) {
-          await runLeaf(
-            ["thread", "reply", served.pageDir, root.id, "--text", text],
-            isolatedSession.env,
-          );
+          await served.run([
+            "thread",
+            "reply",
+            served.pageDir,
+            root.id,
+            "--text",
+            text,
+          ]);
         } else {
-          await postUserEvent(served.baseUrl, {
+          await served.postEvent({
             kind: "reply",
             parent: root.id,
             revision: 1,
@@ -166,19 +168,18 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
   });
 
   test("agent titles update live without losing the user's draft", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
     const opening = "I was wondering which space would be easier for everyone to find.";
-    const root = await postUserEvent(served.baseUrl, {
+    const root = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: opening,
       anchor: { element: "h-how" },
     });
-    const other = await postUserEvent(served.baseUrl, {
+    const other = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Keep the filter rows compact.",
@@ -192,10 +193,7 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
     const editor = panelField(page);
     await writeField(editor, "Keep this unfinished reply");
     for (const name of ["Workshop venue", "Terrace accessibility"]) {
-      await runLeaf(
-        ["thread", "edit", served.pageDir, root.id, "--title", name],
-        isolatedSession.env,
-      );
+      await served.run(["thread", "edit", served.pageDir, root.id, "--title", name]);
       await told(page);
       await expect(title).toHaveText(name);
       await expect(editor).toHaveJSProperty("value", "Keep this unfinished reply");
@@ -224,21 +222,17 @@ test.describe("panel thread navigation, titles, and rewrites", () => {
   });
 
   test("the user rewrites their own message where it stands", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(THREAD_DIFF_PAGE);
-    const mine = await postUserEvent(served.baseUrl, {
+    const mine = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Fit the north bracket.",
       anchor: { element: "cd-q" },
     });
-    await runLeaf(
-      ["thread", "reply", served.pageDir, mine.id, "--text", "Fitted."],
-      isolatedSession.env,
-    );
+    await served.run(["thread", "reply", served.pageDir, mine.id, "--text", "Fitted."]);
 
     await openPage(page, served.url);
     await resized(page, 1200, 900);

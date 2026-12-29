@@ -70,7 +70,7 @@
  * does. The user chose this over a field that showed a finger only a rule above blank
  * space until tapped. The page's field says Comment on before selected words the same way.
  * After the status it says Comment… at its end, since the status alone doesn't show that
- * the field takes words. They chose a notice's press, so a Resolve that moves the panel on
+ * the field takes words. They chose a notice's press, so a Resolve
  * says which thread it resolved and offers its next step there, over Undo and ⌘Z after a
  * Resolve. They chose Next question at rest, while `q` would take them anywhere, over
  * Comment and c, since from reading or backing out `q` is the press they most often make

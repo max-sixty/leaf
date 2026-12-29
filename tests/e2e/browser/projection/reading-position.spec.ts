@@ -10,17 +10,18 @@ import {
   openDevtools,
   openQuestions,
   panelField,
-  postUserEvent,
+  saveSource,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
+  panelMenuAt,
   panelSettled,
   panelView,
   paneScrollBehavior,
@@ -35,15 +36,8 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { waitUntilPresented } from "../navigation/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
-import {
-  LIVE_READING,
-  LIVE_V1,
-  LIVE_V2,
-  openVersionsMenu,
-  saveSource,
-} from "./helpers.ts";
+import { LIVE_READING, LIVE_V1, LIVE_V2 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -439,7 +433,7 @@ for (const [label, head, carded] of [
       };
       const served = await serve(source("Report", said), { files });
       if (carded) {
-        await postUserEvent(served.baseUrl, {
+        await served.postEvent({
           kind: "comment",
           revision: 1,
           text: "When will Dana know?",
@@ -770,7 +764,7 @@ test("a heading scrolled partly past stays put across revisions and version trav
 
   clipped = await clipHeading();
   await (
-    await openVersionsMenu(page)
+    await panelMenuAt(page, "versions")
   )
     .locator(".lf-fp-version")
     .filter({ hasText: /^\s*v1(?!\d)/ })
@@ -1378,10 +1372,7 @@ for (const late of ["picture", "widget"] as const) {
         Array.from({ length: 60 }, (_, n) => `Line ${n} of the notes.\n`).join(""),
         "utf8",
       );
-      await runLeaf(
-        ["file", "bind", served.pageDir, "notes", notesPath],
-        isolatedSession.env,
-      );
+      await served.run(["file", "bind", served.pageDir, "notes", notesPath]);
       above = '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>';
       routePattern = "**/api/files/notes";
     }
@@ -1403,7 +1394,7 @@ ${above}
     await holdRoutes(page, routePattern, async (firstHeld) => {
       await page.goto(`${served.baseUrl}#arrival`, { waitUntil: "commit" });
       await firstHeld;
-      await waitUntilPresented(page);
+      await waitUntilReady(page, null, { through: "presented" });
     });
 
     await waitUntilReady(page);
@@ -1650,7 +1641,6 @@ test.describe("watched shifts", () => {
   test.use({ watchShifts: true });
 
   test("live news keeps the reading draft in the thread being written in", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1660,7 +1650,7 @@ test.describe("watched shifts", () => {
         `<p>Further context. ${"Context. ".repeat(300)}</p></main>`,
     );
     const served = await serve(source);
-    const root = served.appendEvent({
+    const root = await served.appendEvent({
       kind: "comment",
       author: "user",
       revision: 1,
@@ -1720,19 +1710,16 @@ test.describe("watched shifts", () => {
 
     const aboveTheEditor = async () => (await resolve.boundingBox())!.y;
 
-    await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
-    await runLeaf(
-      [
-        "task",
-        "status",
-        served.pageDir,
-        root.id,
-        "running",
-        "--text",
-        "Checking the order of these jobs",
-      ],
-      isolatedSession.env,
-    );
+    await served.run(["page", "claim", served.pageDir]);
+    await served.run([
+      "task",
+      "status",
+      served.pageDir,
+      root.id,
+      "running",
+      "--text",
+      "Checking the order of these jobs",
+    ]);
     await told(page);
     await expect(panelField(page)).toHaveAttribute("placeholder", /Checking the order/);
     await expect(thread.locator(".lf-thread-working")).toHaveCount(1);
@@ -1745,7 +1732,7 @@ test.describe("watched shifts", () => {
       { length: 12 },
       () => "The first job needs a careful explanation.",
     ).join("\n\n");
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       parent: root.id,

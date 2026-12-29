@@ -5,12 +5,20 @@ import path from "node:path";
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
+  type Box,
+  boxOf,
   centre,
+  cursorAt,
+  DEFAULT_STROKE,
+  dispatchPaste,
+  drawOver,
   modeExit,
   openDevtools,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
+  pasteImage,
+  type Point,
   storedDrafts,
   textField,
   writeField,
@@ -25,12 +33,15 @@ import {
   type ServeFixture,
 } from "../harness/serve.ts";
 import {
+  expectNear,
+  expectNearArray,
   holdRoutes,
   openPage,
+  PANEL,
+  panelControl,
   panelSettled,
   pressDraftControl,
   readTraffic,
-  panelControl,
   rendered,
   resized,
   sending,
@@ -42,33 +53,22 @@ import {
 import {
   BOX as FIELD,
   chooseCommentTarget,
-  dispatchPaste,
-  pasteImage,
   SAMPLE_PNG,
   solidPng,
 } from "./drafts/helpers.ts";
 import {
-  type Box,
-  cursorAt,
   type DrawingPayload,
-  drawOver,
   expectDrawMode,
-  expectNearArray,
   MAP_CHOICE_PAGE,
   markBox,
   markRelation,
-  type Point,
   pressed,
   sendDrawing,
-  STROKE,
   strokeOver,
   SWATCH_PAGE,
   trace,
 } from "./drawing-helpers.ts";
-import { expectNear } from "./margin/helpers.ts";
-import { PANEL } from "./navigation/helpers.ts";
 import { THREAD_DIFF_PAGE } from "./threads/support.ts";
-import { boxOf } from "./widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -274,7 +274,7 @@ test("a drawing uses its anonymous SVG inside its semantic figure", async ({
 
   await drawOver(page, second);
   const start = await nativeInkStart(page, secondSel);
-  expectNearArray(start, await pressedInView(STROKE[0], 20, 30), 0.03);
+  expectNearArray(start, await pressedInView(DEFAULT_STROKE[0], 20, 30), 0.03);
 
   await renderDrawing.call("panTo", second, "50 50 400 160");
   await rendered(page);
@@ -290,11 +290,9 @@ test("a drawing uses its anonymous SVG inside its semantic figure", async ({
   await rendered(page);
   expectNearArray(await nativeInkStart(page, secondSel), start, 0.03);
 
-  const moved = STROKE.map(([x, y]) => [x - 30 / 400, y - 20 / 160] as const) as [
-    Point,
-    Point,
-    Point,
-  ];
+  const moved = DEFAULT_STROKE.map(
+    ([x, y]) => [x - 30 / 400, y - 20 / 160] as const,
+  ) as [Point, Point, Point];
   await strokeOver(page, second, moved);
   const again = await pressedInView(moved[0], 50, 50);
   await sendDrawing(page, "the second anonymous sketch");
@@ -950,7 +948,7 @@ test("Draw mode leaves an inline thread's reply usable, and writing in it ends t
   serve,
 }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1245,7 +1243,7 @@ test("a drawing can be sent without words", async ({ page, serve }) => {
 
 test("an inline thread keeps drawing context on the page", async ({ page, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1384,7 +1382,7 @@ test("a resolved thread's link opens the version with its drawing on it", async 
   await modeExit(page).click();
   const drawn = await markRelation(page, POSTED, "#plinth");
   const thread = String((await lastEvent(served))["id"]);
-  served.appendEvent({ kind: "resolve", author: "agent", thread, revision: 1 });
+  await served.appendEvent({ kind: "resolve", author: "agent", thread, revision: 1 });
   await told(page);
   await expect(page.locator(POSTED)).toHaveCount(0);
 
@@ -1485,7 +1483,7 @@ test("a drawing stays on its element when a reply moves its thread to another", 
   await modeExit(page).click();
   const before = await markBox(page, POSTED);
   const id = String((await lastEvent(served))["id"]);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: id,
@@ -1589,7 +1587,7 @@ test("a drawing captured on a scaled SVG keeps its local feature", async ({
   await drawOver(page, target);
   await expect(page.locator(PENDING)).toHaveCount(1);
   const scaled = await boxOf(target);
-  const [px, py] = pressed(scaled, STROKE[0]);
+  const [px, py] = pressed(scaled, DEFAULT_STROKE[0]);
   const [fx, fy] = [(px - scaled.x) / scaled.width, (py - scaled.y) / scaled.height];
   await sendDrawing(page, "the drawing on the scaled SVG");
   const drawing = (await lastEvent(served))["drawing"] as DrawingPayload;
@@ -1951,8 +1949,8 @@ test("drawing strokes keep their pixels across resize, addition, send, and repla
   expect(path).toBeTruthy();
   expectNear(
     (await markRelation(page, PENDING, "#prose"))[2],
-    Math.max(local(drawnAt, STROKE[2])[0], local(narrow, added[2])[0]) -
-      Math.min(local(drawnAt, STROKE[0])[0], local(narrow, added[0])[0]),
+    Math.max(local(drawnAt, DEFAULT_STROKE[2])[0], local(narrow, added[2])[0]) -
+      Math.min(local(drawnAt, DEFAULT_STROKE[0])[0], local(narrow, added[0])[0]),
     0.02,
   );
   expect(path!.startsWith(`${originalPath!} M`)).toBe(true);
@@ -1965,7 +1963,7 @@ test("drawing strokes keep their pixels across resize, addition, send, and repla
   const event = await lastEvent(served);
   const drawing = event["drawing"] as DrawingPayload;
   expect(drawing.strokes).toHaveLength(2);
-  expectNearArray(drawing.strokes[0]![0]!, local(drawnAt, STROKE[0]), 0.02);
+  expectNearArray(drawing.strokes[0]![0]!, local(drawnAt, DEFAULT_STROKE[0]), 0.02);
   expectNearArray(drawing.strokes[1]![0]!, local(narrow, added[0]), 0.02);
   const posted = `${POSTED}[data-lf-thread="${String(event["id"])}"]`;
   await expect(page.locator(posted)).toHaveCount(1);

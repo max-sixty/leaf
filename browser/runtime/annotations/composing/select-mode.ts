@@ -17,7 +17,7 @@ import {
 import { Context, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
-import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { releaseFocus } from "../../dom/focus-layers.js";
 import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
@@ -68,7 +68,9 @@ class PickerMeasure extends Context.Service<PickerMeasure, HintMeasure>()(
 const openedAt = createStateAtom(pointerAt());
 /** Whether the pointer has moved since the mode opened, so the user may be choosing with
  *  it. Until then they may be choosing by letter, with the pointer left over a gap in a
- *  container as large as the window, all of which the aim would fill. */
+ *  container as large as the window, all of which the aim would fill. The maintainer
+ *  kept this, and the fill, over an aim of brackets alone, which could show at once as
+ *  Alt's aim does. */
 export const pointsAtTarget = (get: AtomRead) =>
   choosingTarget(get) && !Equal.equals(pointerAt(), get(openedAt.atom));
 // Whether a finger opened the mode from the menu, which has no key to type a letter with.
@@ -200,10 +202,7 @@ export const selectDoor = (get: AtomRead): KeyRow => ({
   description: "Comment on an element",
   keys: ["s"],
   touch: { words: "Select mode", group: "annotate" },
-  does:
-    anchoringIsReady(get) && !pageModeStands(get, "select-mode")
-      ? "runs"
-      : "unavailable",
+  does: runsIf(anchoringIsReady(get) && !pageModeStands(get, "select-mode")),
 });
 /** The mode's keys while it chooses a target, with page search's way in among them. Escape
  *  takes back a typed letter in a row of its own, so the way out always says what it
@@ -224,14 +223,14 @@ export const selectKeys = (get: AtomRead, searchDoor: KeyRow): KeyScope => {
         label: "a–z",
         travels: true,
         listed: "keys",
-        does: get(letters.offered) ? "runs" : "unavailable",
+        does: runsIf(get(letters.offered)),
       },
       ...walkRows(get),
       {
         command: "targeting.letter.back",
         title: "back one letter",
         keys: ["Escape"],
-        does: typed ? "runs" : "unavailable",
+        does: runsIf(typed),
       },
       {
         command: "targeting.back",

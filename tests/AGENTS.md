@@ -1,7 +1,7 @@
 # Testing leaf
 
 This suite protects shipped Leaf behavior. It is TypeScript and JavaScript, run by
-Playwright, Bun and Vitest; developer-tool tests, the Python ones included, belong in
+Playwright, Bun and Vitest; developer-tool tests belong in
 `dev/` (`dev/AGENTS.md`, "Tests").
 
 Agents wrote most of this suite, and many of its tests assert the shape the code had
@@ -55,9 +55,8 @@ Put a new test in the directory of the boundary it crosses. Tag a Firefox-specif
 WebKit-specific regression in `tests/e2e/browser/` `{ tag: "@firefox" }` or
 `{ tag: "@webkit" }`, so `firefox-main` and `webkit-main` run it every four hours on
 `main` and on a pull request that changes its file. Move a test earlier by making it
-cheaper. Both landing gates add the later-tier tests the change edits: each spec it
-changes or that imports a value from a module it changes, directly or through other
-modules (`--only-changed`), and each server test file it changes (`test:server:edited`).
+cheaper. Both landing gates add the later-tier tests in the files the change edits: each
+Playwright spec (`test:e2e:edited`) and each server test file (`test:server:edited`).
 
 Agent-facing text is a Vitest snapshot (`server/agents/__snapshots__/`), normalized for
 temporary paths and ids but never for instruction text; after an intentional change,
@@ -70,10 +69,11 @@ reproduces a concrete Worker or container failure.
 
 Run the tests that hold the behavior you changed, in any tier, including consumers of a
 changed API, selector or shared primitive in files the change leaves untouched, since
-the pull request's gate selects later-tier tests only by edits to them or to a module a
-spec imports, directly or through others, and none for an edit in `tests/in_page/`. Keep
-to the plausible failures the change introduces, and update the tests whose expectation
-an intended change replaces, keeping the guarantees they still protect.
+the pull request's gate runs later-tier tests only from the test files it edits, and so
+none for an edit to a module they share, such as one in `tests/e2e/harness/` or
+`tests/in_page/`. Keep to the plausible failures the change introduces, and update the
+tests whose expectation an intended change replaces, keeping the guarantees they still
+protect.
 
 On a host other sessions share, each browser test you run by hand takes time from their
 work. While iterating, run the browser tests you name in Chromium alone, unless the
@@ -116,7 +116,7 @@ starting one where none does.
   (`/runtime/widget-api.js`, `/runtime/check-api.js`, the overlay's `check-api.js`) and
   a library module by its served path, never a private source path. Code that names the
   runtime inside the page goes in a typed module of `tests/in_page/`, called through
-  `inPage` (`dev/leaf_dev/in_page/__init__.py` says how to write one).
+  `inPage` (`dev/in_page/AGENTS.md` says how to write one).
 - What stays still for the user as something changes is a case of the matrix in
   `e2e/journeys/page-holds-still.spec.ts`: a place the user can be (`places.ts` beside
   it), a change that can arrive (`changes.ts`), or a move the maintainer chose. A
@@ -199,13 +199,13 @@ waiting for the event that ends the other's work. Running it starved of CPU chec
   `Date.now()` stops no timer, frame, paint or observer.
 - Wait for the operation's own completion signal, never elapsed time, matching samples,
   a frame count or network quiet, which look the same before an effect starts as after
-  it ends: no assertion reads what a sleep left (`leaf-dev lint`,
-  `test-no-sleep-assertion`). Count frames (`oneFrame`) only where one rendering update
+  it ends: no assertion reads what a sleep left (`eslint`,
+  `architecture/no-sleep-assertions`). Count frames (`oneFrame`) only where one rendering update
   is the claim, check `getAnimations()` where the subject may be moving, and poll
   readiness stated in the page with `inPage`'s `waitFor`, since `page.evaluate` takes no
   timeout.
 - A wait takes the suite's deadline, `SERVED_TIMEOUT_MS` or `HANDOVER_DEADLINE_MS`,
-  never a literal (`leaf-dev lint`, `test-literal-timeout`).
+  never a literal (`eslint`, `architecture/no-literal-timeouts`).
 - Test a race by holding and releasing the request, callback, frame or lock explicitly,
   with completion delayed tenfold, and keep a control that still fails.
 

@@ -3,7 +3,7 @@
 # through the usability executor on the extracted remaining-review fixture.
 description: assessment-surfaces-pending-decisions
 metadata:
-  executor: leaf_dev.usability_eval
+  executor: usability
   scenario: remaining-review
   purpose: "Questions: finish an existing branch review with independent recorded scope choices."
   tags:

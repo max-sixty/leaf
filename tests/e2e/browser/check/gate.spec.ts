@@ -10,9 +10,9 @@ import {
   LONG_PAGE,
   runLeaf,
 } from "../../harness/serve.ts";
-import { openPage } from "../../harness/waits.ts";
+import { evaluateProbe, openPage, rendered } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { evaluateProbe, REPLY_HOST_PAGE, serveDrift } from "../projection/helpers.ts";
+import { REPLY_HOST_PAGE, serveDrift } from "../projection/helpers.ts";
 import {
   EXPECTED_STALL_MS,
   REPLAY_THROWS_PAGE,
@@ -803,6 +803,15 @@ const IN_FORCE_PAGE = leafPage(
   "state in force",
   `
 <h1 id="ab-t">The v1 cutover</h1>
+<p id="ab-moves">Moved by the page's own script</p>
+<script>
+  // Moves each time the tally draws, so it always moves within the check's replay.
+  let moves = 0;
+  new MutationObserver((records) => {
+    if (records.some(({ target }) => (target.closest ? target : target.parentElement)?.closest("#tally-fitted")))
+      document.getElementById("ab-moves").style.opacity = String(1 / (2 + (++moves % 7)));
+  }).observe(document, { attributes: true, characterData: true, childList: true, subtree: true });
+</script>
 <lf-group id="ab-pick-decision" label="How should the schema migrate?"><h2 id="ab-pick-decision-h">How should the schema migrate?</h2>
 <lf-options id="ab-pick">
   <lf-option id="ab-shim" label="Shim the old schema"><strong>Shim the old schema</strong> Fastest to ship.</lf-option>
@@ -909,7 +918,7 @@ const ACTIONS_IN_FORCE: readonly [
     { answered: true },
   ],
   ["ab-fleet", "park", { entry: "elsewhere", as: "parked at its last revision" }, {}],
-  ["ab-inbox", "snooze", { decision: "elsewhere", as: "Which baffle first?" }, {}],
+  ["ab-inbox", "park", { decision: "elsewhere", as: "Which baffle first?" }, {}],
   [
     "ab-fleet",
     "launch",
@@ -1102,6 +1111,7 @@ test("the render check reads a page that has finished arriving", async ({
   const served = await serveDrift(serve, "");
   // Unsettled, the note stands over the paragraph below it.
   await openPage(page, served.url);
+  await rendered(page);
   const covered = await evaluateProbe<{ at: string }[]>(page, "coveredWords");
   expect(covered.map((f) => f.at)).toEqual(["<strong> in <lf-drift id=drift-note>"]);
 

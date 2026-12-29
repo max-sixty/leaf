@@ -4,11 +4,9 @@
  * loopback `PageServer`.
  */
 import {
-  Config,
   Duration,
   Effect,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -22,9 +20,11 @@ import {
   RefusedError,
   type SourceFinding,
   SourceFindingSchema,
-  type StructuredFinding,
   errorMessage,
+  findingToJson,
+  toSourceFinding,
 } from "../platform/refusals";
+import { readEnv } from "../platform/util";
 import { prospectiveActivation } from "../records/activation";
 import { readEvents } from "../records/events";
 import { pageReading } from "../records/projection";
@@ -35,16 +35,10 @@ import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { liveOtherPageOrigins, runBrowserPageCheck } from "../render/check";
 import { dedupeFindings, makeFinding, type RenderFinding } from "../render/findings";
-import {
-  formatRenderFinding,
-  formatScreensJson,
-  renderFindingToJson,
-  renderFindingToSource,
-  undrawnThreadFindings,
-} from "../render/format-finding";
+import { formatRenderFinding, undrawnThreadFindings } from "../render/format-finding";
 import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
-import type { SavedScreens } from "../render/screens";
+import { formatScreensJson, type SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
 import { DRAFTS_RECORD } from "../serving/drafts";
 import { type RenderPass, readAndTell } from "../serving/handover";
@@ -78,7 +72,8 @@ import {
 import { type CapturedPageSnapshot, capturePageSnapshot } from "./snapshot";
 import { cmdInit, refuseAsInit } from "./vendoring";
 
-const PIN_VARIABLE = "LEAF_RENDER_VIEWPORT";
+/** `fixed` holds a render check to its own desktop window, whatever the user's is. */
+export const RENDER_VIEWPORT_VAR = "LEAF_RENDER_VIEWPORT";
 
 interface DesktopReading {
   readonly width: number;
@@ -86,78 +81,73 @@ interface DesktopReading {
   readonly from: string;
 }
 
-const isPinnedViewport: Effect.Effect<boolean, RefusedError> = Config.option(
-  Config.String(PIN_VARIABLE),
+const isPinnedViewport: Effect.Effect<boolean, RefusedError> = readEnv(
+  RENDER_VIEWPORT_VAR,
 ).pipe(
-  Effect.orElseSucceed(() => Option.none<string>()),
-  Effect.flatMap((opt) => {
-    if (Option.isNone(opt) || opt.value === "") return Effect.succeed(false);
-    if (opt.value === "fixed") return Effect.succeed(true);
+  Effect.flatMap((value) => {
+    if (value === undefined) return Effect.succeed(false);
+    if (value === "fixed") return Effect.succeed(true);
     return Effect.fail(
       new RefusedError({
-        reason: `${PIN_VARIABLE} takes only 'fixed', not ${JSON.stringify(opt.value)}`,
+        reason: `${RENDER_VIEWPORT_VAR} takes only 'fixed', not ${JSON.stringify(value)}`,
       }),
     );
   }),
 );
 
-export const desktopViewport = Effect.fn("pageCheck.desktopViewport")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  DesktopReading,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  if (yield* isPinnedViewport) {
-    return {
-      width: RENDER_VIEWPORT.width,
-      height: RENDER_VIEWPORT.height,
-      from: `fixed, pinned by ${PIN_VARIABLE}`,
-    };
-  }
-  const reader = yield* readReader(pageDir);
-  if (reader === null) {
-    return {
-      width: RENDER_VIEWPORT.width,
-      height: RENDER_VIEWPORT.height,
-      from:
-        "fixed, since no browser has shown the page yet; once the user" +
-        " opens it, the check reads their window",
-    };
-  }
-  return {
-    width: Math.round(reader.viewport.width),
-    height: Math.round(reader.viewport.height),
-    from: "the user's window",
-  };
-});
+export interface BrowserEnvironment {
+  readonly desktop: DesktopReading;
+  readonly engine: "chromium" | "firefox";
+  readonly scheme: "light" | "dark";
+}
 
-export const userEngine = Effect.fn("pageCheck.userEngine")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  "chromium" | "firefox",
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  if (yield* isPinnedViewport) return "chromium";
-  const reader = yield* readReader(pageDir);
-  if (reader === null) return "chromium";
-  return reader.user_agent.includes("Gecko/") && reader.user_agent.includes("Firefox/")
-    ? "firefox"
-    : "chromium";
-});
-
-export const userScheme = Effect.fn("pageCheck.userScheme")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  "light" | "dark",
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  if (yield* isPinnedViewport) return "light";
-  const reader = yield* readReader(pageDir);
-  return reader === null ? "light" : reader.color_scheme;
-});
+export const readBrowserEnvironment = Effect.fn("pageCheck.readBrowserEnvironment")(
+  function* (
+    pageDir: string,
+  ): Effect.fn.Return<
+    BrowserEnvironment,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    if (yield* isPinnedViewport) {
+      return {
+        desktop: {
+          width: RENDER_VIEWPORT.width,
+          height: RENDER_VIEWPORT.height,
+          from: `fixed, pinned by ${RENDER_VIEWPORT_VAR}`,
+        },
+        engine: "chromium",
+        scheme: "light",
+      };
+    }
+    const reader = yield* readReader(pageDir);
+    if (reader === null) {
+      return {
+        desktop: {
+          width: RENDER_VIEWPORT.width,
+          height: RENDER_VIEWPORT.height,
+          from:
+            "fixed, since no browser has shown the page yet; once the user" +
+            " opens it, the check reads their window",
+        },
+        engine: "chromium",
+        scheme: "light",
+      };
+    }
+    return {
+      desktop: {
+        width: Math.round(reader.viewport.width),
+        height: Math.round(reader.viewport.height),
+        from: "the user's window",
+      },
+      engine:
+        reader.user_agent.includes("Gecko/") && reader.user_agent.includes("Firefox/")
+          ? "firefox"
+          : "chromium",
+      scheme: reader.color_scheme,
+    };
+  },
+);
 
 const otherVersionDrafts = Effect.fn("pageCheck.otherVersionDrafts")(function* (
   pageDir: string,
@@ -260,9 +250,7 @@ export const runInProcessBrowserCheck = Effect.fn("pageCheck.runInProcessBrowser
     options: { readonly render: boolean; readonly screens: boolean },
   ) {
     const gates = options.render ? ["page code", "render check"] : ["page code"];
-    const desktop = yield* desktopViewport(pageDir);
-    const engine = yield* userEngine(pageDir);
-    const scheme = yield* userScheme(pageDir);
+    const { desktop, engine, scheme } = yield* readBrowserEnvironment(pageDir);
     const desktopVp: Viewport = { width: desktop.width, height: desktop.height };
 
     return yield* Effect.scoped(
@@ -342,18 +330,9 @@ interface PageCheckOutcome {
   } | null;
 }
 
-const toSourceFinding = (f: SourceFinding | StructuredFinding): SourceFinding => ({
-  code: f.code,
-  severity: f.severity,
-  ...(f.at !== undefined && f.at.length > 0 ? { at: f.at } : {}),
-  ...("widths" in f && f.widths !== undefined ? { widths: f.widths } : {}),
-  ...(f.samples !== undefined && f.samples.length > 0 ? { samples: f.samples } : {}),
-  values: f.values,
-  text: f.text,
-});
-
-const shortCircuitFromRefusal = (err: RefusedError): PageCheckCommandResult => {
-  const findings = (err.findings ?? []).map(toSourceFinding);
+const shortCircuitFromError = (err: unknown): PageCheckCommandResult => {
+  const findings =
+    err instanceof RefusedError ? (err.findings ?? []).map(toSourceFinding) : [];
   return {
     status: 1,
     findings:
@@ -364,7 +343,7 @@ const shortCircuitFromRefusal = (err: RefusedError): PageCheckCommandResult => {
               code: "layer-unavailable",
               severity: "error",
               values: {},
-              text: err.reason,
+              text: err instanceof RefusedError ? err.reason : errorMessage(err),
             },
           ],
     browser: null,
@@ -379,23 +358,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
     Effect.result,
   );
   if (layerRec._tag === "Failure") {
-    return {
-      shortCircuit:
-        layerRec.failure._tag === "RefusedError"
-          ? shortCircuitFromRefusal(layerRec.failure)
-          : ({
-              status: 1,
-              findings: [
-                {
-                  code: "layer-unavailable",
-                  severity: "error",
-                  values: {},
-                  text: errorMessage(layerRec.failure),
-                },
-              ],
-              browser: null,
-            } satisfies PageCheckCommandResult),
-    } as const;
+    return { shortCircuit: shortCircuitFromError(layerRec.failure) } as const;
   }
   if (layerRec.success !== null) {
     const pkgCheck = yield* readLayerPackages(layerRec.success, canonicalDir).pipe(
@@ -403,23 +366,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
       Effect.result,
     );
     if (pkgCheck._tag === "Failure") {
-      return {
-        shortCircuit:
-          pkgCheck.failure._tag === "RefusedError"
-            ? shortCircuitFromRefusal(pkgCheck.failure)
-            : ({
-                status: 1,
-                findings: [
-                  {
-                    code: "layer-unavailable",
-                    severity: "error",
-                    values: {},
-                    text: errorMessage(pkgCheck.failure),
-                  },
-                ],
-                browser: null,
-              } satisfies PageCheckCommandResult),
-      } as const;
+      return { shortCircuit: shortCircuitFromError(pkgCheck.failure) } as const;
     }
   }
 
@@ -576,11 +523,13 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   }
 
   const summary = summarizeBrowserCheck(browserRun, pathService);
-  const browserFindingEntries = summary.formatted.map(renderFindingToJson);
+  const browserFindingEntries = summary.formatted.map((f) =>
+    findingToJson(f, { text: true }),
+  );
   const status = result.errors.length > 0 ? 1 : summary.status;
   const report: PageCheckCommandResult = {
     status,
-    findings: [...staticFindings, ...summary.formatted.map(renderFindingToSource)],
+    findings: [...staticFindings, ...summary.formatted.map(toSourceFinding)],
     browser: summary.json,
   };
 
@@ -644,7 +593,7 @@ export const overranPass = (deadline: Duration.Input): RenderPass => {
   });
   return {
     ...unreadPass("timed-out", [overran.code]),
-    findings: [renderFindingToJson(formatRenderFinding(overran))],
+    findings: [findingToJson(formatRenderFinding(overran), { text: true })],
   };
 };
 
@@ -815,7 +764,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
             for (const ref of [...doc.authoring.mediaRefs].sort()) {
               if (!SERVED_MEDIA_RE.test(ref)) {
                 return yield* new RefusedError({
-                  reason: `${ref} isn't a media name a page serves`,
+                  reason: `${ref} isn't a media name a page serves; write a path \`leaf page media\` prints, such as /media/0f2c91a4b7de3105.png`,
                 });
               }
               const target = pathService.join(tmpPage, ref.slice(1));
@@ -855,7 +804,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           );
           return {
             status: 1,
-            findings: [...staticReport.findings, renderFindingToSource(unreadable)],
+            findings: [...staticReport.findings, toSourceFinding(unreadable)],
             browser: {
               asked: ["widget quality"],
               ran: ["widget quality"],
@@ -880,7 +829,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           );
           return {
             status: 0,
-            findings: [...staticReport.findings, renderFindingToSource(noBrowser)],
+            findings: [...staticReport.findings, toSourceFinding(noBrowser)],
             browser: {
               asked: ["widget quality"],
               ran: [],
@@ -919,7 +868,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
 
         return {
           status: formatted.some((f) => f.refuses) ? 1 : 0,
-          findings: [...staticReport.findings, ...formatted.map(renderFindingToSource)],
+          findings: [...staticReport.findings, ...formatted.map(toSourceFinding)],
           browser: browserJson,
         } satisfies PackageCheckResult;
       }),

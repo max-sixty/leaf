@@ -1,40 +1,34 @@
 /** Shared fixtures and helpers reused across margin Playwright specs. */
-import fs from "node:fs";
-import path from "node:path";
 import axe from "axe-core";
-import {
-  type Browser,
-  type BrowserContextOptions,
-  expect,
-  type Frame,
-  type Locator,
-  type Page,
-} from "playwright/test";
-import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
+import { expect, type Locator, type Page } from "playwright/test";
+import type * as Contributions from "../../../../dev/in_page/contributions.ts";
 import type * as MarginCard from "../../../in_page/margin_card.ts";
-import { openDevtools } from "../../harness/actions.ts";
+import { commentOn, openDevtools } from "../../harness/actions.ts";
 import { inPage } from "../../harness/in-page.ts";
-import type { LeafHost } from "../../harness/leaf-host.ts";
 import {
   QUESTION_PAGE,
   regionsSideBySide,
   SUGGESTION_PAGE,
 } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
-import { openPage, rendered, scrollSettled } from "../../harness/waits.ts";
-import { takeBrowserErrors } from "../../harness/watches.ts";
+import {
+  leafPage,
+  runLeaf,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
+import { scrollSettled } from "../../harness/waits.ts";
+import { type ScrollWrite, takeBrowserErrors } from "../../harness/watches.ts";
 
 export const contributions = inPage<
   Pick<typeof Contributions, "drawn" | "presses" | "withdraw">
->("dev/leaf_dev/in_page/contributions.js");
+>("dev/in_page/contributions.js");
 
 export const marginCardInPage = inPage<typeof MarginCard>(
   "tests/in_page/margin_card.js",
 );
 
 export const COMMENT_ON_QUESTION = {
-  kind: "comment",
+  kind: "comment" as const,
   author: "user" as const,
   revision: 1,
   text: "Check whether these jobs can share one visit.",
@@ -52,7 +46,7 @@ export const PARAGRAPH_ON_QUESTION = {
 };
 
 export const ACTION_ON_QUESTION = {
-  kind: "action",
+  kind: "action" as const,
   author: "user" as const,
   revision: 1,
   widget: "bracket",
@@ -105,7 +99,7 @@ export const LOW_PASSAGE_PAGE = leafPage(
 );
 
 export const LONG_THREAD_ROOT = {
-  kind: "comment",
+  kind: "comment" as const,
   author: "user" as const,
   revision: 1,
   text: "What should we do about these, and why are they hard to follow?",
@@ -117,7 +111,7 @@ export const LONG_THREAD_ROOT = {
 export const LONG_THREAD = [
   LONG_THREAD_ROOT,
   {
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Claude",
     parent: LONG_THREAD_ROOT.id,
@@ -152,7 +146,7 @@ export function readCardOutline(card: Locator): Promise<readonly [number, number
 }
 
 export const COMMENT_ON_SUGGESTION = {
-  kind: "comment",
+  kind: "comment" as const,
   author: "user" as const,
   revision: 1,
   text: "Check this wording before accepting it.",
@@ -198,25 +192,6 @@ export async function putCardAway(page: Page): Promise<void> {
   await expect(preview).toBeHidden();
 }
 
-type FixtureEvent = NonNullable<
-  NonNullable<Parameters<ServeFixture>[1]>["events"]
->[number];
-
-export function readFixturePage(name: string): {
-  readonly html: string;
-  readonly events: FixtureEvent[];
-} {
-  const dir = path.join(REPO_ROOT, "tests", "fixtures", "pages");
-  return {
-    html: fs.readFileSync(path.join(dir, `${name}.html`), "utf8"),
-    events: fs
-      .readFileSync(path.join(dir, `${name}.jsonl`), "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line) as FixtureEvent),
-  };
-}
-
 export const MARGIN_ENTRY_KEYBOARD_PAGE = SUGGESTION_PAGE.replace(
   '<p id="replace">',
   '<a id="before-margin-entries" href="#replace">Before margin entries</a><p id="replace">',
@@ -230,71 +205,11 @@ export const rowFor = (page: Page, id: string) =>
 
 export const suggestionOwner = (id: string) => `suggestion:${id}`;
 
-export function commentOn(
-  element: string,
-  text = "A comment on this.",
-  quote?: string,
-) {
-  return {
-    kind: "comment" as const,
-    author: "user" as const,
-    revision: 1,
-    text,
-    anchor: quote ? { element, quote } : { element },
-  };
-}
-
-export function marginControl(
-  scope: Page | Frame | Locator,
-  owner: string,
-  key?: string,
-  options?: { readonly visible?: boolean },
-): Locator {
-  const base = `[data-lf-margin-entry-owner="${owner}"]`;
-  const sel = key === undefined ? base : `${base}[data-lf-margin-entry-key="${key}"]`;
-  return scope.locator(`${sel}${options?.visible === false ? "" : ":visible"}`);
-}
-
-export function expectNear(
-  actual: number,
-  expected: number,
-  tolerance: number,
-  detail?: unknown,
-): void {
-  const msg =
-    detail === undefined ? `${actual} vs ${expected}` : JSON.stringify(detail);
-  expect(Math.abs(actual - expected), msg).toBeLessThanOrEqual(tolerance);
-}
-
-export function expectBoxNear(
-  actual: {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-  },
-  expected: {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-  },
-  tolerance: number,
-): void {
-  for (const k of ["x", "y", "width", "height"] as const) {
-    expectNear(actual[k], expected[k], tolerance, { k, expected, actual });
-  }
-}
-
 export function readMainColumn(page: Page): Promise<readonly [number, number]> {
   return page.locator("main").evaluate((el) => {
     const box = el.getBoundingClientRect();
     return [box.left, box.right] as const;
   });
-}
-
-export function blurActive(page: Page): Promise<void> {
-  return page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 }
 
 export async function openPageMap(page: Page): Promise<Locator> {
@@ -304,9 +219,8 @@ export async function openPageMap(page: Page): Promise<Locator> {
 }
 
 export async function claimPage(
-  pageDir: string,
+  served: Pick<ServedPage, "pageDir" | "run">,
   env: NodeJS.ProcessEnv,
-  host?: LeafHost,
 ): Promise<void> {
   await runLeaf(["hook", "--harness", "claude-code"], env, {
     input: JSON.stringify({
@@ -314,48 +228,7 @@ export async function claimPage(
       hook_event_name: "PreToolUse",
     }),
   });
-  const claim = ["page", "claim", "--alongside", pageDir];
-  if (host) await host.run(claim, env);
-  else await runLeaf(claim, env);
-}
-
-/** Record that the claiming session's turn took `eventIds` in, or that its harness gave
- *  up on them with `failure`. */
-export async function recordPickup(
-  page: Page,
-  served: Awaited<ReturnType<ServeFixture>>,
-  eventIds: readonly string[],
-  failure?: string,
-): Promise<void> {
-  const response = await page.request.get(
-    `${new URL(served.baseUrl).origin}/api/state`,
-  );
-  try {
-    const state = (await response.json()) as {
-      claim_session: string | null;
-      turn: string | null;
-    };
-    served.appendEvent({
-      kind: "pickup",
-      author: "page",
-      events: [...eventIds],
-      session: state.claim_session,
-      ...(failure
-        ? { phase: "failed", turn: null, failure }
-        : { phase: "opened", turn: state.turn }),
-    });
-  } finally {
-    await response.dispose();
-  }
-}
-
-/** Open a watched page in a fresh context kept alive until test teardown drains watches. */
-export async function openNewPage(
-  browser: Browser,
-  url: string,
-  options?: BrowserContextOptions,
-): Promise<Page> {
-  return openPage(await browser.newPage(options), url);
+  await served.run(["page", "claim", "--alongside", served.pageDir], { env });
 }
 
 export function dispatchResizes(page: Page, passes = 1): Promise<void> {
@@ -366,21 +239,6 @@ export function dispatchResizes(page: Page, passes = 1): Promise<void> {
       await new Promise(requestAnimationFrame);
     }
   }, passes);
-}
-
-export interface Edges {
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-}
-
-export function rectsMeet(a: Edges, b: Edges): boolean {
-  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-}
-
-export function readEdges(locator: Locator): Promise<Edges> {
-  return locator.evaluate((el) => el.getBoundingClientRect().toJSON() as Edges);
 }
 
 export function scrollInstant(page: Page, top: number): Promise<void> {
@@ -413,7 +271,7 @@ export async function serveQuestionCommented(serve: ServeFixture) {
     detail: { value: ["br-steel"] },
     answered: true,
   });
-  served.appendEvent(
+  await served.appendEvent(
     commentOn("bracket", "Check whether these jobs can share one visit."),
   );
   return served;
@@ -611,64 +469,6 @@ export async function assertFollowsInEveryFrame(
     ),
     detail,
   ).toEqual([]);
-}
-
-interface ScrollWrite {
-  readonly type: string;
-  readonly attribute?: string;
-  readonly target: readonly string[];
-}
-
-interface WriteWatchWindow extends Window {
-  lfWrites?: ScrollWrite[] | null;
-  lfWriteStep?: number | null;
-}
-
-/** What Leaf wrote while `scrollerId`, or the document, scrolled by each of `steps`. */
-export async function scrollWrites(
-  page: Page,
-  steps: readonly number[],
-  scrollerId?: string,
-): Promise<ScrollWrite[]> {
-  await page.mouse.move(2, 300);
-  await rendered(page);
-  await page.evaluate(() => {
-    const win = window as WriteWatchWindow;
-    win.lfWrites = [];
-    win.lfWriteStep = null;
-  });
-  const readTop = () =>
-    page.evaluate(
-      (id) =>
-        (id ? document.getElementById(id)! : document.scrollingElement!).scrollTop,
-      scrollerId,
-    );
-  const start = await readTop();
-  for (const [index, step] of steps.entries()) {
-    await page.evaluate(
-      ([i, dy, id]: readonly [number, number, string | undefined]) => {
-        (window as WriteWatchWindow).lfWriteStep = i;
-        (id ? document.getElementById(id)! : document.scrollingElement!).scrollBy(
-          0,
-          dy,
-        );
-      },
-      [index, step, scrollerId] as const,
-    );
-    await rendered(page);
-  }
-  // Firefox keeps a scroll offset in 1/60 px, so a fractional start comes back off
-  // in the fifth decimal.
-  expect(await readTop(), "the scroll did not go where its steps lead").toBeCloseTo(
-    start + steps.reduce((a, b) => a + b, 0),
-    2,
-  );
-  return page.evaluate(() => {
-    const win = window as WriteWatchWindow;
-    const writes = win.lfWrites ?? [];
-    win.lfWrites = null;
-    return writes;
-  });
 }
 
 /** Those of `writes` that fell on the margin card or in it. */

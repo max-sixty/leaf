@@ -1,7 +1,7 @@
 /* Compiled from seat.ts by build/typescript.mjs; edit that file. */ /* Seat feature contract (`SeatFeature`) shared between `authored-tree` (`readings/`)
    and `Seat` (`host/widget-seat.ts`). */
 import { Feature, Schema } from "/vendor/effect-ui.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { objectRef } from "../lib/effect-helpers.js";
 
 
 /** What a view draws of an authored element in place of what its Source says
@@ -12,15 +12,12 @@ import { strictRef } from "../lib/effect-helpers.js";
 
 
 
-export const SourceElementRef = strictRef               (
-  (value)                         => typeof value === "object" && value !== null,
-);
+export const SourceElementRef = objectRef               ();
 
-const OverridesRef = strictRef                           (
-  (v)                                 => v === undefined || typeof v === "object",
-);
-
-const ElementProps = Schema.Struct({ node: SourceElementRef, overrides: OverridesRef });
+const ElementProps = Schema.Struct({
+  node: SourceElementRef,
+  overrides: Schema.UndefinedOr(objectRef               ()),
+});
 
 export class SeatFeature extends Feature.Service             ()("leaf/Seat", {
   props: ElementProps,

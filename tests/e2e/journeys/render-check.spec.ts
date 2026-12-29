@@ -14,12 +14,8 @@ import {
   startNearWork,
   WIDE_TABLE_PAGE,
 } from "../browser/check/helpers.ts";
-import {
-  anchoredComment,
-  INLINE_PAGE,
-  pageAtRest,
-} from "../browser/navigation/helpers.ts";
-import { openDevtools, openQuestions } from "../harness/actions.ts";
+import { INLINE_PAGE, pageAtRest } from "../browser/navigation/helpers.ts";
+import { anchoredComment, openDevtools, openQuestions } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { CHANGE_SHAPES_PAGE, TYPED_PARTS_PAGE } from "../harness/pages.ts";
@@ -782,14 +778,14 @@ test("the render check reads widgets in the page and in replies alike", async ({
   };
   for (const [reply, markup] of Object.entries(replies)) {
     const comment = `c-${reply.replace(/^r-/, "")}`;
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       id: comment,
       author: "user",
       revision: 1,
       text: "Show it in your reply.",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       id: reply,
       author: "agent",
@@ -995,7 +991,7 @@ body { max-width: 768px; margin-inline: auto; }
   expect(naming("inner-word")).toEqual([]);
   expect(
     reported("clipped-out", "<div id=off-window>").filter(
-      (f) => f.values["container"] === "<root scrollport>",
+      (f) => f.values["container"] === "the window",
     ),
     JSON.stringify(findings),
   ).not.toEqual([]);
@@ -1393,7 +1389,7 @@ test("a handover waits while arrivals land and ends once they stop", async ({
   const stepMs = Math.floor(EXPECTED_STALL_MS / 10);
 
   await renderCheck.call("arriveInSteps", page, 15, stepMs);
-  await waitUntilReady(page, undefined, EXPECTED_STALL_MS);
+  await waitUntilReady(page, undefined, { timeoutMs: EXPECTED_STALL_MS });
 
   await renderCheck.call("churnArrivals", page, stepMs);
   try {

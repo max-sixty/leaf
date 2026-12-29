@@ -15,16 +15,14 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { reportedKeys } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import "./page-inputs.mjs";
-
-/** The script running now ends, and what it queued runs. */
-export const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+import { settled } from "./timing.mjs";
 
 const offers = createStateAtom(
   /** @type {readonly { name: string, Keys: any }[]} */ ([]),
@@ -91,9 +89,7 @@ export async function hostKeyboard(
   });
   if (!at.isConnected) document.body.append(at);
   const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(
+    Layer.launch(BrowserHost.mount(Root, {}, at)).pipe(
       Effect.provide(Layer.merge(documentRuntime.layer, layer)),
       // The services the document's root draws its views with, as a box's needs.
       Effect.provideContext(documentContextFor(document)),
@@ -104,7 +100,7 @@ export async function hostKeyboard(
     at.remove();
   });
   await settled();
-  return () => keyReading((atom) => documentRuntime.registry.get(atom))?.reading;
+  return () => keyReading((atom) => documentRuntime.registry.get(atom)).reading;
 }
 
 /** Give `element` the scope `name` of `rows`, each a key row that runs, and hear each

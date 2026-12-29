@@ -47,6 +47,7 @@ import { sayLeftDraft } from "./panel/left-drafts.js";
 import { refuseData, seatLayer } from "./host/widget-seat.js";
 import { walkPublication } from "./records/walk-position.js";
 import { Walks } from "./records/walks.js";
+import { ThreadWalk } from "./panel/thread-walk.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
@@ -87,7 +88,7 @@ import {
   returnToThreadCommand,
   supplyFocus,
 } from "./features/anchor-travel.js";
-import { RevisionHost, Versions, type InitialDocument } from "./features/version.js";
+import { Versions, type InitialDocument } from "./features/version.js";
 import { holdFailedSave } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
 import {
@@ -103,7 +104,6 @@ import { restoreSelectionCommand } from "./annotations/composing/capture.js";
 import {
   commentBox,
   commentLayer,
-  PageField,
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
@@ -309,9 +309,10 @@ export function applicationLayer({
   initialDocument,
   annotationRenderer,
 }: ApplicationOptions) {
-  const versionsLayer = Versions.layer(initialDocument).pipe(
-    Layer.provide(Layer.succeed(RevisionHost, { midComposition, refreshLayout })),
-  );
+  const versionsLayer = Versions.layer(initialDocument, {
+    midComposition,
+    refreshLayout,
+  });
   const stateLayer = Layer.mergeAll(
     StateFeed.layer,
     Delivery.layer({ accountRefused: drawnAnswers }),
@@ -415,7 +416,6 @@ export function applicationLayer({
         Layer.succeed(Application, { floatingPanel }),
         Layer.succeed(Margin, margin),
         Layer.succeed(ThreadActions, threadActions),
-        Layer.succeed(PageField, { open: floatingPanel.writeOnPage }),
         Draw.layer,
         Layer.mergeAll(PageFinder.layer, Aim.layer).pipe(
           Layer.provideMerge(SelectMode.layer),
@@ -429,7 +429,7 @@ export function applicationLayer({
         restoreSelectionCommand,
         returnToThreadCommand,
         openReferenceCommand,
-        commentLayer,
+        commentLayer(floatingPanel.writeOnPage),
         threadKeysLayer,
         BoxAct.layer,
         reactionsLayer,
@@ -546,7 +546,12 @@ export function applicationLayer({
   );
   return owners.pipe(
     Layer.provideMerge(
-      Layer.mergeAll(pageNavigationLayer, readTrackingLayer, commandDispatchLayer),
+      Layer.mergeAll(
+        pageNavigationLayer,
+        ThreadWalk.layer,
+        readTrackingLayer,
+        commandDispatchLayer,
+      ),
     ),
     Layer.provideMerge(undoLayer),
     Layer.provideMerge(writingResumeLayer),

@@ -3,7 +3,16 @@
  * and fault-logging tests for `worker/server/{manifest,live-shell,http}.ts`.
  */
 import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
-import { Effect, Exit, FileSystem, Layer, Path, Ref, Scope } from "effect";
+import {
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Path,
+  PlatformError,
+  Ref,
+  Scope,
+} from "effect";
 import { HttpEffect } from "effect/http";
 import { describe, expect, it } from "vitest";
 import { activateSource } from "../../server/records/activation";
@@ -26,11 +35,11 @@ import {
   WebsiteCodexHarness,
   writeFailureAnswer,
 } from "./agent";
+import { SITE_ORIGIN } from "./constants";
 import { makeWebsiteHttpApp, startWebsiteServer } from "./http";
 import { initialState, writeLiveShell } from "./live-shell";
 import {
   FAULT_DETAIL_LIMIT,
-  SITE_ORIGIN,
   agentEventFields,
   boundedDetail,
   faultFields,
@@ -95,6 +104,19 @@ describe("worker/server/routes + live-shell + manifest", () => {
 
     const err = new Error(longMessage);
     expect(faultFields(err)).toEqual({ error: "Error", detail: bounded });
+    expect(
+      faultFields(
+        PlatformError.systemError({
+          _tag: "NotFound",
+          module: "FileSystem",
+          method: "readFile",
+          pathOrDescriptor: "/nonexistent/x.json",
+        }),
+      ),
+    ).toEqual({
+      error: "PlatformError",
+      detail: "/nonexistent/x.json: No such file or directory",
+    });
     expect(terminalFault({ error: { message: longMessage } })).toEqual({
       detail: bounded,
     });
@@ -675,6 +697,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
             );
             failDrafts = false;
             expect(childFault.status).toBe(500);
+            expect(yield* Effect.promise(() => childFault.json())).toEqual({
+              error: "sample host down",
+            });
             const faultLogs = (yield* Ref.get(logsRef)).filter(
               (l) => l.event === "page_fault",
             );

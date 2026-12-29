@@ -26,13 +26,13 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { homeDir } from "../platform/fs-ops";
 import { Leases, type ServerChangingError } from "../platform/leases";
 import {
   RefusedError,
   type StructuredFinding,
   toStructuredFinding,
   errorMessage,
+  type RecordCorruptError,
 } from "../platform/refusals";
 import { activateCheckedSource } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -70,6 +70,7 @@ import {
 import {
   PACKAGES_DIR,
   canonicalPath,
+  expandHome,
   initialized,
   isAbsentError,
   isWithinDir,
@@ -77,7 +78,6 @@ import {
   startLog,
   statIfExists,
 } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { hideFromGit, withRestartingServer } from "./hosting";
 import { canRenew } from "./renewal";
 
@@ -238,9 +238,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
   if (named) {
     for (const sel of selected) {
       if (PACKAGE_NAME_RE.test(sel)) continue;
-      const expanded = sel.startsWith("~/")
-        ? pathService.join(homeDir(), sel.slice(2))
-        : sel;
+      const expanded = expandHome(sel, pathService);
       const resolvedRoot = yield* canonicalPath(expanded);
       const dirName = pathService.basename(resolvedRoot);
       const collision = copiesByName.get(dirName);

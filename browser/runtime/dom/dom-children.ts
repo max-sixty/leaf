@@ -5,6 +5,8 @@
    is the runtime's, and a library module imports only the modules beside it, so this
    module stays in the runtime (browser/runtime/AGENTS.md, "The library of shared web code"). */
 import { elementKind, matchSiblings, type Sibling } from "../lib/sibling-match.js";
+import { differing } from "../lib/text-alignment.js";
+import { labelWords } from "../lib/words.js";
 import { holdSelection, move } from "./dom-move.js";
 
 // Make `parent`'s children `nodes`, in order, without moving a node already in place.
@@ -170,24 +172,9 @@ function patchAttributes(live: Element, after: Element) {
 function writeText(node: CharacterData, next: string) {
   const held = node.data;
   if (held === next) return;
-  let prefix = 0;
-  while (prefix < held.length && prefix < next.length && held[prefix] === next[prefix])
-    prefix += 1;
-  let suffix = 0;
-  while (
-    suffix < held.length - prefix &&
-    suffix < next.length - prefix &&
-    held[held.length - suffix - 1] === next[next.length - suffix - 1]
-  )
-    suffix += 1;
-  node.replaceData(
-    prefix,
-    held.length - prefix - suffix,
-    next.slice(prefix, next.length - suffix),
-  );
+  const { from, to, insert } = differing(held, next);
+  node.replaceData(from, to - from, insert);
 }
-
-const COLLAPSE = /\s+/g;
 
 // A node and what says another is the same one: its `id`, or else its words, which a
 // reindented source leaves equal, with where a link leads.
@@ -198,7 +185,7 @@ const sibling = (node: Node): Sibling<Node> => {
     throw new Error("Authored child nodes must be elements or character data");
   const kind = elementKind(node.localName, (name) => node.getAttribute(name));
   if (node.id) return { node, key: `${node.localName}#${node.id}`, kind };
-  const words = tree(node).textContent.replace(COLLAPSE, " ").trim();
+  const words = labelWords(tree(node).textContent);
   const href = node.getAttribute("href") ?? "";
   return { node, key: `1:${node.localName}:${href}:${words}`, kind };
 };

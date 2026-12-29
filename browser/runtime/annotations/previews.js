@@ -36,7 +36,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 
-import { contents, listenEvents, strictRef } from "../lib/effect-helpers.js";
+import { contents, listenEvents, objectRef } from "../lib/effect-helpers.js";
 import { LEAVE, LINK_PREVIEW, REST, TOOLTIP_GAP } from "../lib/tooltip.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -112,9 +112,7 @@ const cardView =                 (
       ),
   ) ?? contents(h, []);
 
-const Place = strictRef              (
-  (value)                        => typeof value === "object" && value !== null,
-);
+const Place = objectRef              ();
 const LinkPreviewMessage = UiSchema.TaggedEnum({
   RequestedOpen: { link: Schema.NullOr(Schema.String), focused: Schema.Boolean },
   Read: { link: Schema.String, place: Schema.NullOr(Place) },

@@ -1,21 +1,25 @@
 /** A state read the page can't present leaves everything the user stands in as it was:
  *  the box they type in, its words and selection, the open menu and the announcements. */
 import type { Locator, Page, Route } from "playwright/test";
-import { openPanelThread, panelField, writeField } from "../../harness/actions.ts";
+import {
+  expectOpenThreads,
+  openPanelThread,
+  panelField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   goToVersions,
   openPage,
+  panelMenuAt,
   panelSettled,
   refuse,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { expectOpenThreads } from "../anchors/helpers.ts";
 import { openSeatBox } from "../drafts/helpers.ts";
-import { openVersionsMenu } from "../projection/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { SEAT, VERDICT_FILES } from "../threads/support.ts";
 import { pagesInPage, TWIN_V1, TWIN_V2 } from "./helpers.ts";
@@ -113,15 +117,17 @@ for (const { id, words, range } of [
     await expect(box).toBeFocused();
 
     let root = "";
-    const deliver = await rejectState(page, served, () => {
-      root = served.appendEvent({
-        kind: "comment",
-        author: "agent",
-        agent: "Codex",
-        revision: 1,
-        anchor: { element: "proposal" },
-        text: "candidate root",
-      }).id;
+    const deliver = await rejectState(page, served, async () => {
+      root = (
+        await served.appendEvent({
+          kind: "comment",
+          author: "agent",
+          agent: "Codex",
+          revision: 1,
+          anchor: { element: "proposal" },
+          text: "candidate root",
+        })
+      ).id;
     });
     const inline = seat.locator(`:scope > .lf-page-thread[data-lf-thread="${root}"]`);
     await expect(inline).toHaveCount(0);
@@ -140,7 +146,7 @@ for (const { id, words, range } of [
 
 test("a failed resolution restores a focused inline reply", async ({ page, serve }) => {
   const served = await serve(VERDICT_PAGE, { files: VERDICT_FILES });
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -182,7 +188,7 @@ test("a failed resolution restores a focused inline reply", async ({ page, serve
 
 test("a failed resolution restores a focused panel reply", async ({ page, serve }) => {
   const served = await serve(TWIN_V1);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -246,7 +252,7 @@ test("a reply notice survives a failed state and keeps its agent", async ({
   // reply, leave no version behind and leave the reply out of the thread; the complete
   // retry announces the reply once, with the agent recorded on the message.
   const served = await serve(TWIN_V1);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -302,7 +308,9 @@ test("a reply notice survives a failed state and keeps its agent", async ({
   );
   await closePanel();
 
-  await expect(await openVersionsMenu(page)).not.toContainText("Rejected version");
+  await expect(await panelMenuAt(page, "versions")).not.toContainText(
+    "Rejected version",
+  );
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await panelSettled(page, false);

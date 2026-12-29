@@ -5,9 +5,13 @@ import { openThreads } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { contentFrameOf, openPage, panelSettled } from "../harness/waits.ts";
 import {
+  contentFrameOf,
   expectNews,
+  openPage,
+  panelSettled,
+} from "../harness/waits.ts";
+import {
   expectReadBySample,
   expectStillUnread,
   leafIcon,

@@ -2,12 +2,17 @@
  *  including across live versions. */
 import fs from "node:fs";
 import path from "node:path";
-import axe from "axe-core";
 import type { Locator, Page } from "playwright/test";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPageMap from "../../../in_page/margin_page_map.ts";
-import { centre, undo } from "../../harness/actions.ts";
+import {
+  centre,
+  commentOn,
+  pressKeys,
+  readEdges,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -25,7 +30,9 @@ import {
   compareWith,
   draftControl,
   marginsLaidOut,
+  openNewPage,
   openPage,
+  PANEL,
   panelControl,
   panelSettled,
   panelView,
@@ -37,16 +44,14 @@ import {
   tabOnto,
   told,
 } from "../../harness/waits.ts";
+import { seriousAxeViolations } from "../../harness/axe.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { CHIPS, goToAddress, pageAtRest } from "../navigation/helpers.ts";
 import {
   claimPage,
-  commentOn,
   contributions,
   dispatchResizes,
-  openNewPage,
   openPageMap,
-  readEdges,
   rowFor,
   scrollInstant,
   serveQuestionCommented,
@@ -58,7 +63,6 @@ const commandsRan = inPage<typeof CommandsRan>("tests/in_page/commands_ran.js");
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginPageMap = inPage<typeof MarginPageMap>("tests/in_page/margin_page_map.js");
 
-const PANEL = ".lf-floating-panel";
 const MAP_SEARCH_NAME = "Find an action, status or location in Page Map";
 
 const DUPLICATE_REGION_PAGE = leafPage(
@@ -113,9 +117,6 @@ const mapSearch = (dialog: Locator) =>
   dialog.getByRole("searchbox", { name: MAP_SEARCH_NAME });
 const scrollTop = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollTop);
-const pressKeys = async (page: Page, ...keys: readonly string[]) => {
-  for (const key of keys) await page.keyboard.press(key);
-};
 const pushHashes = async (page: Page) => {
   await page.evaluate(() => {
     location.hash = "first";
@@ -129,25 +130,6 @@ async function openMapDialog(page: Page): Promise<Locator> {
   const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
-}
-
-async function runAxeSerious(page: Page): Promise<string[]> {
-  await page.evaluate(axe.source);
-  return page.evaluate(async () => {
-    type AxeRun = (
-      ctx: Document,
-      opts: Record<string, unknown>,
-    ) => Promise<{ violations: { id: string; impact: string }[] }>;
-    const { violations } = await (
-      window as unknown as { axe: { run: AxeRun } }
-    ).axe.run(document, {
-      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a"] },
-      resultTypes: ["violations"],
-    });
-    return violations
-      .filter((v) => v.impact === "serious" || v.impact === "critical")
-      .map((v) => v.id);
-  });
 }
 
 test("Page Map qualifies only duplicate subjects with their reading region", async ({
@@ -199,7 +181,7 @@ test("current question marks its margin reading and chrome names it by its headi
     const first = page.locator("#jobs-decision");
     await expect(first).toBeFocused();
     const firstMarker = rowFor(page, "jobs-decision").locator("> .lf-margin-marker");
-    await expect(first).toHaveAttribute("data-lf-question", "1");
+    await expect(first).toHaveAttribute("data-lf-in-question", "1");
     await expect(firstMarker).toHaveAttribute("data-lf-target-selected", "");
     const [ringStyle, , ringColor] = await first.evaluate((el) => {
       const s = getComputedStyle(el);
@@ -1024,8 +1006,8 @@ test("a page drawing its own annotations keeps Page Map and the at-work bar", as
   const comment = await served.postEvent(
     commentOn("b", "Say which way?", "Beta reads one way."),
   );
-  await claimPage(served.pageDir, isolatedSession.env);
-  served.appendEvent({
+  await claimPage(served, isolatedSession.env);
+  await served.appendEvent({
     kind: "start",
     author: "agent",
     agent: "Claude",
@@ -1084,7 +1066,7 @@ test("the small-screen map is a complete accessible sheet", async ({
       await dialog.evaluate((d) =>
         Promise.all(d.getAnimations().map((a) => a.finished)),
       );
-      expect(await runAxeSerious(page)).toEqual([]);
+      expect((await seriousAxeViolations(page)).map((v) => v.id)).toEqual([]);
 
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
@@ -1111,7 +1093,7 @@ test("an open small-screen map reconciles arriving meanings", async ({
 }) => {
   const served = await serveQuestionCommented(serve);
   for (let n = 0; n < 8; n += 1) {
-    served.appendEvent(commentOn("bracket", `Existing reading ${n}.`));
+    await served.appendEvent(commentOn("bracket", `Existing reading ${n}.`));
   }
   await openPage(page, served.url);
   await resized(page, 390, 480);
@@ -1126,7 +1108,7 @@ test("an open small-screen map reconciles arriving meanings", async ({
   await tabOnto(actions.first());
   await expect(actions.first()).toBeFocused();
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",

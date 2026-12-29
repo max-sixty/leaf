@@ -468,7 +468,7 @@ export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"
   reaction: Omit<MessageCommands["reaction"], "pressed">;
   resolution: Omit<
     Parameters<typeof changeResolution>[0],
-    "parent" | "key" | "resolved" | "prepareLanding"
+    "parent" | "key" | "resolved" | "prepareLanding" | "read"
   >;
 };
 

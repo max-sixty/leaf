@@ -37,7 +37,7 @@ import {
 } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import { openWatchFeed, WATCH_FALLBACK_INTERVAL } from "../serving/page-inputs";
-import type { RecordCorruptError } from "../storage/records";
+import type { RecordCorruptError } from "../platform/refusals";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { completeInstruction, type ForkInstruction } from "./instructions";
 import { COMPLETION } from "./schemas";

@@ -30,10 +30,11 @@ import {
 } from "/vendor/effect-ui.js";
 
 import { actionPress } from "../lib/controls.js";
+import { keepsFocus } from "../lib/effect-helpers.js";
 import { restArming } from "../lib/rest-arming.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { KeyScope } from "../dom/keyboard/key-reading.js";
-import { KeyScopeHere } from "../dom/keyboard/key-scopes.js";
+import { KeyScope, runsIf } from "../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PRESS } from "../lib/keys.js";
 import {
   KeySequence,
@@ -153,9 +154,6 @@ const FrameEvent = UiSchema.TaggedEnum({
   RequestedEnter: {},
 });
 
-// A press that keeps the caret and focus where they are, as the frame's marks do.
-const keepsFocus = { preventDefault: "always" }         ;
-
 // Send takes presses once the pointer has rested on it (the header). It hears the
 // pointer over the frame it stands in, and the words typed there, which put it away
 // until the pointer comes back.
@@ -172,8 +170,7 @@ export const ArmSend = Mount.makeStream(
           arm: () => Queue.offerUnsafe(queue, FrameMessage.ArmedSend()),
           unpoint: () => Queue.offerUnsafe(queue, FrameMessage.LeftSend()),
         });
-        const listening = new AbortController();
-        const { signal } = listening;
+        const signal = yield* Effect.abortSignal;
         frame.addEventListener("pointermove", arming.move, { signal });
         frame.addEventListener("pointerleave", arming.move, { signal });
         // A press on the words puts Send away, so a second press of a double-click
@@ -188,7 +185,6 @@ export const ArmSend = Mount.makeStream(
         frame.addEventListener("input", arming.reset, { signal });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            listening.abort();
             arming.reset();
           }),
         );
@@ -240,7 +236,7 @@ const frameScope = (box        , leaves         )           => ({
       command: "text.leave",
       title: leaves ? "back to thread" : "back",
       keys: ["Escape"],
-      does: leaves ? "runs" : "unavailable",
+      does: runsIf(leaves),
     },
     {
       command: "text.enter",
@@ -263,7 +259,7 @@ const microphoneScope = (
       command: "text.dictate",
       title: phase === "idle" ? "dictate" : "stop dictation",
       keys: PRESS,
-      does: hidden || disabled ? "unavailable" : "runs",
+      does: runsIf(!(hidden || disabled)),
     },
   ],
 });
@@ -357,12 +353,12 @@ export const CompositionFrame = Html.component({
     const enters = h.reads.onFrame["text.enter"]?.[0];
     const corner = enters === undefined ? props.hint : spell(enters);
     return h.el("leaf-composition-field").children(
-      KeyScopeHere(h, {
+      KeyScopeRows(h, {
         key: "keys:box",
         props: { scope: box },
         onEmit: { Pressed: ({ command }) => FrameMessage.PressedKey({ command }) },
       }),
-      KeyScopeHere(h, {
+      KeyScopeRows(h, {
         key: "keys:frame",
         props: { scope: frame },
         onEmit: {
@@ -373,7 +369,7 @@ export const CompositionFrame = Html.component({
         },
       }),
       mic
-        ? KeyScopeHere(h, {
+        ? KeyScopeRows(h, {
             key: "keys:mic",
             props: { scope: mic },
             onEmit: { Pressed: () => FrameMessage.PressedDictate() },

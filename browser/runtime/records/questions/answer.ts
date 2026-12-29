@@ -59,14 +59,14 @@ function widgetStatic<N extends "answerWords" | "answered">(
 // word to the log (state/semantic-application.js, `enqueue`): its class's static
 // `answered(state, element)`, so the word needs no drawing of the widget, as one in a
 // thread nobody has open has none; or, where the class says nothing, whether the user's
-// acts hold a state at the verb `awaits.value` names (`holdsState`). A class's
+// acts hold a state at the verb `question.answer` names (`holdsState`). A class's
 // `answered` that throws is the widget's failure, reported as one, and the gesture goes
 // saying the question is open rather than waiting on a widget that can't say, so a
 // failing widget leaves its question in Questions rather than closing it; a class that
 // says never has the default rule speak for it. A widget that asks always says, and one
 // that asks nothing says nothing, without `next` folding the root for it.
 export const widgetAnswered: WidgetWord = (widget, tag, next) => {
-  const verb = tag ? registry[tag]?.awaits?.value : undefined;
+  const verb = tag ? registry[tag]?.question?.answer : undefined;
   if (!tag || !verb) return undefined;
   const root = next();
   const own = widgetStatic(readAtom, tag, widget, "answered");

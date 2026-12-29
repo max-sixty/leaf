@@ -1,20 +1,29 @@
 /** What ⌘Z takes back, how it names it, and where it leaves the user. */
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  commentOn,
+  marginControl,
   openPanelThread,
   openThreads,
+  painted,
   PANEL_THREAD,
+  ticked,
   undo,
   undoOffered,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { BOARD_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { BOARD_PAGE, SUGGESTION_PAGE, UNDO_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import {
   draftControl,
   expectPanelSays,
   heldFrames,
+  type HeldMotionWindow,
   holdMatching,
+  holdMotion,
   openPage,
   panelControl,
   panelSettled,
@@ -28,21 +37,10 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { commentOn } from "../margin/helpers.ts";
-import {
-  expectQuestionsAnswered,
-  painted,
-  suggestionControl,
-  ticked,
-} from "../projection/helpers.ts";
+import { renderFloatingPanel } from "../floating-panel/helpers.ts";
+import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import { focus } from "../reactions/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  appendUserReply,
-  holdMotion,
-  marginCard,
-} from "../threads/support.ts";
+import { marginCard } from "../threads/support.ts";
 import {
   actions,
   cardsIn,
@@ -50,9 +48,7 @@ import {
   FAR_CHOICE_PAGE,
   moveCard,
   NEAR_CHOICE_PAGE,
-  outbox,
   undone,
-  UNDO_PAGE,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -73,7 +69,7 @@ test.describe("threads and messages", () => {
     const served = await serve(LONG_PAGE, { comments: 3 });
     await openPage(page, served.url);
     const [mine, agents] = await threadIds(served);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "agent",
       agent: "A",
@@ -135,7 +131,7 @@ test.describe("threads and messages", () => {
   }) => {
     const served = await serve(LONG_PAGE, { comments: 3 });
     const second = (await threadIds(served))[1]!;
-    const reply = appendUserReply(served, second, "And this?");
+    const reply = await appendUserReply(served, second, "And this?");
     await openPage(page, served.url);
     await undo(page);
     await expect(page.locator(".lf-live")).toContainText("Undone: replied “And this?”");
@@ -179,13 +175,13 @@ test.describe("threads and messages", () => {
         events: [commentOn("p55", "About this bit.", "Paragraph 55.")],
       });
       const [thread] = await threadIds(served);
-      served.appendEvent({
+      await served.appendEvent({
         kind: "thread_title",
         author: "agent",
         thread,
         title: "Feeder",
       });
-      const resolve = served.appendEvent({
+      const resolve = await served.appendEvent({
         kind: "resolve",
         author: "user",
         thread,
@@ -242,13 +238,13 @@ test.describe("what Undo says", () => {
   }) => {
     const served = await serve(UNDO_PAGE, { comments: 1 });
     const [comment] = await threadIds(served);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "thread_title",
       author: "agent",
       thread: comment,
       title: "Rollout safety",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "user",
       thread: comment,
@@ -300,8 +296,8 @@ test.describe("what Undo says", () => {
     const served = await serve(UNDO_PAGE, { comments: 1 });
     const resolvedAt = Date.now();
     const [comment] = await threadIds(served);
-    appendAgentReply(served, comment!, "Done.", { responds: comment! });
-    served.appendEvent({
+    await appendAgentReply(served, comment!, "Done.", { responds: comment! });
+    await served.appendEvent({
       kind: "resolve",
       author: "user",
       thread: comment,
@@ -356,13 +352,13 @@ test.describe("what Undo says", () => {
       )
       .toBe(true);
     await page.evaluate(() =>
-      (window as Window & { __lfHeld?: Animation[] })
+      (window as HeldMotionWindow)
         .__lfHeld!.slice()
         .forEach((motion) => motion.finish()),
     );
     const said = "Undone: recorded “choose”";
     await expectPanelSays(page, said);
-    await page.clock.runFor((await outbox.call("noticeMs", page)) + 1000);
+    await page.clock.runFor((await renderFloatingPanel.call("noticeMs", page)) + 1000);
     await expectPanelSays(page, said);
     await page.keyboard.press("Shift");
     await expectPanelSays(page, said, false);
@@ -396,7 +392,7 @@ test.describe("choices", () => {
   }) => {
     const served = await serve(UNDO_PAGE);
     const choice = await choose(served);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "pickup",
       author: "page",
       attention: false,
@@ -442,7 +438,7 @@ test.describe("choices", () => {
         leafPage("Undo", `<h1 id="h">Review</h1>${inThread ? "" : choice}`),
       );
       const thread = inThread
-        ? appendComment(served, choice, { author: "agent" })
+        ? await appendComment(served, choice, { author: "agent" })
         : null;
       await openPage(page, served.url);
       if (thread) await openPanelThread(page, thread);
@@ -468,7 +464,7 @@ test.describe("choices", () => {
     // Before the walk's scroll has drawn a frame, the press reads the page that scroll
     // leaves, where the choice is out of view, so it takes the choice and goes to it.
     const served = await serve(FAR_CHOICE_PAGE);
-    appendComment(served, "Is the opening right?", {
+    await appendComment(served, "Is the opening right?", {
       author: "agent",
       anchor: { element: "p0" },
     });
@@ -494,8 +490,8 @@ test.describe("choices", () => {
     serve,
   }) => {
     const served = await serve(NEAR_CHOICE_PAGE);
-    const question = appendComment(served, "Can the mounts wait?");
-    appendAgentReply(
+    const question = await appendComment(served, "Can the mounts wait?");
+    await appendAgentReply(
       served,
       question,
       Array<string>(10)
@@ -662,14 +658,14 @@ test.describe("suggestions", () => {
   test("undo returns a recordless decision to undecided", async ({ page, serve }) => {
     const served = await serve(SUGGESTION_PAGE);
     await openPage(page, served.url);
-    appendComment(served, "this one matters", {
+    await appendComment(served, "this one matters", {
       anchor: { quote: "Refill every feeder each morning." },
     });
     const marked = () => painted(page, "lf-mark");
     await expect.poll(marked).not.toBe("");
     const mark = await marked();
     const old = page.locator("#sug-refill lf-old");
-    const accept = suggestionControl(page, "sug-refill", "accept");
+    const accept = marginControl(page, "suggestion:sug-refill", "accept");
     await expect(old).toBeVisible();
     await expectQuestionsAnswered(page, "0/3");
 
@@ -679,7 +675,7 @@ test.describe("suggestions", () => {
     await expectQuestionsAnswered(page, "1/3");
     // The sentence left the page with the decision, so the mark goes with it.
     await expect.poll(marked).toBe("");
-    await expect(suggestionControl(page, "sug-refill", "undo")).toBeFocused();
+    await expect(marginControl(page, "suggestion:sug-refill", "undo")).toBeFocused();
 
     await undo(page);
     await expect(old).toBeVisible();
@@ -698,9 +694,9 @@ test.describe("suggestions", () => {
     const held = await holdMatching(page, () => true);
     const served = await serve(SUGGESTION_PAGE);
     await openPage(page, served.url);
-    await suggestionControl(page, "sug-refill", "accept").click();
+    await marginControl(page, "suggestion:sug-refill", "accept").click();
     const decision = await held.next();
-    await expect(suggestionControl(page, "sug-refill", "undo")).toBeFocused();
+    await expect(marginControl(page, "suggestion:sug-refill", "undo")).toBeFocused();
 
     const elsewhere = page.locator(".lf-fp-icon");
     await elsewhere.focus();
@@ -716,7 +712,7 @@ test.describe("suggestions", () => {
   }) => {
     const served = await serve(SUGGESTION_PAGE);
     await openPage(page, served.url);
-    await suggestionControl(page, "sug-refill", "accept").click();
+    await marginControl(page, "suggestion:sug-refill", "accept").click();
     await roundTrip(page);
     await focus.call("releaseFocus", page);
     await undo(page);
@@ -750,7 +746,7 @@ test.describe("suggestions", () => {
       await roundTrip(page);
       await expect(selected).toHaveAttribute("id", "blend-mixed");
 
-      const accept = suggestionControl(page, "sug-thistle", "accept");
+      const accept = marginControl(page, "suggestion:sug-thistle", "accept");
       await accept.click();
       await roundTrip(page);
       await undo(page);

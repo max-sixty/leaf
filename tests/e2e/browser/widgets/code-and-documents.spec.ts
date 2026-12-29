@@ -9,6 +9,8 @@ import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as WidgetTrips from "../../../in_page/widget_trips.ts";
 import type * as WidgetsCodeAndDocuments from "../../../in_page/widgets_code_and_documents.ts";
 import {
+  boxOf,
+  commentNote,
   expectCommentNotes,
   openDevtools,
   openPanelThread,
@@ -17,17 +19,13 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import {
-  leafPage,
-  runLeaf,
-  type ServedPage,
-  type ServeFixture,
-} from "../../harness/serve.ts";
+import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   allowClipboard,
   contentFrameOf,
   copiedText,
+  expectNear,
   heldFrames,
   holdMatching,
   holdRoutes,
@@ -44,10 +42,7 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import { confirmingResizeNotices } from "../../harness/watches.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { commentNote } from "../navigation/helpers.ts";
 import { readiness } from "../startup/helpers.ts";
-import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -254,7 +249,6 @@ const fillerParagraphs = (name: string, count: number) =>
   ).join("");
 
 test("a markdown document switches between rendered content and exact source", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -269,12 +263,10 @@ test("a markdown document switches between rendered content and exact source", a
       '<h1>Document readings</h1><lf-text-document id="document" source="document-text" preview="markdown" label="Notes"></lf-text-document>',
     ),
   );
-  // JSON-encode so Python's text-mode stdin doesn't normalize `\r\n` / `\r` under `--raw`.
-  await runLeaf(
-    ["data", "set", served.pageDir, "document-text", "--file", "-"],
-    isolatedSession.env,
-    { input: JSON.stringify(text) },
-  );
+  // JSON-encode so stdin doesn't normalize `\r\n` / `\r` under `--raw`.
+  await served.run(["data", "set", served.pageDir, "document-text", "--file", "-"], {
+    input: JSON.stringify(text),
+  });
   await openPage(page, served.url);
 
   const doc = page.locator("#document");
@@ -1481,7 +1473,7 @@ test("comments on closed tabs' documents mark their lines once the page arrives"
     revisions.push(await served.setData(`text-${at}`, lines));
   }
   const quotes = ["one file per tenant"];
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1491,7 +1483,7 @@ test("comments on closed tabs' documents mark their lines once the page arrives"
   for (const at of [1, 2]) {
     const quote = `line ${5 + at} of document ${at}`;
     quotes.push(quote);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       author: "user",
       revision: 1,
@@ -1630,10 +1622,7 @@ test("an exported markdown document keeps its preview and source switch", async 
   const text = "# Captured heading\n\nA **captured** paragraph.\n";
   await served.setData("document-text", text);
   const out = path.join(isolatedSession.dir, "document.html");
-  await runLeaf(
-    ["page", "export", "--runtime", served.pageDir, "--out", out],
-    isolatedSession.env,
-  );
+  await served.run(["page", "export", "--runtime", served.pageDir, "--out", out]);
   await openPage(page, pathToFileURL(out).href);
 
   const doc = page.locator("#document");
@@ -2920,7 +2909,7 @@ test("a comment on a closed tab's document never reads as earlier data", async (
     "text-2",
     "line 6 of document 2\nline 7 of document 2\n",
   );
-  const comment = served.appendEvent({
+  const comment = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,

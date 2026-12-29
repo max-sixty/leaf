@@ -1,5 +1,4 @@
-/* The dial wraps its governed content; its inner bar stands at the column's end and
-   sticks at the window's top while the wrapped content scrolls under it, so it can be
+/* The dial wraps its governed content; its bar stays at the window's top so it can be
    turned wherever the reader is. */
 lf-dial {
   display: block;
@@ -22,6 +21,26 @@ html[data-lf-interactive] lf-dial[inert]::before {
   margin-inline-start: auto;
   min-block-size: calc(var(--lf-line) + var(--lf-sp-2));
   anchor-scope: --lf-dial-skim, --lf-dial-read, --lf-dial-all;
+}
+/* 88rem is where the bar clears the comment rail beside a column of the default
+   `--lf-col`. An export shows every tab at once, so docked bars would stack.
+   `data-rail="none"` gives the margin to the page's own content. */
+@media screen and (pointer: fine) {
+  @container (width >= 88rem) {
+    @container style(--lf-allocates-space: 1) {
+      html[data-lf-interactive] body:not([data-rail="none"]) {
+        & lf-dial[inert]::before {
+          display: none;
+        }
+        & .lf-dial-bar {
+          position: fixed;
+          top: calc(var(--lf-top) + var(--lf-sp-4));
+          inset-inline-end: var(--lf-sp-4);
+          margin: 0;
+        }
+      }
+    }
+  }
 }
 /* Under a finger the bar spans the column, since a phone's is little wider than the bar
    and would show the first letters of each line passing beside it. */

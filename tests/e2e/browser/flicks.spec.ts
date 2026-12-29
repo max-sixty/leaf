@@ -7,10 +7,9 @@ import {
   dispatchTouch,
   openDevtools,
   PANEL_THREAD,
-  postUserEvent,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage, runLeaf } from "../harness/serve.ts";
+import { leafPage, postUserEvent, runLeaf } from "../harness/serve.ts";
 import { oneFrame, openPage, rendered, scrollSettled } from "../harness/waits.ts";
 
 const MARKER = '[data-lf-margin-for="open"] .lf-margin-marker';

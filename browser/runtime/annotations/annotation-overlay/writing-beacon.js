@@ -72,6 +72,8 @@ import {
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { layoutPx, inlineStyle } from "../../lib/keeps.js";
 import { offerAttributes } from "../../lib/controls.js";
+import { keepsFocus } from "../../lib/effect-helpers.js";
+import { clamp } from "../../lib/rect.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { layoutWindow, seenRect, shownWindow, watchRoom } from "../../dom/geometry.js";
 
@@ -153,10 +155,12 @@ const StandBeacon = Mount.makeStream(
         function stand() {
           const frame = field && floatingBox(field);
           const box = frame?.getBoundingClientRect();
-          if (!frame || !box?.width || seenRect(frame, new Map()))
-            return Queue.offerUnsafe(queue, null);
+          if (!frame || !box?.width || seenRect(frame, new Map())) {
+            Queue.offerUnsafe(queue, null);
+            return;
+          }
           const view = layoutWindow();
-          const left = Math.min(Math.max(box.left, view.left), view.right);
+          const left = clamp(box.left, view.left, view.right);
           const shown = shownWindow({
             viewport: "layout",
             across: { left, right: left + beacon.offsetWidth },
@@ -224,7 +228,7 @@ export const WritingBeacon = Html.component({
         .attr("data-lf-kinds", "comment")
         .attr("data-lf-towards", towards ?? undefined)
         .attr("hidden", towards ? undefined : "")
-        .on("mousedown", () => undefined, { preventDefault: "always" })
+        .on("mousedown", () => undefined, keepsFocus)
         .on("click", BeaconMessage.Pressed())
         .onMount(
           StandBeacon({}).pipe(

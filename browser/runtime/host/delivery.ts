@@ -211,7 +211,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   // can't be reached, the status and the gesture itself say when it goes.
                   retrying(
                     runtime.keyRefused
-                      ? "This tab lost access — open its link in a new tab"
+                      ? "Lost access — open the agent's link in a new tab"
                       : unreachable()
                         ? null
                         : waits,
@@ -231,7 +231,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               return {
                 accepted: null,
                 state: answered.state,
-                refusal: `${event.kind === "undo" ? "Not undone" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${act ? `: ${act.words}` : ""} — ${outcome.refused}`,
+                refusal: `${event.kind === "undo" ? "Undo failed" : event.kind === "action" ? "Not saved" : `${capitalized(kind)} not saved`}${act ? `: ${act.words}` : ""} — ${outcome.refused}`,
               };
             }
             retrying(waits);
@@ -361,7 +361,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               unreachable() &&
               !drawsReceipt(registry.get(applicationState.atom), sent.event.attempt)
             )
-              notifications.notice("Not sent yet");
+              notifications.notice("Waiting to send");
             runDrain(
               drainEffect.pipe(
                 Effect.ignoreCause({ log: "Unhandled", message: "event delivery" }),

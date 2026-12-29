@@ -33,11 +33,8 @@ import {
   pluginRoot,
   recordSince,
 } from "../storage/files";
-import {
-  type LockedRecordError,
-  pageStands,
-  type RecordCorruptError,
-} from "../storage/records";
+import { type LockedRecordError, pageStands } from "../storage/records";
+import type { RecordCorruptError } from "../platform/refusals";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { makeCodexTranscripts } from "./codex-transcript";
 import {
@@ -70,7 +67,9 @@ export const isSessionLive = (
 export const isTurnOpen = (
   record: SessionLifecycle | null | undefined,
   turnId?: string,
-): boolean =>
+): record is SessionLifecycle & {
+  readonly turn: Extract<TurnState, { readonly kind: "open" }>;
+} =>
   isSessionLive(record) &&
   record.turn.kind === "open" &&
   (turnId === undefined || record.turn.id === turnId);
@@ -585,8 +584,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               nextRevision,
             );
           }
-          const currentTurnId =
-            record.turn.kind === "unstarted" ? null : record.turn.id;
+          const currentTurnId = turnIdOf(record);
           if (options.turnId !== undefined && options.turnId !== currentTurnId) {
             return null;
           }
@@ -645,11 +643,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 1,
               );
             }
-            if (
-              isTurnOpen(record, turnId) &&
-              record !== null &&
-              record.turn.kind === "open"
-            ) {
+            if (isTurnOpen(record, turnId)) {
               return yield* writeLifecycleLocked({
                 ...record,
                 turn: {
@@ -671,7 +665,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         return yield* withSessionLock(sessionId, () =>
           Effect.gen(function* () {
             const record = yield* readLifecycle(sessionId);
-            if (!isSessionLive(record) || record.turn.kind !== "open") return null;
+            if (!isTurnOpen(record)) return null;
             if (expected !== undefined && !sameSessionStamp(record, expected)) {
               return null;
             }
@@ -920,7 +914,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         if (!sessionId) return null;
         const record = yield* readLifecycle(sessionId);
         if (!isSessionLive(record)) return null;
-        return record.turn.kind === "unstarted" ? null : record.turn.id;
+        return turnIdOf(record);
       });
 
       const updateState = <A>(
@@ -1171,8 +1165,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             if (!isSessionLive(current) || parsed.turn === null) {
               return current;
             }
-            const currentTurnId =
-              current.turn.kind === "unstarted" ? null : current.turn.id;
+            const currentTurnId = turnIdOf(current);
             if (parsed.turn !== currentTurnId) {
               if (current.providerNamedTurns && !ordered) {
                 return current;

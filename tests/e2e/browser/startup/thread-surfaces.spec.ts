@@ -6,9 +6,10 @@ import type * as DraftsReplySessions from "../../../in_page/drafts_reply_session
 import type * as StartupThreadSurfaces from "../../../in_page/startup_thread_surfaces.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  commentNote,
   openPanelThread,
   panelField,
-  storedDrafts,
+  storedDraftText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -19,7 +20,7 @@ import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, rendered, roundTrip, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { expectPreviewWords, pressCommentNote } from "./helpers.ts";
+import { expectPreviewWords } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -69,7 +70,7 @@ const SEAT_EVENTS = [
     ] as const
   ).map(([id, element, datum]) => ({
     id,
-    kind: "comment",
+    kind: "comment" as const,
     author: "user" as const,
     revision: 1,
     text: `Discuss ${element} ${datum}`,
@@ -77,7 +78,7 @@ const SEAT_EVENTS = [
   })),
   {
     id: "surface-reply",
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     parent: SEAT_ROOTS[0]!,
     revision: 1,
@@ -97,9 +98,6 @@ const visibleFieldValues = (page: Page) =>
   page
     .locator("leaf-text:visible")
     .evaluateAll((fields) => fields.map((f) => (f as HTMLInputElement).value));
-
-const storedDraftText = async (page: Page, ctx: string) =>
-  (await storedDrafts(page))[ctx]?.text ?? null;
 
 async function openSeatPage(page: Page, serve: ServeFixture) {
   const served = await serve(SEAT_HTML, { files: SEAT_FILES, events: SEAT_EVENTS });
@@ -179,7 +177,7 @@ for (const { failure, activation } of [
     if (failure !== "disconnect")
       await expect(broken.locator(".lf-page-thread")).toHaveCount(0);
 
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       parent: SEAT_ROOTS[2]!,
@@ -221,7 +219,7 @@ for (const { failure, activation } of [
       reply = panelField(page);
     } else {
       await expect(markers).toHaveCount(2);
-      await pressCommentNote(page, "#broken");
+      await (await commentNote(page, "#broken")).press("Enter");
       fallback = page.locator(
         `.lf-margin-preview .lf-page-thread[data-lf-thread="${SEAT_ROOTS[0]!}"]`,
       );
@@ -237,7 +235,7 @@ for (const { failure, activation } of [
       await broken.evaluate((widget: Element & { seated?: boolean }) => {
         widget.seated = true;
       });
-      served.appendEvent({
+      await served.appendEvent({
         kind: "reply",
         author: "agent",
         parent: SEAT_ROOTS[2]!,
@@ -793,7 +791,7 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
 
   const firstThreadId = (await threadReading.call("threadsIn", page, "notes-g"))[0]?.id;
   expect(firstThreadId).toBeTruthy();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: firstThreadId,
@@ -801,7 +799,7 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
     text: "Should we include the benchmark numbers?",
     question: true,
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -814,7 +812,7 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   await expect(notesMark.locator(".lf-badges > .lf-badge-count")).toHaveText("2");
   await expect(page.locator('[data-lf-margin-for="notes-g"]')).toHaveCount(0);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     revision: 1,
@@ -831,7 +829,7 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   );
   await expect(shipRow.locator(".lf-margin-more")).not.toBeVisible();
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -845,7 +843,12 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   for (const t of (await threadReading.call("threadsIn", page, "notes-g")).filter(
     (x) => x.element === "notes-g",
   )) {
-    served.appendEvent({ kind: "resolve", author: "user", thread: t.id, revision: 1 });
+    await served.appendEvent({
+      kind: "resolve",
+      author: "user",
+      thread: t.id,
+      revision: 1,
+    });
   }
   await told(page);
   await expect(notesMark).not.toHaveAttribute("data-lf-has-threads", "");

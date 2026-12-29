@@ -20,18 +20,12 @@
 
 import { focusBox } from "../dom/focus-box.js";
 import { markedBox } from "../dom/geometry.js";
+import { BOX_EDGES } from "../lib/rect.js";
 import { renderedParent } from "../lib/shadow-tree.js";
 import { isAddressable } from "./anchor-resolution.js";
 import type { Box } from "../base/box.js";
 
 export type MarkRoom = { left: number; top: number; right: number; bottom: number };
-
-const EDGES: readonly ["left", "top", "right", "bottom"] = [
-  "left",
-  "top",
-  "right",
-  "bottom",
-];
 
 // How far `outer` reaches past `box` on each side.
 const reachPast = (outer: Box, box: Box): MarkRoom => ({
@@ -61,7 +55,7 @@ export function markRoom(
   if (carrier && carried) {
     const edges = reachPast(carrier.getBoundingClientRect(), box);
     const theirs = reachPast(carried, box);
-    for (const edge of EDGES) {
+    for (const edge of BOX_EDGES) {
       const reach =
         gap + (edge === "left" || edge === "right" ? (span?.x ?? 0) : (span?.y ?? 0));
       if (edges[edge] <= room[edge] + reach)
@@ -76,7 +70,7 @@ export function markRoom(
     // A `display: contents` box draws its marks round its parts, the subject among them.
     if (getComputedStyle(at).display === "contents") continue;
     const edges = reachPast(at.getBoundingClientRect(), box);
-    const near = EDGES.filter((edge) => edges[edge] <= room[edge] + gap);
+    const near = BOX_EDGES.filter((edge) => edges[edge] <= room[edge] + gap);
     if (!near.length) break;
     if (!isAddressable(at)) continue;
     const theirs = markedBox(at);

@@ -5,7 +5,7 @@
    beside its passage, as a card, until they choose the floating panel with a card's
    Open in panel, and in the panel until its Show on page chooses cards again. Every
    route that names no reader follows the choice: `t` and Shift+t, a press on a
-   passage's mark, a row of the panel's lists, the next thread a Resolve there moves on
+   passage's mark, a row of the panel's lists, the next stop a Resolve in a walk goes on
    to, a link naming the thread, Page Map, and a return to the thread, as taking back a
    resolution does (records/undo.js). The user chose the two places and the two presses that
    switch between them, with cards the default, and adopted a review's rules for the

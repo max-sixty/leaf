@@ -1,9 +1,16 @@
 /** An answer arrives in the card the user has open, wherever it places the thread. */
 import type { Locator, Page } from "playwright/test";
-import { saveSource, textField, writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  saveSource,
+  textField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import {
+  expectNear,
   openPage,
   rendered,
   scrollSettled,
@@ -12,15 +19,7 @@ import {
 } from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
 import { wheelStep } from "../margin/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  cardAtRest,
-  expectClose,
-  marginCard,
-  markerFor,
-  openMarginCard,
-} from "./support.ts";
+import { cardAtRest, marginCard, markerFor, openMarginCard } from "./support.ts";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -48,7 +47,9 @@ const scrollTop = (page: Page) =>
 /** The user asks a follow-up in the open card on the introduction. */
 async function askInCard(page: Page, serve: ServeFixture, asks = "") {
   const served = await serve(garden("", asks));
-  const root = appendComment(served, "Which way do they face?", { anchor: ABOUT });
+  const root = await appendComment(served, "Which way do they face?", {
+    anchor: ABOUT,
+  });
   await openPage(page, served.baseUrl);
   await openMarginCard(page, root, "intro");
   const card = page.locator(".lf-margin-preview");
@@ -69,7 +70,7 @@ async function answerElsewhere(
 ) {
   await saveSource(served, page, source);
   await expect(page.locator("#added")).toBeAttached();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -100,8 +101,8 @@ test(
     await expect(card.getByText("Twice a week.")).toBeInViewport({ ratio: 1 });
     await expect(textField(card, { name: "Reply", exact: true })).toBeInViewport();
     const after = (await card.boundingBox())!;
-    expectClose(after.x, before.card.x, 1);
-    expectClose(after.y, before.card.y, 1);
+    expectNear(after.x, before.card.x, 1);
+    expectNear(after.y, before.card.y, 1);
     expect(await scrollTop(page)).toBe(before.scroll);
     await expect(focus).toBeFocused();
 
@@ -111,7 +112,7 @@ test(
       await wheelStep(page, 60);
       await scrollSettled(page);
       await rendered(page);
-      expectClose((await top(card)) - (await top(page.locator("#intro"))), gap, 1);
+      expectNear((await top(card)) - (await top(page.locator("#intro"))), gap, 1);
     });
 
     await test.step("closing it leaves the page where it was", async () => {
@@ -156,7 +157,7 @@ test.describe("a card whose thread an answer moved is still at the words it stan
     { tag },
     async ({ page, serve }) => {
       const asked = await askInCard(page, serve);
-      const beside = appendComment(asked.served, "How long are they?", {
+      const beside = await appendComment(asked.served, "How long are they?", {
         anchor: ABOUT,
       });
       await answerElsewhere(page, asked);
@@ -220,7 +221,7 @@ test("a reload leaves the page where it stands under a card its answers made tal
   // No room beside the words, so the card stands over or under them.
   await page.setViewportSize({ width: 760, height: 800 });
   const served = await serve(garden());
-  const root = appendComment(served, "Which way do they face?", {
+  const root = await appendComment(served, "Which way do they face?", {
     anchor: { element: "p3", quote: "The soil near the fence" },
   });
   await openPage(page, served.baseUrl);
@@ -232,7 +233,7 @@ test("a reload leaves the page where it stands under a card its answers made tal
   await cardAtRest(page);
   const opened = (await marginCard(page, root).boundingBox())!.height;
   for (const text of ["South.", "The ones by the gate face east."])
-    appendAgentReply(served, root, `${text} ${PARAGRAPH.slice(0, 106)}`);
+    await appendAgentReply(served, root, `${text} ${PARAGRAPH.slice(0, 106)}`);
   await told(page);
   await rendered(page);
   await cardAtRest(page);

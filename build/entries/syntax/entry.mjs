@@ -118,7 +118,9 @@ export async function registerLanguage(lang, grammar) {
   await instance.loadLanguage(grammar);
 }
 
-const maxLineLength = 20000;
+/** The line length, in characters, past which Leaf leaves code in plain ink, in a code
+ * block or a diff (`tokenize`). */
+export const maxLineLength = 20000;
 
 /** Offsets preserve original line endings even when Shiki normalizes its lines. Returns
  * the tokens and the grammar state their last line ends in, which a later call takes as

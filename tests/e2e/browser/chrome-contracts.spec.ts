@@ -7,14 +7,18 @@ import type * as ChromeContracts from "../../in_page/chrome_contracts.ts";
 import type * as Landing from "../../in_page/landing.ts";
 import type * as WidgetPreparation from "../../in_page/widget_preparation.ts";
 import {
+  appendAgentReply,
+  appendComment,
   dispatchTouch,
   openDevtools,
   openPanelThread,
   openQuestions,
   openThreads,
   pageComment,
+  pressKeys,
   saveSource,
   selectionField,
+  setVisibility,
   textField,
   undo,
   writeField,
@@ -24,9 +28,12 @@ import { inPage } from "../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   evaluateProbe,
+  expectDesignMode,
+  expectNear,
   expectPanelSays,
   holdRoutes,
   openPage,
+  PANEL,
   panelControl,
   panelSettled,
   panelView,
@@ -39,10 +46,9 @@ import {
   waitForRevision,
 } from "../harness/waits.ts";
 import { drainBrowserErrors } from "../harness/watches.ts";
-import { lineKey, press, solidPng } from "./drafts/helpers.ts";
-import { expectDesignMode, KEPT_IN_VIEW, PANEL } from "./navigation/helpers.ts";
+import { lineKey, solidPng } from "./drafts/helpers.ts";
+import { KEPT_IN_VIEW } from "./navigation/helpers.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
-import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
 
 const chromeContracts = inPage<typeof ChromeContracts>(
   "tests/in_page/chrome_contracts.js",
@@ -450,10 +456,10 @@ test("another thread's reply keeps the selected thread in place", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const other = appendComment(served, "An earlier thread.");
-  const selected = appendComment(served, "The selected thread.");
+  const other = await appendComment(served, "An earlier thread.");
+  const selected = await appendComment(served, "The selected thread.");
   for (let i = 0; i < 14; i += 1) {
-    appendAgentReply(served, selected, `Selected answer ${i}. `.repeat(5));
+    await appendAgentReply(served, selected, `Selected answer ${i}. `.repeat(5));
   }
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -463,11 +469,11 @@ test("another thread's reply keeps the selected thread in place", async ({
   await rendered(page);
   const before = await lastSelected.evaluate((el) => el.getBoundingClientRect().top);
 
-  appendAgentReply(served, other, "This belongs to the other thread. ".repeat(5));
+  await appendAgentReply(served, other, "This belongs to the other thread. ".repeat(5));
   await told(page);
   await rendered(page);
   await expect(view).toBeVisible();
-  expectClose(
+  expectNear(
     await lastSelected.evaluate((el) => el.getBoundingClientRect().top),
     before,
     2,
@@ -546,7 +552,7 @@ for (const scheme of ["light", "dark"] as const) {
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    appendComment(served, "Keep the first paragraph.", {
+    await appendComment(served, "Keep the first paragraph.", {
       anchor: { element: "p0" },
     });
     const page = await openPage(
@@ -612,8 +618,8 @@ test("a compact comment keeps no room for Send under a mouse", async ({
   const before = await restingBox();
   await page.keyboard.press("Space");
   const after = await restingBox();
-  expectClose(after.height, before.height, 1);
-  expectClose(after.y, before.y, 1);
+  expectNear(after.height, before.height, 1);
+  expectNear(after.y, before.y, 1);
   const insets = await field.evaluate((el) => {
     const s = getComputedStyle(el);
     return [
@@ -623,7 +629,7 @@ test("a compact comment keeps no room for Send under a mouse", async ({
         (parseFloat(s.getPropertyValue("--lf-field-end-room")) || 0),
     ] as const;
   });
-  expectClose(insets[1], insets[0], 0.1);
+  expectNear(insets[1], insets[0], 0.1);
 });
 
 test("entering and leaving a floating comment box restyles only the chrome", async ({
@@ -1002,9 +1008,9 @@ test("a list's band names the group passing under it and stands clear of the row
           : null;
       });
       expect(stands, "no band stands at the top of the scrolled list").not.toBeNull();
-      expectClose(stands!.top, 0, 1);
-      expectClose(stands!.left, 0, 1);
-      expectClose(stands!.right, 0, 1);
+      expectNear(stands!.top, 0, 1);
+      expectNear(stands!.left, 0, 1);
+      expectNear(stands!.right, 0, 1);
 
       // Up from a row the window shows, past the list's top, to the first.
       await list.locator(row).nth(3).focus();
@@ -1042,7 +1048,7 @@ test(
     expect(styled).not.toBe(LONG_PAGE);
     const chrome = async (source: string) => {
       const served = await serve(source);
-      appendComment(served, "Beside its paragraph.", {
+      await appendComment(served, "Beside its paragraph.", {
         anchor: { element: "p2" },
       });
       await openPage(page, served.url);
@@ -1161,10 +1167,14 @@ test("a message wears the same type on its card as in the panel", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const id = appendComment(served, "Which detail should we keep?", {
+  const id = await appendComment(served, "Which detail should we keep?", {
     anchor: { element: "p0" },
   });
-  appendAgentReply(served, id, "**Keep the evidence.** Explain how it was measured.");
+  await appendAgentReply(
+    served,
+    id,
+    "**Keep the evidence.** Explain how it was measured.",
+  );
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const faces = (thread: Locator) =>
@@ -1221,7 +1231,7 @@ for (const surface of ["anchored-comment-box", "card", "panel"] as const) {
     async ({ page, serve }) => {
       const served = await serve(LONG_PAGE);
       if (surface === "card") {
-        appendComment(served, "A thread on the page's middle.", {
+        await appendComment(served, "A thread on the page's middle.", {
           anchor: { element: "p40" },
         });
       }
@@ -1368,13 +1378,13 @@ test(
       await resized(page, 346, 900);
       await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.insertText("this is a nice feature; is it in leaf, or you");
-      await press(page, "Space", "ArrowLeft");
+      await pressKeys(page, "Space", "ArrowLeft");
       await rendered(page);
       expect((await readCaretMetrics(field)).room).toBeGreaterThanOrEqual(1);
     });
 
     await test.step("the caret after a list bullet is drawn", async () => {
-      await press(page, "ControlOrMeta+a", "Backspace");
+      await pressKeys(page, "ControlOrMeta+a", "Backspace");
       await expect(field).toHaveJSProperty("value", "");
       await page.keyboard.type("- one");
       await page.keyboard.press("Shift+Enter");
@@ -1382,7 +1392,7 @@ test(
       await rendered(page);
       let [caret, words] = (await readCaretMetrics(field)).ink;
       expect(caret).toBe(words);
-      await press(page, "ArrowLeft", "ArrowRight");
+      await pressKeys(page, "ArrowLeft", "ArrowRight");
       await rendered(page);
       [caret, words] = (await readCaretMetrics(field)).ink;
       expect(caret).toBe(words);
@@ -1400,7 +1410,7 @@ for (const [touch, threadCount] of [
   }) => {
     const served = await serve(LONG_PAGE);
     for (let i = 0; i < threadCount; i += 1) {
-      appendComment(served, `Comment ${i}.`, { anchor: { element: "p0" } });
+      await appendComment(served, `Comment ${i}.`, { anchor: { element: "p0" } });
     }
     const page = await openPage(
       await browser.newPage({
@@ -1429,7 +1439,7 @@ for (const [touch, threadCount] of [
         },
       ),
     );
-    for (const c of centers) expectClose(c.y, centers[0]!.y, 1);
+    for (const c of centers) expectNear(c.y, centers[0]!.y, 1);
     expect(centers[0]!.x).toBeLessThan(centers[1]!.x);
     expect(centers[1]!.x).toBeLessThan(centers[2]!.x);
     if (threadCount === 2) {
@@ -1450,7 +1460,7 @@ for (const [touch, threadCount] of [
           overflow: actions.scrollWidth - actions.clientWidth,
         };
       });
-      expectClose(row.nav, row.actions, 1);
+      expectNear(row.nav, row.actions, 1);
       expect(row.headTop).toBeGreaterThanOrEqual(row.rowBottom - 0.5);
       expect(row.navRight).toBeLessThan(row.resolveLeft);
       expect(row.overflow).toBe(0);
@@ -1689,7 +1699,7 @@ test("message Markdown reads a link scheme as the attribute resolves it", async 
 }) => {
   const png = inlinePng([255, 0, 0]);
   const served = await serve(LONG_PAGE, { files: { [png.file]: png.bytes } });
-  const root = appendComment(
+  const root = await appendComment(
     served,
     "[press me](javascript&#58;window.leaked=true)" +
       " ![blocked *image*](javascript&#58;window.leaked=true)" +
@@ -1739,7 +1749,7 @@ test("words in a threaded page element stay selectable beside threads", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Discuss this paragraph.", {
+  const root = await appendComment(served, "Discuss this paragraph.", {
     anchor: { element: "p0" },
   });
   await openPage(page, served.url);
@@ -1831,7 +1841,7 @@ test("a dialog a script closes stays closed", async ({ page, serve }) => {
     page.getByRole("dialog", { name: "Keyboard shortcuts" }),
     "#lf-command-reference",
   );
-  await press(page, "g", "Shift+p");
+  await pressKeys(page, "g", "Shift+p");
   await closes(
     page.getByRole("dialog", { name: "Page Map", exact: true }),
     ".lf-page-map-dialog",
@@ -1911,7 +1921,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
     "place-29",
     "place-0",
   );
-  await press(page, "g", "Shift+p");
+  await pressKeys(page, "g", "Shift+p");
   const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
   await expect(dialog).toBeVisible();
   const row = dialog.getByRole("button", { name: "Action 15", exact: true });
@@ -1931,7 +1941,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
   await expect(dialog.locator(".lf-page-map-action-label-word").first()).toHaveText(
     "Moving action",
   );
-  expectClose(await row.evaluate((node) => node.getBoundingClientRect().top), top, 1);
+  expectNear(await row.evaluate((node) => node.getBoundingClientRect().top), top, 1);
 });
 
 for (const aim of ["focus", "pointer"] as const) {
@@ -1949,7 +1959,7 @@ for (const aim of ["focus", "pointer"] as const) {
       const served = await serve(fixture);
       for (let i = 0; i < 30; i += 1) {
         if (i !== 14) {
-          appendComment(served, `Question ${String(i).padStart(2, "0")}?`, {
+          await appendComment(served, `Question ${String(i).padStart(2, "0")}?`, {
             anchor: { element: `place-${i}` },
             author: "agent",
           });
@@ -1957,7 +1967,7 @@ for (const aim of ["focus", "pointer"] as const) {
       }
       await openPage(page, served.url);
       await resized(page, 1280, 600);
-      await press(page, "g", "Shift+p");
+      await pressKeys(page, "g", "Shift+p");
       const dialog = page.getByRole("dialog", {
         name: "Page Map",
         exact: true,
@@ -1980,7 +1990,7 @@ for (const aim of ["focus", "pointer"] as const) {
       ).toBe(true);
       const top = await row.evaluate((node) => node.getBoundingClientRect().top);
 
-      appendComment(served, "Question 14?", {
+      await appendComment(served, "Question 14?", {
         anchor: { element: "place-14" },
         author: "agent",
       });
@@ -1988,7 +1998,7 @@ for (const aim of ["focus", "pointer"] as const) {
       await expect(rows.filter({ hasText: "Question 14?" })).toHaveCount(1);
       await rendered(page);
       await expect(held).toBeFocused();
-      expectClose(
+      expectNear(
         await row.evaluate((node) => node.getBoundingClientRect().top),
         top,
         1,
@@ -2307,9 +2317,9 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(leafPage("Long reply", "<h1>Long reply</h1>"));
-    const root = appendComment(served, "What did the trustees settle?");
+    const root = await appendComment(served, "What did the trustees settle?");
     for (let turn = 0; turn < 8; turn += 1) {
-      appendAgentReply(
+      await appendAgentReply(
         served,
         root,
         `Answer ${turn}. ${"They kept the form. ".repeat(8)}`,
@@ -2507,7 +2517,7 @@ for (const keyboard of ["shortens the window", "stands over the page"] as const)
       );
       drainBrowserErrors(page, { code: "moved-without-input" });
 
-      await press(page, "Escape", "g", "i");
+      await pressKeys(page, "Escape", "g", "i");
       await expect(field).toBeFocused();
       await waitEditorClear();
       await sending(page, "the comment", () =>
@@ -2588,9 +2598,13 @@ test(
 <footer style="position: sticky; bottom: 0"><lf-icon></lf-icon></footer>`,
       ),
     );
-    const root = appendComment(served, "Which run was that?");
+    const root = await appendComment(served, "Which run was that?");
     for (let turn = 0; turn < 6; turn += 1)
-      appendAgentReply(served, root, `Turn ${turn}. ${"It ran twice. ".repeat(12)}`);
+      await appendAgentReply(
+        served,
+        root,
+        `Turn ${turn}. ${"It ran twice. ".repeat(12)}`,
+      );
     const page = await openIphoneWithKeyboard(browser, served.url);
     await openPanelThread(page, root);
     const reply = page.locator(`${PANEL} .lf-thread-reply leaf-text`);
@@ -2678,9 +2692,9 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
-    const root = appendComment(served, "Which run was that?");
+    const root = await appendComment(served, "Which run was that?");
     for (let turn = 1; turn < 6; turn += 1)
-      served.appendEvent({
+      await served.appendEvent({
         kind: "reply",
         author: turn % 2 ? "agent" : "user",
         parent: root,
@@ -2866,19 +2880,13 @@ test(
         '<h1>Phone</h1><p id="p1">One line.</p><lf-draft id="note"><pre>Due.</pre></lf-draft>',
       ),
     );
-    const root = appendComment(served, "Check backups.");
+    const root = await appendComment(served, "Check backups.");
     const page = await openIphoneWithKeyboard(browser, served.url);
     const cover = (height: number) =>
       page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
     const leaveAndReturn = async () => {
-      for (const hidden of [true, false])
-        await page.evaluate((away) => {
-          Object.defineProperty(document, "hidden", {
-            configurable: true,
-            value: away,
-          });
-          document.dispatchEvent(new Event("visibilitychange"));
-        }, hidden);
+      await setVisibility(page, "hidden");
+      await setVisibility(page, "visible");
     };
 
     // A field in the page's own flow keeps its focus: Safari's scroll shows it.
@@ -3065,9 +3073,9 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
-    const root = appendComment(served, "Which run was that?");
+    const root = await appendComment(served, "Which run was that?");
     for (let turn = 1; turn < 8; turn += 1)
-      served.appendEvent({
+      await served.appendEvent({
         kind: "reply",
         author: turn % 2 ? "agent" : "user",
         parent: root,
@@ -3101,7 +3109,7 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(leafPage("Phone", "<h1>Phone</h1><p>One line.</p>"));
-    const root = appendComment(served, "Which run was that?");
+    const root = await appendComment(served, "Which run was that?");
     const page = await openIphoneWithKeyboard(browser, served.url);
     const panel = page.locator(PANEL);
     const thread = await openPanelThread(page, root);
@@ -3424,7 +3432,7 @@ test(
       expect(stood).toBeLessThan(440);
 
       for (let i = 0; i < 5; i += 1) {
-        shortServed.appendEvent({
+        await shortServed.appendEvent({
           kind: "comment",
           author: "agent",
           agent: "Claude",
@@ -3436,14 +3444,14 @@ test(
       await told(page);
       await expect(view.locator(".lf-fp-work-item")).toHaveCount(7);
       await rendered(page);
-      expectClose(await viewHeight(), stood, 1);
+      expectNear(await viewHeight(), stood, 1);
 
       await resized(page, 360, 350);
       await rendered(page);
       expect(await viewHeight()).toBeLessThan(stood - 20);
       await resized(page, 360, 698);
       await rendered(page);
-      expectClose(await viewHeight(), stood, 1);
+      expectNear(await viewHeight(), stood, 1);
     });
   },
 );
@@ -3480,7 +3488,7 @@ for (const [surface, scheme] of [
       served = await serve(LONG_PAGE);
       anchor = { element: "p0" };
     }
-    const rootId = appendComment(served, MARKDOWN, { anchor });
+    const rootId = await appendComment(served, MARKDOWN, { anchor });
     const page = await openPage(
       await browser.newPage({ colorScheme: scheme }),
       served.url,
@@ -3509,7 +3517,7 @@ for (const [surface, scheme] of [
         code: code.getBoundingClientRect().top,
       };
     });
-    expectClose(flow.code, flow.words, 4);
+    expectNear(flow.code, flow.words, 4);
 
     const sent = await body.evaluate(
       (el, [faces, face]: readonly [typeof FACES, readonly string[]]) =>
@@ -3593,7 +3601,7 @@ for (const [surface, scheme] of [
 
 test("a draft nests its blocks as its sent message does", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, NESTED, { anchor: { element: "p0" } });
+  const root = await appendComment(served, NESTED, { anchor: { element: "p0" } });
   await page.addInitScript(KEEP_ROOTS);
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
@@ -3611,7 +3619,7 @@ test("a draft nests its blocks as its sent message does", async ({ page, serve }
 
 test("a draft draws what its message shows for the source", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, SPELLED, { anchor: { element: "p0" } });
+  const root = await appendComment(served, SPELLED, { anchor: { element: "p0" } });
   await page.addInitScript(KEEP_ROOTS);
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
@@ -3680,7 +3688,7 @@ test(
     const field = await openKeepRootsDraft(page, serve);
     for (const source of ["P\n\n---\n\nQ", "P\n***\nQ"]) {
       await test.step(JSON.stringify(source), async () => {
-        await press(page, "ControlOrMeta+a", "Backspace");
+        await pressKeys(page, "ControlOrMeta+a", "Backspace");
         await expect(field).toHaveJSProperty("value", "");
         await writeField(field, source);
         await rendered(page);
@@ -3790,7 +3798,7 @@ test(
           (box, at) => (box as HTMLTextAreaElement).setSelectionRange(at, at),
           last + column,
         );
-        await press(
+        await pressKeys(
           page,
           column === 0 ? "ArrowRight" : "ArrowLeft",
           column === 0 ? "ArrowLeft" : "ArrowRight",
@@ -3813,7 +3821,7 @@ test(
         for (let i = 0; i < landed.length; i += 1) {
           const [, at, x] = landed[i]!;
           if (column === 0) expect(at).toBe(0);
-          else if (reversed[i]!.length > column + 2) expectClose(x, goal, 9);
+          else if (reversed[i]!.length > column + 2) expectNear(x, goal, 9);
         }
       });
     }
@@ -3938,7 +3946,7 @@ test(
 
     await test.step("Down collapses a selection to where its highlight ended", async () => {
       await selectRange(rows[1]! + 5, rows[1]! + 5);
-      await press(page, ROW_END, "Shift+ArrowLeft", "ArrowDown");
+      await pressKeys(page, ROW_END, "Shift+ArrowLeft", "ArrowDown");
       expect(await pressed([ROW_START])).toEqual([rows[1]]);
     });
 
@@ -3994,7 +4002,7 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
     ["item", ["- item", "  ```", "  one", "  "]],
   ] as const) {
     await test.step(name, async () => {
-      await press(page, "ControlOrMeta+a", "Backspace");
+      await pressKeys(page, "ControlOrMeta+a", "Backspace");
       await expect(field).toHaveJSProperty("value", "");
       for (let at = 0; at < lines.length; at += 1) {
         if (at > 0) {
@@ -4018,15 +4026,18 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
       const typed = await readLastLine();
       expectListClose(typed.box, empty.box, 0.5, { empty, typed });
       expect(typed.face).toEqual(empty.face);
-      expectClose(typed.words[1]!, typed.words[0]!, 0.5);
+      expectNear(typed.words[1]!, typed.words[0]!, 0.5);
     });
   }
 });
 
-test("a pasted fence is left by the keys a user tried", async ({ page, serve }) => {
+test("Return leaves a pasted fence, and the arrows add nothing", async ({
+  page,
+  serve,
+}) => {
   const field = await openKeepRootsDraft(page, serve);
   await page.keyboard.type("it says:");
-  await press(page, "Shift+Enter", "Shift+Enter");
+  await pressKeys(page, "Shift+Enter", "Shift+Enter");
   await page.keyboard.type("```");
   await page.evaluate((text) => {
     addEventListener(
@@ -4047,13 +4058,16 @@ test("a pasted fence is left by the keys a user tried", async ({ page, serve }) 
       { capture: true, once: true },
     );
   }, "Read access\nRead and write");
-  await press(page, "F9", "ControlOrMeta+v");
+  await pressKeys(page, "F9", "ControlOrMeta+v");
   const code = "it says:\n\n```\nRead access\nRead and write";
   await expect(field).toHaveJSProperty("value", code);
-  await press(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
+  // The arrows only move the caret; Return on a blank last line leaves the block.
+  await pressKeys(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
+  await expect(field).toHaveJSProperty("value", code);
+  await pressKeys(page, "Shift+Enter", "Shift+Enter");
   await page.keyboard.type("is it admin?");
   await expect(field).toHaveJSProperty("value", `${code}\n\`\`\`\nis it admin?`);
-  await press(page, "ControlOrMeta+a", "Backspace");
+  await pressKeys(page, "ControlOrMeta+a", "Backspace");
   await writeField(field, "```\ncode");
   await page.keyboard.type("```after");
   await expect(field).toHaveJSProperty("value", "```\ncode\n```\nafter");
@@ -4116,7 +4130,7 @@ test("words on a fence's opening line show in the draft and the message", async 
       parseFloat(getComputedStyle(first!).paddingBlockStart),
     ] as const;
   });
-  expectClose(one, two, 0.5);
+  expectNear(one, two, 0.5);
   expect(padding).toBeGreaterThan(0);
   await sending(page, "Read access to code", () => page.keyboard.press("Enter"));
   await expect(page.locator(".lf-msg-body pre code").last()).toHaveText(

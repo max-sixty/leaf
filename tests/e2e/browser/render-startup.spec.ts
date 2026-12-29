@@ -10,6 +10,7 @@ import {
   overPlainHttp,
   pageComment,
   panelField,
+  setVisibility,
   writeField,
 } from "../harness/actions.ts";
 import { expect, test as base } from "../harness/fixtures.ts";
@@ -22,6 +23,7 @@ import {
 } from "../harness/serve.ts";
 import {
   compareWith,
+  expectPanelSays,
   openPage,
   panelView,
   refuse,
@@ -31,8 +33,7 @@ import {
 } from "../harness/waits.ts";
 import { consumeBrowserErrors, drainBrowserErrors } from "../harness/watches.ts";
 import { claimPage } from "./margin/helpers.ts";
-import { expectPanelSays } from "./projection/helpers.ts";
-import { pagePath, setVisibility } from "./startup/helpers.ts";
+import { pagePath } from "./startup/helpers.ts";
 
 type RestartableServe = ServeFixture & {
   restartAt(
@@ -80,7 +81,7 @@ test("a page hears again when its server comes back", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE, { lifetime: "persistent" });
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
 
   const status = page.locator(".lf-fp-icon");
@@ -90,7 +91,12 @@ test("a page hears again when its server comes back", async ({
   await expect(status).toHaveAttribute("aria-label", offline);
 
   await serve.restartAt(served.pageDir, port);
-  served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Back." });
+  await served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    text: "Back.",
+  });
   await told(page);
   await expect(status).not.toHaveAttribute("aria-label", offline);
   await openThreads(page);
@@ -103,7 +109,7 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ isolatedSession, page, serve }) => {
     const served = await serve(LONG_PAGE, { lifetime: "persistent" });
-    await claimPage(served.pageDir, isolatedSession.env);
+    await claimPage(served, isolatedSession.env);
     await openPage(page, served.url);
     const box = await pageComment(page);
     await page.keyboard.type("Words begun before the update");
@@ -156,7 +162,7 @@ test("a page on another machine says when the tab itself is offline", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE, { lifetime: "persistent" });
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   const { context, url } = await overPlainHttp(browser, served.url);
   try {
     const page = await openPage(await context.newPage(), url);
@@ -274,7 +280,7 @@ for (const watched of [true, false] as const) {
     });
     const exited = new Promise<void>((resolve) => dummy.once("exit", () => resolve()));
     try {
-      await claimPage(served.pageDir, {
+      await claimPage(served, {
         ...isolatedSession.env,
         CLAUDE_CODE_SESSION_ID: `s-ended-${watched}`,
         CLAUDE_PID: String(dummy.pid!),
@@ -296,7 +302,7 @@ for (const watched of [true, false] as const) {
       const icon = page.locator(".lf-fp-icon");
       await expect(icon).toHaveAttribute("aria-label", offline);
       await page.locator("#br-steel .lf-pick").click();
-      await expectPanelSays(page, "Not sent yet");
+      await expectPanelSays(page, "Waiting to send");
       expect(
         await page.evaluate(() =>
           dispatchEvent(new Event("beforeunload", { cancelable: true })),
@@ -306,7 +312,7 @@ for (const watched of [true, false] as const) {
       await writeField(await pageComment(page), "Sent while the page was closed.");
       await page.keyboard.press("ControlOrMeta+Enter");
       await expect(page.locator(`${panelView("thread")} .lf-msg-sending`)).toHaveText(
-        "Not sent yet",
+        "Waiting to send",
       );
       await expect(page.locator(".lf-thread-name-pending")).toHaveCount(0);
       await expect(icon).toHaveAttribute("aria-label", offline);
@@ -374,12 +380,14 @@ test("a page reopened from the browser's store shows its open thread", async ({
 }) => {
   const words = "Which steel is this?";
   const served = await serve(QUESTION_PAGE);
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: words,
-  }).id;
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: words,
+    })
+  ).id;
   const page = await browser.newPage();
   await page.goto(served.baseUrl, { waitUntil: "load" });
   await page.goto(`${page.url()}?thread=${root}`, { waitUntil: "load" });

@@ -8,7 +8,8 @@ import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { servedMessage as said, servedThread } from "../served.mjs";
-import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
+import { mountCard, serveThreads } from "./seated-threads.mjs";
+import { settled as drawn, turns } from "./timing.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
@@ -36,7 +37,6 @@ const readings = (...messages) => {
   );
 };
 
-const drawn = () => new Promise((committed) => setTimeout(committed));
 test("a reply read twice before its first draw still arrives in its tint", async (t) => {
   const tints = [];
   const animate = Element.prototype.animate;

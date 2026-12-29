@@ -13,6 +13,7 @@ import { currentLocationRing, ringFaults } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   oneFrame,
   openPage,
   rendered,
@@ -48,8 +49,6 @@ const pWords = (n: number, p: string, w: number) =>
   rep(n, (i) => `<p>${wordSeq(`${p}${i}w`, w)}</p>`);
 const scrollTop = (page: Page) =>
   page.evaluate(() => document.scrollingElement!.scrollTop);
-const expectNear = (a: number, b: number, tol: number, msg?: string) =>
-  expect(Math.abs(a - b), msg).toBeLessThanOrEqual(tol);
 
 async function setSize(page: Page, w: number, h = 800) {
   await resized(page, w, h);
@@ -632,6 +631,113 @@ test("script scroll as content grows above ends the hold", async ({ page, serve 
   await setSize(page, 390, 800);
   expect(await belowPadding(page, "#read h2")).toBeLessThan(held - 300);
 });
+
+const EVERY_ENGINE = { tag: ["@firefox", "@webkit"] };
+
+test(
+  "a page's jump as it changes its length becomes the reader's place",
+  EVERY_ENGINE,
+  async ({ browser, serve }) => {
+    const lines = (from: number, count: number) =>
+      rep(
+        count,
+        (n) =>
+          `<p id="line-${from + n}">Line ${from + n} has words enough that it rewraps to more lines when the window narrows to a phone's width.</p>`,
+      );
+    const served = await serve(
+      leafPage(
+        "Jumps that change the page",
+        `${lines(0, 60)}<details id="older"><summary>Older lines</summary><p id="found">The line inside the fold.</p>${lines(60, 20)}</details>${lines(80, 40)}`,
+      ),
+    );
+    const jumps: Record<string, () => string> = {
+      "a script adds a paragraph as it jumps": () => {
+        const added = document.createElement("p");
+        added.textContent = "Added by the page. ".repeat(80);
+        document.getElementById("line-45")!.after(added);
+        document.getElementById("line-40")!.scrollIntoView();
+        return "line-40";
+      },
+      "a fold opens under a jump to what it holds": () => {
+        document.querySelector<HTMLDetailsElement>("#older")!.open = true;
+        document.getElementById("found")!.scrollIntoView();
+        return "found";
+      },
+    };
+    for (const [name, jump] of Object.entries(jumps))
+      await test.step(name, () =>
+        withPage(browser, served.url, async (page) => {
+          await setSize(page, 1200, 800);
+          await page.mouse.move(400, 400);
+          await page.mouse.wheel(0, 600);
+          await page.waitForFunction(() => document.scrollingElement!.scrollTop > 500);
+          await settleScroll(page);
+          const target = `#${await page.evaluate(jump)}`;
+          await settleScroll(page);
+          const read = await belowPadding(page, target);
+          await setSize(page, 600, 800);
+          expectNear(await belowPadding(page, target), read, 4);
+        }),
+      );
+  },
+);
+
+test(
+  "a narrowed window keeps the pane the reader was last taken to",
+  EVERY_ENGINE,
+  async ({ browser, serve }) => {
+    const pane = (id: string) =>
+      `<lf-pane id="${id}" label="${id}"><div>${rep(
+        40,
+        (n) =>
+          `<p id="${id}-${n}">The ${id} pane's line ${n} has words enough that it rewraps to more lines when the window narrows to a phone's width.</p>`,
+      )}</div></lf-pane>`;
+    const served = await serve(
+      leafPage("Two panes", `<h1>Two panes</h1>${pane("first")}${pane("second")}`, {
+        layout: "workspace",
+      }),
+    );
+    const changes: Record<string, () => unknown> = {
+      "a picture loads late in the pane read first": () => {
+        const picture = new Image();
+        const drawing =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"/>';
+        picture.src = `data:image/svg+xml,${encodeURIComponent(drawing)}`;
+        document.getElementById("first-2")!.before(picture);
+        return picture.decode().then(() => "second-15");
+      },
+      "a line joins the pane read first": () => {
+        const line = document.createElement("p");
+        line.textContent = "A line that joined.";
+        document.getElementById("first-2")!.before(line);
+        return "second-15";
+      },
+      // As the browser's own find moves a pane onto its match, in one jump.
+      "a jump takes the reader back to the pane read first": () => {
+        document.getElementById("first-30")!.scrollIntoView();
+        return "first-30";
+      },
+    };
+    for (const [name, change] of Object.entries(changes))
+      await test.step(name, () =>
+        withPage(browser, served.url, async (page) => {
+          await setSize(page, 1200, 900);
+          for (const id of ["first", "second"]) {
+            const line = page.locator(`#${id}-15`);
+            const box = (await page.locator(`#${id}`).boundingBox())!;
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.mouse.wheel(0, (await line.boundingBox())!.y - box.y - 60);
+            await expect(line).toBeInViewport();
+            await settleScroll(page);
+          }
+          const target = `#${await page.evaluate(change)}`;
+          await settleScroll(page);
+          await setSize(page, 600, 900);
+          await expect(page.locator(target)).toBeInViewport();
+        }),
+      );
+  },
+);
 
 test(
   "words found in a closed fold become the reader's place",

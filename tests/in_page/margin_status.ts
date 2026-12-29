@@ -1,11 +1,7 @@
 /* What tests/e2e/browser/margin/status.spec.ts does inside the page: the contributions it
    stands (contributions.ts, `stand`), and the state it changes them by. */
 import { readApplication } from "/runtime/check-api.js";
-import {
-  type Entry,
-  stand,
-  withdraw,
-} from "../../dev/leaf_dev/in_page/contributions.js";
+import { type Entry, stand, withdraw } from "../../dev/in_page/contributions.js";
 
 type Receipt = NonNullable<Entry["workflowReceipt"]>;
 type Tone = NonNullable<Entry["tone"]>;

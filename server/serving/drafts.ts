@@ -1,10 +1,11 @@
 /**
  * Unsent user drafts per page.
  *
- * Stored in `<pageDir>/drafts@73.json` under `<pageDir>/drafts.lock`, with
+ * Stored in `<pageDir>/drafts@74.json` under `<pageDir>/drafts.lock`, with
  * optimistic concurrency (`expect`), cancellation tracking (`cancelled`), and
- * automatic eviction of any draft whose `attempt` has already been admitted
- * into `events.jsonl`.
+ * automatic eviction of whatever has already been admitted into `events.jsonl`: a draft
+ * whose `attempt` it holds, and the words of each of a joined draft's `parts` that it
+ * holds. The rest of a joined draft stands under its own attempt.
  */
 import {
   Context,
@@ -20,13 +21,15 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { admittedAttempts } from "../records/events";
 import { randomHex } from "../platform/util";
+import { withoutParts } from "../../browser/runtime/lib/draft-parts";
 import { DRAFTS_FILE, DRAFTS_LOCK } from "../storage/files";
-import { type RecordCorruptError, defineRecord } from "../storage/records";
+import { defineRecord } from "../storage/records";
 import {
   AttemptSchema,
+  DraftPartsSchema,
   type DraftsHostReplaces,
   type DraftsStore,
   DraftsStoreSchema,
@@ -63,7 +66,7 @@ export const DraftsHost = Context.Reference<DraftsHostService>(
 
 export const DRAFTS_RECORD = defineRecord({
   kind: "drafts",
-  since: 73,
+  since: 74,
   schema: DraftsStoreSchema,
 });
 
@@ -84,6 +87,7 @@ export interface DraftWriteAnswer {
 const ActiveDraftInputSchema = Schema.Struct({
   attempt: AttemptSchema,
   text: Schema.String,
+  parts: Schema.optionalKey(DraftPartsSchema),
   payload: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   held: Schema.optionalKey(Schema.String),
   heldAttempt: Schema.optionalKey(AttemptSchema),
@@ -145,34 +149,52 @@ const cloneStore = (store: DraftsStore): MutableDraftsStore => ({
   cancelled: { ...store.cancelled },
 });
 
+/** Each generation a draft holds words of. */
+const generations = (record: {
+  readonly attempt: string;
+  readonly parts?: StoredDraftRecord["parts"];
+}): ReadonlyArray<string> => [
+  record.attempt,
+  ...(record.parts ?? []).map((part) => part.attempt),
+];
+
+/** `record` without the words of each part the log holds. */
+const withoutSent = <R extends Pick<StoredDraftRecord, "text" | "parts">>(
+  record: R,
+  admitted: ReadonlySet<string>,
+): R =>
+  record.parts
+    ? { ...record, ...withoutParts(record, (attempt) => admitted.has(attempt)) }
+    : record;
+
+/** Take out each draft the log holds, and the words of each part of one that it holds. */
 const evictAdmitted = (
   stored: MutableDraftsStore,
   admitted: ReadonlySet<string>,
-  checkOnly = false,
 ): boolean => {
-  const sentContexts = Object.entries(stored.drafts)
-    .filter(([, rec]) => admitted.has(rec.attempt))
-    .map(([ctx]) => ctx);
-  if (sentContexts.length > 0 && !checkOnly) {
-    for (const ctx of sentContexts) delete stored.drafts[ctx];
-    stored.version += 1;
+  const version = stored.version + 1;
+  for (const [context, record] of Object.entries(stored.drafts)) {
+    if (admitted.has(record.attempt)) delete stored.drafts[context];
+    else if (generations(record).some((attempt) => admitted.has(attempt)))
+      stored.drafts[context] = { ...withoutSent(record, admitted), version };
+    else continue;
+    stored.version = version;
   }
-  return sentContexts.length > 0;
+  return stored.version === version;
 };
 
 const settleSent = Effect.fnUntraced(function* (
   pageDir: string,
   stored: MutableDraftsStore,
-  checkOnly = false,
 ): Effect.fn.Return<
   boolean,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const attempts = Object.values(stored.drafts).map((rec) => rec.attempt);
+  const attempts = Object.values(stored.drafts).flatMap(generations);
   if (attempts.length === 0) return false;
   const admitted = yield* admittedAttempts(pageDir, attempts);
-  return evictAdmitted(stored, admitted, checkOnly);
+  return evictAdmitted(stored, admitted);
 });
 
 const changeStore = <T>(
@@ -250,12 +272,9 @@ export const readDrafts = Effect.fn("drafts.readDrafts")(function* (
   const targetPath = pathService.join(pageDir, DRAFTS_FILE);
   const existing = yield* DRAFTS_RECORD.read(targetPath);
   let stored: DraftsStore;
-  if (
-    existing === undefined ||
-    (yield* settleSent(pageDir, cloneStore(existing), true))
-  ) {
+  if (existing === undefined || (yield* settleSent(pageDir, cloneStore(existing)))) {
     const [updated] = yield* changeStore(pageDir, (working) =>
-      settleSent(pageDir, working, false).pipe(
+      settleSent(pageDir, working).pipe(
         Effect.map((changed) => [changed, undefined] as const),
       ),
     );
@@ -298,55 +317,30 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
   const expect = new Set([...decoded.expect, ...unanswered]);
   const rawRecord = decoded.record;
   const attempt = rawRecord.attempt;
-  const rawSettled = "settled" in rawRecord && rawRecord.settled === true;
+  const rawSettled = "settled" in rawRecord;
   const heldAttempt = rawRecord.heldAttempt;
 
   const [stored, outcome] = yield* changeStore(pageDir, (working) =>
     Effect.gen(function* () {
       const candidateAttempts = [
-        attempt,
+        ...generations(rawRecord),
         ...unanswered,
-        ...Object.values(working.drafts).map((rec) => rec.attempt),
+        ...Object.values(working.drafts).flatMap(generations),
       ];
       const admitted = yield* admittedAttempts(pageDir, candidateAttempts);
       const isAdmitted = admitted.has(attempt);
-      const effectiveSettled = rawSettled || isAdmitted;
-      const effectiveRecord: {
-        readonly attempt: string;
-        readonly settled?: true | undefined;
-        readonly text?: string | undefined;
-        readonly payload?: Readonly<Record<string, unknown>> | undefined;
-        readonly held?: string | undefined;
-        readonly heldAttempt?: string | undefined;
-      } =
-        isAdmitted && !rawSettled
-          ? { attempt, settled: true }
-          : "settled" in rawRecord
-            ? {
-                attempt,
-                settled: true as const,
-                ...(heldAttempt !== undefined ? { heldAttempt } : {}),
-              }
-            : {
-                attempt,
-                ...(effectiveSettled ? { settled: true as const } : {}),
-                text: rawRecord.text,
-                ...(rawRecord.payload !== undefined
-                  ? { payload: rawRecord.payload }
-                  : {}),
-                ...(rawRecord.held !== undefined ? { held: rawRecord.held } : {}),
-                ...(heldAttempt !== undefined ? { heldAttempt } : {}),
-              };
+      const record =
+        isAdmitted && !rawSettled ? { attempt, settled: true as const } : rawRecord;
 
-      const changed = evictAdmitted(working, admitted, false);
-      let current: StoredDraftRecord | null = working.drafts[context] ?? null;
-      const keys = new Set(cancelledKeys(effectiveRecord));
+      const changed = evictAdmitted(working, admitted);
+      const current: StoredDraftRecord | null = working.drafts[context] ?? null;
+      const keys = new Set(cancelledKeys(record));
       if (!isAdmitted && [...keys].every((key) => working.cancelled[key] === true)) {
         return [changed, { written: false, settled: true, current }] as const;
       }
 
       let written = current === null || expect.has(current.attempt);
-      const putAway = effectiveRecord.settled === true && !isAdmitted;
+      const putAway = rawSettled && !isAdmitted;
       const late = new Set<string>();
       if (written || isAdmitted) {
         for (const named of unanswered) {
@@ -361,7 +355,7 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
         if (
           current !== null &&
           current.heldAttempt !== undefined &&
-          current.heldAttempt !== effectiveRecord.heldAttempt
+          current.heldAttempt !== record.heldAttempt
         ) {
           written = false;
         }
@@ -378,32 +372,21 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
         working.version += 1;
       }
       if (written) {
-        if (effectiveRecord.settled === true) {
-          delete working.drafts[context];
-          current = null;
-        } else {
-          const nextRec: StoredDraftRecord = {
-            attempt: effectiveRecord.attempt,
-            text: effectiveRecord.text ?? "",
-            ...(effectiveRecord.payload !== undefined
-              ? { payload: effectiveRecord.payload }
-              : {}),
-            ...(effectiveRecord.held !== undefined
-              ? { held: effectiveRecord.held }
-              : {}),
-            ...(effectiveRecord.heldAttempt !== undefined
-              ? { heldAttempt: effectiveRecord.heldAttempt }
-              : {}),
+        if ("settled" in record) delete working.drafts[context];
+        else
+          working.drafts[context] = {
+            ...withoutSent(record, admitted),
             version: working.version,
           };
-          working.drafts[context] = nextRec;
-          current = nextRec;
-        }
       }
 
       return [
         written || addedCount > 0 || changed,
-        { written, settled: isAdmitted && !written, current },
+        {
+          written,
+          settled: isAdmitted && !written,
+          current: working.drafts[context] ?? null,
+        },
       ] as const;
     }),
   );

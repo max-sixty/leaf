@@ -34,7 +34,8 @@ import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { keeps } from "../../lib/keeps.js";
-import { stepTo, SCROLL_SLACK, scrollLimit, watchHeld } from "../../dom/scrolling.js";
+import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
+import { scrollLimit } from "../../lib/scroll-range.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { underPointer } from "../../readings/user-place.js";
@@ -52,6 +53,16 @@ import { transcriptMessage,                    } from "./held-news.js";
 import { transcriptRowKey, transcriptRows,                    } from "./transcript.js";
 
 
+
+/** The key of the first reply to the user's last message in `messages`, else null: what a
+ *  send brings into view (reply-landing.js, `landAnswer`). */
+export function answerIn(
+  messages                                                                         ,
+) {
+  const said = messages.filter(({ progress }) => !progress);
+  const last = said.findLastIndex(({ author }) => author === "user");
+  return said[last + 1]?.key ?? null;
+}
 
 // The last message of a thread, by its key, work under way aside.
 const lastMessage = (model               ) =>

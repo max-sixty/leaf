@@ -1,8 +1,16 @@
 /** Page modes (Draw, Go-to, Search), row geometry, panel cover/popovers, row-seated comments, column axis, field focus/lists, media shelf, and dictation. */
 import type { Browser, Locator, Page } from "playwright/test";
 import {
+  appendAgentReply,
+  appendComment,
+  boxOf,
+  dispatchPaste,
+  EDITOR_ROOTS,
   openThreads,
+  pasteImage,
   pastePngFromClipboard,
+  pressKeys,
+  selectionText,
   selectWords,
   writeField,
 } from "../../harness/actions.ts";
@@ -10,11 +18,13 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { ringFaults, ringsDrawn, tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
+  expectNear,
   expectPanelSays,
   goToVersions,
   holdMatching,
   panelControl,
   panelMenu,
+  panelMenuAt,
   panelSettled,
   PREVIEW,
   rendered,
@@ -26,20 +36,14 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import {
-  dispatchPaste,
   FAKE_RECOGNITION,
   fieldPress,
-  pasteImage,
   solidPng,
   writeDraftElsewhere,
 } from "../drafts/helpers.ts";
-import { appendComment, expectClose } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   AGENDA_PAGE,
   agendaThreads,
-  agentSaid,
-  EDITOR_ROOTS,
   type EditorRootsWindow,
   expectPlaceholder,
   expectRest,
@@ -55,13 +59,10 @@ import {
   openWithScript,
   PAGE_ANNOTATED,
   panel,
-  panelMenuAt,
-  press,
   QUESTION_PAGE,
   raisedErrors,
   releaseFocus,
   renderFloatingPanel,
-  selectionText,
   settled,
   STRAY_LETTERS_PAGE,
   threadsInPanel,
@@ -82,7 +83,7 @@ test("entering Draw closes a panel thread while Go-to keeps it open and read-onl
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Is the window long enough?");
+  await appendComment(served, "Is the window long enough?");
   await floating(page, served.url);
   const [thread, html, name] = [
     viewOf(page, "thread"),
@@ -95,7 +96,7 @@ test("entering Draw closes a panel thread while Go-to keeps it open and read-onl
   await fromBody(page, "t");
   await expect(thread).toBeVisible();
   await thread.focus();
-  await press(page, "w");
+  await pressKeys(page, "w");
   await expect(html).toHaveAttribute("data-lf-draw-mode", "");
   await expect(thread).toHaveCount(0);
   await expect(name).toHaveText("Draw");
@@ -106,7 +107,7 @@ test("entering Draw closes a panel thread while Go-to keeps it open and read-onl
   expect(seat.x - (named.x + named.width)).toBeGreaterThanOrEqual(0);
   expect(seat.x - (named.x + named.width)).toBeLessThan(12);
 
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");
   await expect(name).toBeHidden();
   await expect(leave).toHaveCount(0);
@@ -115,7 +116,7 @@ test("entering Draw closes a panel thread while Go-to keeps it open and read-onl
   await fromBody(page, "t");
   await expect(thread).toBeVisible();
   await thread.focus();
-  await press(page, "g");
+  await pressKeys(page, "g");
   await expect(name).toHaveText("Go to");
   await expectSays(page, "turn");
   await expect(field(page)).not.toHaveAttribute("placeholder", /Reply/);
@@ -178,8 +179,8 @@ test("page search stands on the bottom row at every width and selects clicked ma
       boxOf(page.locator(".lf-fp-actions")),
       boxOf(closeSearch),
     ]);
-    expectClose(query.y + query.height, actions.y + actions.height, 1);
-    expectClose(query.y + query.height, close.y + close.height, 1);
+    expectNear(query.y + query.height, actions.y + actions.height, 1);
+    expectNear(query.y + query.height, close.y + close.height, 1);
     expect((await boxOf(search.getByRole("searchbox"))).width).toBeGreaterThanOrEqual(
       60,
     );
@@ -226,7 +227,7 @@ for (const touch of [false, true] as const) {
     serve,
   }) => {
     const served = await serve(AGENDA_PAGE);
-    agendaThreads(served);
+    await agendaThreads(served);
     const page = touch
       ? await openTouchPage(browser, served.url, { width: 1280, height: 800 })
       : await floating(
@@ -253,7 +254,7 @@ for (const touch of [false, true] as const) {
         line: measure("--lf-floating-row"),
       };
     });
-    expectClose(foot, rowH + 2 * below, 0.5);
+    expectNear(foot, rowH + 2 * below, 0.5);
 
     const row = page.locator(".lf-fp-row");
     const heights: number[] = [(await boxOf(row)).height];
@@ -270,7 +271,7 @@ for (const touch of [false, true] as const) {
     const searchField = (await shared.elementHandle())!;
     try {
       heights.push((await boxOf(row)).height);
-      await press(page, "Escape");
+      await pressKeys(page, "Escape");
       await expect(page.locator(".lf-page-search")).toBeHidden();
 
       await threadsInPanel.call("choose", page);
@@ -284,20 +285,20 @@ for (const touch of [false, true] as const) {
         true,
       );
       heights.push((await boxOf(row)).height);
-      await press(page, "Escape");
+      await pressKeys(page, "Escape");
       await expect(page.locator("input.lf-fp-search")).toBeHidden();
 
       await rows.first().click();
       await expect(viewOf(page, "thread")).toBeVisible();
       await expect(field(page)).toBeVisible();
       heights.push((await boxOf(row)).height);
-      await press(page, "Escape", "Escape");
+      await pressKeys(page, "Escape", "Escape");
       await expect(page.locator(".lf-fp-view")).toHaveCount(0);
       heights.push((await boxOf(row)).height);
     } finally {
       await searchField.dispose();
     }
-    for (const h of heights) expectClose(h, line, 0.5);
+    for (const h of heights) expectNear(h, line, 0.5);
   });
 }
 
@@ -310,13 +311,14 @@ for (const [destination, opening] of [
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    if (destination === "reply") appendComment(served, "Is the window long enough?");
+    if (destination === "reply")
+      await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
-    if (destination === "reply") await press(page, "t");
+    if (destination === "reply") await pressKeys(page, "t");
 
     const draft = "Keep this unfinished thought";
     await writeField(field(page), draft);
-    await press(page, "Home", "ArrowRight");
+    await pressKeys(page, "Home", "ArrowRight");
     const caret = await field(page).evaluate(
       (el) => (el as HTMLTextAreaElement).selectionStart,
     );
@@ -330,7 +332,7 @@ for (const [destination, opening] of [
 
       if (opening === "keyboard") {
         await viewOf(page, "thread").focus();
-        await press(page, "/");
+        await pressKeys(page, "/");
       } else {
         await (
           await panelControl(page, "command:page.search.open", "navigate")
@@ -348,11 +350,11 @@ for (const [destination, opening] of [
       await expect(
         page.locator(".lf-fp-row").getByRole("button", { name: "Send", exact: true }),
       ).toBeHidden();
-      await press(page, "Enter");
+      await pressKeys(page, "Enter");
       await expect(search).toBeVisible();
       if (opening === "menu")
         await page.getByRole("button", { name: "Close search", exact: true }).click();
-      else await press(page, "Escape");
+      else await pressKeys(page, "Escape");
       await expect(search).toBeHidden();
       if (destination === "reply") {
         await expect(viewOf(page, "thread")).toBeFocused();
@@ -368,16 +370,16 @@ for (const [destination, opening] of [
 
       for (let i = 0; i < 12; i += 1) {
         if (await field(page).evaluate((el) => el.matches(":focus"))) break;
-        await press(page, "Shift+Tab");
+        await pressKeys(page, "Shift+Tab");
       }
       await expect(field(page)).toBeFocused();
       await page.keyboard.type("!");
       expect(
         await field(page).evaluate((el) => (el as HTMLTextAreaElement).value),
       ).toBe(`${draft.slice(0, caret)}!${draft.slice(caret)}`);
-      await press(page, "ControlOrMeta+z");
+      await pressKeys(page, "ControlOrMeta+z");
       await expectValue(page, draft);
-      await press(page, "ControlOrMeta+z");
+      await pressKeys(page, "ControlOrMeta+z");
       await expectValue(page, "");
       expect(await sentIds()).toEqual(sentBefore);
     } finally {
@@ -410,7 +412,7 @@ test("an open view covers the page beneath it, yields to top-layer popovers, and
     expect(reading.wider).toBe(true);
     expect((await renderFloatingPanel.call("seen", paragraph)).seen).toBeNull();
 
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(page.locator(".lf-fp-view")).toHaveCount(0);
     await panelSettled(page, false);
     const shown = await renderFloatingPanel.call("seen", paragraph);
@@ -475,7 +477,7 @@ test("an open view covers the page beneath it, yields to top-layer popovers, and
     await leafBtn(page).click();
     await viewOf(page, "threads").waitFor();
     await page.locator("#before").focus();
-    await press(page, "Tab");
+    await pressKeys(page, "Tab");
     await expect(page.locator("#foot")).toBeFocused();
     await expect(page.locator(".lf-fp-view")).toHaveCount(0);
     await panelSettled(page, false);
@@ -528,31 +530,31 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
     expect(await boxOf(leafBtn(page))).toEqual(leaf);
     const [wayOut, box] = [await boxOf(exitStep), await boxOf(fieldSlot)];
     expect([wayOut.y, wayOut.height]).toEqual([leaf.y, leaf.height]);
-    expectClose(leaf.x - (wayOut.x + wayOut.width), gutter, 0.5);
+    expectNear(leaf.x - (wayOut.x + wayOut.width), gutter, 0.5);
     expect(wayOut.x).toBeGreaterThan(box.x + box.width);
-    expectClose(wayOut.width, wayOut.height, 0.5);
+    expectNear(wayOut.width, wayOut.height, 0.5);
 
-    for (const write of [() => field(page).click(), () => press(page, "c")]) {
+    for (const write of [() => field(page).click(), () => pressKeys(page, "c")]) {
       await write();
       await expect(field(page)).toBeFocused();
       await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");
       await expect(exitStep).toHaveCount(0);
-      await press(page, "Escape");
+      await pressKeys(page, "Escape");
       await expect(field(page)).not.toBeFocused();
-      await press(page, "w");
+      await pressKeys(page, "w");
       await expect(html).toHaveAttribute("data-lf-draw-mode", "");
       await settled(page);
       expect(await boxOf(exitStep)).toEqual(wayOut);
     }
-    await press(page, "g", "Shift+T");
+    await pressKeys(page, "g", "Shift+T");
     await expect(viewOf(page, "threads")).toBeVisible();
     await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");
     await expect(exitStep).toHaveCount(0);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(viewOf(page, "threads")).toHaveCount(0);
     await expectSays(page, "status");
 
-    await press(page, "w");
+    await pressKeys(page, "w");
     await expect(html).toHaveAttribute("data-lf-draw-mode", "");
     await expect(close.locator("kbd")).toHaveText("esc");
     await exitStep.click();
@@ -571,7 +573,7 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
     await expectRest(page, "row");
     await expect(chip).toHaveText("Draw");
     await goToVersions(page);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     const search = page.getByRole("combobox", { name: "Search menu" });
     await search.click();
     await page.keyboard.type("data analyses");
@@ -580,13 +582,13 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
     await expect(page.locator(".lf-fp-row > .lf-fp-exit")).toHaveAccessibleName(
       "Exit Draw mode",
     );
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(search).toHaveValue("");
     await expect(chip).toHaveText("Draw");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(viewOf(page, "menu")).toHaveCount(0);
     await expect(chip).toHaveText("Draw");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
     await expectRest(page, "mark");
     await page.locator("#on").click();
@@ -616,11 +618,11 @@ test("row-seated comment box on page-annotated pages keeps the row line, corners
     ];
     const rest = (await boxOf(row)).height;
     await selectWords(page, "#p3");
-    await press(page, "c");
+    await pressKeys(page, "c");
     const box = response.locator("leaf-text");
     await expect(box).toBeVisible();
     await expect(box).toBeFocused();
-    expectClose((await boxOf(row)).height, rest, 0.5);
+    expectNear((await boxOf(row)).height, rest, 0.5);
     await expect(page.locator(".lf-fp-field")).toBeHidden();
     await expect(response.locator(".lf-compose-dictate")).toBeVisible();
 
@@ -642,7 +644,7 @@ test("row-seated comment box on page-annotated pages keeps the row line, corners
     const tile = await boxOf(picture);
     expect(tile.y + tile.height).toBeLessThanOrEqual(before[0]!.y);
 
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await expect(viewOf(page, "thread").locator(".lf-msg")).toContainText(
       "Is this paragraph needed?",
     );
@@ -653,9 +655,9 @@ test("row-seated comment box on page-annotated pages keeps the row line, corners
     const page = await openTouchPage(browser, served.url, { width: 1280, height: 800 });
     const rest = (await boxOf(page.locator(".lf-fp-row"))).height;
     await selectWords(page, "#p5");
-    await press(page, "c");
+    await pressKeys(page, "c");
     await expect(page.locator(".lf-fp-response leaf-text")).toBeFocused();
-    expectClose((await boxOf(page.locator(".lf-fp-row"))).height, rest, 0.5);
+    expectNear((await boxOf(page.locator(".lf-fp-row"))).height, rest, 0.5);
   });
 });
 
@@ -670,7 +672,7 @@ test("the panel follows the reading column axis and falls back to viewport centr
   );
   await floating(page, (await serve(source)).url);
   await resized(page, 1440, 900);
-  await press(page, ".");
+  await pressKeys(page, ".");
   await panelSettled(page, false);
 
   const read = () =>
@@ -688,19 +690,19 @@ test("the panel follows the reading column axis and falls back to viewport centr
     });
 
   const onCol = await read();
-  expectClose(onCol.panel!.centre, onCol.prose!.centre, 1);
-  expectClose(onCol.restBox!.left, onCol.panel!.left, 1);
+  expectNear(onCol.panel!.centre, onCol.prose!.centre, 1);
+  expectNear(onCol.restBox!.left, onCol.panel!.left, 1);
 
   await page.getByRole("tab", { name: "Workspace" }).click();
   await rendered(page);
   const onWs = await read();
-  expectClose(onWs.panel!.centre, onWs.vw / 2, 1);
-  expectClose(onWs.restBox!.left, onWs.panel!.left, 1);
+  expectNear(onWs.panel!.centre, onWs.vw / 2, 1);
+  expectNear(onWs.restBox!.left, onWs.panel!.left, 1);
 
   await page.getByRole("tab", { name: "Column" }).click();
   await rendered(page);
   const back = await read();
-  expectClose(back.panel!.centre, back.prose!.centre, 1);
+  expectNear(back.panel!.centre, back.prose!.centre, 1);
 });
 
 /** Expect each part of the panel's row centred on the field's last line of words. */
@@ -708,7 +710,7 @@ async function expectOnWordsLine(page: Page, ...parts: readonly string[]) {
   const line = await field(page).evaluate((n) => n.getBoundingClientRect().bottom - 16);
   for (const part of parts) {
     const box = await boxOf(page.locator(part));
-    expectClose(box.y + box.height / 2, line, 0.5, part);
+    expectNear(box.y + box.height / 2, line, 0.5, part);
   }
 }
 
@@ -729,7 +731,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await expectOnWordsLine(page, mark, ".lf-fp-field .lf-compose-dictate svg");
     const opened = await boxOf(field(page));
     const send = page.locator(".lf-fp-send");
-    await press(page, "Shift+Enter", "Backspace");
+    await pressKeys(page, "Shift+Enter", "Backspace");
     await settled(page);
     expect(await boxOf(field(page))).toEqual(opened);
 
@@ -772,7 +774,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     }
 
     await writeField(field(page), "line");
-    for (let i = 0; i < 20; i += 1) await press(page, "Shift+Enter");
+    for (let i = 0; i < 20; i += 1) await pressKeys(page, "Shift+Enter");
     const handle = (await field(page).elementHandle())!;
     try {
       await page.waitForFunction(
@@ -787,7 +789,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await settled(page);
     await expectOnWordsLine(page, mark, ".lf-fp-field .lf-compose-submit svg");
 
-    await press(page, "ControlOrMeta+a", "Backspace");
+    await pressKeys(page, "ControlOrMeta+a", "Backspace");
     await page.mouse.click(5, 5);
     await settled(page);
     expect(await boxOf(leafBtn(page))).toEqual(beside);
@@ -795,7 +797,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
 
   await test.step("c unfolds folded panel with flush ring and g i resumes closed thread reply", async () => {
     const served = await serve(LONG_PAGE);
-    appendComment(served, "Is the window long enough?");
+    await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     await panelMenu(page);
     await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
@@ -823,7 +825,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
         ];
       }),
     ).toEqual(["solid", "2px", "-2px", true, [0, 0, 0]]);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
 
     await fromBody(page, "t");
     await expect(viewOf(page, "thread")).toBeVisible();
@@ -894,17 +896,17 @@ test("Dictate stays reachable on Tab, keeps Stop while running, and stays beside
     await expect(dictate).toBeHidden();
     await field(page).click();
     await expect(dictate).toBeVisible();
-    await press(page, "Tab");
+    await pressKeys(page, "Tab");
     await waitTwoFrames(page);
     await expect(dictate).toBeVisible();
     await expect(dictate).toBeFocused();
 
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await expect(dictate).toHaveAttribute("aria-pressed", "true");
     const inPanel = () =>
       panel(page).evaluate((el) => el.contains(document.activeElement));
     for (let i = 0; i < 4; i += 1) {
-      await press(page, "Tab");
+      await pressKeys(page, "Tab");
       if (!(await inPanel())) break;
     }
     expect(await inPanel()).toBe(false);
@@ -953,7 +955,7 @@ test("a long draft shares the window and leaves an open view its head", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  for (let n = 0; n < 30; n += 1) appendComment(served, `Page comment ${n}`);
+  for (let n = 0; n < 30; n += 1) await appendComment(served, `Page comment ${n}`);
   await floating(page, served.url);
   await resized(page, 1440, 900);
   await field(page).click();
@@ -981,7 +983,7 @@ test("a long draft shares the window and leaves an open view its head", async ({
       .toEqual([above, below]);
   }
   await page.getByRole("button", { name: "More room to write", exact: true }).click();
-  await press(page, "Escape", "g", "Shift+T");
+  await pressKeys(page, "Escape", "g", "Shift+T");
   const view = viewOf(page, "threads");
   await expect(view).toBeVisible();
   await settled(page);
@@ -1091,7 +1093,7 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
     expect((await boxOf(field(page))).width).toBeGreaterThan(300);
     const tile = await boxOf(shelf);
     expect(tile.y + tile.height).toBeLessThanOrEqual(before.y);
-    expectClose(tile.x, before.x, 1);
+    expectNear(tile.x, before.x, 1);
     await expect(field(page)).not.toHaveAttribute("placeholder", /Image added/);
 
     await openThreads(page);
@@ -1102,14 +1104,14 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
     await expect(page.locator("input.lf-fp-search")).toBeVisible();
     await expect(shelf).toBeHidden();
     await expect(row).toHaveCSS("margin-top", "0px");
-    await press(page, "Escape", "Escape");
+    await pressKeys(page, "Escape", "Escape");
 
     const viewer = page.locator("dialog.lf-media-viewer");
     const lookAt = async (picture: Locator) => {
       const pb = await boxOf(picture);
       await picture.click({ position: { x: 3, y: pb.height - 3 } });
       await expect(viewer).toBeVisible();
-      await press(page, "Escape");
+      await pressKeys(page, "Escape");
       await expect(viewer).toBeHidden();
       await expect(picture).toBeFocused();
     };
@@ -1126,7 +1128,7 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
     await field(page).click();
     expect(await boxOf(field(page))).toEqual(words);
 
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     const view = viewOf(page, "thread");
     await expect(view.locator(".lf-msg")).toContainText("A draft long enough");
     await settled(page);
@@ -1148,9 +1150,9 @@ for (const by of ["key", "menu", "menu-after-send"] as const) {
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Walk me through the whole rollout.");
+    const root = await appendComment(served, "Walk me through the whole rollout.");
     for (let step = 0; step < 8; step += 1) {
-      agentSaid(
+      await appendAgentReply(
         served,
         root,
         `Step ${step}. ${"The cohort widens once the alarms hold. ".repeat(4)}`,
@@ -1172,7 +1174,7 @@ for (const by of ["key", "menu", "menu-after-send"] as const) {
     if (by === "menu-after-send") {
       const count = await view.locator(".lf-msg").count();
       await page.keyboard.insertText("And the weekend?");
-      await sending(page, "the reply", () => press(page, "Enter"));
+      await sending(page, "the reply", () => pressKeys(page, "Enter"));
       await expect(view.locator(".lf-msg")).toHaveCount(count + 1);
       await settled(page);
     }
@@ -1206,10 +1208,10 @@ for (const by of ["key", "menu", "menu-after-send"] as const) {
     expect(await boxOf(field(page))).toEqual(words);
     expect(shown.y + shown.height).toBeLessThanOrEqual(tile.y);
     expect(tile.y + tile.height).toBeLessThanOrEqual(row.y);
-    expectClose(tile.x, card.x, 1);
+    expectNear(tile.x, card.x, 1);
     const after = await foot();
     expect(after[1]).toBeLessThan(before[1]);
-    expectClose(after[0], before[0], 1);
+    expectNear(after[0], before[0], 1);
   });
 }
 
@@ -1218,7 +1220,7 @@ test("picture upload into page field settles cleanly when a thread opens over it
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Is the window long enough?");
+  await appendComment(served, "Is the window long enough?");
   await floating(page, served.url);
   const hold = await holdMatching(page, () => true, "**/api/media");
   try {
@@ -1226,7 +1228,7 @@ test("picture upload into page field settles cleanly when a thread opens over it
     await dispatchPaste(field(page), ORANGE);
     const route = await hold.next();
     await releaseFocus(page);
-    await press(page, "t");
+    await pressKeys(page, "t");
     await expect(viewOf(page, "thread")).toBeVisible();
     await Promise.all([
       page.waitForResponse((r) => r.url().endsWith("/api/media")),
@@ -1243,7 +1245,7 @@ async function dictatingUnderThread(
   serve: ServeFixture,
 ): Promise<Page> {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Is the window long enough?");
+  await appendComment(served, "Is the window long enough?");
   const page = await openWithScript(browser, served.url, FAKE_RECOGNITION);
   await field(page).click();
   await inField(page, ".lf-compose-dictate").click();
@@ -1253,7 +1255,7 @@ async function dictatingUnderThread(
   await hearDictation(page, "Keep the");
   await expectValue(page, "Keep the");
   await releaseFocus(page);
-  await press(page, "t");
+  await pressKeys(page, "t");
   await expect(viewOf(page, "thread")).toBeVisible();
   return page;
 }
@@ -1265,7 +1267,7 @@ test("dictation under a thread returns as one undo step and stops on external dr
   await test.step("words dictated under a thread return as one undo step", async () => {
     const page = await dictatingUnderThread(browser, serve);
     await hearDictation(page, "Keep the reaper");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(viewOf(page, "thread")).toBeHidden();
     await expectValue(page, "Keep the reaper");
     await hearDictation(page, "Keep the reaper running");
@@ -1276,9 +1278,9 @@ test("dictation under a thread returns as one undo step and stops on external dr
       ),
     ).toEqual([false]);
     await field(page).click();
-    await press(page, "ControlOrMeta+z");
+    await pressKeys(page, "ControlOrMeta+z");
     await expectValue(page, "Keep the reaper");
-    await press(page, "ControlOrMeta+z");
+    await pressKeys(page, "ControlOrMeta+z");
     await expectValue(page, "Keep the");
   });
 
@@ -1286,7 +1288,7 @@ test("dictation under a thread returns as one undo step and stops on external dr
     const page = await dictatingUnderThread(browser, serve);
     await writeDraftElsewhere(page, "general", "Written elsewhere");
     await told(page);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(viewOf(page, "thread")).toBeHidden();
     await expectValue(page, "Written elsewhere");
     await hearDictation(page, "Keep the reaper");
@@ -1371,12 +1373,12 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
   expect(away.some((i) => i.source)).toBe(false);
   expect(away[0]!.wrapped).toBe(away[0]!.words);
 
-  await press(page, "ControlOrMeta+Home", "ArrowDown", "Home");
+  await pressKeys(page, "ControlOrMeta+Home", "ArrowDown", "Home");
   const near = await readDrafted();
   expect([near[0]!.marker, near[0]!.source]).toEqual([null, true]);
   expect(near[0]!.words).toBe(away[0]!.words);
 
-  await press(page, "ControlOrMeta+Enter");
+  await pressKeys(page, "ControlOrMeta+Enter");
   const sent = viewOf(page, "thread").locator(".lf-msg-text");
   await expect(sent.locator("li")).toHaveCount(4);
   const shown = await sent.evaluate((text) => {
@@ -1428,13 +1430,13 @@ test("a page comment put by comes back into an empty field, across a reload and 
           new RegExp(`${count} drafts? unsent`),
         );
   const putBy = async () => {
-    await press(page, "ControlOrMeta+Shift+s");
+    await pressKeys(page, "ControlOrMeta+Shift+s");
     await expect(field(page)).not.toBeFocused();
     await expectValue(page, "");
   };
   const bringBack = async (words: string) => {
     await field(page).click();
-    await press(page, "ControlOrMeta+Shift+s");
+    await pressKeys(page, "ControlOrMeta+Shift+s");
     await expect(field(page)).toBeFocused();
     await expectValue(page, words);
   };
@@ -1458,7 +1460,7 @@ test("a page comment put by comes back into an empty field, across a reload and 
   await waitUntilReady(page);
   await unsent(2);
   await bringBack(second);
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await expect(inField(page, ".lf-compose-submit")).toBeVisible();
 
   // Taking up one draft puts the words standing in the field by.
@@ -1479,7 +1481,7 @@ test("a page comment put by comes back into an empty field, across a reload and 
   await bringBack(second);
   await unsent(0);
   await putBy();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(field(page)).toBeFocused();
   await expectValue(page, second);
 });

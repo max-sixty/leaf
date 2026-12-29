@@ -117,8 +117,9 @@ const after = (head: string, words: string, step = false) =>
 // "Reader-facing words").
 // A refused key leaves the page as cut off as a dead server, but the server is up and
 // only the user can end it. Opening the link in another tab sets the key this tab's
-// next request carries, so its pending changes send without a reload.
-const KEY_REFUSED_LINE = "This tab lost access — open its link in a new tab";
+// next request carries, so its pending changes send without a reload. The link is the
+// one the agent gave, since the address in this tab's bar carries no key.
+const KEY_REFUSED_LINE = "Lost access — open the agent's link in a new tab";
 const BROKEN_LINE = "Latest changes not shown — reload";
 // Rendered strings derive from structured parts, each said by the agent or by Leaf
 // (base/voice.js), so an authored detail keeps its exact source without recovering its

@@ -9,7 +9,9 @@ import { PANEL_PAGE } from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
+  expectNear,
   marginsLaidOut,
+  openNewPage,
   openPage,
   paneScrollBehavior,
   rendered,
@@ -19,20 +21,16 @@ import {
 } from "../../harness/waits.ts";
 import {
   assertFollowsInEveryFrame,
-  commentOn,
   dispatchResizes,
-  expectNear,
   FOLLOWER_MARK,
-  openNewPage,
   PANE_PIN_PAGE,
-  readEdges,
-  rectsMeet,
   rowFor,
   scrollInstant,
   serveQuestionCommented,
   SUBJECT_MARK,
   wheelStep,
 } from "./helpers.ts";
+import { commentOn, readEdges, rectsMeet } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 
@@ -290,7 +288,7 @@ async function answeredComment(
   element: string,
 ): Promise<string> {
   const { id } = await served.postEvent(commentOn(element, text));
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",

@@ -17,7 +17,6 @@ import {
   Path,
   Result,
 } from "effect";
-import browserRegistryJson from "../../browser/registry.json";
 import defaultRegistryJson from "../../packages/default/registry.json";
 import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
@@ -44,11 +43,8 @@ import { buildServedReading } from "../serving/served-page";
 import { WakeNotifier } from "../serving/services";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
-import {
-  type ComposedRegistry,
-  type RegistryObject,
-  composeRegistry,
-} from "../source/registry";
+import type { ComposedRegistry, RegistryObject } from "../source/registry";
+import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { listRevisions, loadRevision } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { withActivatedPage } from "./activation";
@@ -67,6 +63,7 @@ import { checkSource } from "./source-checks";
 import { cmdStamp } from "./stamping";
 import { answered, isOpen } from "./standing";
 import { TaskReading, answerRef } from "./tasks";
+import { leafPage } from "./test-helpers";
 import { withPageTransaction } from "./transaction";
 
 const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
@@ -99,41 +96,15 @@ const WORK_PAGE = FLOW_PAGE.replace(
 const OPTIONS_MARKUP =
   '<lf-options id="choice"><lf-option id="a">A</lf-option><lf-option id="b">B</lf-option></lf-options>';
 
-const leafPage = (title: string, body: string): string =>
-  `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
-
 const QUEUE_BOARD_DECL: RegistryObject = {
   "lf-board": {
     ...(defaultRegistryJson["lf-board"] as RegistryObject),
-    awaits: { value: "move" },
+    question: { answer: "move" },
   },
 };
 
-const composeDefaultRegistry = (
-  pageDeclarations?: RegistryObject,
-): ComposedRegistry => {
-  const layerDeclarations = [
-    browserRegistryJson as RegistryObject,
-    defaultRegistryJson as RegistryObject,
-  ];
-  const widgetPaths = layerDeclarations.flatMap((decl) =>
-    Object.keys(decl)
-      .filter((k) => k.startsWith("lf-"))
-      .map((k) => `widgets/${k}.js`),
-  );
-  const res = composeRegistry({
-    layerDeclarations,
-    ...(pageDeclarations !== undefined ? { pageDeclarations } : {}),
-    packageNames: ["default"],
-    widgetPaths,
-    source: "test",
-  });
-  if (Result.isFailure(res)) throw new Error(JSON.stringify(res.failure));
-  return res.success.registry;
-};
-
-const DEFAULT_REG = composeDefaultRegistry();
-const QUEUE_BOARD_REG = composeDefaultRegistry(QUEUE_BOARD_DECL);
+const DEFAULT_REG = composeDefaultLayer();
+const QUEUE_BOARD_REG = composeDefaultLayer([QUEUE_BOARD_DECL]);
 
 const IDLE_PRESENCE: PresenceReading = {
   session_alive: null,

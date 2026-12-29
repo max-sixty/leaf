@@ -35,7 +35,7 @@ test("a comment after one on a chart's square goes on from that square", async (
 });
 
 const about = (id: string, anchor: Record<string, string>) => ({
-  kind: "comment",
+  kind: "comment" as const,
   id,
   author: "user" as const,
   revision: 1,
@@ -45,7 +45,7 @@ const about = (id: string, anchor: Record<string, string>) => ({
 
 // Both points, and both lines, are drawn, the second of each far below the window.
 for (const drawn of ["points of a chart", "lines of a patch"] as const)
-  test(`Resolve on one of two ${drawn} leaves the page where it is`, async ({
+  test(`Resolve on one of two ${drawn} outside a walk leaves the page where it is`, async ({
     page,
     serve,
   }) => {
@@ -87,7 +87,7 @@ for (const drawn of ["points of a chart", "lines of a patch"] as const)
     await openPage(page, served.url);
     const first = page.locator('.lf-page-thread[data-lf-thread="first"]:visible');
     if (chart) await page.locator(".lf-margin-marker").first().click();
-    else await page.keyboard.press("t");
+    else await first.click();
     await expect(first).toContainText("About the first.");
     const where = () => page.evaluate(() => [scrollY, history.length]);
     const before = await where();

@@ -5,9 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { holdSelection, selectEnds } from "/runtime/dom/native-selection.js";
-
-// The script running now ends, and its microtasks run.
-const runEnds = () => new Promise((resolve) => setTimeout(resolve, 0));
+import { settled as runEnds } from "./timing.mjs";
 
 // A connected paragraph with no selection on the page, and the count of the selection
 // reads placements make from here.

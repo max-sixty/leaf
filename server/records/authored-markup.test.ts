@@ -23,9 +23,9 @@ import { enclosingIds, pagePassages } from "../source/passages";
 import type { RegistryObject } from "../source/registry";
 import { loadRevision } from "../source/revisions";
 import { activateSource } from "./activation";
+import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import {
   type InitializedPageContext,
-  SESSIONLESS_ENV,
   boundTwice,
   makeTestAgentsLayer,
   withInitializedPage,
@@ -694,7 +694,7 @@ describe("Authored markup & sample contracts", () => {
           {
             env: {
               XDG_STATE_HOME: path.join(path.dirname(pageDir), "state"),
-              ...SESSIONLESS_ENV,
+              ...SCRUBBED_ENV,
             },
           },
         );

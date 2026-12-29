@@ -1,14 +1,15 @@
 /** Captures for `lf-shot`, the pages that hold them, and its controls. */
-import crypto from "node:crypto";
 import type { Browser, BrowserContextOptions, Locator, Page } from "playwright/test";
+import { type Box, boxOf } from "../../harness/actions.ts";
+import { mediaPath } from "../../harness/pages.ts";
 import {
   leafPage,
   LONG_PAGE,
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
+import { openNewPage } from "../../harness/waits.ts";
 import { solidPng } from "../drafts/helpers.ts";
-import { openNewPage } from "../margin/helpers.ts";
 
 type Rgb = readonly [number, number, number];
 export const PALE: Rgb = [210, 220, 235];
@@ -23,8 +24,7 @@ interface Capture {
 /** A solid capture under the address Leaf keeps it at. */
 export function capture(...png: Parameters<typeof solidPng>): Capture {
   const data = solidPng(...png);
-  const name = crypto.createHash("sha256").update(data).digest("hex").slice(0, 16);
-  return { src: `/media/${name}.png`, data };
+  return { src: mediaPath(data, "png"), data };
 }
 
 export const BEFORE = capture(600, 300, PALE);
@@ -79,13 +79,5 @@ export const view = (shot: Locator, name: View): Locator =>
 export const imageOptions = (shot: Locator): Locator =>
   shot.getByRole("button", { name: "Image options" });
 
-interface Box {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-export const boxOf = async (locator: Locator): Promise<Box> =>
-  (await locator.boundingBox())!;
 export const boxesOf = async (locators: Locator): Promise<Box[]> =>
   Promise.all((await locators.all()).map(boxOf));

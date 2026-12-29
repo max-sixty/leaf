@@ -7,17 +7,9 @@
  * when permissions already match (safe in read-only sandboxes), and exposes
  * synchronous canonical path builders.
  */
-import {
-  Config,
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Path,
-  type PlatformError,
-} from "effect";
+import { Context, Effect, FileSystem, Layer, Path, type PlatformError } from "effect";
 import { homeDir } from "../platform/fs-ops";
+import { readEnv } from "../platform/util";
 import { canonicalPath } from "./files";
 
 const PAGE_LISTINGS_DIR = "page-listings";
@@ -55,13 +47,9 @@ export const stateHomeRoot = Effect.fnUntraced(function* (): Effect.fn.Return<
   Path.Path
 > {
   const pathService = yield* Path.Path;
-  const configured = yield* Config.option(Config.String("XDG_STATE_HOME")).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-  );
   const baseDir =
-    Option.isSome(configured) && configured.value.length > 0
-      ? configured.value
-      : pathService.join(homeDir(), ".local", "state");
+    (yield* readEnv("XDG_STATE_HOME")) ??
+    pathService.join(homeDir(), ".local", "state");
   return pathService.join(baseDir, "leaf");
 });
 

@@ -4,9 +4,21 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright/test";
-import type * as ControlName from "../../../../dev/leaf_dev/in_page/control_name.ts";
-import type * as LayoutPasses from "../../../../dev/leaf_dev/in_page/layout_passes.ts";
-import { openDevtools, textField, writeField } from "../../harness/actions.ts";
+import type * as ControlName from "../../../../dev/in_page/control_name.ts";
+import type * as LayoutPasses from "../../../../dev/in_page/layout_passes.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  commentOn,
+  dispatchPaste,
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
+  openDevtools,
+  pasteImage,
+  readEdges,
+  textField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
@@ -19,11 +31,17 @@ import {
 } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
 import {
+  expectNear,
+  expectNearObject,
+  type HeldMotionWindow,
   holdMatching,
+  holdMotion,
   marginsLaidOut,
   oneFrame,
+  openNewPage,
   openPage,
   paneScrollBehavior,
+  releaseMotion,
   rendered,
   resized,
   roundTrip,
@@ -35,43 +53,27 @@ import {
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
 import {
   callOnActiveShadow,
-  dispatchPaste,
-  MARGIN_EDITOR_ROOTS,
-  pasteImage,
   solidPng,
   writeDraftElsewhere,
 } from "../drafts/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  cardAtRest,
-  holdMotion,
-  markerFor,
-} from "../threads/support.ts";
+import { cardAtRest, markerFor } from "../threads/support.ts";
 import {
   claimPage,
   COMMENT_ON_QUESTION,
-  commentOn,
-  expectBoxNear,
-  expectNear,
   LONG_THREAD,
   LONG_THREAD_PAGE,
   LONG_THREAD_ROOT,
   LOW_PASSAGE_PAGE,
   marginCardInPage,
-  openNewPage,
   PANE_PIN_PAGE,
   readCardOutline,
-  readEdges,
   THREAD_BARS_TAKE_ROOM,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
-const controlName = inPage<typeof ControlName>("dev/leaf_dev/in_page/control_name.js");
-const layoutPasses = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
+const controlName = inPage<typeof ControlName>("dev/in_page/control_name.js");
+const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 
 const FAR_THREAD_PAGE = leafPage(
   "Far thread",
@@ -153,25 +155,13 @@ const FOLDED_THREAD = [
 
 const TRANSCRIPT_SEL = ".lf-margin-preview .lf-thread-transcript";
 
-interface MotionWindow extends Window {
-  __lfAnim?: typeof Element.prototype.animate;
-  __lfHeld?: Animation[];
-  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
-}
+type MotionWindow = EditorRootsWindow & HeldMotionWindow;
 
 const scrollTopOf = (loc: Locator) => loc.evaluate((el) => el.scrollTop);
 const overflowOf = (loc: Locator) =>
   loc.evaluate((el) => el.scrollHeight - el.clientHeight);
 const readPastEnd = (transcript: Locator) =>
   transcript.evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop);
-
-function finishHeldMotion(page: Page): Promise<void> {
-  return page.evaluate(() => {
-    const win = window as MotionWindow;
-    if (win.__lfAnim) Element.prototype.animate = win.__lfAnim;
-    win.__lfHeld?.splice(0).forEach((motion) => motion.finish());
-  });
-}
 
 function hasHeldCardMotion(page: Page): Promise<boolean> {
   return page.evaluate(() =>
@@ -197,7 +187,7 @@ async function agentSays(
   }>,
 ) {
   const { parent = LONG_THREAD_ROOT.id, ...rest } = extra ?? {};
-  const ev = appendAgentReply(served, parent, words, rest);
+  const ev = await appendAgentReply(served, parent, words, rest);
   await told(page);
   return ev;
 }
@@ -559,7 +549,7 @@ async function sendAnchoredComment(page: Page, text: string) {
   await writeField(page.locator(".lf-anchored-comment-box-draft leaf-text"), text);
   await rendered(page);
   const lines = await page.locator(".lf-response-control").evaluate((box, measure) => {
-    const content = (window as MotionWindow).marginEditorRoots
+    const content = (window as MotionWindow).editorRoots
       ?.get(box)
       ?.querySelector(".cm-content");
     if (!content) throw new Error("missing .cm-content in closed shadow root");
@@ -766,8 +756,8 @@ test("the margin reply outside the transcript shows its whole ring", async ({
         list.scrollTop = 40;
       });
       await rendered(page);
-      expectBoxNear((await header.boundingBox())!, headerBox, 0.5);
-      expectBoxNear((await row.boundingBox())!, rowBox, 0.5);
+      expectNearObject((await header.boundingBox())!, headerBox, 0.5);
+      expectNearObject((await row.boundingBox())!, rowBox, 0.5);
       const after = await readTops();
       expectNear(before[0]! - after[0]!, 40, 0.5);
       expectNear(before[1]! - after[1]!, 40, 0.5);
@@ -905,7 +895,7 @@ test("Next question rings its card or embedded options whole", async ({
     await page.keyboard.press("q");
     const options = page.locator(".lf-margin-preview lf-options#merge");
     await expect(options).toBeFocused();
-    await expect(options).toHaveAttribute("data-lf-question", "1");
+    await expect(options).toHaveAttribute("data-lf-in-question", "1");
     const drawn = await ringsDrawn(page);
     const expectedWho = await controlName.call("named", options);
     expect(
@@ -1024,7 +1014,7 @@ test("replies after Next question follow the card's end", async ({ page, serve }
     "While you choose: the menu closes on Escape and on a press outside it.",
     "And the dialog closes on Escape too, returning focus to what opened it.",
   ]) {
-    const reply = appendAgentReply(served, question.id, words);
+    const reply = await appendAgentReply(served, question.id, words);
     await told(page);
     await expect(
       transcript.locator(`.lf-msg[data-lf-event="${reply.id}"]`),
@@ -1377,7 +1367,7 @@ test("a card send grows the card down past what the user read", async ({
       ),
     };
   });
-  await finishHeldMotion(page);
+  await releaseMotion(page, "finish");
   await cardAtRest(page);
   const rest = await readFullCardDrawn(preview);
   const restHeight = (await preview.locator(".lf-margin-preview-card").boundingBox())!
@@ -1398,6 +1388,30 @@ test("a card send grows the card down past what the user read", async ({
   expect(await overflowOf(transcript)).toBeLessThanOrEqual(0);
 });
 
+test("a reply finished after a reload leaves what the user read where it is as it is sent", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
+  const words = "And the mobile cohort too.";
+  const begun = await openCardOnOpen(page, served);
+  await writeField(textField(begun.preview, { name: "Reply", exact: true }), words);
+  await rendered(page);
+  await openPage(page, served.url);
+  const { preview } = await openCardOnOpen(page, served);
+  const editor = textField(preview, { name: "Reply", exact: true });
+  await expect(editor).toHaveJSProperty("value", words);
+  await editor.click();
+  await rendered(page);
+  const stood = await readFullCardDrawn(preview);
+  await sending(page, "the reply", () => editor.press("Enter"));
+  await expect(preview.locator(".lf-msg")).toHaveCount(2);
+  await cardAtRest(page);
+  const rest = await readFullCardDrawn(preview);
+  expectNear(rest.outline, stood.outline, 1, { stood, rest });
+  expectNear(rest.turns[0]!, stood.turns[0]!, 1, { stood, rest });
+});
+
 test("a send from a full card rides its turns and names up", async ({
   browser,
   serve,
@@ -1406,7 +1420,7 @@ test("a send from a full card rides its turns and names up", async ({
     browser,
     serve,
   );
-  await finishHeldMotion(page);
+  await releaseMotion(page, "finish");
   await cardAtRest(page);
   const rest = await readFullCardDrawn(preview);
   expectNear(rest.outline, stood.outline, 1, { stood, rest });
@@ -1429,7 +1443,7 @@ test("news during a card's ride lands at its end", async ({ browser, serve }) =>
   await agentSays(page, served, "Noted, the weekend shift as well.", { responds });
   await expect(preview.locator(".lf-msg")).toHaveCount(5);
   await rendered(page);
-  await finishHeldMotion(page);
+  await releaseMotion(page, "finish");
   await cardAtRest(page);
   await rendered(page);
   expect(await readPastEnd(transcript)).toBeLessThan(2);
@@ -1478,9 +1492,8 @@ async function assertScrollAfterSendKeepsTurns(
     if (win.__heldScroll) {
       removeEventListener("scroll", win.__heldScroll, { capture: true });
     }
-    if (win.__lfAnim) Element.prototype.animate = win.__lfAnim;
-    win.__lfHeld?.splice(0).forEach((motion) => motion.finish());
   });
+  await releaseMotion(page, "finish");
   expect(landed).toHaveLength(scrolled.length);
   for (const [i, value] of scrolled.entries()) {
     expectNear(landed[i]!, value, 1, { scrolled, landed });
@@ -1521,7 +1534,7 @@ test("a press on a moving card reaches what it aims at", async ({ page, serve })
   const close = (await preview.locator(".lf-margin-preview-close").boundingBox())!;
   await page.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
   await expect(preview).toBeHidden();
-  await finishHeldMotion(page);
+  await releaseMotion(page, "finish");
 });
 
 test("a press that changes the edge holding a card replaces it cleanly", async ({
@@ -1687,7 +1700,7 @@ test("a growing margin reply keeps its whole ring from the first frame", async (
     top: share(pixels.slice(0, xs.length)),
     bottom: share(pixels.slice(xs.length)),
   };
-  await finishHeldMotion(page);
+  await releaseMotion(page, "finish");
   expect(Math.min(edges.top, edges.bottom), JSON.stringify(edges)).toBeGreaterThan(0.8);
 });
 
@@ -1964,7 +1977,7 @@ test("an incoming margin reply follows only at the tail", async ({ page, serve }
     ["The answer now has more detail. ", 25],
     ["The answer now has even more detail. ", 30],
   ] as const) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "edit",
       author: "agent",
       agent: "Codex",
@@ -2033,13 +2046,13 @@ test("the margin reply keeps its shape when the user enters it", async ({
   const restingFace = await readFace();
 
   await reply.hover();
-  expectBoxNear((await reply.boundingBox())!, restingBox, 0.5);
+  expectNearObject((await reply.boundingBox())!, restingBox, 0.5);
   await expect(field).toHaveCSS("background-color", restingFace[0]);
 
   await reply.click();
   await expect(reply).toBeFocused();
-  expectBoxNear((await reply.boundingBox())!, restingBox, 0.5);
-  expectBoxNear((await field.boundingBox())!, restingFieldBox, 0.5);
+  expectNearObject((await reply.boundingBox())!, restingBox, 0.5);
+  expectNearObject((await field.boundingBox())!, restingFieldBox, 0.5);
   expectNear(await textLeft(), restingTextLeft, 0.5);
   expect(
     await preview
@@ -2054,7 +2067,7 @@ test("the thread card's transcript is its scroller when it opens", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  appendComment(
+  await appendComment(
     served,
     `A long comment about capacity. ${"Review the capacity limit. ".repeat(250)}`,
     { anchor: { element: "how-cap" } },
@@ -2189,7 +2202,10 @@ test("card scrollbar room matches fitting vs scrolling transcripts without oscil
                   flips += 1;
                   lastBar = bar;
                 }
-                if (frames--) return requestAnimationFrame(step);
+                if (frames--) {
+                  requestAnimationFrame(step);
+                  return;
+                }
                 list.scrollLeft = list.scrollWidth;
                 done({
                   flips,
@@ -2212,7 +2228,7 @@ test("card scrollbar room matches fitting vs scrolling transcripts without oscil
 
 test("anchored thread reading keys and page return", async ({ browser, serve }) => {
   const served = await serve(PANEL_PAGE);
-  appendComment(
+  await appendComment(
     served,
     `A long comment about capacity. ${"Review the capacity limit. ".repeat(250)}`,
     { anchor: { element: "how-cap" } },
@@ -2277,7 +2293,7 @@ test("a sent comment keeps its text viewport", async ({ browser, serve }) => {
     await test.step(label, async () => {
       const served = await serve(QUESTION_PAGE);
       const page = await browser.newPage();
-      await page.addInitScript(MARGIN_EDITOR_ROOTS);
+      await page.addInitScript(EDITOR_ROOTS);
       await openPage(page, served.url);
       await resized(page, 1200, 900);
       await page.evaluate((z) => {
@@ -2693,7 +2709,7 @@ test("a turn arriving leaves a card under its words where it stands", async ({
   await expect(preview).toHaveAttribute("data-lf-thread-placement", "below");
   const top = (await preview.boundingBox())!.y;
   const { id: _id, ts: _ts, ...replyBody } = LONG_THREAD[1];
-  const reply = served.appendEvent(replyBody);
+  const reply = await served.appendEvent(replyBody);
   await told(page);
   await expect(preview.locator(`[data-lf-event="${reply.id}"]`)).toBeAttached();
   await rendered(page);
@@ -3123,7 +3139,7 @@ test("a press on a card's news leaves the caret in its reply", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Where should this explanation go?", {
+  const root = await appendComment(served, "Where should this explanation go?", {
     anchor: { element: "how-store" },
   });
   await openPage(page, served.url);
@@ -3282,7 +3298,7 @@ test(
     expect((await overflowOf(transcript)) - stood).toBeLessThanOrEqual(2);
 
     const held = await holdMatching(page, () => true, "**/api/state*");
-    appendAgentReply(
+    await appendAgentReply(
       served,
       LONG_THREAD_ROOT.id,
       `It would. ${"Someone stays on call through Sunday. ".repeat(60)}`,
@@ -3447,7 +3463,7 @@ test("New reply names the reply out of sight of two that arrive together", async
   });
   const first = "Both layers now close. ";
   const second = "One more layer turned up. ";
-  appendAgentReply(served, LONG_THREAD_ROOT.id, first.repeat(30));
+  await appendAgentReply(served, LONG_THREAD_ROOT.id, first.repeat(30));
   await agentSays(page, served, second.repeat(12));
   await expect(press).toHaveText("New reply");
   await expect(preview.getByText(first)).toBeInViewport();
@@ -3572,7 +3588,7 @@ test("agent work leaves a transcript where the user scrolled it", async ({
   const served = await serve(LONG_THREAD_PAGE, { events: LONG_THREAD });
   // Scroll anchoring is off, since it can put back a place that placing the card moved.
   const { page, preview, transcript } = await longThreadInReply(browser, served);
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   const lastTurn = LONG_THREAD.at(-1)!.id;
   const holds = async (read: (list: Locator) => Promise<number>) => {
     const place = await read(transcript);
@@ -3584,7 +3600,7 @@ test("agent work leaves a transcript where the user scrolled it", async ({
     await expect(preview).toContainText("On it");
     await rendered(page);
     expectNear(await read(transcript), place, 1);
-    served.appendEvent({ kind: "handover", author: "agent" });
+    await served.appendEvent({ kind: "handover", author: "agent" });
     await told(page);
     await rendered(page);
     expectNear(await read(transcript), place, 1);
@@ -3910,7 +3926,7 @@ test("an edit landing as a card's last turn grows shows at its end", async ({
     };
   }, picture);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "edit",
     author: "agent",
     agent: "Claude",
@@ -3960,7 +3976,7 @@ test("editing a message above the reply field moves reply without a tween", asyn
     .toBeLessThan(beforeReply - 10);
   await oneFrame(page);
   expect(await hasHeldCardMotion(page)).toBe(false);
-  await finishHeldMotion(page);
+  await releaseMotion(page, "finish");
 });
 
 test("deleting lines below reply cap lands without a tween", async ({
@@ -3999,7 +4015,7 @@ test("deleting lines below reply cap lands without a tween", async ({
   expectNear(after.y, before.y, 1);
   expect(after.height).toBeLessThan(before.height - 10);
   expect(await hasHeldCardMotion(page)).toBe(false);
-  await finishHeldMotion(page);
+  await releaseMotion(page, "finish");
 });
 
 test("an above card reply grows upward without clipping its header", async ({
@@ -4086,7 +4102,7 @@ test("an above card reply grows upward without clipping its header", async ({
       expectNear(reading.faceHeight, before.height, 1, { before, reading });
     }
   }
-  await finishHeldMotion(page);
+  await releaseMotion(page, "finish");
   await cardAtRest(page);
   const after = (await preview.locator(".lf-margin-preview-card").boundingBox())!;
   expect(after.y).toBeLessThan(before.y - 20);
@@ -4127,7 +4143,7 @@ test("live agent reply cancels in-flight card expansion after ack", async ({
       .evaluate((el) => el.getAnimations().length),
   ).toBeGreaterThan(0);
 
-  const reply = appendAgentReply(
+  const reply = await appendAgentReply(
     served,
     rootId,
     "Fast agent answer arriving while card outward expansion is still running.",
@@ -4156,7 +4172,7 @@ test("live agent reply cancels in-flight card expansion after ack", async ({
       msgHeight: msg.height,
     };
   }, reply.id);
-  await finishHeldMotion(page);
+  await releaseMotion(page, "finish");
   expect(state).toEqual({ cardAnims: 0, listAnims: 0 });
   expect(visible.msgHeight).toBeGreaterThan(20);
   expect(visible.msgBottom).toBeLessThanOrEqual(visible.cardBottom + 1);

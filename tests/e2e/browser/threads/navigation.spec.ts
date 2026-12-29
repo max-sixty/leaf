@@ -1,10 +1,17 @@
 /** Moving to and between threads by keyboard and pointer: the walks that reach a
  *  thread and the history they leave, and leaving or re-entering a reply. */
 import type { Locator, Page } from "playwright/test";
-import { openPanelThread, PANEL_THREAD, selectWords } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  openPanelThread,
+  PANEL_THREAD,
+  selectWords,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectNear,
   openPage,
   panelSettled,
   putPreviewAway,
@@ -14,12 +21,9 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import {
-  appendAgentReply,
-  cardAtRest,
-  appendComment,
   appendEdit,
   byEvent,
-  expectClose,
+  cardAtRest,
   marginCard,
   markerFor,
   optionsGroup,
@@ -57,7 +61,7 @@ test("back returns from a thread the walk travelled to", async ({ page, serve })
     ),
   );
   for (const section of ["near", "also"])
-    appendComment(served, `Question about ${section}.`, {
+    await appendComment(served, `Question about ${section}.`, {
       anchor: { element: section },
     });
   await openPage(page, served.url);
@@ -107,14 +111,14 @@ test("back reopens the thread its departure put away across every departure rout
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const pageRoot = appendComment(served, "Where does this end?");
-  const passageRoot = appendComment(served, "Why here?", {
+  const pageRoot = await appendComment(served, "Where does this end?");
+  const passageRoot = await appendComment(served, "Why here?", {
     anchor: { element: "p1", quote: "Paragraph 1." },
   });
   for (const root of [pageRoot, passageRoot]) {
-    appendAgentReply(served, root, "See [the last paragraph](#p59).");
+    await appendAgentReply(served, root, "See [the last paragraph](#p59).");
     for (let n = 0; n < 6; n += 1)
-      appendAgentReply(
+      await appendAgentReply(
         served,
         root,
         `Reply ${n}. ${"More of the explanation. ".repeat(30)}`,
@@ -172,7 +176,7 @@ test("back reopens the thread its departure put away across every departure rout
       await page.goBack();
       await expect(leftBy).toBeFocused();
       if (left === "page thread's link" || left === "passage thread's link") {
-        expectClose(await thread.evaluate((v) => v.scrollTop), readTo, 2);
+        expectNear(await thread.evaluate((v) => v.scrollTop), readTo, 2);
       }
       await expect(
         page.locator(left === "card's link" ? PANEL_THREAD : ".lf-margin-preview"),
@@ -188,13 +192,13 @@ test("back reopens the thread its departure put away across every departure rout
 
 test("back to a thread shows what its view held", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Where does this end?", { author: "agent" });
-  appendAgentReply(served, root, "See [the last paragraph](#p59).");
+  const root = await appendComment(served, "Where does this end?", { author: "agent" });
+  await appendAgentReply(served, root, "See [the last paragraph](#p59).");
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
   await page.locator(PANEL_REPLY).click();
   await page.keyboard.type("W");
-  appendAgentReply(served, root, "Held while the user writes.");
+  await appendAgentReply(served, root, "Held while the user writes.");
   await told(page);
   await expect(page.locator(PANEL_NEWS)).toHaveText("1 new");
   await page.keyboard.press("Backspace");
@@ -213,10 +217,10 @@ test("back returns to the card a later Open in panel left, and a rewrite there r
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const first = appendComment(served, "Why here?", {
+  const first = await appendComment(served, "Why here?", {
     anchor: { element: "p10", quote: "Paragraph 10." },
   });
-  const second = appendComment(served, "And here?", {
+  const second = await appendComment(served, "And here?", {
     anchor: { element: "p40", quote: "Paragraph 40." },
   });
 
@@ -271,16 +275,15 @@ test("back returns to the card a later Open in panel left, and a rewrite there r
 
 test("back reopens a card where the user had read it to, including a folded summary", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
   await test.step("scrolled to a link in a long reply list", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Why here?", {
+    const root = await appendComment(served, "Why here?", {
       anchor: { element: "p1", quote: "Paragraph 1." },
     });
     for (let n = 0; n < 7; n += 1) {
-      appendAgentReply(
+      await appendAgentReply(
         served,
         root,
         `Reply ${n}. ${"More of the explanation. ".repeat(30)}${n === 3 ? "See [the last paragraph](#p59)." : ""}`,
@@ -307,29 +310,29 @@ test("back reopens a card where the user had read it to, including a folded summ
     await cardAtRest(page);
     await scrollSettled(page);
     await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-    expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
+    expectNear(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
   });
 
   await test.step("scrolled to a folded summary", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Why here?", {
+    const root = await appendComment(served, "Why here?", {
       anchor: { element: "p1", quote: "Paragraph 1." },
     });
-    appendComment(served, "And here?", {
+    await appendComment(served, "And here?", {
       anchor: { element: "p40", quote: "Paragraph 40." },
     });
     const words = "More of the explanation. ".repeat(30);
-    const folded = Array.from({ length: 3 }, (_, n) =>
-      appendAgentReply(served, root, `Folded ${n}. ${words}`),
-    );
+    const folded = [];
+    for (let n = 0; n < 3; n += 1) {
+      folded.push(await appendAgentReply(served, root, `Folded ${n}. ${words}`));
+    }
     for (let n = 0; n < 4; n += 1)
-      appendAgentReply(served, root, `Later ${n}. ${words}`);
+      await appendAgentReply(served, root, `Later ${n}. ${words}`);
     await summarizeThread(
-      served.pageDir,
+      served,
       folded[0]!.id,
       folded[2]!.id,
       "The first three, in short.",
-      isolatedSession.env,
     );
     const page = await openPage(await browser.newPage(), served.url);
     await page.keyboard.press("t");
@@ -359,7 +362,7 @@ test("back reopens a card where the user had read it to, including a folded summ
     await cardAtRest(page);
     await scrollSettled(page);
     await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-    expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
+    expectNear(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
   });
 });
 
@@ -368,8 +371,8 @@ test("back returns to a named control in a rewritten message", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Which way should we go?");
-  appendComment(served, "And here?", {
+  const root = await appendComment(served, "Which way should we go?");
+  await appendComment(served, "And here?", {
     anchor: { element: "p40", quote: "Paragraph 40." },
   });
   const ask = (...names: string[]) =>
@@ -379,7 +382,7 @@ test("back returns to a named control in a rewritten message", async ({
       "way-pick",
       names.map((n) => [n, `${n[0]!.toUpperCase()}${n.slice(1)}`] as const),
     )}`;
-  const reply = appendAgentReply(served, root, ask("keep", "drop"));
+  const reply = await appendAgentReply(served, root, ask("keep", "drop"));
   await openPage(page, served.url);
   const thread = await openPanelThread(page, root);
   const keep = thread.locator('#keep [role="checkbox"]');
@@ -387,7 +390,7 @@ test("back returns to a named control in a rewritten message", async ({
   await expect(keep).toBeFocused();
   await page.keyboard.press("t");
   await expect(thread).toBeHidden();
-  appendEdit(served, reply.id, ask("new", "keep", "drop"));
+  await appendEdit(served, reply.id, ask("new", "keep", "drop"));
   await told(page);
   await goBackIdle(page);
   await expect(thread.locator("#new")).toBeAttached();
@@ -399,15 +402,20 @@ test("forward and reopening via q return to the decision in a message", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Every node, or the hot shards?", {
+  const root = await appendComment(served, "Every node, or the hot shards?", {
     anchor: { element: "p40", quote: "Paragraph 40." },
   });
-  appendAgentReply(served, root, "Every node. Choose which budget to take it from.", {
-    markup:
-      '<lf-group id="budget" label="Which budget pays?"><h3 id="budget-h">Which budget pays?</h3>' +
-      '<lf-options id="budget-pick"><lf-option id="infra">Infrastructure reserve</lf-option>' +
-      `<lf-option id="team">The team's quarter</lf-option></lf-options></lf-group>`,
-  });
+  await appendAgentReply(
+    served,
+    root,
+    "Every node. Choose which budget to take it from.",
+    {
+      markup:
+        '<lf-group id="budget" label="Which budget pays?"><h3 id="budget-h">Which budget pays?</h3>' +
+        '<lf-options id="budget-pick"><lf-option id="infra">Infrastructure reserve</lf-option>' +
+        `<lf-option id="team">The team's quarter</lf-option></lf-options></lf-group>`,
+    },
+  );
   await openPage(page, served.url);
   const decision = page.locator(".lf-margin-preview lf-options#budget-pick");
   await page.keyboard.press("q");
@@ -430,17 +438,19 @@ test(
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Why here?", {
+    const root = await appendComment(served, "Why here?", {
       anchor: { element: "p1", quote: "Paragraph 1." },
     });
-    appendComment(served, "And here?", {
+    await appendComment(served, "And here?", {
       anchor: { element: "p40", quote: "Paragraph 40." },
     });
     const baseText = "The importer reads the cache before the scan begins.";
-    const [ageReply, editReply, copyReply, goneReply] = Array.from({ length: 4 }, () =>
-      appendAgentReply(served, root, baseText),
-    );
-    const likeReply = appendAgentReply(
+    const seededReplies = [];
+    for (let n = 0; n < 4; n += 1) {
+      seededReplies.push(await appendAgentReply(served, root, baseText));
+    }
+    const [ageReply, editReply, copyReply, goneReply] = seededReplies;
+    const likeReply = await appendAgentReply(
       served,
       root,
       "Alpha writes: the same long phrase stands here before needle and after it. Beta writes: the same long phrase stands here before needle and after it.",
@@ -516,7 +526,7 @@ test(
       await test.step(label, async () => {
         await selectPhrase(replyId, "the cache ");
         await bounceBack(async () => {
-          appendEdit(served, replyId, nextText);
+          await appendEdit(served, replyId, nextText);
           await told(page);
         });
         if (label === "gone") {
@@ -543,7 +553,7 @@ test(
 
 test("back to a kept draft stop reopens its editor", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "And here?", {
+  await appendComment(served, "And here?", {
     anchor: { element: "p40", quote: "Paragraph 40." },
   });
   await openPage(page, served.url);
@@ -581,13 +591,13 @@ test("back to a kept draft stop reopens its editor", async ({ page, serve }) => 
 
 test("back returns to the unread message the user was on", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const first = appendComment(served, "Why here?", {
+  const first = await appendComment(served, "Why here?", {
     anchor: { element: "p10", quote: "Paragraph 10." },
   });
-  appendComment(served, "And here?", {
+  await appendComment(served, "And here?", {
     anchor: { element: "p40", quote: "Paragraph 40." },
   });
-  appendAgentReply(served, first, "Because the importer reads it first.");
+  await appendAgentReply(served, first, "Because the importer reads it first.");
   await openPage(page, served.url);
   await page.keyboard.press("g");
   await page.keyboard.press("u");
@@ -613,7 +623,7 @@ test("markers reopen kept replies in place and back keeps the card placement sid
     ["p10", "Paragraph 10."],
     ["p40", "Paragraph 40."],
   ] as const) {
-    appendComment(served, `${q} note.`, { anchor: { element: el, quote: q } });
+    await appendComment(served, `${q} note.`, { anchor: { element: el, quote: q } });
   }
   await openPage(page, served.url);
   await resized(page, 1400, 900);
@@ -679,7 +689,7 @@ test("escape from a seated reply Send returns to its thread, and clicks survive 
       '<h2 id="matches">A pair that matches</h2><p id="body">Words.</p></main>',
     ),
   );
-  appendComment(served, "Does the tray fit the north bracket?", {
+  await appendComment(served, "Does the tray fit the north bracket?", {
     anchor: { element: "cd-q" },
   });
   await openPage(page, served.baseUrl);

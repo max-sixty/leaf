@@ -7,7 +7,8 @@ import { Atom } from "/vendor/effect-ui.js";
 import { getService } from "/runtime/base/document-context.js";
 import { spell } from "/runtime/dom/keyboard/bindings.js";
 import { TooltipReading } from "/runtime/lib/tooltip.js";
-import { hostKeyboard, offerKeys, scopeOn, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys, scopeOn } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 
 test("a control's tooltip shows the keys that reach it: its own drawing's and the page's", async (t) => {
   await hostKeyboard(t);
@@ -72,4 +73,30 @@ test("a control's tooltip shows the keys that reach it: its own drawing's and th
   box.focus();
   await settled();
   assert.deepEqual(keys(here.resolve), []);
+});
+
+test("a tooltip names each key once, and leaves out the one the control's face draws", async (t) => {
+  await hostKeyboard(t);
+  const save = document.createElement("button");
+  save.setAttribute("data-lf-command", "test.save");
+  save.setAttribute("aria-keyshortcuts", "s 2");
+  const face = document.createElement("span");
+  face.className = "lf-key-badge";
+  face.setAttribute("data-lf-key-face", "2");
+  save.append(face);
+  document.body.append(save);
+  const withdraw = scopeOn(
+    save,
+    "test:save",
+    [{ command: "test.save", keys: ["s", "x", "2"] }],
+    () => {},
+  );
+  t.after(() => {
+    withdraw();
+    save.remove();
+  });
+  save.focus();
+  await settled();
+  const { keys } = getService(TooltipReading);
+  assert.deepEqual(keys(save), [[spell("s")], [spell("x")]]);
 });

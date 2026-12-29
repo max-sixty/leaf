@@ -8,12 +8,16 @@ import type * as NavigationKeyScopes from "../../../in_page/navigation_key_scope
 import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  anchoredComment,
+  appendAgentReply,
+  appendComment,
+  markPoint,
   openDevtools,
   openPanelThread,
   openQuestions,
   openThreads,
-  panelField,
   PANEL_THREAD,
+  panelField,
   selectWords,
   writeField,
 } from "../../harness/actions.ts";
@@ -32,9 +36,11 @@ import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
 import {
   availableCommands,
   draftControl,
+  expectDesignMode,
   expectPanelSays,
   holdRoutes,
   openPage,
+  PANEL,
   panelSettled,
   panelTab,
   panelView,
@@ -47,27 +53,18 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  PANEL_REPLY,
-  THREAD_DIFF_PAGE,
-  waitNavIdle,
-} from "../threads/support.ts";
+import { PANEL_REPLY, THREAD_DIFF_PAGE, waitNavIdle } from "../threads/support.ts";
 import {
   ADDRESSED_PAGE,
-  anchoredComment,
   BINDING_BADGE_PAGE,
   CONTROL_LABEL_PAGE,
   DISCLOSED_PAGE,
-  expectDesignMode,
   holdSelection,
   INLINE_PAGE,
-  markPoint,
-  PANEL,
   wheelTo,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
+import { nextControl } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -183,7 +180,7 @@ async function backGestureWithBrowserBack(page: Page): Promise<void> {
 
 test("a walked thread leaves through what holds it", async ({ page, serve }) => {
   const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
-  const asked = appendComment(served, "Is this the passage you meant?", {
+  const asked = await appendComment(served, "Is this the passage you meant?", {
     author: "agent",
     anchor: { element: "p2", quote: "neighbouring block" },
   });
@@ -258,7 +255,7 @@ test("the thread walk goes on from the place the panel holds", async ({
   serve,
 }) => {
   const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
-  appendComment(served, "Is this the passage you meant?", {
+  await appendComment(served, "Is this the passage you meant?", {
     author: "agent",
     anchor: { element: "p2", quote: "neighbouring block" },
   });
@@ -281,11 +278,11 @@ test("the thread walk goes on from a seated thread the panel holds", async ({
   serve,
 }) => {
   const served = await serve(SEATED_THEN_BLOCK);
-  const seated = appendComment(served, "On the task", {
+  const seated = await appendComment(served, "On the task", {
     author: "agent",
     anchor: { element: "jobs" },
   });
-  const after = appendComment(served, "On the block", {
+  const after = await appendComment(served, "On the block", {
     author: "agent",
     anchor: { element: "p2", quote: "neighbouring block" },
   });
@@ -388,7 +385,7 @@ test("a view reached from another view leaves both of them shut", async ({
 </main>`,
   );
   const served = await serve(html);
-  appendComment(served, "A thread");
+  await appendComment(served, "A thread");
   await openPage(page, served.url);
   await resized(page, 1280, 800);
 
@@ -505,7 +502,7 @@ test("the arrows say which way the section under the user goes", async ({
   await page.keyboard.press(" ");
   await expect(row).toHaveAttribute("aria-expanded", "false");
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: "c-diff",
     author: "agent",
@@ -969,14 +966,14 @@ test("keys answered by page or chrome handlers take no step of leaf's", async ({
 
 test("a widget in a message keeps a key it answers", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: "c-film",
     author: "user",
     revision: 1,
     text: "Show me the film.",
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: "c-film",
@@ -1384,11 +1381,11 @@ test("holding a key repeats only where the press is a walk", async ({
   await expect(walked).toBeFocused();
 
   await page.keyboard.press("q");
-  await expect(page.locator("#live-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#live-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
   await press("q", true);
-  await expect(page.locator("#sug-refill[data-lf-question]")).toHaveCount(1);
+  await expect(page.locator("#sug-refill[data-lf-in-question]")).toHaveCount(1);
 
   const questions = page.locator(panelView("work-list"));
   await page.keyboard.press("g");
@@ -1555,6 +1552,73 @@ test(
     await expect(inside).toBeFocused();
     await wheelAway(inside);
     await letsGo(inside);
+  },
+);
+
+test(
+  "space at a control scrolled out of a dialog's view scrolls the dialog on",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve, browserName }) => {
+    const list = (id: string, item: (i: number) => string) =>
+      `<h2>Pick some</h2><div id="${id}" style="height:200px;overflow:auto">` +
+      `${Array.from({ length: 40 }, (_, i) => item(i)).join("")}</div>`;
+    const html = leafPage(
+      "Long lists",
+      `<dialog id="modal">${list(
+        "inside",
+        (i) => `<label style="display:block"><input type="checkbox"> Pick ${i}</label>`,
+      )}</dialog><dialog id="buttons">${list(
+        "presses",
+        (i) =>
+          `<button style="display:block;height:40px" onclick="this.dataset.hit = ''">` +
+          `Press ${i}</button><p style="margin:0;height:20px">About ${i}</p>`,
+      )}</dialog>${list(
+        "pane",
+        (i) => `<label style="display:block"><input type="checkbox"> Page ${i}</label>`,
+      )}<p>Words after the pane.</p><div style="height:2400px"></div>`,
+    );
+    await openPage(page, (await serve(html)).url);
+    await resized(page, 1440, 900);
+    const scrolledIn = (box: ReturnType<Page["locator"]>) =>
+      box.evaluate((node) => node.scrollTop);
+    const wheelAway = async (box: ReturnType<Page["locator"]>) => {
+      await box.locator("input, button").first().focus();
+      await box.hover();
+      await page.mouse.wheel(0, 300);
+      await expect.poll(() => scrolledIn(box)).toBe(300);
+      await rendered(page);
+    };
+
+    await test.step("a pane of the page lets go to the page", async () => {
+      const pane = page.locator("#pane");
+      await wheelAway(pane);
+      await page.keyboard.press("Space");
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+      await scrollSettled(page);
+      await expect(page.locator("body")).toBeFocused();
+      expect(await scrolledIn(pane)).toBe(300);
+      await page.evaluate(() => scrollTo(0, 0));
+    });
+
+    for (const [id, inside] of [
+      ["modal", "inside"],
+      ["buttons", "presses"],
+    ] as const)
+      await test.step(id, async () => {
+        const dialog = page.locator(`#${id}`);
+        const box = page.locator(`#${inside}`);
+        await dialog.evaluate((node) => (node as HTMLDialogElement).showModal());
+        await wheelAway(box);
+        await page.keyboard.press("Space");
+        await expect.poll(() => scrolledIn(box)).toBeGreaterThan(300);
+        await scrollSettled(page, `#${inside}`);
+        await expect(box.locator(":checked, [data-hit]")).toHaveCount(0);
+        expect(await page.evaluate(() => scrollY)).toBe(0);
+        await page.keyboard.press(nextControl(browserName));
+        await expect(box.locator("input:focus, button:focus")).toBeInViewport();
+        expect(await scrolledIn(box)).toBeGreaterThan(100);
+        await dialog.evaluate((node) => (node as HTMLDialogElement).close());
+      });
   },
 );
 
@@ -1828,6 +1892,18 @@ const DRAFT_PAGE = leafPage(
   '<h1>Back in a draft</h1><lf-draft id="d"><pre>Saved words.</pre></lf-draft>',
 );
 
+test("a press on a letter's words records no command, since it copies nothing", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(DRAFT_PAGE)).url);
+  await commandsRan.call("record", page);
+  await page.locator("#d .lf-draft-body").click();
+  await draftControl(page, "edit", "d").click();
+  await expect(page.locator("#d leaf-text")).toBeFocused();
+  expect(await commandsRan.call("ids", page)).not.toContain("code.copy");
+});
+
 for (const owner of ["draft", "rewrite"] as const) {
   test(`a back gesture never throws away unsent words (${owner})`, async ({
     page,
@@ -1865,8 +1941,8 @@ for (const owner of ["draft", "rewrite"] as const) {
     }
 
     const served = await serve(THREAD_DIFF_PAGE);
-    const mine = appendComment(served, "Fit the north bracket.");
-    appendAgentReply(served, mine, "Fitted.", { responds: mine });
+    const mine = await appendComment(served, "Fit the north bracket.");
+    await appendAgentReply(served, mine, "Fitted.", { responds: mine });
     await openPage(page, served.url);
     await resized(page, 1400, 900);
     const thread = await openPanelThread(page, mine);
@@ -2115,9 +2191,9 @@ test("a label press keeps the controls current keyboard location", async ({
   const words = page.locator("#frame-label span");
   await first.focus();
   const currentLocation = await availableCommands(page);
-  await expect(page.locator("#first-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#first-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
 
   await page.evaluate(() => {
     const init: PointerEventInit = {
@@ -2160,9 +2236,9 @@ test("a label press keeps the controls current keyboard location", async ({
   await page.mouse.down();
   expect(await currentLocationRing(page)).toBeNull();
   expect(await availableCommands(page)).toEqual(currentLocation);
-  await expect(page.locator("#first-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#first-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
   expect(await first.evaluate((el) => el.matches(":focus"))).toBe(false);
   expect(await currentLocationRing(page)).toBeNull();
   expect(
@@ -2184,9 +2260,9 @@ test("a label press keeps the controls current keyboard location", async ({
   await page.mouse.up();
   await expect(control).toBeChecked();
   await expect(control).toBeFocused();
-  await expect(page.locator("#frame-question-decision[data-lf-question]")).toHaveCount(
-    1,
-  );
+  await expect(
+    page.locator("#frame-question-decision[data-lf-in-question]"),
+  ).toHaveCount(1);
 
   await holdSelection(
     page,
@@ -2238,7 +2314,7 @@ test("declaring controls expose their own Space/Escape bindings without generic 
     '<lf-draft id="plan"><pre>Ship it.</pre></lf-draft></main>',
   );
   const served = await serve(html);
-  appendComment(served, "A thread.");
+  await appendComment(served, "A thread.");
   await openPage(page, served.url);
   await resized(page, 1920, 900);
 

@@ -38,7 +38,7 @@ import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
-import { claimPage, eventually } from "../agents/test-helpers";
+import { claimPage, eventually, hookContext } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { runProcess } from "../commands/cli-test-helpers";
 import { threadCommand } from "../commands/thread";
@@ -65,7 +65,7 @@ import { readObservations } from "../records/observations";
 import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import { pageListingPath } from "../serving/listing-publisher";
-import { PageServices } from "../serving/service-record";
+import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { readLayerRecord, writeLayerRecord } from "../source/layer";
 import { EVENTS_FILE, canonicalPath, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -429,11 +429,7 @@ describe("integration/live-lifecycle", () => {
               },
             );
             assert.isAbove(hookOut.length, 0);
-            const hookPayload = JSON.parse(hookOut[0]!) as {
-              readonly hookSpecificOutput?: { readonly additionalContext?: string };
-            };
-            const deliveredText =
-              hookPayload.hookSpecificOutput?.additionalContext ?? "";
+            const deliveredText = hookContext(hookOut[0]!);
             assert.include(deliveredText, "Can we ship this checklist today?");
 
             const parsedInline = inlineDelivery(deliveredText);
@@ -986,7 +982,7 @@ describe("integration/live-lifecycle", () => {
   );
 
   it.live(
-    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs, ignores deleted pages, retires unheld listings, and hides stale listings under a successor server.lock",
+    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unheld listings, and hides stale listings under a successor server.lock",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1089,6 +1085,17 @@ describe("integration/live-lifecycle", () => {
             "A corrupted page",
           );
           const scratch = yield* makePage(pathService.join(tmpRoot, "scratch"), null);
+          const preview = yield* makePage(
+            pathService.join(tmpRoot, "preview"),
+            "A developer preview",
+          );
+          yield* PREVIEW.write(pathService.join(preview, PREVIEW_FILE), {
+            example: "preview",
+            checkout: "leaf",
+            interaction: "user",
+            started: DateTime.formatIso(yield* DateTime.now),
+            input: { source: "source", authored: "authored" },
+          });
           const reserved = yield* makePage(
             pathService.join(tmpRoot, "reserved"),
             "Reserved",
@@ -1105,6 +1112,7 @@ describe("integration/live-lifecycle", () => {
                 startPersistent(unstamped),
                 startPersistent(corrupt),
                 startPersistent(scratch),
+                startPersistent(preview),
               ],
               { concurrency: "unbounded" },
             );

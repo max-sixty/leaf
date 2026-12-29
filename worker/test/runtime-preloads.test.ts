@@ -154,7 +154,7 @@ it("bundles each document's static graph without fetching optional modules or ch
         const hints = document.slice(insertion, document.length - suffix.length);
         const preloads = [
           ...hints.matchAll(/<link rel="modulepreload" href="([^"]+)"/g),
-        ].map((match) => match[1]);
+        ].map((match) => match[1]!);
         expect(preloads.sort()).toEqual(
           [
             `${root}/leaf.js`,

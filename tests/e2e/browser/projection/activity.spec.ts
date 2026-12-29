@@ -1,6 +1,5 @@
 /** The activity feed: how it words a pick, holds arrivals until the reader reveals them,
  *  and prints its complete history. */
-import { postUserEvent } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import {
@@ -58,7 +57,7 @@ test("the activity feed words a pick in the document it was made in", async ({
   // Push the pick out of the server's 50-row history window before publishing revision 2,
   // so revision 2's version row completes 50 newer rows and evicts the pick from history.
   for (let i = 1; i < HISTORY_LIMIT; i += 1) {
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "comment",
       revision: 1,
       text: `Later record ${i}.`,
@@ -148,7 +147,7 @@ test("activity prints complete history even when closed or held", async ({
   await expect(control).toHaveAttribute("aria-expanded", "false");
 
   await control.click();
-  const comment = await postUserEvent(served.baseUrl, {
+  const comment = await served.postEvent({
     revision: 1,
     kind: "comment",
     text: "A held record for paper.",
@@ -168,7 +167,7 @@ test("activity prints complete history even when closed or held", async ({
   await expect(page.locator("#feed .lf-activity-row")).toHaveCount(1);
 
   await control.click();
-  const resolution = await postUserEvent(served.baseUrl, {
+  const resolution = await served.postEvent({
     kind: "resolve",
     thread: comment.id,
   });
@@ -179,7 +178,7 @@ test("activity prints complete history even when closed or held", async ({
   await control.press("Tab");
   await expect(target).toBeFocused();
 
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "undo",
     undoes: resolution.id,
   });
@@ -214,7 +213,7 @@ test("activity holds what arrived while away against the rows its tab kept", asy
 
   const control = page.locator("#feed .lf-activity-news");
   const rows = page.locator("#feed .lf-activity-row");
-  const first = await postUserEvent(served.baseUrl, {
+  const first = await served.postEvent({
     revision: 1,
     kind: "comment",
     anchor: { element: "policy" },
@@ -295,7 +294,7 @@ test("activity holds arrivals until the reader reveals them", async ({
   beforeY = (await line.boundingBox())!.y;
   const trigger = (await control.boundingBox())!;
 
-  served.appendEvent({
+  await served.appendEvent({
     revision: 1,
     kind: "reply",
     author: "agent",

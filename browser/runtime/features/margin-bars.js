@@ -137,7 +137,7 @@ import {
 import { scrollerFor } from "../readings/reading-regions.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { markRoom } from "../readings/mark-room.js";
-import { union } from "../lib/rect.js";
+import { clamp, union } from "../lib/rect.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { onPressAway } from "../dom/press.js";
 import { contents, listenEvents } from "../lib/effect-helpers.js";
@@ -369,7 +369,9 @@ const BAR_CLASS = {
   question: "lf-question-bar",
   work: "lf-at-work-bar",
 }         ;
-// A bar beside `target`, or beside `words`, the part of it that changed.
+// A bar beside `target`, or beside `words`, the part of it that changed. It is no taller
+// than that, though the contours round a paragraph reach past its ends: the user chose this
+// over a bar as tall as the contours, which ran into the bar of the paragraph after it.
 const bar = (
   kind                                ,
   target         ,
@@ -430,7 +432,7 @@ const gapBar = (change        )       => ({
   target: change.at,
   rect: ({ rect }) => {
     const { top, bottom } = gapOf(change, rect);
-    const tall = Math.min(Math.max(bottom - top, GAP_BAR.min), GAP_BAR.max);
+    const tall = clamp(bottom - top, GAP_BAR.min, GAP_BAR.max);
     const middle = (top + bottom) / 2;
     return {
       ...barLane(change.at, rect),
@@ -608,7 +610,7 @@ const ChangeCard = Html.component({
     return h.div
       .attrs({
         id: CHANGE_CARD,
-        class: "lf-ui lf-change-card",
+        class: "lf-ui lf-change-card lf-redline",
         role: "group",
         "aria-label": account,
       })

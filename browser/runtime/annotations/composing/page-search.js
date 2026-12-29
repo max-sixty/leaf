@@ -49,7 +49,12 @@ import { closeNativeLayer, landAtReading } from "../../readings/let-go.js";
 
 
 import { keyLocation } from "../../dom/keyboard/key-location.js";
+import {
+  runsIf,
 
+
+
+} from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { selectEnds, selectionAtom } from "../../dom/native-selection.js";
@@ -264,7 +269,6 @@ export const searchMarksLayer = Layer.effectDiscard(
 
 // ---------- keys ----------
 
-const runsIf = (live         ) => (live ? ("runs"         ) : ("unavailable"         ));
 const searchDoor = (get          )         => ({
   command: "page.search.open",
   title: "search page",
@@ -684,7 +688,10 @@ export class PageFinder extends Context.Service                               ()
           else search.set(now);
         },
         repeat: (direction) => {
-          if (!accepted) return say.notice("No search to repeat");
+          if (!accepted) {
+            say.notice("No search to repeat");
+            return;
+          }
           const { query, index } = accepted;
           const now = search.peek();
           if (now.query !== query || now.reading !== wholePage())
@@ -692,7 +699,8 @@ export class PageFinder extends Context.Service                               ()
           const last = search.peek().found.length - 1;
           if (last < 0) {
             accepted = null;
-            return say.notice(`No matches left for “${query}”`);
+            say.notice(`No matches left for “${query}”`);
+            return;
           }
           const next = ListNavigation.step(Math.min(index, last), last, direction);
           accepted = { query, index: next };

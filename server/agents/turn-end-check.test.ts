@@ -22,6 +22,7 @@ import { pagePassagesText } from "./page-ops";
 import { activatedLine, diffChanges, fixPage } from "./page-repair";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
+import { hookContext } from "./test-helpers";
 import { Thread, threadQuestions } from "./thread";
 import {
   type AgentsEnvCtx,
@@ -99,10 +100,7 @@ const runHookContext = Effect.fnUntraced(function* (
     },
   );
   if (out.length === 0) return "";
-  const parsed = JSON.parse(out.join("\n")) as {
-    readonly hookSpecificOutput?: { readonly additionalContext?: string };
-  };
-  return parsed.hookSpecificOutput?.additionalContext ?? "";
+  return hookContext(out.join("\n"));
 });
 
 const askTurnEnd = (sid = "s1") =>

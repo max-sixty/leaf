@@ -2,7 +2,14 @@
 import type { ElementHandle, Locator, Page } from "playwright/test";
 import type * as MarginEntries from "../../../in_page/margin_entries.ts";
 import type * as MarginRefresh from "../../../in_page/margin_refresh.ts";
-import { centre, openPanelThread, PANEL_THREAD } from "../../harness/actions.ts";
+import {
+  blurActive,
+  centre,
+  commentOn,
+  marginControl,
+  openPanelThread,
+  PANEL_THREAD,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
@@ -10,7 +17,9 @@ import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   draftControl,
+  expectNear,
   marginsLaidOut,
+  openNewPage,
   openPage,
   pressDraftControl,
   rendered,
@@ -19,17 +28,7 @@ import {
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import {
-  blurActive,
-  commentOn,
-  contributions,
-  dispatchResizes,
-  expectNear,
-  marginControl,
-  openNewPage,
-  rowFor,
-  suggestionOwner,
-} from "./helpers.ts";
+import { contributions, dispatchResizes, rowFor, suggestionOwner } from "./helpers.ts";
 
 const marginEntries = inPage<typeof MarginEntries>("tests/in_page/margin_entries.js");
 const marginRefresh = inPage<typeof MarginRefresh>("tests/in_page/margin_refresh.js");
@@ -128,14 +127,14 @@ async function openMessageWidget(
   page: Page,
   served: Awaited<ReturnType<ServeFixture>>,
 ): Promise<void> {
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
     text: "How often?",
     anchor: { section: "h" },
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",

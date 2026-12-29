@@ -3,12 +3,21 @@
  *  and an input method here, from another tab, and back from a refused send. */
 import type { BrowserContext, Page } from "playwright/test";
 import type * as ThreadResponseContinuity from "../../../in_page/thread_response_continuity.ts";
-import { openDevtools, openPanelThread, writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  EDITOR_ROOTS,
+  openDevtools,
+  openPanelThread,
+  storedDraftText,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   allowClipboard,
+  expectNear,
   holdMatching,
   openPage,
   rendered,
@@ -22,17 +31,8 @@ import {
   drainBrowserErrors,
   httpErrorConsole,
 } from "../../harness/watches.ts";
+import { heardDraft, lineKey, writeDraftElsewhere } from "../drafts/helpers.ts";
 import {
-  heardDraft,
-  lineKey,
-  MARGIN_EDITOR_ROOTS,
-  storedDraftText,
-  writeDraftElsewhere,
-} from "../drafts/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  expectClose,
   markerFor,
   readFirstLine,
   SEATED_QUESTION_PAGE,
@@ -64,7 +64,7 @@ async function seatedThread(serve: ServeFixture) {
       `<p>${"Further context. ".repeat(600)}</p></main>`,
     ),
   );
-  const root = appendComment(served, "Keep the review clear.", {
+  const root = await appendComment(served, "Keep the review clear.", {
     anchor: { element: "jobs" },
   });
   return { served, root };
@@ -72,7 +72,7 @@ async function seatedThread(serve: ServeFixture) {
 
 async function openReply(context: BrowserContext, served: ServedPage) {
   const page = await context.newPage();
-  await page.addInitScript(MARGIN_EDITOR_ROOTS);
+  await page.addInitScript(EDITOR_ROOTS);
   await openPage(page, served.url);
   return { page, editor: page.locator(SEAT_REPLY) };
 }
@@ -137,7 +137,7 @@ for (const platform of ["desktop", "android"] as const)
         await resized(page, 560, 1100);
         await writeField(editor, draft);
         // News of the thread draws it again, holding the box at the height it has.
-        served.appendEvent({
+        await served.appendEvent({
           kind: "thread_title",
           author: "agent",
           thread: root,
@@ -155,8 +155,8 @@ for (const platform of ["desktop", "android"] as const)
         await expect(editor).toBeFocused();
         await rendered(page);
         const after = await pose(editor);
-        expectClose(after.top, before.top, 0.5);
-        expectClose(after.height, after.natural, 0.5);
+        expectNear(after.top, before.top, 0.5);
+        expectNear(after.height, after.natural, 0.5);
         if (edit === "inserts") {
           expect(after.height).toBeGreaterThan(before.height);
           expect(await continuity.call("editsHeard", page)).toEqual([
@@ -165,7 +165,7 @@ for (const platform of ["desktop", "android"] as const)
           ]);
         } else if (edit === "replaces")
           expect(after.height).toBeLessThan(before.height - 50);
-        else expectClose(after.height, before.height, 0.5);
+        else expectNear(after.height, before.height, 0.5);
       });
   });
 
@@ -184,7 +184,7 @@ for (const place of ["seat", "margin"] as const)
           '<h1 id="h">Review the release</h1><p id="plan">Keep the order visible.</p>',
         ),
       );
-      root = appendComment(served, "Keep the review clear.", {
+      root = await appendComment(served, "Keep the review clear.", {
         anchor: { element: "plan" },
       });
     }
@@ -198,9 +198,9 @@ for (const place of ["seat", "margin"] as const)
     );
     await writeField(editor, TALL);
     await rendered(page);
-    if (place === "seat") appendAgentReply(served, root, "The release is ready.");
+    if (place === "seat") await appendAgentReply(served, root, "The release is ready.");
     else
-      served.appendEvent({
+      await served.appendEvent({
         kind: "thread_title",
         author: "agent",
         thread: root,
@@ -212,7 +212,7 @@ for (const place of ["seat", "margin"] as const)
     for (let line = 0; line < 4; line += 1) {
       await page.keyboard.press("Backspace");
       await rendered(page);
-      expectClose((await editor.boundingBox())!.y, before.y, 0.5);
+      expectNear((await editor.boundingBox())!.y, before.y, 0.5);
     }
     expect((await editor.boundingBox())!.height).toBeLessThan(before.height - 50);
     await expect(editor).toHaveJSProperty("value", "First line");
@@ -233,7 +233,7 @@ for (const composing of [false, true])
     const { page, editor } = await openReply(context, served);
     await writeField(editor, TALL);
     await rendered(page);
-    appendAgentReply(served, root, "The release is ready.");
+    await appendAgentReply(served, root, "The release is ready.");
     await told(page);
     await rendered(page);
     await continuity.call("hearEditsAt", editor);
@@ -263,8 +263,8 @@ for (const composing of [false, true])
       await expect(editor).toBeFocused();
       await rendered(page);
       const mirrored = await pose(editor);
-      expectClose(mirrored.top, resting.top, 0.5);
-      expectClose(mirrored.firstLine, resting.firstLine, 0.5);
+      expectNear(mirrored.top, resting.top, 0.5);
+      expectNear(mirrored.firstLine, resting.firstLine, 0.5);
       expect(mirrored.whole).toBe(true);
       expect(await continuity.call("editsHeard", page)).toEqual([]);
       return mirrored.height - resting.height;
@@ -278,7 +278,7 @@ for (const composing of [false, true])
     else await page.keyboard.type("!");
     await rendered(page);
     await expect(editor).toHaveJSProperty("value", "First line!");
-    expectClose((await editor.boundingBox())!.y, y, 0.5);
+    expectNear((await editor.boundingBox())!.y, y, 0.5);
     for (let undo = 0; undo < 2; undo += 1) {
       await page.keyboard.press("ControlOrMeta+z");
       await expect(editor).toHaveJSProperty("value", "First line");
@@ -317,7 +317,7 @@ for (const place of ["a scroller at its end", "margin", "panel"] as const)
             : `<h1 id="h">Shipping order</h1><p id="plan">Keep the release order visible.</p>${tail}`,
         ),
       );
-      const root = appendComment(served, "Keep the shipping order visible.", {
+      const root = await appendComment(served, "Keep the shipping order visible.", {
         anchor: nested
           ? { element: "patch", datum: lineKey("app.py", "new", 'return "new"') }
           : { element: "plan" },

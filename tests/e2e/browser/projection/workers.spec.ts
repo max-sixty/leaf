@@ -5,17 +5,11 @@ import path from "node:path";
 import type { Route } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
-import {
-  openDevtools,
-  panelField,
-  postUserEvent,
-  writeField,
-} from "../../harness/actions.ts";
+import { openDevtools, panelField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { REPORT_PAGE } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
@@ -48,57 +42,24 @@ const ROSTER_PAGE = leafPage(
 `,
 );
 
-const COMMAND_HUB_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "pages", "command-hub.html"),
-  "utf8",
-);
-const COMMAND_HUB_PACKAGES = JSON.parse(
-  fs.readFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "pages", "command-hub.layer.json"),
-    "utf8",
-  ),
-) as readonly string[];
-const COMMAND_HUB_DATA = JSON.parse(
-  fs.readFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "pages", "command-hub.data.json"),
-    "utf8",
-  ),
-) as Record<string, unknown>;
-const COMMAND_HUB_PAGE_FILES = path.join(
-  REPO_ROOT,
-  "tests",
-  "fixtures",
-  "pages",
-  "command-hub.page",
-);
-
-async function serveCommandHub(serve: ServeFixture) {
-  const served = await serve(COMMAND_HUB_HTML, {
-    packages: COMMAND_HUB_PACKAGES,
-    reading: false,
-    pageFilesDir: COMMAND_HUB_PAGE_FILES,
-  });
-  for (const [source, value] of Object.entries(COMMAND_HUB_DATA)) {
-    await served.setData(source, value);
-  }
-  return served;
-}
-
 function reportState(
-  pageDir: string,
+  served: ServedPage,
   worker: string,
   value: string,
   text: string,
-  env: NodeJS.ProcessEnv,
 ): Promise<string> {
-  return runLeaf(
-    ["page", "report", pageDir, worker, "state", `value=${value}`, `text=${text}`],
-    env,
-  );
+  return served.run([
+    "page",
+    "report",
+    served.pageDir,
+    worker,
+    "state",
+    `value=${value}`,
+    `text=${text}`,
+  ]);
 }
 
 test("worker report paints live, supersedes, ends at the overruling version, and stands in a version stamped under it", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -108,10 +69,14 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   const icon = page.locator(".lf-fp-icon");
   await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
 
-  await runLeaf(
-    ["page", "report", served.pageDir, "t-parser", "status", "value=review"],
-    isolatedSession.env,
-  );
+  await served.run([
+    "page",
+    "report",
+    served.pageDir,
+    "t-parser",
+    "status",
+    "value=review",
+  ]);
   await told(page);
   const task = page.locator("#t-parser");
   await expect(task).toHaveAttribute("status", "review");
@@ -129,10 +94,14 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   expect(await task.ariaSnapshot()).toContain("review");
   await expect(icon).toHaveAttribute("aria-label", /^Threads · (?!\d)/);
 
-  await runLeaf(
-    ["page", "report", served.pageDir, "t-parser", "status", "value=done"],
-    isolatedSession.env,
-  );
+  await served.run([
+    "page",
+    "report",
+    served.pageDir,
+    "t-parser",
+    "status",
+    "value=done",
+  ]);
   await told(page);
   await expect(task).toHaveAttribute("status", "done");
   const said = await task.ariaSnapshot();
@@ -190,7 +159,7 @@ test("a pick made while a comparison loads is a change since its version", async
     await compareWith(page, 1);
     const route = await firstView.promise;
 
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "action",
       revision: 1,
       widget: "route",
@@ -222,12 +191,11 @@ test("a pick made while a comparison loads is a change since its version", async
 });
 
 test("comparison reaches a version stamped before a re-vendor", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(REPORT_PAGE);
-  await runLeaf(["page", "init", served.pageDir], isolatedSession.env);
+  await served.run(["page", "init", served.pageDir]);
   await served.publish(
     2,
     REPORT_PAGE.replace("</main>", '<p id="new-copy">A new prose line.</p></main>'),
@@ -245,7 +213,6 @@ test("comparison reaches a version stamped before a re-vendor", async ({
 });
 
 test("worker note paints on its row, its drawing waits for its own preparation, and an absorbing version clears it", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -256,26 +223,14 @@ test("worker note paints on its row, its drawing waits for its own preparation, 
   await expect(wren.locator(".lf-state")).toHaveText("working");
   await expect(wren.locator(".lf-doing")).toHaveCount(0);
 
-  await reportState(
-    served.pageDir,
-    "ag-wren",
-    "working",
-    "first report",
-    isolatedSession.env,
-  );
+  await reportState(served, "ag-wren", "working", "first report");
   await told(page);
   await expect(wren.locator(".lf-doing")).toHaveText("first report");
 
   await widgetPreparation.call("prepare", page.locator("#ag-wren strong"), "wren");
   await widgetPreparation.call("prepare", page.locator("#ag-finch strong"), "finch");
 
-  await reportState(
-    served.pageDir,
-    "ag-wren",
-    "waiting",
-    "rebasing onto main",
-    isolatedSession.env,
-  );
+  await reportState(served, "ag-wren", "waiting", "rebasing onto main");
   await expect(wren).toHaveAttribute("state", "waiting");
   await expect(wren.locator(".lf-doing")).toHaveText("rebasing onto main");
   await expect(wren).toHaveAttribute("data-lf-reported", "1");
@@ -354,18 +309,11 @@ test("worktree identity does not follow the missing evidence placeholder", async
 });
 
 test("command hub shows pre-open reports, pauses after ordinary threads, and logs only saved draft edits", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serveCommandHub(serve);
-  await reportState(
-    served.pageDir,
-    "w-1",
-    "working",
-    "Parsing entity declarations.",
-    isolatedSession.env,
-  );
+  const served = await serve.authored("command-hub");
+  await reportState(served, "w-1", "working", "Parsing entity declarations.");
   await openPage(page, served.url);
 
   await test.step("report logged before opening shows without Show latest", async () => {
@@ -445,12 +393,11 @@ interface AxNode {
 }
 
 test("task hierarchy stays accessible through reports and revisions", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const cdp = await openDevtools(page);
-  const served = await serveCommandHub(serve);
+  const served = await serve.authored("command-hub");
   await openPage(page, served.baseUrl);
 
   const hierarchyPath = [
@@ -490,20 +437,16 @@ test("task hierarchy stays accessible through reports and revisions", async ({
   };
 
   await readHierarchy(hierarchyPath);
-  await runLeaf(
-    ["page", "report", served.pageDir, leafId, "status", "value=done"],
-    isolatedSession.env,
-  );
+  await served.run(["page", "report", served.pageDir, leafId, "status", "value=done"]);
   await told(page);
   const leafTask = page.locator(`#${leafId}`);
   await expect(leafTask).toHaveAttribute("status", "done");
   await readHierarchy(hierarchyPath);
   expect(await leafTask.ariaSnapshot()).toContain("done");
 
-  const changed = COMMAND_HUB_HTML.replaceAll(
-    hierarchyPath.at(-1)!,
-    "Verify the final corpus",
-  )
+  const changed = fs
+    .readFileSync(path.join(served.pageDir, "index.html"), "utf8")
+    .replaceAll(hierarchyPath.at(-1)!, "Verify the final corpus")
     .replaceAll(hierarchyPath[0]!, "Ready for the shadow week")
     .replace('<strong slot="name">w-1</strong>', "<strong>w-1</strong>");
   const changedPath = [

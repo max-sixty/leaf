@@ -23,7 +23,8 @@ import {
 } from "/runtime/transport/notifications.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { hostKeyboard, offerKeys, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import "./first-answer.mjs";
 
 after(
@@ -124,7 +125,7 @@ const notice = () => {
   return reading.visible ? wordsText(reading.message) : null;
 };
 const now = () => {
-  const reading = keyReading(readAtom)?.reading;
+  const reading = keyReading(readAtom).reading;
   return {
     escape: reading?.closes?.command ?? null,
     says: reading?.mode?.says ?? null,
@@ -177,7 +178,7 @@ test("a miss names its keys as their keycaps, through Caps Lock and a filter", a
 // Go-to passes the press on to the row's owner, by the key that completed the sequence.
 test("a destination's key runs its owner's row, and Go-to rests", async (t) => {
   // The interaction log hears the destination's command once: the press the keyboard
-  // runs through the destination's door is Go-to's to report (keyboard.js, `PressedKeys`).
+  // runs through the destination's door is Go-to's to report (key-scopes.js, `askKey`).
   const invoked = [];
   const heard = (event) => invoked.push(event.detail.id);
   document.addEventListener("lf-command-invoked", heard);
@@ -194,7 +195,7 @@ test("a destination's key runs its owner's row, and Go-to rests", async (t) => {
   assert.equal(notice(), null);
   // The letter a destination completes leaves the generated alphabet.
   await press("g");
-  const letters = keyReading(readAtom)?.reading.bindings.flatMap(({ binding, to }) =>
+  const letters = keyReading(readAtom).reading.bindings.flatMap(({ binding, to }) =>
     to.command === "navigation.target" ? [binding] : [],
   );
   assert.equal(letters?.includes("i"), false);

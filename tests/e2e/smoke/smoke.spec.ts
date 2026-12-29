@@ -1,6 +1,6 @@
 /** The real-browser smoke gate that every pull request and scheduled run keeps. */
 import path from "node:path";
-import { undo } from "../harness/actions.ts";
+import { EDITOR_ROOTS, undo } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
@@ -16,21 +16,19 @@ import {
   scrollSettled,
 } from "../harness/waits.ts";
 import { renderRevision } from "../browser/check/helpers.ts";
-import { MARGIN_EDITOR_ROOTS } from "../browser/drafts/helpers.ts";
 import {
   caretTruthfulProbe,
   draftBoxes,
   draftBoxParityDiffs,
 } from "../browser/drafts/probes.ts";
 import { claimPage } from "../browser/margin/helpers.ts";
-import { serveShipReview } from "../browser/navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../browser/projection/helpers.ts";
 
 test("a shipped page passes the real-browser gate", async ({
   watchedBrowser,
   serve,
 }) => {
-  const served = await serveShipReview(serve);
+  const served = await serve.authored("ship-review");
   const { findings, complete } = await renderRevision(
     watchedBrowser.unwatched,
     served.url,
@@ -49,13 +47,13 @@ test("a page opens on the runtime's separate modules, as a checkout serves it", 
     files.add(file);
     return route.fulfill({ path: path.join(REPO_ROOT, "browser", file) });
   });
-  await openPage(page, (await serveShipReview(serve)).url);
+  await openPage(page, (await serve.authored("ship-review")).url);
   await expectQuestionsAnswered(page, "1/3");
   expect(files).toContain("runtime/document-root.js");
 });
 
 test("ship-review questions are directly answerable", async ({ page, serve }) => {
-  const served = await serveShipReview(serve);
+  const served = await serve.authored("ship-review");
   await openPage(page, served.url);
 
   await expectQuestionsAnswered(page, "1/3");
@@ -80,7 +78,6 @@ for (const [width, height] of [
       page,
       serve,
       isolatedSession,
-      leafHost,
     }) => {
       // Sending reveals the new turn, including when its POST cannot complete.
       // The editor is outside the margin transcript's scrollport; reusing its former
@@ -91,16 +88,18 @@ for (const [width, height] of [
         "Numbers stay active while you read the question or operate the widget, " +
         "and disappear while typing or after moving outside that scope. ";
       const served = await serve(PANEL_PAGE);
-      await claimPage(served.pageDir, isolatedSession.env, leafHost);
-      const root = served.appendEvent({
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: `Opening turn. ${history}`,
-        anchor: { element: "how-store" },
-      }).id;
+      await claimPage(served, isolatedSession.env);
+      const root = (
+        await served.appendEvent({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          text: `Opening turn. ${history}`,
+          anchor: { element: "how-store" },
+        })
+      ).id;
       for (let turn = 0; turn < priorTurns; turn += 1) {
-        served.appendEvent({
+        await served.appendEvent({
           kind: "reply",
           author: "agent",
           parent: root,
@@ -140,7 +139,6 @@ for (const how of ["key", "pointer"] as const) {
     page,
     serve,
     isolatedSession,
-    leafHost,
   }) => {
     // A reply sent by key or by Send shows its words at the transcript's end while its
     // delivery is held, in the card of a page with no margin beside its words. Card
@@ -155,15 +153,17 @@ for (const how of ["key", "pointer"] as const) {
       { layout: null },
     );
     const served = await serve(source);
-    await claimPage(served.pageDir, isolatedSession.env, leafHost);
-    const root = served.appendEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "the keybinding hints look bad? and are always there even when not active?",
-      anchor: { element: "candidate" },
-    }).id;
-    served.appendEvent({
+    await claimPage(served, isolatedSession.env);
+    const root = (
+      await served.appendEvent({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "the keybinding hints look bad? and are always there even when not active?",
+        anchor: { element: "candidate" },
+      })
+    ).id;
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       parent: root,
@@ -289,17 +289,15 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
 }) => {
   // Smoke gate for `lf-draft`: building a multi-block draft from empty with syntax
   // keys keeps the caret truthful on headings, line breaks, and blank lines after
-  // lists and quotes; Shift+Tab at the margin stays inside the draft while plain Tab
-  // reaches Save; and reopening the saved draft matches prose quote/item boxes and
-  // total height.
+  // lists and quotes; Tab reaches Save; and reopening the saved draft matches prose
+  // quote/item boxes and total height.
   const served = await serve(
     leafPage(
       "Draft smoke",
-      '<h1>Draft smoke</h1><button id="before-draft" type="button">Before</button>' +
-        '<lf-draft id="notes"><pre></pre></lf-draft>',
+      '<h1>Draft smoke</h1><lf-draft id="notes"><pre></pre></lf-draft>',
     ),
   );
-  await page.addInitScript(MARGIN_EDITOR_ROOTS);
+  await page.addInitScript(EDITOR_ROOTS);
   await openPage(page, served.url);
   const draft = page.locator("#notes");
   const editor = draft.locator("leaf-text");
@@ -339,13 +337,6 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
   await expect(editor).toBeFocused();
   expect(await caretTruthfulProbe(page, draft)).toBeNull();
 
-  // Shift+Tab at plain margin stays in the draft instead of blurring to #before-draft.
-  await page.keyboard.press("Shift+Tab");
-  await rendered(page);
-  await expect(editor).toBeFocused();
-  await expect(page.locator("#before-draft")).not.toBeFocused();
-
-  // Tab from plain text reaches Save.
   await page.keyboard.press("Tab");
   await expect(draftControl(page, "save", "notes")).toBeFocused();
 

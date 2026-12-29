@@ -8,7 +8,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { runMainCli, writeFiles } from "../commands/cli-test-helpers";
+import { runMainCli } from "../commands/cli-test-helpers";
+import { writeFiles } from "../platform/fs-test-helpers";
 import { WIDGET_FIXTURES } from "../source/journey-test-helpers";
 import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
 import { collectPageErrors } from "./console";

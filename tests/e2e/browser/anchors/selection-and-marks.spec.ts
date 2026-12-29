@@ -4,9 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import {
+  expectOpenThreads,
+  marginControl,
+  markPoint,
   openPanelThread,
   PANEL_THREAD,
   selectionField,
+  userComment,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -16,8 +20,6 @@ import {
   execLeaf,
   leafPage,
   LONG_PAGE,
-  patchManifest,
-  runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
 import { changeBar, changeBars } from "../../harness/change-bars.ts";
@@ -26,6 +28,7 @@ import {
   compareWith,
   dwelt,
   openPage,
+  PANEL,
   panelSettled,
   readTraffic,
   rendered,
@@ -33,6 +36,7 @@ import {
   select,
   sending,
   told,
+  waitForPendingMark,
   waitForRevision,
   waitUntilReady,
   wordBox,
@@ -43,20 +47,13 @@ import {
   CELLS_STYLE,
   commentIds,
   EDGE_PAGE,
-  expectOpenThreads,
   INLINE_PAGE,
   lateStageFiles,
-  markPoint,
   openSelectedComment,
-  PANEL,
   pendingText,
-  readExample,
   showOnPage,
   strandedQuotes,
-  suggestionControl,
   threadHead,
-  userComment,
-  waitForPendingMark,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -65,7 +62,7 @@ const SAID_PAGE = leafPage(
   "said",
   `<h1 id="h">This week</h1>
 <div class="cells" id="numbers">
-  <dl id="m-open" class="lf-metric"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
+  <dl id="m-open" class="lf-stat"><dt>Open sessions</dt><dd><strong>1,204</strong> <small>+18%</small></dd></dl>
 </div>
 <lf-board id="board">
   <lf-column id="col-now" label="In flight">
@@ -122,7 +119,7 @@ ${Array.from({ length: 12 }, (_, i) => `<p id="t${i}">Tail ${i}. ${"Words. ".rep
 
 const THREAD_QUESTIONS = [
   {
-    kind: "comment",
+    kind: "comment" as const,
     id: "c-which",
     author: "agent" as const,
     revision: 1,
@@ -135,7 +132,7 @@ const THREAD_QUESTIONS = [
       "</lf-options></lf-group>",
   },
   {
-    kind: "comment",
+    kind: "comment" as const,
     id: "c-any",
     author: "agent" as const,
     revision: 1,
@@ -179,29 +176,6 @@ const MARK_SEAM_PAGE = leafPage(
 const MARKED_SENTENCE =
   "First pass: when the deploy fails again in the night, the run is retried until it lands.";
 
-async function serveLiveProgress(
-  serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
-  events?: readonly {
-    readonly kind: string;
-    readonly author: "user" | "agent" | "page";
-    readonly [key: string]: unknown;
-  }[],
-) {
-  const example = readExample("live-progress");
-  const served = await serve(example.html, {
-    packages: example.packages,
-    reading: example.packages.includes("reading"),
-    ...(events ? { events } : {}),
-  });
-  await served.setData("release-patch", await patchManifest(example.patch!, env));
-  await served.setData(
-    "release-log",
-    (example.data as { "release-log": string })["release-log"],
-  );
-  return served;
-}
-
 async function readMarkSeam(page: Page) {
   return page.evaluate(() => {
     const lines = document.getElementById("seam-lines")!;
@@ -240,11 +214,7 @@ test("a comment box follows its passage and resume returns the writer", async ({
   page,
   serve,
 }) => {
-  const example = readExample("triage-board");
-  const served = await serve(example.html, {
-    packages: example.packages,
-    reading: example.packages.includes("reading"),
-  });
+  const served = await serve.authored("triage-board");
   await openPage(page, served.url);
   await resized(page, 780, 400);
   const box = (await page.locator("#triage-lede").boundingBox())!;
@@ -330,7 +300,6 @@ test("a widget's attribute takes a comment like any other passage", async ({
 });
 
 test("a quote of words a script draws anchors where the page draws them", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -349,27 +318,22 @@ customElements.define("lantern-note", class extends HTMLElement {
       },
     ),
   );
-  const create = async (quote: string) =>
-    JSON.parse(
-      await runLeaf(
-        [
-          "thread",
-          "create",
-          served.pageDir,
-          "--title",
-          "Lanterns",
-          "--quote",
-          quote,
-          "--text",
-          "Why lanterns?",
-        ],
-        isolatedSession.env,
-      ),
-    ) as {
+  const create = (quote: string) =>
+    served.leafJson<{
       id: string;
       anchor: { element: string | null; quote: string };
       findings: { code: string }[];
-    };
+    }>([
+      "thread",
+      "create",
+      served.pageDir,
+      "--title",
+      "Lanterns",
+      "--quote",
+      quote,
+      "--text",
+      "Why lanterns?",
+    ]);
 
   const root = await create("Lantern words");
   expect(root.anchor).toEqual({ element: null, quote: "Lantern words" });
@@ -387,7 +351,6 @@ customElements.define("lantern-note", class extends HTMLElement {
 });
 
 test("a thread moved off cut words stands on the words now shown", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -412,12 +375,12 @@ ${cut}
 </pre></lf-text-document>`,
     ),
   );
-  const thread = async (...args: string[]) =>
-    JSON.parse(await runLeaf(["thread", ...args], isolatedSession.env)) as {
+  const thread = (...args: string[]) =>
+    served.leafJson<{
       id: string;
       revision: number;
       findings: { code: string }[];
-    };
+    }>(["thread", ...args]);
   const marks = (words: string) =>
     page.waitForFunction(
       (expected: string) =>
@@ -489,9 +452,12 @@ test("a part is checked against what page state drew", async ({
 </lf-timeline>`,
     ),
   );
-  const targeted = JSON.parse(
-    await runLeaf(["page", "state", served.pageDir, "flow"], isolatedSession.env),
-  ) as { widget: { parts: { id: string }[] } };
+  const targeted = await served.leafJson<{ widget: { parts: { id: string }[] } }>([
+    "page",
+    "state",
+    served.pageDir,
+    "flow",
+  ]);
   expect(targeted.widget.parts.map((p) => p.id)).toEqual([
     "node:build",
     "node:test",
@@ -533,11 +499,7 @@ test("a part is checked against what page state drew", async ({
   ]);
 });
 
-test("a revision preserves every open quoted thread", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("a revision preserves every open quoted thread", async ({ page, serve }) => {
   const initial = leafPage(
     "revised quotes",
     `<h1 id="title">Rollout</h1>
@@ -547,24 +509,19 @@ test("a revision preserves every open quoted thread", async ({
   const roots: { id: string; anchor: { quote: string } }[] = [];
   for (const quote of ["first draft", "early estimate"]) {
     roots.push(
-      JSON.parse(
-        await runLeaf(
-          [
-            "thread",
-            "create",
-            served.pageDir,
-            "--title",
-            "Release wording",
-            "--element",
-            "revised-quotes",
-            "--quote",
-            quote,
-            "--text",
-            "Discuss the release wording.",
-          ],
-          isolatedSession.env,
-        ),
-      ) as { id: string; anchor: { quote: string } },
+      await served.leafJson<{ id: string; anchor: { quote: string } }>([
+        "thread",
+        "create",
+        served.pageDir,
+        "--title",
+        "Release wording",
+        "--element",
+        "revised-quotes",
+        "--quote",
+        quote,
+        "--text",
+        "Discuss the release wording.",
+      ]),
     );
   }
   await openPage(page, served.baseUrl);
@@ -661,14 +618,18 @@ test("quotes cross preserving containers and remain attached", async ({
 });
 
 test("monitoring regions share one collaboration layer and keep focused comments offscreen", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const quote = "1,999 rows";
-  const served = await serveLiveProgress(serve, isolatedSession.env, [
-    userComment("About finance check.", { element: "lp-check-finance", quote }),
-  ]);
+  const served = await serve.authored("live-progress");
+  await served.appendEvent(
+    userComment(
+      "About finance check.",
+      { element: "lp-check-finance", quote },
+      { revision: served.version },
+    ),
+  );
 
   await test.step("returning to a check comment moves cleanly with zero events sent", async () => {
     await openPage(page, served.baseUrl);
@@ -1068,7 +1029,7 @@ test("a thread on words a decision retired stands on them again once undone", as
       let acceptedId = "";
       if (decided === "pressed") {
         await sending(page, "accept sug-refill", () =>
-          suggestionControl(page, "sug-refill", "accept").click(),
+          marginControl(page, "suggestion:sug-refill", "accept").click(),
         );
       } else if (decided === "told") {
         acceptedId = (await served.postEvent(acceptEvent)).id;
@@ -1086,7 +1047,7 @@ test("a thread on words a decision retired stands on them again once undone", as
 
       if (undone === "pressed") {
         await sending(page, "undo sug-refill", () =>
-          suggestionControl(page, "sug-refill", "undo").click(),
+          marginControl(page, "suggestion:sug-refill", "undo").click(),
         );
       } else {
         await served.postEvent({
@@ -1819,7 +1780,6 @@ test("the pointer stops claiming a mark it scrolled past", async ({ page, serve 
 });
 
 test("an ambiguous revised passage keeps its section until the agent moves it", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -1861,23 +1821,18 @@ test("an ambiguous revised passage keeps its section until the agent moves it", 
 
   const [root] = (await served.readEvents()).filter((e) => e.kind === "comment");
   const revisedPassage = "Cache warmup is gone now. The version stamp never lands.";
-  const reply = JSON.parse(
-    await runLeaf(
-      [
-        "thread",
-        "reply",
-        served.pageDir,
-        String(root!["id"]),
-        "--element",
-        "drift",
-        "--quote",
-        revisedPassage,
-        "--text",
-        "I revised this passage and moved the thread onto it.",
-      ],
-      isolatedSession.env,
-    ),
-  ) as { revision: number; anchor: { quote: string } };
+  const reply = await served.leafJson<{ revision: number; anchor: { quote: string } }>([
+    "thread",
+    "reply",
+    served.pageDir,
+    String(root!["id"]),
+    "--element",
+    "drift",
+    "--quote",
+    revisedPassage,
+    "--text",
+    "I revised this passage and moved the thread onto it.",
+  ]);
   expect(reply.revision).toBe(2);
   expect(reply.anchor.quote).toBe(revisedPassage);
   await told(page);
@@ -1903,7 +1858,6 @@ test("an ambiguous revised passage keeps its section until the agent moves it", 
 });
 
 test("a removed subject keeps its thread open and detached", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -1943,18 +1897,15 @@ test("a removed subject keeps its thread open and detached", async ({
     '<section id="current"><h2>Current work</h2><p>The old section was removed.</p></section>',
   );
   fs.writeFileSync(path.join(served.pageDir, "index.html"), replacement, "utf8");
-  await runLeaf(
-    [
-      "thread",
-      "reply",
-      served.pageDir,
-      String(root!["id"]),
-      "--detach",
-      "--text",
-      "I removed the section; this thread no longer has a page target.",
-    ],
-    isolatedSession.env,
-  );
+  await served.run([
+    "thread",
+    "reply",
+    served.pageDir,
+    String(root!["id"]),
+    "--detach",
+    "--text",
+    "I removed the section; this thread no longer has a page target.",
+  ]);
   await waitForRevision(page, 2);
   await told(page);
 
@@ -1994,7 +1945,7 @@ test("a thread on a removed element names it as it stood", async ({ page, serve 
   const option = await postOn("flag-first");
   const note = await postOn("lead-note");
   const reopened = await postOn("flag-first");
-  served.appendEvent({ kind: "resolve", author: "user", thread: reopened.id });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: reopened.id });
   await served.publish(
     2,
     picked
@@ -2005,7 +1956,7 @@ test("a thread on a removed element names it as it stood", async ({ page, serve 
       .replace('<p id="lead-note">Both plans ship by Friday.</p>', ""),
     "Dropped Flag first",
   );
-  served.appendEvent({ kind: "reopen", author: "user", thread: reopened.id });
+  await served.appendEvent({ kind: "reopen", author: "user", thread: reopened.id });
 
   await openPage(page, served.baseUrl);
   const quote = await threadHead(page, option.id);

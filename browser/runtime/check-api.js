@@ -114,9 +114,9 @@ export { spell } from "./dom/keyboard/bindings.js";
 // What each drawing of a question offers as its answers.
 export { offered } from "./records/questions/offered.js";
 // A press of the command at an address, as a finger asks for it from the page's controls.
-export { askKey } from "./dom/keyboard/outside-keys.js";
+export { askKey } from "./dom/keyboard/key-scopes.js";
 // What a test gives an element of its own its keys with.
-export { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+export { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 export { mountRoot } from "./readings/effect-root.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 // A comment's draft as the comment box keeps it, which a test writes as a visit left it.
@@ -164,7 +164,7 @@ export {
 } from "./annotations/comment-marks.js";
 export { SYNTAX_HIGHLIGHT_PREFIX } from "./readings/syntax.js";
 // Where the page serves a file of its `/media/` directory, as the published site's
-// verifier asks of a release (dev/leaf_dev/in_page/website.ts).
+// verifier asks of a release (dev/in_page/website.ts).
 export { scopedMediaUrl } from "./records/media.js";
 // A revision's reload, and the return to a history entry under way, which the suite
 // starts and reads beside a navigation.
@@ -172,9 +172,6 @@ export { pendingRestoration, reloadAt } from "./records/history.js";
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 
 
-// The hold of the user's place, over a reading region the suite stands itself.
-export { holdUserPlace } from "./readings/user-place.js";
-export { registerReadingRegion } from "./readings/reading-regions.js";
 export { heldQuestion, placeOf } from "./records/current-target.js";
 export { walkOrigin } from "./records/walks.js";
 export { walkPosition, widgetPlace } from "./records/walk-position.js";

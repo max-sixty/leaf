@@ -4,15 +4,20 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
-import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
+import type * as Clock from "../../../../dev/in_page/clock.ts";
 import type * as DraftsRevisions from "../../../in_page/drafts_revisions.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  blurActive,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
   panelField,
+  pressKeys,
+  selectWords,
+  storedDraft,
+  storedDraftText,
   textField,
   writeField,
 } from "../../harness/actions.ts";
@@ -38,14 +43,9 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
-  blurActive,
   BOX,
   chooseCommentTarget,
   postDraftEdit,
-  press,
-  selectWords,
-  storedDraft,
-  storedDraftText,
   tabDrafts,
   withContext,
   writeDraftElsewhere,
@@ -69,7 +69,7 @@ type EditorKind =
 
 test.use({ watchShifts: false });
 
-const clock = inPage<typeof Clock>("dev/leaf_dev/in_page/clock.js");
+const clock = inPage<typeof Clock>("dev/in_page/clock.js");
 const draftsRevisions = inPage<typeof DraftsRevisions>(
   "tests/in_page/drafts_revisions.js",
 );
@@ -227,14 +227,16 @@ test("empty panel reply stays focused across in-place revision and defers execut
   serve,
 }) => {
   const served = await serve(REPLY_HOST_PAGE);
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "agent",
-    agent: "Claude",
-    revision: 1,
-    text: "Should reads fall back?",
-    question: true,
-  }).id;
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text: "Should reads fall back?",
+      question: true,
+    })
+  ).id;
   await openPage(page, served.baseUrl);
   await openPanelThread(page, root);
   const ed = panelField(page);
@@ -540,16 +542,18 @@ for (const reader of ["panel", "card"] as const) {
     serve,
   }) => {
     const served = await serve(editingSource("before"));
-    const root = served.appendEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "What does this passage hold?",
-      ...(reader === "card"
-        ? { anchor: { element: "passage", quote: "A stable passage" } }
-        : {}),
-    }).id;
-    served.appendEvent({
+    const root = (
+      await served.appendEvent({
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "What does this passage hold?",
+        ...(reader === "card"
+          ? { anchor: { element: "passage", quote: "A stable passage" } }
+          : {}),
+      })
+    ).id;
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Claude",
@@ -558,7 +562,7 @@ for (const reader of ["panel", "card"] as const) {
       text: "It holds the words a revision keeps exact.",
     });
     await openPage(page, served.baseUrl);
-    await press(page, "g", "u");
+    await pressKeys(page, "g", "u");
     await page.waitForFunction(() =>
       Boolean(document.activeElement?.matches(".lf-msg[data-lf-message]")),
     );
@@ -600,7 +604,7 @@ test("live replacement and reload keep a resolved reply session", async ({
   const words = "Keep this actual editing session through the executable replacement.";
   await writeField(ed, words);
   await setBackward(ed, 5, 12);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Codex",
@@ -698,7 +702,7 @@ test("mechanical caret failure during in-place revision leaves publication ready
     "Fail caret",
   );
   const first = await firstHeld.promise;
-  served.appendEvent({
+  await served.appendEvent({
     id: "installation-evidence",
     kind: "comment",
     author: "agent",
@@ -797,7 +801,7 @@ for (const change of [
     const ed = page.locator(BOX);
     const words = "Keep this unfinished observation.";
     await writeField(ed, words);
-    await press(page, "Home", "Shift+ArrowRight");
+    await pressKeys(page, "Home", "Shift+ArrowRight");
     const caret = await caretSpan(ed);
     await rendered(page);
 
@@ -855,7 +859,7 @@ for (const change of [
       await expect(ed).toBeHidden();
     }
     if (hidden) {
-      await press(page, "g", "i");
+      await pressKeys(page, "g", "i");
       await expect(ed).toBeFocused();
     }
     await expect(shown).toHaveText("Different saved words.");
@@ -985,7 +989,7 @@ test("arrivals mid-word keep the same field node, caret, and scroll", async ({
     was = now;
   };
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     revision: 1,

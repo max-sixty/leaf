@@ -33,7 +33,7 @@ import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { PageNavigation } from "../../records/app-services.js";
 
-import { GO_TO_OPEN } from "../../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf } from "../../dom/keyboard/key-reading.js";
 import { pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { Command,               Effect } from "/vendor/effect-ui.js";
 
@@ -109,7 +109,7 @@ async function restoreSelection(
   });
   if (!restored && intent())
     getService(Errors).raiseError(
-      "That selected passage is unavailable on this version",
+      "The selected passage is unavailable on this version",
     );
 }
 class RestoreSelection extends Command.Service                  ()(
@@ -131,7 +131,7 @@ export const RestoreSelectionKeys = pageCommand(
     title: "Restore selection",
     keys: [],
     through: { command: GO_TO_OPEN, binding: "v" },
-    does: get(previous.atom) !== null ? "runs" : "unavailable",
+    does: runsIf(get(previous.atom) !== null),
     touch: { words: "Restore selection", group: "navigate" },
   }),
   () => RestoreSelection.make({}),

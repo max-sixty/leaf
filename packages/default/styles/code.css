@@ -181,125 +181,48 @@ lf-code[inert][aria-busy] > pre {
   color: var(--lf-pre-bg);
   font-weight: 600;
 }
-/* A note is the author's prose about a source line, not another source line. It is a
-   small card under its line, its left edge under the line's first character, two
-   columns before the line's wrapped rows (`--lf-code-hang`), with a caret pointing up
-   at that character, so a note about a nested key stands in the key's place in the
-   code's structure. It wears the gutter's ground and the frame's line, the code block's
-   own chrome, rather than a colour of its own. The gutter runs on beside it, so the
-   block reads as one piece. Its words are a size smaller than the code's, so the code
-   leads. The maintainer chose this over a full-width row between rules across the
-   frame, which copied a code review's inline comment and cut a block into as many
-   boxes as it had notes; over notes in a column beside their lines, which drift from
-   their lines where notes crowd and narrow the code; and over notes listed after the
-   block, which leave the reader matching numbers. */
-/* The card: the `[data-lf-authored]` wrapper holding `<lf-note>` under its line
-   (`.lf-code-note`). Its block spacing is the note's padding and the card is drawn
-   inside it, so frame-edge margin trimming cannot change the box. The line's indent is
-   the card's inline-start margin rather than part of its box, stopping where a wrapped
-   line's hang does so a deep note in a narrow frame keeps room for its words. A note
-   with no line to stand under, at the block's foot, takes an unindented line's hang, 2,
-   and so stands at the code's first column. The card fits its words, up to a measure
-   that keeps a long note readable at its size, so a short note is a short card. Its one
-   column can shrink to nothing, so the card is never wider than its block has room for,
-   and a table in it scrolls inside it. */
-.lf-code-note,
-lf-code[inert][aria-busy] > lf-note {
-  --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
-  box-sizing: border-box;
-  max-inline-size: calc(
-    var(--lf-code-note-at) + 24px + 66ch + var(--lf-code-inset-inline)
+/* A docked note wears the shared `.lf-code-note` card (controls.css), placed here
+   under the annotated line's first character (`--lf-code-hang`, stopping where a
+   wrapped line's hang does so a deep note in a narrow frame keeps room for its words).
+   A note at the block's foot has no line above it and takes the unindented hang, 2. */
+.lf-code-source > .lf-code-note {
+  --lf-code-note-start: calc(
+    var(--lf-code-gutter) + var(--lf-code-gap) + (var(--lf-code-hang, 2) - 2) *
+      var(--lf-code-ch)
   );
+  margin-inline-start: var(--lf-code-note-start);
+}
+/* Pre-upgrade note standing directly in `<lf-code>` before its module docks it. */
+lf-code[inert][aria-busy] > lf-note {
+  --lf-code-note-start: calc(var(--lf-code-gutter) + var(--lf-code-gap));
+  display: block;
+  box-sizing: border-box;
+  max-inline-size: calc(var(--lf-code-note-start) + 38px + 66ch);
+  padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
+    calc(var(--lf-code-note-start) + 12px);
   color: var(--lf-code-ink);
   font: var(--lf-font-small);
 }
-.lf-code-note {
-  --lf-code-note-indent: calc((var(--lf-code-hang, 2) - 2) * var(--lf-code-ch));
-  display: grid;
-  grid-template-columns: minmax(0, max-content);
-  position: relative;
-  isolation: isolate;
-  inline-size: fit-content;
-  margin: 0;
-  margin-inline-start: var(--lf-code-note-indent);
-  white-space: normal;
-  --lf-block-frame: 1;
-  --lf-code-inline-size: 94%;
-}
-/* A docked note's authored element is a block, in a card or a caption: the rows around
-   it are spans, and Firefox ends a native selection's text with a line break after a
-   span only where something inside it other than a span is a block. */
-:is(.lf-code-note, .lf-code-caption, lf-code[inert][aria-busy]) > lf-note {
+/* A caption's authored note is a block too (Firefox ends a native selection's text with
+   a line break after a span only where something inside it other than a span is a block),
+   keeps the page's RTL direction, and keeps inline code on the code canvas's ground. */
+.lf-code-caption > lf-note {
   display: block;
 }
-lf-code lf-note:dir(rtl) {
+:is(.lf-code-caption, lf-code[inert][aria-busy]) > lf-note:dir(rtl) {
   direction: rtl;
 }
-:is(.lf-code-note, lf-code[inert][aria-busy]) > lf-note {
-  padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
-    calc(var(--lf-code-note-at) + 12px);
-}
-.lf-code-note::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 5px var(--lf-code-inset-inline) 9px var(--lf-code-note-at);
-  border: 1px solid var(--lf-code-border);
-  border-radius: var(--lf-r);
-  background: var(--lf-code-chrome);
-}
-.lf-code-note::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 1px;
-  inset-inline-start: calc(var(--lf-code-note-at) + 0.5 * var(--lf-code-ch) - 4px);
-  inline-size: 8px;
-  block-size: 8px;
-  border-inline-start: 1px solid var(--lf-code-border);
-  border-block-start: 1px solid var(--lf-code-border);
-  background: var(--lf-code-chrome);
-  transform: rotate(45deg);
-}
-/* Inline code in a note keeps the code canvas's ground and ink, which stand apart from
-   the card's tint in both schemes, at nearly the note's size, since the reading face's
-   inline code, a fifth smaller than its words, is too small at the note's size. */
-lf-code lf-note code {
+.lf-code-caption code {
   background: var(--lf-pre-bg);
   color: var(--lf-code-ink);
 }
-/* A block draws Copy, and its notes mark where it has notes, on one toolbar
-   (integration.css, `.lf-mark-bar`) in the seat a lone Copy takes, inside the block's
-   top-right corner, taking no room, and shows it as Copy shows: while the pointer or
-   focus is on the block. Under a finger, which can't rest there, it always shows, in
-   room of its own under the last line, as tall as a finger's target. Hidden, the notes
-   leave the code whole and each annotated line keeps its number in the accent, so the
-   reader can see where they were. Paper shows the notes whatever the screen chose. */
+/* A block draws Copy, and its notes mark where it has notes, on one corner-seated
+   toolbar (corner-bar.css; integration.css, `.lf-mark-bar`), inset past the 1px frame
+   border. Hidden, the notes leave the code whole and each annotated line keeps its
+   number in the accent, so the reader can see where they were. Paper shows the notes
+   whatever the screen chose. */
 .lf-code-bar {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: calc(var(--lf-block-control-inset) - 1px);
-  inset-inline-end: calc(var(--lf-block-control-inset) - 1px);
-  opacity: 0;
-  pointer-events: none;
-}
-.lf-code-frame:is(:hover, :focus-within) > .lf-code-bar {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media screen and (hover: none) {
-  .lf-code-source {
-    padding-block-end: var(--lf-aim-floor);
-  }
-  .lf-code-bar {
-    inset-block: auto calc(var(--lf-aim-floor) / 2 - 1px);
-    translate: 0 50%;
-    opacity: 1;
-    pointer-events: auto;
-    &:has(> :only-child) {
-      inset-inline-end: calc(var(--lf-aim-floor) / 2 - 1px);
-      translate: 50% 50%;
-    }
-  }
+  --lf-corner-bar-border: 1px;
 }
 @media screen {
   .lf-code-source[data-lf-code-folded] > .lf-code-note,
@@ -355,11 +278,8 @@ lf-code lf-note code {
   }
   .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-note {
     position: sticky;
-    inset-inline-start: 0;
-    max-inline-size: min(
-      100cqw - var(--lf-code-note-indent),
-      calc(var(--lf-code-note-at) + 24px + 66ch + var(--lf-code-inset-inline))
-    );
+    inset-inline-start: calc(var(--lf-code-gutter) + var(--lf-code-gap));
+    max-inline-size: calc(100cqw - var(--lf-code-note-start));
   }
 }
 @media print {

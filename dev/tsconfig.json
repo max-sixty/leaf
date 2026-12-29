@@ -2,10 +2,10 @@
   "extends": ["../server/tsconfig.json", "../browser/types/tsconfig.paths.json"],
   "compilerOptions": {
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "noImplicitReturns": false,
     "plugins": [
       {
         "name": "@effect/language-service",
+        "ignoreEffectSuggestionsInTscExitCode": false,
         "diagnosticSeverity": {
           "unstableApiUsage": "off",
           "experimentalApiUsage": "off",
@@ -16,29 +16,38 @@
           "nodeBuiltinImport": "off",
           "processEnv": "error",
           "processEnvInEffect": "error",
-          "runEffectInsideEffect": "error"
+          "runEffectInsideEffect": "error",
+          "unsafeEffectTypeAssertion": "error",
+          "promiseRaceInEffect": "error",
+          "promiseAllInEffect": "error",
+          "globalConsoleInEffect": "error",
+          "globalRandomInEffect": "error",
+          "cryptoRandomUUIDInEffect": "error"
         },
         "overrides": [
           {
             "include": [
               "../browser/**/*.ts",
-              "leaf_dev/in_page/*.ts",
+              "in_page/*.ts",
               "../build/**/*.mjs",
               "../tests/e2e/harness/*.ts"
             ],
             "options": {
               "diagnosticSeverity": {
                 "globalDate": "off",
-                "globalDateInEffect": "off",
                 "globalTimers": "off",
                 "globalTimersInEffect": "off",
                 "processEnv": "off",
                 "processEnvInEffect": "off",
-                "runEffectInsideEffect": "off",
-                "schemaNumber": "off",
-                "abortControllerInEffect": "off",
-                "globalErrorInEffectCatch": "off",
-                "unknownInEffectCatch": "off"
+                "schemaNumber": "off"
+              }
+            }
+          },
+          {
+            "include": ["../.config/vitest.*.config.ts"],
+            "options": {
+              "diagnosticSeverity": {
+                "processEnv": "off"
               }
             }
           }
@@ -51,6 +60,11 @@
     "ts/**/*.ts",
     "ts/dom-compat.d.ts",
     "../tests/e2e/leaf-host/*.ts",
-    "../evals/control-legibility/*.ts"
+    "../evals/control-legibility/*.ts",
+    "../evals/root-guidance/*.ts",
+    "../.config/vitest.server.config.ts",
+    "../.config/vitest.dev.config.ts",
+    "../oxfmt.config.ts",
+    "../.claude/skills/developing-leaf/scripts/check_patterns.ts"
   ]
 }

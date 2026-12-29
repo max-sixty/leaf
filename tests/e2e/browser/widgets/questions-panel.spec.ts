@@ -1,21 +1,22 @@
 /** Questions in the floating panel: cards for open and answered questions, identity,
  *  grouping, walk order, carried answers, and work-plan widgets. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as WidgetsQuestionsPanel from "../../../in_page/widgets_questions_panel.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
-import { openQuestions } from "../../harness/actions.ts";
+import { boxOf, openQuestions, showDone } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  expectKeyFaces,
+  expectNear,
   holdMatching,
   holdRoutes,
   openPage,
+  PANEL,
   panelSettled,
+  panelTabButton,
   panelView,
   rendered,
   resized,
@@ -24,10 +25,10 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { claimPage, expectNear } from "../margin/helpers.ts";
-import { expectWalkPosition, PANEL, showDone } from "../navigation/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
+import { expectWalkPosition } from "../navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
-import { boxOf, expectKeyFaces, QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
+import { QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -66,8 +67,12 @@ const ask = (name: string, heading: string) =>
   `<lf-group id="${name}" label="Question ${name}?"><${heading}>Question ${name}?</${heading}>` +
   `<lf-options id="${name}-q"><lf-option id="${name}-yes">Yes</lf-option><lf-option id="${name}-no">No</lf-option></lf-options></lf-group>`;
 
-function askInThread(served: ServedPage, section: string, question: string): void {
-  served.appendEvent({
+async function askInThread(
+  served: ServedPage,
+  section: string,
+  question: string,
+): Promise<void> {
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",
@@ -133,24 +138,28 @@ const TWO_DECISIONS_PAGE = leafPage(
 <lf-options id="ship"><lf-option id="ship-friday">Ship Friday</lf-option><lf-option id="ship-wait">Wait a week</lf-option></lf-options></lf-group>`,
 );
 
-function threadAboutTheTimeline(served: ServedPage) {
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "These need previews.",
-    anchor: { element: "timeline-ask" },
-  }).id;
-  const reply = served.appendEvent({
-    kind: "reply",
-    author: "agent",
-    agent: "Claude",
-    revision: 1,
-    parent: root,
-    responds: root,
-    text: "Previews added; try each before deciding.",
-    question: true,
-  }).id;
+async function threadAboutTheTimeline(served: ServedPage) {
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "These need previews.",
+      anchor: { element: "timeline-ask" },
+    })
+  ).id;
+  const reply = (
+    await served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      parent: root,
+      responds: root,
+      text: "Previews added; try each before deciding.",
+      question: true,
+    })
+  ).id;
   return { root, reply };
 }
 
@@ -405,16 +414,7 @@ test("Questions opens from the folded Leaf with the question and answers togethe
   page,
   serve,
 }) => {
-  const dir = path.join(REPO_ROOT, "examples");
-  const served = await serve(
-    fs.readFileSync(path.join(dir, "alert-review.html"), "utf8"),
-    {
-      packages: JSON.parse(
-        fs.readFileSync(path.join(dir, "alert-review.layer.json"), "utf8"),
-      ) as string[],
-      reading: false,
-    },
-  );
+  const served = await serve.authored("alert-review");
   await openPage(page, served.url);
   await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
 
@@ -523,8 +523,8 @@ test("Questions lists its cards in the order q walks them", async ({ page, serve
         '<p id="notes">Release notes come from merged titles.</p>',
     ),
   );
-  askInThread(served, "cadence", "Can you check the cadence?");
-  askInThread(served, "notes", "Can you check the notes?");
+  await askInThread(served, "cadence", "Can you check the cadence?");
+  await askInThread(served, "notes", "Can you check the notes?");
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 
@@ -542,7 +542,7 @@ test("the chosen grouping orders Questions and the q walk alike", async ({
   serve,
 }) => {
   const served = await serve(GROUPED_PAGE);
-  askInThread(served, "reap", FORK_QUESTION);
+  await askInThread(served, "reap", FORK_QUESTION);
   await openPage(page, served.url);
   // 1400px height keeps every stop above the open panel.
   await resized(page, 1440, 1400);
@@ -702,7 +702,7 @@ test("an answer in Questions keeps its groups and the q walk in one order", asyn
   serve,
 }) => {
   const served = await serve(GROUPED_PAGE);
-  askInThread(served, "reap", FORK_QUESTION);
+  await askInThread(served, "reap", FORK_QUESTION);
   await openPage(page, served.url);
   // 1400px height keeps every stop above the open panel.
   await resized(page, 1440, 1400);
@@ -835,7 +835,7 @@ for (const [name, source, askedOn, askedAt, count, readKey, readAt] of ARRIVAL_C
         );
       }
       const before = await boxOf(read);
-      askInThread(served, askedOn, "Can you check this part?");
+      await askInThread(served, askedOn, "Can you check this part?");
       await told(page);
       await expect(cards).toHaveCount(count + 1);
       await expect(cards.nth(askedAt)).toContainText("Can you check this part?");
@@ -845,7 +845,6 @@ for (const [name, source, askedOn, askedAt, count, readKey, readAt] of ARRIVAL_C
 }
 
 test("the agent's first goal regroups Questions and moves no card read", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -862,28 +861,27 @@ test("the agent's first goal regroups Questions and moves no card read", async (
   const before = await boxOf(read);
 
   const goal = (
-    JSON.parse(
-      await runLeaf(
-        ["task", "create", served.pageDir, "page", "--title", "Settle the release"],
-        isolatedSession.env,
-      ),
-    ) as { id: string }
-  ).id;
-  await runLeaf(
-    [
-      "thread",
+    await served.leafJson<{ id: string }>([
+      "task",
       "create",
       served.pageDir,
+      "page",
       "--title",
-      "Release day",
-      "--question",
-      "--parent",
-      goal,
-      "--text",
-      "Which day?",
-    ],
-    isolatedSession.env,
-  );
+      "Settle the release",
+    ])
+  ).id;
+  await served.run([
+    "thread",
+    "create",
+    served.pageDir,
+    "--title",
+    "Release day",
+    "--question",
+    "--parent",
+    goal,
+    "--text",
+    "Which day?",
+  ]);
   await told(page);
   await expect(chooser).toHaveValue("plan");
   await expect(view.locator(".lf-rows-head").first()).toContainText(
@@ -926,7 +924,7 @@ test("an arrival leaves the card read while a Done card stands open", async ({
       card.getBoundingClientRect().top - v.getBoundingClientRect().top - 115;
   });
   const before = await boxOf(read);
-  askInThread(served, "lead", "Is the kit ready?");
+  await askInThread(served, "lead", "Is the kit ready?");
   await told(page);
   await expect(
     view.locator(".lf-fp-work-item").filter({ hasText: "Is the kit ready?" }),
@@ -1148,7 +1146,7 @@ test("a choice in a thread the page shows stays there with Questions open", asyn
     "review-patch",
     'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-return "old"\n+return "new"\n',
   );
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",
@@ -1243,7 +1241,7 @@ test("an answer about a decision rides on the decision's card", async ({
   serve,
 }) => {
   const served = await serve(TWO_DECISIONS_PAGE);
-  const { reply } = threadAboutTheTimeline(served);
+  const { reply } = await threadAboutTheTimeline(served);
   await openPage(page, served.url);
 
   for (const [decision, at] of [
@@ -1283,36 +1281,34 @@ test("an answer about a decision rides on the decision's card", async ({
 });
 
 test("a decision answered on its card stays under the goal the card carries", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(TWO_DECISIONS_PAGE);
   const goal = (
-    JSON.parse(
-      await runLeaf(
-        ["task", "create", served.pageDir, "page", "--title", "Set the timeline"],
-        isolatedSession.env,
-      ),
-    ) as { id: string }
-  ).id;
-  await runLeaf(
-    [
-      "thread",
+    await served.leafJson<{ id: string }>([
+      "task",
       "create",
       served.pageDir,
-      "--element",
-      "timeline-ask",
+      "page",
       "--title",
-      "Freeze",
-      "--question",
-      "--parent",
-      goal,
-      "--text",
-      "When does the freeze start?",
-    ],
-    isolatedSession.env,
-  );
+      "Set the timeline",
+    ])
+  ).id;
+  await served.run([
+    "thread",
+    "create",
+    served.pageDir,
+    "--element",
+    "timeline-ask",
+    "--title",
+    "Freeze",
+    "--question",
+    "--parent",
+    goal,
+    "--text",
+    "When does the freeze start?",
+  ]);
   await openPage(page, served.url);
   const view = await openQuestions(page);
   const heads = view.locator(".lf-fp-work-list > .lf-rows-head");
@@ -1329,7 +1325,7 @@ test("a decision answered on the page keeps the answer it carries listed", async
   serve,
 }) => {
   const served = await serve(TWO_DECISIONS_PAGE);
-  const { reply } = threadAboutTheTimeline(served);
+  const { reply } = await threadAboutTheTimeline(served);
   await openPage(page, served.url);
   await expect(page.locator(".lf-fp-icon .lf-fp-badge")).toHaveText("2");
 
@@ -1352,14 +1348,16 @@ test("an answer about two decisions stays on the card that carried it", async ({
       "</lf-options>",
     ),
   );
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "Both need previews.",
-    anchor: { element: "timeline-ask" },
-  }).id;
-  served.appendEvent({
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Both need previews.",
+      anchor: { element: "timeline-ask" },
+    })
+  ).id;
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -1385,13 +1383,13 @@ test("a carried answer the agent ends stays on its card not in Done", async ({
   serve,
 }) => {
   const served = await serve(TWO_DECISIONS_PAGE);
-  const { reply } = threadAboutTheTimeline(served);
+  const { reply } = await threadAboutTheTimeline(served);
   await openPage(page, served.url);
   const view = await openQuestions(page);
   const carrier = onCard(page, "widget:timeline");
   await carrier.getByRole("button", { name: "Land it" }).click();
   await told(page);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Claude",
@@ -1415,22 +1413,19 @@ test("work views follow the same answer and its delivery", async ({
     ),
     { packages: ["work"] },
   );
-  await claimPage(served.pageDir, isolatedSession.env);
-  await runLeaf(
-    [
-      "task",
-      "create",
-      served.pageDir,
-      "page",
-      "--title",
-      "Checking access",
-      "--status",
-      "running",
-      "--text",
-      "Checking access",
-    ],
-    isolatedSession.env,
-  );
+  await claimPage(served, isolatedSession.env);
+  await served.run([
+    "task",
+    "create",
+    served.pageDir,
+    "page",
+    "--title",
+    "Checking access",
+    "--status",
+    "running",
+    "--text",
+    "Checking access",
+  ]);
   await openPage(page, served.url);
 
   const mine = page.locator("#my-work");
@@ -1457,7 +1452,7 @@ test("work views follow the same answer and its delivery", async ({
   await expect(mine.getByRole("button")).toContainText("Who goes first?");
   await expect(shared.locator(".lf-plan-transfer")).toHaveCount(0);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1483,11 +1478,11 @@ test("the agent's work shows every word of a task", async ({
     ),
     { packages: ["work"] },
   );
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   const words = "Reconcile every partially refunded order against the finance export "
     .repeat(3)
     .trim();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "task",
     author: "agent",
     agent: "Claude",
@@ -1522,35 +1517,8 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   page,
   serve,
 }) => {
-  const devDir = path.join(REPO_ROOT, "examples", "developer");
-  const served = await serve(
-    fs.readFileSync(path.join(devDir, "work-review.html"), "utf8"),
-    {
-      packages: JSON.parse(
-        fs.readFileSync(path.join(devDir, "work-review.layer.json"), "utf8"),
-      ) as string[],
-      reading: false,
-    },
-  );
-  const [firstEvent, ...restEvents] = fs
-    .readFileSync(path.join(devDir, "work-review.jsonl"), "utf8")
-    .split("\n")
-    .filter((l) => l.trim().length > 0)
-    .map(
-      (l) =>
-        JSON.parse(l) as {
-          kind: string;
-          author: "user" | "agent" | "page";
-          [k: string]: unknown;
-        },
-    );
-  const admitted = await served.postEvent(firstEvent!);
-  for (const event of restEvents) {
-    served.appendEvent(
-      event["item"] === firstEvent!["id"] ? { ...event, item: admitted.id } : event,
-    );
-  }
-  await claimPage(served.pageDir, { ...isolatedSession.env, LEAF_AGENT: "Codex" });
+  const served = await serve.authored("work-review");
+  await claimPage(served, { ...isolatedSession.env, LEAF_AGENT: "Codex" });
   await openPage(page, served.url);
 
   await page.getByRole("tab", { name: "By goal" }).click();
@@ -1583,11 +1551,69 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   const launch = plan.getByRole("button", { name: /Start the pilot/ });
   await expect(launch).toHaveCount(0);
 
-  await runLeaf(
-    ["task", "status", served.pageDir, "wr-access", "done", "--text", "Access revoked"],
-    isolatedSession.env,
-  );
-  await expect(checks!).toContainText("2 of 6 done");
+  // A goal on hold inside the goal, whose own question waits on the user.
+  await served.appendEvent({
+    kind: "task",
+    author: "agent",
+    agent: "Codex",
+    id: "wr-signing",
+    parent_task: "wr-checks",
+    subject: { kind: "page" },
+    title: "Sign the release",
+    state: "on_hold",
+    waiting_on: "a certificate",
+  });
+  await served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    agent: "Codex",
+    revision: 1,
+    parent_task: "wr-signing",
+    title: "Certificate",
+    text: "Whose certificate do we sign with?",
+    question: true,
+  });
+  await told(page);
+  const signing = checks!.locator(".lf-plan-line", { hasText: "Sign the release" });
+  await expect(signing).toContainText("Waiting on a certificate");
+  await expect(signing.locator(".lf-plan-status")).toHaveCount(0);
+
+  const view = await openQuestions(page);
+  await panelTabButton(page, "Tasks").click();
+  await view.locator(".lf-fp-settled", { hasText: "Plan" }).click();
+  // The page's plan and the panel's mark a step alike.
+  for (const steps of [checks!, view.locator(".lf-fp-plan").first()]) {
+    const marks = steps.locator("svg[data-lf-symbol]");
+    await expect(marks).toHaveCount(8);
+    expect(
+      await marks.evaluateAll((all) =>
+        all.map((mark) =>
+          ["data-lf-symbol", "data-lf-tone"].map((name) => mark.getAttribute(name)),
+        ),
+      ),
+    ).toEqual([
+      ["check", "muted"],
+      ["waiting", "warn"],
+      ["pause", "warn"],
+      ["inbox", "ok"],
+      ["inbox", "ok"],
+      ["inbox", "ok"],
+      ["inbox", "ok"],
+      ["waiting", "accent"],
+    ]);
+  }
+  await page.keyboard.press("Escape");
+
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    "wr-access",
+    "done",
+    "--text",
+    "Access revoked",
+  ]);
+  await expect(checks!).toContainText("2 of 7 done");
   await expect(plan).toContainText("Access revoked");
   await expect(plan).not.toContainText("Waiting on “");
   await expect(launch).toContainText("Done · Check access after a member leaves");
@@ -1608,17 +1634,17 @@ test("a plan row reads with a long agent name on a phone", async ({
     { packages: ["work"] },
   );
   const agent = "Release reconciliation worker for the finance export";
-  await claimPage(served.pageDir, { ...isolatedSession.env, LEAF_AGENT: agent });
+  await claimPage(served, { ...isolatedSession.env, LEAF_AGENT: agent });
   for (const record of [
     {
-      kind: "task",
+      kind: "task" as const,
       id: "orders",
       subject: { kind: "page" },
       title: "Orders",
       state: "later",
     },
     {
-      kind: "task",
+      kind: "task" as const,
       id: "replay",
       parent_task: "orders",
       subject: { kind: "element", id: "words" },
@@ -1626,7 +1652,7 @@ test("a plan row reads with a long agent name on a phone", async ({
       state: "later",
     },
   ]) {
-    served.appendEvent({ author: "agent", agent, ...record });
+    await served.appendEvent({ author: "agent", agent, ...record });
   }
   const page = await openPage(
     await browser.newPage({ viewport: { width: 390, height: 844 } }),
@@ -1664,7 +1690,7 @@ test("a Done card that draws late leaves the card the reader scrolled to", async
   const served = await serve(WALKED_PAGE);
   await openPage(page, served.url);
   await resized(page, 1000, 560);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     agent: "Claude",

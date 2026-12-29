@@ -3,6 +3,9 @@
 import type { Locator } from "playwright/test";
 import type * as RenderCommands from "../../../in_page/render_commands.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  boxOf,
   dispatchTouch,
   openDevtools,
   openPanelThread,
@@ -13,18 +16,16 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
   contentFrameOf,
+  expectNear,
   openPage,
   rendered,
   resized,
   scrollSettled,
   select,
 } from "../../harness/waits.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { appendComment, appendAgentReply } from "../threads/support.ts";
 import {
   BEFORE,
   boxesOf,
-  boxOf,
   capture,
   imageOptions,
   INK,
@@ -578,8 +579,8 @@ test("a shot in a reply opens again in the view the reader chose", async ({
   serve,
 }) => {
   const served = await serveShots(serve, shotPage("Shot in a reply", "<p>Words.</p>"));
-  const root = appendComment(served, "What changed?");
-  appendAgentReply(served, root, "This panel.", { markup: shotOf("reply-shot") });
+  const root = await appendComment(served, "What changed?");
+  await appendAgentReply(served, root, "This panel.", { markup: shotOf("reply-shot") });
   const page = await openPage(await browser.newPage(), served.baseUrl);
   const shot = (await openPanelThread(page, root)).locator("lf-shot");
   await expect(shot).toHaveAttribute("data-lf-shot-mode", "pair");

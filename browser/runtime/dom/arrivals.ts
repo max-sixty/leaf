@@ -84,16 +84,17 @@ import {
   treesUnder,
 } from "../lib/shadow-tree.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
-import { scrollMoves } from "../lib/scroll-range.js";
+import { fromEnd, scrollMoves } from "../lib/scroll-range.js";
 import { HOLD, LAYOUT } from "../lib/widget-events.js";
 import { reportFailure } from "../lib/failure.js";
 
-/** The elements a watch holds: whether `is` one, every one `within` a tree, whether one
- * `stands` in the page, and whether a shadow tree the walk down from a record reaches
- * `holds` any. */
+/** The elements a watch holds: whether `is` one, every one `within` a tree, the ones a
+ * tree holds as the watch starts hearing it (`enrolled`), whether one `stands` in the
+ * page, and whether a shadow tree the walk down from a record reaches `holds` any. */
 type Kind = {
   is: (el: Element) => boolean;
   within: (root: Element | ShadowRoot) => Iterable<Element>;
+  enrolled: (root: Element | ShadowRoot) => Iterable<Element>;
   stands: (el: Element) => boolean;
   holds: (tree: ShadowRoot) => boolean;
 };
@@ -278,12 +279,16 @@ const staged = (el: Element) => {
 
 // An owner (`watchOwner`) can be any element, so finding the owners in what a mutation
 // added visits every element there, and offers only the owners. It stands wherever it
-// is connected, so every tree the walk reaches holds owners.
+// is connected, so every tree the walk reaches holds owners. A tree the watch starts
+// hearing holds no owner it must find: each owner is offered as it registers, after
+// enrolling the trees around it, so the first owner's registration, often the first
+// input on a page, doesn't walk every element of the page.
 const ownerKind: Kind = {
   is: (el) => owners.has(el),
   *within(root) {
     for (const el of root.querySelectorAll("*")) if (owners.has(el)) yield el;
   },
+  enrolled: () => [],
   stands: (el) => el.isConnected,
   holds: () => true,
 };
@@ -317,6 +322,7 @@ export function watchArrivals(
       {
         is: (el) => el.matches(selector),
         within: (root) => root.querySelectorAll(selector),
+        enrolled: (root) => root.querySelectorAll(selector),
         stands: staged,
         holds: isStage,
       },
@@ -404,7 +410,7 @@ function enroll(
     attributes: true,
     attributeFilter: attributes,
   });
-  offerMany(kind.within(root));
+  offerMany(kind.enrolled(root));
 }
 
 export function watchArrivalsIn(stage: ShadowRoot) {
@@ -762,7 +768,6 @@ const standing = (box: Element) => ({
   left: box.scrollLeft,
   fromEnd: fromEnd(box),
 });
-const fromEnd = (box: Element) => box.scrollHeight - box.clientHeight - box.scrollTop;
 const awaitsReader = (box: Element) => {
   const at = sequences.get(box)?.reader;
   return Boolean(
@@ -786,8 +791,16 @@ export const browserScrolls = (box: Element) => {
 };
 // Whether the reader's input has set `box` scrolling: a sequence it started
 // (`startReaderScroll`), from the input, before the browser moves the box, until the
-// sequence ends. A sequence layout starts, as a clamp does, is not the reader's.
+// sequence ends or Leaf lands in the box (`leaveReader`). A sequence layout starts, as a clamp does, is not the reader's.
 export const readerScrolls = (box: Element) => Boolean(sequences.get(box)?.reader);
+// A landing of Leaf's takes `box` from the reader's sequence (scrolling.js, `startScroll`):
+// it has stopped any scroll the browser drove (`stopWhereItStands`), and its own
+// moves are no scroll of the reader's, though it lands within the quiet spell after a
+// scroll key that moved nothing, as ArrowDown in a list the list takes does.
+export function leaveReader(box: Element) {
+  const sequence = sequences.get(box);
+  if (sequence) delete sequence.reader;
+}
 export function watchScrollEnds(listener: (box: Element) => void) {
   endListeners.add(listener);
   return () => endListeners.delete(listener);

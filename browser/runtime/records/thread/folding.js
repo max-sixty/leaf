@@ -1,7 +1,9 @@
 /* Compiled from folding.ts by build/typescript.mjs; edit that file. */ /* Resolution command continuations. Thread views own every generated control.
 
-   A resolution's landing is the surface's own: `prepareLanding` returns the step that
-   carries the user where the gesture leaves them, which may be away from the thread.
+   A Resolve goes on to the next stop of the walk the user is in (records/walks.ts,
+   header), which is the same on every surface. Otherwise a resolution's landing is the
+   surface's own: `prepareLanding` returns the step that carries the user where the
+   gesture leaves them, which may be away from the thread.
    The press starts the gesture and lands at once, before the page draws it
    (`changeResolution`), so the landing measures the thread as the user pressed it: a seat's
    card brings its whole thread into view, and then folds. The answer decides the rest. The
@@ -13,13 +15,14 @@
    records/undo.js notes the resolution for ⌘Z and the notice's Undo (`retainGesture`).
 
    A sent resolution says what it did in the panel's line, since its landing may carry the
-   user on to another thread, and offers the press that matters most next (`nextStep`).
+   user on to another thread, and offers the press that matters most next.
    Folded, the panel's icon leaves that unsaid, since the user saw the thread close where
-   they resolved it (panel/field.ts, `SHOWN_FOLDED`). After a Resolve that is the
-   next open thread, `t`'s press, while one stands open, which the field shows only
-   while `t` would take the user to it (panel/field.ts, `noticeRuns`), so
-   not once a Resolve has moved them on to the last; after a Reopen, or a Resolve
-   that left none open, it is ⌘Z's Undo, while ⌘Z would take the resolution back
+   they resolved it (panel/field.ts, `SHOWN_FOLDED`). After a Resolve that goes on in a
+   walk with a press, it is that walk's own, as Next question. After any other it is the next
+   open thread, `t`'s press, while one stands open. The field shows either only while its
+   key would take the user somewhere (panel/field.ts, `noticeActs`), so not once a Resolve
+   has moved them on to the last. After a Reopen, or a Resolve outside a walk that left
+   none open, it is ⌘Z's Undo, while ⌘Z would take the resolution back
    (records/undo.js, `offerUndo`). The user chose Next thread over Undo there; ⌘Z and the
    menu's Undo still take the Resolve back. The notice goes when the log refuses the
    resolution or it is taken back, so its press never acts for a resolution that no
@@ -38,12 +41,13 @@ import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications,                  } from "../../transport/notifications.js";
+import { onward } from "../walk-position.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { inlineWords } from "../../base/voice.js";
 import { joinInline, quotedInline } from "../../lib/inline.js";
 import { threadName } from "./messages.js";
 import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
-import { readAtom } from "../../base/state-atom.js";
+
 
 
 import { runtimeAtoms } from "../../state/context.js";
@@ -52,15 +56,20 @@ import { runtimeAtoms } from "../../state/context.js";
 // so a long name leaves the press beside it in view.
 const NAMED = 48;
 
-// The press a resolution's notice offers (the header's second paragraph): `t`'s next
-// open thread after a Resolve while one stands open, standing no longer than the
-// Resolve does, else the resolution's undo.
-const nextStep = (resolving         , undo             )              =>
-  resolving && anyOpenThread(readAtom)
+/** `t`'s press, which the thread walk offers too (panel/thread-walk.ts). */
+export const NEXT_THREAD = Object.freeze({
+  action: "next-thread",
+  command: "thread.next",
+  tone: "thread"         ,
+});
+
+// The press a resolution's notice offers outside a walk (the header): `t`'s next open
+// thread after a Resolve while one stands open, else the resolution's undo.
+const nextStep = (get          , resolving         , undo             )              =>
+  resolving && anyOpenThread(get)
     ? {
-        action: "next-thread",
-        command: "thread.next",
-        stands: (get) => undo.stands(get) && anyOpenThread(get),
+        ...NEXT_THREAD,
+        stands: anyOpenThread,
       }
     : undo;
 
@@ -73,9 +82,9 @@ const step = (work                                    ) =>
   );
 
 /** Resolves or reopens the thread `key` names, as a press of its resolution means, and
- *  carries the user where it leaves them: the surface's landing, at once where the
- *  gesture is still on its way, else once the log has accepted it; and the way back where
- *  the log refuses it. */
+ *  carries the user where it leaves them: the walk's next stop, else the surface's
+ *  landing, at once where the gesture is still on its way, else once the log has accepted
+ *  it; and the way back where the log refuses it. */
 export const changeResolution = Effect.fnUntraced(function* ({
   parent,
   key,
@@ -84,6 +93,7 @@ export const changeResolution = Effect.fnUntraced(function* ({
   actions,
   undo,
   scope,
+  read,
 }
 
 
@@ -92,26 +102,35 @@ export const changeResolution = Effect.fnUntraced(function* ({
 
 
 
+
  ) {
-  const land = prepareLanding?.();
+  const ownLanding = prepareLanding?.();
+  const goesOn = resolved ? null : onward(read);
   const since = inputCount();
   const attempt = randomId();
-  const thread = threadNamed(key, readAtom(threadStateAtom));
+  const thread = threadNamed(key, read(threadStateAtom));
   const named = thread ? quotedInline(threadName(thread), NAMED) : "the thread";
   const answer = actions.setResolved(key, !resolved, { attempt });
   if (!answer) return;
+  const next = goesOn?.();
+  const land = next?.go ?? ownLanding;
   undo.retainGesture(attempt, { resolution: true });
+  const all = !resolved && !anyOpenThread(read);
   const said = resolved
     ? inlineWords(joinInline(["Reopened ", named], ""))
-    : anyOpenThread(readAtom)
-      ? inlineWords(joinInline(["Resolved ", named], ""))
-      : "All threads resolved";
+    : all
+      ? "All threads resolved"
+      : inlineWords(joinInline(["Resolved ", named], ""));
+  const back = undo.offerUndo(attempt);
   getService(Notifications).notice(said, {
     about: "resolution",
-    press: nextStep(!resolved, undo.offerUndo(attempt)),
+    stands: (get) => back.stands(get) && !(all && anyOpenThread(get)),
+    press: next?.press
+      ? { ...next.press, stands: back.stands }
+      : nextStep(read, !resolved, back),
   });
   const pending = () =>
-    readAtom(runtimeAtoms.unresolved).some((entry) => entry.event.attempt === attempt);
+    read(runtimeAtoms.unresolved).some((entry) => entry.event.attempt === attempt);
   // The landing has moved focus, so the return is the user's while no input has come
   // since the gesture, wherever focus now stands.
   const refused = () => undo.returnToThread(parent(), retainUserIntent({ since }));

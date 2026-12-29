@@ -9,7 +9,7 @@ import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { formatQuoted } from "../platform/refusals";
 import type { SourceDocument } from "./html";
 import { type Passages, collapse, pagePassages } from "./passages";
-import { type ComposedRegistry, visualParts } from "./registry";
+import { type ComposedRegistry, admittedParts, visualParts } from "./registry";
 
 const ANCHOR_CONTEXT_CHARS: number = defaultKernelRegistry.$passages.context;
 
@@ -51,11 +51,6 @@ interface QuoteContext {
   readonly prefix: string;
   readonly suffix: string;
 }
-
-const admittedPartsText = (prefixes: ReadonlyArray<string>): string =>
-  prefixes.length > 0
-    ? `ids starting with ${prefixes.map(formatQuoted).join(" or ")}`
-    : "no visual parts";
 
 /** Innermost id enclosing every character of `[lo, hi)`. */
 const enclosingElement = (
@@ -186,7 +181,7 @@ export const captureAnchor = (
     }
     if (!parts.has(part)) {
       return captureError(
-        `#${el} has no visual part ${formatQuoted(part)}; ${admittedPartsText(parts.prefixes)}`,
+        `#${el} has no visual part ${formatQuoted(part)}; ${admittedParts(parts.prefixes)}`,
       );
     }
     return Result.succeed({ anchor: { element: el, part }, note: null });

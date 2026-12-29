@@ -318,6 +318,7 @@ const encoder = new window.TextEncoder();
 const KEEPALIVE_BYTES = 60_000;
 const KEY_REFUSED = 401;
 const NO_SERVER = "no agent or server is available in an interactive export";
+const NO_ANSWER = "the page's server did not answer";
 
 // How long a request may go unanswered before it ends on time alone, where no failed news
 // stream ends it first. It is no shorter than the hosted deploy gate's 120-second
@@ -783,7 +784,14 @@ export class ServerClient extends Context.Service                               
                   },
                 ),
               () => Effect.sync(() => traffic.count("acked")),
-            ).pipe(Effect.map(({ path }) => path));
+            ).pipe(
+              Effect.map(({ path }) => path),
+              Effect.catchTag("HttpError", () =>
+                Effect.fail(new EventPostError({ message: NO_ANSWER })),
+              ),
+            );
+
+      const runPageError = Effect.runPromiseWith(yield* Effect.context       ());
 
       function reportPageError(reason         , context         = "") {
         if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
@@ -796,7 +804,7 @@ export class ServerClient extends Context.Service                               
           if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
           reportedErrors.add(site);
           // Outside the document's scope, which a startup fault closes as it is reported.
-          Effect.runPromise(
+          runPageError(
             postEvent({
               kind: "error",
               text,

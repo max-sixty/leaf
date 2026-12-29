@@ -1303,7 +1303,7 @@ export default [
   // Generated, vendored, and installed files, ignored everywhere. An `ignores` list
   // is global only in a config object that carries nothing else, so this one stands
   // alone; beside another key it would ignore those paths for that config alone and
-  // leave every later one linting them. `.venv` is uv's, and holds Playwright's
+  // leave every later one linting them. `.venv` is uv's, and holds packages'
   // bundled JavaScript: the pre-commit hook passes staged files and never reaches it,
   // but `eslint .` walks it.
   {
@@ -1315,20 +1315,8 @@ export default [
       "server/vendor/**",
       "examples/*.page/vendor/**",
       "**/*.d.ts",
-      // Declarations, and TypeScript outside the browser, which `tsc` checks in `pnpm run
-      // check` rather than the browser/packages Babel ESLint config below.
+      // Ambient browser/module declarations and generated contract/kernel types (`tsc` checks them).
       "browser/types/*.ts",
-      "hooks/**/*.ts",
-      "packages/*/scripts/**/*.ts",
-      "worker/**/*.ts",
-      "server/**/*.ts",
-      "dev/ts/**/*.ts",
-      "evals/**/*.ts",
-      "oxfmt.config.ts",
-      ".config/playwright.config.ts",
-      ".config/vitest.dev.config.ts",
-      "tests/e2e/**/*.ts",
-      "tests/served-records.ts",
       ...compiledJs,
     ],
   },
@@ -1338,14 +1326,7 @@ export default [
     ...js.configs.recommended,
   },
   {
-    files: [
-      "browser/**/*.ts",
-      "packages/*/**/*.ts",
-      "tests/in_page/*.ts",
-      "tests/fixtures/widgets/*.ts",
-      "tests/fixtures/packages/*/widgets/*.ts",
-      "dev/leaf_dev/in_page/*.ts",
-    ],
+    files: ["**/*.ts"],
     languageOptions: {
       parser: babelParser,
       parserOptions: {
@@ -1355,12 +1336,17 @@ export default [
         },
       },
     },
+    plugins: { architecture: architecturePlugin },
     // Core ESLint scope analysis cannot see TypeScript type bindings or type-only
-    // imports; `tsc` (`browser/types/tsconfig.json`, `strict`, `noUnusedLocals`,
-    // `noUnusedParameters`) enforces both on `.ts` sources.
+    // imports; `tsc` (`strict`, `noUnusedLocals`, `noUnusedParameters`) enforces both
+    // on `.ts` sources. Every `.ts` file defaults to forbidding `@ts-*` suppressions,
+    // `as any`, and `as unknown as`; explicit blocks below allow double assertions only
+    // for listed bridges or non-browser TypeScript.
     rules: {
       "no-undef": "off",
       "no-unused-vars": "off",
+      "architecture/no-ts-suppression": "error",
+      "architecture/no-unsafe-cast": "error",
     },
   },
   {
@@ -1377,13 +1363,73 @@ export default [
     },
   },
   {
+    // Non-browser TypeScript outside browser/, packages/*/widgets/, and in_page/:
+    // keeps `as any` banned while allowing existing `as unknown as` casts, and disables
+    // JS rules that false-positive on Effect pipelines, oxfmt formatting, and
+    // intentional control-character parsing.
+    files: [
+      "server/**/*.ts",
+      "dev/ts/**/*.ts",
+      "tests/e2e/**/*.ts",
+      "tests/served-records.ts",
+      "worker/**/*.ts",
+      "hooks/**/*.ts",
+      "packages/*/scripts/**/*.ts",
+      "evals/**/*.ts",
+      "oxfmt.config.ts",
+      ".config/*.ts",
+      ".claude/skills/developing-leaf/scripts/*.ts",
+    ],
+    rules: {
+      "architecture/no-unsafe-cast": ["error", { allowDoubleCast: true }],
+      // `Effect.map` callbacks returning void in Effect pipelines and test assertions.
+      "array-callback-return": "off",
+      // Effect `Effect.fn` traced generators may omit `yield`; `@effect/tsgo` owns `unnecessaryEffectGen`.
+      "require-yield": "off",
+      // `oxfmt` owns wrapped bracket access across multiline expressions.
+      "no-unexpected-multiline": "off",
+      // Intentional ANSI escape and ASCII control-character parsing (`\x1b`, `\x1c`, `\x1f`, `\x00`).
+      "no-control-regex": "off",
+    },
+  },
+  {
+    // Playwright fixture callbacks require `async ({}, use) =>`. E2E tests and harness
+    // helpers use suite deadline constants rather than nonzero literal timeouts.
+    files: ["tests/e2e/**/*.ts"],
+    rules: {
+      "no-empty-pattern": "off",
+      "architecture/no-literal-timeouts": "error",
+    },
+  },
+  {
+    // No assertion or returned value rests on a sleep in TypeScript tests (`tests/AGENTS.md`).
+    files: ["**/*.test.ts", "**/*.spec.ts"],
+    rules: { "architecture/no-sleep-assertions": "error" },
+  },
+  {
+    // Page scripts held as strings in TypeScript, or hand-written in JS, name nothing of
+    // the runtime (`dev/in_page/AGENTS.md`).
+    files: ["tests/e2e/**/*.ts", "dev/ts/**/*.ts", "tests/*.js", "dev/scripts/*.js"],
+    plugins: { architecture: architecturePlugin },
+    rules: { "architecture/no-untyped-runtime-reach": "error" },
+  },
+  {
+    // Intentional DOM write-watch self-assignment probes (`el.id = el.id`, `scrollTop = scrollTop`).
+    files: [
+      "tests/e2e/browser/render-swap-watch.spec.ts",
+      "tests/e2e/browser/render-write-watch.spec.ts",
+    ],
+    rules: {
+      "no-self-assign": "off",
+    },
+  },
+  {
     files: [
       ".config/*.mjs",
       ".github/scripts/*.mjs",
       "build/**/*.mjs",
       "worker/*.mjs",
       "dev/**/*.mjs",
-      "evals/**/*.mjs",
       "sidecars/**/*.mjs",
       "tests/*.mjs",
     ],
@@ -1403,15 +1449,16 @@ export default [
       "tests/*_watch.js",
       "tests/watch_platform.js",
       "tests/motion_frames.js",
-      "dev/leaf_dev/main_thread.js",
-      "dev/leaf_dev/frames.js",
-      "dev/leaf_dev/animations.js",
-      "dev/leaf_dev/person.js",
+      "dev/scripts/main_thread.js",
+      "dev/scripts/frames.js",
+      "dev/scripts/animations.js",
+      "dev/scripts/person.js",
     ],
     languageOptions: { globals: globals.browser },
   },
   {
     files: ["**/*.{js,mjs,cjs}", "browser/**/*.ts", "packages/*/**/*.ts"],
+    ignores: ["packages/*/scripts/**/*.ts"],
     languageOptions: { ecmaVersion: "latest" },
     rules: publicRuntimeBoundary,
   },
@@ -1466,7 +1513,7 @@ export default [
     languageOptions: { globals: browserGlobals },
   },
   {
-    files: ["dev/leaf_dev/startup.js"],
+    files: ["dev/scripts/startup.js"],
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
   {
@@ -1484,7 +1531,7 @@ export default [
     },
   },
   {
-    // The Playwright driver imports the probe route Python selects at runtime. It is
+    // The Playwright driver imports the probe route its caller selects at runtime. It is
     // the loader being tested; every probe behind that route keeps static imports.
     files: ["server/render/render-probes/driver.js"],
     languageOptions: { sourceType: "script" },
@@ -1533,14 +1580,14 @@ export default [
   {
     files: [
       "tests/in_page/*.ts",
-      "dev/leaf_dev/in_page/*.ts",
+      "dev/in_page/*.ts",
       "tests/fixtures/widgets/*.ts",
       "tests/fixtures/packages/*/widgets/*.ts",
     ],
     plugins: { architecture: architecturePlugin },
     rules: {
       // What the type check holds a test's page code to stays held: no suppression,
-      // no `any`, and no cast through `unknown` (dev/leaf_dev/in_page/__init__.py).
+      // no `any`, and no cast through `unknown` (dev/in_page/AGENTS.md).
       "architecture/no-ts-suppression": "error",
       "architecture/no-unsafe-cast": "error",
       "no-restricted-syntax": [
@@ -1552,7 +1599,7 @@ export default [
           // imports the full address of a path it spells out (`pageAddressed`).
           selector: `ImportExpression:not(${pageAddressed})`,
           message:
-            "Import statically, or before the page's modules through a typed loader of new URL(path, base).href (dev/leaf_dev/in_page/__init__.py).",
+            "Import statically, or before the page's modules through a typed loader of new URL(path, base).href (dev/in_page/AGENTS.md).",
         },
         {
           selector: `ImportExpression[source.object.arguments.0.value=${esqueryRegex(inPageRuntime)}]`,
@@ -1614,6 +1661,7 @@ export default [
       "browser/runtime/lib/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
+    ignores: ["packages/*/scripts/**/*.ts"],
     languageOptions: { globals: browserGlobals },
     plugins: { architecture: architecturePlugin },
     rules: {
@@ -1634,6 +1682,7 @@ export default [
     // pure Effect UI callbacks with I/O only at explicit effect boundaries (Commands,
     // Subscriptions, Mounts, Queries, Layers).
     files: ["browser/**/*.ts", "packages/*/**/*.ts"],
+    ignores: ["packages/*/scripts/**/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/no-ts-suppression": "error",
@@ -1672,6 +1721,7 @@ export default [
       "browser/runtime/lib/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
+    ignores: ["packages/*/scripts/**/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/native-layers": [
@@ -1875,6 +1925,7 @@ export default [
     // `scrollTo`, which the runtime hears by its scroll events (runtime/dom/arrivals.js),
     // under the scroll-write rule `server/source/js-lint.ts` keeps (`js-scroll-write`).
     files: ["packages/*/**/*.ts"],
+    ignores: ["packages/*/scripts/**/*.ts"],
     rules: {
       "architecture/open-layers": "off",
       "architecture/current-location-reads": "off",

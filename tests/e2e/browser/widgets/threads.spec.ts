@@ -14,6 +14,7 @@ import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   openPage,
+  PANEL,
   panelSettled,
   rendered,
   resized,
@@ -26,8 +27,6 @@ import {
 import { REPLY_HOST_PAGE } from "../projection/helpers.ts";
 
 test.use({ watchShifts: false });
-
-const PANEL = ".lf-floating-panel";
 
 const THREAD_DIFF_PAGE = leafPage(
   "thread-diff",
@@ -70,10 +69,17 @@ const userComment = (
   id: string,
   text: string,
   extra?: Readonly<Record<string, unknown>>,
-) => ({ kind: "comment", id, author: "user" as const, revision: 1, text, ...extra });
+) => ({
+  kind: "comment" as const,
+  id,
+  author: "user" as const,
+  revision: 1,
+  text,
+  ...extra,
+});
 
 const agentReply = (parent: string, text: string) => ({
-  kind: "reply",
+  kind: "reply" as const,
   author: "agent" as const,
   parent,
   revision: 1,
@@ -326,7 +332,7 @@ test("an agent message edit updates the panel and its inline thread", async ({
   const panelWas = await panel.elementHandle();
   try {
     const editId = "edited-agent-revision";
-    served.appendEvent({
+    await served.appendEvent({
       kind: "edit",
       id: editId,
       author: "agent",

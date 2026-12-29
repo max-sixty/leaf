@@ -2,7 +2,7 @@
    A captured document or export never gains write access to a live file. The state
    answer names each binding (server/source/file-bindings.ts, `grantedFiles`), so
    `label` names a file before it is read, and holds the file as the source under the
-   binding's id (server/source/data.ts, `fileSources`), whose run moves with each write,
+   binding's id (server/source/data.ts, `sourceReading`), whose run moves with each write,
    so a reader of `run` hears a file move on the page's own news rather than by reading
    it on a timer.
 
@@ -10,7 +10,7 @@
    failed file request from `ReadFile` or `SaveFile` (`host/leaf-services.ts`) into
    the one sentence the editor shows. */
 import { Atom } from "/vendor/effect-ui.js";
-import { pageUrl, serverReachableWith } from "../state/context.js";
+import { pageUrl, serverReachable } from "../state/context.js";
 import { LayerRefused, RequestError } from "../transport/server-client.js";
 import { applicationState } from "../state/semantic-state.js";
 
@@ -55,7 +55,7 @@ const runOf = Atom.family(
 export function boundFile(get          , binding        ) {
   return {
     get writable() {
-      return serverReachableWith(get);
+      return serverReachable(get);
     },
     // The name the page shows for the file, a path below the folder holding every
     // file the page binds, or null before the server has named it or where the page
@@ -74,7 +74,7 @@ export function boundFile(get          , binding        ) {
     // file's folder, such as a picture a README names, `../` included, or null where
     // the page can't reach its server's files, as in an export.
     beside: (path        ) =>
-      serverReachableWith(get)
+      serverReachable(get)
         ? pageUrl(
             `api/files/${encodeURIComponent(binding)}/beside?path=${encodeURIComponent(path)}`,
           )

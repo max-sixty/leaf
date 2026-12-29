@@ -1,6 +1,6 @@
 # Preview a page
 
-`uv run leaf-dev preview <example>` serves a live page that follows source and browser-runtime
+`dev/leaf-dev preview <example>` serves a live page that follows source and browser-runtime
 edits at one URL; `--source <file>` serves any HTML file. Its module header
 (`dev/ts/commands/preview.ts`) covers slots, the edits that need a restart, and
 `--devtools`. Run it as a long-running command (`run_in_background` in Claude Code). To
@@ -26,17 +26,17 @@ trace viewers handed to the user keep running for their review.
 
 A `--user` preview claims the page for the session that started it, so the user's
 comments reach the session through its normal hooks. Show the user an example or fixture
-you are building this way. Claude Code's band draws it no line and only its own panel
-lists its asks, so ask about it on the page you talk to them on. To test a change that
-bumps the page protocol ahead of the session's hooks, run `uv run leaf-dev journey
-session` (which runs this checkout's hooks) rather than a hooked session's `--user`
-preview. In Codex, open the printed URL with the section's fragment through
-`mcp__codex_app__open_in_codex` as a browser target with `placement: "right"`. Comments
-inside a live sample stay in that sample.
+you are building this way. Claude Code's band draws it no line, Fleet doesn't list it
+and only its own panel lists its asks, so ask about it on the page you talk to them on.
+To test a change that bumps the page protocol ahead of the session's hooks, run
+`dev/leaf-dev journey session` (which runs this checkout's hooks) rather than a hooked
+session's `--user` preview. In Codex, open the printed URL with the section's fragment
+through `mcp__codex_app__open_in_codex` as a browser target with `placement: "right"`.
+Comments inside a live sample stay in that sample.
 
 ## Compare checkout versions
 
-`uv run leaf-dev preview <example> --base` serves the merge base's runtime beside this
+`dev/leaf-dev preview <example> --base` serves the merge base's runtime beside this
 checkout's; `--help` lists the flags. For
 a runtime change, keep the default, in which both versions read this checkout's
 authored source. Pass `--authored` when the authored content changed, so the base reads

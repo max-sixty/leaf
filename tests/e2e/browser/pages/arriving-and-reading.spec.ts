@@ -7,6 +7,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   openPage,
   resized,
   rootOverflow,
@@ -16,8 +17,8 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { askedAgain } from "../startup/helpers.ts";
-import { expectClose, widgetFiles } from "../threads/support.ts";
 import { pagesInPage, show } from "./helpers.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -132,7 +133,7 @@ for (const region of [null, "bounded", "flow"] as const) {
     await resized(page, 1440, 900);
     const after = await pagesInPage.call("place", page);
     expect(after.quote).toBe(before.quote);
-    expectClose(after.top!, before.top!, 1);
+    expectNear(after.top!, before.top!, 1);
   });
 }
 
@@ -334,6 +335,28 @@ test("a tab set whose module could not load shows every panel", async ({
   await consumeBrowserErrors(page, "lf-tabs.js", "net::ERR_FAILED", "Failed to fetch");
 });
 
+test("a deck whose module could not load shows its cards one after another", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "deck",
+      '<h1 id="t">Deck</h1>\n<lf-deck id="cards">' +
+        '<section id="one"><h2>One</h2><p>First.</p></section>' +
+        '<section id="two"><h2>Two</h2><p>Second.</p></section></lf-deck>',
+    ),
+    { packages: ["deck"] },
+  );
+  await page.route("**/widgets/lf-deck.js", (route) => route.abort());
+  await page.goto(askedAgain(served.url), { waitUntil: "load" });
+  await expect(page.locator("#cards")).toHaveAttribute("data-lf-failed", "");
+  const one = (await page.locator("#one").boundingBox())!;
+  const two = (await page.locator("#two").boundingBox())!;
+  expect(two.y).toBeGreaterThanOrEqual(one.y + one.height);
+  await consumeBrowserErrors(page, "lf-deck.js", "net::ERR_FAILED", "Failed to fetch");
+});
+
 for (const [id, write] of [
   [
     "restatement",
@@ -427,7 +450,7 @@ test("a control a widget draws in its shadow tree yields to the widget's rules",
           content: "markup",
           example: '<lf-own-controls id="own-controls"><p>Three.</p></lf-own-controls>',
         },
-        "own-controls-stage.js",
+        "own-controls-stage",
       ),
     },
   );

@@ -3,7 +3,6 @@
 import path from "node:path";
 import type * as RenderWork from "../../../in_page/render_work.ts";
 import { openPanelThread, writeField } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
@@ -144,7 +143,7 @@ test("a worker's report waits behind Show latest while its remit holds still", a
   page,
   serve,
 }) => {
-  const served = await serveExample(serve, "../tests/fixtures/pages/command-hub");
+  const served = await serve.authored("command-hub");
   await openPage(page, served.baseUrl);
   const worker = page.locator("#w-1");
   await worker.locator(".atlas-worker-state").click();

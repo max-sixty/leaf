@@ -57,14 +57,20 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
+import {
+
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
 import {
   callbackRef,
   contents,
+  objectRef,
+  objectSchema,
   registered,
-  strictRef,
 } from "../../lib/effect-helpers.js";
 import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
@@ -96,7 +102,7 @@ import {
 
 } from "./thread-card.js";
 import { ThreadCardView,                                     } from "./thread-view.js";
-import { threadAnswers } from "./answers.js";
+import { answerIn, threadAnswers } from "./answers.js";
 import { followEnd } from "../../dom/scrolling.js";
 import { keepThreadLanding } from "./reply-landing.js";
 import {
@@ -214,8 +220,8 @@ export class FloatingThread extends Context.Service
  *  drawn the thread, before the card fits its answer: it lands the reader where its
  *  opening, a send or a press on its news asked (`drawn`); and what a press of the
  *  thread's resolution takes of the view (`resolving`): the card it resolves or reopens,
- *  and where the view takes the user once the thread has resolved or reopened, which the press reads as it
- *  comes, holding the view's height. The view draws the thread's reply box in its
+ *  and where the view takes the user once the thread has resolved outside a walk, which
+ *  the press reads as it comes, holding the view's height. The view draws the thread's reply box in its
  *  field, apart from the card. */
 export class PanelThread extends Context.Service
 
@@ -238,9 +244,7 @@ export class PanelThread extends Context.Service
 // What the card shows
 // ---------------------------------------------------------------------------
 
-const isObject = (value         )                  =>
-  typeof value === "object" && value !== null;
-const ShownSchema = strictRef((value)                       => isObject(value));
+const ShownSchema = objectRef             ();
 
 /** What the card acts by beside its view (`CardWork`): what its transcript acts by, with
  *  its rewrites of the user's own messages. */
@@ -257,11 +261,11 @@ const Asked = Schema.Struct({
 // reading it sent into (`sent`): where the box stood as the user sent, numbered so each
 // send lands once.
 const Sent = Schema.Struct({ foot: SendFootSchema, n: Schema.Number });
-const HelpersSchema = strictRef((value)                   => isObject(value));
+const HelpersSchema = objectRef         ();
 
 const CardRef = Html.ref("ThreadCard.node", "div");
 
-const ReadingSchema = strictRef((value)                         => isObject(value));
+const ReadingSchema = objectRef               ();
 const ThreadCardMessage = UiSchema.TaggedEnum({
   // What the thread's places show changed.
   PlacesChanged: {},
@@ -269,7 +273,7 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   Acquired: { helpers: HelpersSchema },
   // Its view asked for one of the thread's acts.
   Heard: {
-    event: Schema.declare((value)                           => isObject(value)),
+    event: objectSchema                 (),
   },
   // Whether this opening offers Next unread, read once its first placement stands.
   UnreadSeat: { offered: Schema.Boolean },
@@ -630,11 +634,9 @@ const CardWork = Mount.makeStream(
                   settle();
                 }
                 if (panel || !boxed(next)) {
-                  const said = model.messages.filter(({ progress }) => !progress);
-                  const last = said.findLastIndex(({ author }) => author === "user");
-                  const answer = said[last + 1];
+                  const answer = answerIn(model.messages);
                   if (answer)
-                    landAnswer(node, transcriptMessage(transcript() , answer.key));
+                    landAnswer(node, transcriptMessage(transcript() , answer));
                 }
               }
               follow();
@@ -671,33 +673,30 @@ const CardWork = Mount.makeStream(
             // dropping to one thread takes its steps away, and a user it drops from one
             // goes on to Close, the line's next control.
             let inside = currentLocationIn(readAtom, node);
-            yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                onCurrentLocation((at, cause, left) => {
-                  const was = inside;
-                  inside = Boolean(at && node.contains(at));
-                  if (
-                    cause === "drop" &&
-                    was &&
-                    left?.matches(".lf-margin-preview-step")
-                  ) {
-                    const close = node.querySelector(".lf-margin-preview-close");
-                    if (close) focusDestination(close, "return");
-                    return;
-                  }
-                  if (!inside || was || cause === "drop" || cause === "return") return;
-                  // No reading brings the draw that shows what the thread held, so an
-                  // arrival on a control in the card, as a press into its reply box or a
-                  // Tab into its reply row, takes the hold a reading takes, which keeps
-                  // what they arrived on where it stood (readings/user-place.js,
-                  // `holdUserPlace`).
-                  keepPlace?.();
-                  keepPlace = current.shown?.held ? holdUserPlace() : null;
-                  if (cause !== "press") return release();
-                  remeasure();
-                }),
-              ),
-              (stop) => Effect.sync(stop),
+            yield* registered(() =>
+              onCurrentLocation((at, cause, left) => {
+                const was = inside;
+                inside = Boolean(at && node.contains(at));
+                if (
+                  cause === "drop" &&
+                  was &&
+                  left?.matches(".lf-margin-preview-step")
+                ) {
+                  const close = node.querySelector(".lf-margin-preview-close");
+                  if (close) focusDestination(close, "return");
+                  return;
+                }
+                if (!inside || was || cause === "drop" || cause === "return") return;
+                // No reading brings the draw that shows what the thread held, so an
+                // arrival on a control in the card, as a press into its reply box or a
+                // Tab into its reply row, takes the hold a reading takes, which keeps
+                // what they arrived on where it stood (readings/user-place.js,
+                // `holdUserPlace`).
+                keepPlace?.();
+                keepPlace = current.shown?.held ? holdUserPlace() : null;
+                if (cause !== "press") return release();
+                remeasure();
+              }),
             );
             // Heard from the card's start, so no placement lands unheard, and in the task
             // it lands in.
@@ -720,13 +719,10 @@ const CardWork = Mount.makeStream(
             // last decision is measured against a drawing they no longer show, so they
             // drop that measure (held-news.ts, `decide`), and the card measures the
             // reading again once that draw stands (`run`).
-            yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                registry.subscribe(threadReadingAtom(key), (reading) => {
-                  if (reading) decideFor({ ...current, reading });
-                }),
-              ),
-              (stop) => Effect.sync(stop),
+            yield* registered(() =>
+              registry.subscribe(threadReadingAtom(key), (reading) => {
+                if (reading) decideFor({ ...current, reading });
+              }),
             );
             yield* Stream.runForEach(changes, (next) => Effect.sync(() => run(next)));
           }),
@@ -774,9 +770,9 @@ const AlreadyResolved = Command.make(
 );
 /** Resolves or reopens the thread as `press`, a press of its resolution on the surface
  *  `press.surface`, means (`ResolutionPress`): it shows what every place of the thread
- *  holds, then resolves or reopens it, and takes the user where the surface takes them
- *  (`landing`), as the floating panel's view does (thread.ts), else into the thread's
- *  card `node` (folding.ts, `changeResolution`). */
+ *  holds, then resolves or reopens it, and takes the user on in their walk (folding.ts,
+ *  `changeResolution`), else where the surface takes them (`landing`), as the floating
+ *  panel's view does (thread.ts), else into the thread's card `node`. */
 function pressResolution(
   {
     key,
@@ -786,6 +782,7 @@ function pressResolution(
   }                                                                         ,
   { node, landing }                                                       ,
   commands                              ,
+  read          ,
 ) {
   showHeld(key);
   const floats = surface === FLOATING;
@@ -822,6 +819,7 @@ function pressResolution(
     key,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
+    read,
     ...commands,
   });
 }
@@ -830,11 +828,11 @@ function pressResolution(
  *  which stands apart from its card. It means what it drew, even where a newer reading
  *  has yet to draw, and where the thread already stands as the press means it sends
  *  nothing (actions.js, `setResolved`). It shows what every place of the thread holds,
- *  then resolves or reopens it. Reopening lands in the thread's reply box; resolving leaves the user
- *  where they stand, and a seat whose closed Resolved disclosure the thread folds into
- *  puts them on its summary and brings it into view (inline.ts, `HandOn`). The panel's
- *  view first holds its height and reads where it takes the user once the thread has
- *  resolved or reopened (`PanelThread`, `resolving`): the next thread, or back. */
+ *  then resolves or reopens it. Reopening lands in the thread's reply box. Resolving goes
+ *  on to the next stop of the walk the user is in (folding.ts). Outside one it leaves them
+ *  where they stand, except that a seat whose closed Resolved disclosure the thread folds
+ *  into puts them on its summary and brings it into view (inline.ts, `HandOn`), and the
+ *  panel's view, which first holds its height, goes back (`PanelThread`, `resolving`). */
 export class ResolutionPress extends Command.Service                 ()(
   "ThreadCard.resolution",
   {
@@ -851,6 +849,7 @@ export class ResolutionPress extends Command.Service                 ()(
 export const threadResolution = ResolutionPress.toLayer(
   Effect.gen(function* () {
     const { commands } = yield* ThreadActions;
+    const registry = yield* AtomRegistry.AtomRegistry;
     return (press) =>
       Effect.gen(function* () {
         const panel =
@@ -859,11 +858,12 @@ export const threadResolution = ResolutionPress.toLayer(
             : null;
         yield* pressResolution(
           press,
-          panel?.resolving(press.key, press.reopen) ?? {
+          panel?.resolving(press.reopen) ?? {
             node: yield* cardNode,
             landing: null,
           },
           commands.resolution,
+          (atom) => registry.get(atom),
         );
       });
   }),
@@ -889,9 +889,7 @@ const ThreadCardNoDeps = Html.component({
     folded: Schema.Boolean,
     // Whether the surface is giving the thread up, as it fades out.
     leaving: Schema.optional(Schema.Boolean),
-    line: Schema.optional(
-      Schema.NullOr(Schema.declare((value)                    => isObject(value))),
-    ),
+    line: Schema.optional(Schema.NullOr(objectSchema          ())),
     region: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   model: Schema.Struct({

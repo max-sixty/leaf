@@ -7,12 +7,18 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as Posts from "../../../in_page/posts.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  appendComment,
   openPanelThread,
+  openThreads,
   pageComment,
   PANEL_THREAD,
   panelField,
+  pasteImage,
+  pressKeys,
   selectWords,
+  storedDraft,
   storedDrafts,
+  storedDraftText,
   textField,
   undo,
   writeField,
@@ -22,30 +28,32 @@ import { inPage } from "../../harness/in-page.ts";
 import { JOURNEY_V1, NOTED_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import {
   addTestWidgetPackage,
+  EXAMPLE_PACKAGES,
   leafPage,
   LONG_PAGE,
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
   draftControl,
+  expectPanelSays,
   holdMatching,
   openPage,
   panelMenu,
   panelSettled,
   panelView,
   pressDraftControl,
+  refuse,
   roundTrip,
   sending,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
-  appendComment,
   PANEL_REPLY,
   panelThread,
   SEATED_QUESTION_PAGE,
+  seedPanelThreads,
 } from "../threads/support.ts";
 import {
   anchoredCommentBoxQuote,
@@ -53,21 +61,15 @@ import {
   composeWith,
   draftTexts,
   expectErrorWaitsInMenu,
-  expectPanelSays,
   FIELD_SEND,
   fieldPress,
   openSeatBox,
   panelSays,
-  pasteImage,
   pendingText,
-  press,
   readCaret,
   restarting,
   SAMPLE_PNG,
-  seedPanelThreads,
   setCaret,
-  storedDraft,
-  storedDraftText,
   tabDrafts,
   untilDraftSettled,
 } from "./helpers.ts";
@@ -92,10 +94,6 @@ const WIDGET_WORDS_PAGE = leafPage(
     '<lf-options id="pick"><lf-option id="pick-a">Ship it</lf-option>' +
     '<lf-option id="pick-b">Hold it</lf-option></lf-options></lf-group>',
 );
-
-const EXAMPLE_PACKAGES = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
-) as readonly string[];
 
 async function openWithHeldEvents(page: Page, url: string) {
   const held = await holdMatching(page, () => true);
@@ -136,7 +134,7 @@ async function openHeldPassageComment(
 
 async function openHeldPanelReply(page: Page, serve: ServeFixture) {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Which job comes first?");
+  const root = await appendComment(served, "Which job comes first?");
   const held = await openWithHeldEvents(page, served.url);
   await openPanelThread(page, root);
   return { served, held, reply: page.locator(PANEL_REPLY) };
@@ -391,7 +389,7 @@ test("a refused selection comment leaves the words on their passage", async ({
     words,
     "ControlOrMeta+Enter",
   );
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(page.locator('leaf-text[name="reply"]:focus')).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await refuseRoute(page, route);
@@ -404,7 +402,7 @@ test("a refused selection comment leaves the words on their passage", async ({
   await expect(fieldPress(page).locator("kbd")).toHaveText(["g", "i"]);
 
   await page.locator("h1").click();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).toBeFocused();
   await expect(
     page.locator(".lf-anchored-comment-box-draft leaf-text"),
@@ -519,7 +517,7 @@ test("resume writing comes back to refused words at their end", async ({
   await expect(box).toHaveJSProperty("value", words);
   await page.keyboard.press("Escape");
   await page.locator("body").focus();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(box).toBeFocused();
   expect(await readCaret(box)).toEqual([words.length, words.length]);
   await consumeBrowserErrors(page, httpErrorConsole(400));
@@ -530,7 +528,7 @@ test("a page comment refused after another thread opened says where its words wa
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const other = appendComment(served, "Which job comes first?");
+  const other = await appendComment(served, "Which job comes first?");
   const held = await openWithHeldEvents(page, served.url);
   const words = "The page comment the server will refuse.";
   const box = await pageComment(page);
@@ -631,7 +629,7 @@ for (const [sentLabel, replySent] of [
       await expect(cover).toContainText("Comment not saved — refused before append");
       await page.keyboard.press("Escape");
       await expect(box).not.toBeFocused();
-      await press(page, "g", "i");
+      await pressKeys(page, "g", "i");
       await expect(box).toBeFocused();
       await expect(box).toHaveJSProperty("value", parent);
       await expect(cover).toBeHidden();
@@ -841,7 +839,7 @@ for (const [subject, send] of [
       const served = await serve(subject === "answer" ? QUESTION_PAGE : JOURNEY_V1);
       const said =
         subject === "rewrite"
-          ? appendComment(served, "Fit the bracket.", { id: "said" })
+          ? await appendComment(served, "Fit the bracket.", { id: "said" })
           : null;
       const held = await openWithHeldEvents(page, served.url);
       let box: Locator;
@@ -888,7 +886,7 @@ test("a reply held by a twice-refused comment is the one last written", async ({
   await refuseRoute(page, firstRoute);
   expect((await storedDraft(page, "general"))?.held).toBe("Child 1");
 
-  await press(page, "Escape", "g", "i");
+  await pressKeys(page, "Escape", "g", "i");
   await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
   await page.keyboard.press("Enter");
   const secondRoute = await held.next();
@@ -941,12 +939,12 @@ test("replies under two refused page comments both come back", async ({
   const secondRoute = await held.next();
   await refuseRoute(page, secondRoute);
   await held.release();
-  const general = (await storedDraft(page, "general")) ?? {};
-  expect((general.text ?? "").split("\n\n").sort()).toEqual([
+  const general = await storedDraft(page, "general");
+  expect((general?.text ?? "").split("\n\n").sort()).toEqual([
     "Comment 1.",
     "Comment 2.",
   ]);
-  expect((general.held ?? "").split("\n\n").sort()).toEqual(["Child 1", "Child 2"]);
+  expect((general?.held ?? "").split("\n\n").sort()).toEqual(["Child 1", "Child 2"]);
   await consumeBrowserErrors(
     page,
     httpErrorConsole(400),
@@ -976,7 +974,7 @@ test("a refused anchored comment's reply comes back with its resend", async ({
   await expectPanelSays(page, "Reply kept — it comes back once its comment is saved");
 
   await page.locator("h1").click();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   const field = page.locator(BOX);
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", parent);
@@ -990,6 +988,53 @@ test("a refused anchored comment's reply comes back with its resend", async ({
   const thread = page.locator(".lf-margin-preview .lf-page-thread");
   await expect(thread.locator("leaf-text").first()).toHaveJSProperty("value", reply);
   await consumeBrowserErrors(page, httpErrorConsole(400));
+});
+
+test("a reply kept under a refused comment stands in Drafts once the comment is erased", async ({
+  page,
+  serve,
+}) => {
+  const { served, held, route } = await openHeldPassageComment(page, serve, "Refused.");
+  const card = page.locator(".lf-margin-preview .lf-page-thread");
+  const reply = "The reply the user typed under it.";
+  await writeField(card.locator("leaf-text").first(), reply);
+  await refuseRoute(page, route);
+  await expectPanelSays(page, "Reply kept — it comes back once its comment is saved");
+  await page.locator("h1").click();
+  await pressKeys(page, "g", "i");
+  const field = page.locator(BOX);
+  await expect(field).toHaveJSProperty("value", "Refused.");
+
+  const cut = await page.route("**/api/draft", refuse);
+  await writeField(field, "");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => !dispatchEvent(new Event("beforeunload", { cancelable: true })),
+      ),
+    )
+    .toBe(true);
+  await cut.dispose();
+  await roundTrip(page);
+
+  await openThreads(page);
+  const row = page.locator(".lf-fp-draft");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(reply);
+  await row.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "");
+  await page.keyboard.type("Said another way.");
+  await page.keyboard.press("Enter");
+  await (await held.next()).continue();
+  await held.release();
+  await roundTrip(page);
+  expect((await served.readEvents()).at(-1)?.["text"]).toBe("Said another way.");
+  await expect(card.locator("leaf-text").first()).toHaveJSProperty("value", reply);
+  await consumeBrowserErrors(page, httpErrorConsole(400), {
+    code: "words-left-screen",
+    words: reply,
+  });
 });
 
 test("a refused comment takes its message back and returns the words", async ({
@@ -1043,7 +1088,7 @@ test("every message send says so to a user listening", async ({ page, serve }) =
 
 test("a first answer leaves a later send's words masked", async ({ page, serve }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1157,7 +1202,7 @@ test("a held reply send leaves the panel closed", async ({ page, serve }) => {
 
 test("a held reply send preserves a later scroll", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const [root] = seedPanelThreads(served, 1, 0, 20);
+  const [root] = await seedPanelThreads(served, 1, 0, 20);
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const view = await openPanelThread(page, root!);
@@ -1338,7 +1383,7 @@ test("a held thread send cannot clear a newer raw draft", async ({
   serve,
 }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1446,7 +1491,7 @@ test("taking back a message puts its words back in its box", async ({
   await expect(box).toHaveJSProperty("value", `${comment}\n\n${reply}`);
   expect(await draftTexts(page)).toEqual([`${comment}\n\n${reply}`]);
   await page.locator("body").focus();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(box).toBeFocused();
 });
 
@@ -1458,18 +1503,20 @@ for (const gesture of ["comment", "rewrite"] as const) {
     const served = await serve(LONG_PAGE);
     const words = "Words the user wrote, then took back.";
     const sent = gesture === "comment" ? words : "The words first sent.";
-    const root = appendComment(served, sent, { anchor: { element: "p3" } });
+    const root = await appendComment(served, sent, { anchor: { element: "p3" } });
     if (gesture === "rewrite") {
       let base = root;
       for (const text of ["The first rewrite.", words]) {
-        base = served.appendEvent({
-          kind: "edit",
-          author: "user",
-          revision: 1,
-          message: root,
-          base,
-          text,
-        }).id;
+        base = (
+          await served.appendEvent({
+            kind: "edit",
+            author: "user",
+            revision: 1,
+            message: root,
+            base,
+            text,
+          })
+        ).id;
       }
     }
     await openPage(page, served.url);
@@ -1478,7 +1525,7 @@ for (const gesture of ["comment", "rewrite"] as const) {
     await undo(page);
     if (gesture === "rewrite") await undo(page);
     await page.locator("body").focus();
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     const box = page.locator(gesture === "comment" ? BOX : ".lf-msg-editor leaf-text");
     await expect(box).toBeFocused();
     await expect(box).toHaveJSProperty("value", words);
@@ -1528,13 +1575,13 @@ for (const widget of ["lf-draft", "lf-options"] as const) {
     }
     expect(await draftTexts(page)).toEqual([words]);
     await page.locator("body").focus();
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     await expect(box).toBeFocused();
     await expect(box).toHaveJSProperty("value", words);
   });
 }
 
-test("a package widget that declares its words gets them back on undo", async ({
+test("a package widget's undone record waits for Resume writing", async ({
   isolatedSession,
   page,
   serve,
@@ -1566,8 +1613,10 @@ test("a package widget that declares its words gets them back on undo", async ({
   await expect(box).toHaveJSProperty("value", "");
   await undo(page);
   await expect(page.locator("#note .note-saved")).toHaveText("Saved words.");
-  await expect(box).toHaveJSProperty("value", words);
-  await page.locator("body").focus();
-  await press(page, "g", "i");
+  await expect(box).toHaveJSProperty("value", "");
+  const resume = page.locator(".lf-fp-field .lf-compose-press");
+  await expect(resume).toContainText("Resume writing");
+  await resume.click();
   await expect(box).toBeFocused();
+  await expect(box).toHaveJSProperty("value", words);
 });

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
-import { settled } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 
 // Each listener standing on the document and the window, as the browser keeps them: one
 // per target, type, listener and phase, gone once removed or its signal aborts.
@@ -85,7 +85,7 @@ const unframed = {
 // The commands the owners' keys offer, and the page's controls they add, as the
 // keyboard and the panel's menu read them.
 const commands = () =>
-  keyReading((atom) => documentRuntime.registry.get(atom))?.input.scopes.flatMap(
+  keyReading((atom) => documentRuntime.registry.get(atom)).input.scopes.flatMap(
     ({ rows }) => rows.map(({ command }) => command),
   );
 const rows = () =>

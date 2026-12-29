@@ -31,6 +31,7 @@ import {
   startLog,
 } from "../storage/files";
 import { StateHome } from "../storage/state-home";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment, appendRawRecord } from "../records/test-helpers";
 import { Claims } from "./claims";
 import { recordTaken } from "./codex";
@@ -44,7 +45,6 @@ import {
   makeAgentTestLayer,
   makeSpyFileLock,
   withAgentEnv,
-  writeJsonFile,
 } from "./test-helpers";
 import {
   Delivery,

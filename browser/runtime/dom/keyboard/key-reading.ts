@@ -4,7 +4,7 @@
    A key scope is what an owner's commands say now, as data: the command's id and words,
    its keys, and whether it would run. `readKeys` folds them into `KeyReading`, which the
    key listener, the platform's close request, `?`, tooltips, badges and
-   `aria-keyshortcuts` all read (keyboard.ts), so no two of them can disagree.
+   `aria-keyshortcuts` all read (shown-keys.ts), so no two of them can disagree.
 
    Scopes are read innermost first, in one order for every key:
    1. `over`: a layer standing over whatever the user is in, such as a tooltip, in the
@@ -93,13 +93,17 @@ export const KeyRow = Schema.Struct({
   // opens Go-to's for `g T`. On a row with no key of its own, it says how the command is
   // reached, which `?` writes before the command (`g T`). On a row with a key, it marks
   // the copy the door's scope offers of such a row, as Go-to offers `T`: the copy's owner
-  // passes its press on to the row it copies, which says it ran (keyboard.ts,
-  // `PressedKeys`), so the copy says nothing and `?` lists it by its own key.
+  // passes its press on to the row it copies, which says it ran (key-scopes.ts,
+  // `askKey`), so the copy says nothing and `?` lists it by its own key.
   through: Schema.optional(
     Schema.Struct({ command: Schema.String, binding: Schema.String }),
   ),
 });
 export type KeyRow = typeof KeyRow.Type;
+
+/** `"runs"` while a command is available now, else `"unavailable"`. */
+export const runsIf = (live: boolean): "runs" | "unavailable" =>
+  live ? "runs" : "unavailable";
 
 /** Go-to's way in, which a destination the page reaches through it names as its door
  *  (`through`), so `?` writes `g T` for Threads. */
@@ -115,7 +119,7 @@ export const MESSAGE_PLACES = ["card.messages", "card.latest", "card.opening"] a
  *  page's own. This is the one order of what closes next and of which mode answers a key:
  *  a surface the user is in closes before any of these, and the page's step comes after
  *  every surface has had its turn. */
-const PLACES = [
+export const PLACES = [
   // Over the user, page search only while they are in its field.
   "preview",
   "hint",

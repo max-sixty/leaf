@@ -2,19 +2,31 @@
  *  through news, presses, reflows and scrolls, panes included. */
 import type { Locator, Page } from "playwright/test";
 import type * as MarginCardPlacement from "../../../in_page/margin_card_placement.ts";
-import { PANEL_THREAD, textField, threadRow } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  commentOn,
+  PANEL_THREAD,
+  textField,
+  threadRow,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import {
   leafPage,
   LONG_PAGE,
-  runLeaf,
   type ServeFixture,
+  startWork,
 } from "../../harness/serve.ts";
 import {
+  expectKeyFaces,
+  expectNear,
+  expectNearObject,
   marginsLaidOut,
+  openNewPage,
   openPage,
+  PANEL,
   panelSettled,
   pressDraftControl,
   previewParts,
@@ -25,29 +37,17 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { PANEL } from "../navigation/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  cardAtRest,
-  markerFor,
-} from "../threads/support.ts";
-import { expectKeyFaces } from "../widgets/helpers.ts";
+import { cardAtRest, markerFor } from "../threads/support.ts";
 import {
   ACTION_ON_QUESTION,
   cardWrites,
   claimPage,
   COMMENT_ON_QUESTION,
-  commentOn,
-  expectBoxNear,
-  expectNear,
   LONG_THREAD_ROOT,
   marginCardInPage,
-  openNewPage,
   PARAGRAPH_ON_QUESTION,
-  readFixturePage,
-  scrollWrites,
 } from "./helpers.ts";
+import { scrollWrites } from "../../harness/watches.ts";
 
 const marginCardPlacement = inPage<typeof MarginCardPlacement>(
   "tests/in_page/margin_card_placement.js",
@@ -157,45 +157,35 @@ const readPaneCard = (page: Page, footId = "pane-body") =>
     footId,
   );
 
-async function startWorking(
-  pageDir: string,
-  env: NodeJS.ProcessEnv,
-  line: string,
-  subject: string,
-) {
-  const out = await runLeaf(
-    ["task", "create", pageDir, subject, "--title", line.slice(0, 80)],
-    env,
-  );
-  const { id } = JSON.parse(out.trim().split("\n").at(-1)!) as { id: string };
-  await runLeaf(["task", "status", pageDir, id, "running", "--text", line], env);
-}
-
 async function assertHeadLineWithNews(
   serve: ServeFixture,
   open: (url: string) => Promise<Page>,
   options: { readonly finger: boolean; readonly title?: string },
 ) {
   const served = await serve(PANEL_PAGE);
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "Keep the logo where it is",
-    anchor: { element: "h-how" },
-    ts: new Date(Date.now() - 51 * 24 * 60 * 60 * 1000).toISOString(),
-  }).id;
+  const root = (
+    await served.appendEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Keep the logo where it is",
+      anchor: { element: "h-how" },
+      ts: new Date(Date.now() - 51 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+  ).id;
   if (options.title) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "thread_title",
       author: "agent",
       thread: root,
       title: options.title,
     });
   }
-  const first = appendAgentReply(served, root, "The status line can drop one.");
+  const first = await appendAgentReply(served, root, "The status line can drop one.");
   if (options.title) {
-    appendComment(served, "Make the banner quieter", { anchor: { element: "h-how" } });
+    await appendComment(served, "Make the banner quieter", {
+      anchor: { element: "h-how" },
+    });
   }
   const page = await open(served.url);
 
@@ -206,7 +196,7 @@ async function assertHeadLineWithNews(
   await page.keyboard.type("Also check the dark scheme");
   await rendered(page);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "edit",
     author: "agent",
     agent: "Codex",
@@ -214,7 +204,7 @@ async function assertHeadLineWithNews(
     message: first.id,
     text: "The status line can drop one weight.",
   });
-  appendAgentReply(served, root, "And the banner can keep its own.");
+  await appendAgentReply(served, root, "And the banner can keep its own.");
   await told(page);
 
   const line = preview.locator(".lf-margin-thread-controls");
@@ -392,14 +382,13 @@ test.describe("margin card placement", () => {
 
   test("work on a pick under an open card leaves the card where it stands", async ({
     isolatedSession,
-    leafHost,
     page,
     serve,
   }) => {
     const served = await serve(PICK_UNDER_A_CARD, {
       events: [{ ...LONG_THREAD_ROOT, anchor: { element: "row" } }],
     });
-    await claimPage(served.pageDir, isolatedSession.env, leafHost);
+    await claimPage(served, isolatedSession.env);
     await openPage(page, served.url);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await resized(page, 1400, 900);
@@ -412,12 +401,9 @@ test.describe("margin card placement", () => {
     await sending(page, "the pick", () =>
       page.locator("#row").click({ position: { x: 20, y: 10 } }),
     );
-    await startWorking(
-      served.pageDir,
-      isolatedSession.env,
-      "Drawing the row",
-      "choice",
-    );
+    await startWork(served, "Drawing the row", {
+      subject: "choice",
+    });
     await told(page);
     await expect(markerFor(page, "choice")).toHaveAttribute("aria-label", /^On it\b/);
     for (let i = 0; i < 2; i += 1) {
@@ -430,14 +416,13 @@ test.describe("margin card placement", () => {
 
   test("a row arriving takes the room below the markers already seated", async ({
     isolatedSession,
-    leafHost,
     page,
     serve,
   }) => {
     const served = await serve(PICK_UNDER_A_CARD, {
       events: [{ ...LONG_THREAD_ROOT, anchor: { element: "row" } }],
     });
-    await claimPage(served.pageDir, isolatedSession.env, leafHost);
+    await claimPage(served, isolatedSession.env);
     await openPage(page, served.url);
     await resized(page, 1400, 900);
     await rendered(page);
@@ -446,12 +431,9 @@ test.describe("margin card placement", () => {
     await sending(page, "the pick", () =>
       page.locator("#two").click({ position: { x: 20, y: 10 } }),
     );
-    await startWorking(
-      served.pageDir,
-      isolatedSession.env,
-      "Keeping two rows",
-      "choice",
-    );
+    await startWork(served, "Keeping two rows", {
+      subject: "choice",
+    });
     await told(page);
     const work = page.locator('[data-lf-margin-for="choice"]');
     await expect(work.locator(".lf-margin-marker")).toHaveAttribute(
@@ -610,7 +592,7 @@ test.describe("margin card placement", () => {
     const served = await serve(QUESTION_PAGE, {
       events: [{ ...COMMENT_ON_QUESTION, id: commentId }],
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "resolve",
       author: "agent",
       agent: "Codex",
@@ -654,7 +636,7 @@ test.describe("margin card placement", () => {
         },
       ],
     });
-    appendAgentReply(served, root, "They fill 90 shelves. ".repeat(6));
+    await appendAgentReply(served, root, "They fill 90 shelves. ".repeat(6));
     await openPage(page, served.url);
     await resized(page, 1100, 860);
     const card = page.locator(".lf-margin-preview");
@@ -676,7 +658,7 @@ test.describe("margin card placement", () => {
     );
     await showOnPage(page);
     await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-    expectBoxNear(await stands(), pressed, 0.5);
+    expectNearObject(await stands(), pressed, 0.5);
 
     await page.mouse.move(60, 500);
     await page.mouse.wheel(0, 150);
@@ -858,8 +840,7 @@ test.describe("margin card placement", () => {
   });
 
   test("a focused thread covers the page's choice hints", async ({ page, serve }) => {
-    const { html, events } = readFixturePage("thread-choice-hints");
-    const served = await serve(html, { events });
+    const served = await serve.authored("thread-choice-hints");
     await openPage(page, served.url);
     await resized(page, 1100, 900);
     await page
@@ -1010,7 +991,7 @@ test.describe("margin card placement", () => {
           document.getElementById("log")!.getBoundingClientRect().top,
       ),
     ).toBe(true);
-    appendAgentReply(served, root, "Its first copy missed rows taken late.");
+    await appendAgentReply(served, root, "Its first copy missed rows taken late.");
     await told(page);
     await rendered(page);
     await page.mouse.wheel(0, -400);
@@ -1323,7 +1304,7 @@ test.describe("margin card placement", () => {
       "Detailed reply so the card is tall enough to span above the block. ".repeat(18);
     const pair = (id: string, element: string, text: string) => [
       {
-        kind: "comment",
+        kind: "comment" as const,
         author: "user" as const,
         revision: 1,
         id,
@@ -1331,7 +1312,7 @@ test.describe("margin card placement", () => {
         anchor: { element },
       },
       {
-        kind: "reply",
+        kind: "reply" as const,
         author: "agent" as const,
         agent: "Test",
         revision: 1,
@@ -1616,7 +1597,7 @@ test.describe("margin card placement", () => {
     });
     await scrollSettled(page, "#rev-body");
     await rendered(page);
-    expectBoxNear((await bar.boundingBox())!, footBar, 0.5);
+    expectNearObject((await bar.boundingBox())!, footBar, 0.5);
     await page.keyboard.press("Escape");
     await rendered(page);
 
@@ -1708,7 +1689,8 @@ async function openWorkingCard(
   scrollToEnd = false,
 ) {
   const served = await serve(PANEL_PAGE);
-  const root = served.appendEvent(commentOn(element, "Make the banner quieter")).id;
+  const root = (await served.appendEvent(commentOn(element, "Make the banner quieter")))
+    .id;
   const says = async (text: string, ephemeral = true) => {
     await served.postReply({ parent: root, responds: root }, text, { ephemeral });
     if (page.url() !== "about:blank") await told(page);
@@ -1749,9 +1731,9 @@ test("a card below its words takes news without moving its controls", async ({
   await expect(working).toContainText("before and after the change");
   await cardAtRest(page);
   const [grown, ...held] = await boxesOf(card, ...controls);
-  expectBoxNear(grown!, { ...opened!, height: grown!.height }, 0.5);
+  expectNearObject(grown!, { ...opened!, height: grown!.height }, 0.5);
   expect(grown!.height).toBeGreaterThan(opened!.height);
-  held.forEach((at, i) => expectBoxNear(at, stood[i]!, 0.5));
+  held.forEach((at, i) => expectNearObject(at, stood[i]!, 0.5));
 
   await box.click();
   await page.keyboard.type("Also check the dark scheme");
@@ -1765,7 +1747,7 @@ test("a card below its words takes news without moving its controls", async ({
   expect(await news.evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);
   await rendered(page);
   (await boxesOf(card, box, send, ...controls)).forEach((at, i) =>
-    expectBoxNear(at, writing[i]!, 0.5),
+    expectNearObject(at, writing[i]!, 0.5),
   );
 
   await news.click();
@@ -1774,7 +1756,7 @@ test("a card below its words takes news without moving its controls", async ({
   await cardAtRest(page);
   const [moved, ...after] = await boxesOf(box, ...controls);
   expect(moved!.y).toBeGreaterThan(writing[1]!.y + 20);
-  after.forEach((at, i) => expectBoxNear(at, writing[i + 3]!, 0.5));
+  after.forEach((at, i) => expectNearObject(at, writing[i + 3]!, 0.5));
 });
 
 test("a card above its words rises for news unless the user is on a message", async ({
@@ -1802,7 +1784,7 @@ test("a card above its words rises for news unless the user is on a message", as
     await expect(working).toContainText(step.slice(0, 30));
     await cardAtRest(page);
     expect((await card.boundingBox())!.y).toBeLessThan(opened!.y - 10);
-    expectBoxNear((await box.boundingBox())!, writing!, 0.5);
+    expectNearObject((await box.boundingBox())!, writing!, 0.5);
   };
   await rises(LONG_STEP);
   await page.keyboard.press("Escape");
@@ -1818,7 +1800,7 @@ test("a card above its words rises for news unless the user is on a message", as
   await rendered(page);
   await expect(working).toContainText("both schemes");
   await expect(card.locator(".lf-thread-news")).toHaveCount(0);
-  expectBoxNear((await card.boundingBox())!, reading, 0.5);
+  expectNearObject((await card.boundingBox())!, reading, 0.5);
   await card.getByRole("button", { name: "Close thread card" }).click();
   await expect(card).toBeHidden();
   await marker.click();

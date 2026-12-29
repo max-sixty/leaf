@@ -9,12 +9,14 @@ import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import type * as WorkItems from "../../../in_page/work_items.ts";
 import {
+  marginControl,
   openPanelThread,
   openQuestions,
   openThreads,
   PANEL_THREAD,
   panelField,
   reviseSource,
+  userComment,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -29,10 +31,11 @@ import { readMark } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import {
   compareWith,
+  expectKeyFaces,
   heldFrames,
   openPage,
-  paneScrollBehavior,
   panelSettled,
+  paneScrollBehavior,
   rendered,
   resized,
   roundTrip,
@@ -40,14 +43,11 @@ import {
   sending,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { expectQuestionsAnswered, suggestionControl } from "../projection/helpers.ts";
+import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import {
   BINDING_BADGE_PAGE,
-  expectKeyFaces,
   expectWalkPosition,
   KEPT_IN_VIEW,
-  serveShipReview,
-  userComment,
   walkPosition,
   wheelTo,
 } from "./helpers.ts";
@@ -174,21 +174,21 @@ interface QuestionWalkWindow extends Window {
   afterPress?: [string, number];
 }
 
-function panelComment(
+async function panelComment(
   served: ServedPage,
   text: string,
   anchor?: Readonly<Record<string, unknown>>,
-): string {
-  return served.appendEvent(userComment(text, anchor)).id;
+): Promise<string> {
+  return (await served.appendEvent(userComment(text, anchor))).id;
 }
 
-function answeredComment(
+async function answeredComment(
   served: ServedPage,
   text: string,
   anchor: Readonly<Record<string, unknown>>,
-): string {
-  const root = panelComment(served, text, anchor);
-  served.appendEvent({
+): Promise<string> {
+  const root = await panelComment(served, text, anchor);
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -816,12 +816,12 @@ test("thread widget question walk orders by page passage and leaves its card on 
   page,
   serve,
 }) => {
-  const served = await serveShipReview(serve);
+  const served = await serve.authored("ship-review");
   await openPage(page, served.url);
 
   await test.step("q reaches a thread reply's question through its margin card and Escape dismisses it", async () => {
     await page.keyboard.press("q");
-    const item = page.locator(`${CARD} lf-group[data-lf-question]`);
+    const item = page.locator(`${CARD} lf-group[data-lf-in-question]`);
     await expect(item).toBeFocused();
     await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -839,7 +839,7 @@ test("thread widget question walk orders by page passage and leaves its card on 
     await panelSettled(second, true, "threads");
     await second.locator("h1").focus();
     await second.keyboard.press("q");
-    await expect(second.locator(`${CARD} lf-group[data-lf-question]`)).toBeFocused();
+    await expect(second.locator(`${CARD} lf-group[data-lf-in-question]`)).toBeFocused();
 
     // Escape leaves one layer a press: the card beside its passage, then Threads.
     await second.keyboard.press("Escape");
@@ -914,8 +914,8 @@ test("questions sharing context keep their source identity", async ({
   const rowBox = (await page.locator(".lf-fp-row").boundingBox())!;
   expect(secondBox.y).toBeGreaterThanOrEqual(0);
   expect(secondBox.y + secondBox.height).toBeLessThanOrEqual(rowBox.y);
-  await expect(page.locator("#second")).toHaveAttribute("data-lf-question", "1");
-  await expect(page.locator("#shared")).not.toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#second")).toHaveAttribute("data-lf-in-question", "1");
+  await expect(page.locator("#shared")).not.toHaveAttribute("data-lf-in-question", "1");
 
   await page.keyboard.press("Shift+q");
   await expect(page.locator("#first")).toBeFocused();
@@ -1475,7 +1475,7 @@ test("the question walk measures from chrome only where the chrome holds a quest
     ),
     { comments: 2 },
   );
-  const reply = served.appendEvent({
+  const reply = await served.appendEvent({
     kind: "comment",
     author: "agent",
     revision: 1,
@@ -1518,7 +1518,7 @@ test("walking to a question shows its discussion clear of its choices", async ({
   serve,
 }) => {
   const served = await serve(TALL_QUESTION_THREAD_PAGE);
-  const root = answeredComment(served, "The disk cache costs more.", {
+  const root = await answeredComment(served, "The disk cache costs more.", {
     element: "cache-ask",
   });
   await openPage(page, served.url);
@@ -1552,7 +1552,7 @@ test("walking to a question on a phone continues its discussion in the panel", a
   serve,
 }) => {
   const served = await serve(TALL_QUESTION_THREAD_PAGE);
-  const root = answeredComment(served, "The disk cache costs more.", {
+  const root = await answeredComment(served, "The disk cache costs more.", {
     element: "cache-ask",
   });
   await openPage(page, served.url);
@@ -1583,10 +1583,10 @@ for (const family of ["decision", "suggestion"] as const) {
       `<p id="passage" tabindex="0">Read this background before deciding.</p>${item}`,
     );
     const served = await serve(source);
-    const passive = panelComment(served, "Remember the background.", {
+    const passive = await panelComment(served, "Remember the background.", {
       element: "passage",
     });
-    const root = answeredComment(served, "Please compare the alternatives.", {
+    const root = await answeredComment(served, "Please compare the alternatives.", {
       element: "work",
     });
     await openPage(page, served.url);
@@ -1606,7 +1606,7 @@ for (const family of ["decision", "suggestion"] as const) {
     if (family === "decision") {
       await page.keyboard.press("Tab");
     } else {
-      await suggestionControl(page, "work", "accept").focus();
+      await marginControl(page, "suggestion:work", "accept").focus();
     }
     expect(await navigationQuestionWalk.call("questionHeld", page)).toBe("work");
     await rendered(page);
@@ -1618,14 +1618,14 @@ for (const family of ["decision", "suggestion"] as const) {
 
 test("a question and its thread are one current target", async ({ page, serve }) => {
   const served = await serve(QUESTION_THREAD_PAGE);
-  panelComment(served, "Budgets are tight.", {
+  await panelComment(served, "Budgets are tight.", {
     element: "lead",
     quote: "latency budgets",
   });
-  const aboutQuestion = answeredComment(served, "The disk cache costs more.", {
+  const aboutQuestion = await answeredComment(served, "The disk cache costs more.", {
     element: "cache-ask",
   });
-  const aboutTask = panelComment(served, "Doubling is a lot.", {
+  const aboutTask = await panelComment(served, "Doubling is a lot.", {
     element: "retry",
   });
   await openPage(page, served.url);
@@ -1642,7 +1642,7 @@ test("a question and its thread are one current target", async ({ page, serve })
   await expect(questionThread.locator("leaf-text")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(questionThread).toBeFocused();
-  await expect(item).toHaveAttribute("data-lf-question", "1");
+  await expect(item).toHaveAttribute("data-lf-in-question", "1");
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
@@ -1660,7 +1660,7 @@ test("a question and its thread are one current target", async ({ page, serve })
   ).toBeFocused();
   await page.keyboard.press("Shift+t");
   await expect(questionThread).toBeFocused();
-  await expect(item).toHaveAttribute("data-lf-question", "1");
+  await expect(item).toHaveAttribute("data-lf-in-question", "1");
 
   // The thread on the task leaves the question inside it with the user.
   for (const next of ["#ship-ask", "#retry-ask", "#cache-ask"]) {
@@ -1675,10 +1675,10 @@ for (const digit of ["1", "2"])
     serve,
   }) => {
     const served = await serve(QUESTION_THREAD_PAGE);
-    const root = panelComment(served, "The disk cache costs more.", {
+    const root = await panelComment(served, "The disk cache costs more.", {
       element: "cache-ask",
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Claude",
@@ -1708,7 +1708,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
   serve,
 }) => {
   const served = await serve(QUESTION_THREAD_PAGE);
-  answeredComment(served, "The disk cache costs more.", { element: "cache-ask" });
+  await answeredComment(served, "The disk cache costs more.", { element: "cache-ask" });
   await openPage(page, served.url);
   const ask = page.locator("#cache-ask");
   const thread = page.locator(".lf-margin-preview .lf-page-thread");
@@ -1719,7 +1719,7 @@ test("an answer given from a thread leaves the Questions walk standing", async (
   await page.keyboard.press("Escape");
   await expect(thread).toBeFocused();
   await sending(page, "the answer", () => page.keyboard.press("1"));
-  await expect(ask).not.toHaveAttribute("data-lf-question", "1");
+  await expect(ask).not.toHaveAttribute("data-lf-in-question", "1");
   await rendered(page);
   await expectWalkPosition(page, "2 questions");
 });
@@ -1740,7 +1740,7 @@ test("c continues the card beside a question in a commented block", async ({
 </lf-options></lf-group></section>`,
     ),
   );
-  const root = answeredComment(served, "Need better choices.", {
+  const root = await answeredComment(served, "Need better choices.", {
     element: "calls",
   });
   await openPage(page, served.url);
@@ -1811,10 +1811,10 @@ test("a question in a reply is where the user stands once answered", async ({
   serve,
 }) => {
   const served = await serve(QUESTION_THREAD_PAGE, { files: SHOT_FILES });
-  const aboutQuestion = panelComment(served, "Which one lasts longer?", {
+  const aboutQuestion = await panelComment(served, "Which one lasts longer?", {
     element: "cache-ask",
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -1840,8 +1840,11 @@ test("a question in a reply is where the user stands once answered", async ({
   await expect(contributed).toBeVisible();
   await contributed.focus();
   expect(await navigationQuestionWalk.call("placeFor", contributed)).toBe("cache-ask");
-  await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-question", "1");
-  await expect(page.locator("#cache-ask")).not.toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-in-question", "1");
+  await expect(page.locator("#cache-ask")).not.toHaveAttribute(
+    "data-lf-in-question",
+    "1",
+  );
   await page.keyboard.press("q");
   await expect(page.locator("#ship-ask")).toBeFocused();
   await openPanelThread(page, aboutQuestion);
@@ -1851,25 +1854,31 @@ test("a question in a reply is where the user stands once answered", async ({
   await expect(option).toHaveAttribute("selected", "");
   await roundTrip(page);
   await option.locator(".lf-pick").focus();
-  await expect(page.locator("#cache-ask")).not.toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#cache-ask")).not.toHaveAttribute(
+    "data-lf-in-question",
+    "1",
+  );
   await page.keyboard.press("1");
   await roundTrip(page);
   await expect(page.locator("#cache-disk")).not.toHaveAttribute("selected", "");
 
   await expect(option).not.toHaveAttribute("selected", "");
   await contributed.focus();
-  await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#follow-ask")).toHaveAttribute("data-lf-in-question", "1");
   await page.keyboard.press("1");
   await roundTrip(page);
   await expect(option).toHaveAttribute("selected", "");
 
-  await expect(page.locator("#cache-ask")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#cache-ask")).toHaveAttribute("data-lf-in-question", "1");
   await page.keyboard.press("1");
   await roundTrip(page);
   await expect(page.locator("#cache-disk")).toHaveAttribute("selected", "");
   await expect(page.locator("#follow-yes")).toHaveAttribute("selected", "");
   await expect(contributed).toBeFocused();
-  await expect(page.locator("#cache-ask")).not.toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#cache-ask")).not.toHaveAttribute(
+    "data-lf-in-question",
+    "1",
+  );
 });
 
 test("a thread takes the digits of the questions it asks in turn", async ({
@@ -1883,7 +1892,7 @@ test("a thread takes the digits of the questions it asks in turn", async ({
   );
   const events = [
     {
-      kind: "comment",
+      kind: "comment" as const,
       author: "agent" as const,
       agent: "Claude",
       revision: 1,
@@ -1895,7 +1904,7 @@ test("a thread takes the digits of the questions it asks in turn", async ({
         '<lf-option id="first-inline">Inline them</lf-option></lf-options>',
     },
     {
-      kind: "reply",
+      kind: "reply" as const,
       author: "user" as const,
       revision: 1,
       id: "why",
@@ -1903,7 +1912,7 @@ test("a thread takes the digits of the questions it asks in turn", async ({
       text: "What would inlining take?",
     },
     {
-      kind: "reply",
+      kind: "reply" as const,
       author: "agent" as const,
       agent: "Claude",
       revision: 1,
@@ -1923,14 +1932,14 @@ test("a thread takes the digits of the questions it asks in turn", async ({
   await page.keyboard.press("t");
   const thread = page.locator(`${CARD} .lf-page-thread[data-lf-thread="ask"]`);
   await expect(thread).toBeFocused();
-  await expect(page.locator("#second")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#second")).toHaveAttribute("data-lf-in-question", "1");
   await expectKeyFaces(page.locator("#second-here .lf-key-badge"), "2");
   await page.keyboard.press("2");
   await expect(page.locator("#second-here")).toHaveAttribute("selected", "");
   await roundTrip(page);
   await expect(page.locator("#first lf-option[selected]")).toHaveCount(0);
   await expect(thread).toBeFocused();
-  await expect(page.locator("#third")).toHaveAttribute("data-lf-question", "1");
+  await expect(page.locator("#third")).toHaveAttribute("data-lf-in-question", "1");
 
   await openPanelThread(page, "ask");
   await expect(panelField(page)).toBeFocused();
@@ -1993,7 +2002,7 @@ test("a click on an answer in a thread leaves the user on the thread", async ({
       '<lf-option id="below-later">Later</lf-option></lf-options></lf-group>',
   );
   const ask = {
-    kind: "comment",
+    kind: "comment" as const,
     author: "agent" as const,
     agent: "Claude",
     revision: 1,
@@ -2019,7 +2028,7 @@ test("a click on an answer in a thread leaves the user on the thread", async ({
 });
 
 const askedAt = (id: string, anchor?: Readonly<Record<string, string>>) => ({
-  kind: "comment",
+  kind: "comment" as const,
   author: "agent" as const,
   agent: "Claude",
   revision: 1,
@@ -2225,7 +2234,7 @@ test("q goes on past a question whose answer the agent dropped", async ({
     detail: { value: ["ship-yes"] },
     answered: true,
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "pickup",
     author: "page",
     events: [answer.id],
@@ -2333,7 +2342,7 @@ test("a question landed in a pane keeps its ring inside the pane", async ({
   await page.keyboard.press("q");
   const item = page.locator("#pane-decision");
   await expect(item).toBeFocused();
-  await expect(item).toHaveAttribute("data-lf-question", "1");
+  await expect(item).toHaveAttribute("data-lf-in-question", "1");
   await scrollSettled(page, "#ask-detail > :not(header, footer)");
   await expect(item).toBeInViewport();
   const [focused, scrolled] = await page.evaluate(
@@ -2379,7 +2388,7 @@ test("the ring round a question stands clear of its words", async ({
   await page.keyboard.press("q");
   let question = page.locator("#rollout");
   await expect(question).toBeFocused();
-  await expect(question).toHaveAttribute("data-lf-question", "1");
+  await expect(question).toHaveAttribute("data-lf-in-question", "1");
   let ring = await ringGeometry(question);
   expect(ring.ringLeft + ring.width).toBeLessThan(await askWordsLeft(page));
   const regionGap = await page.evaluate(() =>
@@ -2400,7 +2409,7 @@ test("the ring round a question stands clear of its words", async ({
   await workspacePage.keyboard.press("q");
   question = workspacePage.locator("#rollout");
   await expect(question).toBeFocused();
-  await expect(question).toHaveAttribute("data-lf-question", "1");
+  await expect(question).toHaveAttribute("data-lf-in-question", "1");
   ring = await ringGeometry(question);
   expect(ring.offset).toBeGreaterThan(0);
   expect(ring.ringTop).toBeGreaterThanOrEqual(0);
@@ -2421,7 +2430,7 @@ for (const where of ["margin", "panel"] as const) {
         where === "margin"
           ? { element: section, quote: `Paragraph ${section.slice(1)}.` }
           : undefined;
-      const root = served.appendEvent(userComment(`Q${n}?`, anchor)).id;
+      const root = (await served.appendEvent(userComment(`Q${n}?`, anchor))).id;
       await runLeaf(
         [
           "thread",

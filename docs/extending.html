@@ -462,7 +462,7 @@ leaf package check packages/signoff --render</code></pre>
               This is the whole <code>registry.json</code> of another widget,
               <code>lf-verdict</code>, which asks whether to ship a release. The
               <code>lf-signoff</code> that <code>package init</code> wrote has no
-              <code>visual</code> or <code>awaits</code>: it records an answer without
+              <code>visual</code> or <code>question</code>: it records an answer without
               asking for one.
             </p>
             <pre id="verdict-registry"><code class="language-json">{
@@ -476,7 +476,7 @@ leaf package check packages/signoff --render</code></pre>
     "verbs": {
       "decide": { "record": { "attr": "verdict" } }
     },
-    "awaits": { "value": "decide" },
+    "question": { "answer": "decide" },
     "visual": { "prefixes": ["choice:"] },
     "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
@@ -509,11 +509,11 @@ leaf package check packages/signoff --render</code></pre>
                 <code>verdict</code> attribute, whose schema sets which answers Leaf
                 accepts.
               </dd>
-              <dt><code>awaits</code></dt>
+              <dt><code>question</code></dt>
               <dd>
                 Puts the question in Questions, the user’s list of what waits on them,
-                until <code>decide</code> has a value. Leave <code>awaits</code> out for
-                a widget that records without asking. The page’s author puts an
+                until <code>decide</code> has a value. Leave <code>question</code> out
+                for a widget that records without asking. The page’s author puts an
                 <code>lf-group</code> around the widget, and its heading is the
                 question. A <code>label</code> on the group replaces the heading there,
                 and the page doesn’t show it.
@@ -527,12 +527,12 @@ leaf package check packages/signoff --render</code></pre>
             <p>
               <a href="#keys">Registry keys</a> has the rest. For
               <a href="#check">a page that selects the package</a>, this command prints
-              the fields that <code>verbs</code> and <code>awaits</code> take and the
+              the fields that <code>verbs</code> and <code>question</code> take and the
               attributes that every widget shares:
             </p>
             <pre
               id="page-reference-command"
-            ><code class="language-bash">leaf page reference PAGE | jq '.["$verbs"], .["$awaits"], .["$attributes"]'</code></pre>
+            ><code class="language-bash">leaf page reference PAGE | jq '.["$verbs"], .["$question"], .["$attributes"]'</code></pre>
           </section>
           <section id="module">
             <h2>The module</h2>
@@ -689,8 +689,8 @@ leaf package check packages/signoff --render</code></pre>
               <code>"owners": ["lf-list"]</code>, naming the widget’s tag, and no
               module. The widget’s own declaration has
               <code>"content": "members"</code>. <code>verbs</code> and
-              <code>awaits</code> stay on the widget’s tag. The widget’s module gets the
-              elements in <code>h.props.children</code>, each with its
+              <code>question</code> stay on the widget’s tag. The widget’s module gets
+              the elements in <code>h.props.children</code>, each with its
               <code>attrs</code>. That array also holds the author’s line breaks, as
               strings, which your code has to skip.
             </p>
@@ -720,7 +720,7 @@ leaf package check packages/signoff --render</code></pre>
             <p id="record-done">
               To wait until the user presses Done, declare a second verb for that press,
               such as <code>"done": { "detail": {} }</code>, and test it in
-              <code>answered</code> instead. <code>awaits</code> still names the verb
+              <code>answered</code> instead. <code>question</code> still names the verb
               that holds the answer.
             </p>
             <p id="record-restated">
@@ -1328,7 +1328,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               A widget’s declaration in <code>registry.json</code> can hold any of these
               keys. Most need only a few: <a href="#attributes">attributes</a>,
               <a href="#content">content</a>, <a href="#verbs">verbs</a>,
-              <a href="#awaits">awaits</a> and <a href="#example">example</a>.
+              <a href="#question">question</a> and <a href="#example">example</a>.
             </p>
             <p id="keys-source">
               A name that starts with <code>$</code>, such as <code>$verbs</code>, is an
@@ -1684,7 +1684,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <h2>Asking the user</h2>
             <p id="progress-lists-subjects">
               A widget asks when its declaration has
-              <a href="#awaits"><code>awaits</code></a
+              <a href="#question"><code>question</code></a
               >. To ask about something that isn’t a widget, such as a paragraph or a
               chart, the agent opens a thread on it with <code>--question</code>, and
               the user’s reply answers it. Either way, the question stays in

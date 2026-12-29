@@ -192,7 +192,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { scrollDrawn } from "../../dom/arrivals.js";
 import { roomChanged } from "../page-geometry.js";
-import { moveScrollerBy, scrollToEnd, scrollLimit } from "../../dom/scrolling.js";
+import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
+import { scrollLimit } from "../../lib/scroll-range.js";
 import {
 
   createStateAtom,
@@ -270,7 +271,7 @@ import {
 } from "../../lib/shadow-tree.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-
+import { runsIf,               } from "../../dom/keyboard/key-reading.js";
 import { threadFocusDestination } from "../../records/thread/focus.js";
 import {
   cardsDrawnAtom,
@@ -284,9 +285,9 @@ import { inHandAtom } from "../../records/editor-sessions.js";
 import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
 import { draftIn } from "../../records/draft-editors.js";
-import { alike } from "../../records/drafts.js";
+import { alike } from "../../base/snapshot.js";
 import { MarginChrome } from "../margin-chrome.js";
-import { contents, registered } from "../../lib/effect-helpers.js";
+import { contents, objectSchema, registered } from "../../lib/effect-helpers.js";
 
 
 import {
@@ -314,9 +315,6 @@ import {
 
 
 
-
-const isObject = (value         )                  =>
-  typeof value === "object" && value !== null;
 
 /** Placement and transcript bookkeeping for the thread the card draws, which the card's
  *  placement (`CardMount`) keeps for as long as it draws that thread. Which thread it
@@ -379,9 +377,8 @@ const isObject = (value         )                  =>
 
 
 
-const ShownCard = Schema.NullOr(
-  Schema.declare((value)                          => isObject(value)),
-);
+const ShownCardPropsSchema = objectSchema                ();
+const ShownCard = Schema.NullOr(ShownCardPropsSchema);
 const MarginCardProps = Schema.Struct({
   shown: ShownCard,
   // Whether the entry the card hangs from stands to be returned to (`cardKeys`).
@@ -400,7 +397,7 @@ const MarginCardModel = Schema.Struct({
 const MarginCardMessage = UiSchema.TaggedEnum({
   Opened: {},
   Closing: {
-    snapshot: Schema.declare((value)                          => isObject(value)),
+    snapshot: ShownCardPropsSchema,
   },
   FadeFinished: {},
   // What the thread the card draws said (`actOn`).
@@ -439,7 +436,7 @@ const cardKeys = (threadKey        , opener         , first         )           
       title: "back to the margin entry",
       repeat: true,
       listed: "keys",
-      does: opener && first ? "runs" : "unavailable",
+      does: runsIf(opener && first),
     },
   ],
 });
@@ -1317,102 +1314,99 @@ export function createMarginCard({
                 placeNow(active);
               };
 
-              yield* Effect.acquireRelease(
-                Effect.sync(() => {
-                  const carry = surfaceGrip({
-                    surface: card,
-                    bounds: (() =>
-                      commentBoundary({
-                        context: session?.context,
-                      }))              ,
-                    dropped: (box) => {
-                      const active = session;
-                      if (!active) return;
-                      if (box) {
-                        active.width = box.width;
-                        active.side.adopt({
-                          box,
-                          placement: { ...active.side.capture(), moved: true },
-                        });
-                      }
-                      clearMotion();
-                      placeThread();
-                    },
-                  });
-                  carryPlaced = carry.placed;
-                  const faceSizes = sizeObserver(() => {
+              yield* registered(() => {
+                const carry = surfaceGrip({
+                  surface: card,
+                  bounds: (() =>
+                    commentBoundary({
+                      context: session?.context,
+                    }))              ,
+                  dropped: (box) => {
                     const active = session;
-                    if (
-                      !active ||
-                      !card.hasAttribute("data-lf-thread-placement") ||
-                      card.hasAttribute("data-lf-carried") ||
-                      running
-                    )
-                      return;
-                    placeNow(active);
-                  });
-                  faceSizes.observe(face);
-                  // Words typed in the card stop its opening's motion, and a move into or out
-                  // of its reply places it again, as the line it keeps still may change.
-                  const typed = () => clearMotion();
-                  card.addEventListener("input", typed);
-                  const stopLocation = onCurrentLocation((node, cause, left) => {
-                    const into =
-                      node &&
-                      under(node, card) &&
-                      closestAcross(node, ".lf-thread-reply") &&
-                      cause !== "return" &&
-                      cause !== "drop";
-                    const row =
-                      left &&
-                      under(left, card) &&
-                      closestAcross(left, ".lf-thread-reply");
-                    if (into) schedule();
-                    else if (row && !(node && under(node, row))) afterPress(schedule);
-                  });
-                  const offFlow = declareOffFlowSurface(card, {
-                    standing: () => {
-                      const active = session;
-                      if (!active || card.hasAttribute("data-lf-carried")) return null;
-                      if (driver.resized()) {
-                        const before = landed.peek();
-                        return placeNow(active)
-                          ? until(answered(active.threadKey, before))
-                          : null;
-                      }
-                      // Tab can finish a walk and enter its card in one task.
-                      // The CSS anchor follows the passage at the next layout.
-                      return scrollDrawn()?.then(() => session === active) ?? null;
-                    },
-                    subject: () => {
-                      const subject = subjectNow();
-                      if (!subject) return null;
-                      const words = targetRange(passageOf(subject));
-                      return words && !words.collapsed
-                        ? words
-                        : (subject.point ?? subject.target);
-                    },
-                    bringBack: () => {
-                      const subject = subjectNow();
-                      return scrollToElement(
-                        subject?.point ?? subject?.target ?? openerControl(readAtom),
-                        "nearest",
-                      );
-                    },
-                  });
-                  return () => {
-                    offFlow();
-                    stopLocation();
-                    card.removeEventListener("input", typed);
-                    faceSizes.disconnect();
-                    carry.stop();
-                    retire();
+                    if (!active) return;
+                    if (box) {
+                      active.width = box.width;
+                      active.side.adopt({
+                        box,
+                        placement: { ...active.side.capture(), moved: true },
+                      });
+                    }
                     clearMotion();
-                    driver.stop();
-                  };
-                }),
-                (stop) => Effect.sync(stop),
-              );
+                    placeThread();
+                  },
+                });
+                carryPlaced = carry.placed;
+                const faceSizes = sizeObserver(() => {
+                  const active = session;
+                  if (
+                    !active ||
+                    !card.hasAttribute("data-lf-thread-placement") ||
+                    card.hasAttribute("data-lf-carried") ||
+                    running
+                  )
+                    return;
+                  placeNow(active);
+                });
+                faceSizes.observe(face);
+                // Words typed in the card stop its opening's motion, and a move into or out
+                // of its reply places it again, as the line it keeps still may change.
+                const typed = () => clearMotion();
+                card.addEventListener("input", typed);
+                const stopLocation = onCurrentLocation((node, cause, left) => {
+                  const into =
+                    node &&
+                    under(node, card) &&
+                    closestAcross(node, ".lf-thread-reply") &&
+                    cause !== "return" &&
+                    cause !== "drop";
+                  const row =
+                    left &&
+                    under(left, card) &&
+                    closestAcross(left, ".lf-thread-reply");
+                  if (into) schedule();
+                  else if (row && !(node && under(node, row))) afterPress(schedule);
+                });
+                const offFlow = declareOffFlowSurface(card, {
+                  standing: () => {
+                    const active = session;
+                    if (!active || card.hasAttribute("data-lf-carried")) return null;
+                    if (driver.resized()) {
+                      const before = landed.peek();
+                      return placeNow(active)
+                        ? until(answered(active.threadKey, before))
+                        : null;
+                    }
+                    // Tab can finish a walk and enter its card in one task.
+                    // The CSS anchor follows the passage at the next layout.
+                    return scrollDrawn()?.then(() => session === active) ?? null;
+                  },
+                  subject: () => {
+                    const subject = subjectNow();
+                    if (!subject) return null;
+                    const words = targetRange(passageOf(subject));
+                    return words && !words.collapsed
+                      ? words
+                      : (subject.point ?? subject.target);
+                  },
+                  bringBack: () => {
+                    const subject = subjectNow();
+                    return scrollToElement(
+                      subject?.point ?? subject?.target ?? openerControl(readAtom),
+                      "nearest",
+                    );
+                  },
+                });
+                return () => {
+                  offFlow();
+                  stopLocation();
+                  card.removeEventListener("input", typed);
+                  faceSizes.disconnect();
+                  carry.stop();
+                  retire();
+                  clearMotion();
+                  driver.stop();
+                };
+              });
               yield* registered(() =>
                 registry.subscribe(rowMoved, () => session && placeNow(session)),
               );
@@ -1443,16 +1437,20 @@ export function createMarginCard({
   function actOn(event                  ) {
     switch (event._tag) {
       case "Stepped":
-        return stepPreviewThread(event.delta);
+        stepPreviewThread(event.delta);
+        break;
       case "Dismissed":
-        return dismiss();
+        dismiss();
+        break;
       // The panel takes the thread, and the card goes as the reading moves it.
       case "OpenedInPanel":
-        return openInPanel(event.id);
+        openInPanel(event.id);
+        break;
       // The line the card keeps still may follow what the reply box holds (`keptLine`),
       // so the card places again in the next frame (`CardMount`).
       case "ReplyChanged":
-        return invalidate(roomMoved);
+        invalidate(roomMoved);
+        break;
     }
   }
   // The reading moved the card's thread elsewhere (`close`); a place the margin has yet

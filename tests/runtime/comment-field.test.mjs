@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { byUser } from "./user-event.mjs";
+import { settled as drawn } from "./timing.mjs";
 
 // The page's server, which takes each draft the boxes' owners keep (records/drafts.js).
 const canonical = document.createElement("link");
@@ -36,13 +37,11 @@ const { handKey } = await import("/runtime/base/field-keys.js");
 const { keyReading } = await import("/runtime/dom/keyboard/shown-keys.js");
 const { mountField, type } = await import("./comment-fields.mjs");
 
-const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 // The keys that run `command` where the user is now, as the keyboard drawn beside a box
 // reads them (`keyed`).
 const keysOf = (command) =>
-  (keyReading(readAtom)?.reading.bindings ?? [])
-    .filter(({ to }) => to.command === command)
+  keyReading(readAtom)
+    .reading.bindings.filter(({ to }) => to.command === command)
     .map(({ binding }) => binding);
 
 // A box writing `draft`, holding `words`, as an owner draws it, beside the keyboard where
@@ -275,6 +274,8 @@ test("boxes drawn and taken away leave no mounted registry nodes behind", async 
   const warm = box(t, draft);
   await drawn();
   warm.remove();
+  // The registry drops a node the task after its last reader goes.
+  await drawn();
   await drawn();
   const baseline = documentRuntime.registry.getNodes().size;
   for (let i = 0; i < 5; i += 1) {
@@ -282,6 +283,7 @@ test("boxes drawn and taken away leave no mounted registry nodes behind", async 
     await drawn();
     field.remove();
   }
+  await drawn();
   await drawn();
   assert.equal(documentRuntime.registry.getNodes().size, baseline);
 });
@@ -490,7 +492,7 @@ test("words a refusal gives back ahead of a dictating box's own stop its dictati
 
 test("a send seated outside its box is the box's send press: over an error it only lifts it and puts the caret at the words' end, else it sends the box's words and leaves the user in the box", async (t) => {
   const draft = "field-seated";
-  const field = box(t, draft, "Seated words", {
+  const field = box(t, draft, "  Seated words\n", {
     seated: true,
     content: "always",
     sends: "save",
@@ -516,7 +518,7 @@ test("a send seated outside its box is the box's send press: over an error it on
   await drawn();
   assert.equal(field.box.querySelector(".lf-compose-error").hidden, true);
   assert.equal(document.activeElement, editor);
-  assert.deepEqual([editor.selectionStart, editor.selectionEnd], [12, 12]);
+  assert.deepEqual([editor.selectionStart, editor.selectionEnd], [15, 15]);
   assert.deepEqual(
     field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
     [],
@@ -529,8 +531,7 @@ test("a send seated outside its box is the box's send press: over an error it on
     [
       {
         _tag: "RequestedSend",
-        text: "Seated words",
-        raw: "Seated words",
+        text: "  Seated words\n",
         alternate: false,
         lands: true,
       },
@@ -734,7 +735,6 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
     {
       _tag: "RequestedSend",
       text: picture,
-      raw: picture,
       alternate,
       lands,
     },

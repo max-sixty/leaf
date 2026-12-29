@@ -5,10 +5,16 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ThreadsLayout from "../../../in_page/threads_layout.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
   panelField,
+  pasteImage,
   selectWords,
   writeField,
 } from "../../harness/actions.ts";
@@ -24,6 +30,7 @@ import {
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
+  expectNear,
   holdMatching,
   oneFrame,
   openPage,
@@ -34,16 +41,11 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { MARGIN_EDITOR_ROOTS, pasteImage } from "../drafts/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
-  appendAgentReply,
-  appendComment,
-  appendUserReply,
   cardAtRest,
   exampleMediaBytes,
-  expectClose,
   LANDING_WORDS,
   longDiffThread,
   marginCard,
@@ -60,10 +62,6 @@ const shadowDecl = (tag: string) => ({
   shadow: true,
   example: `<${tag} id="example"></${tag}>`,
 });
-
-interface EditorRootsWin extends Window {
-  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
-}
 
 async function namedInPlace(
   page: Page,
@@ -94,10 +92,10 @@ async function namedInPlace(
   await expect(heading.locator(".lf-thread-name-pending")).toBeVisible();
   await rendered(page);
   const pending = await where();
-  expectClose(pending.card, before.card, 0.5);
-  expectClose(pending.words, before.words, 0.5);
+  expectNear(pending.card, before.card, 0.5);
+  expectNear(pending.words, before.words, 0.5);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "thread_title",
     author: "agent",
     agent: "Codex",
@@ -110,14 +108,14 @@ async function namedInPlace(
   await expect(heading).toBeVisible();
   await rendered(page);
   const titled = await where();
-  expectClose(titled.card, before.card, 0.5);
-  expectClose(titled.words, before.words, 0.5);
+  expectNear(titled.card, before.card, 0.5);
+  expectNear(titled.words, before.words, 0.5);
 }
 
 async function wordsAsDrawn(locator: Locator) {
   return locator.evaluate((node) => {
     const words =
-      (window as EditorRootsWin).marginEditorRoots
+      (window as EditorRootsWindow).editorRoots
         ?.get(node)
         ?.querySelector(".cm-content") ?? node;
     const lines = new Map<number, string>();
@@ -152,13 +150,13 @@ for (const [touch, surface] of [
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(
+    const root = await appendComment(
       served,
       "testing",
       surface === "panel" ? undefined : { anchor: { element: "lede" } },
     );
-    appendUserReply(served, root, "Another thought on the same passage.");
-    appendAgentReply(served, root, "Testing received successfully.");
+    await appendUserReply(served, root, "Another thought on the same passage.");
+    await appendAgentReply(served, root, "Testing received successfully.");
 
     const page = await openPage(
       await browser.newPage({ hasTouch: touch, isMobile: touch }),
@@ -247,7 +245,7 @@ test("a sent comment's card stays put until its title comes", async ({
 
 test("a card's head line keeps its height in large type", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Is the workshop room accessible?", {
+  const root = await appendComment(served, "Is the workshop room accessible?", {
     anchor: { element: "h-how" },
   });
   await openPage(page, served.url);
@@ -267,7 +265,7 @@ test("a page's columns for its own sections leave a card's thread whole", async 
   const columns =
     "<style>section:not(.plain) { display: grid; grid-template-columns: 1fr 1fr; }</style>";
   const served = await serve(PANEL_PAGE.replace("</head>", `${columns}</head>`));
-  const root = appendComment(served, "Is the workshop room accessible?", {
+  const root = await appendComment(served, "Is the workshop room accessible?", {
     anchor: { element: "h-how" },
   });
   await openPage(page, served.url);
@@ -283,11 +281,11 @@ test("a later message copies its markdown from the card's edge", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Can it **wait**?", {
+  const root = await appendComment(served, "Can it **wait**?", {
     anchor: { element: "lede" },
   });
   const source = "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away";
-  appendAgentReply(served, root, source);
+  await appendAgentReply(served, root, source);
   const context = await browser.newContext();
   await allowClipboard(context);
   const page = await openPage(await context.newPage(), served.url);
@@ -331,7 +329,7 @@ test("a later message copies its markdown from the card's edge", async ({
       .querySelector(".lf-margin-preview-close")!
       .getBoundingClientRect().right,
   }));
-  expectClose(edges.copy, edges.close, 1);
+  expectNear(edges.copy, edges.close, 1);
 
   await page.keyboard.press("ControlOrMeta+c");
   await expect(reply.locator(".lf-msg-copy")).toHaveAttribute(
@@ -419,9 +417,9 @@ test("a head's words take its controls' room while they hide", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -540,7 +538,7 @@ test("a head's words take its controls' room while they hide", async ({
     const whole = steps[0]!;
     const finalWidths = steps.at(-1)!;
     for (let i = 0; i < parts.length; i += 1) {
-      expectClose(finalWidths[i]!, least[i]!, 0.05);
+      expectNear(finalWidths[i]!, least[i]!, 0.05);
     }
     for (const widths of steps) {
       for (let at = 0; at < parts.length; at += 1) {
@@ -568,10 +566,10 @@ test("a margin message copy keeps its edge when send motion ends", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Opening turn.", {
+  const root = await appendComment(served, "Opening turn.", {
     anchor: { element: "how-store" },
   });
-  appendAgentReply(served, root, "A reply with words to copy. ".repeat(8));
+  await appendAgentReply(served, root, "A reply with words to copy. ".repeat(8));
   await openPage(page, served.url);
   await resized(page, 1200, 520);
   await markerFor(page, "how-store").click();
@@ -602,16 +600,16 @@ test("a margin message copy keeps its edge when send motion ends", async ({
         };
       });
     const moving = await readEdges();
-    expectClose(moving.top, 0, 1);
-    expectClose(moving.right, moving.cardEnd, 1);
+    expectNear(moving.top, 0, 1);
+    expectNear(moving.right, moving.cardEnd, 1);
     await page.waitForFunction(
       () => !document.querySelector(".lf-margin-preview-card")!.getAnimations().length,
     );
     await rendered(page);
     const settled = await readEdges();
-    expectClose(settled.right, moving.right, 1);
-    expectClose(settled.top, moving.top, 1);
-    expectClose(settled.cardEnd, moving.cardEnd, 1);
+    expectNear(settled.right, moving.right, 1);
+    expectNear(settled.top, moving.top, 1);
+    expectNear(settled.cardEnd, moving.cardEnd, 1);
     await route.continue();
     await roundTrip(page);
   } finally {
@@ -624,10 +622,10 @@ test("the user's words end where the agent's do", async ({ page, serve }) => {
     "Check that these balance robust interfaces with code simplicity, deferring " +
     "to standards and the browser wherever they can, and keeping the code simple.";
   const served = await serve(THREAD_DIFF_PAGE);
-  const panelRoot = appendComment(served, words);
-  appendAgentReply(served, panelRoot, words);
-  const seatRoot = appendComment(served, words, { anchor: { element: "cd-q" } });
-  appendAgentReply(served, seatRoot, words);
+  const panelRoot = await appendComment(served, words);
+  await appendAgentReply(served, panelRoot, words);
+  const seatRoot = await appendComment(served, words, { anchor: { element: "cd-q" } });
+  await appendAgentReply(served, seatRoot, words);
 
   await openPage(page, served.url);
   await resized(page, 1280, 900);
@@ -651,7 +649,7 @@ test("the user's words end where the agent's do", async ({ page, serve }) => {
       const agent = thread.locator(".lf-msg[data-lf-author=agent]");
       await expect(agent).toContainText("Check that these");
       await rendered(page);
-      expectClose(await readWordsEnd(agent), await readWordsEnd(user), 0.5);
+      expectNear(await readWordsEnd(agent), await readWordsEnd(user), 0.5);
     });
   }
 });
@@ -663,7 +661,7 @@ for (const finger of [false, true] as const) {
   }) => {
     const { served, root } = await longDiffThread(serve);
     const context = await browser.newContext({ hasTouch: finger, isMobile: finger });
-    await context.addInitScript(MARGIN_EDITOR_ROOTS);
+    await context.addInitScript(EDITOR_ROOTS);
     const page = await openPage(await context.newPage(), served.url);
     await resized(page, 1280, 900);
     const words = LANDING_WORDS.trim();
@@ -704,7 +702,7 @@ for (const finger of [false, true] as const) {
         await rendered(page);
         const drawn = await wordsAsDrawn(sent);
         expect(drawn.lines).toEqual(typed.lines);
-        expectClose(drawn.end, typed.end, 0.5);
+        expectNear(drawn.end, typed.end, 0.5);
       });
     }
   });
@@ -715,9 +713,9 @@ test("opening message reactions does not reflow the thread", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const first = appendComment(served, "Keep the route visible.");
-  appendAgentReply(served, first, "The route stays beside the choice.");
-  appendUserReply(served, first, "Keep the cap visible too.");
+  const first = await appendComment(served, "Keep the route visible.");
+  await appendAgentReply(served, first, "The route stays beside the choice.");
+  await appendUserReply(served, first, "Keep the cap visible too.");
 
   await openPage(page, served.url);
   const view = await openPanelThread(page, first);
@@ -1206,8 +1204,8 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
     ).replace("<body>", '<body data-annotations="page">'),
     { packages: ["ui"], reading: false },
   );
-  const root = appendComment(served, "A user note on the tinted panel.");
-  appendAgentReply(served, root, "An agent reply on the tinted panel.");
+  const root = await appendComment(served, "A user note on the tinted panel.");
+  await appendAgentReply(served, root, "An agent reply on the tinted panel.");
 
   await openPage(page, served.url);
   const card = await openPanelThread(page, root);
@@ -1315,11 +1313,11 @@ test("a thread card opens on its latest message and fades where words run on", a
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, `Opening turn. ${LANDING_WORDS}`, {
+  const root = await appendComment(served, `Opening turn. ${LANDING_WORDS}`, {
     anchor: { element: "how-store" },
   });
   for (let turn = 1; turn < 12; turn += 1) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: turn % 2 ? "agent" : "user",
       parent: root,
@@ -1408,9 +1406,9 @@ test("Save takes the press where a thread's jump stood before the edit", async (
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, `Opening turn. ${LANDING_WORDS}`);
+  const root = await appendComment(served, `Opening turn. ${LANDING_WORDS}`);
   for (let turn = 1; turn < 12; turn += 1) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: turn % 2 ? "agent" : "user",
       parent: root,
@@ -1456,17 +1454,17 @@ test(
   "a phone's thread jumps clear Copy link and message controls in LTR, RTL, and touch margin cards",
   { tag: "@webkit" },
   async ({ browser, browserName, serve }) => {
-    const seedThread = (served: ServedPage, rtl: boolean, anchored: boolean) => {
+    const seedThread = async (served: ServedPage, rtl: boolean, anchored: boolean) => {
       const words = rtl
         ? "يتحقق ربان الميناء من جدول المد والجزر قبل مغادرة العبارة الصباحية من الرصيف الجنوبي."
         : LANDING_WORDS;
-      const root = appendComment(
+      const root = await appendComment(
         served,
         rtl ? `الرسالة الأولى. ${words}` : `Opening turn. ${words}`,
         anchored ? { anchor: { element: "how-store" } } : {},
       );
       for (let turn = 1; turn < 25; turn += 1) {
-        served.appendEvent({
+        await served.appendEvent({
           kind: "reply",
           author: turn % 2 ? "agent" : "user",
           parent: root,
@@ -1540,13 +1538,13 @@ test(
     };
 
     const ltrServed = await serve(PANEL_PAGE);
-    const ltrRoot = seedThread(ltrServed, false, false);
+    const ltrRoot = await seedThread(ltrServed, false, false);
     const rtlServed = await serve(
       PANEL_PAGE.replace('<html lang="en">', '<html lang="ar" dir="rtl">'),
     );
-    const rtlRoot = seedThread(rtlServed, true, false);
+    const rtlRoot = await seedThread(rtlServed, true, false);
     const marginServed = await serve(PANEL_PAGE);
-    const marginRoot = seedThread(marginServed, false, true);
+    const marginRoot = await seedThread(marginServed, false, true);
 
     // 1. Phone (402×714 touch) in LTR, open and while replying with keyboard up.
     const phoneCtx = await browser.newContext({
@@ -1692,8 +1690,8 @@ test("a zoomed window places floating surfaces by their held edges", async ({
   await resized(page, 605, 898);
   const readings = await threadsLayout.call("zoomedPlacements", page);
   for (const reading of readings) {
-    expectClose(reading.right, reading.targetRight, 0.5);
-    expectClose(reading.bottom, reading.targetTop, 0.5);
+    expectNear(reading.right, reading.targetRight, 0.5);
+    expectNear(reading.bottom, reading.targetTop, 0.5);
   }
 });
 
@@ -1702,7 +1700,7 @@ test("a dropped surface keeps its box until placement commits", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  appendComment(served, "Keep this explanation.", {
+  await appendComment(served, "Keep this explanation.", {
     anchor: { element: "how-store" },
   });
 
@@ -1752,12 +1750,12 @@ test("a dropped surface keeps its box until placement commits", async ({
         (el) => (el as HTMLElement & { lfDroppedBox?: DOMRect }).lfDroppedBox ?? null,
       );
       expect(released).not.toBeNull();
-      expectClose(released!.x, held.x, 0.5);
-      expectClose(released!.y, held.y, 0.5);
+      expectNear(released!.x, held.x, 0.5);
+      expectNear(released!.y, held.y, 0.5);
       await expect(holder).not.toHaveAttribute("data-lf-carried", "");
       const landed = (await holder.boundingBox())!;
-      expectClose(landed.x, held.x, 0.5);
-      expectClose(landed.y, held.y, 0.5);
+      expectNear(landed.x, held.x, 0.5);
+      expectNear(landed.y, held.y, 0.5);
     });
   }
 });
@@ -1767,7 +1765,7 @@ test("a carried card travels with the pointer when turned", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  appendComment(served, "Keep this explanation.", {
+  await appendComment(served, "Keep this explanation.", {
     anchor: { element: "how-store" },
   });
 
@@ -1805,8 +1803,8 @@ test("a carried card travels with the pointer when turned", async ({
       await oneFrame(page);
       const held = (await card.boundingBox())!;
       await page.mouse.up();
-      expectClose(held.x - resting.x, -40, 0.5);
-      expectClose(held.y - resting.y, -30, 0.5);
+      expectNear(held.x - resting.x, -40, 0.5);
+      expectNear(held.y - resting.y, -30, 0.5);
     });
   }
 });
@@ -1899,7 +1897,7 @@ test("a scaled floating draft keeps its room when its passage scrolls away", asy
     (el) =>
       el.getBoundingClientRect().width / Number.parseFloat(getComputedStyle(el).width),
   );
-  expectClose(scale, 1.2, 0.001);
+  expectNear(scale, 1.2, 0.001);
 
   await page.mouse.move(20, 100);
   await page.mouse.wheel(0, 1000);

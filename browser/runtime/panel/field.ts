@@ -41,8 +41,8 @@ import { letGo } from "../readings/let-go.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
-import { sameAddress } from "../dom/keyboard/key-reading.js";
-import { askKey } from "../dom/keyboard/outside-keys.js";
+import { runsIf, sameAddress } from "../dom/keyboard/key-reading.js";
+import { askKey } from "../dom/keyboard/key-scopes.js";
 import { keyReading, modeSays } from "../dom/keyboard/shown-keys.js";
 import { latestOffered, versionsAtom } from "../features/version-picker.js";
 import {
@@ -103,7 +103,7 @@ import {
 import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
-import { NEXT_THREAD, THREAD_WALK } from "./thread-walk.js";
+import { THREAD_WALK } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes, type StatusWord } from "./panel-helpers.js";
@@ -150,14 +150,19 @@ const pressKeys = (press: FieldPress, get: AtomRead) => {
   const command = commandOf(press, get);
   return command === null ? [] : pressesOf(get, command);
 };
-// Whether a notice's press acts now. A Resolve chooses its Next thread as it resolves,
-// before its landing moves the user on, so the press acts only while the thread walk
-// would take them anywhere (records/walks.ts, `walkLeads`): not once the Resolve has
-// moved them on to the last open thread. Whether it stands at the field's end is the
+// Whether a notice's press acts now. A Resolve offers its walk's press before its
+// landing, so the press acts only while that walk would take the user anywhere
+// (records/walks.ts, `walkLeads`): not once the Resolve has moved them on to the last
+// stop. Whether it stands at the field's end is the
 // field readings' (`stands`); whether the notice offers it, so its words show, is
 // `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
-const noticeActs = (press: FieldPress, get: AtomRead) =>
-  commandOf(press, get) !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
+const noticeActs = (press: FieldPress, get: AtomRead) => {
+  const command = commandOf(press, get);
+  const walk = [THREAD_WALK, QUESTION_WALK].find(
+    (one) => one.press?.command === command,
+  );
+  return !walk || walkLeads(walk, get);
+};
 const noticeRuns = (press: FieldPress, get: AtomRead) =>
   pressKeys(press, get).length > 0 && noticeActs(press, get);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
@@ -214,16 +219,19 @@ const SHOWN_FOLDED: ReadonlySet<string> = new Set([
 // The walk the panel shows (records/walk-position.js, `shownWalk`) where it applies in
 // the current mode, or null where a mode other than the one the walk began in holds the
 // page.
-function activeWalk(get: AtomRead, read = shownWalk) {
+function activeWalk(
+  get: AtomRead,
+  read: (get: AtomRead) => ReturnType<typeof shownWalk> | WalkReading = shownWalk,
+) {
   const walk = read(get);
   if (!walk) return null;
-  const mode = keyReading(get)?.reading.mode?.exit.command ?? null;
+  const mode = keyReading(get).reading.mode?.exit.command ?? null;
   return !mode || walk.mode === mode ? walk : null;
 }
 
 // Change pips and Next change belong to the open comparison even between walks.
 // Only a step can supply the folded icon's peek.
-export const fieldWalk = (get: AtomRead, read = shownWalk) =>
+export const fieldWalk = (get: AtomRead, read?: Parameters<typeof activeWalk>[1]) =>
   activeWalk(get, read) ?? restingWalk(get);
 
 // A notice or the Go-to filter while its sequence waits for a key.
@@ -231,9 +239,10 @@ export const fieldWalk = (get: AtomRead, read = shownWalk) =>
 // out: the page field's words say each fact `standing` does (`STANDING`), the page beside
 // the folded icon shows others (`SHOWN_FOLDED`), and a thread's field says none. A field's
 // end may offer the notice's press (`noticeRuns`), which those words don't say, on touch
-// as on desktop, so the notice then shows. The icon's peek draws no press (`pressless`),
-// so nothing there keeps a notice past its time (`held`). A walk over its list says its
-// place alone.
+// as on desktop, so the notice then shows. A notice stands past its time (`held`) to keep
+// its press under the user's hand, so not where there is none: on the icon's peek, which
+// draws no press (`pressless`), or once the press no longer acts (`noticeActs`). A walk
+// over its list says its place alone.
 function passingFacts(
   says: ReadonlySet<string>,
   get: AtomRead,
@@ -243,7 +252,8 @@ function passingFacts(
   const goTo = goToWords(get);
   const offers = !pressless && notice.press !== null && noticeRuns(notice.press, get);
   const said = notice.about !== null && !offers && says.has(notice.about);
-  const over = pressless && notice.held;
+  const acts = !notice.press || noticeActs(notice.press, get);
+  const over = notice.held && (pressless || !acts);
   return {
     notice: notice.visible && !said && !over ? notice : null,
     goTo,
@@ -420,12 +430,12 @@ export const createField = Effect.fnUntraced(function* (
   // stands only where the page shows keys. It reads the mode from the keyboard's
   // reading, as `fieldExit` does.
   function modeClose(get: AtomRead): BoxPress | null {
-    const held = keyReading(get)?.reading.mode;
+    const held = keyReading(get).reading.mode;
     const exit = held
       ? readPageControls(get, { exitOnly: true }).find((entry) => entry.exit)
       : null;
     if (!held || !exit) return null;
-    const reading = keyReading(get)?.reading;
+    const reading = keyReading(get).reading;
     const ends =
       reading?.closes && reading.mode
         ? sameAddress(reading.closes, reading.mode.exit)
@@ -709,7 +719,7 @@ export const createField = Effect.fnUntraced(function* (
       // Mod+Shift+s on the page's box: what it does now, and whether it would.
       saves: {
         title: holdsDraft(get, PAGE_DRAFT) ? "save draft" : "restore draft",
-        does: closed ? ("unavailable" as const) : ("runs" as const),
+        does: runsIf(!closed),
       },
     };
   }

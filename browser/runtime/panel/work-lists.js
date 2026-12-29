@@ -27,6 +27,8 @@ import { elementMatrix } from "../dom/element-axes.js";
 import { focused, pressLed } from "../dom/focus.js";
 import { inlineText,             } from "../lib/inline.js";
 import { closestAcross } from "../lib/shadow-tree.js";
+import { stepStanding,                   } from "../lib/standing-mark.js";
+import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { elementById } from "../readings/passages.js";
@@ -84,28 +86,17 @@ const ITEM = ".lf-fp-work-item";
 
 
 
-// What each state reads as to assistive tech, which hears no mark, and its mark, a ring
-// where it has none.
-const STATES = Object.freeze({
-  waiting: "Not started",
-  running: "Under way",
-  done: "Done",
-  failed: "Failed",
-  dropped: "Dropped",
-});
-const MARKS                                   = Object.freeze({
-  done: "check",
-  running: "activity",
-  stalled: "waiting",
-  on_hold: "pause",
-  failed: "cross",
-  dropped: "subtract",
-});
 // Tasks' order: what may need the user, then what the agent has in hand, then the rest.
-const ORDER = ["stalled", "failed", "running", "waiting", "on_hold", "later"];
+const ORDER                          = [
+  "stalled",
+  "failed",
+  "running",
+  "waiting",
+  "on_hold",
+  "later",
+];
 
 /** A line of a list, as `work-list-view.ts` draws it. */
-
 
 
 
@@ -161,39 +152,32 @@ const withSteps = (step          )             => [
 const isAsked = ({ record, steps }          ) =>
   !steps.length && record.next_actor === "user";
 
-// Where a step stands, and for an ended one how it ended. Work the agent hasn't taken in
-// waits its turn, however long it has.
-const faceOf = ({ outcome, lead }          ) =>
-  outcome ??
-  (lead.state === "ended"
-    ? "done"
-    : lead.reason === "undelivered"
-      ? "waiting"
-      : lead.state);
-const orderOf = (step          ) => ORDER.indexOf(faceOf(step));
+const orderOf = (step          ) => ORDER.indexOf(stepStanding(step));
+const wentWrong = (step          ) =>
+  ["stalled", "failed"].includes(stepStanding(step));
 
-// A stalled, on-hold, deferred, or reason-bearing step (terminal dialog, handed back)
-// says so in the word its record says on every other surface, and one waiting on the
-// user says that.
-const wordOf = (step          , agent        ) => {
-  const face = faceOf(step);
-  if (step.outcome === null && (!(face in STATES) || step.lead.reason !== null))
-    return ownTaskWord(step.lead, agent).text;
-  return face === "waiting" && step.lead.next_actor === "user"
-    ? "Waiting on me"
-    : STATES[face                       ];
-};
+// What a step's mark reads as to assistive tech, which hears no mark: how it ended,
+// whose turn its question is, or the word its task says on every other surface.
+const wordOf = ({ outcome, lead }          , standing              , agent        ) =>
+  outcome
+    ? capitalized(outcome)
+    : standing === "user"
+      ? "Waiting on me"
+      : standing === "agent"
+        ? `Waiting on ${agent}`
+        : ownTaskWord(lead, agent).text;
 
-// A goal without the questions in it, which stands where the agent's own work on it does.
+// A goal without the questions in it, which stands where the agent's own work on it does:
+// where it waits on a question, at a step that stopped or runs, else as one not started.
+// The question it waits on ends its line (`waits`).
 const ownWork = (goal          )           => {
   const steps = goal.steps.filter(({ record }) => isTask(record)).map(ownWork);
+  if (goal.lead === goal.record || isTask(goal.lead)) return { ...goal, steps };
   const speaks = steps
     .flatMap(withSteps)
-    .filter(({ record, open }) => open && record.next_actor === "agent")
-    .toSorted((one, other) => orderOf(one) - orderOf(other))
-    .find(({ record }) => ["stalled", "running"].includes(record.state));
-  const lead = goal.lead.next_actor === "user" && speaks ? speaks.record : goal.lead;
-  return { ...goal, steps, lead };
+    .filter(({ record, open }) => open && ["stalled", "running"].includes(record.state))
+    .toSorted((one, other) => orderOf(one) - orderOf(other))[0];
+  return { ...goal, steps, lead: speaks?.record ?? goal.record };
 };
 // The steps that failed in a goal still open, unless what opened under one took its place.
 const failedIn = (step          )             =>
@@ -281,7 +265,7 @@ const emptyListText = (owner               , get           = readAtom) =>
 // list follows the walk rather than standing where it was.
 const walkedStop = (get           = readAtom) => {
   const walk = shownWalk(get);
-  return walk?.kind === "work-list" ? walk.target : null;
+  return walk?.kind === "question" ? walk.target : null;
 };
 
 // An own task's word in a message's head hands its task here
@@ -394,7 +378,8 @@ export const createWorkLists = Effect.gen(function* () {
     drawing             ,
     { also = []                     , whole = false } = {},
   )           {
-    const { lead, outcome, open, done, total } = ownWork(step);
+    const own = ownWork(step);
+    const { lead, outcome, open, done, total } = own;
     const { id } = step.record;
     const stands = get(listsAtom).standing.get(id);
     const item = stands?.item ?? unlisted(step.record);
@@ -495,8 +480,7 @@ export const createWorkLists = Effect.gen(function* () {
     const question = work ? questionFor(get, id) : null;
     const answer =
       question?.source.kind === "widget" ? answerWordsWith(get, question) : null;
-    const speaks =
-      isGoal && outcome === null && lead.next_actor === "agent" && lead !== step.record;
+    const speaks = isGoal && outcome === null && lead !== step.record;
     // What was last said of it: the step that speaks for a goal, what a question asks or
     // how it was answered, or a task's own answer, state and line.
     const result = answer || (ending ? workResult(get, item) : null);
@@ -522,12 +506,11 @@ export const createWorkLists = Effect.gen(function* () {
             ],
     );
     const since = isGoal && open ? null : (work?.since ?? ending?.ended ?? null);
-    const face = faceOf(ownWork(step));
+    const standing = stepStanding(own);
     // A goal standing open leaves the questions of the goals in it to their lines.
     const asked = (opened ? step.steps : step.steps.flatMap(withSteps)).find(
       isAsked,
     )?.record;
-    const asks = outcome === null && item.record.next_actor === "user" && !isGoal;
     return {
       key: id,
       list,
@@ -535,14 +518,8 @@ export const createWorkLists = Effect.gen(function* () {
       questionId: record?.id ?? null,
       walked,
       name,
-      asks,
-      face,
-      word:
-        isGoal && open
-          ? `${wordOf(step, agent)}, ${done} of ${total}`
-          : wordOf(step, agent),
-      mark: asks ? "inbox" : isGoal && open ? null : (MARKS[face] ?? null),
-      share: isGoal && open ? done / Math.max(total, 1) : null,
+      standing,
+      word: wordOf(own, standing, agent),
       count: isGoal ? `${done} of ${total}` : null,
       said,
       whole,
@@ -605,10 +582,7 @@ export const createWorkLists = Effect.gen(function* () {
     return new Map(
       [...goals.map(ownWork), ...loose(agent), ...failed]
         .toSorted((one, other) => orderOf(one) - orderOf(other))
-        .map((step) => [
-          step.record.id,
-          { also: [], whole: ["stalled", "failed"].includes(faceOf(step)) },
-        ]),
+        .map((step) => [step.record.id, { also: [], whole: wentWrong(step) }]),
     );
   };
   // The lines the list opened with stand in their places while it does, and under a view
@@ -662,7 +636,7 @@ export const createWorkLists = Effect.gen(function* () {
         return [lineOf(get, steps.get(id) ?? leaf(record), drawing, line)];
       const goal = goalOf(id)?.record;
       const under = goal ? workListTitleWith(get, goal) : null;
-      return [{ ...lineOf(get, leaf(record), drawing, line), under }];
+      return [{ ...lineOf(get, leaf(record), drawing, line), under, word: null }];
     });
     // What went wrong in a goal stands in its story while that is open.
     const under = ({ steps }          )           =>
@@ -681,7 +655,7 @@ export const createWorkLists = Effect.gen(function* () {
     );
     const isOpen = get(panelAtom).unfolded.has(DONE);
     const digits = lines.find(
-      ({ asks, opened, answers }) => asks && opened && answers.kind === "choices",
+      ({ opened, answers }) => opened && answers.kind === "choices",
     );
     return {
       empty: lines.length ? null : emptyListText(owner, get),

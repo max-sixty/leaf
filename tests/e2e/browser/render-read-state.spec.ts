@@ -3,20 +3,24 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as AdoptedState from "../../in_page/adopted_state.ts";
 import type * as RenderReadState from "../../in_page/render_read_state.ts";
 import {
+  appendComment,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
+  setVisibility,
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
-import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
+import { leafPage, type ServedPage } from "../harness/serve.ts";
 import { PROBE_POLL_MS } from "../harness/session.ts";
 import {
+  expectNear,
+  expectNews,
+  fetchWholeState,
   holdMatching,
   oneFrame,
-  fetchWholeState,
   openPage,
   panelSettled,
   panelTab,
@@ -35,14 +39,9 @@ import {
   httpErrorConsole,
   takeBrowserErrors,
 } from "../harness/watches.ts";
-import {
-  expectNear,
-  expectReported,
-  overlappedWords,
-  readFixturePage,
-  scrollInstant,
-} from "./margin/helpers.ts";
-import { expectPreviewWords, setVisibility } from "./startup/helpers.ts";
+import { expectReported, overlappedWords, scrollInstant } from "./margin/helpers.ts";
+import { readEvents } from "./sample-reading-helpers.ts";
+import { expectPreviewWords } from "./startup/helpers.ts";
 
 const adoptedState = inPage<typeof AdoptedState>("tests/in_page/adopted_state.js");
 const renderReadState = inPage<typeof RenderReadState>(
@@ -61,41 +60,14 @@ const TASK_SEAT_PAGE = leafPage(
     `<lf-test-task id='jobs' status='active' talk><strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>${seatFiller("tail")}`,
 );
 
-const seedComment = (
-  served: ServedPage,
-  text: string,
-  author: "user" | "agent" = "user",
-  anchor?: Record<string, unknown>,
-) =>
-  served.appendEvent({
-    kind: "comment",
-    author,
-    ...(author === "agent" ? { agent: "Claude" } : {}),
-    revision: 1,
-    text,
-    ...(anchor ? { anchor } : {}),
-  }).id;
-
-const readEvents = async (served: ServedPage) =>
-  (await served.readEvents()).filter((e) => e.kind === "read");
 const latestReadMessages = async (served: ServedPage) =>
   (await readEvents(served)).at(-1)!["messages"];
-const expectNews = (page: Page, news = true) =>
-  news
-    ? expect(page.locator(".lf-fp-news-dot")).toHaveAttribute("data-lf-shown", "")
-    : expect(page.locator(".lf-fp-news-dot")).not.toHaveAttribute("data-lf-shown", "");
 const firstUnread = async (page: Page) => {
   await page.keyboard.press("g");
   await page.keyboard.press("u");
 };
 const threadRow = (page: Page, id: string) =>
   page.locator(`${panelView("threads")} .lf-fp-thread[data-lf-key="${id}"]`);
-
-const leafJson = async (args: readonly string[], env: NodeJS.ProcessEnv) =>
-  JSON.parse((await runLeaf(args, env)).trim().split("\n").at(-1)!) as Record<
-    string,
-    unknown
-  >;
 const createAgentComment = async (
   served: ServedPage,
   env: NodeJS.ProcessEnv,
@@ -103,9 +75,9 @@ const createAgentComment = async (
 ) =>
   String(
     (
-      await leafJson(
+      await served.leafJson(
         ["thread", "create", served.pageDir, "--title", "Agent note", "--text", text],
-        env,
+        { env },
       )
     )["id"],
   );
@@ -116,9 +88,12 @@ const postAgentReply = async (
   text: string,
 ) =>
   String(
-    (await leafJson(["thread", "reply", served.pageDir, parent, "--text", text], env))[
-      "id"
-    ],
+    (
+      await served.leafJson(
+        ["thread", "reply", served.pageDir, parent, "--text", text],
+        { env },
+      )
+    )["id"],
   );
 const editAgentMessage = async (
   served: ServedPage,
@@ -128,7 +103,10 @@ const editAgentMessage = async (
 ) =>
   (
     (
-      await leafJson(["thread", "edit", served.pageDir, messageId, "--text", text], env)
+      await served.leafJson(
+        ["thread", "edit", served.pageDir, messageId, "--text", text],
+        { env },
+      )
     )["records"] as Array<{ id: string }>
   )[0]!.id;
 
@@ -137,7 +115,9 @@ test("opening threads acknowledges the first visible answer", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = seedComment(served, "An answer already in view.", "agent");
+  const root = await appendComment(served, "An answer already in view.", {
+    author: "agent",
+  });
   await openPage(page, served.url);
 
   const reads = await holdMatching(
@@ -165,7 +145,9 @@ test("a browser a script drives marks nothing read or seen", async ({
   watchedBrowser,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = seedComment(served, "An answer the user hasn't seen.", "agent");
+  const root = await appendComment(served, "An answer the user hasn't seen.", {
+    author: "agent",
+  });
   const readAndLeave = async (target: Page) => {
     await openPanelThread(target, root);
     await rendered(target);
@@ -221,11 +203,11 @@ test("authored reply and wide table reply are acknowledged once shown", async ({
 
   await test.step("wide table reply", async () => {
     const served = await serve(PANEL_PAGE);
-    seedComment(served, "The earlier user thread.");
-    const root = seedComment(
+    await appendComment(served, "The earlier user thread.");
+    const root = await appendComment(
       served,
       `The runs:\n\n${"| run ".repeat(40)}|\n${"| --- ".repeat(40)}|`,
-      "agent",
+      { author: "agent" },
     );
     const page = await openPage(await browser.newPage(), served.url);
     const view = await sending(page, "wide reply read", () =>
@@ -303,7 +285,9 @@ test("offline automatic read waits for reconnect without looping", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = seedComment(served, "A short answer while offline.", "agent");
+  const root = await appendComment(served, "A short answer while offline.", {
+    author: "agent",
+  });
   await openPage(page, served.url);
 
   const readPosts: unknown[] = [];
@@ -362,8 +346,10 @@ test("offline automatic read waits for reconnect without looping", async ({
 
 test("modal blocks exposure until user returns to threads", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  seedComment(served, "The earlier user thread.");
-  const root = seedComment(served, "A short answer behind the dialog.", "agent");
+  await appendComment(served, "The earlier user thread.");
+  const root = await appendComment(served, "A short answer behind the dialog.", {
+    author: "agent",
+  });
   await openPage(page, served.url);
   await resized(page, 1200, 900);
   await openThreads(page);
@@ -406,10 +392,10 @@ test("reading a thread moves nothing in it", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = seedComment(
+  const root = await appendComment(
     served,
     `Review this progress.\n\n${"The complete context matters. ".repeat(250)}`,
-    "agent",
+    { author: "agent" },
   );
   const second = await postAgentReply(
     served,
@@ -463,8 +449,7 @@ test("reading a thread moves nothing in it", async ({
 });
 
 test("a card its placement brings into view is read", async ({ browser, serve }) => {
-  const { html, events } = readFixturePage("thread-choice-hints");
-  const served = await serve(html, { events });
+  const served = await serve.authored("thread-choice-hints");
   const context = await browser.newContext({
     viewport: { width: 1200, height: 900 },
     reducedMotion: "reduce",
@@ -484,8 +469,10 @@ test("first unread opens the exact message and exposure acknowledges it", async 
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  seedComment(served, "The earlier user thread.");
-  const root = seedComment(served, "An answer for the user.", "agent");
+  await appendComment(served, "The earlier user thread.");
+  const root = await appendComment(served, "An answer for the user.", {
+    author: "agent",
+  });
   await openPage(page, served.url);
 
   const mark = page.locator(".lf-fp-icon");
@@ -525,18 +512,20 @@ test("progress is never unread and reading its answer reads only it", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  seedComment(served, "An earlier conversation.");
-  const root = seedComment(served, "Check the schedule.");
-  const progress = served.appendEvent({
-    kind: "reply",
-    author: "agent",
-    agent: "Claude",
-    parent: root,
-    responds: root,
-    ephemeral: true,
-    revision: 1,
-    text: "Checking mounts.",
-  }).id;
+  await appendComment(served, "An earlier conversation.");
+  const root = await appendComment(served, "Check the schedule.");
+  const progress = (
+    await served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      parent: root,
+      responds: root,
+      ephemeral: true,
+      revision: 1,
+      text: "Checking mounts.",
+    })
+  ).id;
   await openPage(page, served.url);
   await openThreads(page);
   const row = threadRow(page, root);
@@ -544,15 +533,17 @@ test("progress is never unread and reading its answer reads only it", async ({
   await expect(row).not.toHaveAttribute("data-lf-unread", "");
   await expectNews(page, false);
 
-  const answer = served.appendEvent({
-    kind: "reply",
-    author: "agent",
-    agent: "Claude",
-    parent: root,
-    responds: root,
-    revision: 1,
-    text: "Both mounts fit.",
-  }).id;
+  const answer = (
+    await served.appendEvent({
+      kind: "reply",
+      author: "agent",
+      agent: "Claude",
+      parent: root,
+      responds: root,
+      revision: 1,
+      text: "Both mounts fit.",
+    })
+  ).id;
   await told(page);
   await expect(row).toHaveAttribute("data-lf-unread", "");
 
@@ -574,13 +565,13 @@ test("progress is never unread and reading its answer reads only it", async ({
 
 test("oversized message needs contiguous traversal", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const root = seedComment(
+  const root = await appendComment(
     served,
     Array.from(
       { length: 36 },
       (_, n) => `Paragraph ${n}. ${"Complete content matters. ".repeat(20)}`,
     ).join("\n\n"),
-    "agent",
+    { author: "agent" },
   );
   await openPage(page, served.url);
   await firstUnread(page);
@@ -626,21 +617,25 @@ for (const begun of ["at its start", "half way"])
     { tag: begun === "half way" ? "@webkit" : [] },
     async ({ page, serve }) => {
       const served = await serve(PANEL_PAGE);
-      const root = seedComment(served, "What changed?");
-      const answers = [1, 2].map(
-        (n) =>
-          served.appendEvent({
-            kind: "reply",
-            author: "agent",
-            agent: "Claude",
-            parent: root,
-            revision: 1,
-            text: Array.from(
-              { length: 8 },
-              (_, at) => `Answer ${n}.${at}. ${"The plot changed. ".repeat(20)}`,
-            ).join("\n\n"),
-          }).id,
-      );
+      const root = await appendComment(served, "What changed?");
+      const answers: string[] = [];
+      for (const n of [1, 2]) {
+        answers.push(
+          (
+            await served.appendEvent({
+              kind: "reply",
+              author: "agent",
+              agent: "Claude",
+              parent: root,
+              revision: 1,
+              text: Array.from(
+                { length: 8 },
+                (_, at) => `Answer ${n}.${at}. ${"The plot changed. ".repeat(20)}`,
+              ).join("\n\n"),
+            })
+          ).id,
+        );
+      }
       await openPage(page, served.url);
       await openPanelThread(page, root);
       const view = page.locator(PANEL_THREAD);
@@ -669,7 +664,7 @@ for (const begun of ["at its start", "half way"])
       await roundTrip(page);
       expect(
         (await readEvents(served)).flatMap((event) =>
-          (event["messages"] as { message: string }[]).map(({ message }) => message),
+          event.messages.map(({ message }) => message),
         ),
       ).toEqual(answers);
     },
@@ -684,21 +679,26 @@ for (const [size, paragraphs] of [
     { tag: paragraphs === 9 ? "@webkit" : [] },
     async ({ page, serve }) => {
       const served = await serve(PANEL_PAGE);
-      const root = seedComment(served, "What changed?");
-      const [, peeking] = [2, paragraphs, 9].map(
-        (length, n) =>
-          served.appendEvent({
-            kind: "reply",
-            author: "agent",
-            agent: "Claude",
-            parent: root,
-            revision: 1,
-            text: Array.from(
-              { length },
-              (_, at) => `Answer ${n}.${at}. ${"The plot changed. ".repeat(12)}`,
-            ).join("\n\n"),
-          }).id,
-      );
+      const root = await appendComment(served, "What changed?");
+      const ids: string[] = [];
+      for (const [n, length] of [2, paragraphs, 9].entries()) {
+        ids.push(
+          (
+            await served.appendEvent({
+              kind: "reply",
+              author: "agent",
+              agent: "Claude",
+              parent: root,
+              revision: 1,
+              text: Array.from(
+                { length },
+                (_, at) => `Answer ${n}.${at}. ${"The plot changed. ".repeat(12)}`,
+              ).join("\n\n"),
+            })
+          ).id,
+        );
+      }
+      const [, peeking] = ids;
       await openPage(page, served.url);
       await openPanelThread(page, root);
       const view = page.locator(PANEL_THREAD);
@@ -732,8 +732,8 @@ test("edited replies reopen only their new version and stay in unread order", as
 }) => {
   await test.step("unread routes never skip an edited reply above an older version", async () => {
     const served = await serve(PANEL_PAGE);
-    const other = seedComment(served, "An earlier question.");
-    const root = seedComment(served, "What changed?");
+    const other = await appendComment(served, "An earlier question.");
+    const root = await appendComment(served, "What changed?");
     const first = await postAgentReply(served, isolatedSession.env, root, "Plot.");
     await postAgentReply(
       served,
@@ -764,7 +764,7 @@ test("edited replies reopen only their new version and stay in unread order", as
 
   await test.step("edit reopens only its new content version", async () => {
     const served = await serve(PANEL_PAGE);
-    const user = seedComment(served, "The earlier user thread.");
+    const user = await appendComment(served, "The earlier user thread.");
     const root = await createAgentComment(
       served,
       isolatedSession.env,
@@ -799,8 +799,8 @@ test("an acknowledgement neither waits for nor holds up a gesture", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  seedComment(served, "The earlier user thread.");
-  const root = seedComment(served, "Read this answer.", "agent");
+  await appendComment(served, "The earlier user thread.");
+  const root = await appendComment(served, "Read this answer.", { author: "agent" });
   await openPage(page, served.url);
 
   const held: Route[] = [];
@@ -878,8 +878,8 @@ for (const end of [
     serve,
   }) => {
     const served = await serve(TASK_SEAT_PAGE);
-    const root = seedComment(served, "Which of these can wait until spring?", "user", {
-      element: "jobs",
+    const root = await appendComment(served, "Which of these can wait until spring?", {
+      anchor: { element: "jobs" },
     });
     await openPage(page, served.url);
 
@@ -899,14 +899,16 @@ for (const end of [
     const replies: string[] = [];
     for (const n of [1, 2]) {
       replies.push(
-        served.appendEvent({
-          kind: "reply",
-          author: "agent",
-          agent: "Codex",
-          parent: root,
-          revision: 1,
-          text: `Answer ${n}: the gutters can wait, the roof cannot.`,
-        }).id,
+        (
+          await served.appendEvent({
+            kind: "reply",
+            author: "agent",
+            agent: "Codex",
+            parent: root,
+            revision: 1,
+            text: `Answer ${n}: the gutters can wait, the roof cannot.`,
+          })
+        ).id,
       );
       await told(page);
     }

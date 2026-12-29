@@ -1,8 +1,9 @@
 /** One whole exchange on the notification playground: the user sends settings, the agent
  *  takes them, reports, delivers and revises, and the user's comment on the result
  *  survives the revision that answers it. */
+import fs from "node:fs";
+import path from "node:path";
 import { writeField } from "../harness/actions.ts";
-import { readExample, serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { runLeaf } from "../harness/serve.ts";
 import { openPage, sending, told, waitForRevision } from "../harness/waits.ts";
@@ -15,9 +16,9 @@ test("settings sent from a playground come back as a result the user can comment
   page,
   serve,
 }) => {
-  const served = await serveExample(serve, "notification-playground", { log: false });
+  const served = await serve.authored("notification-playground");
   await openPage(page, served.baseUrl);
-  await claimPage(served.pageDir, env);
+  await claimPage(served, env);
   const latest = async (kind: string) => {
     const event = (await served.readEvents()).findLast((each) => each.kind === kind)!;
     return {
@@ -29,7 +30,9 @@ test("settings sent from a playground come back as a result the user can comment
   const agentTakes = async (id: string) => {
     const waited = await runLeaf(["wait", served.pageDir], env);
     expect(waited).toContain(id);
-    await runLeaf(["delivery", "ack", (JSON.parse(waited) as { id: string }).id], env);
+    await served.run(["delivery", "ack", (JSON.parse(waited) as { id: string }).id], {
+      env,
+    });
   };
   const playground = page.locator("#notification-playground");
   const result = page.locator("#notification-artifact-source");
@@ -58,7 +61,7 @@ test("settings sent from a playground come back as a result the user can comment
     },
   });
   await agentTakes(sent.id);
-  await runLeaf(
+  await served.run(
     [
       "task",
       "status",
@@ -68,23 +71,25 @@ test("settings sent from a playground come back as a result the user can comment
       "--text",
       "creating deployment-notification.html",
     ],
-    env,
+    { env },
   );
   await told(page);
   await expect(icon).toHaveAttribute("aria-label", creating);
 
   const artifact = "<article>\n  <h1>Checkout needs attention</h1>\n</article>\n";
-  const delivered = readExample("notification-playground").html.replace(
-    '<section id="notification-artifact" hidden>',
-    '<section id="notification-artifact">',
-  );
+  const delivered = fs
+    .readFileSync(path.join(served.pageDir, "index.html"), "utf8")
+    .replace(
+      '<section id="notification-artifact" hidden>',
+      '<section id="notification-artifact">',
+    );
   await served.setData("notification-artifact", artifact);
   const first = await served.publish(2, delivered, "Created the notification");
   await waitForRevision(page, first.revision);
   await expect(result).toContainText("<h1>Checkout needs attention</h1>");
   // A revision alone leaves the configuration owed; the agent settles it by name.
   await expect(icon).toHaveAttribute("aria-label", creating);
-  await runLeaf(["task", "status", served.pageDir, sent.id, "done"], env);
+  await served.run(["task", "status", served.pageDir, sent.id, "done"], { env });
   await told(page);
   await expect(icon).not.toHaveAttribute("aria-label", creating);
 
@@ -114,9 +119,9 @@ test("settings sent from a playground come back as a result the user can comment
       '  <a href="/deployments/2.8.0">Open deployment run</a>\n</article>',
     ),
   );
-  await runLeaf(
+  await served.run(
     ["thread", "reply", served.pageDir, comment.id, "--text", "Added the link."],
-    env,
+    { env },
   );
   const second = await served.publish(
     3,

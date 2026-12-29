@@ -1,15 +1,13 @@
-/** The one focus-ring reader, over `dev/leaf_dev/in_page/focus_rings.ts`: browser tests
+/** The one focus-ring reader, over `dev/in_page/focus_rings.ts`: browser tests
  *  read it through `rings.ts`, and `leaf-dev stills` directly. A caller waits for the
  *  page to have rendered first, each with its own wait. */
 import type { CDPSession, Page } from "playwright/test";
-import type * as FocusRings from "../../../dev/leaf_dev/in_page/focus_rings.ts";
+import type * as FocusRings from "../../../dev/in_page/focus_rings.ts";
 import { inPage } from "./in-page.ts";
 
 export type DrawnRing = FocusRings.DrawnRing;
 
-export const focusRingsInPage = inPage<typeof FocusRings>(
-  "dev/leaf_dev/in_page/focus_rings.js",
-);
+export const focusRingsInPage = inPage<typeof FocusRings>("dev/in_page/focus_rings.js");
 
 /** A pseudo-element wears a ring in an engine whose DevTools can't measure its box. */
 export class PseudoRingUnmeasured extends Error {

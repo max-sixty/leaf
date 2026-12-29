@@ -1316,9 +1316,13 @@ const Seating = Html.component({
     Brought: ($, { guest }) => {
       const reading = readFor($.props);
       const host = reading.byId.get(guest);
-      const mine = reading.everyone.filter(({ id }) =>
-        id.startsWith(`${guest}-and-`),
-      ).length;
+      // Past the largest number among guests brought, those marked not coming included.
+      const mine = Math.max(
+        0,
+        ...Object.keys($.props.state?.correct?.units ?? {})
+          .filter((id) => id.startsWith(`${guest}-and-`))
+          .map((id) => Number(id.slice(`${guest}-and-`.length)) || 0),
+      );
       const id = `${guest}-and-${mine + 1}`;
       return $.evolve({ picked: { guest: id }, cursor: id, near: "" }).run(
         record("correct", {

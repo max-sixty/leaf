@@ -8,6 +8,7 @@ import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as PackageReader from "../../../in_page/package_reader.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import {
+  boxOf,
   openQuestions,
   openThreads,
   PANEL_THREAD,
@@ -16,7 +17,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage, routeInPageModules } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, type SeedEvent } from "../../harness/serve.ts";
 import {
   holdMatching,
   openPage,
@@ -29,10 +30,9 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
-import { boxOf, pageWidgets } from "../widgets/helpers.ts";
 import {
   boundary,
   emptyWidget,
@@ -146,11 +146,11 @@ test("travel to a question draws its own message in a reader that shows one at a
   page,
   serve,
 }) => {
-  const turn = (id: string, extra: Readonly<Record<string, unknown>> = {}) => ({
+  const turn = (id: string, extra: Partial<SeedEvent> = {}): SeedEvent => ({
     id,
     attempt: `key-${id}`,
     kind: "reply",
-    author: "agent" as const,
+    author: "agent",
     revision: 1,
     parent: "root",
     text: `The ${id} turn.`,
@@ -182,10 +182,7 @@ test("travel to a question draws its own message in a reader that shows one at a
   await expect(reader.locator('.lf-msg[data-lf-event="root"]')).toBeVisible();
   await expect(reader.locator("#channel")).toHaveCount(0);
   await goToWork(page, "Selective message reader", "widget:channel");
-  await expect(reader.locator("[data-message]").first()).toHaveAttribute(
-    "data-message",
-    "key-middle",
-  );
+  await expect(reader).toHaveAttribute("data-message", "key-middle");
   await expect(reader.locator('.lf-msg[data-lf-event="middle"]')).toBeVisible();
   const email = reader.locator("#email");
   await expect(email).toBeInViewport();
@@ -198,7 +195,7 @@ test("a multiple choice counts as answered only once the user is done", async ({
   serve,
 }) => {
   const served = await packageWorkspace(serve);
-  served.appendEvent({
+  await served.appendEvent({
     id: "partial-question",
     kind: "comment",
     author: "agent",
@@ -241,7 +238,7 @@ for (const width of [1440, 390])
     }) => {
       const served = await packageWorkspace(serve);
       for (const text of ["Should it stay concise?", "When should it send?"])
-        served.appendEvent({
+        await served.appendEvent({
           kind: "reply",
           author: "agent",
           revision: 1,
@@ -299,7 +296,7 @@ test("a reader that fails gives its threads to the panel", async ({ page, serve 
   await page.evaluate(() => {
     Object.assign(window, { failReader: true });
   });
-  served.appendEvent({
+  await served.appendEvent({
     id: "later-conversation",
     kind: "comment",
     author: "agent",
@@ -446,8 +443,8 @@ for (const mode of ["Conversation", "Feed"] as const) {
       .evaluateHandle((node) => [...node.children]);
     const before = await boxOf(reply);
     await rendered(page);
-    served.appendEvent(LONG_EDIT);
-    served.appendEvent({
+    await served.appendEvent(LONG_EDIT);
+    await served.appendEvent({
       id: "later-answer",
       kind: "reply",
       author: "agent",
@@ -621,6 +618,51 @@ test("a sent message keeps its node once the log admits it", async ({
   ).toEqual({ kept: true, pending: false });
 });
 
+test("a comment on the reader's widget stands in the reader alone", async ({
+  page,
+  serve,
+}) => {
+  const served = await packageWorkspace(serve);
+  await openPage(page, served.url);
+  const { workspace, press } = workspaceOf(page);
+  await press("Feed");
+  await page.keyboard.press("c");
+  await page.keyboard.insertText("Which of these is newest?");
+  await sending(page, "the comment", () => page.keyboard.press("Enter"));
+  await told(page);
+  const sent = (await served.readEvents()).at(-1);
+  expect(sent?.["anchor"]).toEqual({ element: "workspace" });
+  await expect(
+    workspace.locator(".reader .lf-msg", { hasText: "Which of these is newest?" }),
+  ).toBeInViewport();
+  await rendered(page);
+  await expect(page.locator(".lf-margin-preview")).toBeHidden();
+});
+
+test("a step of the agent's work is a line in a reader, as in a card", async ({
+  page,
+  serve,
+}) => {
+  const served = await packageWorkspace(serve);
+  await served.appendEvent({
+    id: "step",
+    kind: "reply",
+    author: "agent",
+    revision: 1,
+    parent: "opening",
+    text: "Counting the words.",
+    ephemeral: true,
+  });
+  await openPage(page, served.url);
+  const { workspace, press } = workspaceOf(page);
+  await press("Feed");
+  const reader = workspace.locator(".reader");
+  await expect(reader.locator(".lf-thread-working-words")).toHaveText(
+    "Counting the words",
+  );
+  await expect(reader.locator(".lf-msg", { hasText: "Counting" })).toHaveCount(0);
+});
+
 test.describe("new parts", () => {
   // A new thread's parts grow the reader above the workspace's conversation box, which
   // moves the box with no input of the user's; this case watches only when the page
@@ -642,7 +684,7 @@ test.describe("new parts", () => {
       "fresh-question",
       "fresh-options",
     );
-    served.appendEvent({
+    await served.appendEvent({
       id: "fresh-question",
       kind: "comment",
       author: "agent",
@@ -684,7 +726,7 @@ test("a message growing above the reply box leaves the box where the user sent f
       ).toHaveCount(1);
       await rendered(page);
       const before = await boxOf(reply);
-      served.appendEvent(LONG_EDIT);
+      await served.appendEvent(LONG_EDIT);
       await told(page);
       await expect(words).toContainText("A much longer edited answer.");
       await rendered(page);

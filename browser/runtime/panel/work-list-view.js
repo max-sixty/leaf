@@ -1,6 +1,6 @@
 /* Compiled from work-list-view.ts by build/typescript.mjs; edit that file. */ /* Questions and Tasks, the floating panel's Work-list views (`panel/panel.js`): a line for
-   each question, task and goal, whose mark says where it stands, a goal's by filling as
-   its steps end. A line opens in place: a goal to the lines of its steps, any other to
+   each question, task and goal, whose mark says where it stands
+   (lib/standing-mark.ts), as a plan on the page draws it. A line opens in place: a goal to the lines of its steps, any other to
    its own words and controls.
 
    A stateless Effect UI view (`workListView`) rendered directly inside `FloatingPanelView`
@@ -31,6 +31,8 @@ import {
 
 } from "../records/thread/message-part.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { ScopeKeys,                     } from "../dom/keyboard/shown-keys.js";
+import { contents } from "../lib/effect-helpers.js";
 import { questionScope } from "../state/work/source.js";
 
 import {
@@ -48,7 +50,7 @@ import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { capitalizeInline, drawInline, inlineText } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
-import { symbolSvg } from "../lib/symbols.js";
+import { standingSvg } from "../lib/standing-mark.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
 import { BandedGroups, PanelAge, PanelRowRef, walkRow } from "./panel-helpers.js";
 
@@ -73,6 +75,7 @@ const choiceView =      (
   h                           ,
   question        ,
   choice                                                                      ,
+  keys                ,
 ) => {
   const { key, description, recommended } = choice;
   const name = drawInline(h, capitalizeInline(choice.label));
@@ -89,22 +92,19 @@ const choiceView =      (
     (press) =>
       press
         .attr("data-lf-told", told ? "" : undefined)
-        .attr("data-lf-keyed", choice.keyed ?? undefined)
         .attr("aria-pressed", choice.chosen ? "true" : "false")
         .on("click", PanelEvents.PressedChoice({ key: question, choiceKey: key }))
         .children(
-          told
-            ? [
-                h.span
-                  .class(`lf-fp-choice-name${recommended ? " lf-recommended" : ""}`)
-                  .children(name),
-                description &&
-                  h.span
-                    .class("lf-fp-choice-says")
-                    .attr("title", inlineText(description))
-                    .children(drawInline(h, description)),
-              ]
-            : name,
+          keys.badge(h.span, choice.id),
+          h.span
+            .class(`lf-fp-choice-name${recommended ? " lf-recommended" : ""}`)
+            .children(name),
+          told &&
+            description &&
+            h.span
+              .class("lf-fp-choice-says")
+              .attr("title", inlineText(description))
+              .children(drawInline(h, description)),
         ),
   );
 };
@@ -118,9 +118,22 @@ const answersNodes =      (h                           , item          ) => {
     case "reply":
       return [];
     case "choices":
-      return answers.choices.map((choice) =>
-        choiceView(h, item.questionId ?? key, choice),
-      );
+      return [
+        ScopeKeys(h, {
+          key: "choices",
+          props: {
+            scope: answers.choices[0] .to.question,
+            of: answers.choices[0] .to.of,
+          },
+          view: (keys) =>
+            contents(
+              h,
+              answers.choices.map((choice) =>
+                choiceView(h, item.questionId ?? key, choice, keys),
+              ),
+            ),
+        }),
+      ];
     case "answered": {
       const { ending, handoff, canUndo, waitingThread } = answers;
       return [
@@ -342,13 +355,11 @@ const lineView =      (
 
 
 ) => {
-  const { key, opened, questionId, said, share, count, age, under, waits, steps } =
-    line;
+  const { key, opened, questionId, word, said, count, age, under, waits, steps } = line;
   const named = () => threadHeadingNodes(h, line.name);
   const isCard = opened && count === null;
   const asks = isCard && questionId !== null;
-  // A goal says how far it is where nothing else speaks for it.
-  const end = age ? PanelAge(h, age) : opened || !said.length ? count : null;
+  const end = age ? PanelAge(h, age) : count;
   const main = h.span
     .class("lf-row-main lf-fp-work-main")
     .children(
@@ -368,8 +379,7 @@ const lineView =      (
       "data-lf-question-id": questionId ?? undefined,
       "data-lf-walked": line.walked ? "" : undefined,
       "data-lf-open": opened ? "" : undefined,
-      "data-lf-face": line.face,
-      "data-lf-asks": line.asks ? "" : undefined,
+      "data-lf-state": line.standing,
       "data-lf-answered": line.answers.kind === "answered" ? "" : undefined,
       "data-lf-whole": line.whole ? "" : undefined,
     })
@@ -384,13 +394,13 @@ const lineView =      (
           .attr("aria-expanded", opened ? "true" : "false")
           .on("click", PanelEvents.ToggledItem({ key }))
           .children(
-            h.span
-              .class("lf-row-lead lf-fp-work-mark")
-              .attr("role", "img")
-              .attr("aria-label", line.word)
-              .attr("data-lf-goal", share === null ? undefined : "")
-              .style(share === null ? {} : { "--lf-work-share": String(share) })
-              .children(line.mark ? symbolSvg(h, line.mark, "lf-action-symbol") : null),
+            word === null
+              ? null
+              : h.span
+                  .class("lf-row-lead lf-fp-work-mark")
+                  .attr("role", "img")
+                  .attr("aria-label", word)
+                  .children(standingSvg(h, line.standing)),
             line.walked ? main.onMount(WalkedCard()) : main,
             end ? h.span.class("lf-row-end").children(end) : null,
           ),
@@ -399,10 +409,7 @@ const lineView =      (
           side: "inline-end",
           ...(!opened && {
             name: h.span.children(named()),
-            detail: [
-              ...(count ? [h.span.children(count)] : []),
-              ...(said.length ? [h.span.children(voicedNodes(h, said))] : []),
-            ],
+            detail: said.length ? [h.span.children(voicedNodes(h, said))] : [],
           }),
         },
       ),

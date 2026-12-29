@@ -7,15 +7,23 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
-import type { HostReplyAddress, HostReplyOptions } from "../leaf-host/messages.ts";
-import type { LeafHost, PostedReply } from "./leaf-host.ts";
+import type {
+  ServedEvent,
+  ServedEventResponse,
+} from "../../../browser/types/contract.ts";
+import type { EventMap } from "../../../browser/types/kernel.ts";
+import type { DeliveryBatch } from "../../../server/agents/delivery-types.ts";
+import type {
+  ReplyAddress,
+  ReplyOptions,
+} from "../../../server/agents/thread-types.ts";
+import type { LeafHost } from "./leaf-host.ts";
 import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
+import { WIDGET_FIXTURES } from "./widget-fixture.ts";
 
 export const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
 ) as string[];
-
-const WIDGET_FIXTURES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
 
 export interface TestWidgetPackageOptions {
   readonly moduleFixture: string;
@@ -51,7 +59,7 @@ export function addTestWidgetPackage(
     "utf8",
   );
   fs.copyFileSync(
-    path.join(WIDGET_FIXTURES_DIR, options.moduleFixture),
+    path.join(WIDGET_FIXTURES, options.moduleFixture),
     path.join(widgetsDir, `${tag}.js`),
   );
 }
@@ -134,6 +142,41 @@ export async function runLeaf(
   return result.stdout;
 }
 
+/** Take `task` in hand with `line` as its status, opening one on `subject` (`"page"` by
+ *  default) where no task is named, and return its id. Runs through `served`'s warm
+ *  `leaf-host`. */
+export async function startWork(
+  served: Pick<ServedPage, "pageDir" | "run" | "leafJson">,
+  line: string,
+  options?: {
+    readonly task?: string | undefined;
+    readonly subject?: string | undefined;
+    readonly env?: NodeJS.ProcessEnv | undefined;
+  },
+): Promise<string> {
+  const runOpts = options?.env !== undefined ? { env: options.env } : undefined;
+  const id =
+    options?.task ??
+    (
+      await served.leafJson<{ readonly id: string }>(
+        [
+          "task",
+          "create",
+          served.pageDir,
+          options?.subject ?? "page",
+          "--title",
+          line.slice(0, 80),
+        ],
+        runOpts,
+      )
+    ).id;
+  await served.run(
+    ["task", "status", served.pageDir, id, "running", "--text", line],
+    runOpts,
+  );
+  return id;
+}
+
 export interface PatchManifest {
   files: Array<Record<string, unknown>>;
 }
@@ -173,17 +216,14 @@ export interface PageTemplateCache {
   shareInstalled(env: NodeJS.ProcessEnv): void;
 }
 
-/** Worker-scoped cache of `leaf page init` templates, keyed by package selection, so
- *  vendoring runs once per worker instead of once per test. It also installs the work
- *  fixture, as a person installs a package: Leaf keeps one layer for every page that
- *  selects its packages by name, but composes one again for each page that has a package
- *  chosen by path. */
+/** Worker-scoped installation of the `test-work` fixture and handle to the host's
+ *  `leaf page init` template cache, so vendoring runs once per worker instead of once
+ *  per test. Leaf keeps one layer for every page that selects its packages by name, but
+ *  composes one again for each page that has a package chosen by path. */
 export function createPageTemplateCache(
   host: LeafHost,
   session: IsolatedSession,
 ): PageTemplateCache {
-  const templatesDir = path.join(session.dir, "templates");
-  fs.mkdirSync(templatesDir);
   const workFixture = path.join(session.dir, WORK_FIXTURE);
   fs.cpSync(
     path.join(REPO_ROOT, "tests", "fixtures", "packages", "work"),
@@ -194,26 +234,14 @@ export function createPageTemplateCache(
   );
   execFileSync(LEAF, ["package", "install", workFixture], { env: session.env });
   const installed = fs.realpathSync(installedPackage(session.env, WORK_FIXTURE));
-  const templates = new Map<string, Promise<string>>();
-  let counter = 0;
 
   return {
     async copyTo(destination, options) {
       const selected = normalizePackages(options?.packages, options?.reading ?? true);
-      const key = JSON.stringify(selected);
-      let pending = templates.get(key);
-      if (!pending) {
-        const templateDir = path.join(templatesDir, `tpl-${counter++}`);
-        pending = host
-          .run(
-            ["page", "init", ...packageSelectionArgs(selected), templateDir],
-            session.env,
-          )
-          .then(() => templateDir);
-        templates.set(key, pending);
-      }
-      const templateDir = await pending;
-      fs.cpSync(templateDir, destination, { recursive: true });
+      await host.run(
+        ["page", "init", ...packageSelectionArgs(selected), destination],
+        session.env,
+      );
       return destination;
     },
     shareInstalled(env) {
@@ -258,12 +286,6 @@ async function readSourceDigest(
   return digest;
 }
 
-interface LeafEvent {
-  readonly kind: string;
-  readonly seq: number;
-  readonly [key: string]: unknown;
-}
-
 type PageLayout = "column" | "workspace" | null;
 
 /** Build a complete authored HTML document around `body`. */
@@ -288,12 +310,18 @@ export function leafPage(
   ].join("\n");
 }
 
-interface SeedEvent {
+export interface SeedEvent {
   readonly id?: string;
-  readonly kind: string;
+  readonly kind: keyof EventMap;
   readonly author: "user" | "agent" | "page";
   readonly [key: string]: unknown;
 }
+
+type CarriedEvent = SeedEvent & {
+  readonly id: string;
+  readonly ts: string;
+  readonly attention: boolean;
+};
 
 /** A long scrolling page for tests where the document scrolls under chrome or keys. */
 export const LONG_PAGE = leafPage(
@@ -322,48 +350,67 @@ interface ServeOptions {
 }
 
 export interface ServedPage {
-  /** Handover URL for version 1 (`versions/v1.html?t=...`). */
+  /** Handover URL for the latest stamped version (`versions/v<version>.html?t=...`). */
   readonly url: string;
   /** Root handover URL printed by `leaf server run --lifetime temporary`. */
   readonly baseUrl: string;
   readonly pageDir: string;
+  /** Number of stamped versions (1 for `serve()`, or total versions for `serve.authored()`). */
+  readonly version: number;
   versionUrl(version: number): string;
   publish(version: number, html: string, note: string): Promise<StampResult>;
-  postEvent(
-    event: Readonly<Record<string, unknown>>,
-  ): Promise<LeafEvent & { readonly id: string }>;
-  appendEvent(event: SeedEvent): Record<string, unknown> & { readonly id: string };
+  postEvent(event: Readonly<Record<string, unknown>>): Promise<ServedEvent>;
+  appendEvent(event: SeedEvent): Promise<CarriedEvent>;
   nudge(): void;
-  readEvents(): Promise<LeafEvent[]>;
+  readEvents(): Promise<ServedEvent[]>;
+  /** Run an eligible warm command (`page`, `data`, `thread`, `task`, `file`, `session`,
+   *  `delivery`) through the worker's `leaf-host`. */
+  run(
+    args: readonly string[],
+    options?: {
+      readonly input?: string | undefined;
+      readonly env?: NodeJS.ProcessEnv | undefined;
+    },
+  ): Promise<string>;
+  /** Run an eligible warm command through the worker's `leaf-host` and parse the
+   *  trailing JSON line from stdout. */
+  leafJson<T = Record<string, unknown>>(
+    args: readonly string[],
+    options?: {
+      readonly input?: string | undefined;
+      readonly env?: NodeJS.ProcessEnv | undefined;
+    },
+  ): Promise<T>;
   /** Store a data source's value, raw where it is text, and return its revision. */
   setData(source: string, value: unknown): Promise<string>;
   /** Post an agent reply directly through `Thread.postReply`. */
   postReply(
-    address: HostReplyAddress,
+    address: ReplyAddress,
     text: string,
-    options?: HostReplyOptions,
-  ): Promise<PostedReply>;
+    options?: ReplyOptions,
+  ): Promise<ServedEvent>;
   /** Record a `turn_failed` receipt directly through `Thread.failAnswer`. */
-  failAnswer(responds: string): Promise<PostedReply>;
-  /** Freeze one logged event into a delivery batch JSON string. */
-  freezeEvent(eventId: string): Promise<string>;
+  failAnswer(responds: string): Promise<ServedEvent>;
+  /** Freeze one logged event into a delivery batch. */
+  freezeEvent(eventId: string): Promise<DeliveryBatch>;
+  /** Record that the claiming session took `eventIds` in (or failed to) through
+   *  `Delivery.recordPickup`. */
+  pickUp(eventIds: readonly string[], failure?: string): Promise<void>;
   takeWaitLease(): Promise<() => Promise<void>>;
   /** Hold a live Codex claim and wait lease for this server's lifetime, returning a
    *  `postReply` helper voiced as Codex. */
   claimForCodex(): Promise<
     (
-      address: HostReplyAddress,
+      address: ReplyAddress,
       text: string,
-      options?: Omit<HostReplyOptions, "identity">,
-    ) => Promise<PostedReply>
+      options?: Omit<ReplyOptions, "identity">,
+    ) => Promise<ServedEvent>
   >;
   stop(): Promise<void>;
 }
 
 /** One carried log record: an agent's never asks for attention, a user's does. */
-function carriedRecord(
-  event: SeedEvent,
-): Record<string, unknown> & { readonly id: string } {
+function carriedRecord(event: SeedEvent): CarriedEvent {
   return {
     id: crypto.randomBytes(4).toString("hex"),
     ts: new Date().toISOString(),
@@ -376,23 +423,32 @@ function carriedLine(event: SeedEvent): string {
   return `${JSON.stringify(carriedRecord(event))}\n`;
 }
 
-/** Append to a running page's log under its lock, as every writer Leaf has does. */
-function appendToLog(pageDir: string, lines: string): void {
-  const append =
-    'open(my $log, ">>", $ARGV[0]) or die $!; flock($log, LOCK_EX) or die $!; print $log <STDIN>; close($log) or die $!;';
-  execFileSync(
-    "perl",
-    ["-MFcntl=:flock", "-e", append, path.join(pageDir, "events.jsonl")],
-    { input: lines },
-  );
-}
-
-function authenticatedUrl(baseUrl: string, relativePath: string): string {
+export function authenticatedUrl(baseUrl: string, relativePath: string): string {
   const parsed = new URL(baseUrl);
   const token = parsed.searchParams.get("t");
   const target = new URL(relativePath, parsed);
   if (token !== null) target.searchParams.set("t", token);
   return target.href;
+}
+
+/** Admit a user event through the served page's `/api/event` endpoint without going
+ *  through browser page routes or the traffic watcher. */
+export async function postUserEvent(
+  baseUrl: string,
+  event: Readonly<Record<string, unknown>>,
+): Promise<ServedEvent> {
+  const response = await fetch(authenticatedUrl(baseUrl, "/api/event"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(event),
+  });
+  const body = (await response.json()) as ServedEventResponse;
+  if (!response.ok || !body.ok) {
+    throw new Error(
+      `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
+    );
+  }
+  return body.event;
 }
 
 export async function startServer(
@@ -489,9 +545,14 @@ export async function startServer(
   }
 }
 
+interface AuthoredOptions {
+  /** Omit the fixture's companion `.jsonl` seed log. */
+  readonly log?: false;
+}
+
 export interface ServeFixture {
   (html: string, options?: ServeOptions): Promise<ServedPage>;
-  authored(sourceOrName: string): Promise<ServedPage>;
+  authored(sourceOrName: string, options?: AuthoredOptions): Promise<ServedPage>;
   readonly servers: readonly ServedPage[];
   stopAll(): Promise<void>;
 }
@@ -515,6 +576,7 @@ export function createServeFixture(
       url: authenticatedUrl(running.baseUrl, `versions/v${version}.html`),
       baseUrl: running.baseUrl,
       pageDir,
+      version,
       versionUrl(v: number) {
         return authenticatedUrl(running.baseUrl, `versions/v${v}.html`);
       },
@@ -546,26 +608,12 @@ export function createServeFixture(
           fs.rmSync(candidateDir, { recursive: true, force: true });
         }
       },
-      async postEvent(event: Readonly<Record<string, unknown>>) {
-        const response = await fetch(authenticatedUrl(running.baseUrl, "api/event"), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(event),
-        });
-        const body = (await response.json()) as {
-          ok?: boolean;
-          event?: LeafEvent & { readonly id: string };
-        };
-        if (!response.ok || !body.ok || !body.event) {
-          throw new Error(
-            `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
-          );
-        }
-        return body.event;
+      postEvent(event: Readonly<Record<string, unknown>>) {
+        return postUserEvent(running.baseUrl, event);
       },
-      appendEvent(event: SeedEvent) {
+      async appendEvent(event: SeedEvent) {
         const record = carriedRecord(event);
-        appendToLog(pageDir, `${JSON.stringify(record)}\n`);
+        await host.appendEvents(pageDir, [record], env);
         return record;
       },
       nudge() {
@@ -573,7 +621,20 @@ export function createServeFixture(
         fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
       },
       async readEvents() {
-        return JSON.parse(await host.events(pageDir, env)) as LeafEvent[];
+        return [...(await host.events(pageDir, env))];
+      },
+      run(args, options) {
+        return host.run(args, options?.env ?? env, options?.input);
+      },
+      async leafJson<T = Record<string, unknown>>(
+        args: readonly string[],
+        options?: {
+          readonly input?: string | undefined;
+          readonly env?: NodeJS.ProcessEnv | undefined;
+        },
+      ): Promise<T> {
+        const stdout = await host.run(args, options?.env ?? env, options?.input);
+        return JSON.parse(stdout.trim().split("\n").at(-1)!) as T;
       },
       async setData(source, value) {
         const [text, ...raw] =
@@ -588,6 +649,7 @@ export function createServeFixture(
         host.postReply(pageDir, address, text, env, replyOptions),
       failAnswer: (responds) => host.failAnswer(pageDir, responds, env),
       freezeEvent: (eventId) => host.freezeEvent(pageDir, eventId, env),
+      pickUp: (eventIds, failure) => host.pickUp(pageDir, eventIds, env, failure),
       takeWaitLease: () => host.takeWaitLease(pageDir, env),
       async claimForCodex() {
         await host.claimCodex(running.baseUrl, pageDir, env);
@@ -659,9 +721,17 @@ export function createServeFixture(
 
   return Object.assign(serveFn, {
     servers,
-    async authored(sourceOrName: string): Promise<ServedPage> {
+    async authored(
+      sourceOrName: string,
+      options?: AuthoredOptions,
+    ): Promise<ServedPage> {
       const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-      const versions = await host.prepareAuthored(sourceOrName, pageDir, env);
+      const versions = await host.prepareAuthored(
+        sourceOrName,
+        pageDir,
+        env,
+        options?.log,
+      );
       const running = await host.serve(pageDir, env);
       return wrapRunning(pageDir, running, versions);
     },

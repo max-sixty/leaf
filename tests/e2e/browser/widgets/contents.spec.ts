@@ -4,6 +4,7 @@ import path from "node:path";
 import type { JSHandle, Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as WidgetsContents from "../../../in_page/widgets_contents.ts";
+import { boxOf, saveSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
@@ -11,6 +12,7 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   contentFrameOf,
   dwelt,
+  expectNear,
   holdRoutes,
   openPage,
   previewParts,
@@ -20,9 +22,6 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { expectNear, readFixturePage } from "../margin/helpers.ts";
-import { saveSource } from "../projection/helpers.ts";
-import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -1168,14 +1167,7 @@ test("each contents row marks where its section's threads, questions, and change
   page,
   serve,
 }) => {
-  const { html, events } = readFixturePage("contents-map");
-  const earlier = path.join(
-    REPO_ROOT,
-    "tests/fixtures/pages/versions/contents-map.v1.html",
-  );
-  const served = await serve(fs.readFileSync(earlier, "utf8"));
-  await served.publish(2, html, "update runbook");
-  for (const event of events) served.appendEvent(event);
+  const served = await serve.authored("contents-map");
 
   await page.clock.install();
   await openPage(page, served.baseUrl);

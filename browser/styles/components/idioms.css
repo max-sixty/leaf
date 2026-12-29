@@ -27,7 +27,7 @@
  * (`leaf-css/kernel-no-coined-class`).
  *
  * The idioms set apart two kinds of words. What the page labels, such as a tag, a
- * fact's label or a metric's caption, is apparatus, set in the UI sans at small sizes so
+ * fact's label or a stat's caption, is apparatus, set in the UI sans at small sizes so
  * it reads as machinery around the argument, with figures of one width, so a count
  * rewritten in place moves nothing after it. What it says keeps the body's face. */
 @layer lf-idioms {
@@ -110,24 +110,29 @@
   /* A status a tag or a callout carries, in the three tones every status on the page is
      drawn in ($tones). The tint is the whole of the marking and the ink its text, so a
      tone never needs a word of its own to be read, and never stands in for one. A
-     callout's prose stays in the body's ink. Runtime callouts carry `data-lf-tone`
-     instead of bare status classes, keeping every runtime class under `lf-`. */
-  .lf-tag.ok,
+     callout's prose stays in the body's ink. A tag or callout a module draws carries
+     `data-lf-tone` instead of a bare status class, keeping every class it writes under
+     `lf-`. Its tag may also take `accent`, for what the agent owes. */
+  .lf-tag:is(.ok, [data-lf-tone="ok"]),
   .lf-callout:is(.ok, [data-lf-tone="ok"]) {
     --lf-tone-tint: var(--lf-ok-tint);
     --lf-tone-ink: var(--lf-ok-ink);
   }
-  .lf-tag.warn,
+  .lf-tag:is(.warn, [data-lf-tone="warn"]),
   .lf-callout:is(.warn, [data-lf-tone="warn"]) {
     --lf-tone-tint: var(--lf-warn-tint);
     --lf-tone-ink: var(--lf-warn-ink);
   }
-  .lf-tag.danger,
+  .lf-tag:is(.danger, [data-lf-tone="danger"]),
   .lf-callout:is(.danger, [data-lf-tone="danger"]) {
     --lf-tone-tint: var(--lf-danger-tint);
     --lf-tone-ink: var(--lf-danger-ink);
   }
-  .lf-tag:is(.ok, .warn, .danger) {
+  .lf-tag[data-lf-tone="accent"] {
+    --lf-tone-tint: var(--lf-accent-tint);
+    --lf-tone-ink: var(--lf-accent);
+  }
+  .lf-tag:is(.ok, .warn, .danger, [data-lf-tone]) {
     background: var(--lf-tone-tint);
     color: var(--lf-tone-ink);
   }
@@ -175,7 +180,7 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* A metric tile: one figure under the label naming it, with an optional change beside
+  /* A stat tile: one figure under the label naming it, with an optional change beside
      the figure, written as a one-term definition list. It is type and a hairline above,
      not a card, so a row of them reads as figures; a page restyles it through the
      tokens it reads. The figure and its change each go to a new line whole, and a figure
@@ -185,7 +190,7 @@
      tracks (subgrid), so peer figures align however many lines a neighbour's label wraps to.
      Other content keeps its natural rows: a shared two-row span would overlap a third
      block, such as an authored baseline note. */
-  dl.lf-metric {
+  dl.lf-stat {
     margin: 0;
     padding-block-start: var(--lf-sp-2);
     border-block-start-width: 1px;
@@ -194,28 +199,28 @@
     display: grid;
     row-gap: 0;
   }
-  dl.lf-metric:has(> dt:first-child + dd:last-child) {
+  dl.lf-stat:has(> dt:first-child + dd:last-child) {
     grid-row: span 2;
     grid-template-rows: subgrid;
   }
-  dl.lf-metric dt {
+  dl.lf-stat dt {
     color: var(--lf-muted);
     font: var(--lf-font-compact);
     overflow-wrap: anywhere;
   }
-  dl.lf-metric dd {
+  dl.lf-stat dd {
     margin: var(--lf-sp-1) 0 0;
     font: 600 var(--lf-t-2) / 1.2 var(--lf-sans);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
-  dl.lf-metric dd > :is(strong, small) {
+  dl.lf-stat dd > :is(strong, small) {
     display: inline-block;
   }
-  dl.lf-metric dd > strong {
+  dl.lf-stat dd > strong {
     font-weight: inherit;
   }
-  dl.lf-metric dd small {
+  dl.lf-stat dd small {
     color: var(--lf-muted);
     font: var(--lf-font-status);
   }
@@ -406,6 +411,11 @@
       border-radius: var(--lf-r-s);
       z-index: -1;
       pointer-events: none;
+      /* Forced colours paint a transparent border, which would frame every option as the
+       * checked one is. */
+      @media (forced-colors: active) {
+        border-color: Canvas;
+      }
     }
     /* At the label's corner, where a key letter for the radio stands clear of its words. */
     fieldset > label > input[type="radio"] {

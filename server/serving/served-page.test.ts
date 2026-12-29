@@ -10,7 +10,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { activateSource } from "../records/activation";
 import { workState } from "../records/activity";
 import { admitEvents, createMemoryPageView } from "../records/admission";
-import { composeDefaultLayer } from "../records/contract-test-helpers";
+import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { type EventRecord, toEventRecord } from "../records/events";
 import { pageReading } from "../records/projection";
 import { UNCLAIMED } from "../records/test-helpers";
@@ -52,7 +52,7 @@ const CHOICE_REGISTRY: ComposedRegistry = {
         picked: { type: "string", enum: ["a", "b"] },
       },
     },
-    awaits: { value: "pick" },
+    question: { answer: "pick" },
     verbs: {
       pick: {
         unit: "widget",
@@ -67,7 +67,7 @@ const OPTIONS_REGISTRY: ComposedRegistry = {
   "lf-options": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },
-    awaits: { value: "choose" },
+    question: { answer: "choose" },
     verbs: {
       choose: {
         unit: "widget",

@@ -9,7 +9,7 @@ import {
   type Page,
   type Route,
 } from "playwright/test";
-import { leafPage, type ServeFixture } from "../../harness/serve.ts";
+import { authenticatedUrl, leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import { holdRoutes } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
@@ -28,23 +28,6 @@ export const readiness = (target: Page | Frame): Promise<string | null> =>
       ? (entry.lfReadiness(null, undefined) ?? null)
       : "started";
   });
-
-export const setVisibility = (
-  page: Page,
-  ...states: readonly ("hidden" | "visible")[]
-) =>
-  page.evaluate((values) => {
-    for (const value of values) {
-      Object.defineProperty(document, "visibilityState", {
-        configurable: true,
-        get: () => value,
-      });
-      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-    }
-  }, states);
-
-export const blurActive = (page: Page) =>
-  page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
 export async function expectPreviewWords(
   target: Locator,
@@ -68,12 +51,10 @@ export async function expectPreviewWords(
 export async function readFirstNews(
   baseUrl: string,
 ): Promise<{ readonly reading: string; readonly drafts: string }> {
-  const parsed = new URL(baseUrl);
-  const newsUrl = new URL("api/news", parsed);
-  const token = parsed.searchParams.get("t");
-  if (token !== null) newsUrl.searchParams.set("t", token);
   const controller = new AbortController();
-  const response = await fetch(newsUrl, { signal: controller.signal });
+  const response = await fetch(authenticatedUrl(baseUrl, "api/news"), {
+    signal: controller.signal,
+  });
   if (!response.ok || !response.body)
     throw new Error(`GET /api/news failed (${response.status})`);
   const reader = response.body.getReader();
@@ -98,27 +79,6 @@ export async function readFirstNews(
   } finally {
     controller.abort();
     await reader.cancel().catch(() => {});
-  }
-}
-
-export async function pressCommentNote(page: Page, holder: string): Promise<void> {
-  const handle = await page.waitForFunction((selector: string) => {
-    const root = document.querySelector(selector);
-    const els = root ? [root, ...root.querySelectorAll("*")] : [];
-    return (
-      els
-        .flatMap(
-          (el) =>
-            (el as HTMLElement & { ariaDetailsElements?: Element[] })
-              .ariaDetailsElements ?? [],
-        )
-        .find((n) => n.matches(".lf-mark-note")) ?? null
-    );
-  }, holder);
-  try {
-    await handle.asElement()!.press("Enter");
-  } finally {
-    await handle.dispose();
   }
 }
 
@@ -245,15 +205,15 @@ export async function answerAsAnotherRuntime(page: Page): Promise<() => Promise<
 }
 
 export function wakePage(served: Served, text = "Wake.") {
-  served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
+  return served.appendEvent({ kind: "comment", author: "user", revision: 1, text });
 }
 
-export function afterWake<T>(
+export async function afterWake<T>(
   wait: Promise<T>,
   served: Served,
   text?: string,
 ): Promise<T> {
-  wakePage(served, text);
+  await wakePage(served, text);
   return wait;
 }
 

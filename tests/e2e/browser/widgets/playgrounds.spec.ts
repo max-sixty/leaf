@@ -7,6 +7,8 @@ import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
 import {
+  boxOf,
+  commentOn,
   dispatchTouch,
   openDevtools,
   openPanelThread,
@@ -17,7 +19,6 @@ import {
   undo,
   writeField,
 } from "../../harness/actions.ts";
-import { readExample, serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
@@ -33,10 +34,12 @@ import {
   contentFrameOf,
   copiedText,
   dwelt,
+  expectNear,
   holdMatching,
   holdRoutes,
   marginsLaidOut,
   openPage,
+  pastADoublePress,
   PREVIEW,
   putPreviewAway,
   readTraffic,
@@ -58,9 +61,8 @@ import {
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import { LINE_END } from "../aim/helpers.ts";
-import { commentOn, expectNear } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
-import { boxOf, cardPlaygroundPage, displayed, rep } from "./helpers.ts";
+import { cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
@@ -177,7 +179,7 @@ const openLiveDoc = (
   options?: OpenDocOptions,
 ) => openLive(serve, page, leafPage(title, body, options), options);
 const openExample = async (serve: ServeFixture, page: Page, name: string) => {
-  const served = await serveExample(serve, name);
+  const served = await serve.authored(name);
   await openPage(page, served.url);
   return served;
 };
@@ -253,12 +255,6 @@ const isUncovered = (loc: Locator) =>
     return hit !== null && node.contains(hit);
   });
 
-async function pastADoublePress(page: Page): Promise<void> {
-  const at = await page.evaluate(() => performance.now());
-  const h = await page.waitForFunction((t: number) => performance.now() - t > 700, at);
-  await h.dispose();
-}
-
 test.use({ watchShifts: false });
 
 // iOS Safari zooms the page onto a field set under 16px as it takes focus, and leaves it
@@ -310,8 +306,9 @@ test.describe("phone touch and field sizing", () => {
         `<h1>Budget</h1><lf-playground id="alerts" label="Which budget?" controls="top">
 <form><label>Budget <input type="range" name="budget" min="0" max="30" value="10"></label>
 <button type="submit">Apply</button></form><p>The preview.</p></lf-playground>
-<div style="block-size: 200vh"></div>`,
+<div style="block-size: 200vh"></div><script src="page/held.js"></script>`,
       ),
+      { files: { "page/held.js": "" } },
     );
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -351,6 +348,14 @@ test.describe("phone touch and field sizing", () => {
     expect(Number(dragged)).toBeGreaterThan(10);
     await holds(dragged);
     await swipe(0.05, [0, -60]);
+    await holds(dragged);
+
+    await holdRoutes(page, "**/held.js", async (held) => {
+      await Promise.all([held, page.reload({ waitUntil: "commit" })]);
+      await holds(dragged);
+      await swipe(0.05, [0, -60]);
+    });
+    await waitUntilReady(page);
     await holds(dragged);
   });
 });
@@ -950,7 +955,7 @@ test("a secret typed in a playground stays in its field", async ({
     anchor: { element: "account" },
   });
   const frozen = await served.freezeEvent(asked.id);
-  await onlyInTheirFields(frozen);
+  await onlyInTheirFields(JSON.stringify(frozen));
 
   for (const [name, values] of [
     ["account", { who: "Ada" }],
@@ -964,10 +969,7 @@ test("a secret typed in a playground stays in its field", async ({
   expect(await shown()).toEqual({ ...typed, who: "Ada" });
 
   const copyPath = path.join(isolatedSession.dir, "copy.html");
-  await runLeaf(
-    ["page", "export", served.pageDir, "--runtime", "-o", copyPath],
-    isolatedSession.env,
-  );
+  await served.run(["page", "export", served.pageDir, "--runtime", "-o", copyPath]);
   await onlyInTheirFields(fs.readFileSync(copyPath, "utf8"));
 
   await reloadReady(page);
@@ -1740,6 +1742,105 @@ test("a script has the last word on what it works out", async ({ page, serve }) 
   });
 });
 
+test("what the user set by hand outlasts what a script makes of the rest", async ({
+  context,
+  page,
+  serve,
+}) => {
+  const served = await openDoc(
+    serve,
+    page,
+    "Trip",
+    `<h1>Trip</h1><lf-playground id="trip" label="Where?"><form id="trip-form">
+<label>Country <select name="country"><option>UK</option><option>France</option></select></label>
+<label>City <select name="city"><option>London</option><option>Leeds</option></select></label>
+<label>Note <input name="note" value="Dear London,"></label>
+<input type="hidden" name="fare" value=""><input type="hidden" name="stops" value="[]">
+<input type="hidden" name="days" value="1"><p id="days" style="inline-size: 100px; user-select: none">Days</p>
+<button type="button" id="stop">Stop in Dijon</button><button>Go</button></form></lf-playground>
+<script>
+  const { country, city, note, fare, stops, days } =
+    document.getElementById("trip-form").elements;
+  const cities = { UK: ["London", "Leeds"], France: ["Paris", "Lyon"] };
+  const put = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  country.addEventListener("change", () => {
+    city.replaceChildren(...cities[country.value].map((each) => new Option(each)));
+    note.value = \`Dear \${city.value},\`;
+    put(fare, "£90");
+    put(stops, "[]");
+  });
+  document.getElementById("stop").addEventListener("click", () => put(stops, '["Dijon"]'));
+  document.getElementById("days").addEventListener("pointermove", (event) => {
+    if (event.buttons) put(days, String(Math.round(event.offsetX / 10)));
+  });
+</script>`,
+  );
+  const trip = {
+    country: "France",
+    city: "Lyon",
+    // As the page started it, which the person writes again over the script's own.
+    note: "Dear London,",
+    fare: "£90",
+    stops: '["Dijon"]',
+    days: "4",
+  };
+  // As a person picks from a list, by an option's first letter.
+  const choose = async (list: string, letter: string) => {
+    await page.getByLabel(list).focus();
+    await page.keyboard.press(letter);
+  };
+  const drag = async (to: number) => {
+    const { x, y } = (await page.locator("#days").boundingBox())!;
+    await page.mouse.move(x + 10, y + 5);
+    await page.mouse.down();
+    await page.mouse.move(x + to, y + 5);
+    await page.mouse.up();
+  };
+  await drag(40);
+  await choose("Country", "f");
+  await choose("City", "l");
+  await btn(page, "Stop in Dijon").click();
+  for (const words of ["Dear all,", trip.note])
+    await page.getByLabel("Note").fill(words);
+  await sending(page, "the note", () => page.keyboard.press("Tab"));
+  expect((await lastAction(served)).detail).toEqual({
+    values: trip,
+    scripted: ["fare"],
+  });
+
+  const shows = async (at: Page) =>
+    expect
+      .poll(() =>
+        at
+          .locator("#trip-form")
+          .evaluate((form: HTMLFormElement) => Object.fromEntries(new FormData(form))),
+      )
+      .toEqual(trip);
+  await test.step("on another device", async () =>
+    shows(await openPage(await context.newPage(), served.url)));
+  await test.step("after a reload, and values that arrive late", async () => {
+    await reloadReady(page);
+    await shows(page);
+    const arrives = (says: boolean) =>
+      page.getByLabel("Note").evaluate((note: HTMLInputElement, says) => {
+        note.value = "Dear customer,";
+        if (says) note.dispatchEvent(new Event("input", { bubbles: true }));
+      }, says);
+    // Going into a field and out of it asks nothing of the page's scripts.
+    await page.getByLabel("Note").click();
+    await page.keyboard.press("Tab");
+    await arrives(true);
+    await shows(page);
+    await arrives(false);
+    await drag(70);
+    await sending(page, "the trip", () => btn(page, "Go").click());
+    expect((await lastAction(served)).detail.values).toEqual({ ...trip, days: "7" });
+  });
+});
+
 test("a field starts where a script leaves it and is the user's once set", async ({
   page,
   serve,
@@ -2402,8 +2503,9 @@ test("built code reader design comment keeps its identity after revision", async
   page,
   serve,
 }) => {
-  const { html, options } = readExample("code-comparison");
-  const served = await openLive(serve, page, html, options);
+  const served = await serve.authored("code-comparison");
+  const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+  await openPage(page, served.baseUrl);
   await page.getByRole("tab", { name: "Comment on the code" }).click();
   await page.locator("#target-reader-heading").scrollIntoViewIfNeeded();
   await page.keyboard.press("l");
@@ -2803,8 +2905,9 @@ for (const saved of [true, false])
     page,
     serve,
   }) => {
-    const { html, options } = readExample("shadow-scale");
-    const served = await openLive(serve, page, html, options);
+    const served = await serve.authored("shadow-scale");
+    const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+    await openPage(page, served.baseUrl);
     const playground = page.locator("#shadow-playground");
     const card = (name: string) =>
       btn(playground, name)
@@ -4271,12 +4374,13 @@ test("Questions offers a form's answers only with all they would send", async ({
     budget: slider + answers,
     survey: note + "<button>Send my answers</button>",
     approve: "<button>Approve</button>",
+    mixed: note + "<button>Send my note</button>" + answers,
   };
   const served = await openDoc(
     serve,
     page,
-    "Four questions",
-    "<h1>Four questions</h1>" +
+    "Five questions",
+    "<h1>Five questions</h1>" +
       Object.entries(asks)
         .map(
           ([name, form]) =>
@@ -4292,10 +4396,9 @@ test("Questions offers a form's answers only with all they would send", async ({
 
   await expect(offered("ticket")).toHaveText([/Refund/, /Fix/, /Escalate/, /Close/]);
   await expect(offered("approve")).toHaveText([/Approve/]);
-  await expect(card).toHaveCount(4);
-  expect([await offered("budget").count(), await offered("survey").count()]).toEqual([
-    0, 0,
-  ]);
+  await expect(card).toHaveCount(5);
+  for (const name of ["budget", "survey", "mixed"])
+    await expect(offered(name)).toHaveCount(0);
 
   // A digit gives the answer the page's own button gives, as a press on it does, and the
   // card then takes it back with its Undo.
@@ -4315,7 +4418,7 @@ test("Questions offers a form's answers only with all they would send", async ({
     await sending(page, "the third answer", press);
     expect((await lastAction(served)).detail).toEqual(answer);
     await expect(third).toHaveAttribute("aria-pressed", "true");
-    expect(await onUser(page)).toHaveLength(3);
+    expect(await onUser(page)).toHaveLength(4);
     const ticket = card.filter({ hasText: "The ticket?" });
     await expect(ticket).toContainText("Escalate");
     await sending(page, "the undo", () => btn(ticket, "Undo").click());
@@ -4331,6 +4434,9 @@ test("Questions offers a form's answers only with all they would send", async ({
     pounds: 5,
     act: "fix",
   });
+  await page.locator('#mixed [value="refund"]').focus();
+  await sending(page, "mixed answer", () => page.keyboard.press("2"));
+  expect((await lastAction(served)).detail.values).toEqual({ note: "", act: "refund" });
 });
 
 test("Questions and the digits send only what the form would", async ({
@@ -5639,8 +5745,7 @@ test("a narrow pane of a workspace keeps the preview over its choices", async ({
   expect(form.y + form.height).toBeLessThanOrEqual(pane.y + pane.height);
 });
 
-// With no reset button, a second press is a touch screen's only way back.
-test("a preset gives back what it replaced, and is undone as soon as it is pressed", async ({
+test("a preset pressed again still stands, and Undo gives back what it replaced", async ({
   page,
   serve,
 }) => {
@@ -5652,7 +5757,7 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
 <button id="late" commandfor="remind" command="--set" value="days=1">Late</button>
 <button id="early" commandfor="remind" command="--set" value="days=7">Early</button>
 </fieldset><label>Days before <input type="number" name="days" value="2"></label>
-<footer><button>Use it</button></footer></form><p>The preview.</p></lf-playground>`,
+<footer><button>Use it</button><button type="reset">Reset</button></footer></form><p>The preview.</p></lf-playground>`,
     ),
   );
   await openPage(page, served.url);
@@ -5667,43 +5772,61 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
   await expect(days).toHaveValue("5");
 
   await late.click();
-  await early.dblclick();
-  await expect(days).toHaveValue("7");
-  await expect(early).toHaveAttribute("aria-pressed", "true");
+  await early.click();
   await pastADoublePress(page);
   await early.click();
+  await expect(days).toHaveValue("7");
+  await expect(early).toHaveAttribute("aria-pressed", "true");
+  await btn(page, "Undo", true).click();
   await expect(days).toHaveValue("5");
   await expect(early).toHaveAttribute("aria-pressed", "false");
 });
 
-test("a preset pressed again leaves what another one set", async ({ page, serve }) => {
+test("what an option or a preset holds is drawn with it picked, and the rest as it stands", async ({
+  page,
+  serve,
+}) => {
+  const sample = '<span class="sample">Aa</span>';
   const served = await serve(
     leafPage(
-      "Look",
-      `<h1>Look</h1><lf-playground id="look" label="Which look?"><form>
-<button id="flat" commandfor="look" command="--set" value="radius=0">Flat</button>
-<button id="all" commandfor="look" command="--set" value="design=">Show all</button>
-<label>Radius <input type="number" name="radius" value="12"></label>
-<label><input type="radio" name="design" value="a"> Design A</label>
-<label><input type="radio" name="design" value="b"> Design B</label>
-<button>Use it</button></form></lf-playground>`,
+      "Type",
+      `<h1>Type</h1><style>
+.sample { color: rgb(0, 0, 0); }
+@container style(--lf-playground-field-ink: red) { .sample { color: rgb(200, 0, 0); } }
+@container style(--lf-playground-field-weight: bold) { .sample { font-weight: 700; } }
+</style><lf-playground id="type" label="Which type?"><form>
+<button id="loud" commandfor="type" command="--set" value="ink=red&amp;weight=bold">Loud ${sample}</button>
+<label id="black"><input type="radio" name="ink" value="black" checked> Black ${sample}</label>
+<input type="radio" id="ink-red" name="ink" value="red"><label id="red" for="ink-red"> Red ${sample}</label>
+<label id="light"><b><input type="radio" name="weight" value="light" checked> Light</b> ${sample}</label>
+<label id="bold" style="--lf-playground-field-ink: red"><input type="radio" name="weight" value="bold"> Bold ${sample}</label>
+<button>Use it</button></form>
+<p id="proposed">${sample}</p></lf-playground>`,
     ),
   );
   await openPage(page, served.url);
-  const radius = page.getByRole("spinbutton", { name: "Radius" });
-  const design = page.getByRole("radio", { name: "Design B" });
-  const all = page.getByRole("button", { name: "Show all" });
-  await design.click();
-  await page.getByRole("button", { name: "Flat" }).click();
-  await all.click();
-  await expect(design).not.toBeChecked();
-  await pastADoublePress(page);
-  await all.click();
-  await expect(design).toBeChecked();
-  await expect(radius).toHaveValue("0");
-  await page.getByRole("button", { name: "Flat" }).click();
-  await expect(radius).toHaveValue("12");
-  await expect(design).toBeChecked();
+  const drawn = () =>
+    page.locator(".sample").evaluateAll((all) =>
+      Object.fromEntries(
+        all.map((each) => {
+          const { color, fontWeight } = getComputedStyle(each);
+          const red = color === "rgb(200, 0, 0)" ? "red" : "black";
+          return [each.parentElement!.id, `${red} ${fontWeight}`];
+        }),
+      ),
+    );
+  const start = {
+    loud: "red 700",
+    black: "black 400",
+    red: "red 400",
+    light: "black 400",
+    // The author's own setting stands beside the option's.
+    bold: "red 700",
+    proposed: "black 400",
+  };
+  expect(await drawn()).toEqual(start);
+  await page.getByRole("radio", { name: "Red" }).click();
+  await expect.poll(drawn).toEqual({ ...start, light: "red 400", proposed: "red 400" });
 });
 
 // An agent answers a press in the page, and on a phone everything else after the buttons is
@@ -5877,6 +6000,29 @@ test("Escape puts the pictures away before it closes the panel", async ({
   await expect(questions).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(questions).toBeHidden();
+});
+
+test("pictures hang under the settings with a thread open on one of them", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD), {
+    events: [commentOn("loud")],
+  });
+  await openPage(page, served.url);
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-page-thread")).toBeVisible();
+  await page.locator("#loud").hover();
+  const shown = page.locator(".lf-playground-pictures");
+  await expect(shown).toBeVisible();
+  const [pictures, form, setting] = [
+    await boxOf(shown),
+    await boxOf(page.locator("#look form")),
+    await boxOf(page.locator("#look fieldset")),
+  ];
+  // Under the form by the gap between them.
+  expectNear(pictures.y, form.y + form.height, 8);
+  expectNear(pictures.x, setting.x, 1);
 });
 
 test("pictures beside a rail stand level with their setting, inside the window", async ({
@@ -6602,11 +6748,14 @@ test("a short workspace shows more below its playground regions", async ({
     return a.filter((p, i) => p.some((v, c) => Math.abs(v - b[i]![c]!) > 24)).length;
   };
 
-  const { html, options } = readExample("notification-playground", {
-    edit: (source) =>
-      source.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
-  });
-  await openServed(serve, page, html, options);
+  const served = await serve.authored("notification-playground");
+  const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+  await served.publish(
+    served.version + 1,
+    html.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
+    "No footer",
+  );
+  await openPage(page, served.baseUrl);
   await resized(page, 1100, 530);
   const playground = page.locator("#notification-playground");
   const controls = playground.locator("> form");
@@ -6899,11 +7048,16 @@ test("a sample child wears the playground's values from its first paint", async 
         let later: MessageEvent = event;
         try {
           later = new MessageEvent("message", { data, source, ports: [...ports] });
-        } catch {}
+        } catch {
+          // Firefox refuses a sandboxed frame's parent as `source`; keep `event`.
+        }
         held.add(later);
         let frames = 12;
-        const wait = () =>
-          (frames -= 1) ? requestAnimationFrame(wait) : dispatchEvent(later);
+        const wait = () => {
+          frames -= 1;
+          if (frames) requestAnimationFrame(wait);
+          else dispatchEvent(later);
+        };
         requestAnimationFrame(wait);
       },
       true,

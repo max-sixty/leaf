@@ -1,10 +1,11 @@
 /** Where an open comment field stands, and the words it keeps as the page moves. */
 import type { Page } from "playwright/test";
-import { openThreads, writeField } from "../../harness/actions.ts";
+import { boxOf, openThreads, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { SETTLED_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectNear,
   openPage,
   panelControl,
   panelSettled,
@@ -18,10 +19,8 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { pendingText } from "../drafts/helpers.ts";
-import { expectNear } from "../margin/helpers.ts";
 import { INLINE_PAGE } from "../navigation/helpers.ts";
 import { expectPanelOffers } from "../projection/helpers.ts";
-import { boxOf } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 

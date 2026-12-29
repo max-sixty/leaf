@@ -5,14 +5,21 @@ import type { Browser, BrowserContextOptions, Locator, Page } from "playwright/t
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginClusters from "../../../in_page/margin_clusters.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
-import { panelField } from "../../harness/actions.ts";
+import {
+  blurActive,
+  commentOn,
+  marginControl,
+  panelField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   holdRoutes,
   marginsLaidOut,
+  openNewPage,
   openPage,
   rendered,
   resized,
@@ -25,17 +32,12 @@ import {
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
   ACTION_PAGE,
-  blurActive,
   claimPage,
   COMMENT_ON_SUGGESTION,
-  commentOn,
   contributions,
   dispatchResizes,
-  expectNear,
   MARGIN_ACTIONS_PAGE,
   MARGIN_ENTRY_KEYBOARD_PAGE,
-  marginControl,
-  openNewPage,
   openPageMap,
   readMainColumn,
   rowFor,
@@ -239,7 +241,7 @@ test("a decided suggestion's pin stays put when news arrives elsewhere", async (
       const newsLeavesPin = async (text: string) => {
         await marginsLaidOut(page);
         const settled = (await item.boundingBox())!;
-        served.appendEvent({
+        await served.appendEvent({
           kind: "comment",
           author: "agent",
           revision: 1,
@@ -351,7 +353,7 @@ test("a margin entry carries a suggestion through its whole lifecycle", async ({
   await expect(accept).toHaveAttribute("data-lf-state", "idle");
   await page.unroute("**/api/event", rejectRoute);
 
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   const undoButton = workflow.getByRole("button", { name: /^Undo accepting/ });
   await holdRoutes(page, "**/api/event", async (held) => {
     await accept.click();
@@ -390,18 +392,15 @@ test("a margin entry carries a suggestion through its whole lifecycle", async ({
           e.kind === "action" && e["author"] === "user" && e["widget"] === "s-replace",
       )!["id"],
   );
-  await runLeaf(
-    [
-      "task",
-      "status",
-      served.pageDir,
-      moveId,
-      "running",
-      "--text",
-      "applying the selected route",
-    ],
-    isolatedSession.env,
-  );
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    moveId,
+    "running",
+    "--text",
+    "applying the selected route",
+  ]);
   await told(page);
   await expect(undoButton).toHaveAttribute("data-lf-agent-workflow", "working");
   await expect(undoButton).toHaveAttribute(
@@ -422,10 +421,7 @@ test("a margin entry carries a suggestion through its whole lifecycle", async ({
   await waitForRevision(page, stamped.revision);
   await expect(undoButton).toHaveAttribute("data-lf-agent-workflow", "working");
 
-  await runLeaf(
-    ["task", "status", served.pageDir, moveId, "done"],
-    isolatedSession.env,
-  );
+  await served.run(["task", "status", served.pageDir, moveId, "done"]);
   await told(page);
   await expect(workflow.locator("[data-lf-agent-workflow]")).toHaveCount(0);
   await expect(page.locator("#s-replace lf-new")).toBeVisible();
@@ -486,12 +482,11 @@ test("keyboard arrival at a cluster shows all its entries for the keys to walk",
 });
 
 test("settling a secondary action keeps its Undo in the cluster", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(SUGGESTION_PAGE);
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  await served.run(["page", "claim", served.pageDir]);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 
@@ -535,7 +530,7 @@ test("a print preview leaves the clusters as it found them", async ({
 
   await page.emulateMedia({ media: "print" });
   await rendered(page);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "agent",
     revision: 1,
@@ -936,7 +931,7 @@ test("secondary margin entry proxies preserve disabled and focus contracts and k
 
   await test.step("reading marker remains visible beside offered secondary actions", async () => {
     await contributions.call("withdraw", page, "fixture");
-    served.appendEvent(commentOn("how-cap", "Keep this thread visible."));
+    await served.appendEvent(commentOn("how-cap", "Keep this thread visible."));
     await told(page);
     await marginClusters.call("offerPeersAfter", page);
     await more.click();

@@ -2,6 +2,9 @@
  *  reaction opens, and what resolving or undoing leaves of it. */
 import type { Locator, Page } from "playwright/test";
 import {
+  appendAgentReply,
+  appendComment,
+  boxOf,
   centre,
   dispatchTouch,
   expectOpenThreads,
@@ -11,9 +14,11 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   holdRoutes,
+  openNewPage,
   openPage,
   PREVIEW,
   rendered,
@@ -24,18 +29,15 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { lineKey } from "../drafts/helpers.ts";
-import { expectNear, openNewPage, rowFor } from "../margin/helpers.ts";
+import { rowFor } from "../margin/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import {
-  appendAgentReply,
-  appendComment,
   byEvent,
   cardAtRest,
   marginCard,
   openMarginCard,
   PANEL_NEWS,
 } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   button,
   focus,
@@ -48,9 +50,11 @@ import {
 test.use({ watchShifts: false });
 
 /** A thread the agent spoke in last: the user's question and an answer that asks. */
-function questionThread(served: ServedPage) {
-  const root = appendComment(served, "Why forty?", { anchor: { element: "how-cap" } });
-  const { id: reply } = appendAgentReply(
+async function questionThread(served: ServedPage) {
+  const root = await appendComment(served, "Why forty?", {
+    anchor: { element: "how-cap" },
+  });
+  const { id: reply } = await appendAgentReply(
     served,
     root,
     "Forty is what the slowest device we ship on can hold. Is forty enough?",
@@ -88,20 +92,28 @@ test("a thread at rest shows only the marks that stand in it", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const { root, reply: first } = questionThread(served);
-  served.appendEvent({ kind: "reply", author: "user", parent: first, emoji: "🤔" });
-  served.appendEvent({
+  const { root, reply: first } = await questionThread(served);
+  await served.appendEvent({
+    kind: "reply",
+    author: "user",
+    parent: first,
+    emoji: "🤔",
+  });
+  await served.appendEvent({
     kind: "reply",
     author: "user",
     parent: root,
     text: "Which device?",
   });
-  const latest = appendAgentReply(served, root, "The one we ship to schools.").id;
-  const quiet = questionThread(served);
-  const quietLatest = appendAgentReply(
-    served,
-    quiet.root,
-    "And nothing stands on the earlier answer here.",
+  const latest = (await appendAgentReply(served, root, "The one we ship to schools."))
+    .id;
+  const quiet = await questionThread(served);
+  const quietLatest = (
+    await appendAgentReply(
+      served,
+      quiet.root,
+      "And nothing stands on the earlier answer here.",
+    )
   ).id;
   await openPage(page, served.url);
   const open = async (thread: string) => {
@@ -188,15 +200,17 @@ for (const [width, touch] of [
     const text =
       "Step three now requires the supervisor to reap every process under the sandbox user and verify none remain before export.";
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, text, { author: "agent" });
-    const reply = served.appendEvent({
-      kind: "reply",
-      author: "agent",
-      agent:
-        "Codex reviewing the presentation and interaction of the shared thread controls",
-      parent: root,
-      text,
-    }).id;
+    const root = await appendComment(served, text, { author: "agent" });
+    const reply = (
+      await served.appendEvent({
+        kind: "reply",
+        author: "agent",
+        agent:
+          "Codex reviewing the presentation and interaction of the shared thread controls",
+        parent: root,
+        text,
+      })
+    ).id;
     const page = await openNewPage(browser, served.url, {
       viewport: { width, height: 740 },
       hasTouch: touch,
@@ -279,13 +293,15 @@ for (const [width, touch] of [
 
 test("a margin card offers a reply's reactions", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Why this cap?", {
+  const root = await appendComment(served, "Why this cap?", {
     anchor: { element: "how-cap" },
   });
-  const reply = appendAgentReply(
-    served,
-    root,
-    "Forty megabytes holds a week of edits for the largest workspace.",
+  const reply = (
+    await appendAgentReply(
+      served,
+      root,
+      "Forty megabytes holds a week of edits for the largest workspace.",
+    )
   ).id;
   await openPage(page, served.url);
   await rowFor(page, "how-cap").locator(".lf-margin-marker").click();
@@ -320,13 +336,15 @@ test("a held reaction reads nothing its emoji does not, and a tap reacts", async
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Why this change?", {
+  const root = await appendComment(served, "Why this change?", {
     anchor: { element: "how-cap" },
   });
-  const reply = appendAgentReply(
-    served,
-    root,
-    "Step three now reaps every process under the sandbox user.",
+  const reply = (
+    await appendAgentReply(
+      served,
+      root,
+      "Step three now reaps every process under the sandbox user.",
+    )
   ).id;
   const page = await openNewPage(browser, served.url, {
     viewport: { width: 390, height: 844 },
@@ -434,14 +452,15 @@ for (const [scheme, placement] of [
 +new
 `,
     );
-    const root = appendComment(served, "Why this change?", {
+    const root = await appendComment(served, "Why this change?", {
       anchor: {
         element: "patch",
         datum: lineKey("app.py", "new", "new"),
         source: "patch",
       },
     });
-    const reply = appendAgentReply(served, root, "This covers the new case.").id;
+    const reply = (await appendAgentReply(served, root, "This covers the new case."))
+      .id;
     const page = await openNewPage(browser, served.url, { colorScheme: scheme });
     const message =
       placement === "panel"
@@ -498,7 +517,7 @@ for (const [scheme, placement] of [
 
 test("a reaction on the agent's question answers it", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const { root, reply } = questionThread(served);
+  const { root, reply } = await questionThread(served);
   await openPage(page, served.url);
   const waiting = page.locator(".lf-fp-badge");
   await expect(waiting).toHaveText("1");
@@ -526,7 +545,7 @@ test("a reaction on the agent's question answers it", async ({ page, serve }) =>
 
 test("Space and Enter on a reply's reaction press it", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const { root, reply } = questionThread(served);
+  const { root, reply } = await questionThread(served);
   await openPage(page, served.url);
   const { trigger, palette } = messageIn(await openPanelThread(page, root), reply);
   const choices = palette.locator("> .lf-react");
@@ -573,7 +592,7 @@ test("a reply's reactions keep their keys in a covering thread view", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const { root, reply } = questionThread(served);
+  const { root, reply } = await questionThread(served);
   await openPage(page, served.url);
   await resized(page, 390, 844);
   const { trigger, palette } = messageIn(await openPanelThread(page, root), reply);
@@ -597,7 +616,7 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(PANEL_PAGE);
-    const { root, reply } = questionThread(served);
+    const { root, reply } = await questionThread(served);
     await openPage(page, served.url);
     await resized(page, 1440, 900);
     const card = await openMarginCard(page, root, "how-cap");
@@ -608,7 +627,7 @@ test(
     const { x, y, width, height } = await boxOf(aimed);
     await page.mouse.move(x + width / 2 - 4, y + height / 2);
 
-    const answer = appendAgentReply(served, root, LONG_ANSWER).id;
+    const answer = (await appendAgentReply(served, root, LONG_ANSWER)).id;
     await told(page);
     await rendered(page);
     await sending(page, "the reaction", async () => {
@@ -625,7 +644,7 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(PANEL_PAGE);
-    const { root, reply } = questionThread(served);
+    const { root, reply } = await questionThread(served);
     await openPage(page, served.url);
     await resized(page, 1440, 900);
     const card = await openMarginCard(page, root, "how-cap");
@@ -635,7 +654,7 @@ test(
     const { x, y, width, height } = await boxOf(trigger);
     await page.mouse.move(x + width / 2, y + height / 2);
     await page.mouse.down();
-    const answer = appendAgentReply(served, root, LONG_ANSWER).id;
+    const answer = (await appendAgentReply(served, root, LONG_ANSWER)).id;
     await told(page);
     await rendered(page);
     await page.mouse.up();
@@ -648,19 +667,18 @@ test(
 );
 
 test("a reaction in a remotely resolved thread lands and shows the resolve", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const { root, reply } = questionThread(served);
+  const { root, reply } = await questionThread(served);
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
   const { strip, trigger, palette } = messageIn(view, reply);
   await trigger.click();
   await expect(palette).toHaveCount(1);
 
-  await runLeaf(["thread", "resolve", served.pageDir, root], isolatedSession.env);
+  await served.run(["thread", "resolve", served.pageDir, root]);
   await told(page);
   const news = page.locator(PANEL_NEWS);
   await expect(news).toHaveText("1 new");
@@ -690,21 +708,17 @@ test("a reaction in a remotely resolved thread lands and shows the resolve", asy
   await expectOpenThreads(page, 0);
 });
 
-test("reacting on a resolved thread keeps it resolved", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("reacting on a resolved thread keeps it resolved", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const { root, reply } = questionThread(served);
-  const liked = served.appendEvent({
+  const { root, reply } = await questionThread(served);
+  const liked = await served.appendEvent({
     kind: "reply",
     author: "user",
     parent: reply,
     revision: 1,
     emoji: "👍",
   });
-  await runLeaf(["thread", "resolve", served.pageDir, root], isolatedSession.env);
+  await served.run(["thread", "resolve", served.pageDir, root]);
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
   const { strip, trigger, palette } = messageIn(view, reply);
@@ -758,25 +772,23 @@ const REACTED = {
 } as const;
 
 test("a reaction is a thread before any reply, and resolve is its floor", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const { id } = served.appendEvent(REACTED);
+  const { id } = await served.appendEvent(REACTED);
   await openPage(page, served.url);
   expect((await painted(page, ["merge-both"])).washed).toContain("onedocumentoffline");
   await expectOpenThreads(page, 1);
 
-  const { env } = isolatedSession;
-  await runLeaf(["thread", "reply", served.pageDir, id, "--text", QUESTIONED], env);
+  await served.run(["thread", "reply", served.pageDir, id, "--text", QUESTIONED]);
   await told(page);
   await expectOpenThreads(page, 1);
   const thread = await openPanelThread(page, id);
   await expect(thread.locator(".lf-react-said")).toHaveText("❌");
   await expect(thread).toContainText(QUESTIONED);
 
-  await runLeaf(["thread", "resolve", served.pageDir, id], env);
+  await served.run(["thread", "resolve", served.pageDir, id]);
   await told(page);
   await expectOpenThreads(page, 0);
   expect(await page.evaluate(() => CSS.highlights.get("lf-mark")!.size)).toBe(0);
@@ -787,8 +799,8 @@ test("undo takes back a reaction the agent answered into its place", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const { id } = served.appendEvent(REACTED);
-  appendAgentReply(served, id, QUESTIONED);
+  const { id } = await served.appendEvent(REACTED);
+  await appendAgentReply(served, id, QUESTIONED);
   await openPage(page, served.url);
   let thread = await openPanelThread(page, id);
   await thread.focus();

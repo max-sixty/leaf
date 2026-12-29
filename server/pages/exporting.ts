@@ -18,7 +18,11 @@ import { Base64 } from "effect/encoding";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
-import { RefusedError, type StructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -33,12 +37,13 @@ import {
   composeDocument,
   deliveredResource,
   deliveryAddress,
-  jsonScript,
   rebaseCss,
   runtimeElement,
   runtimeSettings,
   spliceText,
 } from "../serving/delivery";
+import { jsonScript } from "../serving/document-markers";
+import { parseByteRange } from "../serving/http-policy";
 import {
   type ExecutingArtifact,
   ServingRuntime,
@@ -70,7 +75,6 @@ import {
   safeUnquote,
 } from "../source/urls";
 import { canonicalPath, pluginRoot, statIfExists } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { capturePageSnapshot } from "./snapshot";
 import { versionDocument } from "../source/page-paths";
 
@@ -774,16 +778,14 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
     }
     if (resource === undefined) return null;
     const kind = embeddedType(resource);
-    const rangeMatch =
-      rangeHeader !== undefined ? /^bytes=(\d+)-$/.exec(rangeHeader.trim()) : null;
-    if (rangeMatch !== null) {
-      const start = Number.parseInt(rangeMatch[1]!, 10);
-      const size = resource.data.byteLength;
+    const size = resource.data.byteLength;
+    const range = parseByteRange(rangeHeader, size);
+    if (typeof range === "object") {
       return {
         status: 206,
         contentType: kind,
-        body: resource.data.subarray(start),
-        headers: { "Content-Range": `bytes ${start}-${size - 1}/${size}` },
+        body: resource.data.subarray(range.start, range.end),
+        headers: { "Content-Range": `bytes ${range.start}-${range.end - 1}/${size}` },
       };
     }
     return { status: 200, contentType: kind, body: resource.data };

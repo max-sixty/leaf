@@ -50,7 +50,7 @@ import { shownScheme } from "../../base/color-scheme.js";
 import { PageModes, pageModeStands,               } from "../../dom/page-modes.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
-
+import { runsIf,                            } from "../../dom/keyboard/key-reading.js";
 import {
   DRAWING_COORDINATE_LIMIT,
   MAX_DRAWING_POINTS,
@@ -328,7 +328,7 @@ const drawScopes = Atom.make((get)                      => {
         title: "draw mode",
         keys: ["w"],
         touch: { words: "Draw mode", group: "annotate" },
-        does: anchoringIsReady(get) && !on ? "runs" : "unavailable",
+        does: runsIf(anchoringIsReady(get) && !on),
       },
     ],
   };
@@ -345,7 +345,7 @@ const drawScopes = Atom.make((get)                      => {
       command: "draw.mode.undo",
       title: "undo stroke",
       keys: UNDO_STROKE,
-      does: undoTarget(get) ? "runs" : "unavailable",
+      does: runsIf(Boolean(undoTarget(get))),
     },
     {
       command: "draw.mode.exit",
@@ -480,7 +480,7 @@ export class Draw extends Context.Service                   ()("leaf/Draw") {
             },
             undo: (anchor) => {
               const held = draftDrawing(get, anchor);
-              if (!held) return announce("No stroke to undo.");
+              if (!held) return;
               const frame = frameOn(targetOf(anchor), held.frame);
               const strokes = held.strokes.slice(0, -1);
               // Where the element has gone, the words go too, since they spoke for strokes

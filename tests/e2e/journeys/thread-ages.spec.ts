@@ -1,8 +1,8 @@
 import { claimPage } from "../browser/margin/helpers.ts";
-import { ticked } from "../browser/projection/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, refuse, rendered, resized } from "../harness/waits.ts";
+import { ticked } from "../harness/actions.ts";
 
 test("a message's age grows with the days and moves nothing else in its thread", async ({
   isolatedSession,
@@ -10,7 +10,7 @@ test("a message's age grows with the days and moves nothing else in its thread",
   serve,
 }) => {
   const comment = (element: string) => ({
-    kind: "comment",
+    kind: "comment" as const,
     author: "user" as const,
     revision: 1,
     text: "Check whether these jobs can share one visit.",
@@ -25,7 +25,7 @@ test("a message's age grows with the days and moves nothing else in its thread",
     ),
     { events: [comment("visit"), comment("bracket")] },
   );
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await page.locator('[data-lf-margin-for="visit"] .lf-margin-marker').click();

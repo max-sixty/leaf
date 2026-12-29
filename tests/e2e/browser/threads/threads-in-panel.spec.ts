@@ -2,12 +2,15 @@
  *  floating panel once the user chose the panel with a card's Open in panel, until the
  *  panel's Show on page chooses cards again. */
 import type { Locator, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
+  appendAgentReply,
+  appendComment,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
+  pressKeys,
   undo,
   writeField,
 } from "../../harness/actions.ts";
@@ -18,6 +21,7 @@ import {
   compose,
   marginsLaidOut,
   openPage,
+  PANEL,
   panelTab,
   panelView,
   rendered,
@@ -29,8 +33,6 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import {
-  appendAgentReply,
-  appendComment,
   appendEdit,
   marginCard,
   markerFor,
@@ -43,17 +45,14 @@ import {
   SEATED_QUESTION_PAGE,
   summarizeThread,
   waitNavIdle,
-  widgetFiles,
 } from "./support.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
-const PANEL = ".lf-floating-panel";
 const FILLER = Array.from(
   { length: 40 },
   (_, n) => `<p>Filler paragraph ${n}.</p>`,
@@ -77,23 +76,18 @@ const showOnPageBtn = (p: Page) =>
   p.locator(PANEL).getByRole("button", { name: "Show on page", exact: true });
 const threadRowLoc = (p: Page, key: string) =>
   p.locator(`${panelView("threads")} .lf-fp-thread[data-lf-key="${key}"]`);
-const press = async (p: Page, ...keys: readonly string[]) => {
-  for (const k of keys) await p.keyboard.press(k);
-};
 
 async function threadsPage(serve: ServeFixture) {
   const html = `<h1>Where threads open</h1>${SECTIONS.map(
     (s) => `<section id=${s}><p>The question about the ${s} section.</p></section>`,
   ).join(FILLER)}${FILLER}`;
   const served = await serve(leafPage("Where threads open", html));
-  const roots = Object.fromEntries(
-    SECTIONS.map((s) => [
-      s,
-      appendComment(served, `About ${s}?`, {
-        anchor: { element: s, quote: `question about the ${s}` },
-      }),
-    ]),
-  ) as Record<Section, string>;
+  const roots = {} as Record<Section, string>;
+  for (const s of SECTIONS) {
+    roots[s] = await appendComment(served, `About ${s}?`, {
+      anchor: { element: s, quote: `question about the ${s}` },
+    });
+  }
   return { served, roots };
 }
 
@@ -160,7 +154,7 @@ test("Open in panel and Show on page choose where threads open across reload", a
   await scrollSettled(page);
   expect(await page.evaluate(() => scrollY)).toBe(before);
 
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await openThreads(page);
   await threadRowLoc(page, roots.near).click();
   await expect(view("near")).toBeVisible();
@@ -169,7 +163,7 @@ test("Open in panel and Show on page choose where threads open across reload", a
   await page.reload();
   await waitUntilReady(page);
   await expect(page.locator(PANEL_REPLY)).toBeFocused();
-  await press(page, "Escape", "t");
+  await pressKeys(page, "Escape", "t");
   await expect(page.locator(PANEL_THREAD)).toBeFocused();
   await expect(cards).toBeHidden();
 
@@ -231,7 +225,7 @@ test("resuming a reply the panel holds for a narrow window leaves it owed back",
   await writeField(reply, "Half a thought");
   await page.keyboard.press("Escape");
   await expect(reply).not.toBeFocused();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(reply).toBeFocused();
   await focusInPage.call("releaseFocus", page);
   await resized(page, 1440, 900);
@@ -260,11 +254,11 @@ test("a walk into the panel draws the widget part its thread is on", async ({
           content: "empty",
           example: '<lf-items id="items"></lf-items>',
         },
-        "reveal-items.js",
+        "reveal-items",
       ),
     },
   );
-  const root = appendComment(served, "About item b?", {
+  const root = await appendComment(served, "About item b?", {
     anchor: { element: "items", datum: "b/2" },
   });
   await openPage(page, served.url);
@@ -283,10 +277,10 @@ test("undo returns a seated thread where the user chose", async ({ page, serve }
   const served = await serve(
     SEATED_QUESTION_PAGE.replace("</main>", `${filler}</main>`),
   );
-  const seated = appendComment(served, "These jobs can share one visit.", {
+  const seated = await appendComment(served, "These jobs can share one visit.", {
     anchor: { element: "jobs" },
   });
-  appendComment(served, "Is the plan ready?");
+  await appendComment(served, "Is the plan ready?");
   await openPage(page, served.url);
   await resized(page, 1920, 900);
   const view = await openPanelThread(page, seated);
@@ -390,7 +384,7 @@ test("moving a thread while writing carries words, selection, and undo history b
     await expect(card).toBeFocused();
     await card.locator(".lf-thread-reply leaf-text").click();
     await page.keyboard.type("Halfway through a reply");
-    await press(page, "Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft");
+    await pressKeys(page, "Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft");
     await openInPanelBtn(page).click();
     await expect(panelReply).toBeFocused();
     await expect(panelReply).toHaveJSProperty("value", "Halfway through a reply");
@@ -400,7 +394,7 @@ test("moving a thread while writing carries words, selection, and undo history b
   });
 
   await test.step("Show on page carries words, selection, and undo history back to the card", async () => {
-    await press(page, "Escape", "t");
+    await pressKeys(page, "Escape", "t");
     await expect(panelThread(page, roots.mid)).toBeFocused();
     await panelReply.click();
     await page.keyboard.type("Written in the panel");
@@ -429,7 +423,7 @@ test("reopening a thread on the element read moves nothing", async ({
       `<h1>Tall section</h1>${FILLER}<section id='tall'>${paragraphs}</section>${FILLER}`,
     ),
   );
-  const root = appendComment(served, "About the tall section?", {
+  const root = await appendComment(served, "About the tall section?", {
     anchor: { element: "tall" },
   });
   await openPage(page, served.url);
@@ -462,7 +456,7 @@ test("t on a single panel thread stays put without remounting or pushing history
       `<h1>Single thread</h1>${FILLER}<section id='only'><p>The single discussed passage.</p></section>${FILLER}`,
     ),
   );
-  const root = appendComment(served, "Only question?", {
+  const root = await appendComment(served, "Only question?", {
     anchor: { element: "only", quote: "single discussed passage" },
   });
   await openPage(page, served.url);
@@ -548,7 +542,7 @@ test("t on narrow viewport switches threads directly and chains rapid presses", 
   await page.keyboard.press("Shift+t");
   await expect(view("near")).toBeFocused();
   await scrollSettled(page);
-  await press(page, "t", "t");
+  await pressKeys(page, "t", "t");
   await expect(view("far")).toBeFocused();
 });
 
@@ -579,13 +573,18 @@ test("t onto a half-written comment leaves the panel's thread", async ({
     "value",
     "Half a comment, finished",
   );
-  await press(page, "Escape", "t");
+  await pressKeys(page, "Escape", "t");
   await expect(near).toBeFocused();
   await expect(page.locator(PANEL_REPLY)).toHaveJSProperty("value", "Half a reply");
 });
 
-for (const opened of ["from Threads", "from Questions", "by t"] as const) {
-  test(`resolve in the panel opens the thread t would (${opened})`, async ({
+for (const opened of [
+  "from Threads",
+  "by t",
+  "from Questions",
+  "by its words",
+] as const) {
+  test(`resolve in the panel goes on in the walk it was reached by, else back (${opened})`, async ({
     page,
     serve,
   }) => {
@@ -594,25 +593,34 @@ for (const opened of ["from Threads", "from Questions", "by t"] as const) {
     ).join(FILLER)}`;
     const served = await serve(leafPage("Resolving through the page", html));
     const names = ["near", "mid", "far", "near again"] as const;
-    const roots = Object.fromEntries(
-      names.map((name) => {
-        const sec = name.split(" ")[0]!;
-        return [
-          name,
-          appendComment(served, `About ${name}?`, {
-            anchor: { element: sec, quote: `question about the ${sec}` },
-            ...(name === "far" ? { author: "agent", question: true } : {}),
-          }),
-        ];
-      }),
-    ) as Record<(typeof names)[number], string>;
+    const roots = {} as Record<(typeof names)[number], string>;
+    for (const name of names) {
+      const sec = name.split(" ")[0]!;
+      roots[name] = await appendComment(served, `About ${name}?`, {
+        anchor: { element: sec, quote: `question about the ${sec}` },
+        ...(name === "far" ? { author: "agent", question: true } : {}),
+      });
+    }
     await openPage(page, served.url);
     await leaveHalfWritten(page);
     const view = (name: (typeof names)[number]) => panelThread(page, roots[name]);
+    const resolves = () => sending(page, "the resolve", () => page.keyboard.press("r"));
 
-    await page.keyboard.press("t");
+    if (opened === "by its words") {
+      const { x, y } = await wordPoint(page.locator("#near p"), "question");
+      await page.mouse.click(x, y);
+      await expect(marginCard(page, roots.near)).toBeVisible();
+      await page.keyboard.press("Escape");
+    } else await page.keyboard.press("t");
     await openInPanelBtn(page).click();
     await expect(view("near")).toBeFocused();
+    if (opened === "by its words") {
+      const scrolled = await page.evaluate(() => scrollY);
+      await resolves();
+      await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+      expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+      return;
+    }
     if (opened === "by t") {
       await page.keyboard.press("Shift+t");
     } else {
@@ -629,12 +637,23 @@ for (const opened of ["from Threads", "from Questions", "by t"] as const) {
     }
     await expect(view("far")).toBeFocused();
 
-    for (const name of ["near", "near again", "mid"] as const) {
-      await sending(page, "the resolve that moves on", () => page.keyboard.press("r"));
+    if (opened === "from Questions") {
+      // It was the one question, so there is nowhere on.
+      await resolves();
+      await expect(page.locator(panelView("work-list"))).toBeVisible();
+      return;
+    }
+    for (const name of ["near", "near again"] as const) {
+      await resolves();
       await expect(view(name)).toBeFocused();
     }
-    await sending(page, "the last resolve", () => page.keyboard.press("r"));
-    await expect(page.locator(panelView("threads"))).toBeVisible();
+    // As `t` does, it stops at the comment left half written.
+    await resolves();
+    await expect(
+      page.locator(".lf-anchored-comment-box .lf-compose-field"),
+    ).toBeFocused();
+    await page.keyboard.press("t");
+    await expect(view("mid")).toBeFocused();
   });
 }
 
@@ -645,14 +664,17 @@ test("general threads chain rapid t and resume after Escape", async ({
   const served = await serve(
     leafPage("General threads", `<h1>General threads</h1>${FILLER}`),
   );
-  const roots = [1, 2, 3].map((i) => appendComment(served, `General question ${i}?`));
+  const roots: string[] = [];
+  for (const i of [1, 2, 3]) {
+    roots.push(await appendComment(served, `General question ${i}?`));
+  }
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const view = (i: number) => panelThread(page, roots[i]!);
 
   await page.keyboard.press("t");
   await expect(view(0)).toBeFocused();
-  await press(page, "t", "t");
+  await pressKeys(page, "t", "t");
   await expect(view(2)).toBeFocused();
 
   await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
@@ -691,7 +713,7 @@ test("rapid q presses chain across panel threads on narrow viewport", async ({
 }) => {
   const { served, roots } = await threadsPage(serve);
   for (const s of SECTIONS) {
-    appendAgentReply(served, roots[s], `Follow-up question on ${s}?`, {
+    await appendAgentReply(served, roots[s], `Follow-up question on ${s}?`, {
       responds: roots[s],
       question: true,
     });
@@ -701,25 +723,23 @@ test("rapid q presses chain across panel threads on narrow viewport", async ({
   await page.keyboard.press("q");
   await expect(panelThread(page, roots.near)).toBeVisible();
   await scrollSettled(page);
-  await press(page, "q", "q");
+  await pressKeys(page, "q", "q");
   await expect(panelThread(page, roots.far)).toBeVisible();
 });
 
-test("a summary the user opened stays open across moves", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("a summary the user opened stays open across moves", async ({ page, serve }) => {
   const { served, roots } = await threadsPage(serve);
   const root = roots.near;
-  const folded = [0, 1, 2].map((n) => appendAgentReply(served, root, `Folded ${n}.`));
-  appendAgentReply(served, root, "Later.");
+  const folded = [];
+  for (const n of [0, 1, 2]) {
+    folded.push(await appendAgentReply(served, root, `Folded ${n}.`));
+  }
+  await appendAgentReply(served, root, "Later.");
   await summarizeThread(
-    served.pageDir,
+    served,
     folded[0]!.id,
     folded.at(-1)!.id,
     "The first three, in short.",
-    isolatedSession.env,
   );
   await openPage(page, served.url);
   await resized(page, 1440, 900);
@@ -746,10 +766,10 @@ for (const first of ["news", "scroll"] as const) {
     serve,
   }) => {
     const served = await seatedTaskPage(serve);
-    const root = appendComment(served, `Opening remark. ${SEAT_WORDS}`, {
+    const root = await appendComment(served, `Opening remark. ${SEAT_WORDS}`, {
       anchor: { element: "jobs" },
     });
-    const answer = appendAgentReply(served, root, "A short answer.");
+    const answer = await appendAgentReply(served, root, "A short answer.");
     await openPage(page, served.url);
     await resized(page, 1920, 900);
     const seat = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
@@ -770,7 +790,7 @@ for (const first of ["news", "scroll"] as const) {
       );
     };
     if (first === "scroll") await scrollSeatAway();
-    appendEdit(served, answer.id, "A much longer edited answer. ".repeat(25));
+    await appendEdit(served, answer.id, "A much longer edited answer. ".repeat(25));
     await told(page);
     if (first === "news") {
       await rendered(page);
@@ -791,11 +811,11 @@ test("an answer a seat draws out of sight leaves the panel's New reply", async (
   serve,
 }) => {
   const served = await seatedTaskPage(serve);
-  const root = appendComment(served, `Which job first? ${SEAT_WORDS}`, {
+  const root = await appendComment(served, `Which job first? ${SEAT_WORDS}`, {
     anchor: { element: "jobs" },
   });
   for (let step = 0; step < 6; step += 1) {
-    appendAgentReply(served, root, `Step ${step}. ${SEAT_WORDS.repeat(2)}`);
+    await appendAgentReply(served, root, `Step ${step}. ${SEAT_WORDS.repeat(2)}`);
   }
   await openPage(page, served.url);
   await resized(page, 1920, 900);
@@ -815,7 +835,7 @@ test("an answer a seat draws out of sight leaves the panel's New reply", async (
     r.scrollBy({ top: foot - (top + panel.top) / 2, behavior: "instant" });
   });
   await scrollSettled(page);
-  const answer = appendAgentReply(
+  const answer = await appendAgentReply(
     served,
     root,
     `The mounts come first. ${"They need the frost to lift. ".repeat(80)}`,
@@ -858,15 +878,15 @@ test(
           '<p id="solo">A separate note about the retry limit.</p>',
       ),
     );
-    const first = appendComment(served, "First thread.", {
+    const first = await appendComment(served, "First thread.", {
       title: "Spinner frequency",
       anchor: { element: "shared", quote: "one time in 40" },
     });
-    const second = appendComment(served, "Second thread.", {
+    const second = await appendComment(served, "Second thread.", {
       title: "Spinner timeout",
       anchor: { element: "shared", quote: "one time in 40" },
     });
-    const solo = appendComment(served, "Only thread here.", {
+    const solo = await appendComment(served, "Only thread here.", {
       title: "Retry limit",
       anchor: { element: "solo", quote: "retry limit" },
     });

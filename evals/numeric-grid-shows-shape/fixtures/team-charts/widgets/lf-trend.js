@@ -1,12 +1,12 @@
 /* lf-trend: a line per series of the table inside it, on one axis, with the table's
  * exact values in a disclosure below. The table is the widget's authored content, drawn
- * inside the disclosure with `drawAuthored`, so a reader who opens it reads and comments
+ * inside the disclosure in `[data-lf-authored]`, so a reader who opens it reads and comments
  * on the page's own cells. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -123,7 +123,10 @@ const Trend = Html.component({
             .attr("data-lf-gen", "1")
             .style({ height: "24px", "line-height": "24px" })
             .children("Values"),
-          drawAuthored(h, children),
+          h.div
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(drawSource(h, children)),
         ),
       ),
     );

@@ -35,7 +35,7 @@ import { workListsAtom } from "../state/work-list-api.js";
 import { emptyWorkList } from "../state/work-lists.js";
 import { Notifications } from "../transport/notifications.js";
 import { alignTop, stepReading } from "./reading-steps.js";
-import { makeThreadWalk } from "./thread-walk.js";
+import { ThreadWalk } from "./thread-walk.js";
 import { createChangeWalk } from "./change-walk.js";
 
 const step = (
@@ -124,7 +124,7 @@ export const walkKeysLayer = PressWalkKey.toLayer(
     const registry = yield* AtomRegistry.AtomRegistry;
     const walks = yield* Walks;
     const { questions } = yield* PageNavigation;
-    const threads = yield* makeThreadWalk;
+    const threads = yield* ThreadWalk;
     const changes = createChangeWalk((yield* AnchorTravel).arrive);
     const { notice } = yield* Notifications;
     yield* registered(() => walks.rest(changes));

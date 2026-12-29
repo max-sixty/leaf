@@ -1,4 +1,4 @@
-/* What a widget that asks says of its question (`awaits`): the default rule over the
+/* What a widget that asks says of its question (`question`): the default rule over the
    user's acts in force (`holdsState`), lf-options' own `static answered`, and the word
    the runtime reads for a gesture (`widgetAnswered`), which the gesture carries from the
    transition that takes it. Each counts only what the user's gestures hold, never a
@@ -40,9 +40,9 @@ const asking = {
   },
   content: "markup",
   verbs: { pick: { unit: "widget", record: { kind: "value", attr: "pick" } } },
-  awaits: { value: "pick" },
+  question: { answer: "pick" },
 };
-const { awaits: _awaits, ...quiet } = asking;
+const { question: _question, ...quiet } = asking;
 adoptRegistry({
   $layer: { identity: "widget-answers" },
   "lf-options": packaged["lf-options"],
@@ -130,7 +130,7 @@ test("a pick the user made answers a single choice, and only Done a multiple one
   assert.equal(answered({ choose: pick([]), answer: done }, several), true);
 });
 
-test("the default rule reads the user's acts in force at the verb the widget awaits", () => {
+test("the default rule reads the user's acts in force at the verb its question names", () => {
   const specs = new Map([
     ["edit", { unit: "widget", record: { kind: "body" } }],
     ["choose", { unit: "widget" }],

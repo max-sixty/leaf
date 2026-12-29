@@ -2,8 +2,13 @@
  *  place, the working message while the agent works, what an answer's head says it
  *  leaves, and the widgets its markup carries. */
 import { devices, type Locator, type Page } from "playwright/test";
+import type { ServedEvent } from "../../../../browser/types/contract.ts";
+import type { ReplyOptions } from "../../../../server/agents/thread-types.ts";
 import type * as ThreadsAgentReplies from "../../../in_page/threads_agent_replies.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
   openPanelThread,
   openQuestions,
   threadRow,
@@ -12,17 +17,11 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { interactionLogged, readObservations } from "../../harness/interaction-log.ts";
-import type { PostedReply } from "../../harness/leaf-host.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import {
-  leafPage,
-  LONG_PAGE,
-  runLeaf,
-  type ServeFixture,
-} from "../../harness/serve.ts";
-import type { HostReplyOptions } from "../../leaf-host/messages.ts";
+import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   holdMatching,
+  holdMotion,
   openPage,
   panelSettled,
   panelView,
@@ -36,13 +35,9 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import {
-  appendAgentReply,
-  appendComment,
   appendEdit,
-  appendUserReply,
   byEvent,
   hasBlockAnim,
-  holdMotion,
   marginCard,
   markerFor,
   openMarginCard,
@@ -70,11 +65,6 @@ const REHEARSAL_PAGE = leafPage(
 const expectQuestions = (p: Page, count: number) =>
   expect(p.locator(".lf-fp-badge")).toHaveText(count ? String(count) : "");
 
-const leafJson = async <T>(
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-): Promise<T> => JSON.parse(await runLeaf(args, env)) as T;
-
 async function openSeatedJobs(
   page: Page,
   serve: ServeFixture,
@@ -82,7 +72,10 @@ async function openSeatedJobs(
   extra?: Readonly<Record<string, unknown>>,
 ) {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = appendComment(served, text, { anchor: { element: "jobs" }, ...extra });
+  const root = await appendComment(served, text, {
+    anchor: { element: "jobs" },
+    ...extra,
+  });
   return {
     served,
     root,
@@ -103,7 +96,7 @@ async function runNewStepInWrittenThread(
     ? SEATED_QUESTION_PAGE.replace("</lf-test-plan>", `</lf-test-plan>${SEAT_FILLER}`)
     : SEATED_QUESTION_PAGE;
   const served = await serve(html);
-  const root = appendComment(served, "Which job comes first?", {
+  const root = await appendComment(served, "Which job comes first?", {
     anchor: { element: "jobs" },
   });
   await served.postReply({ responds: root }, "Reading the jobs.", { ephemeral: true });
@@ -137,7 +130,7 @@ async function runNewStepInWrittenThread(
 
 test("an idle card replaces progress with the answer", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Record the release", {
+  const root = await appendComment(served, "Record the release", {
     anchor: { element: "h-how" },
   });
   const codexSay = await served.claimForCodex();
@@ -173,13 +166,12 @@ test.describe("agent replies", () => {
 
   for (const section of [null, "title"] as const) {
     test(`a plain agent question can be opened and answered (${section ?? "page"})`, async ({
-      isolatedSession,
       page,
       serve,
     }) => {
       const served = await serve(REHEARSAL_PAGE);
       const question = "Which meeting should the invitation be for?";
-      const root = await leafJson<{ id: string; anchor?: { element?: string } }>(
+      const root = await served.leafJson<{ id: string; anchor?: { element?: string } }>(
         [
           "thread",
           "create",
@@ -190,7 +182,6 @@ test.describe("agent replies", () => {
           question,
           ...(section ? ["--element", section] : []),
         ],
-        isolatedSession.env,
       );
       await openPage(page, served.url);
       let card: Locator;
@@ -230,30 +221,30 @@ test.describe("agent replies", () => {
 
   for (const anchor of ["page", "title", "removed"] as const) {
     test(`Questions opens a message question and accepts an answer (${anchor})`, async ({
-      isolatedSession,
       page,
       serve,
     }) => {
       const served = await serve(REHEARSAL_PAGE);
-      const env = isolatedSession.env;
-      const root = await leafJson<{ id: string }>(
-        [
-          "thread",
-          "create",
-          served.pageDir,
-          "--title",
-          "Rehearsal report",
-          "--text",
-          "The rehearsal is complete.",
-          ...(anchor !== "page" ? ["--element", "title"] : []),
-        ],
-        env,
-      );
+      const root = await served.leafJson<{ id: string }>([
+        "thread",
+        "create",
+        served.pageDir,
+        "--title",
+        "Rehearsal report",
+        "--text",
+        "The rehearsal is complete.",
+        ...(anchor !== "page" ? ["--element", "title"] : []),
+      ]);
       const question = "Which production maintenance window did you book?";
-      const message = await leafJson<{ id: string }>(
-        ["thread", "reply", served.pageDir, root.id, "--question", "--text", question],
-        env,
-      );
+      const message = await served.leafJson<{ id: string }>([
+        "thread",
+        "reply",
+        served.pageDir,
+        root.id,
+        "--question",
+        "--text",
+        question,
+      ]);
       if (anchor === "removed") {
         await served.publish(
           2,
@@ -304,8 +295,8 @@ test.describe("agent replies", () => {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, "Answer me here");
-    const reply = appendAgentReply(served, root, "Looking at it now.");
+    const root = await appendComment(served, "Answer me here");
+    const reply = await appendAgentReply(served, root, "Looking at it now.");
     await openPage(page, served.url);
     const thread = await openPanelThread(page, root);
     const message = byEvent(thread, reply.id);
@@ -321,7 +312,7 @@ test.describe("agent replies", () => {
     const ask = (choice: string, label: string) =>
       optionsGroup("reply-ask", "Use this answer?", choice, [[`${choice}-now`, label]]);
     const edit = async (text: string, shows: string) => {
-      appendEdit(served, reply.id, text);
+      await appendEdit(served, reply.id, text);
       await told(page);
       const notice = page.locator(`${PANEL_NEWS}:not([hidden])`);
       await expect(
@@ -362,7 +353,7 @@ test.describe("agent replies", () => {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, "Check release.", {
+    const root = await appendComment(served, "Check release.", {
       anchor: { element: "h-how" },
     });
     const codexSay = await served.claimForCodex();
@@ -401,8 +392,8 @@ test.describe("agent replies", () => {
       { tag: "@webkit" },
       async ({ browser, serve }) => {
         const served = await serve(LONG_PAGE);
-        const root = appendComment(served, "Is seven years right?");
-        appendAgentReply(
+        const root = await appendComment(served, "Is seven years right?");
+        await appendAgentReply(
           served,
           root,
           "Each country sets its own period. ".repeat(150),
@@ -442,7 +433,7 @@ test.describe("agent replies", () => {
         const reply = page.locator(PANEL_REPLY);
         const newReply = view.locator(".lf-new-reply");
 
-        const say = async (sent: string, words: string, opts?: HostReplyOptions) => {
+        const say = async (sent: string, words: string, opts?: ReplyOptions) => {
           await served.postReply({ responds: sent }, words, opts);
           await told(page);
           await rendered(page);
@@ -508,11 +499,11 @@ test.describe("agent replies", () => {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, "Make the banner quieter", {
+    const root = await appendComment(served, "Make the banner quieter", {
       anchor: { element: "h-how" },
     });
     const codexSay = await served.claimForCodex();
-    const steps: PostedReply[] = [];
+    const steps: ServedEvent[] = [];
     for (const text of ["Reading the banner's styles.", "Trying a lighter weight."]) {
       steps.push(await codexSay({ responds: root }, text, { ephemeral: true }));
     }
@@ -611,7 +602,7 @@ test.describe("agent replies", () => {
     await expect(byEvent(thread, answer.id)).toBeVisible();
     for (const step of steps) await expect(byEvent(thread, step.id)).toBeHidden();
 
-    appendUserReply(served, root, "And in the dark theme?");
+    await appendUserReply(served, root, "And in the dark theme?");
     const proactive = await served.postReply(
       { parent: root },
       "Checking the contrast in the dark theme.",
@@ -653,7 +644,7 @@ test.describe("agent replies", () => {
     await rendered(page);
     const width = (await one.boundingBox())!.width;
 
-    appendUserReply(served, root, "And the bird bath?");
+    await appendUserReply(served, root, "And the bird bath?");
     await told(page);
     const two = thread.getByRole("button", { name: "2 new", exact: true });
     await expectTip(two, "1 new reply · 1 new message");
@@ -694,11 +685,7 @@ test.describe("agent replies", () => {
     await expect(working).toContainText("Checking the mounts");
   });
 
-  test("an answer says what it leaves while that stands", async ({
-    isolatedSession,
-    page,
-    serve,
-  }) => {
+  test("an answer says what it leaves while that stands", async ({ page, serve }) => {
     const served = await serve(PANEL_PAGE, {
       events: Array.from({ length: 26 }, (_, n) => ({
         kind: "task",
@@ -708,10 +695,10 @@ test.describe("agent replies", () => {
         title: `Task ${n}`,
       })),
     });
-    const asked = appendComment(served, "Which store owns it?", {
+    const asked = await appendComment(served, "Which store owns it?", {
       anchor: { element: "h-how" },
     });
-    const tasked = appendComment(served, "Rebuild the banner", {
+    const tasked = await appendComment(served, "Rebuild the banner", {
       anchor: { element: "lede" },
     });
     const codexSay = await served.claimForCodex();
@@ -765,21 +752,25 @@ test.describe("agent replies", () => {
       `.lf-margin-preview .lf-msg[data-lf-event="${ownTask.id}"] .lf-msg-head .lf-msg-leaves`,
     );
     await expect(leaves).toHaveText("On it");
-    await runLeaf(
-      ["task", "status", served.pageDir, ownTask.id, "done", "--text", "Rebuilt in v4"],
-      isolatedSession.env,
-    );
+    await served.run([
+      "task",
+      "status",
+      served.pageDir,
+      ownTask.id,
+      "done",
+      "--text",
+      "Rebuilt in v4",
+    ]);
     await told(page);
     await expect(leaves).toHaveCount(0);
   });
 
   test("a goal that waits on its step is no link from its thread", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const tasked = appendComment(served, "Rebuild the banner", {
+    const tasked = await appendComment(served, "Rebuild the banner", {
       anchor: { element: "lede" },
     });
     const goal = await served.postReply(
@@ -787,41 +778,36 @@ test.describe("agent replies", () => {
       "Rebuilding it; it lands in v4.",
       { task: { title: "Rebuild the banner quieter" } },
     );
-    const asked = await leafJson<{ id: string }>(
-      [
-        "thread",
-        "create",
-        served.pageDir,
-        "--title",
-        "Banner blue",
-        "--text",
-        "Which blue should it take?",
-        "--question",
-        "--parent",
-        goal.id,
-      ],
-      isolatedSession.env,
-    );
+    const asked = await served.leafJson<{ id: string }>([
+      "thread",
+      "create",
+      served.pageDir,
+      "--title",
+      "Banner blue",
+      "--text",
+      "Which blue should it take?",
+      "--question",
+      "--parent",
+      goal.id,
+    ]);
     await openPage(page, served.url);
     const card = await openMarginCard(page, tasked, "lede");
     const word = byEvent(card, goal.id).locator(".lf-msg-leaves");
     await expect(word).toHaveText("Still to do");
     await expect(word.and(page.getByRole("button"))).toHaveCount(0);
-    appendUserReply(served, asked.id, "The dark one.");
+    await appendUserReply(served, asked.id, "The dark one.");
     await told(page);
     await expect(word.and(page.getByRole("button"))).toHaveCount(1);
   });
 
   test("a card moved on a board in a reply reports delivery on that reply", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const env = isolatedSession.env;
-    await runLeaf(["page", "claim", served.pageDir], env);
-    const root = appendComment(served, "Lay the work out.");
-    const board = appendAgentReply(served, root, "Here is the board.", {
+    await served.run(["page", "claim", served.pageDir]);
+    const root = await appendComment(served, "Lay the work out.");
+    const board = await appendAgentReply(served, root, "Here is the board.", {
       responds: root,
       markup:
         '<lf-board id="fb"><lf-column id="fb-todo" label="To do">' +
@@ -848,7 +834,7 @@ test.describe("agent replies", () => {
     expect(actions).toHaveLength(1);
     expect(actions[0]!["attention"]).toBe(false);
 
-    appendAgentReply(served, root, "Cache is done, then.");
+    await appendAgentReply(served, root, "Cache is done, then.");
     await told(page);
     await expect(receipt).toHaveCount(0);
     const news = page.locator(PANEL_NEWS).filter({ hasText: "1 new" });
@@ -862,10 +848,10 @@ test.describe("agent replies", () => {
     serve,
   }) => {
     const served = await serve(THREAD_DIFF_PAGE);
-    const answered = appendComment(served, "Widen the north bracket?", {
+    const answered = await appendComment(served, "Widen the north bracket?", {
       anchor: { element: "cd-q" },
     });
-    const unanswered = appendComment(served, "And the south pair?", {
+    const unanswered = await appendComment(served, "And the south pair?", {
       anchor: { element: "cd-q" },
     });
     const answer = await served.postReply(
@@ -934,7 +920,7 @@ test.describe("agent replies", () => {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, "What did the deploy do?");
+    const root = await appendComment(served, "What did the deploy do?");
     const markup =
       "<table><caption>Deploy checks</caption><tr><th>Check</th><th>Result</th></tr>" +
       '<tr><td>Smoke test</td><td>Passed</td></tr></table><details><summary>Deploy log</summary><div data-bound="end">' +
@@ -980,7 +966,7 @@ test.describe("agent replies", () => {
         ephemeral: true,
       });
     }
-    appendUserReply(served, root, "And the camera?");
+    await appendUserReply(served, root, "And the camera?");
     const thread = await open();
     const face = thread.locator(".lf-thread-working");
     const message = thread.locator(".lf-msg[data-lf-author=user]", {
@@ -995,13 +981,12 @@ test.describe("agent replies", () => {
   });
 
   test("an older answer keeps newer work visible without its progress history", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
-    const root = appendComment(served, "First task");
+    await served.run(["page", "claim", served.pageDir]);
+    const root = await appendComment(served, "First task");
     const newer = await served.postEvent({
       kind: "reply",
       author: "user",
@@ -1014,7 +999,7 @@ test.describe("agent replies", () => {
       "Checking the new task.",
       { ephemeral: true },
     );
-    const answer = appendAgentReply(served, root, "First task done.", {
+    const answer = await appendAgentReply(served, root, "First task done.", {
       responds: root,
     });
     await openPage(page, served.url);
@@ -1037,9 +1022,13 @@ test.describe("agent replies", () => {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = appendComment(served, "Build it, and tell me here when it's done.", {
-      anchor: { element: "h-how" },
-    });
+    const root = await appendComment(
+      served,
+      "Build it, and tell me here when it's done.",
+      {
+        anchor: { element: "h-how" },
+      },
+    );
     const codexSay = await served.claimForCodex();
     await openPage(page, served.url);
     const thread = await openPanelThread(page, root);
@@ -1054,7 +1043,7 @@ test.describe("agent replies", () => {
     await expect(working).toContainText("Editing the template");
 
     // Progress alone is no answer.
-    served.appendEvent({
+    await served.appendEvent({
       kind: "start",
       author: "agent",
       ...CODEX,
@@ -1070,7 +1059,7 @@ test.describe("agent replies", () => {
     await rendered(page);
     expect(await byEvent(thread, answer.id).isVisible()).toBe(true);
 
-    served.appendEvent({
+    await served.appendEvent({
       kind: "task_status",
       author: "agent",
       ...CODEX,
@@ -1089,7 +1078,7 @@ test("each message and step stands below what was said before it until the answe
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Record the release", {
+  const root = await appendComment(served, "Record the release", {
     anchor: { element: "h-how" },
   });
   const codexSay = await served.claimForCodex();

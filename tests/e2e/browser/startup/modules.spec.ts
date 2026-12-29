@@ -1,9 +1,7 @@
 /** Which modules a page fetches and when: widget modules its markup uses, lazy
  *  renderers, and startup that proceeds while the registry waits. */
-import fs from "node:fs";
-import path from "node:path";
 import type { BrowserContext, CDPSession, ConsoleMessage, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
   openDevtools,
@@ -17,7 +15,6 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { TYPED_PARTS_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, patchManifest, runLeaf } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
@@ -41,17 +38,8 @@ interface GateWindow extends Window {
 }
 
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const FAILED_IMPORT = "dynamically imported module";
-const TRIAGE_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "examples", "triage-board.html"),
-  "utf8",
-);
-const TRIAGE_PACKAGES: readonly string[] = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "examples", "triage-board.layer.json"), "utf8"),
-) as string[];
 
 const hunk = (s: number, w: string, n: string) =>
   `@@ -${s},5 +${s},5 @@\n def line_${s}():\n-    return ${w}\n+    return ${n}\n     # first tail\n     # second tail\n     # third tail\n`;
@@ -178,10 +166,7 @@ test("a page loads only the widget modules its markup uses, and loads a reply's 
   isolatedSession,
   serve,
 }) => {
-  const served = await serve(TRIAGE_HTML, {
-    packages: TRIAGE_PACKAGES,
-    reading: TRIAGE_PACKAGES.includes("reading"),
-  });
+  const served = await serve.authored("triage-board");
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const asked = trackAsked(context);
   const page = await context.newPage();

@@ -7,12 +7,10 @@ import {
   alreadyShown,
   capturePlace,
   fitsWhole,
-  holdUserPlace,
   landingBand,
   pageRange,
   readingBlock,
   readingRegionFor,
-  registerReadingRegion,
   reloadAt,
   replaceEntry,
   restorePlace,
@@ -519,40 +517,6 @@ export function reloadDuringNavigation(revision: string): void {
   const url = new URL(location.href);
   url.searchParams.set("_leaf-revision", revision);
   setTimeout(() => reloadAt(url));
-}
-
-/** Scroll a box to 200px, take it off the page, grow what it holds while it is away,
- *  and put it back with focus inside it, as a reading region Leaf holds the user's
- *  place in; then scroll it to 260px, as the reader's first scroll there, and let the
- *  hold go: where the box then stands. */
-export async function putBoxBack(): Promise<number> {
-  const box = document.createElement("div");
-  box.style.cssText = "height: 90px; width: 150px; overflow: auto";
-  box.innerHTML = '<p style="height: 1000px; margin: 0"><button>Reader</button></p>';
-  find("section").append(box);
-  const scrolled = (top: number) => {
-    const ended = new Promise((resolve) =>
-      box.addEventListener("scrollend", resolve, { once: true }),
-    );
-    box.scrollTop = top;
-    return ended;
-  };
-  await scrolled(200);
-  box.remove();
-  await Promise.resolve();
-  const words = box.querySelector("p");
-  const reader = box.querySelector("button");
-  if (!words || !reader) throw new Error("the box lost what it holds");
-  words.style.height = "1500px";
-  find("aside").append(box);
-  reader.focus({ preventScroll: true });
-  const stop = registerReadingRegion({ id: "returned-box", body: box, host: box });
-  const release = holdUserPlace();
-  await scrolled(260);
-  release();
-  const top = box.scrollTop;
-  stop();
-  return top;
 }
 
 /** The browser's boxes and hit tests a place, the block read and the sections in view ask

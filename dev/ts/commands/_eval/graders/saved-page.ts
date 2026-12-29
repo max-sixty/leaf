@@ -7,20 +7,19 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Effect, type FileSystem, type Path, Predicate } from "effect";
+import { Effect, Predicate } from "effect";
 import { type EventRecord, readEvents } from "../../../../../server/records/events.ts";
 import { parseSourceDocument } from "../../../../../server/source/html.ts";
-import {
-  HTML_NAME_RE,
-  readLayerPackagesRaw,
-} from "../../../../../server/source/layer.ts";
+import { readLayerPackagesRaw } from "../../../../../server/source/layer.ts";
+import { HTML_NAME_RE } from "../../../../../server/source/registry.ts";
 import { canonicalPath, isWithinDir } from "../../../../../server/storage/files.ts";
+import { walkFiles } from "../../../lib/fixtures.ts";
+import { runPromptfooEffect } from "../promptfoo.ts";
 
 export interface GraderContext {
   readonly config?: Readonly<Record<string, unknown>> | undefined;
   readonly providerResponse: {
-    /** What the sample's executor saved (`dev/leaf_dev/authoring_eval.py`). */
+    /** What the sample's executor saved (`authoring.ts`). */
     readonly metadata: {
       readonly work: string;
       readonly payload?: string | null;
@@ -58,12 +57,8 @@ export const grade = (
 export const savedPageDir = (context: GraderContext): string =>
   path.join(context.providerResponse.metadata.work, "page");
 
-const read = <A, E>(
-  effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-): Promise<A> => Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)));
-
 export const savedEvents = (page: string): Promise<ReadonlyArray<EventRecord>> =>
-  read(readEvents(page));
+  runPromptfooEffect(readEvents(page));
 
 /** The saved page's parsed markup, empty where the author wrote no page. */
 export const savedDocument = (page: string) => {
@@ -92,7 +87,7 @@ const declarationsIn = (root: string): LocalPackage["declarations"] => {
 
 /** The page's local packages, or none when it names one that isn't there. */
 export const localPackages = (page: string): Promise<ReadonlyArray<LocalPackage>> =>
-  read(
+  runPromptfooEffect(
     Effect.gen(function* () {
       const pageDir = yield* canonicalPath(page);
       const specs = (yield* readLayerPackagesRaw(pageDir)) ?? [];
@@ -113,9 +108,6 @@ export const localPackages = (page: string): Promise<ReadonlyArray<LocalPackage>
 
 /** Files under `dir` whose names end in `suffix`, as sorted paths relative to it. */
 export const filesUnder = (dir: string, suffix: string): ReadonlyArray<string> =>
-  fs.existsSync(dir)
-    ? fs
-        .readdirSync(dir, { recursive: true, encoding: "utf8" })
-        .filter((rel) => rel.endsWith(suffix))
-        .sort()
-    : [];
+  walkFiles(dir)
+    .map((file) => path.relative(dir, file))
+    .filter((rel) => rel.endsWith(suffix));

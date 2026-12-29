@@ -53,6 +53,7 @@ import {
   whenNear,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -443,23 +444,15 @@ export const SampleComponent = Html.component({
           }),
     ClickedFullView: ($) =>
       $.model.reserved !== null
-        ? $.evolve({ reserved: null }).run(
-            HtmlCommand.focus(FullButton, () => Component.noop),
-          )
+        ? $.evolve({ reserved: null }).run(HtmlCommand.focus(FullButton, noop))
         : $.run(MeasureFullView.make()),
     MeasuredFullView: ($, { height }) =>
-      $.evolve({ reserved: height }).run(
-        HtmlCommand.focus(FullButton, () => Component.noop),
-      ),
+      $.evolve({ reserved: height }).run(HtmlCommand.focus(FullButton, noop)),
     CancelledView: ($) =>
-      $.evolve({ reserved: null }).run(
-        HtmlCommand.focus(FullButton, () => Component.noop),
-      ),
+      $.evolve({ reserved: null }).run(HtmlCommand.focus(FullButton, noop)),
     ReturnedFromFrame: ($) =>
       $.model.reserved !== null
-        ? $.evolve({ reserved: null }).run(
-            HtmlCommand.focus(FullButton, () => Component.noop),
-          )
+        ? $.evolve({ reserved: null }).run(HtmlCommand.focus(FullButton, noop))
         : $.run(ReturnToSample.make()),
     RequestedThread: ($, { target }) =>
       $.evolve({
@@ -533,6 +526,7 @@ export const SampleComponent = Html.component({
                     failure
                       ? h.details
                           .class("lf-sample-failure")
+                          .attr("data-lf-said", "")
                           .children(
                             h.summary.class("lf-disclosure-marker").children(failure),
                           )

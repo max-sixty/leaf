@@ -18,7 +18,6 @@ import {
   Option,
   Path,
   type PlatformError,
-  Predicate,
   RcRef,
   Ref,
   Scope,
@@ -31,6 +30,10 @@ import {
   appServerHandshake,
   appServerRequest,
   connectAppServer,
+  decodeAppServerNotification,
+  decodeThreadStartResult,
+  decodeThreadStatusResult,
+  decodeTurnStartResult,
   followTurn,
   type JsonRpcMessage,
   privateAppServer,
@@ -45,7 +48,6 @@ import {
 } from "../../server/agents/delivery";
 import { Harnesses, type HarnessInstance } from "../../server/agents/harnesses/index";
 import { Inference } from "../../server/agents/inference/index";
-import { CODEX_MODEL } from "../../server/agents/inference/codex-model";
 import { isCodexRateLimited } from "../../server/agents/inference/types";
 import { Presence } from "../../server/agents/presence";
 import type { PageClaim, SessionLifecycle } from "../../server/agents/schemas";
@@ -56,15 +58,12 @@ import {
   isTurnOpen,
 } from "../../server/agents/sessions";
 import { Thread } from "../../server/agents/thread";
-import {
-  TITLE_INSTRUCTIONS,
-  TITLE_OUTPUT_SCHEMA,
-  ThreadTitles,
-} from "../../server/agents/thread-titles";
+import { ThreadTitles, generatorForInference } from "../../server/agents/thread-titles";
 import { FileLock, type FileLockError } from "../../server/platform/file-lock";
 import { Leases, type ServerChangingError } from "../../server/platform/leases";
-import { RefusedError } from "../../server/platform/refusals";
-import { elapsedMs, findExecutable, readEnv } from "../../server/platform/util";
+import { RefusedError, errorMessage } from "../../server/platform/refusals";
+import { elapsedMs, readEnv } from "../../server/platform/util";
+import { findExecutable } from "../../server/platform/which";
 import type {
   WebSocketConnection,
   WebSocketError,
@@ -83,19 +82,15 @@ import type { RevisionCache } from "../../server/source/revisions";
 import { canonicalPath, launcher } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
 import { answerWordless } from "./answer-choice.ts";
+import { HOSTED_MODEL, WEBSITE_AGENT } from "./constants";
 import {
-  WEBSITE_AGENT,
   WEBSITE_AGENT_SESSION,
   agentEventFields,
-  errorClassName,
-  errorDetailMessage,
   faultFields,
   logAgent,
   terminalFault,
 } from "./manifest";
 
-/** Canonical hosted model shared with Codex inference. */
-export const HOSTED_MODEL = CODEX_MODEL;
 export const THREAD_CONFIG = { bypass_hook_trust: true } as const;
 const STREAM_SILENCE = Duration.seconds(120);
 const TURN_ABORT_WAIT = Duration.seconds(20);
@@ -116,11 +111,6 @@ export const HOSTED_TURN_RECORDS = {
   terminal: "turn_stream_completed",
   following: "turn_following_ended",
 } as const;
-
-const asRecord = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
-  Predicate.isObject(value) && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)
-    : undefined;
 
 const timedLog = <A, E, R>(
   event: string,
@@ -453,18 +443,15 @@ const startAppServerDelivery = Effect.fn("agent.startAppServerDelivery")(functio
     Effect.mapError(
       (err) =>
         new RefusedError({
-          reason: `the Codex App Server turn was not acknowledged: ${errorDetailMessage(err)}`,
+          reason: `the Codex App Server turn was not acknowledged: ${errorMessage(err)}`,
         }),
     ),
   );
-  const turnObj = asRecord(started["turn"]);
-  const turnId =
-    typeof turnObj?.["id"] === "string" && turnObj["id"].length > 0
-      ? turnObj["id"]
-      : undefined;
-  if (turnId === undefined) {
+  const decodedTurn = decodeTurnStartResult(started);
+  if (Option.isNone(decodedTurn)) {
     return yield* new RefusedError({ reason: "Codex App Server returned no turn id" });
   }
+  const turnId = decodedTurn.value.turn.id;
   const lifecycle = yield* sessions.startTurn(threadId, turnId, expected);
   if (lifecycle === null) {
     return yield* new RefusedError({
@@ -841,98 +828,96 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           cachedInputTokens: 0,
           outputTokens: 0,
         };
-        let fault: { readonly error: string; readonly detail?: string } | undefined;
 
         const observe = (message: JsonRpcMessage): Effect.Effect<void> =>
           Effect.gen(function* () {
-            const method = message["method"];
-            const msgParams = asRecord(message["params"]) ?? {};
             if (!firstNotification) {
               firstNotification = true;
               yield* record("turn_first_notification", {
                 durationMs: yield* elapsedMs(startedMs),
               });
             }
-            if (method === "error") {
-              if (
-                msgParams["willRetry"] === true &&
-                isCodexRateLimited(msgParams["error"]) &&
-                !crowded
-              ) {
-                crowded = true;
-                yield* sayProgress(pageDir, threadId, CROWDED);
-              }
-            } else if (method === "thread/tokenUsage/updated") {
-              const last = asRecord(asRecord(msgParams["tokenUsage"])?.["last"]);
-              if (last !== undefined) {
-                tokens.modelRequests += 1;
-                if (typeof last["inputTokens"] === "number") {
-                  tokens.inputTokens += last["inputTokens"];
+            const decoded = decodeAppServerNotification(message);
+            if (Option.isNone(decoded)) return;
+            const notification = decoded.value;
+            switch (notification.method) {
+              case "error": {
+                if (
+                  notification.params.willRetry === true &&
+                  isCodexRateLimited(notification.params.error) &&
+                  !crowded
+                ) {
+                  crowded = true;
+                  yield* sayProgress(pageDir, threadId, CROWDED);
                 }
-                if (typeof last["cachedInputTokens"] === "number") {
-                  tokens.cachedInputTokens += last["cachedInputTokens"];
-                }
-                if (typeof last["outputTokens"] === "number") {
-                  tokens.outputTokens += last["outputTokens"];
-                }
+                return;
               }
-            } else if (
-              method === "hook/completed" &&
-              (msgParams["turnId"] == null || msgParams["turnId"] === turnId)
-            ) {
-              const run = asRecord(msgParams["run"]);
-              if (run !== undefined) {
-                yield* record("turn_hook_completed", {
-                  hookEvent: run["eventName"],
-                  status: run["status"],
-                  ...(run["durationMs"] != null
-                    ? { durationMs: run["durationMs"] }
-                    : {}),
-                });
+              case "thread/tokenUsage/updated": {
+                const last = notification.params.tokenUsage?.last;
+                if (last != null) {
+                  tokens.modelRequests += 1;
+                  tokens.inputTokens += last.inputTokens ?? 0;
+                  tokens.cachedInputTokens += last.cachedInputTokens ?? 0;
+                  tokens.outputTokens += last.outputTokens ?? 0;
+                }
+                return;
               }
-            } else if (
-              (method === "item/started" || method === "item/completed") &&
-              (msgParams["turnId"] == null || msgParams["turnId"] === turnId)
-            ) {
-              const item = asRecord(msgParams["item"]);
-              if (item === undefined) return;
-              const itemId = typeof item["id"] === "string" ? item["id"] : "";
-              if (method === "item/started") {
-                const at =
-                  typeof msgParams["startedAtMs"] === "number"
-                    ? msgParams["startedAtMs"]
-                    : 0;
+              case "hook/completed": {
+                const { params } = notification;
+                if (params.turnId != null && params.turnId !== turnId) return;
+                const run = params.run;
+                if (run != null) {
+                  yield* record("turn_hook_completed", {
+                    hookEvent: run.eventName,
+                    status: run.status,
+                    ...(run.durationMs != null ? { durationMs: run.durationMs } : {}),
+                  });
+                }
+                return;
+              }
+              case "item/started": {
+                const { params } = notification;
+                if (params.turnId != null && params.turnId !== turnId) return;
+                const item = params.item;
+                if (item == null) return;
+                const itemId = item.id ?? "";
+                const at = params.startedAtMs ?? 0;
                 itemStartedAt.set(itemId, at);
                 yield* record("turn_item_started", {
                   itemId,
-                  itemType: item["type"],
+                  itemType: item.type,
                   itemAtMs: at,
                 });
                 return;
               }
-              const at =
-                typeof msgParams["completedAtMs"] === "number"
-                  ? msgParams["completedAtMs"]
-                  : 0;
-              const itemStart = itemStartedAt.get(itemId);
-              itemStartedAt.delete(itemId);
-              yield* record("turn_item_completed", {
-                itemId,
-                itemType: item["type"],
-                itemAtMs: at,
-                ...(itemStart !== undefined ? { durationMs: at - itemStart } : {}),
-                ...(item["status"] ? { status: item["status"] } : {}),
-                ...(item["exitCode"] != null ? { exitCode: item["exitCode"] } : {}),
-              });
-              if (
-                item["type"] === "agentMessage" &&
-                item["phase"] === "commentary" &&
-                typeof item["text"] === "string" &&
-                !announced
-              ) {
-                announced = true;
-                crowded = false;
-                yield* sayProgress(pageDir, threadId, collapse(item["text"]));
+              case "item/completed": {
+                const { params } = notification;
+                if (params.turnId != null && params.turnId !== turnId) return;
+                const item = params.item;
+                if (item == null) return;
+                const itemId = item.id ?? "";
+                const at = params.completedAtMs ?? 0;
+                const itemStart = itemStartedAt.get(itemId);
+                itemStartedAt.delete(itemId);
+                yield* record("turn_item_completed", {
+                  itemId,
+                  itemType: item.type,
+                  itemAtMs: at,
+                  ...(itemStart !== undefined ? { durationMs: at - itemStart } : {}),
+                  ...(item.status ? { status: item.status } : {}),
+                  ...(item.exitCode != null ? { exitCode: item.exitCode } : {}),
+                });
+                if (
+                  item.type === "agentMessage" &&
+                  item.phase === "commentary" &&
+                  item.text != null &&
+                  !announced
+                ) {
+                  announced = true;
+                  crowded = false;
+                  yield* sayProgress(pageDir, threadId, collapse(item.text));
+                }
+                return;
               }
             }
           });
@@ -959,28 +944,22 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           });
         }).pipe(Effect.ensuring(closeConn), Effect.result);
 
-        let terminal: Readonly<Record<string, unknown>>;
+        let status: unknown;
+        let fault: { readonly error?: string; readonly detail?: string };
         if (streamOutcome._tag === "Success") {
-          terminal = streamOutcome.success;
+          status = streamOutcome.success.status ?? null;
+          fault = terminalFault(streamOutcome.success);
         } else {
           yield* interruptTurn(endpoint, threadId, turnId, fields);
+          status = "failed";
           fault = faultFields(streamOutcome.failure);
-          const name = errorClassName(streamOutcome.failure);
-          const detailMsg = errorDetailMessage(streamOutcome.failure);
-          terminal = {
-            id: turnId,
-            status: "failed",
-            error: {
-              message: `App Server turn stream failed: ${detailMsg ? `${name}: ${detailMsg}` : name}`,
-            },
-          };
         }
 
         yield* record(HOSTED_TURN_RECORDS.terminal, {
           durationMs: yield* elapsedMs(startedMs),
-          status: terminal["status"] ?? null,
+          status,
           ...tokens,
-          ...(fault ?? terminalFault(terminal)),
+          ...fault,
         });
 
         yield* harnessLock.withPermit(
@@ -1050,7 +1029,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         pending.length = 0;
         yield* logAgent("turn_abandoned_interrupt_completed", {
           eventId,
-          turnId: turn["id"],
+          turnId: turn.id,
           durationMs: yield* elapsedMs(startedMs),
         });
       });
@@ -1094,7 +1073,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           Effect.mapError(
             (err) =>
               new RefusedError({
-                reason: `Codex App Server did not start a turn: ${errorDetailMessage(err)}`,
+                reason: `Codex App Server did not start a turn: ${errorMessage(err)}`,
               }),
           ),
         );
@@ -1152,10 +1131,11 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               pending,
             ).pipe(Effect.result);
             if (resumeRes._tag === "Failure") return null;
-            const statusObj = asRecord(
-              asRecord(resumeRes.success["thread"])?.["status"],
-            );
-            if (statusObj?.["type"] === "active") {
+            const resumed = decodeThreadStatusResult(resumeRes.success);
+            if (
+              Option.isSome(resumed) &&
+              resumed.value.thread?.status?.type === "active"
+            ) {
               yield* endUnfollowedTurn(conn, threadId, pending, eventId);
             }
             yield* sessions.closeTurn(threadId).pipe(Effect.ignore);
@@ -1176,13 +1156,13 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               },
               pending,
             );
-            const threadObj = asRecord(result["thread"]);
-            if (typeof threadObj?.["id"] !== "string") {
+            const startedThread = decodeThreadStartResult(result);
+            if (Option.isNone(startedThread)) {
               return yield* new RefusedError({
                 reason: "Codex App Server thread/start returned no thread id",
               });
             }
-            threadId = threadObj["id"];
+            threadId = startedThread.value.thread.id;
           }
 
           const started = yield* startTurnOnConnection(
@@ -1265,26 +1245,9 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         titleFibers,
         threadTitles
           .runTitleTask(
-            (request, targetPageDir) =>
-              inference
-                .inferOnAppServer(endpoint, {
-                  input: request,
-                  pageDir: targetPageDir,
-                  schema: TITLE_OUTPUT_SCHEMA,
-                  instructions: TITLE_INSTRUCTIONS,
-                })
-                .pipe(
-                  Effect.map((res) => {
-                    const val = asRecord(res.value) ?? {};
-                    return {
-                      title: typeof val["title"] === "string" ? val["title"] : "",
-                      model: res.model,
-                      durationMs: res.durationMs,
-                      inputTokens: res.usage.inputTokens,
-                      outputTokens: res.usage.outputTokens,
-                    };
-                  }),
-                ),
+            generatorForInference((request) =>
+              inference.inferOnAppServer(endpoint, request),
+            ),
             pageDir,
             eventId,
             sessionId,

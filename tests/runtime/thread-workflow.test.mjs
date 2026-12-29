@@ -131,7 +131,10 @@ const said = (workflowAt) => {
 
 test("workflow words say each step of an input and why it is stalled", () => {
   assert.deepEqual(said(workflow("ended", stalled("stopped"))), ["Stopped", "leaf"]);
-  assert.deepEqual(said(workflow("stale", stalled("quiet"))), ["Gone quiet", "leaf"]);
+  assert.deepEqual(said(workflow("stale", stalled("quiet"))), [
+    "Claude went quiet",
+    "leaf",
+  ]);
   assert.deepEqual(said(workflow("dialog", TERMINAL)), [
     "Waiting for you in Claude",
     "leaf",
@@ -196,7 +199,7 @@ test("an unpicked update on an unheld local page says what it waits for", () => 
   ]);
   for (const unheld of [true, false])
     assert.deepEqual(said({ ...local("pending:unsent"), unheld, unsent: true }), [
-      "Not sent yet",
+      "Waiting to send",
       "leaf",
     ]);
   assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true }), [
@@ -217,7 +220,7 @@ test("an unpicked update on an unheld local page says what it waits for", () => 
     "leaf",
   ]);
   assert.deepEqual(said({ ...workflow("stale", stalled("quiet")), unheld: true }), [
-    "Gone quiet",
+    "Claude went quiet",
     "leaf",
   ]);
   assert.deepEqual(said({ ...workflow("failed", HANDED_BACK), unheld: true }), [
@@ -458,7 +461,7 @@ test("a thread an open own task holds waits on the agent in the task's words", (
   );
   // A start that went quiet says so in Leaf's voice, as an update's does.
   assert.deepEqual(leading(ownTask({ state: "stalled", reason: "quiet" })).word, {
-    text: "Gone quiet",
+    text: "Claude went quiet",
     voice: "leaf",
   });
   // A dialog in the agent's window or handed-back reason uses Leaf's reason word too.

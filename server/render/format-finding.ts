@@ -1,13 +1,17 @@
 /**
- * Structured finding formatting, undrawn-part thread checks, and screen
- * summary formatting for browser render checks.
+ * Structured finding formatting and undrawn-part thread checks for browser
+ * render checks. Kept free of `server/storage/`, `server/source/`, and `bun:*`
+ * imports so Node Playwright tests can load it directly.
  */
-import { Path, Predicate } from "effect";
-import { formatQuoted, type SourceFinding } from "../platform/refusals";
-import type { DrawnVisual } from "../records/render-reading";
-import type { FoldedThread } from "../records/threads";
+import { Predicate } from "effect";
+import type { ServedAnchor } from "../../browser/types/contract";
+import {
+  formatQuoted,
+  formatSamplePrefix,
+  type SourceFinding,
+} from "../platform/refusals";
+import type { DrawnVisual } from "../records/render-reading-schema";
 import { makeFinding, type RenderFinding } from "./findings";
-import type { SavedScreens } from "./screens";
 
 const GUARANTEES = {
   data: "each widget reads the data its markup names, in its declared contract",
@@ -75,12 +79,6 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   ),
   "console-warning": advice((_at, v) => `warning: ${str(v, "text")}`),
   "page-exception": fails(GUARANTEES.works, (_at, v) => str(v, "text")),
-  "resize-loop": fails(
-    GUARANTEES.works,
-    (_at, v) =>
-      `window error: ${str(v, "text")}` +
-      (v["confirmation"] ? " (recurred on the confirming load)" : ""),
-  ),
   "thread-not-drawn": fails(
     GUARANTEES.reaches,
     (_at, v) =>
@@ -115,7 +113,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
     const parts = problems.map((p) =>
       Predicate.isObject(p) && Array.isArray(p["parts"])
         ? `named parts its prefixes do not admit ${p["parts"].map(String).join(", ")}`
-        : String(p),
+        : `gave parts Leaf can't read: ${String(p)}`,
     );
     return `${at} declares addressable visual parts but its module ${parts.join("; ")}`;
   }),
@@ -155,7 +153,9 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   }),
   "outside-part": advice(
     (at, v) =>
-      `${at} stands ${num(v, "past")}px outside the ${str(v, "host")} it is part of`,
+      `${at} stands ${num(v, "past")}px outside the ${str(v, "host")} it is part of;` +
+      " let it shrink to fit, or scroll it sideways in a box inside that one," +
+      ` ${scrollMark(v)}`,
   ),
   "past-column": advice((at, v) => {
     const head = `${at} is set ${num(v, "past")}px past the column, out in the margin; `;
@@ -187,7 +187,9 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   }),
   "past-room": advice(
     (at, v) =>
-      `${at} stands ${num(v, "past")}px past the room the page has for a wide widget`,
+      `${at} stands ${num(v, "past")}px past the room the page has for a wide block;` +
+      " let it shrink to fit, or scroll it sideways in a box of its own" +
+      ` ${scrollMark(v)}`,
   ),
   "over-margin": advice(
     (at, v) =>
@@ -287,7 +289,7 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   "page-report": fails(GUARANTEES.works, (_at, v) => str(v, "text")),
   "browser-error": unread(
     (_at, v) =>
-      `the browser failed before it finished reading the page: ${str(v, "error")}`,
+      `the check stopped before it finished reading the page: ${str(v, "error")}`,
   ),
   "unreadable-examples": fails(
     GUARANTEES.examples,
@@ -302,15 +304,15 @@ const SPECS: Readonly<Record<string, RenderFindingSpec>> = {
   "undrawn-part": fails(GUARANTEES.passage, (_at, v) => {
     const drew = strList(v, "drew");
     const element = str(v, "element");
+    const thread = str(v, "thread");
+    const move = `Move the thread with \`leaf thread reply PAGE ${thread} --element ${element}`;
     return (
-      `open thread ${str(v, "thread")} stands on part ${formatQuoted(str(v, "part"))} of` +
+      `open thread ${thread} stands on part ${formatQuoted(str(v, "part"))} of` +
       ` #${element}, which the visual didn't draw, so the page shows no marker for it; ` +
       (drew.length > 0
-        ? `it drew ${drew.join(", ")}. Move the thread with \`leaf thread` +
-          ` reply --element ${element}\` and --part naming one of those, or` +
-          " without --part for the whole visual"
-        : "it drew no part at all. Move the thread with `leaf thread reply" +
-          ` --element ${element}\` without --part for the whole visual`)
+        ? `it drew ${drew.join(", ")}. ${move} --part PART --text TEXT\`, where PART` +
+          " is one of those, or without --part for the whole visual"
+        : `it drew no part at all. ${move} --text TEXT\`, for the whole visual`)
     );
   }),
 };
@@ -330,9 +332,7 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
     finding.widths !== undefined
       ? `at ${finding.widths[0] === finding.widths[1] ? `${finding.widths[0]}px` : `${finding.widths[0]}–${finding.widths[1]}px`} wide, `
       : "";
-  const samplePrefix = (finding.samples ?? [])
-    .map((s) => `sample ${formatQuoted(s ?? "<unnamed>")}: `)
-    .join("");
+  const samplePrefix = formatSamplePrefix(finding.samples);
   const said = `${samplePrefix}${widthPrefix}${rawSaid}`;
 
   const refuses = spec?.kind.kind === "fails";
@@ -357,37 +357,13 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
   };
 };
 
-/** Convert a formatted render finding to a `SourceFinding` record for CLI reports. */
-export const renderFindingToSource = (
-  finding: FormattedRenderFinding,
-): SourceFinding => ({
-  code: finding.code,
-  severity: finding.severity,
-  ...(finding.at !== undefined ? { at: finding.at } : {}),
-  ...(finding.widths !== undefined ? { widths: finding.widths } : {}),
-  ...(finding.samples !== undefined && finding.samples.length > 0
-    ? { samples: finding.samples }
-    : {}),
-  values: finding.values,
-  text: finding.text,
-});
-
-/** Strip internal `refuses`/`unread` flags when emitting findings in JSON records. */
-export const renderFindingToJson = (
-  finding: FormattedRenderFinding,
-): Record<string, unknown> => ({
-  code: finding.code,
-  severity: finding.severity,
-  ...(finding.at !== undefined ? { at: finding.at } : {}),
-  ...(finding.widths !== undefined ? { widths: [...finding.widths] } : {}),
-  ...(finding.samples !== undefined ? { samples: [...finding.samples] } : {}),
-  ...(Object.keys(finding.values).length > 0 ? { values: finding.values } : {}),
-  text: finding.text,
-});
-
 /** Report open threads standing on a visual part that the drawn visual omitted. */
 export const undrawnThreadFindings = (
-  threads: ReadonlyArray<FoldedThread>,
+  threads: ReadonlyArray<{
+    readonly id: string;
+    readonly resolved: unknown;
+    readonly anchor: ServedAnchor;
+  }>,
   visuals: Readonly<Record<string, DrawnVisual>>,
 ): ReadonlyArray<RenderFinding> => {
   const findings: Array<RenderFinding> = [];
@@ -418,27 +394,4 @@ export const undrawnThreadFindings = (
     }
   }
   return findings;
-};
-
-/** Format saved screen entries into Leaf's grouped `browser.screens` JSON shape. */
-export const formatScreensJson = (
-  screens: SavedScreens,
-  pathService: Path.Path,
-  next?: string,
-): Record<string, unknown> => {
-  const views: Array<{ readonly shows: string; readonly files: Array<string> }> = [];
-  for (const { file, label } of screens.files) {
-    const base = pathService.basename(file);
-    const last = views[views.length - 1];
-    if (last !== undefined && last.shows === label) {
-      last.files.push(base);
-    } else {
-      views.push({ shows: label, files: [base] });
-    }
-  }
-  return {
-    directory: screens.directory,
-    views,
-    ...(next !== undefined ? { next } : {}),
-  };
 };

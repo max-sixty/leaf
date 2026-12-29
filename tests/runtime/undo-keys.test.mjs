@@ -35,7 +35,7 @@ test("Undo's key runs while there is a gesture to take back", async (t) => {
   const undoes = async () => {
     await setImmediate();
     return keyReading(readAtom)
-      ?.input.scopes.flatMap(({ rows }) => rows)
+      .input.scopes.flatMap(({ rows }) => rows)
       .find(({ command }) => command === "history.undo")?.does;
   };
   try {

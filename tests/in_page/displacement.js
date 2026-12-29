@@ -1,7 +1,7 @@
 /* Compiled from displacement.ts by build/typescript.mjs; edit that file. */ /* Whether the controls around a gesture hold still: the controls a test watches, held
    by identity from the call that picks them to the calls that measure them again, so
    the news can rewrite their words without changing who they are. */
-import { named } from "../../dev/leaf_dev/in_page/control_name.js";
+import { named } from "../../dev/in_page/control_name.js";
 
 /** A watched control's screen edges and its words, or null once it isn't rendered. */
 

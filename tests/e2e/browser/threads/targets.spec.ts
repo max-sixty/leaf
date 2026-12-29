@@ -4,10 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as ThreadsTargets from "../../../in_page/threads_targets.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  cursorAt,
   openPanelThread,
   selectionField,
   selectWords,
@@ -17,8 +20,9 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   openPage,
   panelSettled,
   rendered,
@@ -29,29 +33,30 @@ import {
 } from "../../harness/waits.ts";
 import { altClick, lastComment, openCompactComment } from "../aim/helpers.ts";
 import {
-  appendAgentReply,
-  appendComment,
-  expectClose,
   marginCard,
   markerFor,
   optionsGroup,
   panelThread,
   serveMonthItems,
-  widgetFiles,
 } from "./support.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
-function seedReply(served: ServedPage, markup: string, anchorId: string): void {
-  appendComment(served, "Which store?", { id: "tv-decisioned" });
-  served.appendEvent({
+async function seedReply(
+  served: ServedPage,
+  markup: string,
+  anchorId: string,
+): Promise<void> {
+  await appendComment(served, "Which store?", { id: "tv-decisioned" });
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: "tv-decisioned",
     revision: 1,
     text: `Depends what you want to keep:\n\n${markup}`,
   });
-  appendComment(served, "Redis, and say why in the patch.", {
+  await appendComment(served, "Redis, and say why in the patch.", {
     id: "tv-on-it",
     anchor: { element: anchorId },
   });
@@ -72,9 +77,7 @@ async function openFromThreads(page: Page, root: string): Promise<Locator> {
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const threadsTargets = inPage<typeof ThreadsTargets>(
   "tests/in_page/threads_targets.js",
 );
@@ -112,16 +115,6 @@ const isOverflowing = (el: Locator) =>
   el.evaluate((n) => n.scrollHeight > n.clientHeight);
 const isWhole = (el: Locator) =>
   el.evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
-
-const cursorAt = (page: Page, x: number, y: number) =>
-  page.evaluate(
-    ([px, py]: readonly [number, number]) => {
-      const at = document.elementFromPoint(px, py);
-      if (!at) throw new Error(`no element at (${px}, ${py})`);
-      return getComputedStyle(at).cursor;
-    },
-    [x, y] as const,
-  );
 
 async function withAlt<T>(page: Page, body: () => Promise<T>): Promise<T> {
   await page.keyboard.down("Alt");
@@ -164,11 +157,11 @@ test("marks in tabs, armed buttons, and controls over marked words keep their pr
         '<lf-option id="cache-redis" label="Redis"><strong>Redis</strong> One more service.</lf-option></lf-options></lf-group>',
     ),
   );
-  appendComment(served, "About this.", {
+  await appendComment(served, "About this.", {
     id: "inside-thread",
     anchor: { element: "inside", quote: "Commented words" },
   });
-  appendComment(served, "About button.", {
+  await appendComment(served, "About button.", {
     id: "act-thread",
     anchor: { element: "act" },
   });
@@ -178,7 +171,9 @@ test("marks in tabs, armed buttons, and controls over marked words keep their pr
     "WAL",
     "Both hold a day of results.",
   ]) {
-    appendComment(served, `About ${quote}?`, { anchor: { element: "cache-q", quote } });
+    await appendComment(served, `About ${quote}?`, {
+      anchor: { element: "cache-q", quote },
+    });
   }
   await openPage(page, served.url);
   await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) >= 5);
@@ -270,17 +265,17 @@ test("a thread on words a widget renders in shadow DOM stands where the widget d
           shadow: true,
           example: '<lf-words-tree id="example"></lf-words-tree>',
         },
-        "shadow-word.js",
+        "shadow-word",
       ),
     },
   );
-  const lede = appendComment(served, "Six weeks reads long.", {
+  const lede = await appendComment(served, "Six weeks reads long.", {
     anchor: { element: "lede" },
   });
-  const patch = appendComment(served, "Twelve is arbitrary.", {
+  const patch = await appendComment(served, "Twelve is arbitrary.", {
     anchor: { element: "how-patch", quote: "lf-words-tree" },
   });
-  const both = appendComment(served, "Answer this one first.", {
+  const both = await appendComment(served, "Answer this one first.", {
     anchor: { element: "merge-both" },
   });
 
@@ -314,9 +309,9 @@ test(
       ["on-stops", { element: "stops", quote: "holding a tab stop beside" }],
       ["on-passage", { element: "passage", quote: "a marked passage" }],
     ] as const) {
-      appendComment(served, "About this.", { id, anchor });
+      await appendComment(served, "About this.", { id, anchor });
     }
-    seedReply(
+    await seedReply(
       served,
       optionsGroup(
         "tv-decision-region",
@@ -400,7 +395,7 @@ test("a boxless widget in a reply still shows the parts it paints", async ({
       "<style>.lf-chrome lf-options { display: contents }</style>\n</head>",
     ),
   );
-  seedReply(
+  await seedReply(
     served,
     '<lf-options id="tv-decision"><lf-option id="tv-redis" selected>Redis</lf-option></lf-options>',
     "tv-decision",
@@ -428,14 +423,16 @@ test("thread heads name rewrites and the heading hierarchy over their words", as
         '<h2 id="rollout">Rollout</h2><h3 id="canary">Canary hosts</h3><p id="hosts">Two hosts take the first build.</p>',
     ),
   );
-  const onSwap = appendComment(served, "Neither.", { anchor: { element: "swap" } });
-  const onWords = appendComment(served, "Which hosts?", {
+  const onSwap = await appendComment(served, "Neither.", {
+    anchor: { element: "swap" },
+  });
+  const onWords = await appendComment(served, "Which hosts?", {
     anchor: { element: "hosts", quote: "Two hosts" },
   });
-  const onLede = appendComment(served, "Is this needed?", {
+  const onLede = await appendComment(served, "Is this needed?", {
     anchor: { element: "lede", quote: "Read this" },
   });
-  const onHeading = appendComment(served, "Rename this?", {
+  const onHeading = await appendComment(served, "Rename this?", {
     anchor: { element: "rollout" },
   });
 
@@ -499,10 +496,10 @@ test("whole-item anchoring survives rewording and short retained references offe
       '<h1 id="title">Plan</h1><p id="plan-quoted">Manual review first.</p><p id="plan-whole">Manual review second.</p>',
     );
     const served = await serve(source);
-    const quotedRoot = appendComment(served, "Still apply?", {
+    const quotedRoot = await appendComment(served, "Still apply?", {
       anchor: { element: "plan-quoted", quote: "Manual review first." },
     });
-    const wholeRoot = appendComment(served, "Whole section apply?", {
+    const wholeRoot = await appendComment(served, "Whole section apply?", {
       anchor: { element: "plan-whole" },
     });
     const page = await openPage(await browser.newPage(), served.baseUrl);
@@ -536,7 +533,6 @@ for (const { name, removed, touch } of [
   test(`original quoted words remain readable after the page rewrites them (${name})`, async ({
     browser,
     browserName,
-    isolatedSession,
     serve,
   }) => {
     test.skip(
@@ -568,18 +564,15 @@ for (const { name, removed, touch } of [
 
     if (removed) {
       fs.writeFileSync(path.join(served.pageDir, "index.html"), replacement, "utf8");
-      await runLeaf(
-        [
-          "thread",
-          "reply",
-          served.pageDir,
-          String(root["id"]),
-          "--detach",
-          "--text",
-          "The earlier plan has been removed.",
-        ],
-        isolatedSession.env,
-      );
+      await served.run([
+        "thread",
+        "reply",
+        served.pageDir,
+        String(root["id"]),
+        "--detach",
+        "--text",
+        "The earlier plan has been removed.",
+      ]);
     } else {
       await served.publish(2, replacement, "Rewrote the plan");
     }
@@ -619,10 +612,10 @@ for (const { name, removed, touch } of [
     };
     await expectStaysOpen();
     const after = (await disclosure.boundingBox())!;
-    expectClose(after.x, before.x, 1);
-    expectClose(after.y, before.y, 1);
+    expectNear(after.x, before.x, 1);
+    expectNear(after.y, before.y, 1);
 
-    appendAgentReply(
+    await appendAgentReply(
       served,
       String(root["id"]),
       "I am checking the review requirement.",
@@ -682,12 +675,12 @@ test("a long quote of replaced data has a local reading", async ({ page, serve }
   expect(await isWhole(quote)).toBe(true);
   await rendered(page);
   expect((await quote.boundingBox())!.height).toBeGreaterThan(compactQuote);
-  expectClose((await card.boundingBox())!.height, compact, 0.5);
+  expectNear((await card.boundingBox())!.height, compact, 0.5);
   expect(await isOverflowing(card)).toBe(true);
 
   await disclosure.click();
   await rendered(page);
-  expectClose((await card.boundingBox())!.height, compact, 0.5);
+  expectNear((await card.boundingBox())!.height, compact, 0.5);
   expect(await isOverflowing(quote)).toBe(true);
 });
 
@@ -708,11 +701,10 @@ const QUOTE_SUBJECT = widgetFiles(
     },
     example: '<lf-quote-subject id="example"></lf-quote-subject>',
   },
-  "quote-subject.js",
+  "quote-subject",
 );
 
 test("the agent opens a thread on an item the page drew, and it follows the item", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -723,8 +715,7 @@ test("the agent opens a thread on an item the page drew, and it follows the item
     ),
     { files: QUOTE_SUBJECT },
   );
-  const leaf = async (...args: string[]) =>
-    JSON.parse(await runLeaf(args, isolatedSession.env)) as Record<string, unknown>;
+  const leaf = (...args: string[]) => served.leafJson<Record<string, unknown>>(args);
   expect(await leaf("page", "state", served.pageDir, "subject")).toMatchObject({
     findings: [{ text: expect.stringContaining("`leaf page check <page> --render`") }],
   });
@@ -754,7 +745,6 @@ test("the agent opens a thread on an item the page drew, and it follows the item
 });
 
 test("a changed datum keeps its old words open when its label changes", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -774,12 +764,12 @@ test("a changed datum keeps its old words open when its label changes", async ({
   await commentSelected(page, "#subject p", "Does the original review still apply?");
   const comment = (await served.readEvents()).find((e) => e.kind === "comment")!;
   // The agent reads the name the user's comment box gave the datum beside its key.
-  const read = JSON.parse(
-    await runLeaf(
-      ["page", "state", served.pageDir, String(comment["id"])],
-      isolatedSession.env,
-    ),
-  ) as { thread: { anchor: Record<string, unknown> } };
+  const read = await served.leafJson<{ thread: { anchor: Record<string, unknown> } }>([
+    "page",
+    "state",
+    served.pageDir,
+    String(comment["id"]),
+  ]);
   expect(read.thread.anchor).toMatchObject({
     datum: "plan",
     shown: { label: "Old plan" },

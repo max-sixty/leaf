@@ -9,7 +9,7 @@ import { decodeJsonSync } from "../cli.ts";
 import type { DriveContext } from "../visits.ts";
 import { asAgent, pasteScreenshot, restPastDwell } from "./helpers.ts";
 
-interface FleetRow {
+export interface FleetRow {
   readonly page_key: string;
   readonly url: string;
   readonly title: string;
@@ -23,7 +23,7 @@ interface FleetRow {
     readonly kind: string;
     title: string | null;
     readonly target: null;
-    readonly thread: null;
+    thread: string | null;
   }>;
   readonly threads: { readonly open: number; readonly unread: number };
   readonly unread_threads: Array<{
@@ -33,7 +33,7 @@ interface FleetRow {
   }>;
 }
 
-const fleetRow = (
+export const fleetRow = (
   origin: string,
   key: string,
   title: string,
@@ -94,12 +94,14 @@ const openFleetSidebar = async (page: Playwright.Page): Promise<void> => {
   }
 };
 
-const serveFleetListing = async (
+/** Load the page again with `pages` as the machine's live pages. */
+export const serveListing = async (
   page: Playwright.Page,
-  ctx: DriveContext,
   pages: ReadonlyArray<FleetRow>,
 ): Promise<void> => {
   const listing = JSON.stringify({ reading: "fixture", pages });
+  // This stands in for the whole stream, the page's own news included, so the page keeps
+  // the state it read as it loaded and can't catch up with a later one.
   await page.route("**/api/news*", async (route) => {
     if (!route.request().url().includes("pages=1")) {
       await route.continue();
@@ -114,13 +116,23 @@ const serveFleetListing = async (
     route.fulfill({ body: "<!doctype html>", contentType: "text/html" }),
   );
   await page.reload();
-  await waitUntilReady(page, await ctx.requireServed().client.state());
+  await waitUntilReady(page);
+};
+
+const serveFleetListing = async (
+  page: Playwright.Page,
+  ctx: DriveContext,
+  pages: ReadonlyArray<FleetRow>,
+): Promise<void> => {
+  await serveListing(page, pages);
   const counts = new Map<string, number>();
   for (const row of pages) {
     counts.set(row.claim_session, (counts.get(row.claim_session) ?? 0) + 1);
   }
   const multiSessions = [...counts.values()].filter((c) => c > 1).length;
-  const rows = page.locator(".lf-fleet-row-shell:not(.lf-fleet-request)");
+  const rows = page.locator(
+    ".lf-fleet-band .lf-fleet-row-shell:not(.lf-fleet-request)",
+  );
   await ctx.expect(rows).toHaveCount(pages.length + multiSessions);
   await openFleetSidebar(page);
 };
@@ -130,6 +142,16 @@ export async function fleetRowMarks(
   ctx: DriveContext,
 ): Promise<void> {
   const origin = await page.evaluate<string>("location.origin");
+  // Its unread thread holds a question, where the first row's holds only news.
+  const importer = fleetRow(
+    origin,
+    "importer",
+    "Cut the importer over",
+    "Claude",
+    2,
+    1,
+  );
+  importer.questions[0]!.thread = importer.unread_threads[0]!.id;
   const pages = [
     fleetRow(origin, "baffles", "Fit the squirrel baffles", "Claude", 2, 1, {
       activity: {
@@ -138,7 +160,7 @@ export async function fleetRowMarks(
         observed_kind: "terminal",
       },
     }),
-    fleetRow(origin, "importer", "Cut the importer over", "Claude", 2, 1),
+    importer,
     fleetRow(origin, "survey", "Feeder survey notes", "Codex", 0, 2, {
       activity: { state: "idle" },
     }),
@@ -266,6 +288,30 @@ export async function fleetAgentOrder(
     }),
   ];
   await serveFleetListing(page, ctx, pages);
+}
+
+export async function fleetSummary(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const served = ctx.requireServed();
+  const ask = (attempt: string, text: string) =>
+    served.client.post({ kind: "comment", attempt, text });
+  await ask("stills-asked-merge", "did anything get merged without a review?");
+  const asked = await ask("stills-asked-slow", "why is the count so slow?");
+  await asAgent(ctx, "thread", "reply", [
+    String(asked["id"]),
+    "--text",
+    "It counts every photo twice. The camera started saving a thumbnail beside each " +
+      "photo on Friday, and the count reads both.\n\nSkipping the thumbnails would " +
+      "halve what's left, to about an hour.",
+  ]);
+  await fleetAgentOrder(page, ctx);
+  await page.getByRole("button", { name: "Summary" }).click();
+  await ctx
+    .expect(page.getByRole("listitem").filter({ hasText: "so slow?" }))
+    .toContainText("counts every photo twice");
+  await settle(page);
 }
 
 export async function fleetRowTooltip(

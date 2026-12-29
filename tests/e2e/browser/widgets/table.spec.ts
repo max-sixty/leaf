@@ -3,7 +3,7 @@
  *  preserve answers on their rows while `restated` rows ask again; filtered rows count
  *  as they stand; and every answer stays in the window at any width. */
 import type { Page } from "playwright/test";
-import { saveSource, undo } from "../../harness/actions.ts";
+import { appendComment, boxOf, saveSource, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -16,8 +16,8 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
-import { appendComment, cardAtRest, marginCard } from "../threads/support.ts";
-import { boxOf, nextControl } from "./helpers.ts";
+import { cardAtRest, marginCard } from "../threads/support.ts";
+import { nextControl } from "./helpers.ts";
 
 type RowSpec = readonly [name: string, recommended: string | null];
 
@@ -198,7 +198,9 @@ test(
   async ({ page, serve }) => {
     const source = branches(...FOUR);
     const served = await serve(source, { packages: ["table"] });
-    const root = appendComment(served, "Is it merged?", { anchor: { element: "nav" } });
+    const root = await appendComment(served, "Is it merged?", {
+      anchor: { element: "nav" },
+    });
     await openPage(page, served.baseUrl);
     await page.keyboard.press("t");
     await expect(marginCard(page, root)).toBeFocused();
@@ -210,7 +212,7 @@ test(
       source.replace("</lf-group>", `</lf-group><p id="archive">${words}</p>`),
     );
     await expect(page.locator("#archive")).toBeAttached();
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Claude",
@@ -502,6 +504,8 @@ test(
       await resized(page, width, 900);
     }
     await resized(page, width + 20, 900);
+    // Both in view, so the press doesn't scroll the page.
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     const before = await boxOf(done);
     await sending(page, "an answer", () => answer(page, "nav", "Keep").click());
     await expect(counts).toContainText("1 changed");

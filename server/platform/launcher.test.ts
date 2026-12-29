@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import * as path from "node:path";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { collectStreamText } from "../commands/cli-test-helpers";
+import { writeFile } from "./fs-test-helpers";
 import {
   copyLauncher,
   type RegisteredHarness,
@@ -20,10 +21,10 @@ import {
   runScrubbed,
   SCRUBBED_ENV,
   writeBunStub,
-  writeFile,
   writeStub,
 } from "./launcher-test-helpers";
-import { findExecutable, readEnv } from "./util";
+import { readEnv } from "./util";
+import { findExecutable } from "./which";
 
 const PLUGIN_ROOT = path.resolve(import.meta.dirname, "../..");
 const LAUNCHER = path.join(PLUGIN_ROOT, "bin/leaf");

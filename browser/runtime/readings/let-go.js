@@ -7,6 +7,7 @@
 import { nextRender } from "../lib/frame-pass.js";
 import {
   isNativeLayer,
+  nativeLayerHolding,
   nativeLayerKind,
   renderedParent,
   renderedUnder,
@@ -43,19 +44,22 @@ import { landingPlace } from "./reading-place.js";
 // were on the page all along.
 //
 // Where they land (reading-place.js, `landingPlace`) is beside what they let go of, while
-// they see it, since that is what they were reading; otherwise the block they are reading
-// in the page region they last acted in (reading-regions.js, `pageReadingRegion`), which
-// is a reading of that region's current scroll rather than a place remembered from before
-// the press: a surface closing moves the page under them, and what they can see when it
-// has gone is the answer. Only the region is remembered, so no revision, repaint or reflow
-// can strand the block. A view that holds nothing to land on, such as a run of figures,
-// gives no reading position to go on from, so Tab starts at the top (`releaseFocus`).
+// they see it, since that is what they were reading, or what they see of the popover or
+// modal dialog it scrolled out of sight in. Otherwise it is the block they are reading in
+// the page region they last acted in (reading-regions.js, `pageReadingRegion`), which is a
+// reading of that region's current scroll rather than a place remembered from before the
+// press: a surface closing moves the page under them, and what they can see when it has
+// gone is the answer. Only the region is remembered, so no revision, repaint or reflow can
+// strand the block. A view that holds nothing to land on, such as a run of figures, gives
+// no reading position to go on from, so Tab starts at the top (`releaseFocus`).
 //
 // Focus and then blur, which is the pair and not either half. The focus moves the
 // browser's sequential focus navigation starting point to the block, so the user's next
 // Tab carries on from what they are reading rather than from the top of the document,
 // which is where `document.body.focus()` puts it. The blur hands Space, PageDown, arrows,
-// Home and End back to the page's own scroll box, which a focused block would keep.
+// Home and End back to the page's own scroll box, which a focused block would keep. In a
+// popover or modal dialog the block keeps focus, so those keys go on scrolling the layer
+// rather than the page behind it.
 //
 // It is a move, so no hold takes the node they left for a place a change dropped them
 // from. A return to a working place lands so where it puts focus nowhere
@@ -71,6 +75,7 @@ export function landAtReading(from                 = null, stay = false) {
   // moves it in Firefox alone, and drops the user's selection there.
   try {
     const landed = block?.isConnected ? focusDestination(block, "move") : null;
+    if (nativeLayerHolding(landed)) return;
     if (landed) {
       nativeFocusTarget(landed).blur();
       landedAt(block );

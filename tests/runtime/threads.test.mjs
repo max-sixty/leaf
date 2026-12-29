@@ -33,7 +33,7 @@ import {
   ThreadMark,
   ThreadPart,
 } from "/runtime/threads.js";
-import { settled } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import { said, serveThreads } from "./seated-threads.mjs";
 
 let tagCount = 0;

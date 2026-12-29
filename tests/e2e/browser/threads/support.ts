@@ -3,22 +3,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { PANEL_THREAD } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  type EditorRootsWindow,
+  PANEL_THREAD,
+} from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
-import {
-  leafPage,
-  runLeaf,
-  type ServedPage,
-  type ServeFixture,
-} from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
-import {
-  evaluateProbe,
-  goToVersions,
-  panelControl,
-  panelSettled,
-  pressVisible,
-} from "../../harness/waits.ts";
+import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
+import { exampleMediaDir } from "../../harness/session.ts";
+import { evaluateProbe } from "../../harness/waits.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 export const PANEL_NEWS = ".lf-fp-head .lf-thread-news";
@@ -52,20 +48,6 @@ export const panelThread = (page: Page, root: string) =>
   page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"]`);
 export const markerFor = (page: Page, id: string) =>
   page.locator(`[data-lf-margin-for="${id}"] .lf-margin-marker`);
-export const expectClose = (a: number, b: number, tol: number, message?: string) =>
-  expect(Math.abs(a - b), message).toBeLessThanOrEqual(tol);
-
-export const widgetFiles = (
-  tag: string,
-  decl: Readonly<Record<string, unknown>>,
-  fixture: string,
-): Record<string, string> => ({
-  "page/registry.json": JSON.stringify({ [tag]: decl }),
-  [`page/widgets/${tag}.js`]: fs.readFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "widgets", fixture),
-    "utf8",
-  ),
-});
 
 /** A page whose widget draws some items only in some months (`month-items.ts`). */
 export async function serveMonthItems(
@@ -86,7 +68,7 @@ export async function serveMonthItems(
           },
           example: `<${tag} id="example"></${tag}>`,
         },
-        "month-items.js",
+        "month-items",
       ),
     },
   );
@@ -109,10 +91,10 @@ export const VERDICT_FILES = widgetFiles(
         unit: "widget",
       },
     },
-    awaits: { value: "settle", when: { asks: [true] } },
+    question: { answer: "settle", when: { asks: [true] } },
     example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
   },
-  "seated-ask.js",
+  "seated-ask",
 );
 
 export const waitNavIdle = (page: Page) =>
@@ -121,11 +103,6 @@ export const waitNavIdle = (page: Page) =>
       (window as Window & { navigation?: { transition: unknown } }).navigation
         ?.transition === null,
   );
-
-interface MotionWin extends Window {
-  __lfAnim?: typeof Element.prototype.animate;
-  __lfHeld?: Animation[];
-}
 
 export const hasBlockAnim = (loc: Locator) =>
   loc.evaluate((n) =>
@@ -137,40 +114,6 @@ export const hasBlockAnim = (loc: Locator) =>
           .some((k) => "blockSize" in k),
       ),
   );
-
-export const holdMotion = (page: Page) =>
-  page.evaluate(() => {
-    const w = window as MotionWin;
-    w.__lfHeld = [];
-    const inner = (w.__lfAnim = Element.prototype.animate);
-    Element.prototype.animate = function (...args) {
-      const m = inner.apply(this, args);
-      if (
-        m.timeline !== document.timeline ||
-        m.effect?.getComputedTiming().endTime === Infinity
-      ) {
-        return m;
-      }
-      m.pause();
-      m.currentTime = 0;
-      w.__lfHeld!.push(m);
-      void m.finished.then(
-        () => {
-          const i = w.__lfHeld!.indexOf(m);
-          if (i >= 0) w.__lfHeld!.splice(i, 1);
-        },
-        () => {},
-      );
-      return m;
-    };
-  });
-
-export const releaseMotion = (page: Page) =>
-  page.evaluate(() => {
-    const w = window as MotionWin;
-    if (w.__lfAnim) Element.prototype.animate = w.__lfAnim;
-    w.__lfHeld?.splice(0).forEach((a) => a.play());
-  });
 
 export function optionsGroup(
   gid: string,
@@ -187,47 +130,24 @@ export function optionsGroup(
   return `<lf-group id="${gid}" label="${label}">\n<h3 id="${gid}-h">${label}</h3><lf-options id="${oid}">${opts}</lf-options></lf-group>`;
 }
 
-export function appendComment(
+export async function seedPanelThreads(
   served: ServedPage,
-  text: string,
-  extra?: Readonly<Record<string, unknown>>,
-): string {
-  const author = extra?.["author"] === "agent" ? "agent" : "user";
-  return served.appendEvent({
-    kind: "comment",
-    author,
-    ...(author === "agent" ? { agent: "Claude" } : {}),
-    revision: 1,
-    text,
-    ...extra,
-  }).id;
-}
-
-export const appendUserReply = (served: ServedPage, parent: string, text: string) =>
-  served.appendEvent({ kind: "reply", author: "user", parent, revision: 1, text });
-
-export function appendAgentReply(
-  served: ServedPage,
-  parent: string,
-  text: string,
-  extra?: Readonly<{
-    markup?: string;
-    responds?: string;
-    question?: boolean;
-    ephemeral?: boolean;
-  }>,
-) {
-  const { markup, ...rest } = extra ?? {};
-  return served.appendEvent({
-    kind: "reply",
-    author: "agent",
-    agent: "Codex",
-    session: "playwright-summary",
-    parent,
-    revision: 1,
-    text: markup ? `${text}\n\n${markup}` : text,
-    ...rest,
-  });
+  threads: number,
+  longIndex: number | null = null,
+  messages = 12,
+): Promise<string[]> {
+  const roots: string[] = [];
+  for (let i = 0; i < threads; i += 1) {
+    const root = await appendComment(served, `Thread ${i} opening. ${LANDING_WORDS}`);
+    roots.push(root);
+    const turns = i === longIndex ? messages : 2;
+    for (let turn = 1; turn < turns; turn += 1) {
+      const text = `Turn ${turn} of thread ${i}. ${LANDING_WORDS}`;
+      if (turn % 2 === 1) await appendAgentReply(served, root, text);
+      else await appendUserReply(served, root, text);
+    }
+  }
+  return roots;
 }
 
 export function appendEdit(
@@ -239,26 +159,24 @@ export function appendEdit(
   return served.appendEvent({
     kind: "edit",
     author,
-    ...(author === "agent"
-      ? { agent: "Codex", session: "playwright-summary" }
-      : { base: message }),
+    ...(author === "agent" ? { agent: "Claude" } : { base: message }),
     message,
     text,
   });
 }
 
-export async function summarizeThread(
-  dir: string,
+export function summarizeThread(
+  served: Pick<ServedPage, "pageDir" | "leafJson">,
   first: string,
   last: string,
   text: string,
-  env: NodeJS.ProcessEnv,
   label?: string,
+  env?: NodeJS.ProcessEnv,
 ): Promise<{ readonly id: string }> {
   const args = [
     "thread",
     "summarize",
-    dir,
+    served.pageDir,
     "--from",
     first,
     "--through",
@@ -267,7 +185,10 @@ export async function summarizeThread(
     text,
   ];
   if (label !== undefined) args.push("--label", label);
-  return JSON.parse(await runLeaf(args, env)) as { readonly id: string };
+  return served.leafJson<{ readonly id: string }>(
+    args,
+    env !== undefined ? { env } : undefined,
+  );
 }
 
 /** Wait until the margin card has stopped moving. */
@@ -290,25 +211,6 @@ export async function showHeldNews(card: Locator): Promise<void> {
   await expect(notice).toHaveCount(0);
 }
 
-/** Enter the screenshot tool through the Leaf menu and wait for it to dim the page and
- *  for the panel to fold to its row. Where it is `nested` in a standing Design mode,
- *  which a press on the icon would end, the menu is the one behind Versions. */
-export async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
-  if (nested) {
-    await goToVersions(page);
-    await page.keyboard.press("Escape");
-  }
-  await pressVisible(
-    page,
-    await panelControl(page, "command:capture.area.open", "annotate"),
-  );
-  const surface = page.getByRole("region", { name: "Capture area", exact: true });
-  await expect(surface).toBeVisible();
-  await expect(surface.locator(".lf-region-selection")).toBeHidden();
-  await panelSettled(page, false);
-  return surface;
-}
-
 export const seatPatch = (filePath = "app.py"): string =>
   `diff --git a/${filePath} b/${filePath}\n--- a/${filePath}\n+++ b/${filePath}\n@@ -1 +1 @@\n-return "old"\n+return "new"\n`;
 
@@ -317,30 +219,6 @@ export const SEAT_DIFF = seatPatch();
 /** Lazily read a cached example media file at test time (never at module load). */
 export function exampleMediaBytes(filename: string): Buffer {
   return fs.readFileSync(path.join(exampleMediaDir(), filename));
-}
-
-/** Enter Draw mode at the stroke's start, then draw it across `target`'s box. */
-export async function drawOver(
-  page: Page,
-  target: Locator,
-  stroke: readonly (readonly [number, number])[] = [
-    [0.22, 0.62],
-    [0.5, 0.25],
-    [0.78, 0.62],
-  ],
-): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
-  const box = (await target.boundingBox())!;
-  const [start, ...rest] = stroke.map(
-    ([x, y]) =>
-      [Math.round(box.x + box.width * x), Math.round(box.y + box.height * y)] as const,
-  );
-  await page.mouse.move(...start!);
-  await page.keyboard.press("w");
-  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
-  await page.mouse.down();
-  for (const point of rest) await page.mouse.move(...point, { steps: 8 });
-  await page.mouse.up();
 }
 
 /** Serve a diff long enough for its file header to stick, with a comment on its first added line. */
@@ -360,7 +238,7 @@ export async function longDiffThread(
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,79 +1,79 @@\n" +
       `-return "old"\n+return "new"\n${lines}`,
   );
-  const root = appendComment(served, "Keep this check beside the changed line.", {
+  const root = await appendComment(served, "Keep this check beside the changed line.", {
     anchor: {
       element: "patch",
       datum: JSON.stringify(["app.py", "new", 'return "new"']),
@@ -371,13 +249,11 @@ export async function longDiffThread(
 }
 
 /** First drawn text box's `[left, top]` in `locator`. An editor's words are read where
- * the page opened with `MARGIN_EDITOR_ROOTS` (drafts/helpers.ts). */
+ * the page opened with `EDITOR_ROOTS` (harness/actions.ts). */
 export function readFirstLine(locator: Locator): Promise<readonly [number, number]> {
   return locator.evaluate((n) => {
-    const { marginEditorRoots } = window as Window & {
-      marginEditorRoots?: WeakMap<Element, ShadowRoot>;
-    };
-    const root = n.shadowRoot ?? marginEditorRoots?.get(n) ?? n;
+    const { editorRoots } = window as EditorRootsWindow;
+    const root = n.shadowRoot ?? editorRoots?.get(n) ?? n;
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let t = walk.nextNode(); t; t = walk.nextNode()) {
       if (!(t as Text).data.trim()) continue;

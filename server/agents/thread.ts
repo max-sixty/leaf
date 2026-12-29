@@ -19,14 +19,18 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, type StructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import {
   activateCheckedEvent,
   withActivatedPage,
   withCheckedSource,
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
-import type { EventRecord } from "../records/events";
+import { type EventRecord, newEventId, withdrawnIds } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
@@ -36,7 +40,6 @@ import {
   isAnswer,
   threadNames,
   threadStructure,
-  withdrawnIds,
 } from "../records/threads";
 import {
   type PageTransactionHandle,
@@ -52,7 +55,6 @@ import {
   requireRevision,
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 import { movedThreadEntries, revisionAdvice } from "./advice";
 import { Claims } from "./claims";
@@ -66,7 +68,6 @@ import {
   checkMessageMarkup,
   loadActiveRevision,
   loggedHere,
-  newEventId,
   newestInputPlace,
   pageSubject,
   parseAnswerRef,
@@ -78,6 +79,7 @@ import {
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { fallbackTitle, titleEvent } from "./thread-titles";
+import type { ReplyAddress, ReplyOptions, VoiceIdentity } from "./thread-types";
 
 const REFS_HINT =
   "; `leaf page state <page>` lists, under `activity.answers`, the `answer.ref` of each " +
@@ -95,36 +97,6 @@ export class OwedAnswerError extends Schema.TaggedError<
   override get message(): string {
     return this.reason;
   }
-}
-
-type VoiceIdentity = Readonly<{
-  readonly agent: string;
-  readonly session?: string;
-}>;
-
-interface ReplyAddress {
-  readonly parent?: string | undefined;
-  readonly responds?: string | undefined;
-  readonly ref?: string | undefined;
-}
-
-interface ReplyOptions {
-  readonly text?: string | undefined;
-  readonly emoji?: string | undefined;
-  readonly noReply?: boolean | undefined;
-  readonly done?: boolean | undefined;
-  readonly ephemeral?: boolean | undefined;
-  readonly question?: boolean | ReadonlyArray<string> | undefined;
-  readonly task?: Readonly<Record<string, unknown>> | undefined;
-  readonly running?: string | undefined;
-  readonly parentTask?: string | undefined;
-  readonly resolve?: boolean | undefined;
-  readonly quote?: string | undefined;
-  readonly element?: string | undefined;
-  readonly part?: string | undefined;
-  readonly detach?: boolean | undefined;
-  readonly attempt?: string | undefined;
-  readonly identity?: VoiceIdentity | undefined;
 }
 
 /**
@@ -1117,8 +1089,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         );
       });
 
-      const cmdResolve: ThreadService["cmdResolve"] = Effect.fn("Thread.cmdResolve")(
-        function* (pageDir, name) {
+      const setThreadResolved = (kind: "resolve" | "reopen") =>
+        Effect.fn("Thread.setResolved")(function* (pageDir: string, name: string) {
           const identity = yield* harnesses.messageIdentity;
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
@@ -1126,7 +1098,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 const threadId = yield* resolveThreadId(txn, name);
                 const { record } = yield* provide(
                   txn.appendAdmitted({
-                    kind: "resolve",
+                    kind,
                     author: "agent",
                     ...(identity ?? {}),
                     thread: threadId,
@@ -1136,30 +1108,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               }),
             ),
           );
-        },
-      );
-
-      const cmdReopen: ThreadService["cmdReopen"] = Effect.fn("Thread.cmdReopen")(
-        function* (pageDir, name) {
-          const identity = yield* harnesses.messageIdentity;
-          return yield* provide(
-            withPageTransaction(pageDir, {}, (txn) =>
-              Effect.gen(function* () {
-                const threadId = yield* resolveThreadId(txn, name);
-                const { record } = yield* provide(
-                  txn.appendAdmitted({
-                    kind: "reopen",
-                    author: "agent",
-                    ...(identity ?? {}),
-                    thread: threadId,
-                  }),
-                );
-                return record;
-              }),
-            ),
-          );
-        },
-      );
+        });
 
       return Thread.of({
         openThread,
@@ -1171,8 +1120,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         failAnswer,
         cmdEdit,
         cmdSummarize,
-        cmdResolve,
-        cmdReopen,
+        cmdResolve: setThreadResolved("resolve"),
+        cmdReopen: setThreadResolved("reopen"),
       });
     }),
   );

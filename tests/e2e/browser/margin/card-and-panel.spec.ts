@@ -2,6 +2,8 @@
  *  and shows again: where it is drawn, and what the user in it keeps hold of. */
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import {
+  appendComment,
+  commentOn,
   dispatchTouch,
   openPanelThread,
   PANEL_THREAD,
@@ -11,7 +13,9 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   marginsLaidOut,
+  openNewPage,
   openPage,
+  PANEL,
   panelSettled,
   rendered,
   resized,
@@ -19,12 +23,10 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { appendComment } from "../threads/support.ts";
-import { commentOn, openNewPage, rowFor } from "./helpers.ts";
+import { rowFor } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
-const PANEL = ".lf-floating-panel";
 const CARD = ".lf-margin-preview";
 const FOLDED_PAGE = leafPage(
   "a passage in a section that folds",
@@ -90,8 +92,8 @@ test("the wheel over the panel's thread goes on to the page from its ends", asyn
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const short = appendComment(served, "Which job comes first?");
-  const long = appendComment(served, "Every job, in order. ".repeat(200));
+  const short = await appendComment(served, "Which job comes first?");
+  const long = await appendComment(served, "Every job, in order. ".repeat(200));
   await openPage(page, served.url);
   const view = page.locator(".lf-fp-view");
   const tops = async () => [
@@ -118,7 +120,7 @@ test("a finger's swipe past the end of the panel's thread leaves the page", asyn
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const thread = appendComment(served, "Every job, in order. ".repeat(200));
+  const thread = await appendComment(served, "Every job, in order. ".repeat(200));
   const page = await openNewPage(browser, served.url, devices["Pixel 7"]);
   await openPanelThread(page, thread);
   await panelSettled(page, true, "thread");

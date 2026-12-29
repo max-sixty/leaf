@@ -84,11 +84,10 @@ import { handBack } from "../readings/let-go.js";
 import { focused } from "../dom/focus.js";
 import { claimReachStop, releaseReachStop } from "../dom/focus-targets.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
-import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
-
+import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { DOCUMENT } from "../dom/keyboard/key-location.js";
+import { runsIf,               } from "../dom/keyboard/key-reading.js";
 import { ScopeKeys,                     } from "../dom/keyboard/shown-keys.js";
-import { askKey } from "../dom/keyboard/outside-keys.js";
 import { nativeLayers } from "../dom/layer-stack.js";
 import { keeps } from "../lib/keeps.js";
 import { TitleWhereCut } from "../lib/tooltip.js";
@@ -113,9 +112,17 @@ import {
   readAtom,
   weakFamily,
 } from "../base/state-atom.js";
-import { holdRendering } from "../base/rendering.js";
+import { withRenderingHold } from "../base/rendering.js";
 import { THREAD } from "./thread/selectors.js";
-import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
+import {
+  DialogEvents,
+  EntryPlaceSchema,
+  dialogSlot,
+  handOn,
+  keepPlace,
+  modalDialog,
+  placeHere,
+} from "./dialog-opening.js";
 import {
   contents,
   elementRef,
@@ -128,7 +135,6 @@ import {
   Command as UiCommand,
   Component,
   Effect,
-  Exit,
   Html,
   HtmlCommand,
   ListNavigation,
@@ -442,8 +448,7 @@ const ViewerOpeningSchema = Schema.Struct({
 });
 
 
-/** The viewer's opening while it stands open, null while it doesn't. The document's
- *  root draws `MediaViewer` from it (document-root.js). */
+/** The viewer's opening while it stands open, null while it doesn't. */
 export const viewerOpening = Atom.make                      (null).pipe(Atom.keepAlive);
 
 // Open the viewer on what a press on `from` shows, each opening a viewer of its own.
@@ -535,8 +540,6 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
   Closed: {},
 });
 
-
-const MediaViewerEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 
 const DETAILS_POPOVER_ID = "lf-media-viewer-details";
 
@@ -693,14 +696,10 @@ const Prepare = Mount.makeStream(
         const drawings = new Map                           ();
         return Stream.switchMap(changes, ({ request }) =>
           Stream.fromEffect(
-            Effect.acquireUseRelease(
-              Effect.sync(holdRendering),
-              () => prepared(column, request, drawings, opening),
-              (release, exit) =>
-                Effect.sync(() =>
-                  release(Exit.hasInterrupts(exit) ? "cancel" : "settle"),
-                ),
-            ).pipe(Effect.map((shown) => MediaViewerMessage.Prepared({ shown }))),
+            prepared(column, request, drawings, opening).pipe(
+              withRenderingHold,
+              Effect.map((shown) => MediaViewerMessage.Prepared({ shown })),
+            ),
           ),
         );
       }),
@@ -892,11 +891,7 @@ const detailsFacts = (
 
 // The viewer belongs to the place it opened on, and a move elsewhere ends it
 // (records/dialog-opening.js).
-const KeepPlace = keepPlace("MediaViewer.place", viewerOpening, {
-  dialog: DialogRef,
-  place: (current) => current.place,
-  end: () => null,
-});
+const KeepPlace = keepPlace("MediaViewer.place", viewerOpening);
 
 // The viewer's keys, on its dialog: Escape closes it, as Close does, `c` comments on the
 // image on screen, `z` zooms, and Left and Right step while the image stands at its fit
@@ -912,25 +907,25 @@ const viewerKeys = (model       , steps         )           => ({
       command: "image.comment",
       keys: ["c"],
       title: "comment on the image",
-      does: model.shown.image.commentable ? "runs" : "unavailable",
+      does: runsIf(model.shown.image.commentable),
     },
     {
       command: "image.zoom",
       keys: ["z"],
       title: "zoom / fit",
-      does: model.zoom.zoomable ? "runs" : "unavailable",
+      does: runsIf(model.zoom.zoomable),
     },
     {
       command: "image.previous",
       keys: ["ArrowLeft"],
       title: "previous image",
-      does: steps ? "runs" : "unavailable",
+      does: runsIf(steps),
     },
     {
       command: "image.next",
       keys: ["ArrowRight"],
       title: "next image",
-      does: steps ? "runs" : "unavailable",
+      does: runsIf(steps),
     },
     {
       command: "image.pan",
@@ -955,12 +950,12 @@ const placeOf = (gallery                    , from         ) => ({
   of: gallery.length,
 });
 
-export const MediaViewer = Html.component({
+const MediaViewer = Html.component({
   name: "MediaViewer",
   props: Schema.Struct({ opening: ViewerOpeningSchema }),
   model: MediaViewerModel,
   message: MediaViewerMessage,
-  events: MediaViewerEvents,
+  events: DialogEvents,
   reads: {
     gallery: {
       provider: Gallery,
@@ -1020,7 +1015,7 @@ export const MediaViewer = Html.component({
           ),
     // The dialog's `close`, which the viewer's own close brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
-    Closed: ($) => $.emit(MediaViewerEvents.RequestedClose()),
+    Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, model) => {
     const { shown } = model;
@@ -1060,18 +1055,17 @@ const viewerView = (
   const captionText = fullCaption(shown.image);
   const facts = detailsFacts(shown, zoom, captionText);
   const format = imageFormat(shown);
-  return h.dialog
-    .ref(DialogRef)
+  return modalDialog(h, {
+    ref: DialogRef,
+    className: "lf-media-viewer",
+    label: "Image viewer",
+    scope: VIEWER_KEYS,
+    open: !model.closing,
+    onCancel: MediaViewerMessage.Dismissed({ comments: false }),
+    onClose: MediaViewerMessage.Closed(),
+    place: KeepPlace({ key }),
+  })
     .attr("id", "lf-media-viewer")
-    .class("lf-ui lf-media-viewer")
-    .attr("closedby", "any")
-    .attr("aria-label", "Image viewer")
-    .modal(!model.closing)
-    .on("cancel", MediaViewerMessage.Dismissed({ comments: false }), {
-      preventDefault: "always",
-    })
-    .on("close", MediaViewerMessage.Closed())
-    .attr(KEY_SCOPE, VIEWER_KEYS)
     .children(
       KeyScopeRows(h, {
         key: "keys",
@@ -1249,7 +1243,6 @@ const viewerView = (
         .ref(StageRef)
         .class("lf-media-viewer-stage")
         .attr("data-lf-preparing", !shown.size ? "" : undefined)
-        .onMount(KeepPlace({ key }))
         .children(
           shown.failure !== null
             ? h.div
@@ -1298,6 +1291,12 @@ const stepSaid = (gallery                    , image       ) => {
 // ---------------------------------------------------------------------------
 // The doors
 // ---------------------------------------------------------------------------
+
+export const MediaViewerDialog = dialogSlot(
+  "ViewerOpening",
+  viewerOpening,
+  MediaViewer,
+);
 
 const open = (from         ) => {
   const image = imageOf(from);

@@ -53,6 +53,29 @@ export interface SavedScreens {
   readonly files: ReadonlyArray<SavedScreen>;
 }
 
+/** Format saved screen entries into Leaf's grouped `browser.screens` JSON shape. */
+export const formatScreensJson = (
+  screens: SavedScreens,
+  pathService: Path.Path,
+  next?: string,
+): Record<string, unknown> => {
+  const views: Array<{ readonly shows: string; readonly files: Array<string> }> = [];
+  for (const { file, label } of screens.files) {
+    const base = pathService.basename(file);
+    const last = views[views.length - 1];
+    if (last !== undefined && last.shows === label) {
+      last.files.push(base);
+    } else {
+      views.push({ shows: label, files: [base] });
+    }
+  }
+  return {
+    directory: screens.directory,
+    views,
+    ...(next !== undefined ? { next } : {}),
+  };
+};
+
 export class ScreenFailedError extends Data.TaggedError("ScreenFailedError")<{
   readonly findings: ReadonlyArray<RenderFinding>;
 }> {}
@@ -85,8 +108,8 @@ const currentQuestionFn = (): {
   readonly id: string;
 } | null => {
   const doc = (globalThis as unknown as ScreenBrowserGlobal).document;
-  const item = [...doc.querySelectorAll("[data-lf-question]")].find(
-    (el) => !el.parentElement?.closest("[data-lf-question]"),
+  const item = [...doc.querySelectorAll("[data-lf-in-question]")].find(
+    (el) => !el.parentElement?.closest("[data-lf-in-question]"),
   )?.id;
   if (item) return { question: true, id: item };
   let held = doc.activeElement;

@@ -5,6 +5,7 @@ import type * as SampleLoads from "../../../in_page/sample_loads.ts";
 import { panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { liveSample } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   allowClipboard,
@@ -25,8 +26,6 @@ const sampleLoads = inPage<typeof SampleLoads>("tests/in_page/sample_loads.js");
 const SAMPLE_DOCUMENT = /\/api\/samples\/([^/]+)\/$/;
 const SAMPLE_REGISTRY = /\/api\/samples\/[^/]+\/revisions\/[^/]+\/registry\.json$/;
 const NOT_LEAF = { status: 200, contentType: "text/html", body: "<p>Unavailable</p>" };
-const liveSample = (id: string, attrs = "", content = "<p>Practice</p>") =>
-  `<lf-sample id="${id}"${attrs}><template id="${id}-source" data-sample>${content}</template></lf-sample>`;
 
 async function aboutThisPage(page: Page): Promise<Locator> {
   await (await panelControl(page, "about")).click();

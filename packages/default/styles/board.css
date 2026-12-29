@@ -84,6 +84,7 @@ lf-column {
   min-width: var(--lf-reading-column-floor);
   min-height: 64px;
   --lf-block-frame: 1;
+  anchor-name: --lf-lands;
 }
 /* Where sharing the board between columns would leave none of them readable, the
    columns stack: each takes the board's width and its own height, so every column is a
@@ -260,7 +261,7 @@ lf-board:has(> * > .lf-inhand) {
   mask-image: none;
 }
 lf-column.lf-lands-in {
-  anchor-name: --lf-lands;
+  anchor-scope: --lf-lands;
 }
 /* Fixed, since the board clips what its columns paint past its edges. */
 lf-column.lf-lands-in::before {

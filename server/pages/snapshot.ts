@@ -18,7 +18,12 @@ import {
   Stream,
 } from "effect";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { RefusedError, localNowIso, asRefusal } from "../platform/refusals";
+import {
+  RefusedError,
+  localNowIso,
+  asRefusal,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import { type EventRecord, readEvents } from "../records/events";
 import {
   type PageTransactionHandle,
@@ -44,7 +49,7 @@ import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
-import { readPageCandidate } from "../source/layer";
+import { requirePageCandidate } from "../source/layer";
 import { createSourceReading } from "../source/reading";
 import {
   type LoadedRevision,
@@ -60,7 +65,6 @@ import {
   versionRevisions,
 } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 
 const textEncoder = new TextEncoder();
@@ -107,12 +111,7 @@ const resolveArtifact = Effect.fnUntraced(function* (
       return loaded.artifact;
     }
   }
-  const candidate = yield* readPageCandidate(pageDir);
-  if (candidate === null) {
-    return yield* new RefusedError({
-      reason: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
-    });
-  }
+  const candidate = yield* requirePageCandidate(pageDir);
   return yield* captureCandidateArtifact(pageDir, document, candidate);
 });
 

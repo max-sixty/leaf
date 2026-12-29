@@ -21,7 +21,7 @@ import {
   DATA_SOURCE_NAME,
   detailSchema,
   ELEMENT_ID,
-  formatFindingsRefusal,
+  formatFindingsMessage,
   isElementName,
   KERNEL_PROTOCOL,
   kernelRegistry,
@@ -37,6 +37,7 @@ import {
   validateRegistry,
   WIDGET_NAME,
 } from "./registry";
+import { stripRegistryOrigin } from "./registry-test-helpers";
 import { dereferenceSchema, type JsonSchema } from "./schema";
 
 const validateWith = (schema: JsonSchema) => {
@@ -71,7 +72,7 @@ const BASE_LAYER_DECLARATIONS: ReadonlyArray<RegistryObject> = [
 
 function expectOk<T>(result: Result.Result<T, ReadonlyArray<RegistryFinding>>): T {
   if (Result.isFailure(result)) {
-    assert.fail(`Expected success, got:\n${formatFindingsRefusal(result.failure)}`);
+    assert.fail(`Expected success, got:\n${formatFindingsMessage(result.failure)}`);
   }
   return result.success;
 }
@@ -141,20 +142,6 @@ function expectFindingCode<C extends RegistryFindingCode>(
   assert.strictEqual(finding.code, code);
   return finding as RegistryFindingOf<C>;
 }
-
-const stripRegistryOrigin = (finding: RegistryFinding): Record<string, unknown> => {
-  if (finding.values === undefined) return { ...finding };
-  const rest: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(finding.values)) {
-    if (k !== "registry") rest[k] = v;
-  }
-  return {
-    code: finding.code,
-    severity: finding.severity,
-    ...(finding.at !== undefined ? { at: finding.at } : {}),
-    ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
-  };
-};
 
 describe("source/registry (pure layer composition, stamping, and validation)", () => {
   describe("kernel facts, idioms, and merge-patch semantics", () => {
@@ -371,7 +358,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       props["restated"] = false;
       named["refers"] = { about: {} };
       named["inputs"] = { feed: { contract: "text-document", source: "source" } };
-      named["awaits"] = { value: "submit" };
+      named["question"] = { answer: "submit" };
       named["verbs"] = {
         submit: {
           unit: "widget",
@@ -1018,13 +1005,13 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       }
 
       // Structured finding omits empty `at` / `values` in CLI JSON while carrying full `text`
-      const bareFinding = registryFinding("awaits-value", {}, "lf-x");
+      const bareFinding = registryFinding("question-answer", {}, "lf-x");
       assert.deepStrictEqual(findingToJson(bareFinding), {
-        code: "awaits-value",
+        code: "question-answer",
         severity: "error",
         at: "<lf-x>",
       });
-      assert.include(bareFinding.text, "`awaits` value");
+      assert.include(bareFinding.text, "`question.answer`");
     });
 
     it("refuses non-empty or non-object refers entries, invalid record keys, and routes bad detail keywords to verb-detail-schema", () => {

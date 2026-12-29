@@ -12,21 +12,33 @@ import {
   type Route,
 } from "playwright/test";
 import {
+  appendComment,
+  draftsOnServer,
   openDevtools,
   openPanelThread,
   openThreads,
   pageComment,
   panelField,
+  pressKeys,
+  setVisibility,
+  storedDraft,
   storedDrafts,
+  storedDraftText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { JOURNEY_V1, QUESTION_PAGE } from "../../harness/pages.ts";
-import { LONG_PAGE, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
+import {
+  LONG_PAGE,
+  type SeedEvent,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
   draftControl,
+  expectPanelSays,
   holdMatching,
   holdRoutes,
   openPage,
@@ -36,6 +48,7 @@ import {
   refuse,
   resized,
   roundTrip,
+  sending,
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
@@ -46,25 +59,19 @@ import {
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
-import { appendComment, SEATED_QUESTION_PAGE } from "../threads/support.ts";
+import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
   cancelDraft,
   chooseCommentTarget,
   composeWith,
   cutOff,
-  draftsOnServer,
-  expectPanelSays,
   heardDraft,
   heardDraftSettled,
-  hideAndShow,
-  press,
   readCaret,
   restarting,
   seatedReply,
   setCaret,
-  storedDraft,
-  storedDraftText,
   unlinkDrafts,
   untilDraftSettled,
   writeDraftElsewhere,
@@ -91,7 +98,7 @@ function expectDistinctAttempts(
 
 async function seatedReplyPage(serve: ServeFixture): Promise<ServedPage> {
   const served = await serve(SEATED_QUESTION_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: SEAT_THREAD,
     author: "user",
@@ -198,7 +205,7 @@ async function deafen(page: Page): Promise<() => Promise<void>> {
     firstRefused.resolve();
     await refuse(route);
   });
-  await hideAndShow(page);
+  await setVisibility(page, "hidden", "visible");
   await firstRefused.promise;
   return async () => {
     if (!page.isClosed()) await disposable.dispose().catch(() => {});
@@ -262,34 +269,26 @@ test("a comment another tab puts away stands in this tab's margin", async ({
     .readFileSync(path.join(examples, "review-a-plan.jsonl"), "utf8")
     .split("\n")
     .filter((line) => line.trim().length > 0)
-    .map(
-      (line) =>
-        JSON.parse(line) as {
-          readonly kind: string;
-          readonly author: "user" | "agent" | "page";
-          readonly revision?: number;
-          readonly [key: string]: unknown;
-        },
-    );
+    .map((line) => JSON.parse(line) as SeedEvent & { readonly revision?: number });
   const served = await serve(v1);
-  // Interleave seed admission with stamping and acknowledge the seed, matching
-  // `dev/leaf_dev/page_fixtures.py:prepare_page`.
-  const admitUpTo = (version: number) => {
+  // Interleave seed admission with stamping and acknowledge the seed, as `preparePage`
+  // does (`dev/ts/lib/fixtures.ts`).
+  const admitUpTo = async (version: number) => {
     while (
       pending.length > 0 &&
       (pending[0]!.revision === undefined || pending[0]!.revision <= version)
     ) {
-      served.appendEvent(pending.shift()!);
+      await served.appendEvent(pending.shift()!);
     }
   };
-  admitUpTo(1);
+  await admitUpTo(1);
   await served.publish(2, v2, "Earlier draft");
-  admitUpTo(2);
+  await admitUpTo(2);
   await served.publish(3, v3, "Draft as authored");
-  admitUpTo(3);
+  await admitUpTo(3);
   expect(pending).toEqual([]);
   const allEvents = await served.readEvents();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "ack",
     author: "page",
     attention: false,
@@ -414,7 +413,9 @@ for (const [act, ended] of [
     { tag: ["@firefox", "@webkit"] },
     async ({ browser, page, serve }) => {
       const served = await serve(JOURNEY_V1);
-      const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+      const said = await appendComment(served, "Fit the north bracket.", {
+        id: "said",
+      });
       const open = async (on: Page) => {
         const message = (await openPanelThread(on, said)).locator(
           `.lf-msg[data-lf-event="${said}"]`,
@@ -684,7 +685,7 @@ test("a question reply and a general comment each append one event across tabs",
   serve,
 }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -914,6 +915,42 @@ test("unsaved words join another tab's later words in every tab", async ({
   await expect(sharedSay.locator("leaf-text")).toHaveJSProperty("value", both);
   expect(await storedDraftText(local, SEAT_DRAFT)).toBe(both);
 });
+
+for (const end of ["sends", "clears"] as const) {
+  test(`words another tab ${end} as they join this tab's stay gone`, async ({
+    context,
+    serve,
+  }) => {
+    const served = await seatedReplyPage(serve);
+    const local = await openPage(await context.newPage(), served.url);
+    const shared = await openPage(await context.newPage(), served.url);
+    const localBox = seatReply(local).locator("leaf-text");
+    const sharedBox = seatReply(shared).locator("leaf-text");
+    const hearAgain = await deafen(local);
+    await writeField(sharedBox, "Fit the bracket.");
+    expect(await storedDraftText(shared, SEAT_DRAFT)).toBe("Fit the bracket.");
+
+    // The answer that brings those words here waits until the other tab is done with them.
+    const writes = await holdMatching(local, () => true, "**/api/draft");
+    await writeField(localBox, "Run the cable.");
+    const write = await writes.next();
+    const answer = await write.fetch();
+    if (end === "sends") {
+      await seatReply(shared)
+        .getByRole("button", { name: "Send", exact: true })
+        .click();
+      await roundTrip(shared);
+    } else await writeField(sharedBox, "");
+    await storedDrafts(shared);
+    await write.fulfill({ response: answer });
+    await writes.release();
+
+    expect(await storedDraftText(local, SEAT_DRAFT)).toBe("Run the cable.");
+    await hearAgain();
+    for (const box of [localBox, sharedBox])
+      await expect(box).toHaveJSProperty("value", "Run the cable.");
+  });
+}
 
 test("words another tab writes leave the caret where it stood", async ({
   page,
@@ -1177,7 +1214,7 @@ for (const end of ["sent", "discarded"] as const) {
 
     await cut.dispose();
     await hearAgain();
-    await hideAndShow(page);
+    await setVisibility(page, "hidden", "visible");
     expect(await storedDraft(page, draft)).toBeNull();
     if (end === "sent")
       await expect(await pageComment(page)).toHaveJSProperty("value", "");
@@ -1205,7 +1242,7 @@ test("the log taking an older attempt leaves a newer generation standing", async
   await writeField(currentSay.locator("leaf-text"), newer);
   await expect(staleSay.locator("leaf-text")).toHaveJSProperty("value", old);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "user",
     revision: 1,
@@ -1241,7 +1278,7 @@ test("an intentional later identical reply gets a fresh attempt", async ({
   serve,
 }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1298,7 +1335,7 @@ test("writing place syncs across tabs without clobbering carets", async ({
 
   await second.bringToFront();
   await heardDraft(second, commentCtx, "Alpha beta gamma");
-  await press(second, "g", "i");
+  await pressKeys(second, "g", "i");
   const secondBox = second.locator(BOX);
   await expect(secondBox).toBeFocused();
   expect(await readCaret(secondBox)).toEqual([4, 4]);
@@ -1308,7 +1345,7 @@ test("writing place syncs across tabs without clobbering carets", async ({
   await second.keyboard.press("ArrowLeft");
   const reopened = await openPage(await context.newPage(), served.url);
   await reopened.locator("h1").click();
-  await press(reopened, "g", "i");
+  await pressKeys(reopened, "g", "i");
   const reopenedBox = reopened.locator(BOX);
   await expect(reopenedBox).toBeFocused();
   await expect(reopenedBox).toHaveJSProperty("value", "Alpha beta gamma");
@@ -1325,7 +1362,7 @@ test("writing place syncs across tabs without clobbering carets", async ({
   await second.bringToFront();
   await heardDraftSettled(second, "widget:edit:draft-ops");
   await second.locator("h1").click();
-  await press(second, "g", "i");
+  await pressKeys(second, "g", "i");
   await expect(secondBox).toBeFocused();
   expect(await readCaret(secondBox)).toEqual([4, 4]);
   await expect(second.locator("#draft-ops leaf-text")).toHaveCount(0);
@@ -1653,7 +1690,7 @@ for (const subject of ["letter", "comment"] as const) {
     serve,
   }) => {
     const served = await serve(JOURNEY_V1);
-    const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+    const said = await appendComment(served, "Fit the north bracket.", { id: "said" });
     const laptop = await openPage(await browser.newPage(), served.url);
     const phone = await openPage(await browser.newPage(), served.url);
     const context = subject === "letter" ? "widget:edit:draft-ops" : `rewrite:${said}`;
@@ -1729,13 +1766,17 @@ test("a letter typed on one device outlasts an edit another took back offline", 
   await expect(letter).not.toHaveText("Taken back on the laptop.");
   await laptop.context().setOffline(false);
 
-  const both = "Typed on the phone.\n\nTaken back on the laptop.";
-  await heardDraft(phone, context, both);
-  await expect(typing).toHaveJSProperty("value", both);
+  // The words taken back wait for Resume writing, and leave the phone's box alone.
+  await roundTrip(laptop);
+  await expect(typing).toHaveJSProperty("value", "Typed on the phone.");
   await expect(typing).toBeFocused();
-  await phone.keyboard.press("Escape");
-  await expect(typing).toHaveCount(0);
-  await expect(await box(phone)).toHaveJSProperty("value", both);
+  await sending(phone, "the save", () => phone.keyboard.press("Escape"));
+  await expect(letter).toHaveText("Typed on the phone.");
+  await pressKeys(laptop, "g", "i");
+  await expect(laptop.locator("#draft-ops leaf-text")).toHaveJSProperty(
+    "value",
+    "Taken back on the laptop.",
+  );
   takeBrowserErrors(laptop);
 });
 
@@ -1762,12 +1803,12 @@ test("a letter typed on outlasts a save of it that another device took back", as
   await expect(letter).not.toHaveText("Typed on the phone.");
   await phone.context().setOffline(false);
 
-  const both = "Typed on the phone. And typed on.";
-  await heardDraft(laptop, context, both);
-  await expect(typing).toHaveJSProperty("value", both);
+  // The words taken back can stand beside them.
+  const typed = /Typed on the phone\. And typed on\.\s*$/;
+  await expect.poll(() => storedDraftText(laptop, context)).toMatch(typed);
   await expect(typing).toBeFocused();
   await pressDraftControl(phone, "save", "draft-ops");
-  await expect(letter).toHaveText(both);
+  await expect(letter).toHaveText(typed);
   takeBrowserErrors(phone);
 });
 

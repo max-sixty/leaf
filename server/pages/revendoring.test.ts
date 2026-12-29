@@ -1,9 +1,10 @@
 /** Re-vendoring contracts over logged pages, previews, thread widgets, and worker reports. */
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Layer, Path, Random } from "effect";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Thread } from "../agents/thread";
+import { relPkg } from "../commands/cli-test-helpers";
 import { cmdPageState } from "../commands/page-state";
 import { FileLock } from "../platform/file-lock";
 import { activateSource } from "../records/activation";
@@ -13,9 +14,10 @@ import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
-import { WakeNotifier } from "../serving/services";
+import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
+import { elementDecl } from "../source/journey-test-helpers";
 import { latestRevision } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath, pluginRoot } from "../storage/files";
 import { capturePageSnapshot } from "./snapshot";
@@ -54,40 +56,9 @@ const tasksHtml = (status: string): string =>
 
 const AgentsLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
 
-const ServingLayer = Layer.mergeAll(
-  ServingRuntime.layer,
-  Layer.succeed(WakeNotifier, {
-    wakePage: () => Effect.void,
-    wakeInterrupted: () => Effect.void,
-    wakeRetryAt: () => Effect.succeed(null),
-    nameAdmittedThread: () => Effect.void,
-    titleUntitledThreads: () => Effect.succeed(false),
-  }),
-).pipe(Layer.provideMerge(AgentsLayer));
-
-const relPackageSelector = (pathService: Path.Path, absPath: string): string => {
-  const rel = pathService.relative(process.cwd(), absPath).replaceAll("\\", "/");
-  return rel.startsWith(".") ? rel : `./${rel}`;
-};
-
-const elementDeclaration = (tag: string, upgrade = false): Record<string, unknown> => {
-  const name = tag.replace(/^lf-/, "");
-  return {
-    description:
-      `A dedicated block for ${name.replaceAll("-", " ")} content. Use ` +
-      "it to keep one technical point with its supporting evidence or rationale. " +
-      "Give the block a stable id.",
-    attributes: {
-      type: "object",
-      properties: {},
-      required: ["id"],
-      additionalProperties: false,
-    },
-    ...(upgrade ? { verbatim: true } : {}),
-    example: `<${tag} id="${name}"><p>The retry budget is three attempts before manual review.</p></${tag}>`,
-    content: "markup",
-  };
-};
+const ServingLayer = Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+  Layer.provideMerge(AgentsLayer),
+);
 
 const setupStatefulPageDeclaration = Effect.fnUntraced(function* (
   pageDir: string,
@@ -95,7 +66,7 @@ const setupStatefulPageDeclaration = Effect.fnUntraced(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const declaration = elementDeclaration(tag, true) as {
+  const declaration = elementDecl(tag, true) as {
     attributes: { properties: Record<string, Record<string, unknown>> };
     verbs?: Record<string, unknown>;
   };
@@ -120,7 +91,7 @@ const setupPage = Effect.fnUntraced(function* (html = PAGE) {
     yield* fs.makeTempDirectoryScoped({ prefix: "leaf-revendor-" }),
   );
   const pageDir = pathService.join(root, "page");
-  const workPkg = relPackageSelector(
+  const workPkg = relPkg(
     pathService,
     pathService.join(repoRoot, "tests", "fixtures", "packages", "work"),
   );
@@ -142,7 +113,7 @@ const makeOverlay = Effect.fnUntraced(function* (
     pathService.join(overlayDir, "registry.json"),
     JSON.stringify(registry),
   );
-  return relPackageSelector(pathService, overlayDir);
+  return relPkg(pathService, overlayDir);
 });
 
 const readPageVocabulary = Effect.fnUntraced(function* (pageDir: string) {
@@ -160,8 +131,11 @@ const appendCarried = Effect.fnUntraced(function* (
   pageDir: string,
   event: Record<string, unknown>,
 ) {
+  const suffix = (yield* Random.nextIntBetween(0, 0x1_0000_0000))
+    .toString(16)
+    .padStart(8, "0");
   const record = toEventRecord({
-    id: `carried-${Math.random().toString(16).slice(2, 10)}`,
+    id: `carried-${suffix}`,
     seq: 0,
     ts: NOW,
     revision: 1,
@@ -470,7 +444,7 @@ describe("server/pages/revendoring", () => {
           const { root, pageDir, pagePackages } = yield* setupPage();
           yield* cmdStamp(pageDir, "stamped");
           const overlay = yield* makeOverlay(root, {
-            "lf-local-thread": elementDeclaration("lf-local-thread"),
+            "lf-local-thread": elementDecl("lf-local-thread"),
           });
           yield* cmdInit(pageDir, { selected: [...pagePackages, overlay] });
           yield* cmdStamp(pageDir, "stamped");

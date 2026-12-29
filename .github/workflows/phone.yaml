@@ -1,6 +1,6 @@
 name: phone
 
-# A simulated phone, for one agent to look at and touch over SSH (`uv run leaf-dev
+# A simulated phone, for one agent to look at and touch over SSH (`dev/leaf-dev
 # phone`): an iPhone on a Mac, or an Android phone on a Linux machine. This repository's
 # runs and logs are public, so the run is given a public key and lets in only its holder,
 # carries no secret and no permission on the repository, and ends five minutes after the
@@ -26,15 +26,10 @@ jobs:
   phone:
     runs-on: ${{ inputs.phone == 'android' && 'ubuntu-24.04' || 'xcode-27' }}
     timeout-minutes: 120
-    env:
-      UV_PYTHON: "3.14"
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: false
       - uses: pnpm/action-setup@v6
       - uses: oven-sh/setup-bun@v2
         with:
@@ -44,7 +39,6 @@ jobs:
       - name: Install Leaf and the tunnel
         run: |
           ln -s "$PWD" ~/leaf
-          uv sync --frozen
           pnpm install --frozen-lockfile
           mkdir -p ~/door/public
           cd ~/door
@@ -64,6 +58,7 @@ jobs:
         uses: ./.github/actions/android-phone
 
       - name: Open the door
+        timeout-minutes: 45
         env:
           KEY: ${{ inputs.key }}
         run: |
@@ -79,12 +74,14 @@ jobs:
           ClientAliveInterval 15
           PidFile $PWD/pid
           Subsystem sftp internal-sftp
-          SetEnv $(env | grep -E '^(PATH|UV_PYTHON|AGENT_DEVICE_[A-Z_]+)=' | sed 's/.*/"&"/' | tr '\n' ' ')
+          SetEnv $(env | grep -E '^(PATH|AGENT_DEVICE_[A-Z_]+)=' | sed 's/.*/"&"/' | tr '\n' ' ')
           END
           /usr/sbin/sshd -f "$PWD/sshd"
           ./cloudflared tunnel --no-autoupdate --url tcp://127.0.0.1:2222 > tunnel.log 2>&1 &
           until host=$(grep -oE '[a-z0-9.-]+\.trycloudflare\.com ' tunnel.log); do kill -0 $!; sleep 1; done
           echo "$host$(cat host.pub)" > public/known_hosts
+          # Nobody can connect until Cloudflare publishes the name, sometimes after a quarter of an hour.
+          until curl -so /dev/null "https://${host% }"; do kill -0 $!; sleep 10; done
       - uses: actions/upload-artifact@v7
         with:
           name: door

@@ -3,12 +3,13 @@
 import {
   PANEL_THREAD,
   pageComment,
+  setVisibility,
   undo,
   undoOffered,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { BOARD_PAGE } from "../../harness/pages.ts";
+import { BOARD_PAGE, UNDO_PAGE } from "../../harness/pages.ts";
 import {
   draftControl,
   openPage,
@@ -21,9 +22,9 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { REPLAYED_PAGE } from "../aim/helpers.ts";
-import { cutOff, heardDraftSettled, hideAndShow } from "../drafts/helpers.ts";
+import { cutOff, heardDraftSettled } from "../drafts/helpers.ts";
 import { INLINE_PAGE } from "../navigation/helpers.ts";
-import { actions, cardsIn, moveCard, UNDO_PAGE } from "./helpers.ts";
+import { actions, cardsIn, moveCard } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -35,7 +36,7 @@ test("a tab whose key is refused keeps its comment and pick, and sends them once
   await openPage(page, served.url);
   await page.context().clearCookies();
   // Clearing the jar ends no stream already open, as a restarted server would.
-  await hideAndShow(page);
+  await setVisibility(page, "hidden", "visible");
   const refused = () =>
     page.waitForResponse(
       (response) => response.url().includes("/api/event") && response.status() === 401,
@@ -52,7 +53,7 @@ test("a tab whose key is refused keeps its comment and pick, and sends them once
   // The outbox sends the same gesture again rather than dropping it.
   await refused();
 
-  const lost = "This tab lost access — open its link in a new tab";
+  const lost = "Lost access — open the agent's link in a new tab";
   const icon = page.locator(".lf-fp-icon");
   await expect(icon).toHaveAttribute("aria-label", new RegExp(` · ${lost}$`));
   await expect(page.locator(PANEL_THREAD)).toContainText(words);
@@ -74,7 +75,7 @@ test("a tab whose key is refused keeps its comment and pick, and sends them once
     { value: ["opt-a"] },
   ]);
   await expect(pick).toHaveAttribute("aria-checked", "true");
-  await expect(icon).not.toHaveAttribute("aria-label", /This tab lost access/);
+  await expect(icon).not.toHaveAttribute("aria-label", /Lost access/);
   await consumeBrowserErrors(
     page,
     httpErrorConsole(401),

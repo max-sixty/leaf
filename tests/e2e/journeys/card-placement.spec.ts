@@ -5,7 +5,6 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import { textField } from "../harness/actions.ts";
-import { serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { regionsSideBySide } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
@@ -336,9 +335,9 @@ for (const [kind, { source, targets }] of Object.entries(PLACES))
       expect([...RULE_OF.keys()].sort()).toEqual([...FINDINGS].sort());
       const served = source
         ? await serve(source)
-        : await serveExample(serve, "release-notes", { log: false });
+        : await serve.authored("release-notes");
       for (const element of targets) {
-        const { id } = served.appendEvent({
+        const { id } = await served.appendEvent({
           kind: "comment",
           author: "user",
           revision: 1,

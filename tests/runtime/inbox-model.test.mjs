@@ -1,6 +1,6 @@
 /* `<lf-inbox>` pure data rules (`packages/inbox/widgets/inbox-model.js`): flattening
  * `ServedLivePage.questions`, host rewriting via `lib/same-host-url.js`, `?focus=`
- * and open-page URLs, snooze signatures, filtering, next-key selection, and warm-iframe
+ * and open-page URLs, park signatures, filtering, next-key selection, and warm-iframe
  * prefetch candidates. */
 
 import assert from "node:assert/strict";
@@ -11,12 +11,12 @@ import {
   buildOpenPageUrl,
   flattenLiveDecisions,
   focusTargetFor,
-  isSnoozed,
+  isParked,
   nextKeyAfter,
   partitionDecisions,
   prefetchCandidates,
   provenanceLabel,
-  snoozeSignature,
+  parkSignature,
 } from "../../packages/inbox/widgets/inbox-model.js";
 
 const BASE = { protocol: "http:", hostname: "leaf.maxroos.com" };
@@ -112,11 +112,11 @@ test("buildFocusUrl and buildOpenPageUrl rewrite host via shared same-host-url h
   );
 });
 
-test("snooze signature resurfaces automatically when question changes", () => {
+test("park signature resurfaces automatically when question changes", () => {
   const [d1] = flattenLiveDecisions([livePage()]);
-  const snoozed = { [d1.key]: snoozeSignature(d1) };
-  assert.equal(isSnoozed(d1, snoozed), true);
-  assert.equal(snoozeSignature(d1), "widget:choice-1:Pick backoff schedule");
+  const parked = { [d1.key]: parkSignature(d1) };
+  assert.equal(isParked(d1, parked), true);
+  assert.equal(parkSignature(d1), "widget:choice-1:Pick backoff schedule");
 
   const [d2] = flattenLiveDecisions([
     livePage({
@@ -131,10 +131,10 @@ test("snooze signature resurfaces automatically when question changes", () => {
       ],
     }),
   ]);
-  assert.equal(isSnoozed(d2, snoozed), false);
+  assert.equal(isParked(d2, parked), false);
 });
 
-test("partitionDecisions filters and separates snoozed items; prefetch skips active page", () => {
+test("partitionDecisions filters and separates parked items; prefetch skips active page", () => {
   const items = flattenLiveDecisions([
     livePage({
       page_key: "p1",
@@ -186,18 +186,18 @@ test("partitionDecisions filters and separates snoozed items; prefetch skips act
     }),
   ]);
 
-  const snoozed = { [items[3].key]: snoozeSignature(items[3]) };
-  const part = partitionDecisions(items, snoozed, "");
+  const parked = { [items[3].key]: parkSignature(items[3]) };
+  const part = partitionDecisions(items, parked, "");
   assert.deepEqual(
     part.open.map((d) => d.key),
     ["p1:widget:q1", "p1:widget:q2", "p2:widget:q3"],
   );
   assert.deepEqual(
-    part.snoozedItems.map((d) => d.key),
+    part.parkedItems.map((d) => d.key),
     ["p3:widget:q4"],
   );
 
-  const filtered = partitionDecisions(items, snoozed, "roaring");
+  const filtered = partitionDecisions(items, parked, "roaring");
   assert.deepEqual(
     filtered.open.map((d) => d.key),
     ["p2:widget:q3"],

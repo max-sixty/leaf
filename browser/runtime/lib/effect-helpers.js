@@ -25,6 +25,19 @@ import { cancelRender, nextRender } from "./frame-pass.js";
 export const strictRef =    (guard                                ) =>
   Schema.declare(guard).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
+const isObject = (value         )                  =>
+  typeof value === "object" && value !== null;
+
+/** Structural-equality schema for opaque non-null objects passed through components,
+ *  messages, and Mounts. Use `objectRef` instead where identity (`===`) should compare. */
+export const objectSchema =                            () =>
+  Schema.declare((value)             => isObject(value));
+
+/** Strict-reference schema for opaque non-null objects passed through components and
+ *  Mounts. */
+export const objectRef =                   () =>
+  strictRef   ((value)             => isObject(value));
+
 /** Strict-reference schema for callback props and Mount/Command args. */
 export const callbackRef =                                          () =>
   strictRef   ((value)             => typeof value === "function");
@@ -71,6 +84,10 @@ export const nextDraw = Effect.gen(function* () {
 
 /** Silent completion mapper for `HtmlCommand` calls that report no message. */
 export const noop = () => Component.noop;
+
+/** Event options for pointer/mouse handlers whose press must keep focus in the
+ *  currently focused field or control. */
+export const keepsFocus = { preventDefault: "always" }         ;
 
 /** Presses the control `ref` names in the issuing component, as a click would: a key
  *  that asks for what the control does, such as Enter on a list's match or a copy key,

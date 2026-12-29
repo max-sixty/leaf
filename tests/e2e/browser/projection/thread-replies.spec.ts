@@ -8,14 +8,13 @@ import {
   openPanelThread,
   PANEL_THREAD,
   panelField,
-  postUserEvent,
   undo,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { SAMPLE_MARKUP, SAMPLE_TEXT } from "../../harness/pages.ts";
-import { runLeaf } from "../../harness/serve.ts";
+import type { ServedPage } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   draftControl,
@@ -80,7 +79,7 @@ const THREAD_QUESTION_MULTIPLE =
 
 function agentQuestion(id: string, title: string, text: string) {
   return {
-    kind: "comment",
+    kind: "comment" as const,
     author: "agent" as const,
     id,
     revision: 1,
@@ -90,16 +89,20 @@ function agentQuestion(id: string, title: string, text: string) {
 }
 
 async function replyAsAgent(
-  pageDir: string,
+  served: ServedPage,
   parentId: string,
   text: string,
-  env: NodeJS.ProcessEnv,
 ): Promise<string> {
-  const stdout = await runLeaf(
-    ["thread", "reply", pageDir, parentId, "--text", text],
-    env,
-  );
-  return (JSON.parse(stdout) as { id: string }).id;
+  return (
+    await served.leafJson<{ id: string }>([
+      "thread",
+      "reply",
+      served.pageDir,
+      parentId,
+      "--text",
+      text,
+    ])
+  ).id;
 }
 
 function isGestureRequest(request: Request): boolean {
@@ -109,18 +112,17 @@ function isGestureRequest(request: Request): boolean {
 }
 
 test("reply renders markdown, syntax highlights, safe links, and verbatim suggestions while keeping link marks across edits", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(REPLY_HOST_PAGE);
-  const decision = await postUserEvent(served.baseUrl, {
+  const decision = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "which one wins?",
   });
-  await replyAsAgent(served.pageDir, decision.id, MARKDOWN_REPLY, isolatedSession.env);
-  const suggestion = await postUserEvent(served.baseUrl, {
+  await replyAsAgent(served, decision.id, MARKDOWN_REPLY);
+  const suggestion = await served.postEvent({
     kind: "comment",
     revision: 1,
     suggestion: true,
@@ -177,7 +179,7 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
   });
 
   await test.step("edited message preserves external link mark", async () => {
-    const asked = await postUserEvent(served.baseUrl, {
+    const asked = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Read [the log](https://example.com/log) first.",
@@ -188,7 +190,7 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
     const link = body.locator("a");
     await expect(link).toHaveAttribute("data-lf-external", "");
 
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "edit",
       message: asked.id,
       base: asked.id,
@@ -204,7 +206,6 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
 
 for (const asynchronous of [false, true]) {
   test(`thread body initial state comes from source before upgrade (${asynchronous ? "async-body" : "draft"})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -223,16 +224,15 @@ for (const asynchronous of [false, true]) {
     };
 
     const served = await serve(REPLY_HOST_PAGE, asynchronous ? { files } : {});
-    const question = await postUserEvent(served.baseUrl, {
+    const question = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Please draft it.",
     });
     await replyAsAgent(
-      served.pageDir,
+      served,
       question.id,
       `Edit these words.\n\n<${tag} id="reply-body">\n<pre>\n    First line.\n    Second line.\n</pre></${tag}>`,
-      isolatedSession.env,
     );
 
     await openPage(page, served.baseUrl);
@@ -244,7 +244,7 @@ for (const asynchronous of [false, true]) {
       asynchronous ? "Presentation-only rewrite." : "First line. Second line.",
     );
 
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "action",
       widget: "reply-body",
       verb: "edit",
@@ -275,7 +275,6 @@ for (const asynchronous of [false, true]) {
 }
 
 test("a newer response crossing a reply widget module load keeps the widget and its baseline", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -296,19 +295,18 @@ test("a newer response crossing a reply widget module load keeps the widget and 
     heldModule.resolve(route);
   });
 
-  const question = await postUserEvent(served.baseUrl, {
+  const question = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "Please draft this.",
   });
   await replyAsAgent(
-    served.pageDir,
+    served,
     question.id,
     'Edit this draft.\n\n<div id="crossed-region">' +
       '<lf-tally id="crossed-tally" for="crossed-region" next></lf-tally>' +
       '<lf-draft id="crossed-draft"><pre>\n    First line.\n    Second line.\n' +
       "</pre></lf-draft></div>",
-    isolatedSession.env,
   );
 
   const moduleRoute = await heldModule.promise;
@@ -379,23 +377,17 @@ test("a newer response crossing a reply widget module load keeps the widget and 
 });
 
 test("reply widgets count in their own tally, replay across revisions, and withdraw on undo", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(REPLY_HOST_PAGE);
-  const decision = await postUserEvent(served.baseUrl, {
+  const decision = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "Which of these?",
   });
-  await replyAsAgent(
-    served.pageDir,
-    decision.id,
-    `${SAMPLE_TEXT}\n\n${SAMPLE_MARKUP}`,
-    isolatedSession.env,
-  );
-  const choice = await postUserEvent(served.baseUrl, {
+  await replyAsAgent(served, decision.id, `${SAMPLE_TEXT}\n\n${SAMPLE_MARKUP}`);
+  const choice = await served.postEvent({
     kind: "action",
     revision: 1,
     widget: "rp-live",
@@ -426,19 +418,18 @@ test("reply widgets count in their own tally, replay across revisions, and withd
   });
 
   await test.step("question in a reply counts in its own tally", async () => {
-    const jobs = await postUserEvent(served.baseUrl, {
+    const jobs = await served.postEvent({
       kind: "comment",
       revision: 2,
       text: "Where should the jobs run?",
     });
     await replyAsAgent(
-      served.pageDir,
+      served,
       jobs.id,
       'Choose one.\n\n<div id="jobs-local">' +
         '<lf-tally id="jobs-tally" for="jobs-local" next></lf-tally>' +
         '<lf-options id="jobs-where"><lf-option id="jobs-here">Here</lf-option>' +
         '<lf-option id="jobs-there">There</lf-option></lf-options></div>',
-      isolatedSession.env,
     );
     await told(page);
     await openPanelThread(page, jobs.id);
@@ -470,7 +461,7 @@ test("thread Done press is not repainted after its undo arrives with the state r
   const accepted = body.state.events.find((e) => e.attempt === attempt);
   expect(accepted).toBeDefined();
 
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "undo",
     undoes: accepted!.id,
     answered: false,
@@ -663,11 +654,7 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
   expect(standing).toEqual(["answer"]);
 });
 
-test("closing a thread withdraws the question inside it", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("closing a thread withdraws the question inside it", async ({ page, serve }) => {
   const threadId = "tq-store";
   const served = await serve(REPLY_HOST_PAGE, {
     events: [agentQuestion(threadId, "Store", THREAD_QUESTION_SINGLE)],
@@ -675,7 +662,7 @@ test("closing a thread withdraws the question inside it", async ({
   await openPage(page, served.url);
   await expectQuestionsAnswered(page, "0/1");
 
-  await runLeaf(["thread", "resolve", served.pageDir, threadId], isolatedSession.env);
+  await served.run(["thread", "resolve", served.pageDir, threadId]);
   await told(page);
   await expect(page.locator(".lf-fp-badge")).toHaveText("");
 

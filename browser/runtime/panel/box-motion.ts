@@ -61,6 +61,7 @@ import { createHeightTransition, tweenMotion, playMotion } from "../dom/motion.j
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { atLayoutPrecision } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
+import { union } from "../lib/rect.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { drawnNow } from "../records/thread/destination.js";
 import { inRewrite } from "../records/thread/message-edit.js";
@@ -511,14 +512,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   // `restRect` while wide->narrow collapses never mark live edges clipped for `key-badges`.
   const unclip = declareRestClip(card, () => {
     if (!heightMotion.active() && !boxAnimation) return null;
-    const rect = card.getBoundingClientRect();
-    const { left, top, right, bottom } = restRect();
-    return {
-      left: Math.min(rect.left, left),
-      top: Math.min(rect.top, top),
-      right: Math.max(rect.right, right),
-      bottom: Math.max(rect.bottom, bottom),
-    };
+    return union([card.getBoundingClientRect(), restRect()]);
   });
 
   // The box as it stands before a draw moves it, which the motion plays from; a motion

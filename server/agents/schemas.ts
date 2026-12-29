@@ -8,6 +8,7 @@
  * directly to `DateTime.Utc`.
  */
 import { DateTime, Option, Schema } from "effect";
+import { NonNegativeInt, PositiveInt } from "../platform/util";
 import { defineRecord } from "../storage/records";
 
 export const LIFECYCLE_SUFFIX = "lifecycle";
@@ -25,9 +26,6 @@ const AwareDateTimeUtc = Schema.String.pipe(
   Schema.check(Schema.isPattern(RFC3339_DATE_TIME_RE)),
   Schema.decodeTo(Schema.DateTimeUtcFromString),
 );
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)));
 
 /** What keeps a harness session alive. */
 const SessionOwnerSchema = Schema.Union([
@@ -281,6 +279,23 @@ export const DELIVERY = defineRecord({
   kind: "delivery",
   since: 83,
   schema: DeliveryRecordSchema,
+});
+
+/** Output payload of `leaf delivery read`. */
+export const DeliveryReadResultSchema = Schema.Struct({
+  id: Schema.String.annotateKey({ description: "delivery id" }),
+  ack: Schema.Literals(["confirmed", "required"]).annotateKey({
+    description: "whether Leaf recorded the ack or the reader still must",
+  }),
+  acknowledge: Schema.NullOr(Schema.String).annotateKey({
+    description: "acknowledgement instruction when ack is required",
+  }),
+  cut_short: Schema.optional(Schema.String).annotateKey({
+    description: "recovery command when a harness truncates long output",
+  }),
+  batches: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
+    description: "per-page delivery batches as they now stand",
+  }),
 });
 
 const CompletionRecordSchema = Schema.Struct({

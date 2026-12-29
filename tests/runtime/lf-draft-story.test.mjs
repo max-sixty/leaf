@@ -22,9 +22,12 @@ const props = {
   exhibit: false,
   state: { edit: { value: "Old words", available: true } },
 };
+// What an edit of the saved words begins from.
+const began = { over: "Old words" };
 const rest = {
   editing: false,
   text: null,
+  began,
   wrote: null,
   opened: null,
   held: null,
@@ -55,7 +58,7 @@ const story = (steps) =>
 // A press that opens the editor on the saved words, with no edit the draft store holds,
 // and leaves the user where they are.
 const open = (/** @type {any} */ s) =>
-  s.send({ _tag: "AskedToOpen", at: null, arrive: false, kept: null });
+  s.send({ _tag: "AskedToOpen", text: "Old words", began, at: null, arrive: false });
 const opened = {
   ...rest,
   editing: true,
@@ -97,7 +100,8 @@ test("a press opens the editor on the words the draft store holds, else the save
     s.send({ _tag: "ClosedEditor", focused: false, fold: null });
     // Words the store holds aren't the saved ones, so the caret pressed in the saved
     // words carries into none of them; the user arrives in the editor.
-    s.send({ _tag: "AskedToOpen", at: [2, 2], arrive: true, kept: "Unsent words" });
+    const text = "Unsent words";
+    s.send({ _tag: "AskedToOpen", text, began, at: [2, 2], arrive: true });
     assert.deepEqual(
       [s.model.text, s.model.opened, s.model.held],
       ["Unsent words", "Unsent words", "Unsent words"],
@@ -119,7 +123,7 @@ test("the Model follows the editor's words, and the editor keeps the words it op
     assert.equal(s.model.opened, "Old words");
     // Another tab's words, which the draft's element puts in the editor, take the
     // Model's, and the editor's own echo starts no new command.
-    s.send({ _tag: "ChangedElsewhere", text: "Their words" });
+    s.send({ _tag: "ChangedElsewhere", text: "Their words", began });
     assert.deepEqual(
       [s.model.text, s.model.opened, s.model.held],
       ["Their words", "Old words", "Their words"],
@@ -228,13 +232,13 @@ test("a save records the edit under the draft and holds its words until Leaf ans
 test("a press that would open the editor while a save travels says to wait", () =>
   story((s) => {
     save(s);
-    s.send({ _tag: "AskedToOpen", at: null, arrive: true, kept: null });
+    s.send({ _tag: "AskedToOpen", text: "Old words", began, at: null, arrive: true });
     assert.equal(s.model.editing, false);
     const [{ command }] = s.pending.filter(
       (/** @type {any} */ { command }) =>
         command.name !== "leaf/RecordAction" && command.name !== "ClearDraftSaved",
     );
-    assert.equal(command.name, "SayWaitForDraftSave");
+    assert.equal(command.name, "leaf/Announce");
     s.resolve(command, Component.noop)
       .resolve(RecordAction, "admitted")
       .resolve(ClearSaved, { _tag: "ClearedSaved" });
@@ -244,7 +248,7 @@ test("a refused save shows Retry on the reopened editor until the user types", (
   story((s) => {
     save(s).resolve(RecordAction, "refused");
     assert.deepEqual(editing(s), { ...rest, failed: true });
-    s.send({ _tag: "ReturnedEdit", text: "New words", arrive: false });
+    s.send({ _tag: "ReturnedEdit", text: "New words", began, arrive: false });
     assert.deepEqual(editing(s), {
       ...rest,
       editing: true,
@@ -324,15 +328,14 @@ test("a toolbar press acts once, while its mark is live", () =>
     s.send({ _tag: "PressedTool", tool: "save" });
     assert.equal(s.pending.length, 0);
     s.send({ _tag: "PressedTool", tool: "edit" });
-    assert.deepEqual(asked(), [["OpenDraftEdit", { id: "plan", saved: "Old words" }]]);
+    const box = { id: "plan", fresh: began, began };
+    assert.deepEqual(asked(), [["OpenDraftEdit", box]]);
     s.resolve(s.pending[0].command, Component.noop);
     open(s).send({ _tag: "PressedTool", tool: "edit" });
     assert.equal(s.pending.length, 0);
     // Discard by pointer says so, for the fold back from the editor's room.
     s.send({ _tag: "PressedTool", tool: "cancel", pointer: true });
-    assert.deepEqual(asked(), [
-      ["DiscardDraftEdit", { id: "plan", saved: "Old words", pointer: true }],
-    ]);
+    assert.deepEqual(asked(), [["DiscardDraftEdit", { ...box, pointer: true }]]);
     s.resolve(s.pending[0].command, Component.noop);
   }));
 

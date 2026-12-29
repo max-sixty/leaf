@@ -19,6 +19,7 @@ import { readEvents } from "../../../server/records/events.ts";
 import { sampleEvents, threadNames } from "../../../server/records/threads.ts";
 import {
   elementAttrs,
+  htmlElements,
   isHtmlElement,
   parseSourceDocument,
   relTokens,
@@ -30,8 +31,9 @@ import {
 } from "../../../server/source/registry.ts";
 import type { RevisionCache } from "../../../server/source/revisions.ts";
 import { atomicReplaceFiles } from "../../../server/storage/files.ts";
+import { armLeafRunner } from "./arms.ts";
 import { asUserError, tryUser, userError } from "./cli.ts";
-import { catalogSources, escapeHtmlFull, walkHtmlElements } from "./docs.ts";
+import { catalogSources, escapeHtmlFull } from "./docs.ts";
 import {
   authoredSources,
   bindingsFile,
@@ -40,10 +42,8 @@ import {
   dataCompanion,
   dataFile,
   fileBindings,
-  fileStem,
   isDir,
   isFile,
-  type LeafRunner,
   pageFiles,
   preparePage,
   readFixture,
@@ -52,7 +52,7 @@ import {
   sourcePackages,
   walkFiles,
 } from "./fixtures.ts";
-import { runChecked } from "./process.ts";
+import { fileStem, toPosix } from "./paths.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 const textEncoder = new TextEncoder();
@@ -88,10 +88,8 @@ const FOOT = `</lf-tabs>
 const STYLE_RE = /^(<style[^>]*>)([\s\S]*)(<\/style>)$/;
 const IMPORT_RE = /^\s*@import\s[^;]*;/;
 
-const toPosix = (p: string): string => p.split(path.sep).join("/");
-
 /** Whether a page needs a document of its own (not composable into a corpus tab). */
-const wholeDocument = (
+export const wholeDocument = (
   source: string,
 ): Effect.Effect<boolean, CliError.UserError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
@@ -100,7 +98,7 @@ const wholeDocument = (
     const parsed = yield* tryUser(() =>
       parseSourceDocument(fs.readFileSync(source, "utf8")),
     );
-    const body = walkHtmlElements(parsed.tree).find((el) => el.tagName === "body");
+    const body = [...htmlElements(parsed.tree)].find((el) => el.tagName === "body");
     if (body === undefined) return false;
     return body.childNodes.some(
       (child) =>
@@ -225,7 +223,7 @@ export const buildCorpusData = (
 };
 
 const mainBody = (source: string, parsed: SourceDocument): string => {
-  const mains = walkHtmlElements(parsed.tree).filter((el) => el.tagName === "main");
+  const mains = [...htmlElements(parsed.tree)].filter((el) => el.tagName === "main");
   if (mains.length !== 1) {
     throw userError(`${path.basename(source)}: expected exactly one <main>…</main>`);
   }
@@ -276,7 +274,7 @@ export const buildCorpus = (inputs: ReadonlyArray<string>): string => {
     const parsed = parseSourceDocument(text);
     const label = escapeHtmlFull(parsed.title);
 
-    const headEl = walkHtmlElements(parsed.tree).find((el) => el.tagName === "head");
+    const headEl = [...htmlElements(parsed.tree)].find((el) => el.tagName === "head");
     if (headEl !== undefined) {
       for (const asset of headEl.childNodes) {
         if (!isHtmlElement(asset)) continue;
@@ -403,13 +401,6 @@ export const buildCorpusFiles = (
   return [bindings, files];
 };
 
-const corpusLeafRunner: LeafRunner = (args, inputText) =>
-  runChecked(path.join(REPO_ROOT, "bin", "leaf"), args, {
-    cwd: REPO_ROOT,
-    ...(inputText !== undefined ? { stdin: inputText } : {}),
-    label: `leaf ${args.join(" ")}`,
-  });
-
 const admittedHistory = (source: string) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -417,9 +408,10 @@ const admittedHistory = (source: string) =>
       const scratch = yield* files
         .makeTempDirectoryScoped({ prefix: "leaf-corpus-" })
         .pipe(Effect.mapError(asUserError));
+      const runLeaf = armLeafRunner(REPO_ROOT, path.join(scratch, "state"));
       const pageDir = path.join(scratch, "page");
-      const fixture = yield* readFixture(source, { runLeaf: corpusLeafRunner });
-      yield* preparePage(pageDir, fixture, corpusLeafRunner);
+      const fixture = yield* readFixture(source, { runLeaf });
+      yield* preparePage(pageDir, fixture, runLeaf);
       return yield* readEvents(pageDir).pipe(Effect.mapError(asUserError));
     }),
   ).pipe(Effect.mapError(asUserError));
@@ -444,7 +436,7 @@ export const buildCorpusEvents = (
       const html = yield* tryUser(() => fs.readFileSync(source, "utf8"));
       const document = parseSourceDocument(html);
       const selected = new Set<string>();
-      for (const el of walkHtmlElements(document.tree, { enterTemplates: true })) {
+      for (const el of htmlElements(document.tree, { enterTemplates: true })) {
         if (el.tagName !== "template") continue;
         const attrs = elementAttrs(el);
         if (!Object.hasOwn(attrs, "data-sample")) continue;

@@ -12,7 +12,8 @@ import {
   Schema,
 } from "effect";
 import { canonicalPath, recordSince } from "./files";
-import { defineRecord, pageStands, RecordCorruptError, shapedPath } from "./records";
+import { defineRecord, pageStands, shapedPath } from "./records";
+import { RecordCorruptError } from "../platform/refusals";
 import {
   holdMode,
   pageKeyOfCanonical,

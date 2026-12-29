@@ -2,9 +2,14 @@
  * Query Codex's shared local App Server daemon to check whether a task's turn
  * is waiting on user approval or input in the terminal.
  */
-import { Duration, Effect, Exit, FileSystem, Path, Predicate, Scope } from "effect";
+import { Duration, Effect, Exit, FileSystem, Option, Path, Scope } from "effect";
 import type { WebSocketConnection } from "../platform/websocket";
-import { appServerHandshake, appServerRequest, connectAppServer } from "./app-server";
+import {
+  appServerHandshake,
+  appServerRequest,
+  connectAppServer,
+  decodeThreadStatusResult,
+} from "./app-server";
 import { codexHome } from "./harnesses/codex";
 
 const WAITS_ON_USER: ReadonlySet<string> = new Set([
@@ -95,14 +100,10 @@ export const makeCodexDialog = Effect.fn("codexDialog.make")(function* (
     ).pipe(Effect.catch(() => close.pipe(Effect.as(undefined))));
     if (reply === undefined) return false;
 
-    const thread = Predicate.isObject(reply["thread"])
-      ? (reply["thread"] as Readonly<Record<string, unknown>>)
-      : undefined;
-    const status =
-      thread !== undefined && Predicate.isObject(thread["status"])
-        ? (thread["status"] as Readonly<Record<string, unknown>>)
-        : undefined;
-    const flags = Array.isArray(status?.["activeFlags"]) ? status["activeFlags"] : [];
+    const decoded = decodeThreadStatusResult(reply);
+    const flags = Option.isSome(decoded)
+      ? (decoded.value.thread?.status?.activeFlags ?? [])
+      : [];
     return flags.some((flag) => typeof flag === "string" && WAITS_ON_USER.has(flag));
   });
 

@@ -465,7 +465,7 @@ supports_websockets = false
             fallbackTitle(
               buildThreads([opened, said], { within: new Map() }).get(opened.id)!,
             ),
-            `x${"🍃".repeat(79)}…`,
+            `x${"🍃".repeat(78)}…`,
           );
 
           const c3 = yield* withPageTransaction(pageDir, {}, (txn) =>

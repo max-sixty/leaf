@@ -62,7 +62,6 @@ import {
   pageScroller,
   placeKept,
   scrollChoices,
-  scrollLimit,
   scrollsFor,
 } from "../dom/scrolling.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -76,6 +75,7 @@ import {
   nextRender,
   sizeObserver,
 } from "../lib/frame-pass.js";
+import { scrollLimit } from "../lib/scroll-range.js";
 import { builtIn, under } from "../lib/shadow-tree.js";
 import {
   anchoringIsReady,
@@ -97,6 +97,7 @@ import { deferredArrival } from "../readings/presentation.js";
 import {
   capturePlace,
   hasLandmark,
+  leftPlace,
   pageReadingBlock,
   passageUndrawn,
   placeNode,
@@ -449,9 +450,9 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
   //
   // Only the user moves their place, and a scroll is theirs when it ends as their choice
   // (dom/scrolling.js, `chosenSince`): a wheel, a key, a landing, a page's script or the
-  // browser's own travel, but not a clamp, an anchoring adjustment or a place keeper's
-  // write. A restore is the runtime's move: read back, it can name other words than the
-  // place it restored, and it can fall short of that place, cut off by its box's range,
+  // browser's own travel, but not a clamp or a place keeper's write. A restore is the
+  // runtime's move: read back, it can name other words than the place it restored, and
+  // it can fall short of that place, cut off by its box's range,
   // as a pane already at its top cannot lower its words to where the page had them, or a
   // page cannot reach a passage below a widget still drawn at its old size. So a box the
   // runtime restored holds the place it was given until someone moves it (`held`): input
@@ -603,11 +604,14 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         if (id !== PAGE && !readingRegion(id)) map.delete(id);
   };
 
-  // A place is the reader's when they chose a scroll in its box since it was last
-  // recorded (dom/scrolling.js, `chosenSince`), acted since, as a wheel does before its
-  // scroll ends, or stand in the box (`currentLocation`). Only those records rank (`at`): a
-  // scroll layout made, a clamp or an anchoring adjustment, records nothing, and a box's
-  // first place, taken as the page arrives, ranks below every one the reader made.
+  // A place is the reader's when a scroll they chose in its box has taken them from the
+  // words last recorded there (dom/scrolling.js, `chosenSince`;
+  // readings/reading-place.js, `leftPlace`), when they have acted since, as a wheel does
+  // before its scroll ends, or when they stand in the box (`currentLocation`). Only those
+  // records rank (`at`). A scroll that left the words where they stood is anchoring's and
+  // keeps the box's rank, so a picture loading late in one pane doesn't make it the one
+  // the reader read last. A clamp records nothing, and a box's first place, taken as the
+  // page arrives, ranks below every one the reader made.
   function recordPlaces(
     boxes: readonly Element[],
     { currentLocation = false }: { currentLocation?: boolean } = {},
@@ -629,16 +633,17 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       }
       if (region && !(inPage(region.host) && shownRegionBounds(region))) continue;
       const before = places.get(region ? region.id : PAGE);
+      const chose = readerChose(box, before?.choices ?? 0);
       const acted =
-        readerChose(box, before?.choices ?? 0) ||
+        (chose && (!before || leftPlace(before.reading, box))) ||
         (!behindModal(region) &&
           (currentLocation || inputSince(box, before?.inputs ?? 0)));
-      if (before && !acted) continue;
+      if (before && !acted && !chose) continue;
       const reading = capturePlace(region);
       if (!reading || reading.scroller === undefined) continue;
       places.set(reading.scroller, {
         reading,
-        at: acted ? ++placeCount : 0,
+        at: acted ? ++placeCount : (before?.at ?? 0),
         choices: scrollChoices(),
         inputs: inputCount(),
       });
@@ -969,7 +974,10 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     let resting = false;
     const rest = (seen: number) =>
       nextRender(() => {
-        if (seen !== scrolls) return rest(scrolls);
+        if (seen !== scrolls) {
+          rest(scrolls);
+          return;
+        }
         resting = false;
         const boxes = [...moving];
         moving.clear();

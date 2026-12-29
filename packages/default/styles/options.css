@@ -564,6 +564,7 @@ lf-options > [part~="write"] {
     --lf-compose-pad-inline-start: calc(
       var(--lf-option-pad-inline) + var(--lf-option-lead)
     );
+    --lf-compose-pad-inline-end: var(--lf-option-pad-inline);
     --lf-compose-action-foot: calc(
       var(--lf-option-pad) + (var(--lf-option-line) - var(--lf-symbol-action-face)) / 2
     );
@@ -602,7 +603,7 @@ lf-options > [part~="settled"] {
 }
 @media screen {
   lf-options > [part~="settled"] {
-    display: flex;
+    display: grid;
   }
   lf-options > :is(lf-option, [part~="write"])[hidden="until-found"] {
     position: absolute !important;

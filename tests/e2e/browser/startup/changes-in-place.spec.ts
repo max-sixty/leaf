@@ -9,7 +9,9 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as StartupChangesInPlace from "../../../in_page/startup_changes_in_place.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  blurActive,
   panelField,
+  pressKeys,
   reviseSource,
   selectWords,
   writeField,
@@ -17,7 +19,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { barredIds, changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
@@ -36,7 +38,6 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { blurActive } from "./helpers.ts";
 
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
 const startupChanges = inPage<typeof StartupChangesInPlace>(
@@ -68,9 +69,6 @@ function revise(
 
 const changeEntry = (page: Page, id: string) =>
   page.locator(`[data-lf-margin-for="${id}"] [data-lf-kinds~="change"]`);
-const pressKeys = async (page: Page, ...keys: readonly string[]) => {
-  for (const key of keys) await page.keyboard.press(key);
-};
 const attention = (page: Page, focused: boolean) =>
   page.evaluate((value) => {
     document.hasFocus = () => value;
@@ -85,9 +83,9 @@ const waitForSeen = (served: Served, revisions: readonly number[]) =>
     )
     .toEqual(revisions);
 
-function addTask(served: Served, id: string, title: string) {
+async function addTask(served: Served, id: string, title: string) {
   const taskId = crypto.randomBytes(4).toString("hex");
-  served.appendEvent({
+  await served.appendEvent({
     id: taskId,
     kind: "task",
     author: "agent",
@@ -103,7 +101,7 @@ async function claimPage(
   env: NodeJS.ProcessEnv,
   backdateHours?: number,
 ) {
-  await runLeaf(["page", "claim", "--alongside", served.pageDir], env);
+  await served.run(["page", "claim", "--alongside", served.pageDir], { env });
   if (backdateHours !== undefined) {
     const claimsDir = path.join(env["XDG_STATE_HOME"]!, "leaf", "claims");
     const ts = new Date(Date.now() - backdateHours * 3600 * 1000).toISOString();
@@ -120,7 +118,7 @@ async function claimPage(
   }
 }
 
-function commentOn(
+async function commentOn(
   served: Served,
   section: string,
   words: string,
@@ -128,7 +126,7 @@ function commentOn(
   text = "Say which way?",
 ) {
   const id = crypto.randomBytes(4).toString("hex");
-  served.appendEvent({
+  await served.appendEvent({
     id,
     kind: "comment",
     author: "user",
@@ -139,8 +137,8 @@ function commentOn(
   return id;
 }
 
-function startWork(served: Served, item: string, text: string, ts?: string) {
-  served.appendEvent({
+async function startWork(served: Served, item: string, text: string, ts?: string) {
+  await served.appendEvent({
     kind: "start",
     author: "agent",
     agent: "Claude",
@@ -275,7 +273,7 @@ test("comparison marks each change with a bar, walks with h, toggles with g H, a
   await expect(beta).not.toHaveCSS("background-color", clear);
 
   await claimPage(served, isolatedSession.env);
-  startWork(served, commentOn(served, "b", BETA[1], 3), "Rewriting Beta");
+  await startWork(served, await commentOn(served, "b", BETA[1], 3), "Rewriting Beta");
   await expect(page.locator(".lf-at-work-bar")).toHaveCount(1);
   expect(
     await page.evaluate(() => {
@@ -445,7 +443,7 @@ test("change pips and mode transitions behave cleanly with threads and Draw mode
   serve,
 }) => {
   const served = await serve(PAGE);
-  commentOn(served, "c", "Gamma stays as it was.");
+  await commentOn(served, "c", "Gamma stays as it was.");
   await openPage(page, served.baseUrl);
   await served.publish(2, revised(PAGE, BETA), "rewrote Beta");
   await served.publish(3, revised(PAGE, BETA, DELTA), "rewrote Delta");
@@ -521,7 +519,7 @@ for (const count of [8, 20])
           `<p id="p${n}">Part ${n} reads ${way} way.</p><p>Part ${n} stays.</p>`,
       ).join("");
     const served = await serve(leafPage("Plan", `<h1>Plan</h1>${lines("one")}`));
-    commentOn(served, "p0", "Say why.");
+    await commentOn(served, "p0", "Say why.");
     await openPage(page, served.baseUrl);
     await served.publish(
       2,
@@ -1361,7 +1359,7 @@ test("a comment on removed blocks is about them, not the block beside their gap"
       ['<p id="b">Beta reads one way.</p>\n', ""],
       ['<p id="c">Gamma stays as it was.</p>\n', ""],
     );
-    commentOn(served, "d", "Delta reads one way.", 2);
+    await commentOn(served, "d", "Delta reads one way.", 2);
     await openPage(page, served.baseUrl);
     await compareWith(page, 1);
     await expect(gap).toHaveCount(1);
@@ -1917,18 +1915,18 @@ test("agent at-work bars mark active passage comments and element tasks while ig
   await test.step("passage comment start shows bar, ignores quiet start, clears on reply", async () => {
     const served = await serve(PAGE);
     await claimPage(served, isolatedSession.env, 2);
-    const comment = commentOn(served, "b", "Beta reads one way.");
-    const quiet = commentOn(served, "d", "Delta reads one way.");
+    const comment = await commentOn(served, "b", "Beta reads one way.");
+    const quiet = await commentOn(served, "d", "Delta reads one way.");
     await openPage(page, served.baseUrl);
     const bars = page.locator(".lf-at-work-bar");
     await expect(bars).toHaveCount(0);
-    startWork(
+    await startWork(
       served,
       quiet,
       "Rewriting Delta",
       new Date(Date.now() - 3600 * 1000).toISOString(),
     );
-    startWork(served, comment, "Rewriting Beta");
+    await startWork(served, comment, "Rewriting Beta");
     await expect(bars).toHaveCount(1);
     await expect(bars).toHaveAttribute("data-lf-for", "b");
     expect(await startupChanges.call("goneQuiet", page)).toBe(1);
@@ -1941,7 +1939,7 @@ test("agent at-work bars mark active passage comments and element tasks while ig
         );
       }),
     ).toBe(true);
-    served.appendEvent({
+    await served.appendEvent({
       kind: "reply",
       author: "agent",
       agent: "Claude",
@@ -1957,11 +1955,11 @@ test("agent at-work bars mark active passage comments and element tasks while ig
     const served = await serve(PAGE);
     await claimPage(served, isolatedSession.env);
     await openPage(page, served.baseUrl);
-    const taskId = addTask(served, "c", "Rewrite Gamma");
+    const taskId = await addTask(served, "c", "Rewrite Gamma");
     const bars = page.locator(".lf-at-work-bar");
     await told(page);
     await expect(bars).toHaveCount(0);
-    startWork(served, taskId, "Rewriting Gamma");
+    await startWork(served, taskId, "Rewriting Gamma");
     await expect(bars).toHaveCount(1);
     await expect(bars).toHaveAttribute("data-lf-for", "c");
   });
@@ -1987,9 +1985,9 @@ test("at-work bars track scroll, resize, print, and stand clear of list markers"
       ["p", "A paragraph in an item."],
       ["g2", "Second card."],
     ] as const) {
-      startWork(served, commentOn(served, section, words), "Rewording it");
+      await startWork(served, await commentOn(served, section, words), "Rewording it");
     }
-    startWork(served, addTask(served, "w", "Reword it"), "Rewording it");
+    await startWork(served, await addTask(served, "w", "Reword it"), "Rewording it");
     await expect(page.locator(".lf-at-work-bar")).toHaveCount(4);
     const placed = await page.evaluate(() => {
       const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
@@ -2020,7 +2018,11 @@ test("at-work bars track scroll, resize, print, and stand clear of list markers"
     );
     await claimPage(served, isolatedSession.env);
     await openPage(page, served.baseUrl);
-    startWork(served, addTask(served, "alert", "Reword it"), "Rewording it");
+    await startWork(
+      served,
+      await addTask(served, "alert", "Reword it"),
+      "Rewording it",
+    );
     const bar = page.locator(".lf-at-work-bar");
     await expect(bar).toHaveCount(1);
     await rendered(page);
@@ -2065,7 +2067,7 @@ test("at-work bars track scroll, resize, print, and stand clear of list markers"
     );
     await claimPage(served, isolatedSession.env);
     await openPage(page, served.baseUrl);
-    startWork(served, addTask(served, "cell", "Reword it"), "Rewording it");
+    await startWork(served, await addTask(served, "cell", "Reword it"), "Rewording it");
     const bar = page.locator(".lf-at-work-bar");
     await expect(bar).toHaveCount(1);
     await rendered(page);
@@ -2092,9 +2094,9 @@ test("at-work bars track scroll, resize, print, and stand clear of list markers"
     );
     await claimPage(served, isolatedSession.env);
     await openPage(page, served.baseUrl);
-    startWork(
+    await startWork(
       served,
-      commentOn(served, "b", "Beta opens the paragraph."),
+      await commentOn(served, "b", "Beta opens the paragraph."),
       "Rewriting Beta",
     );
     await expect(page.locator(".lf-at-work-bar")).toHaveCount(1);

@@ -15,8 +15,9 @@ import { actingOn } from "../platform/command-result";
 import { FileLockError } from "../platform/file-lock";
 import { errorCode, fileCtimeMs, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
+import { pluginRoot } from "../platform/plugin-root";
 import { RefusedError } from "../platform/refusals";
-import { pluginRoot } from "./plugin-root";
+import { getOrInsert } from "../platform/util";
 
 export { pluginRoot };
 
@@ -30,7 +31,6 @@ export const READER_FILE = "reader.json";
 export const DRAFTS_FILE = "drafts.json";
 export const DRAFTS_LOCK = "drafts.lock";
 export const PACKAGES_DIR = "package-copies";
-export const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
 export const STAGED_NAME_RE = /^\.leaf-[A-Za-z0-9._-]+$/;
 
 export { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK };
@@ -67,11 +67,7 @@ export const installedProtocol = Effect.fn("files.installedProtocol")(function* 
   );
   const stamp = yield* fileStamp(registryPath).pipe(Effect.orElseSucceed(() => null));
   if (stamp === null) return undefined;
-  let byPath = installedProtocolCache.get(fs);
-  if (byPath === undefined) {
-    byPath = new Map();
-    installedProtocolCache.set(fs, byPath);
-  }
+  const byPath = getOrInsert(installedProtocolCache, fs, () => new Map());
   const cached = byPath.get(registryPath);
   if (cached !== undefined && cached.stamp === stamp) {
     return cached.protocol;
@@ -469,9 +465,7 @@ export const walkDirectoryFiles = Effect.fn("files.walkDirectoryFiles")(function
   const pathService = yield* Path.Path;
   const includeDotfiles = options?.includeDotfiles ?? false;
   const regularFilesOnly = options?.regularFilesOnly ?? false;
-  const rootLink = yield* fs
-    .lstat(rootDir)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  const rootLink = yield* lstatIfExists(rootDir);
   if (rootLink?.type !== "Directory") return [];
 
   const found: Array<WalkedFileEntry> = [];

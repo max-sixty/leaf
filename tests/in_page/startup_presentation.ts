@@ -47,12 +47,6 @@ export function regions(): {
   }));
 }
 
-/** The id of the body of the region `id`, or null while the page holds no such
- *  region. */
-export function regionBody(id: string): string | null {
-  return readingRegion(id)?.body.id ?? null;
-}
-
 /** Whether the page holds the region `id`. */
 export function holdsRegion(id: string): boolean {
   return readingRegion(id) !== undefined;

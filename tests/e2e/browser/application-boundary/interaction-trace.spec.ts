@@ -204,7 +204,7 @@ test("the trace times a reply once, when the panel first shows its words", async
     (event) => event.kind === "comment" && event.author === "user",
   )!;
   const asked = String(question.id);
-  const answer = served.appendEvent({
+  const answer = await served.appendEvent({
     kind: "reply",
     author: "agent",
     revision: 1,

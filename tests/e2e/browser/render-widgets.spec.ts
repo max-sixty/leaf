@@ -1,13 +1,16 @@
 /** Board, suggestion, question, and widget composition tests. */
 import fs from "node:fs";
 import path from "node:path";
-import { openPanelThread } from "../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  openPanelThread,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { BOARD_PAGE, NESTED_PROPOSAL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, roundTrip, told } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
-import { appendAgentReply, appendComment } from "./threads/support.ts";
 
 test.use({ watchShifts: false });
 
@@ -151,7 +154,6 @@ test("a body the module cannot draw says why beside its source", async ({
   // The parser's own words, as this engine's parser says them.
   said["bad-syntax"] = await page.evaluate((body: string) => {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-implied-eval
       new Function(`return (\n${body}\n);`);
       return "";
     } catch (error) {
@@ -206,8 +208,8 @@ test("a reply's widget that cannot draw is reported as its thread opens", async 
   const served = await serve(
     leafPage("bad reply", '<h1 id="t">Bad</h1><p>The numbers are in the thread.</p>'),
   );
-  const root = appendComment(served, "What do the numbers look like?");
-  appendAgentReply(served, root, "See this.", {
+  const root = await appendComment(served, "What do the numbers look like?");
+  await appendAgentReply(served, root, "See this.", {
     markup: `<lf-chart id="t-bad">\n<pre>\n${BAD_CHARTS["bad-label"]}\n</pre></lf-chart>`,
   });
   await openPage(page, served.url);

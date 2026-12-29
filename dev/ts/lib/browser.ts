@@ -23,9 +23,9 @@ import {
   waitForProbe,
   waitUntilReady,
 } from "../../../server/render/readiness.ts";
-import { blurActive, hoverCaughtUp } from "../../leaf_dev/in_page/browser_probes.ts";
-import type * as BrowserProbesMod from "../../leaf_dev/in_page/browser_probes.ts";
-import type * as ClockMod from "../../leaf_dev/in_page/clock.ts";
+import { blurActive, hoverCaughtUp } from "../../in_page/browser_probes.ts";
+import type * as BrowserProbesMod from "../../in_page/browser_probes.ts";
+import type * as ClockMod from "../../in_page/clock.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
 import { inPage } from "../../../tests/e2e/harness/in-page.ts";
 import {
@@ -168,8 +168,8 @@ const FIREFOX_PREFS = {
 } as const;
 
 const POINTER_INIT = `for (const t of ["pointermove","pointerdown","pointerup","dragend"]) addEventListener(t, (e) => { if ((e.pointerType ?? "mouse") === "mouse") globalThis.__lfPointer = { x: e.clientX, y: e.clientY, buttons: e.buttons }; }, { capture: true, passive: true });`;
-const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "person.js");
-const BROWSER_PROBES = "dev/leaf_dev/in_page/browser_probes.js";
+const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "person.js");
+const BROWSER_PROBES = "dev/in_page/browser_probes.js";
 
 const importPlaywright = tryAsync(() => import("playwright-core"));
 
@@ -204,14 +204,19 @@ export const linuxFontEnv: Effect.Effect<
 });
 
 /** Launch Playwright's pinned Chromium headless shell inside `Scope`. */
-export const launchHeadlessShell = (
-  env?: Readonly<Record<string, string>>,
-): Effect.Effect<Playwright.Browser, CliError.UserError, Scope.Scope> =>
+export const launchHeadlessShell = ({
+  env,
+  args = [],
+}: {
+  readonly env?: Readonly<Record<string, string>>;
+  readonly args?: ReadonlyArray<string>;
+} = {}): Effect.Effect<Playwright.Browser, CliError.UserError, Scope.Scope> =>
   importPlaywright.pipe(
     Effect.flatMap((pw) =>
       scopedBrowser(() =>
         pw.chromium.launch({
           ...NO_SIGNALS,
+          args: [...args],
           ...(env !== undefined ? { env: { ...Bun.env, ...env } } : {}),
         }),
       ),
@@ -263,7 +268,7 @@ export const launchEngine = (
     );
   });
 
-/** Open a scoped Playwright tab configured like `leaf_dev.browser.tab`. */
+/** Open a scoped Playwright tab. */
 export const openTab = Effect.fn("browser.openTab")(function* (
   browser: Playwright.Browser,
   window: ViewportWindow,
@@ -302,7 +307,7 @@ export async function slowCpu(page: Playwright.Page, rate: number): Promise<void
 }
 
 export const browserProbes = inPage<typeof BrowserProbesMod>(BROWSER_PROBES);
-const clockInPage = inPage<typeof ClockMod>("dev/leaf_dev/in_page/clock.js");
+const clockInPage = inPage<typeof ClockMod>("dev/in_page/clock.js");
 
 // --- Readiness, settlement, scrolling, and screenshots ---
 
@@ -383,11 +388,15 @@ export async function ticked(page: Playwright.Page): Promise<void> {
   await clockInPage.waitFor("hasTicked", page);
 }
 
-/** Stand the floating panel at its resting row with no view open above it. */
-export async function unfoldRow(page: Playwright.Page): Promise<void> {
+/** Stand the floating panel at its resting row with no view open above it. `press` is
+ *  how the window's pointer presses a control, a click unless told otherwise. */
+export async function unfoldRow(
+  page: Playwright.Page,
+  press: (control: Playwright.Locator) => Promise<void> = (control) => control.click(),
+): Promise<void> {
   const host = page.locator(PANEL);
   if ((await host.getAttribute("data-lf-open")) !== null) {
-    await page.locator(".lf-fp-close").click();
+    await press(page.locator(".lf-fp-close"));
     await page.locator(`${PANEL}:not([data-lf-open])`).waitFor({ state: "attached" });
   }
   if ((await host.getAttribute("data-lf-rest")) === "mark") {

@@ -13,15 +13,20 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { ChildProcess, type ChildProcessSpawner } from "effect/process";
+import { ChildProcessSpawner } from "effect/process";
+import { spawnDetachedQuiet } from "../../platform/detached";
 import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError } from "../../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
-import type { RecordCorruptError } from "../../storage/records";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
-import { isSessionLive, isTurnClosed, type SessionsService } from "../sessions";
+import {
+  isSessionLive,
+  isTurnClosed,
+  type SessionsService,
+  turnIdOf,
+} from "../sessions";
 import {
   HARNESS_CACHE_TTL,
   type HarnessInstance,
@@ -30,6 +35,7 @@ import {
   type HookPayload,
   isRegularFile,
   linesHolding,
+  processRunsByPid,
   readIntEnv,
 } from "./types";
 
@@ -67,8 +73,7 @@ const claudeCodePrompt = (turn: string): string => {
  * the same `prompt` has closed.
  */
 const claudeCodeTurn = (prompt: string, record: SessionLifecycle | null): string => {
-  const turn =
-    record !== null && record.turn.kind !== "unstarted" ? record.turn.id : null;
+  const turn = turnIdOf(record);
   if (turn === null || claudeCodePrompt(turn) !== prompt) return prompt;
   if (!isTurnClosed(record)) return turn;
   const idx = turn.indexOf(PROMPT_TURN_MARK);
@@ -559,21 +564,13 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const resumeJob = (sessionId: string, text: string): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         if (yield* workerRuns(sessionId)) return false;
-        return yield* Effect.scoped(
-          spawner
-            .spawn(
-              ChildProcess.make("claude", ["--bg", "--resume", sessionId, text], {
-                detached: true,
-                stdin: "ignore",
-                stdout: "ignore",
-                stderr: "ignore",
-              }),
-            )
-            .pipe(
-              Effect.tap((handle) => Effect.asVoid(handle.unref)),
-              Effect.as(true),
-              Effect.orElseSucceed(() => false),
-            ),
+        return yield* spawnDetachedQuiet("claude", [
+          "--bg",
+          "--resume",
+          sessionId,
+          text,
+        ]).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         );
       });
 
@@ -633,14 +630,10 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     ): Effect.Effect<SessionLifecycle | null> =>
       Effect.gen(function* () {
         const turn = payload.turn_id ?? "";
-        const expectedTurnId =
-          expected !== null && expected.turn.kind !== "unstarted"
-            ? expected.turn.id
-            : null;
         if (
           !turn ||
           payload.hook_event_name === "UserPromptSubmit" ||
-          expectedTurnId === turn
+          turnIdOf(expected) === turn
         ) {
           return expected;
         }
@@ -648,7 +641,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
           .readLifecycle(harness.session)
           .pipe(Effect.orElseSucceed(() => null));
         if (!isSessionLive(current)) return current;
-        if (current.turn.kind !== "unstarted" && current.turn.id === turn) {
+        if (turnIdOf(current) === turn) {
           return current;
         }
         return yield* sessions
@@ -704,12 +697,6 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         Effect.orElseSucceed(() => false),
       );
 
-    const processRuns = (): Effect.Effect<boolean> =>
-      Effect.gen(function* () {
-        const pid = yield* processPid();
-        return pid !== undefined ? yield* proc.pidAlive(pid) : false;
-      });
-
     const retitle = (
       sessionId: string,
       questions: number,
@@ -742,7 +729,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       enteredContext,
       hooksSilent,
       inputReaches,
-      processRuns,
+      processRuns: processRunsByPid(processPid, proc),
       inputUnpicked: () => "Leaf's hook puts them in your context at your next turn.",
       retitle,
     };

@@ -27,18 +27,19 @@ import { ChildProcessSpawner } from "effect/process";
 import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
 import { Hooks } from "../agents/hooks";
+import { hookContext } from "../agents/test-helpers";
 import {
   relPkg,
   runMainCli,
   runMainProcess,
   runMainCliWithStdin,
-  writeFiles,
 } from "../commands/cli-test-helpers";
 import { cmdPageState } from "../commands/page-state";
 import { serverCommand } from "../commands/server";
 import { LiveLayer } from "../live-layer";
 import { AdviceCollector } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
+import { writeFiles } from "../platform/fs-test-helpers";
 import * as fsOps from "../platform/fs-ops";
 import { Leases } from "../platform/leases";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
@@ -843,7 +844,7 @@ describe("server/pages/hosting", () => {
         );
 
         // 4. Hooks & `page state` tolerate broken stylesheets/non-widget entries without
-        //    blocking sibling deliveries, broken `awaits.value` relations fail cleanly to
+        //    blocking sibling deliveries, broken `question.answer` relations fail cleanly to
         //    a repair notice instead of crashing hooks, and `page check`/`judgePage` refuse.
         const notes = pathService.join(temp, "notes");
         yield* writeFiles(notes, {
@@ -898,14 +899,14 @@ describe("server/pages/hosting", () => {
             readable: false,
           },
           {
-            id: "awaits",
+            id: "question",
             file: "registry.json",
             contents: JSON.stringify({
               "lf-bad": {
-                description: "Broken awaits.",
+                description: "Broken question.",
                 attributes: { properties: {} },
                 content: "empty",
-                awaits: { value: "missing" },
+                question: { answer: "missing" },
               },
             }),
             named: "must name a user-written verb",
@@ -917,7 +918,7 @@ describe("server/pages/hosting", () => {
           yield* cmdInit(p, { selected: [rel(notes)] });
           yield* fs.writeFileString(
             pathService.join(p, "index.html"),
-            testCase.id === "awaits"
+            testCase.id === "question"
               ? BASIC_HTML.replace("</main>", '<lf-bad id="b1"></lf-bad></main>')
               : BASIC_HTML,
           );
@@ -958,9 +959,7 @@ describe("server/pages/hosting", () => {
             { env: hookEnv(sid) },
           );
           expect(prompted.exitCode, `${testCase.id}: ${prompted.stderr}`).toBe(0);
-          const ctx = String(
-            JSON.parse(prompted.stdout).hookSpecificOutput?.additionalContext ?? "",
-          );
+          const ctx = hookContext(prompted.stdout);
           expect(ctx).toContain(`Healthy note for ${testCase.id}`);
           if (testCase.readable) {
             const state = yield* cmdPageState(p);

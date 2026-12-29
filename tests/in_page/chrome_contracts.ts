@@ -1,5 +1,5 @@
 /* What tests/e2e/browser/chrome-contracts.spec.ts does inside the page. */
-import { type Reading, stand } from "../../dev/leaf_dev/in_page/contributions.js";
+import { type Reading, stand } from "../../dev/in_page/contributions.js";
 import { renderingSettled } from "./widget_preparation.js";
 import {
   annotationSheets,

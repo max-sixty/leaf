@@ -14,7 +14,7 @@
    The field keeps Send or Dictate as its primary action. Other responses, Suggest and
    the reactions, are the kit's `Popover` (effect/ui/kit) at the field's end, over it, or
    under it where the box floats under what it is about; opened from the ⋯ in the field's
-   corner, Tab in it outside a list item, or `e`; opening them never changes the field's
+   corner, Tab in it, or `e`; opening them never changes the field's
    size or place. The ⋯ names the options it controls, so the kit takes a press on it as
    its trigger's. They stay open while the user goes back to the field. A choice, and
    Escape from anywhere in the box, close them and put the user in the field (box.js,
@@ -53,10 +53,10 @@ import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
 import { focusDestination } from "../../dom/focus.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import type { KeyRow } from "../../dom/keyboard/key-reading.js";
-import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { runsIf, type KeyRow } from "../../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { contents, noop } from "../../lib/effect-helpers.js";
+import { contents, keepsFocus, noop } from "../../lib/effect-helpers.js";
 import { actionSvg } from "../../lib/symbols.js";
 import { drawInline, inlineText } from "../../lib/inline.js";
 import { PRESS } from "../../lib/keys.js";
@@ -134,7 +134,7 @@ const openBox = (get: AtomRead) => {
     reactions: offlineInteractive
       ? null
       : {
-          does: reactionAvailable(get) ? ("runs" as const) : ("unavailable" as const),
+          does: runsIf(reactionAvailable(get)),
           chips: boxChoices(get, anchor).map(({ emoji, inForce }) => ({
             emoji,
             pressed: Boolean(inForce),
@@ -244,6 +244,8 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
             return comment.toggleSuggest();
           case "PressedReaction":
             return reactHere(message.emoji, boxAnchor(get), { threads, comment });
+          default:
+            return undefined;
         }
       };
       return ({ message }) => Effect.sync(() => void act(message));
@@ -491,8 +493,8 @@ const field = (
     },
     onEmit: {
       Edited: ({ value }) => BoxMessage.Edited({ draft: open.draft, value }),
-      RequestedSend: ({ raw, alternate, lands }) =>
-        BoxMessage.Sending({ raw, alternate, lands }),
+      RequestedSend: ({ text, alternate, lands }) =>
+        BoxMessage.Sending({ raw: text, alternate, lands }),
       PressedKey: () => undefined,
       PressedRest: () => undefined,
       PressedStop: () => undefined,
@@ -610,7 +612,7 @@ export const AnchoredCommentBox = Html.component({
         .attrs(pressAttributes("response", "lf-anchored-comment-box-rest"))
         .attr("tabindex", "-1")
         .attr("aria-description", rest?.label ? `Comment on ${rest.label}` : undefined)
-        .on("mousedown", () => undefined, { preventDefault: "always" })
+        .on("mousedown", () => undefined, keepsFocus)
         .on("click", BoxMessage.PressedRest())
         .onMount(TitleWhereCut({}))
         .children(
@@ -699,7 +701,7 @@ export const AnchoredCommentBox = Html.component({
                             .on("click", BoxMessage.PressedReaction({ emoji })),
                         ),
                         reactions.chips.map(({ emoji }) =>
-                          KeyScopeHere(h, {
+                          KeyScopeRows(h, {
                             key: `keys:${emoji}`,
                             props: { scope: reactionScope(emoji, reactions.does) },
                             onEmit: {

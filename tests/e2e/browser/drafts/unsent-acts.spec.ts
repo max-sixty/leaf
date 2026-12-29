@@ -1,7 +1,11 @@
 /** Acts on threads that the server never took: the page next opened in the browser names
  *  each by what it acted on, however alike two of them read. */
 import type { BrowserContext, Locator, Page } from "playwright/test";
-import { openPanelThread } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  openPanelThread,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -13,7 +17,6 @@ import {
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 import { reactionOn } from "../reactions/helpers.ts";
-import { appendAgentReply, appendComment } from "../threads/support.ts";
 import { lostError, restarting, withContext } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -66,14 +69,14 @@ test(
   EVERY_ENGINE,
   async ({ browser, serve }) => {
     const served = await serve(PAGE);
-    const boat = appendComment(served, "Is nine right?", {
+    const boat = await appendComment(served, "Is nine right?", {
       anchor: { element: "boat" },
     });
-    const nine = appendAgentReply(served, boat, "Nine, from the pier.").id;
-    const train = appendComment(served, "Is ten right?", {
+    const nine = (await appendAgentReply(served, boat, "Nine, from the pier.")).id;
+    const train = await appendComment(served, "Is ten right?", {
       anchor: { element: "train" },
     });
-    const ten = appendAgentReply(served, train, "Ten, from platform two.").id;
+    const ten = (await appendAgentReply(served, train, "Ten, from platform two.")).id;
     await withContext(browser, async (user) => {
       const page = await closedOn(user, served.baseUrl, async (page) => {
         await react(page, boat, nine, "👍");
@@ -89,14 +92,14 @@ test(
   EVERY_ENGINE,
   async ({ browser, serve }) => {
     const served = await serve(PAGE);
-    const boat = appendComment(served, "Is nine right?", {
+    const boat = await appendComment(served, "Is nine right?", {
       anchor: { element: "boat" },
     });
-    const nine = appendAgentReply(served, boat, "Nine, from the pier.").id;
-    const train = appendComment(served, "Is ten right?", {
+    const nine = (await appendAgentReply(served, boat, "Nine, from the pier.")).id;
+    const train = await appendComment(served, "Is ten right?", {
       anchor: { element: "train" },
     });
-    const ten = appendAgentReply(served, train, "Ten, from platform two.").id;
+    const ten = (await appendAgentReply(served, train, "Ten, from platform two.")).id;
     await withContext(browser, async (user) => {
       const page = await closedOn(user, served.baseUrl, (page) =>
         react(page, boat, nine, "👍"),
@@ -118,9 +121,12 @@ test(
   EVERY_ENGINE,
   async ({ browser, serve }) => {
     const served = await serve(PAGE);
-    const roots = ["boat", "train"].map((element) =>
-      appendComment(served, "Is this still right?", { anchor: { element } }),
-    );
+    const roots: string[] = [];
+    for (const element of ["boat", "train"]) {
+      roots.push(
+        await appendComment(served, "Is this still right?", { anchor: { element } }),
+      );
+    }
     await withContext(browser, async (user) => {
       const page = await closedOn(user, served.baseUrl, async (page) => {
         for (const root of roots) {
@@ -139,7 +145,7 @@ test(
   EVERY_ENGINE,
   async ({ browser, serve }) => {
     const served = await serve(PAGE);
-    const root = appendComment(served, "Is nine right?", {
+    const root = await appendComment(served, "Is nine right?", {
       anchor: { element: "boat" },
     });
     await withContext(browser, async (user) => {

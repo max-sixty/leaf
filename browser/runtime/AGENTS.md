@@ -18,11 +18,11 @@ What a scroll changes that CSS can't follow is read again when the scroll
 ends (`watchScrollEnds`), unless the reader would see it wrong until then; a reading
 taken at each scroll writes only where its answer changes.
 
-On the largest page `leaf-dev bench` generates, a keystroke and a wheel step each fit in
-12 ms of main-thread time once the move onto idiomatic Effect is done (root `AGENTS.md`,
-"Responsiveness"). Avoid a step that walks one of the page's collections once for each
-member of another, and a style or layout pass forced once per element: each grows with
-the square of the page.
+The target for a keystroke and for a wheel step is 12 ms of main-thread time each, on the
+largest page `leaf-dev bench` generates. A wheel step on its `document` page is over that
+in Chromium and in Firefox (#6479). Avoid a step that walks one of the page's collections
+once for each member of another, and a style or layout pass forced once per element: each
+grows with the square of the page.
 
 Each DOM value has one writer, since two owners that set it in turn rewrite it whenever
 either paints. A page's state depends on its present conditions, not on the path that

@@ -18,9 +18,7 @@ Compare the newest run against the run before it:
 - **Firefox CPU.** Firefox reports only CPU (no growth fits); treat a reading that more
   than triples per page doubling as over limit.
 - **Same-size timings.** A timing that rises at the same size by more than runner noise
-  across several runs is an issue, except a browser rise where a step of the Effect
-  move landed between the runs compared: root `AGENTS.md`, **Responsiveness**, holds
-  those steps only to growth.
+  across several runs is an issue.
 
 When a run adds a new over-limit reading, open an issue naming the reading, its growth,
 the listed functions, their values per size, the runs compared, and the commits between

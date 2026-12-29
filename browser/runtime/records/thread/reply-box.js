@@ -29,11 +29,7 @@ import { editable } from "../../state/thread/model.js";
 import { EditorSessions, sessionAtom } from "../editor-sessions.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { ThreadActions } from "./actions.js";
-import {
-  CommentField,
-  RestPressSchema,
-  CommentFieldProps,
-} from "../comment-field.js";
+import { CommentField, RestPressSchema, CommentFieldProps } from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
 import { WalkStopsSchema } from "../walk-pips.js";
 import { landInThread, landSent } from "./landing.js";

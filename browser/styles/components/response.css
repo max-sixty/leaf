@@ -570,9 +570,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   display: flow-root;
 }
 .lf-msg-editor leaf-composition-field > .lf-compose-field {
-  --lf-compose-pad-block: calc(
-    (var(--lf-line) - 2px - 1lh) / 2
-  );
+  --lf-compose-pad-block: calc((var(--lf-line) - 2px - 1lh) / 2);
   margin-inline-start: calc(-1 * var(--lf-thread-text-inset));
   margin-block-start: calc(
     var(--lf-thread-text-pad-block, 0px) - var(--lf-compose-pad-block) - 1px
@@ -698,8 +696,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 [data-lf-thread-surface] {
   --lf-thread-text-pad-block: calc((var(--lf-line) - 1lh) / 2);
   --lf-comment-text-end: calc(
-    var(--lf-symbol-action-hit) + var(--lf-line) - var(--lf-symbol-action-face) +
-      1px
+    var(--lf-symbol-action-hit) + var(--lf-line) - var(--lf-symbol-action-face) + 1px
   );
 }
 @media (hover: hover) and (pointer: fine) {

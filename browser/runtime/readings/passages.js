@@ -38,8 +38,9 @@
    the page found, until it hears a change to it, and what readings make of that as first
    asked: the page's prose (`pageText()`), all its words (`wholePage()`), the runs of its
    blocks (`pageRuns`) and its outline (`documentOutline`). Each segment carries the
-   datum it stands apart from the prose in (`part`). A reading of one element
-   (`pageText(element)`, `saysWith`) walks that element as it is asked. The
+   datum it stands apart from the prose in (`part`). A reading of one element in the page
+   (`pageText(element)`) is kept with the walk until the page changes; `saysWith` walks
+   it as it is asked. The
    document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
    crosses into, and the registry's layer identity and the settlements, which the walk asks
@@ -1706,6 +1707,7 @@ function drawnData(source         )            {
 
 
 
+
 // What the walk tells the readings that follow the page through `get`, by key in the
 // document's keyed invalidation (base/state-atom.js, `followKeys`): each element over
 // a change, up the tree the walk reads, so a slot's words reach the elements around
@@ -1744,6 +1746,7 @@ function tellReaders(
 // Forgets the page's reading, what readings made of it and the data widgets drew.
 function forgetPage(walker      ) {
   walker.page = null;
+  walker.within.clear();
   walker.data.clear();
 }
 // What the walk heard in a batch of the page's records: the page's reading forgotten
@@ -2078,8 +2081,14 @@ function textOf(walker      , within                )              {
     const page = pageState(walker);
     return (page.prose ??= indexed(page.segments, "prose"));
   }
-  if (within !== pageDocument())
-    return indexed(inPage(within) ? collect(within).segments : [], "cells");
+  if (within !== pageDocument()) {
+    if (!inPage(within)) return indexed([], "cells");
+    drain(walker);
+    let reading = walker.within.get(within);
+    if (!reading)
+      walker.within.set(within, (reading = indexed(collect(within).segments, "cells")));
+    return reading;
+  }
   const page = pageState(walker);
   return (page.whole ??= indexed(page.segments, "cells"));
 }
@@ -2139,6 +2148,7 @@ export class PageWalk extends Context.Service                           ()(
         observer: new MutationObserver((records) => void hear(walker, records)),
         changes,
         page: null,
+        within: new Map(),
         data: new Map(),
         vocabulary: undefined,
         holders: null,

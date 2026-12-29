@@ -195,11 +195,13 @@ test("a pick's second tick says the agent has the answer", async ({
   });
 
   await test.step("a group that takes several is answered at Done", async () => {
-    // Done with nothing picked leaves no mark to say it, so the margin does.
+    // Done with nothing picked keeps its pressed face; the margin omits routine
+    // queued/delivered marks for question answers.
     const done = page.locator("#mail .lf-done");
     const marker = marginMarker(page, "who");
     await sending(page, "none of them", () => done.click());
-    await expect(marker).toHaveAttribute("aria-label", /^Queued for Claude/);
+    await expect(marker).toBeHidden();
+    await expect(done).toHaveAttribute("aria-pressed", "true");
     await undo(page);
     await sending(page, "one of several", () =>
       page.locator("#ops > .lf-pick").click(),

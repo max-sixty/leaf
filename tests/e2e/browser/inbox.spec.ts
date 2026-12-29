@@ -361,10 +361,7 @@ test("a row says whether it takes a reply or the message sent again", async ({
   const queue = await open(INBOX_QUEUE_HTML, "inbox");
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await openPage(page, queue.baseUrl);
-  await expect(page.locator("lf-inbox .lf-inbox-chip")).toHaveText([
-    "Reply",
-    "Send it again",
-  ]);
+  await expect(page.locator("lf-inbox .lf-tag")).toHaveText(["Reply", "Send it again"]);
 });
 
 test("a double tap that opens a question answers nothing in it", async ({

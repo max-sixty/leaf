@@ -74,10 +74,10 @@ jq -r '.results.results[] | select(.success | not)
   it can differ from the tree. Where a public record exists, `source` names it: the
   pull request or issue that records a call, or for `holds` the section of the root
   `AGENTS.md` that states the rule.
-- `promptfooconfig.mjs` composes each arm's text, `AGENTS.md` with its import of
+- `promptfooconfig.ts` composes each arm's text, `AGENTS.md` with its import of
   `SOUL.md` replaced by that file's text, and declares an arm per distinct text.
-- `provider.mjs` is the subject, carrying the arm's text as its instructions, and
-  `grade.mjs` is the judge, which reads the situation, the answer and the rubric.
+- `provider.ts` is the subject, carrying the arm's text as its instructions, and
+  `grade.ts` is the judge, which reads the situation, the answer and the rubric.
   Both ask through `dev/ts/lib/harnesses/ask.ts` (`models` and `judge_models` in
   `dev/arms.json` pin their models).
 

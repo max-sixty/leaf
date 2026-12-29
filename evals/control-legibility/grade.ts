@@ -10,8 +10,78 @@
  *   click description from the clean screenshot landed on the task's live DOM target,
  *   picked the wrong control, or failed to find it.
  */
+import type { GradingResult } from "promptfoo";
 import { ask, evalJudgeHarness, JUDGE_MODELS } from "../../dev/ts/lib/harnesses/ask.ts";
-import { answerJson } from "./provider.mjs";
+import { errorMessage } from "../../server/platform/refusals.ts";
+import { answerJson } from "./provider.ts";
+
+interface ControlSummary {
+  readonly n: number;
+  readonly name: string;
+  readonly visible_text: string;
+  readonly has_word_label: boolean;
+}
+
+interface DiscoveryTaskSpec {
+  readonly id: string;
+  readonly ask: string;
+  readonly also?: string | null;
+  readonly controls: ReadonlyArray<Pick<ControlSummary, "n" | "name" | "visible_text">>;
+}
+
+interface ReadingEntry {
+  readonly n?: number | string;
+  readonly does?: string;
+}
+
+interface ReadingVerdict {
+  readonly n?: number | string;
+  readonly verdict: string;
+  readonly reads_as?: string | null;
+}
+
+interface CollisionEntry {
+  readonly controls: ReadonlyArray<number | string>;
+  readonly read_as?: string;
+  readonly why?: string;
+}
+
+interface ReadingJudgment {
+  readonly controls?: ReadonlyArray<ReadingVerdict>;
+  readonly collisions?: ReadonlyArray<CollisionEntry>;
+}
+
+interface DiscoveryAnswer {
+  readonly task?: number | string;
+  readonly where?: string;
+  readonly confident?: boolean;
+}
+
+interface DiscoveryVerdict {
+  readonly task?: number | string;
+  readonly verdict: string;
+  readonly picked?: string | null;
+  readonly note?: string | null;
+}
+
+interface ReadingMetadata {
+  readonly mode: "reading";
+  readonly view: string;
+  readonly controls: ReadonlyArray<ControlSummary>;
+}
+
+interface DiscoveryMetadata {
+  readonly mode: "discovery";
+  readonly view: string;
+  readonly numbered_image: string;
+  readonly controls: ReadonlyArray<ControlSummary>;
+  readonly tasks: ReadonlyArray<DiscoveryTaskSpec>;
+}
+
+interface LegibilityGradeContext {
+  readonly vars: { readonly context: string };
+  readonly test: { readonly metadata: ReadingMetadata | DiscoveryMetadata };
+}
 
 const READING_SYSTEM =
   "You compare what a first-time user expected each UI control to do with the control's real accessible name in that view. Judge meaning, not wording.";
@@ -19,7 +89,7 @@ const READING_SYSTEM =
 const DISCOVERY_SYSTEM =
   "You check whether a first-time user looking at an unannotated UI screenshot identified the right control for each task. You are shown the same screenshot with magenta numbers so you can match the user's visual description to exact controls.";
 
-function describeControl(control) {
+function describeControl(control: ControlSummary): string {
   const face = control.has_word_label
     ? `visible text "${control.visible_text}"`
     : control.visible_text
@@ -28,7 +98,11 @@ function describeControl(control) {
   return `#${control.n} (${face}) — accessible name: "${control.name}"`;
 }
 
-function readingTask(contextText, controls, readings) {
+function readingTask(
+  contextText: string,
+  controls: ReadonlyArray<ControlSummary>,
+  readings: ReadonlyArray<ReadingEntry>,
+): string {
   return [
     `View context: ${contextText}`,
     "",
@@ -50,7 +124,12 @@ function readingTask(contextText, controls, readings) {
   ].join("\n");
 }
 
-function discoveryTask(contextText, controls, tasks, answers) {
+function discoveryTask(
+  contextText: string,
+  controls: ReadonlyArray<ControlSummary>,
+  tasks: ReadonlyArray<DiscoveryTaskSpec>,
+  answers: ReadonlyArray<DiscoveryAnswer>,
+): string {
   return [
     `View context: ${contextText}`,
     "",
@@ -84,51 +163,60 @@ function discoveryTask(contextText, controls, tasks, answers) {
   ].join("\n");
 }
 
-async function gradeReading(output, context) {
-  const { controls, view } = context.test.metadata;
-  let readings;
+async function gradeReading(
+  output: string,
+  contextText: string,
+  metadata: ReadingMetadata,
+): Promise<GradingResult> {
+  const { controls, view } = metadata;
+  let readings: ReadonlyArray<ReadingEntry>;
   try {
-    readings = answerJson(output, "array");
+    readings = answerJson(output, "array") as ReadonlyArray<ReadingEntry>;
   } catch (error) {
-    return { pass: false, score: 0, reason: `Unscored: ${error.message}` };
+    return { pass: false, score: 0, reason: `Unscored: ${errorMessage(error)}` };
   }
   const harness = evalJudgeHarness();
   const { output: text, cost } = await ask({
     harness,
     model: JUDGE_MODELS[harness],
     system: READING_SYSTEM,
-    prompt: readingTask(context.vars.context, controls, readings),
+    prompt: readingTask(contextText, controls, readings),
   });
-  let judged;
+  let judged: ReadingJudgment;
   try {
-    judged = answerJson(text, "object");
+    judged = answerJson(text, "object") as ReadingJudgment;
   } catch (error) {
-    return { pass: false, score: 0, reason: `Unscored judge reply: ${error.message}` };
+    return {
+      pass: false,
+      score: 0,
+      reason: `Unscored judge reply: ${errorMessage(error)}`,
+    };
   }
   const verdicts = Array.isArray(judged.controls) ? judged.controls : [];
   const collisions = (Array.isArray(judged.collisions) ? judged.collisions : []).filter(
-    (entry) => Array.isArray(entry?.controls) && entry.controls.length >= 2,
+    (entry): entry is CollisionEntry =>
+      Array.isArray(entry?.controls) && entry.controls.length >= 2,
   );
-  const results = controls.map((control) => {
+  const scored = controls.map((control) => {
     const verdict = verdicts.find((v) => Number(v.n) === control.n) ?? {
       verdict: "unclear",
     };
     const reading = readings.find((r) => Number(r.n) === control.n)?.does;
     const pass = verdict.verdict === "matches";
-    return {
+    const result: GradingResult = {
       pass,
       score: pass ? 1 : 0,
       reason: `#${control.n} ${control.name}: ${verdict.verdict}${
         verdict.reads_as ? ` as ${verdict.reads_as}` : ""
       } ("${reading ?? "no reading"}")`,
     };
+    return { control, result };
   });
+  const results = scored.map(({ result }) => result);
 
   const matched = results.filter((r) => r.pass).length;
-  const symbolIndices = controls
-    .map((c, idx) => (c.has_word_label ? -1 : idx))
-    .filter((idx) => idx >= 0);
-  const symbolMatched = symbolIndices.filter((idx) => results[idx].pass).length;
+  const symbolResults = scored.filter(({ control }) => !control.has_word_label);
+  const symbolMatched = symbolResults.filter(({ result }) => result.pass).length;
 
   const collisionLines = collisions.map((c) => {
     const refs = c.controls
@@ -145,11 +233,11 @@ async function gradeReading(output, context) {
   ];
 
   const legible = matched / controls.length;
-  const namedScores = {
+  const namedScores: Record<string, number> = {
     legible,
     collision_free: collisions.length === 0 ? 1 : 0,
-    ...(symbolIndices.length
-      ? { symbol_legible: symbolMatched / symbolIndices.length }
+    ...(symbolResults.length > 0
+      ? { symbol_legible: symbolMatched / symbolResults.length }
       : {}),
   };
   return {
@@ -164,29 +252,37 @@ async function gradeReading(output, context) {
   };
 }
 
-async function gradeDiscovery(output, context) {
-  const { controls, tasks, view, numbered_image } = context.test.metadata;
-  let answers;
+async function gradeDiscovery(
+  output: string,
+  contextText: string,
+  metadata: DiscoveryMetadata,
+): Promise<GradingResult> {
+  const { controls, tasks, view, numbered_image } = metadata;
+  let answers: ReadonlyArray<DiscoveryAnswer>;
   try {
-    answers = answerJson(output, "array");
+    answers = answerJson(output, "array") as ReadonlyArray<DiscoveryAnswer>;
   } catch (error) {
-    return { pass: false, score: 0, reason: `Unscored: ${error.message}` };
+    return { pass: false, score: 0, reason: `Unscored: ${errorMessage(error)}` };
   }
   const harness = evalJudgeHarness();
   const { output: text, cost } = await ask({
     harness,
     model: JUDGE_MODELS[harness],
     system: DISCOVERY_SYSTEM,
-    prompt: discoveryTask(context.vars.context, controls, tasks, answers),
+    prompt: discoveryTask(contextText, controls, tasks, answers),
     images: [numbered_image],
   });
-  let verdicts;
+  let verdicts: ReadonlyArray<DiscoveryVerdict>;
   try {
-    verdicts = answerJson(text, "array");
+    verdicts = answerJson(text, "array") as ReadonlyArray<DiscoveryVerdict>;
   } catch (error) {
-    return { pass: false, score: 0, reason: `Unscored judge reply: ${error.message}` };
+    return {
+      pass: false,
+      score: 0,
+      reason: `Unscored judge reply: ${errorMessage(error)}`,
+    };
   }
-  const results = tasks.map((task, idx) => {
+  const results: Array<GradingResult> = tasks.map((task, idx) => {
     const num = idx + 1;
     const verdict = verdicts.find((v) => Number(v.task) === num) ?? {
       verdict: "not_found",
@@ -218,9 +314,13 @@ async function gradeDiscovery(output, context) {
   };
 }
 
-export default async function grade(output, context) {
-  if (context.test.metadata.mode === "discovery") {
-    return gradeDiscovery(output, context);
+export default async function grade(
+  output: string,
+  context: LegibilityGradeContext,
+): Promise<GradingResult> {
+  const { metadata } = context.test;
+  if (metadata.mode === "discovery") {
+    return gradeDiscovery(output, context.vars.context, metadata);
   }
-  return gradeReading(output, context);
+  return gradeReading(output, context.vars.context, metadata);
 }

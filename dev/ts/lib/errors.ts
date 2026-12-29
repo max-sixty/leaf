@@ -1,9 +1,5 @@
 /**
  * The one error a `leaf-dev` command shows its user, and the ways to raise it.
- *
- * Node loads this module for the eval judges (`harnesses/ask.ts`), so it reaches only
- * modules that name no `Bun` global or `bun:*` import and spell out their imports'
- * extensions.
  */
 import { Effect } from "effect";
 import { CliError } from "effect/cli";

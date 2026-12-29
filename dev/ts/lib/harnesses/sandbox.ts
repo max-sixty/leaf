@@ -8,14 +8,12 @@
  * login. On macOS a child authors inside a Seatbelt profile (`authoringSandbox`), and on
  * Linux Claude Code's single turns run under Bubblewrap (`linuxSandbox`): either keeps
  * samples that run together out of each other's `/tmp` and out of the host's plugins.
- *
- * Runs under Node as well as Bun (`errors.ts` says why).
  */
 import * as fsSync from "node:fs";
 import * as path from "node:path";
 import process from "node:process";
 import { Effect, FileSystem } from "effect";
-import { accountHomeDir, isExecutable } from "../../../../server/platform/fs-ops.ts";
+import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
 import { readEnv, shellQuote } from "../../../../server/platform/util.ts";
 import { asUserError, checkFlag, requireValue, tryUser, userError } from "../errors.ts";
 import { resolvePath } from "../paths.ts";
@@ -27,16 +25,12 @@ import { armEnvironment } from "./environment.ts";
 // Programs & paths
 // ============================================================================
 
-/** The program `name` names on `PATH`, links resolved. Node has no `Bun.which`. */
+/** The program `name` names on `PATH`, links resolved. */
 export const which = (name: string): Effect.Effect<string | undefined> =>
-  Effect.gen(function* () {
-    const found = (yield* readEnv("PATH")) ?? "";
-    for (const directory of found.split(path.delimiter).filter(Boolean)) {
-      const candidate = path.join(directory, name);
-      if (yield* isExecutable(candidate)) return fsSync.realpathSync(candidate);
-    }
-    return undefined;
-  });
+  readEnv("PATH").pipe(
+    Effect.map((PATH) => Bun.which(name, { PATH: PATH ?? "" })),
+    Effect.map((found) => (found === null ? undefined : fsSync.realpathSync(found))),
+  );
 
 const requireProgram = (name: string, harness: string) =>
   which(name).pipe(

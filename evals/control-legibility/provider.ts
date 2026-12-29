@@ -13,15 +13,24 @@
  * `ask` gives the reader none of the host's settings and nothing to read but the image
  * (`dev/ts/lib/harnesses/ask.ts`).
  */
+import type { ProviderResponse } from "promptfoo";
 import { ask, evalHarness, MODELS } from "../../dev/ts/lib/harnesses/ask.ts";
 
+interface ReaderVars {
+  readonly mode: "reading" | "discovery";
+  readonly image: string;
+  readonly context: string;
+  readonly count?: number;
+  readonly tasks?: string;
+}
+
 /** Extract the outermost JSON array or object from a model's answer. */
-export function answerJson(text, kind = "array") {
+export function answerJson(text: string, kind: "array" | "object" = "array"): unknown {
   const [open, close] = kind === "object" ? ["{", "}"] : ["[", "]"];
   const start = text.indexOf(open);
   const end = text.lastIndexOf(close);
   if (start < 0 || end < start) throw new Error(`No JSON ${kind} in: ${text}`);
-  return JSON.parse(text.slice(start, end + 1));
+  return JSON.parse(text.slice(start, end + 1)) as unknown;
 }
 
 const READING_SYSTEM =
@@ -30,7 +39,7 @@ const READING_SYSTEM =
 const DISCOVERY_SYSTEM =
   "You are a first-time user of a web app where an AI agent writes pages and reports, and you review, comment on, and make decisions on them. You are looking at an unannotated screenshot of the interface.";
 
-function readingPrompt(vars) {
+function readingPrompt(vars: ReaderVars): string {
   return [
     vars.context,
     "",
@@ -39,7 +48,7 @@ function readingPrompt(vars) {
   ].join("\n");
 }
 
-function discoveryPrompt(vars) {
+function discoveryPrompt(vars: ReaderVars): string {
   return [
     vars.context,
     "",
@@ -52,11 +61,14 @@ function discoveryPrompt(vars) {
 }
 
 export default class ControlLegibilityReader {
-  id() {
+  id(): string {
     return `control-legibility:${MODELS[evalHarness()]}`;
   }
-  async callApi(_prompt, context) {
-    const { vars } = context;
+
+  async callApi(
+    _prompt: string,
+    { vars }: { readonly vars: ReaderVars },
+  ): Promise<ProviderResponse> {
     const isDiscovery = vars.mode === "discovery";
     const harness = evalHarness();
     return ask({

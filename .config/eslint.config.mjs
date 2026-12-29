@@ -1416,7 +1416,6 @@ export default [
       "build/**/*.mjs",
       "worker/*.mjs",
       "dev/**/*.mjs",
-      "evals/**/*.mjs",
       "sidecars/**/*.mjs",
       "tests/*.mjs",
     ],

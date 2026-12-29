@@ -4,10 +4,10 @@
  *
  * Each call runs one `agy` turn in a home of its own, on the host's login, with no tool
  * but `read_file`, and that only inside `screenshots` (`antigravity.ts`:
- * `antigravityJudgment`). Promptfoo's own process does it, under Node or Bun.
+ * `antigravityJudgment`). Promptfoo's own process does it.
  */
 import * as path from "node:path";
-import { NodeServices } from "@effect/platform-node";
+import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
 import type { ApiProvider, ProviderResponse } from "promptfoo";
 import { antigravityJudgment } from "./antigravity.ts";
@@ -82,7 +82,7 @@ export default class AntigravityJudge implements ApiProvider {
 
   callApi(prompt: string): Promise<ProviderResponse> {
     return judge(this.config, prompt).pipe(
-      Effect.provide(NodeServices.layer),
+      Effect.provide(BunServices.layer),
       Effect.runPromise,
     );
   }

@@ -1108,9 +1108,13 @@ input[data-lf-voice="leaf"]::placeholder {
   place-items: center;
   justify-content: normal;
 }
-/* A symbol in the accent's tone (`data-lf-tone`) is the commit of what it stands in,
-   such as the anchored comment box's Send and a rewrite's Save, and keeps the accent under the
-   pointer; disabled, it takes the quiet ink. */
+/* A symbol that commits what it stands in wears its tone (`data-lf-tone`), under the
+   pointer too: the user's green for a comment's or a reply's Send, since a thread draws
+   the agent's name in the accent, and the accent for a rewrite's Save and a widget's
+   Send. Disabled, it takes the quiet ink. */
+.lf-symbol-action[data-lf-tone="user"]:not(:disabled, [aria-disabled="true"]) {
+  color: var(--lf-ok-ink);
+}
 .lf-symbol-action[data-lf-tone="accent"]:not(:disabled, [aria-disabled="true"]) {
   color: var(--lf-accent);
 }
@@ -1171,17 +1175,18 @@ input[data-lf-voice="leaf"]::placeholder {
 /* #endregion */
 /* The disc, a variant of the symbol (`data-lf-disc`): a glyph drawn in its action's
    own ink, whose state shows on a disc behind it, a square of the face (its
-   `::before`), while its box stays clear: the anchored comment box's Send, Dictate and
+   `::before`), while its box stays clear: a text box's Send, Dictate and
    Other responses, and a thread's Resolve and Reopen. The disc is clear at
-   rest and takes its tint under a pointer or visible focus, or while what the press
-   opens shows, as a symbol's chip does; a toggle on (Dictate listening) shows it in
-   the accent. Its ink is its tone (`data-lf-tone`): the quiet ink by default
-   (Dictate, Other responses), the accent for the anchored comment box's commit (Send), the full
-   ink (Resolve), the settled tone for a thread settled (Reopen, drawn done at rest,
-   so the press shows on hover as a deeper disc), and the danger tone for a dictation
-   that failed. Reopen's disc wears a neutral hairline edge on its chip tint. The tint is the
-   chip, which is also Resolve's disc under the pointer, so the edge is what keeps a
-   hovered Resolve from looking already done. A press disabled keeps the quiet ink.
+   rest and takes its tint (`--lf-disc-tint`) under a pointer or visible focus, or while
+   what the press opens shows, as a symbol's chip does; a toggle on (Dictate listening)
+   shows it in the accent. Its tone (`data-lf-tone`) sets its ink and its tint: the quiet
+   ink on the accent's tint by default (Dictate, Other responses), a Send's own (above),
+   the full ink (Resolve), the settled tone for a thread settled (Reopen, drawn done at
+   rest, so the press shows on hover as a deeper disc), and the danger tone for a
+   dictation that failed. Reopen's disc wears a neutral hairline edge on its chip tint.
+   The tint is the chip, which is also Resolve's disc under the pointer, so the edge is
+   what keeps a hovered Resolve from looking already done. A press disabled keeps the
+   quiet ink.
 
    A disc stands on the ground its holder gives it (`--lf-disc-ground`), none by
    default: an anchored comment box whose words run under Send gives its paper, so Send covers the
@@ -1189,6 +1194,7 @@ input[data-lf-voice="leaf"]::placeholder {
    its `::after`); a holder that lights the disc before the press takes a pointer gives
    its rest a tint (`--lf-disc-rest`). */
 .lf-symbol-action[data-lf-disc] {
+  --lf-disc-tint: var(--lf-accent-tint);
   border: 0;
   background: var(--lf-disc-ground, transparent);
   box-shadow: none;
@@ -1243,64 +1249,34 @@ input[data-lf-voice="leaf"]::placeholder {
     [aria-pressed="true"],
     [aria-expanded="true"]
   )::before {
-  background: var(--lf-accent-tint);
+  background: var(--lf-disc-tint);
 }
 @media (hover: hover) {
   .lf-symbol-action[data-lf-disc]:not(:disabled, [aria-disabled="true"]):hover::before {
-    background: var(--lf-accent-tint);
+    background: var(--lf-disc-tint);
   }
 }
 .lf-symbol-action[data-lf-disc][aria-pressed="true"] {
   color: var(--lf-accent);
 }
+.lf-symbol-action[data-lf-disc][data-lf-tone="user"] {
+  --lf-disc-tint: var(--lf-ok-wash);
+}
 .lf-symbol-action[data-lf-disc][data-lf-tone="ink"] {
+  --lf-disc-tint: var(--lf-chip);
   color: var(--lf-ink);
 }
-.lf-symbol-action[data-lf-disc][data-lf-tone="ink"]:not(
-    :disabled,
-    [aria-disabled="true"]
-  ):focus-visible::before {
-  background: var(--lf-chip);
-}
-@media (hover: hover) {
-  .lf-symbol-action[data-lf-disc][data-lf-tone="ink"]:not(
-      :disabled,
-      [aria-disabled="true"]
-    ):hover::before {
-    background: var(--lf-chip);
-  }
-}
 .lf-symbol-action[data-lf-disc][data-lf-tone="positive"] {
+  --lf-disc-tint: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
   color: var(--lf-ink);
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="positive"]::before {
   background: var(--lf-chip);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lf-ink-2) 45%, transparent);
 }
-.lf-symbol-action[data-lf-disc][data-lf-tone="positive"]:not(
-    :disabled,
-    [aria-disabled="true"]
-  ):focus-visible::before {
-  background: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
-}
-@media (hover: hover) {
-  .lf-symbol-action[data-lf-disc][data-lf-tone="positive"]:not(
-      :disabled,
-      [aria-disabled="true"]
-    ):hover::before {
-    background: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
-  }
-}
 .lf-symbol-action[data-lf-disc][data-lf-tone="negative"] {
+  --lf-disc-tint: var(--lf-danger-tint);
   color: var(--lf-danger-ink);
-}
-.lf-symbol-action[data-lf-disc][data-lf-tone="negative"]:focus-visible::before {
-  background: var(--lf-danger-tint);
-}
-@media (hover: hover) {
-  .lf-symbol-action[data-lf-disc][data-lf-tone="negative"]:hover::before {
-    background: var(--lf-danger-tint);
-  }
 }
 .lf-symbol-action[data-lf-disc]:is(:disabled, [aria-disabled="true"]) {
   opacity: 1;

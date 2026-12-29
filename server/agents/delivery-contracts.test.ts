@@ -2637,13 +2637,21 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           assert.deepStrictEqual(yield* p.heard, [again.id]);
 
           // Words about how a widget stands reach the agent with that, though the user has
-          // changed it since, unless they took it back.
+          // written and changed it since, unless they took it back.
           const shown = yield* p.save("Pay by 20 January.");
           const taken = yield* p.move("card-0", "todo");
           const about = yield* p.ask;
+          const next = yield* p.save("Pay by 24 January.");
+          const elsewhere = yield* p.comment("Halve this.");
           const since = yield* p.save("Pay by 27 January.");
           yield* p.undo(taken.id);
-          assert.deepStrictEqual(yield* p.heard, [shown.id, about.id, since.id]);
+          assert.deepStrictEqual(yield* p.heard, [
+            shown.id,
+            about.id,
+            next.id,
+            elsewhere.id,
+            since.id,
+          ]);
         }),
       ),
   );
@@ -2661,7 +2669,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
               const { batch } = yield* p.freeze(items);
               return [
                 items,
-                batch.events.find((e) => "widget" in e)![
+                batch.events.findLast((e) => "widget" in e)![
                   "words"
                 ] as ReadonlyArray<string>,
               ] as const;

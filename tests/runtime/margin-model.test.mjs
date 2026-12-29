@@ -508,7 +508,13 @@ test("Page Map uses opaque coordinates without delimiter collisions", () => {
   assert.ok(Object.isFrozen(actions[0]));
 });
 
-test("long subjects stay visible and searchable with identifiable spoken routes", () => {
+test("long subjects stay visible and searchable with identifiable spoken routes, and unread threads by their count", () => {
+  const unread = marker("discussion", "comment", {
+    thread: {},
+    context: { text: "1 unread", voice: "leaf" },
+    mapContext: null,
+  });
+  assert.ok(map([inventory({ items: [unread] })])[0].search.includes("1 unread"));
   for (const text of [
     "An explanation with words to keep together. ".repeat(10),
     `Paragraph · ${"説明文𠮷".repeat(90)}`,

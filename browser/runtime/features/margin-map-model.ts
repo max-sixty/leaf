@@ -127,9 +127,10 @@ export function marginMapGroups<O extends Offer>(
       ];
       const search = [
         entryTitle,
-        ...actions.flatMap(({ visibleLabel, context }) => [
+        // A thread is found by its margin's line, whose unread count its row says by a dot.
+        ...actions.flatMap(({ visibleLabel, context, item }) => [
           visibleLabel,
-          wordsText(context ?? ""),
+          wordsText((item?.thread ? item.context : context) ?? ""),
         ]),
         searchTextByKey.get(entry.key),
       ]

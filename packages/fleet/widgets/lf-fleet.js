@@ -143,7 +143,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
@@ -1070,10 +1070,7 @@ function menuHead(
         ? h.div
             .class("lf-fleet-pop-standing")
             .children(
-              h.span
-                .class("lf-fleet-mark")
-                .attr("data-lf-mark-kind", lead.standing.mark)
-                .attr("aria-hidden", "true"),
+              standingMark(h, lead.standing.mark),
               h.span.children(
                 lead.standing.text,
                 lead.standing.dated ? [" ", liveAge(h, lead.activity.ts)] : null,
@@ -2009,7 +2006,7 @@ const Fleet = Html.component({
         railOverlayOpen: false,
         popover: null,
       }).run(
-        HtmlCommand.focus(railHidden ? ShowRailRef : HideRailRef, () => Component.noop),
+        HtmlCommand.focus(railHidden ? ShowRailRef : HideRailRef, noop),
         keepValue($.props, "railHidden", railHidden),
       );
     },

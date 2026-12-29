@@ -83,6 +83,12 @@ export const sameFields = (a               , b               ) => {
   );
 };
 
+/** Whether two serializable values hold the same JSON content: another tab's write or a
+ *  rebuilt reading arrives as new objects alike in content, their members in the order
+ *  the same code gave them, which JSON keeps. */
+export const alike = (a         , b         ) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+
 export function createApplicationPublisher                               (
   initial   ,
   {

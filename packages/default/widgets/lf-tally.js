@@ -35,6 +35,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { actionPress } from "/runtime/lib/controls.js";
+import { keepsFocus } from "/runtime/lib/effect-helpers.js";
 
 
 
@@ -115,7 +116,7 @@ export const Tally = Html.component({
                     { key: "lf-tally-next" },
                     (press) =>
                       press
-                        .on("mousedown", () => undefined, { preventDefault: "always" })
+                        .on("mousedown", () => undefined, keepsFocus)
                         .on("click", TallyMessage.ClickedNext())
                         .children("Next question"),
                   )

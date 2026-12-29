@@ -94,7 +94,7 @@ import {
 import { actionPress } from "./lib/controls.js";
 import { contributionEntry } from "./base/contribution-model.js";
 import { entryFace } from "./features/contribution-controls.js";
-import { contents } from "./lib/effect-helpers.js";
+import { contents, registered } from "./lib/effect-helpers.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 import { presentationClaims } from "./host/presentation-claims.js";
 import { measuringParts } from "./records/thread/message-part.js";
@@ -515,25 +515,22 @@ const PrimaryReaderMount = Mount.makeStream(
             standLaidOut(widget, true);
           }),
         );
-        yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            registry.subscribe(
-              heldThreadsAtom(widget),
-              ({ phase, threads }) => {
-                told = ++tokens;
-                owed ??= claims.hold({ region: true });
-                standLaidOut(widget, false);
-                Queue.offerUnsafe(queue, {
-                  _tag: "Threads",
-                  token: told,
-                  phase,
-                  threads,
-                });
-              },
-              { immediate: true },
-            ),
+        yield* registered(() =>
+          registry.subscribe(
+            heldThreadsAtom(widget),
+            ({ phase, threads }) => {
+              told = ++tokens;
+              owed ??= claims.hold({ region: true });
+              standLaidOut(widget, false);
+              Queue.offerUnsafe(queue, {
+                _tag: "Threads",
+                token: told,
+                phase,
+                threads,
+              });
+            },
+            { immediate: true },
           ),
-          (stop) => Effect.sync(stop),
         );
         const reveal = (
           key        ,
@@ -567,13 +564,10 @@ const PrimaryReaderMount = Mount.makeStream(
         };
         // Own `whileConnected` so a replaced primary reader releases in the connection
         // batch before the new one registers, and retiring the Mount stops the watch.
-        yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            whileConnected(owner, () =>
-              threads.registerThreadPresentation(owner, reveal),
-            ),
+        yield* registered(() =>
+          whileConnected(owner, () =>
+            threads.registerThreadPresentation(owner, reveal),
           ),
-          (stop) => Effect.sync(stop),
         );
         yield* measuringParts(
           owner,

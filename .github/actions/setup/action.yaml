@@ -6,6 +6,8 @@ runs:
     - uses: astral-sh/setup-uv@v7
       with:
         python-version: "3.12"
+        # Some jobs never run uv, and would otherwise fail in cleanup.
+        ignore-nothing-to-cache: true
     - uses: pnpm/action-setup@v6
     - uses: actions/setup-node@v7
       with:

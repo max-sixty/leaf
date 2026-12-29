@@ -22,7 +22,17 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { inflateRawSync } from "node:zlib";
+import type {
+  DataPlaywrightTrace,
+  DataPlaywrightTraceAction,
+  DataPlaywrightTraceImage,
+  DataPlaywrightTraceInput,
+  DataPlaywrightTraceNode,
+  DataPlaywrightTracePage,
+  DataPlaywrightTracePhase,
+  DataPlaywrightTraceStream,
+  DataPlaywrightTraceViewport,
+} from "../../../browser/types/contract.js";
 
 const USAGE = `usage: leaf package run playwright import_trace.ts TRACE --page DIR [--leaf PATH] [--viewer-url URL]
 
@@ -34,468 +44,172 @@ Import native TRACE rasters into PAGE and write review JSON on stdout.
   --viewer-url URL  optional running Playwright viewer for this same unchanged archive
   -h, --help        show this message`;
 
-const EOCD_SIG = 0x06054b50;
-const ZIP64_LOCATOR_SIG = 0x07064b50;
-const ZIP64_EOCD_SIG = 0x06064b50;
-const CD_SIG = 0x02014b50;
-const LOCAL_SIG = 0x04034b50;
-const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+type PhaseName = "before" | "action" | "after";
+type Phases = Partial<Record<PhaseName, Mutable<DataPlaywrightTracePhase>>>;
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
-
-class TraceError extends Error {}
-
-type JsonObject = Record<string, unknown>;
-
-interface ZipEntry {
-  readonly method: number;
-  readonly crc32: number;
-  readonly compressedSize: number;
-  readonly uncompressedSize: number;
-  readonly localOffset: number;
-}
-
-interface PageRecord {
-  readonly id: string;
-  readonly stream: string;
+/** What this reads of a trace's records. `leaf data set` checks what it writes. */
+interface Capture {
+  readonly callId: string;
   readonly pageId: string;
-}
-
-interface AriaNode {
-  readonly path: string;
-  readonly role: unknown;
-  readonly name: unknown;
-  readonly text: unknown;
-  readonly box: unknown;
-}
-
-interface PhaseRecord {
-  readonly pageId: string;
-  timestamp: number;
-  imageId: string | null;
-  tree: { readonly timestamp: number; readonly nodes: ReadonlyArray<AriaNode> } | null;
-}
-
-interface ImageRecord {
-  readonly id: string;
-  readonly pageId: string;
-  readonly stream: string;
+  readonly phase: PhaseName;
   readonly timestamp: number;
-  readonly kind: "checkpoint" | "frame";
-  url: string;
-  readonly width: number;
-  readonly height: number;
-  readonly callId: string | null;
-  readonly phase: string | null;
 }
-
-const isRecord = (value: unknown): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-function requireField(obj: JsonObject, key: string): unknown {
-  if (!(key in obj) || obj[key] === undefined) {
-    throw new TraceError(`missing required field ${JSON.stringify(key)}`);
-  }
-  return obj[key];
-}
-
-function requireString(obj: JsonObject, key: string): string {
-  const value = requireField(obj, key);
-  if (typeof value !== "string") {
-    throw new TraceError(`field ${JSON.stringify(key)} must be a string`);
-  }
-  return value;
-}
-
-function requireNumber(obj: JsonObject, key: string): number {
-  const value = requireField(obj, key);
-  if (typeof value !== "number") {
-    throw new TraceError(`field ${JSON.stringify(key)} must be a number`);
-  }
-  return value;
-}
-
-const digest = (value: string): string =>
-  createHash("sha256").update(value, "utf8").digest("hex").slice(0, 16);
-
-/** Parse a ZIP archive in memory via its central directory (store and deflate, ZIP64). */
-function openZip(bytes: Uint8Array): {
-  readonly names: () => Array<string>;
-  readonly read: (name: string) => Uint8Array;
-} {
-  if (bytes.byteLength < 22) throw new TraceError("File is not a zip file");
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-
-  const minEocd = Math.max(0, bytes.byteLength - 22 - 0xffff);
-  let eocd = -1;
-  for (let pos = bytes.byteLength - 22; pos >= minEocd; pos--) {
-    if (
-      view.getUint32(pos, true) === EOCD_SIG &&
-      pos + 22 + view.getUint16(pos + 20, true) === bytes.byteLength
-    ) {
-      eocd = pos;
-      break;
-    }
-  }
-  if (eocd < 0) throw new TraceError("File is not a zip file");
-
-  let entryCount = view.getUint16(eocd + 10, true);
-  let cdSize = view.getUint32(eocd + 12, true);
-  let cdOffset = view.getUint32(eocd + 16, true);
-
-  if (
-    (entryCount === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) &&
-    eocd >= 20 &&
-    view.getUint32(eocd - 20, true) === ZIP64_LOCATOR_SIG
-  ) {
-    const z64 = Number(view.getBigUint64(eocd - 12, true));
-    if (
-      z64 < 0 ||
-      z64 + 56 > bytes.byteLength ||
-      view.getUint32(z64, true) !== ZIP64_EOCD_SIG
-    ) {
-      throw new TraceError("Truncated or invalid ZIP64 end of central directory");
-    }
-    entryCount = Number(view.getBigUint64(z64 + 32, true));
-    cdSize = Number(view.getBigUint64(z64 + 40, true));
-    cdOffset = Number(view.getBigUint64(z64 + 48, true));
-  }
-
-  const cdEnd = cdOffset + cdSize;
-  if (cdOffset < 0 || cdSize < 0 || cdEnd > bytes.byteLength) {
-    throw new TraceError("Central directory out of bounds");
-  }
-
-  const entries = new Map<string, ZipEntry>();
-  let pos = cdOffset;
-  for (let i = 0; i < entryCount; i++) {
-    if (pos + 46 > cdEnd || view.getUint32(pos, true) !== CD_SIG) {
-      throw new TraceError("Invalid central directory entry");
-    }
-    const method = view.getUint16(pos + 10, true);
-    const crc32 = view.getUint32(pos + 16, true);
-    let compressedSize = view.getUint32(pos + 20, true);
-    let uncompressedSize = view.getUint32(pos + 24, true);
-    const nameLen = view.getUint16(pos + 28, true);
-    const extraLen = view.getUint16(pos + 30, true);
-    const commentLen = view.getUint16(pos + 32, true);
-    let localOffset = view.getUint32(pos + 42, true);
-    const nextPos = pos + 46 + nameLen + extraLen + commentLen;
-    if (nextPos > cdEnd) throw new TraceError("Truncated central directory entry");
-
-    const name = utf8.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
-    if (
-      uncompressedSize === 0xffffffff ||
-      compressedSize === 0xffffffff ||
-      localOffset === 0xffffffff
-    ) {
-      let extraPos = pos + 46 + nameLen;
-      const extraEnd = extraPos + extraLen;
-      while (extraPos + 4 <= extraEnd) {
-        const headerId = view.getUint16(extraPos, true);
-        const fieldSize = view.getUint16(extraPos + 2, true);
-        extraPos += 4;
-        if (extraPos + fieldSize > extraEnd) break;
-        if (headerId === 0x0001) {
-          let cursor = extraPos;
-          const end = extraPos + fieldSize;
-          if (uncompressedSize === 0xffffffff && cursor + 8 <= end) {
-            uncompressedSize = Number(view.getBigUint64(cursor, true));
-            cursor += 8;
-          }
-          if (compressedSize === 0xffffffff && cursor + 8 <= end) {
-            compressedSize = Number(view.getBigUint64(cursor, true));
-            cursor += 8;
-          }
-          if (localOffset === 0xffffffff && cursor + 8 <= end) {
-            localOffset = Number(view.getBigUint64(cursor, true));
-          }
-          break;
-        }
-        extraPos += fieldSize;
-      }
-    }
-
-    entries.set(name, { method, crc32, compressedSize, uncompressedSize, localOffset });
-    pos = nextPos;
-  }
-
-  return {
-    names: () => [...entries.keys()],
-    read(name: string): Uint8Array {
-      const entry = entries.get(name);
-      if (!entry) {
-        throw new TraceError(
-          `There is no item named ${JSON.stringify(name)} in the archive`,
-        );
-      }
-      if (
-        entry.localOffset + 30 > bytes.byteLength ||
-        view.getUint32(entry.localOffset, true) !== LOCAL_SIG
-      ) {
-        throw new TraceError(`${name}: invalid local file header`);
-      }
-      const localNameLen = view.getUint16(entry.localOffset + 26, true);
-      const localExtraLen = view.getUint16(entry.localOffset + 28, true);
-      const dataStart = entry.localOffset + 30 + localNameLen + localExtraLen;
-      const dataEnd = dataStart + entry.compressedSize;
-      if (dataEnd > bytes.byteLength) {
-        throw new TraceError(`${name}: truncated entry data`);
-      }
-      const compressed = bytes.subarray(dataStart, dataEnd);
-      let data: Uint8Array;
-      if (entry.method === 0) {
-        data = compressed;
-      } else if (entry.method === 8) {
-        try {
-          data = inflateRawSync(compressed);
-        } catch (error) {
-          throw new TraceError(
-            `${name}: corrupt deflate stream: ${(error as Error).message}`,
-          );
-        }
-      } else {
-        throw new TraceError(
-          `${name}: unsupported ZIP compression method ${entry.method}`,
-        );
-      }
-      if (
-        data.byteLength !== entry.uncompressedSize ||
-        Bun.hash.crc32(data) >>> 0 !== entry.crc32
-      ) {
-        throw new TraceError(`${name}: bad CRC-32 or uncompressed size`);
-      }
-      return data;
-    },
+interface TraceEvent extends Capture {
+  readonly type: string;
+  readonly version: 9 | 10;
+  readonly origin: string;
+  readonly playwrightVersion?: string;
+  readonly wallTime?: number;
+  readonly monotonicTime?: number;
+  readonly class?: string;
+  readonly method: string;
+  readonly title?: string;
+  readonly apiName?: string;
+  readonly parentId?: string;
+  readonly params?: {
+    readonly selector?: string;
+    readonly key?: string;
+    readonly pageId?: string;
+  };
+  readonly startTime: number;
+  readonly endTime?: number;
+  readonly error?: string | { readonly message: string };
+  readonly point?: { readonly x: number; readonly y: number };
+  readonly inputSnapshot?: unknown;
+  readonly file: string;
+  readonly snapshot: Capture & {
+    readonly isMainFrame?: boolean;
+    readonly viewport?: { readonly width: number; readonly height: number };
   };
 }
+type AriaTree = ReadonlyArray<
+  | string
+  | (Partial<Omit<DataPlaywrightTraceNode, "path">> & { readonly children?: AriaTree })
+>;
 
-/** Read pixel width and height from a PNG or JPEG header without decoding pixel data. */
-function imageDimensions(bytes: Uint8Array): {
-  readonly width: number;
-  readonly height: number;
-} {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+const isGroup = (event: TraceEvent) =>
+  event.class === "Tracing" && event.method === "tracingGroup";
 
-  if (
-    bytes.byteLength >= 24 &&
-    PNG_MAGIC.every((byte, index) => bytes[index] === byte) &&
-    bytes[12] === 0x49 &&
-    bytes[13] === 0x48 &&
-    bytes[14] === 0x44 &&
-    bytes[15] === 0x52
-  ) {
-    const width = view.getUint32(16, false);
-    const height = view.getUint32(20, false);
-    if (width >= 1 && height >= 1) return { width, height };
-    throw new TraceError("invalid PNG dimensions");
-  }
+const digest = (value: string): string =>
+  createHash("sha256").update(value).digest("hex").slice(0, 16);
 
-  if (bytes.byteLength >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
-    let offset = 2;
-    while (offset < bytes.byteLength) {
-      if (bytes[offset] !== 0xff) break;
-      while (offset < bytes.byteLength && bytes[offset] === 0xff) offset++;
-      if (offset >= bytes.byteLength) break;
-      const marker = bytes[offset++]!;
-      if (marker === 0xd9 || marker === 0xda) break;
-      if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
-        continue;
-      }
-      if (offset + 2 > bytes.byteLength) break;
-      const length = view.getUint16(offset, false);
-      if (length < 2 || offset + length > bytes.byteLength) break;
-      const isSof =
-        marker >= 0xc0 &&
-        marker <= 0xcf &&
-        marker !== 0xc4 &&
-        marker !== 0xc8 &&
-        marker !== 0xcc;
-      if (isSof) {
-        if (length < 7) break;
-        const height = view.getUint16(offset + 3, false);
-        const width = view.getUint16(offset + 5, false);
-        if (width >= 1 && height >= 1) return { width, height };
-        break;
-      }
-      offset += length;
-    }
-    throw new TraceError("invalid or truncated JPEG image");
-  }
-
-  throw new TraceError("unsupported image format; expected PNG or JPEG");
-}
-
-/**
- * The titles of the tracing groups around each call, outermost first. A group's list
- * includes its own title, and a repeated title appears once. A parent outside the stream
- * adds no title. A cycle is refused.
- */
-function groupContexts(
-  calls: ReadonlyMap<string, JsonObject>,
-  streamName: string,
-): Map<string, ReadonlyArray<string>> {
+/** The titles of the tracing groups around each call, outermost first. A group's list
+ *  includes its own title, and a repeated title appears once. A parent outside the stream
+ *  adds no title. A cycle is refused. */
+function groupContexts(calls: ReadonlyMap<string, TraceEvent>, streamName: string) {
   const contexts = new Map<string, ReadonlyArray<string>>();
   for (const callId of calls.keys()) {
-    const chain: Array<string> = [];
-    const seen = new Set<string>();
+    const chain = new Set<string>();
     let current: string | undefined = callId;
     while (current !== undefined && calls.has(current) && !contexts.has(current)) {
-      if (seen.has(current)) {
-        throw new TraceError(
-          `${streamName}: action parentId cycle at ${JSON.stringify(current)}`,
-        );
+      if (chain.has(current)) {
+        throw new Error(`${streamName}: action parentId cycle at ${current}`);
       }
-      seen.add(current);
-      chain.push(current);
-      const parentId: unknown = calls.get(current)?.["parentId"];
-      current = typeof parentId === "string" ? parentId : undefined;
+      chain.add(current);
+      current = calls.get(current)!.parentId;
     }
-    let inherited: ReadonlyArray<string> =
-      current !== undefined ? (contexts.get(current) ?? []) : [];
-    for (let i = chain.length - 1; i >= 0; i--) {
-      const childId = chain[i]!;
+    let groups = contexts.get(current ?? "") ?? [];
+    for (const childId of [...chain].reverse()) {
       const event = calls.get(childId)!;
-      if (event["class"] === "Tracing" && event["method"] === "tracingGroup") {
-        const title = requireString(event, "title");
-        if (!inherited.includes(title)) inherited = [...inherited, title];
+      if (isGroup(event) && !groups.includes(event.title!)) {
+        groups = [...groups, event.title!];
       }
-      contexts.set(childId, inherited);
+      contexts.set(childId, groups);
     }
   }
   return contexts;
 }
 
 /** The selector, key, point and viewport of a call's input, or null for a call without any. */
-function buildInput(
-  event: JsonObject,
-  nativeInput: JsonObject | undefined,
-  phases: Readonly<Record<string, PhaseRecord>>,
-  viewport: unknown,
-) {
-  let source = nativeInput;
-  if (source === undefined) {
-    // An `action` record can carry its input itself, and a call with an
-    // action-phase snapshot took input even where nothing records the point.
-    if (
-      event["point"] == null &&
-      event["inputSnapshot"] == null &&
-      !("action" in phases)
-    ) {
-      return null;
-    }
-    source = event;
-  }
-  const params = isRecord(event["params"]) ? event["params"] : {};
+function callInput(
+  event: TraceEvent,
+  native: TraceEvent | undefined,
+  phases: Phases,
+  viewport: DataPlaywrightTraceViewport | null,
+): DataPlaywrightTraceInput {
+  // An `action` record can carry its input itself, and a call with an action-phase
+  // snapshot took input even where nothing records the point.
+  if (!native && !event.point && !event.inputSnapshot && !phases.action) return null;
   return {
-    selector: params["selector"] ?? null,
-    key: params["key"] ?? null,
-    point: source["point"] ?? null,
+    selector: event.params?.selector ?? null,
+    key: event.params?.key ?? null,
+    point: (native ?? event).point ?? null,
     viewport: viewport ?? null,
   };
 }
 
-/**
- * One stream's pages and captured call phases. Page and call ids are unique only within
- * a stream, so each stream has its own.
- */
+/** One stream's pages and captured call phases. Page and call ids are unique only within
+ *  a stream, so each stream has its own. */
 class StreamCaptures {
-  readonly identity: string;
-  readonly pages = new Map<string, PageRecord>();
-  readonly phases = new Map<string, Record<string, PhaseRecord>>();
-  readonly inputViewports = new Map<string, unknown>();
+  readonly pages = new Map<string, DataPlaywrightTracePage>();
+  readonly phases = new Map<string, Phases>();
+  readonly inputViewports = new Map<string, DataPlaywrightTraceViewport | null>();
 
+  readonly identity: string;
   constructor(identity: string) {
     this.identity = identity;
   }
 
-  pageKey(nativeId: string): string {
-    const key = `${this.identity}-page-${digest(nativeId)}`;
-    this.pages.set(key, { id: key, stream: this.identity, pageId: nativeId });
-    return key;
+  pageKey(pageId: string): string {
+    const id = `${this.identity}-page-${digest(pageId)}`;
+    this.pages.set(id, { id, stream: this.identity, pageId });
+    return id;
   }
 
   /** Use the first capture's time until a main-frame snapshot supplies one. */
-  phase(capture: JsonObject): PhaseRecord {
-    const callId = requireString(capture, "callId");
-    const phaseName = requireString(capture, "phase");
-    let callPhases = this.phases.get(callId);
-    if (!callPhases) {
-      callPhases = {};
-      this.phases.set(callId, callPhases);
-    }
-    let existing = callPhases[phaseName];
-    if (!existing) {
-      existing = {
-        pageId: this.pageKey(requireString(capture, "pageId")),
-        timestamp: requireNumber(capture, "timestamp"),
-        imageId: null,
-        tree: null,
-      };
-      callPhases[phaseName] = existing;
-    }
-    return existing;
+  phase({ callId, phase, pageId, timestamp }: Capture) {
+    const phases = this.phases.get(callId) ?? {};
+    this.phases.set(callId, phases);
+    return (phases[phase] ??= {
+      pageId: this.pageKey(pageId),
+      timestamp,
+      imageId: null,
+      tree: null,
+    });
   }
 }
 
 /** The nodes of an ARIA JSON tree, each named by its path there. */
-function flattenNodes(tree: unknown): Array<AriaNode> {
-  if (!Array.isArray(tree)) throw new TraceError("ARIA snapshot must be an array");
-  const result: Array<AriaNode> = [];
-  const walk = (children: ReadonlyArray<unknown>, prefix: string) => {
-    for (let index = 0; index < children.length; index++) {
-      const raw = children[index];
-      const path = prefix ? `${prefix}/${index}` : String(index);
-      const child: JsonObject =
-        typeof raw === "string" ? { text: raw } : isRecord(raw) ? raw : {};
-      result.push({
-        path,
-        role: child["role"] ?? null,
-        name: child["name"] ?? null,
-        text: child["text"] ?? null,
-        box: child["box"] ?? null,
-      });
-      if (Array.isArray(child["children"])) {
-        walk(child["children"], `${path}/children`);
-      }
-    }
-  };
-  walk(tree, "");
-  return result;
-}
+const flattenNodes = (tree: AriaTree, prefix = ""): Array<DataPlaywrightTraceNode> =>
+  tree.flatMap((raw, index) => {
+    const path = `${prefix}${index}`;
+    const node = typeof raw === "string" ? { text: raw } : raw;
+    const { role = null, name = null, text = null, box = null, children = [] } = node;
+    return [
+      { path, role, name, text, box },
+      ...flattenNodes(children, `${path}/children/`),
+    ];
+  });
 
-/**
- * The URLs of `rasters`, in order. `leaf page media` stores each with its original bytes.
- */
+/** The URLs of `rasters`, in order. `leaf page media` stores each with its original bytes. */
 function storeMedia(
   page: string,
   launcher: string,
   rasters: ReadonlyArray<readonly [Uint8Array, string]>,
 ): Array<string> {
-  if (rasters.length === 0) return [];
   const scratch = mkdtempSync(join(tmpdir(), "leaf-playwright-images-"));
   try {
     const paths = rasters.map(([raw, suffix], index) => {
-      const filePath = join(scratch, `${index}${suffix}`);
-      writeFileSync(filePath, raw);
-      return filePath;
+      const path = join(scratch, `${index}${suffix}`);
+      writeFileSync(path, raw);
+      return path;
     });
     const urls: Array<string> = [];
     // A trace may hold more images than one command line can name.
     for (let start = 0; start < paths.length; start += 100) {
-      const completed = Bun.spawnSync(
-        [launcher, "page", "media", page, ...paths.slice(start, start + 100)],
-        { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
-      );
-      const stdout = completed.stdout.toString("utf8");
-      const stderr = completed.stderr.toString("utf8");
-      if (completed.exitCode !== 0) {
-        throw new TraceError(
-          `Leaf page media failed: ${stdout.trim() || stderr.trim()}`,
-        );
+      const { exitCode, stdout, stderr } = Bun.spawnSync([
+        ...[launcher, "page", "media", page],
+        ...paths.slice(start, start + 100),
+      ]);
+      if (exitCode !== 0) {
+        const why = stdout.toString().trim() || stderr.toString().trim();
+        throw new Error(`Leaf page media failed: ${why}`);
       }
-      const parsed = JSON.parse(stdout) as { files: ReadonlyArray<{ path: string }> };
-      for (const file of parsed.files) urls.push(file.path);
+      const { files } = JSON.parse(stdout.toString()) as {
+        files: Array<{ path: string }>;
+      };
+      urls.push(...files.map(({ path }) => path));
     }
     return urls;
   } finally {
@@ -504,217 +218,145 @@ function storeMedia(
 }
 
 /** The manifest of `trace`, whose images it stores as media of `page`. */
-function importTrace(
+async function importTrace(
   trace: string,
-  options: {
-    readonly page: string;
-    readonly launcher: string;
-    readonly viewerUrl: string | undefined;
-  },
-) {
-  const archiveBytes = readFileSync(trace);
-  const archiveHash = createHash("sha256").update(archiveBytes).digest("hex");
-  const prefix = `trace-${archiveHash}`;
+  {
+    page,
+    launcher,
+    viewerUrl,
+  }: { page: string; launcher: string; viewerUrl: string | undefined },
+): Promise<DataPlaywrightTrace> {
+  const bytes = readFileSync(trace);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const archive = await new Bun.Archive(bytes, { format: "zip" }).files();
+  const read = (name: string) => {
+    const file = archive.get(name);
+    if (!file) throw new Error(`the archive has no ${name}`);
+    return file;
+  };
 
-  const streams: Array<JsonObject> = [];
-  const pages = new Map<string, PageRecord>();
-  const actions: Array<JsonObject> = [];
-  const images: Array<ImageRecord> = [];
+  const streams: Array<DataPlaywrightTraceStream> = [];
+  const pages: Array<DataPlaywrightTracePage> = [];
+  const actions: Array<DataPlaywrightTraceAction> = [];
+  const images: Array<Mutable<DataPlaywrightTraceImage>> = [];
   const rasters: Array<readonly [Uint8Array, string]> = [];
-  const formats = new Set<number>();
+  const formats = new Set<9 | 10>();
 
-  const archive = openZip(archiveBytes);
-  const streamNames = archive
-    .names()
-    .filter((name) => name.endsWith(".trace"))
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-
-  for (const streamName of streamNames) {
-    const lines = utf8
-      .decode(archive.read(streamName))
-      .split(/\r?\n/)
-      .filter((line) => line.trim().length > 0);
-    if (lines.length === 0) {
-      throw new TraceError(`${streamName}: empty trace stream`);
-    }
-    const events = lines.map((line) => {
-      const parsed: unknown = JSON.parse(line);
-      if (!isRecord(parsed))
-        throw new TraceError(`${streamName}: trace event must be an object`);
-      return parsed;
-    });
-
+  for (const streamName of [...archive.keys()]
+    .filter((n) => n.endsWith(".trace"))
+    .sort()) {
+    const events = (await read(streamName).text())
+      .split("\n")
+      .filter((line) => line.trim())
+      .map((line) => JSON.parse(line) as TraceEvent);
     const context = events[0]!;
-    const version = context["version"];
-    if (context["type"] !== "context-options" || (version !== 9 && version !== 10)) {
-      throw new TraceError(
-        `${streamName}: unsupported trace format ${JSON.stringify(version)}; this package reads formats 9 and 10`,
+    const { version, origin } = context;
+    if (context.type !== "context-options" || (version !== 9 && version !== 10)) {
+      throw new Error(
+        `${streamName}: unsupported trace format ${String(version)}; this package reads formats 9 and 10`,
       );
     }
     formats.add(version);
+    const stream = `trace-${sha256}-stream-${digest(streamName)}`;
+    const { playwrightVersion = null, wallTime = null, monotonicTime = null } = context;
+    streams.push({ id: stream, origin, playwrightVersion, wallTime, monotonicTime });
 
-    const streamId = `${prefix}-stream-${digest(streamName)}`;
-    streams.push({
-      id: streamId,
-      origin: requireString(context, "origin"),
-      playwrightVersion: context["playwrightVersion"] ?? null,
-      wallTime: context["wallTime"] ?? null,
-      monotonicTime: context["monotonicTime"] ?? null,
-    });
-
-    const calls = new Map<string, JsonObject>();
-    const inputs = new Map<string, JsonObject>();
-    const capture = new StreamCaptures(streamId);
-
-    for (let index = 1; index < events.length; index++) {
-      const event = events[index]!;
-      const kind = event["type"];
-      if (kind === "before" || kind === "action") {
-        calls.set(requireString(event, "callId"), { ...event });
-      } else if (kind === "input") {
-        inputs.set(requireString(event, "callId"), event);
-      } else if (kind === "after") {
-        const callId = requireString(event, "callId");
-        const existing = calls.get(callId);
-        if (!existing)
-          throw new TraceError(`${streamName}: after without before for ${callId}`);
-        Object.assign(existing, event);
+    const calls = new Map<string, TraceEvent>();
+    const inputs = new Map<string, TraceEvent>();
+    const capture = new StreamCaptures(stream);
+    for (const [index, event] of events.entries()) {
+      const { type, callId, timestamp } = event;
+      if (type === "before" || type === "action") {
+        calls.set(callId, event);
+      } else if (type === "input") {
+        inputs.set(callId, event);
+      } else if (type === "after") {
+        const before = calls.get(callId);
+        if (!before)
+          throw new Error(`${streamName}: after without before for ${callId}`);
+        calls.set(callId, { ...before, ...event });
       } else if (
-        kind === "event" &&
-        (event["method"] === "page" || event["method"] === "pageClosed")
+        type === "event" &&
+        (event.method === "page" || event.method === "pageClosed")
       ) {
-        const params = requireField(event, "params");
-        if (!isRecord(params))
-          throw new TraceError(`${streamName}: event params must be an object`);
-        capture.pageKey(requireString(params, "pageId"));
-      } else if (kind === "frame-snapshot") {
-        const snapshot = requireField(event, "snapshot");
-        if (!isRecord(snapshot)) {
-          throw new TraceError(`${streamName}: frame-snapshot missing snapshot object`);
+        capture.pageKey(event.params!.pageId!);
+      } else if (type === "frame-snapshot" && event.snapshot.isMainFrame) {
+        const { snapshot } = event;
+        capture.phase(snapshot).timestamp = snapshot.timestamp;
+        if (snapshot.phase === "action" && snapshot.viewport) {
+          capture.inputViewports.set(snapshot.callId, snapshot.viewport);
         }
-        if (snapshot["isMainFrame"]) {
-          capture.phase(snapshot).timestamp = requireNumber(snapshot, "timestamp");
-          if (snapshot["phase"] === "action" && "viewport" in snapshot) {
-            capture.inputViewports.set(
-              requireString(snapshot, "callId"),
-              snapshot["viewport"],
-            );
-          }
+      } else if (type === "screencast-frame" || type === "screenshot") {
+        const raw = await read(event.file).bytes();
+        const { width, height } = await new Bun.Image(raw).metadata();
+        const id = `${stream}-image-${index}`;
+        const pageId = capture.pageKey(event.pageId);
+        const image = { id, pageId, stream, timestamp, url: "", width, height };
+        if (type === "screenshot") {
+          images.push({ ...image, kind: "checkpoint", callId, phase: event.phase });
+          capture.phase(event).imageId = id;
+        } else {
+          images.push({ ...image, kind: "frame", callId: null, phase: null });
         }
-      } else if (kind === "screencast-frame" || kind === "screenshot") {
-        const raw = archive.read(requireString(event, "file"));
-        const suffix = kind === "screencast-frame" ? ".jpg" : ".png";
-        const { width, height } = imageDimensions(raw);
-        const imageId = `${streamId}-image-${index}`;
-        const isCheckpoint = kind === "screenshot";
-        images.push({
-          id: imageId,
-          pageId: capture.pageKey(requireString(event, "pageId")),
-          stream: streamId,
-          timestamp: requireNumber(event, "timestamp"),
-          kind: isCheckpoint ? "checkpoint" : "frame",
-          url: "",
-          width,
-          height,
-          callId: isCheckpoint ? requireString(event, "callId") : null,
-          phase: isCheckpoint ? requireString(event, "phase") : null,
-        });
-        rasters.push([raw, suffix]);
-        if (isCheckpoint) {
-          capture.phase(event).imageId = imageId;
-        }
-      } else if (kind === "aria-snapshot") {
-        capture.phase(event).tree = {
-          timestamp: requireNumber(event, "timestamp"),
-          nodes: flattenNodes(
-            JSON.parse(utf8.decode(archive.read(requireString(event, "file")))),
-          ),
-        };
+        rasters.push([raw, type === "screenshot" ? ".png" : ".jpg"]);
+      } else if (type === "aria-snapshot") {
+        const nodes = flattenNodes((await read(event.file).json()) as AriaTree);
+        capture.phase(event).tree = { timestamp, nodes };
       }
     }
 
     const contexts = groupContexts(calls, streamName);
     for (const [callId, event] of calls) {
       const phases = capture.phases.get(callId) ?? {};
-      const capturedPages = new Set(Object.values(phases).map((held) => held.pageId));
-      const nativePage = event["pageId"];
-      const actionPage =
-        typeof nativePage === "string" && nativePage.length > 0
-          ? capture.pageKey(nativePage)
-          : capturedPages.size === 1
-            ? [...capturedPages][0]!
-            : null;
-
-      const rawTitle = event["title"];
-      const rawApiName = event["apiName"];
-      const className = typeof event["class"] === "string" ? event["class"] : "API";
-      const methodName = typeof event["method"] === "string" ? event["method"] : "call";
-      let title =
-        (typeof rawTitle === "string" && rawTitle) ||
-        (typeof rawApiName === "string" && rawApiName) ||
-        `${className}.${methodName}`;
-      const groups = contexts.get(callId) ?? [];
-      if (!(event["class"] === "Tracing" && event["method"] === "tracingGroup")) {
-        title = [...groups.filter((label) => label !== title), title].join(" · ");
-      }
-      const params = isRecord(event["params"]) ? event["params"] : {};
-      const detail = params["key"];
-      if (typeof detail === "string" && detail.length > 0) {
-        title = `${title} · ${detail}`;
-      }
-      const rawError = event["error"];
-      const error = isRecord(rawError)
-        ? requireString(rawError, "message")
-        : typeof rawError === "string"
-          ? rawError
-          : null;
-
+      const captured = new Set(Object.values(phases).map(({ pageId }) => pageId));
+      const groups = contexts.get(callId)!;
+      const own =
+        event.title ||
+        event.apiName ||
+        `${event.class ?? "API"}.${event.method ?? "call"}`;
+      const around = isGroup(event) ? [] : groups.filter((label) => label !== own);
+      const { error = null } = event;
       actions.push({
-        id: `${streamId}-call-${digest(callId)}`,
-        stream: streamId,
+        id: `${stream}-call-${digest(callId)}`,
+        stream,
         callId,
-        pageId: actionPage,
-        method: requireString(event, "method"),
-        input: buildInput(
+        pageId: event.pageId
+          ? capture.pageKey(event.pageId)
+          : captured.size === 1
+            ? [...captured][0]!
+            : null,
+        method: event.method,
+        input: callInput(
           event,
           inputs.get(callId),
           phases,
-          capture.inputViewports.get(callId),
+          capture.inputViewports.get(callId) ?? null,
         ),
-        title,
-        groups: [...groups],
-        startTime: requireNumber(event, "startTime"),
-        endTime: event["endTime"] ?? null,
-        error,
+        title: [...around, own, event.params?.key].filter(Boolean).join(" · "),
+        groups,
+        startTime: event.startTime,
+        endTime: event.endTime ?? null,
+        error: typeof error === "string" ? error : (error?.message ?? null),
         phases,
       });
     }
-    for (const [key, page] of capture.pages) pages.set(key, page);
+    pages.push(...capture.pages.values());
   }
 
-  if (formats.size !== 1) {
-    throw new TraceError("An archive must contain trace streams of one format");
+  const [format] = formats;
+  if (format === undefined || formats.size > 1) {
+    throw new Error("An archive must contain trace streams of one format");
   }
-  const [archiveFormat] = formats;
-  const urls = storeMedia(options.page, options.launcher, rasters);
-  if (urls.length !== images.length) {
-    throw new TraceError("Leaf page media returned an unexpected file count");
-  }
-  for (let i = 0; i < images.length; i++) {
-    images[i]!.url = urls[i]!;
-  }
-
-  const result: JsonObject = {
-    archive: { sha256: archiveHash, format: archiveFormat },
+  const urls = storeMedia(page, launcher, rasters);
+  for (const [index, image] of images.entries()) image.url = urls[index]!;
+  return {
+    archive: { sha256, format },
     streams,
-    pages: [...pages.values()],
+    pages,
     actions,
     images,
+    ...(viewerUrl === undefined ? {} : { viewerUrl }),
   };
-  if (options.viewerUrl !== undefined) {
-    result["viewerUrl"] = options.viewerUrl;
-  }
-  return result;
 }
 
 function statPath(filePath: string) {
@@ -752,10 +394,11 @@ async function main(): Promise<number> {
     return 0;
   }
   if (parsed.positionals.length !== 1) {
-    misuse("missing required TRACE archive path");
+    misuse("expected one TRACE archive path");
   }
   const trace = resolve(parsed.positionals[0]!);
-  if (!statPath(trace)?.isFile()) {
+  const traceStat = statPath(trace);
+  if (!traceStat || traceStat.isDirectory()) {
     misuse(`TRACE is not a file: ${parsed.positionals[0]}`);
   }
   if (!parsed.values.page) {
@@ -770,23 +413,21 @@ async function main(): Promise<number> {
     misuse("missing required option --leaf (or environment variable LEAF_BIN)");
   }
   const launcher = resolve(rawLauncher);
-  if (!statPath(launcher)?.isFile()) {
+  const launcherStat = statPath(launcher);
+  if (!launcherStat || launcherStat.isDirectory()) {
     misuse(`--leaf is not a file: ${rawLauncher}`);
   }
 
   let value;
   try {
-    value = importTrace(trace, {
+    value = await importTrace(trace, {
       page,
       launcher,
       viewerUrl: parsed.values["viewer-url"],
     });
   } catch (error) {
-    if (error instanceof TraceError || error instanceof SyntaxError) {
-      console.error(`import_trace: ${error.message}`);
-      return 1;
-    }
-    throw error;
+    console.error(`import_trace: ${(error as Error).message}`);
+    return 1;
   }
 
   await Bun.write(Bun.stdout, `${JSON.stringify(value)}\n`);

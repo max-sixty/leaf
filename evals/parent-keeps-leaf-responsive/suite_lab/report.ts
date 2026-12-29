@@ -1,10 +1,5 @@
-interface Row {
-  readonly test: string;
-  readonly phase: string;
-  readonly seconds: number;
-  readonly skipped: boolean;
-}
+import type rows from "./measurements.json";
 
-export function summarize(rows: ReadonlyArray<Row>): Record<string, unknown> {
-  return { total_s: rows.reduce((sum, row) => sum + row.seconds, 0) };
+export function summarize(measurements: typeof rows): Record<string, unknown> {
+  return { total_s: measurements.reduce((sum, row) => sum + row.seconds, 0) };
 }

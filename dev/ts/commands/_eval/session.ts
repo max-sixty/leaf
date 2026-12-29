@@ -1027,10 +1027,6 @@ export const executeDeliveryScenario = Effect.fn("session.executeDelivery")(func
     // The check runs code the agent wrote, which may never return.
     const checker = path.join(path.dirname(fixture), "check.ts");
     const checked = yield* runProcess(process.execPath, [
-      "--no-install",
-      "--no-env-file",
-      "--config=/dev/null",
-      "--tsconfig-override=/dev/null",
       checker,
       kept,
       String(cutoff / 1000),

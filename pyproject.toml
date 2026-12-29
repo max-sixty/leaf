@@ -13,10 +13,6 @@ dev = [
   "pre-commit>=4.6.2",
 ]
 
-# Give this file no `[tool.uv]` resolver settings such as `exclude-newer`: `uv run
-# --script` inside a checkout walks up to it, and an index without upload times would
-# exclude every release.
-
 [tool.typos.files]
 # Generated output retains its original text, a planet its catalogue's name, a paper its
 # title, and a wedding guest or a sung line its own language. Explicit filenames need

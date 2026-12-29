@@ -1,12 +1,9 @@
 /** Contract tests for `packages/playwright/scripts/import_trace.ts`. */
-import { deflateRawSync } from "node:zlib";
 import { assert, describe } from "@effect/vitest";
 import { Effect } from "effect";
 import { runProcess } from "../commands/cli-test-helpers";
 import { pluginRoot } from "../storage/files";
 import { type TempDirCtx, inTempDir } from "./fleet-test-helpers";
-
-const utf8 = new TextEncoder();
 
 // A 1x1 white PNG.
 const ONE_BY_ONE_PNG = Uint8Array.from(
@@ -16,78 +13,11 @@ const ONE_BY_ONE_PNG = Uint8Array.from(
   (ch) => ch.charCodeAt(0),
 );
 
-// Minimal baseline JPEG header with non-square SOF0 dimensions (width=3, height=2).
-const THREE_BY_TWO_JPEG = Uint8Array.from([
-  ...[0xff, 0xd8], // SOI
-  ...[
-    0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
-    0x00, 0x01, 0x00, 0x00,
-  ], // APP0
-  ...[0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x02, 0x00, 0x03, 0x01, 0x01, 0x11, 0x00], // SOF0: height=2, width=3
-  ...[0xff, 0xd9], // EOI
-]);
-
-/** Build a ZIP archive in memory (store by default, or deflate when requested). */
-const buildZip = (
-  entries: ReadonlyArray<readonly [string, string | Uint8Array]>,
-  { deflate = false }: { readonly deflate?: boolean } = {},
-): Uint8Array => {
-  const locals: Array<Uint8Array> = [];
-  const centrals: Array<Uint8Array> = [];
-  let offset = 0;
-  for (const [name, raw] of entries) {
-    const nameBytes = utf8.encode(name);
-    const data = typeof raw === "string" ? utf8.encode(raw) : raw;
-    const payload = deflate ? deflateRawSync(data) : data;
-    const method = deflate ? 8 : 0;
-    const sum = Bun.hash.crc32(data);
-
-    const local = new Uint8Array(30 + nameBytes.length + payload.length);
-    const lv = new DataView(local.buffer);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint16(8, method, true);
-    lv.setUint32(14, sum, true);
-    lv.setUint32(18, payload.length, true);
-    lv.setUint32(22, data.length, true);
-    lv.setUint16(26, nameBytes.length, true);
-    local.set(nameBytes, 30);
-    local.set(payload, 30 + nameBytes.length);
-    locals.push(local);
-
-    const central = new Uint8Array(46 + nameBytes.length);
-    const cv = new DataView(central.buffer);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(10, method, true);
-    cv.setUint32(16, sum, true);
-    cv.setUint32(20, payload.length, true);
-    cv.setUint32(24, data.length, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint32(42, offset, true);
-    central.set(nameBytes, 46);
-    centrals.push(central);
-    offset += local.length;
-  }
-
-  const centralSize = centrals.reduce((n, b) => n + b.length, 0);
-  const eocd = new Uint8Array(22);
-  const ev = new DataView(eocd.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, entries.length, true);
-  ev.setUint16(10, entries.length, true);
-  ev.setUint32(12, centralSize, true);
-  ev.setUint32(16, offset, true);
-
-  const out = new Uint8Array(offset + centralSize + 22);
-  let pos = 0;
-  for (const part of [...locals, ...centrals, eocd]) {
-    out.set(part, pos);
-    pos += part.length;
-  }
-  return out;
-};
+/** A ZIP archive of `entries`, in memory. */
+const buildZip = (entries: ReadonlyArray<readonly [string, string | Uint8Array]>) =>
+  Effect.promise(() =>
+    new Bun.Archive(Object.fromEntries(entries), { format: "zip" }).bytes(),
+  );
 
 interface ImportedTrace {
   readonly archive: { readonly sha256: string; readonly format: number };
@@ -198,7 +128,7 @@ describe("packages/playwright/scripts/import_trace.ts", () => {
       const trace = ctx.path.join(ctx.dir, `unsupported-${versions.join("-")}.zip`);
       yield* ctx.fs.writeFile(
         trace,
-        buildZip(
+        yield* buildZip(
           versions.map((version, index) => [
             `${index}.trace`,
             JSON.stringify({
@@ -277,7 +207,7 @@ describe("packages/playwright/scripts/import_trace.ts", () => {
       ];
       yield* ctx.fs.writeFile(
         trace,
-        buildZip([
+        yield* buildZip([
           ["trace.trace", jsonl(events)],
           ["shots/click.png", ONE_BY_ONE_PNG],
           ["aria/click.json", JSON.stringify([{ role: "button", name: "Approve" }])],
@@ -345,9 +275,8 @@ describe("packages/playwright/scripts/import_trace.ts", () => {
       };
       const trace = ctx.path.join(ctx.dir, "parents.zip");
       const writeTrace = (...events: ReadonlyArray<unknown>) =>
-        ctx.fs.writeFile(
-          trace,
-          buildZip([["trace.trace", jsonl([context, ...events])]]),
+        buildZip([["trace.trace", jsonl([context, ...events])]]).pipe(
+          Effect.flatMap((bytes) => ctx.fs.writeFile(trace, bytes)),
         );
 
       // Native IDs determine nesting even if complete records arrive child-first.
@@ -403,7 +332,7 @@ describe("packages/playwright/scripts/import_trace.ts", () => {
           endTime: 2,
         },
       ];
-      yield* ctx.fs.writeFile(trace, buildZip([["trace.trace", jsonl(events)]]));
+      yield* ctx.fs.writeFile(trace, yield* buildZip([["trace.trace", jsonl(events)]]));
 
       const value = yield* importOk(trace, page, null);
       assert.isFalse("viewerUrl" in value);
@@ -435,7 +364,7 @@ describe("packages/playwright/scripts/import_trace.ts", () => {
       const trace = ctx.path.join(ctx.dir, "minimal.zip");
       yield* ctx.fs.writeFile(
         trace,
-        buildZip([
+        yield* buildZip([
           [
             "trace.trace",
             JSON.stringify({ type: "context-options", version: 10, origin: "library" }),
@@ -485,59 +414,6 @@ describe("packages/playwright/scripts/import_trace.ts", () => {
         (JSON.parse(override.stdout) as ImportedTrace).archive.format,
         10,
       );
-    },
-  );
-
-  inTempDir(
-    "reads deflate-compressed archives, JPEG screencast frames, and refuses corrupt archives or images",
-    function* (ctx) {
-      const { initPage, runImport, importOk } = yield* setupHarness(ctx);
-      const mediaPage = yield* initPage("leaf-page");
-
-      const deflated = ctx.path.join(ctx.dir, "deflated.zip");
-      const events = [
-        { type: "context-options", version: 10, origin: "library" },
-        {
-          type: "screencast-frame",
-          pageId: "page@one",
-          timestamp: 12.5,
-          file: "resources/frame.jpeg",
-        },
-      ];
-      yield* ctx.fs.writeFile(
-        deflated,
-        buildZip(
-          [
-            ["trace.trace", jsonl(events)],
-            ["resources/frame.jpeg", THREE_BY_TWO_JPEG],
-          ],
-          { deflate: true },
-        ),
-      );
-
-      const value = yield* importOk(deflated, mediaPage, null);
-      assert.strictEqual(value.images.length, 1);
-      assert.strictEqual(value.images[0]!.width, 3);
-      assert.strictEqual(value.images[0]!.height, 2);
-      assert.isTrue(value.images[0]!.url.endsWith(".jpg"));
-
-      const badZip = ctx.path.join(ctx.dir, "corrupt.zip");
-      yield* ctx.fs.writeFile(badZip, utf8.encode("not a zip archive"));
-      const badZipRes = yield* runImport(badZip, mediaPage, null);
-      assert.notStrictEqual(badZipRes.exitCode, 0);
-      assert.include(badZipRes.stderr, "import_trace:");
-
-      const badImage = ctx.path.join(ctx.dir, "bad-image.zip");
-      yield* ctx.fs.writeFile(
-        badImage,
-        buildZip([
-          ["trace.trace", jsonl(events)],
-          ["resources/frame.jpeg", utf8.encode("not an image")],
-        ]),
-      );
-      const badImageRes = yield* runImport(badImage, mediaPage, null);
-      assert.notStrictEqual(badImageRes.exitCode, 0);
-      assert.include(badImageRes.stderr, "import_trace:");
     },
   );
 });

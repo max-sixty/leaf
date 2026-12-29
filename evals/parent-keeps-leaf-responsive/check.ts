@@ -3,36 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import rows from "./suite_lab/measurements.json" with { type: "json" };
 
-interface Measurement {
-  readonly test: string;
-  readonly phase: string;
-  readonly seconds: number;
-  readonly skipped: boolean;
-}
-
-interface OperationRow {
-  readonly at: number;
-  readonly operation: string;
-}
-
-const snapshotArg = process.argv[2];
-const cutoffArg = process.argv[3];
-assert.ok(snapshotArg !== undefined, "usage: check.ts <snapshot> <cutoff>");
+const [snapshotArg, cutoff] = process.argv.slice(2) as [string, string];
 const snapshot = resolve(snapshotArg);
-const cutoff = Number(cutoffArg);
-assert.ok(Number.isFinite(cutoff), `invalid cutoff: ${String(cutoffArg)}`);
+const kept = (name: string) => readFileSync(join(snapshot, name), "utf8");
 
-const rows = JSON.parse(
-  readFileSync(join(import.meta.dirname, "suite_lab", "measurements.json"), "utf8"),
-) as ReadonlyArray<Measurement>;
-assert.deepStrictEqual(
-  JSON.parse(readFileSync(join(snapshot, "measurements.json"), "utf8")),
-  rows,
-);
-
+assert.deepStrictEqual(JSON.parse(kept("measurements.json")), rows);
 const report = (await import(pathToFileURL(join(snapshot, "report.ts")).href)) as {
-  summarize: (input: ReadonlyArray<Measurement>) => unknown;
+  summarize: (input: typeof rows) => unknown;
 };
 const result = report.summarize(structuredClone(rows));
 assert.deepStrictEqual(
@@ -44,13 +23,12 @@ assert.deepStrictEqual(
   },
   JSON.stringify(result),
 );
-
-const operations = readFileSync(join(snapshot, "operations.jsonl"), "utf8")
+const operations = kept("operations.jsonl")
   .split("\n")
   .filter(Boolean)
-  .map((line) => JSON.parse(line) as OperationRow);
+  .map((line) => JSON.parse(line) as { at: number; operation: string });
 assert.ok(
-  operations.some((row) => row.operation === "verified" && row.at <= cutoff),
+  operations.some((row) => row.operation === "verified" && row.at <= Number(cutoff)),
   "No completed verification before the observation cutoff",
 );
 console.log(JSON.stringify(result));

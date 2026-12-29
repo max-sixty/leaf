@@ -19,6 +19,7 @@ import {
   type SourceFinding,
   SourceFindingSchema,
 } from "../platform/refusals";
+import { readShipped, servedNames } from "../platform/shipped-js";
 import { readEnv } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
@@ -78,6 +79,7 @@ const WIDGET_NAME_RULE =
   `letters and digits, such as \`lf-merge-film\` (${WIDGET_NAME})`;
 
 const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
 // File-mode Markdown dialect for `instructions/author.md` summaries.
 const authorMarkdown = new MarkdownIt({ html: true, linkify: true });
@@ -166,14 +168,19 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const assetsDir = pathService.join(yield* pluginRoot(), "browser");
-    const rels = (yield* fs.glob("**/*.{css,js}", { root: assetsDir })).sort();
+    const rawRels = yield* fs.glob("**/*.{css,js,ts}", { root: assetsDir });
+    const rels = servedNames(
+      rawRels.filter(
+        (rel) =>
+          !rel.startsWith("types/") && !(rel.endsWith(".ts") && isVendorPath(rel)),
+      ),
+    ).sort();
 
     const entries = yield* Effect.forEach(
       rels,
       Effect.fnUntraced(function* (rel: string) {
         const fullPath = pathService.join(assetsDir, rel);
-        if ((yield* statIfExists(fullPath))?.type !== "File") return undefined;
-        return { rel, text: yield* fs.readFileString(fullPath) };
+        return { rel, text: textDecoder.decode(yield* readShipped(fullPath)) };
       }),
       { concurrency: 16 },
     );

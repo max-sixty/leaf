@@ -486,8 +486,7 @@ describe("worker/server/live-shell revision binding", () => {
 
               if (bundled) {
                 const bundler = pathService.join(repoRoot, "worker/bundle-runtime.mjs");
-                const bundling = yield* runProcess("node", [
-                  "--input-type=module",
+                const bundling = yield* runProcess("bun", [
                   "-e",
                   `import { bundleLayer } from ${JSON.stringify(bundler)}; ` +
                     "await bundleLayer(process.argv[1], process.argv[2]);",

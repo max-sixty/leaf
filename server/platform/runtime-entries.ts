@@ -14,9 +14,16 @@ const { paths, prefixes } = kernel["$public-modules"];
 export const publicRuntimeEntries = [
   ...paths,
   ...prefixes.flatMap((prefix) =>
-    fs
-      .readdirSync(path.join(browser, prefix))
-      .filter((name) => name.endsWith(".js"))
+    [
+      ...new Set(
+        fs.readdirSync(path.join(browser, prefix)).flatMap((name) => {
+          if (name.endsWith(".js")) return [name];
+          return name.endsWith(".ts") && !name.endsWith(".d.ts")
+            ? [`${name.slice(0, -3)}.js`]
+            : [];
+        }),
+      ),
+    ]
       .sort()
       .map((name) => prefix + name),
   ),

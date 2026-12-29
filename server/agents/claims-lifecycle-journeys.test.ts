@@ -438,7 +438,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
           for (const then of ["ended", "resumed"] as const) {
             const pg = yield* createJourneyPage(p.join(root, `ended-${then}`));
             yield* stopOnScopeExit(pg);
-            const up = yield* startPage(pg, { persistent: true, claim: null });
+            const up = yield* startPage(pg, { lifetime: "persistent", claim: null });
             const sid = `cand-${then}`;
             yield* Effect.gen(function* () {
               const cand = (yield* (yield* Harnesses).fromEnv)!;

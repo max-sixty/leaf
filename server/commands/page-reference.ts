@@ -1,10 +1,11 @@
 /**
- * `leaf page reference PAGE` CLI command.
+ * `leaf page reference PAGE [NAME...]` CLI command.
  *
  * Prints the candidate vocabulary PAGE/index.html is checked against (elements,
  * CSS selector idioms, `$` layer facts including `$data.contracts`, and
  * `$instructions` grouped by audience then package in layer precedence order)
- * as one JSON object on stdout.
+ * as one JSON object on stdout, or only the named exact top-level keys when
+ * `NAME` arguments are given.
  */
 import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
@@ -18,12 +19,18 @@ export const pageReferenceCommand = resultCommand(
     page: Argument.String("page").pipe(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
+    names: Argument.String("name").pipe(
+      Argument.variadic(),
+      Argument.withDescription(
+        "Exact top-level keys to return (such as element tags, CSS selectors, or `$instructions`); omit for the whole reference.",
+      ),
+    ),
   },
   PageReferenceResult,
-  ({ page }) =>
+  ({ names, page }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      return yield* cmdReference(pageDir);
+      return yield* cmdReference(pageDir, names);
     }),
 ).pipe(
   Command.withDescription("Print the elements a page may use, and how to use them."),

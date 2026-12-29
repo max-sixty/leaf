@@ -47,7 +47,6 @@
       "--lf-code-size",
       "--lf-col",
       "--lf-col-pad",
-      "--lf-compose-action-foot",
       "--lf-compose-pad-block",
       "--lf-compose-pad-inline-end",
       "--lf-compose-pad-inline-start",

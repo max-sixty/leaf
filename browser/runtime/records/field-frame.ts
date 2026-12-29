@@ -115,9 +115,8 @@ const FrameProps = Schema.Struct({
   // placeholder that says it, or none.
   hint: Schema.String,
   // Declarative focus face worn by `.lf-compose-field` when it owns the box's focus ring
-  // (`""` for comment boxes, `"over"` for floating comment boxes, `null` when an enclosing surface
-  // such as `.lf-fp-field` or `lf-options` owns the ring, or inline `.lf-response-control`
-  // rings itself).
+  // (`""` on its edge, `"over"` where it meets its card's edge), or `null` when an
+  // enclosing surface such as `.lf-fp-field` or `lf-options` owns the ring.
   focusFace: Schema.NullOr(Schema.Literals(["", "over"])),
 });
 type FrameProps = typeof FrameProps.Type;

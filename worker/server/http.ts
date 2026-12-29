@@ -42,7 +42,7 @@ import { ServingRuntime } from "../../server/serving/runtime";
 import { type SampleRegistry, makeSampleRegistry } from "../../server/serving/samples";
 import { resolveEffectiveOrigin } from "../../server/serving/security";
 import { PageServices } from "../../server/serving/service-record";
-import { readLayerRecord } from "../../server/source/layer";
+import { requireLayerRecord } from "../../server/source/layer";
 import { REVISION_NAME_RE, revisionPath } from "../../server/source/page-paths";
 import { safeUnquote } from "../../server/source/urls";
 import { canonicalPath } from "../../server/storage/files";
@@ -203,12 +203,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       capacity: Object.keys(manifest.pages).length + 1,
       lookup: (pageDir: string): Effect.Effect<BoundPageHolder, PageSourceError> =>
         Effect.gen(function* () {
-          const layerRec = yield* readLayerRecord(pageDir).pipe(withServices);
-          if (layerRec === null) {
-            return yield* new RefusedError({
-              reason: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
-            });
-          }
+          yield* requireLayerRecord(pageDir).pipe(withServices);
           const preview = yield* pageServices
             .readPreview(pageDir)
             .pipe(Effect.orElseSucceed(() => undefined));

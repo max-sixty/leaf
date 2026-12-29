@@ -1352,7 +1352,8 @@ describe("product-site delivery", () => {
     ["bytes=2-6", 206, "23456", "bytes 2-6/10"],
     ["bytes=4-", 206, "456789", "bytes 4-9/10"],
     ["bytes=8-99", 206, "89", "bytes 8-9/10"],
-    ["bytes=10-", 200, "0123456789", null],
+    ["bytes=-4", 206, "6789", "bytes 6-9/10"],
+    ["bytes=10-", 416, "", "bytes */10"],
   ])(
     "sends the part of the film that %s asks for",
     async (range, status, body, part) => {
@@ -1377,9 +1378,32 @@ describe("product-site delivery", () => {
       expect(response.status).toBe(status);
       expect(await response.text()).toBe(body);
       expect(response.headers.get("Content-Range")).toBe(part);
-      expect(response.headers.get("Content-Type")).toBe("video/mp4");
+      expect(response.headers.get("Content-Type")).toBe(
+        status === 416 ? null : "video/mp4",
+      );
     },
   );
+
+  it("passes through full 200 on assets without Leaf-File-Size", async () => {
+    const env = environment({
+      ASSETS: {
+        fetch: async () =>
+          new Response("0123456789", {
+            headers: { "Content-Type": "application/octet-stream" },
+          }),
+      } as unknown as Fetcher,
+    });
+    const response = await worker.fetch(
+      new Request("https://leaf.page/uncut.mp4", {
+        headers: { Range: "bytes=0-1" },
+      }),
+      env,
+      executionContext(),
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("0123456789");
+    expect(response.headers.get("Content-Range")).toBeNull();
+  });
 
   it("answers a released file with the build's compressed copy where the browser reads one", async () => {
     const held: Record<string, string> = {

@@ -184,23 +184,6 @@ export const startDetached = <A>(
     );
   }).pipe(Effect.scoped);
 
-/** The one line that says why `cause` failed. */
-export const formatFailureReason = (cause: Cause.Cause<unknown>): string => {
-  const err = Cause.squash(cause);
-  if (
-    typeof err === "object" &&
-    err !== null &&
-    "reason" in err &&
-    typeof (err as { reason?: unknown }).reason === "string"
-  ) {
-    return (err as { reason: string }).reason;
-  }
-  if (err instanceof Error && err.message.length > 0) {
-    return errorMessage(err);
-  }
-  return Cause.pretty(cause);
-};
-
 /**
  * Child-side counterpart of `startDetached`.
  *
@@ -238,9 +221,10 @@ export const withAnswering = <A, E, R>(
         Effect.suspend(() => {
           if (answered) return Effect.void;
           answered = true;
-          return sandboxRefusal(Cause.squash(cause)).pipe(
+          const squashed = Cause.squash(cause);
+          return sandboxRefusal(squashed).pipe(
             Effect.flatMap((sandboxed) =>
-              tell({ error: sandboxed ?? formatFailureReason(cause) }),
+              tell({ error: sandboxed ?? errorMessage(squashed) }),
             ),
             Effect.andThen(closeFd(lockFd)),
           );

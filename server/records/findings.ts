@@ -508,11 +508,6 @@ const CHECK_TEMPLATES = {
       `${v.path} is not UTF-8: ${v.error}`,
     GUARANTEES.serves,
   ),
-  "no-layer": defineTemplate(
-    (_at, v: { readonly page: string }) =>
-      `${v.page} has no layer.json; run \`leaf page init ${v.page}\` first`,
-    GUARANTEES.selected,
-  ),
   "sample-history": defineTemplate(
     (_at, v: FixtureValues & { readonly error: string }) =>
       `${fixturePrefix(v)} must name one inline script here holding a JSON array of events: ${v.error}`,

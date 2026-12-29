@@ -3,6 +3,7 @@
  * `runAdapter`).
  */
 import {
+  Cause,
   Clock,
   Duration,
   Effect,
@@ -16,11 +17,7 @@ import {
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { noteFindings } from "../platform/command-result";
-import {
-  formatFailureReason,
-  runCommandCapture,
-  startDetached,
-} from "../platform/detached";
+import { runCommandCapture, startDetached } from "../platform/detached";
 import {
   FileLock,
   type FileLockError,
@@ -31,7 +28,7 @@ import { isDarwin, writeFdLine } from "../platform/fs-ops";
 import { readEnv, retryDelaySeconds } from "../platform/util";
 import { findExecutable } from "../platform/which";
 import { Leases } from "../platform/leases";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
 import { launcher } from "../storage/files";
 import { openWatchFeed } from "../serving/page-inputs";
@@ -493,7 +490,9 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         if (Exit.isFailure(pass)) {
           failures += 1;
           if (failures === 1) {
-            yield* note(`Codex delivery retry: ${formatFailureReason(pass.cause)}`);
+            yield* note(
+              `Codex delivery retry: ${errorMessage(Cause.squash(pass.cause))}`,
+            );
           }
           yield* Effect.sleep(Duration.seconds(retryDelaySeconds(failures)));
           continue;

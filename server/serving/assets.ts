@@ -27,7 +27,7 @@ import {
   runtimeElement,
 } from "./delivery";
 import { jsonScript } from "./document-markers";
-import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
+import { IMMUTABLE_CACHE_CONTROL, parseByteRange } from "./http-policy";
 import type { PageSourceError } from "./page-source";
 import type { ServingResource } from "./runtime";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
@@ -51,20 +51,6 @@ const formatContentType = (mime: string): string =>
     ? `${mime}; charset=utf-8`
     : mime;
 
-/** The bytes a `Range: bytes=start-end` names, or undefined where the whole answers. */
-const requestedRange = (
-  header: string | undefined,
-  total: number,
-): { readonly start: number; readonly end: number } | "unsatisfiable" | undefined => {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
-  if (match === null || total === 0) return undefined;
-  const [, first = "", last = ""] = match;
-  if (first === "" && last === "") return undefined;
-  const start = first === "" ? Math.max(0, total - Number(last)) : Number(first);
-  const end = first === "" || last === "" ? total : Math.min(total, Number(last) + 1);
-  return start < end ? { start, end } : "unsatisfiable";
-};
-
 /** Answer with `total` bytes, or the range of them asked for, from `read(start, end)`. */
 const bytesResponse = Effect.fnUntraced(function* <E, R>(
   total: number,
@@ -80,7 +66,7 @@ const bytesResponse = Effect.fnUntraced(function* <E, R>(
   const range =
     request.headers["if-range"] !== undefined
       ? undefined
-      : requestedRange(request.headers["range"], total);
+      : parseByteRange(request.headers["range"], total);
   if (range === "unsatisfiable") {
     return HttpServerResponse.empty({
       status: 416,

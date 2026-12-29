@@ -16,12 +16,12 @@ import {
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { runCommandCapture } from "../../platform/detached";
+import { errorMessage } from "../../platform/refusals";
 import { elapsedMs, parseJsonObject } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
 import {
   checkSchema,
   type JsonSchemaObject,
-  SchemaError,
   unresolvedSchemaReference,
 } from "../../source/schema";
 import {
@@ -121,12 +121,14 @@ const validateLlmSchema = (schema: JsonSchemaObject): string | undefined => {
     }
     return undefined;
   } catch (error) {
-    if (error instanceof SchemaError) {
-      return `Invalid LLM schema: ${error.message}`;
-    }
-    return `Invalid LLM schema: ${error instanceof Error ? error.message : String(error)}`;
+    return `Invalid LLM schema: ${errorMessage(error)}`;
   }
 };
+
+const asInferenceError = (error: unknown): InferenceError | RateLimitedError =>
+  error instanceof InferenceError || error instanceof RateLimitedError
+    ? error
+    : new InferenceError({ reason: errorMessage(error) });
 
 export interface InferenceService {
   /** Run structured JSON inference through `harness`'s declared transport. */
@@ -180,7 +182,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         );
         const reply = yield* completions
           .ask(sessionId, { ...request, timeoutMs }, INFERENCE_TIMEOUT)
-          .pipe(Effect.mapError((err) => new InferenceError({ reason: String(err) })));
+          .pipe(Effect.mapError(asInferenceError));
         if (typeof reply["text"] !== "string") {
           const status =
             typeof reply["status"] === "number" ? reply["status"] : undefined;
@@ -254,17 +256,11 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
 
         return yield* Effect.scoped(
           Effect.gen(function* () {
-            const conn = yield* connectAppServer(endpoint).pipe(
-              Effect.mapError((err) => new InferenceError({ reason: err.message })),
-            );
-            yield* appServerHandshake(conn, 0, "leaf-inference", "Leaf inference").pipe(
-              Effect.mapError((err) => new InferenceError({ reason: err.message })),
-            );
+            const conn = yield* connectAppServer(endpoint);
+            yield* appServerHandshake(conn, 0, "leaf-inference", "Leaf inference");
             const configured = yield* appServerRequest(conn, "config/read", 1, {
               cwd: request.pageDir,
-            }).pipe(
-              Effect.mapError((err) => new InferenceError({ reason: err.message })),
-            );
+            });
             const configObj = Predicate.isObject(configured["config"])
               ? (configured["config"] as Readonly<Record<string, unknown>>)
               : {};
@@ -284,9 +280,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               sandbox: "read-only",
               baseInstructions: request.instructions,
               config: { ...CODEX_CONFIG, mcp_servers: disabledMcp },
-            }).pipe(
-              Effect.mapError((err) => new InferenceError({ reason: err.message })),
-            );
+            });
             const threadObj = Predicate.isObject(threadReply["thread"])
               ? (threadReply["thread"] as Readonly<Record<string, unknown>>)
               : undefined;
@@ -317,8 +311,6 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
                 outputSchema: request.schema,
               },
               { onNotification: (msg) => buffered.push(msg) },
-            ).pipe(
-              Effect.mapError((err) => new InferenceError({ reason: err.message })),
             );
 
             const startedTurnObj = Predicate.isObject(startedTurn["turn"])
@@ -360,9 +352,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               buffered,
               deadlineMs,
               onNotification: hear,
-            }).pipe(
-              Effect.mapError((err) => new InferenceError({ reason: err.message })),
-            );
+            });
 
             if (turn["status"] !== "completed" || answerText === undefined) {
               const reason = `the inference turn ended ${String(turn["status"])}: ${JSON.stringify(turn["error"] ?? null)}`;
@@ -391,7 +381,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               },
             };
           }),
-        );
+        ).pipe(Effect.mapError(asInferenceError));
       });
 
       const runCodexPrivate = Effect.fn("Inference.codex")(function* (
@@ -412,11 +402,10 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               Effect.provideService(FileSystem.FileSystem, fs),
               Effect.provideService(Path.Path, pathService),
               Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-              Effect.mapError((err) => new InferenceError({ reason: String(err) })),
             );
             return yield* inferOnAppServer(endpoint, request);
           }),
-        );
+        ).pipe(Effect.mapError(asInferenceError));
         return { ...reading, durationMs: yield* elapsedMs(started) };
       });
 
@@ -432,31 +421,20 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
 
         const completed = yield* Effect.scoped(
           Effect.gen(function* () {
-            const scratch = yield* fs
-              .makeTempDirectoryScoped({ prefix: "leaf-agy-infer-" })
-              .pipe(
-                Effect.mapError((err) => new InferenceError({ reason: String(err) })),
-              );
+            const scratch = yield* fs.makeTempDirectoryScoped({
+              prefix: "leaf-agy-infer-",
+            });
             const agentDir = pathService.join(
               scratch,
               ".agents",
               "agents",
               ANTIGRAVITY_AGENT,
             );
-            yield* fs
-              .makeDirectory(agentDir, { recursive: true })
-              .pipe(
-                Effect.mapError((err) => new InferenceError({ reason: String(err) })),
-              );
-            yield* fs
-              .writeFileString(
-                pathService.join(agentDir, "agent.md"),
-                ANTIGRAVITY_AGENT_HEAD +
-                  answering(request.instructions, request.schema),
-              )
-              .pipe(
-                Effect.mapError((err) => new InferenceError({ reason: String(err) })),
-              );
+            yield* fs.makeDirectory(agentDir, { recursive: true });
+            yield* fs.writeFileString(
+              pathService.join(agentDir, "agent.md"),
+              ANTIGRAVITY_AGENT_HEAD + answering(request.instructions, request.schema),
+            );
 
             const runAgy = (args: ReadonlyArray<string>, stdinText?: string) =>
               runCommandCapture(executable, args, {
@@ -465,7 +443,6 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
                 stdin: stdinText,
               }).pipe(
                 Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-                Effect.mapError((err) => new InferenceError({ reason: String(err) })),
                 Effect.timeoutOrElse({
                   duration: INFERENCE_TIMEOUT,
                   orElse: () =>
@@ -503,7 +480,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               request.input,
             );
           }),
-        );
+        ).pipe(Effect.mapError(asInferenceError));
 
         const raw = completed.stdout.trim();
         if (raw.length === 0) {
@@ -646,7 +623,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           .holder(pageDir)
           .pipe(
             Effect.mapError(
-              (err) => new InferenceError({ reason: String(err), status: 502 }),
+              (err) => new InferenceError({ reason: errorMessage(err), status: 502 }),
             ),
           );
         const harness =

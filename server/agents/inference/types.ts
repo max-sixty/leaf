@@ -3,6 +3,7 @@
  * title inference across all 4 harnesses.
  */
 import { Duration, Predicate, Schema } from "effect";
+import { errorMessage } from "../../platform/refusals";
 import { dereferenceSchema, type JsonSchemaObject } from "../../source/schema";
 import { jsonBlock } from "../delivery";
 
@@ -136,8 +137,10 @@ export const parseAndValidateAnswer = (
   try {
     value = JSON.parse(text);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, reason: `${host}'s answer is not JSON (${detail})` };
+    return {
+      ok: false,
+      reason: `${host}'s answer is not JSON (${errorMessage(error)})`,
+    };
   }
   try {
     const deref = dereferenceSchema(schema);
@@ -152,7 +155,7 @@ export const parseAndValidateAnswer = (
   } catch (error) {
     return {
       ok: false,
-      reason: `${host}'s answer failed schema validation: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `${host}'s answer failed schema validation: ${errorMessage(error)}`,
     };
   }
 };

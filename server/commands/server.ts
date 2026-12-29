@@ -31,6 +31,7 @@ import { activateSource } from "../records/activation";
 import { resolvePageDir } from "../storage/files";
 import { renewForCommand } from "../pages/renewal";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
+import type { ServiceLifetime } from "../serving/service-record";
 
 const ServerLayer = LiveServingLayer.pipe(Layer.provideMerge(LoadedCopyLayer));
 
@@ -72,7 +73,28 @@ const HOST_HELP =
 const PORT_HELP =
   "Listen on this port instead of one the system picks; kept for later starts.";
 const LIFETIME_HELP =
-  "session (the default): this session claims the page, and the server stops once no live session holds it (persistent from a shell outside any session); persistent: claims nothing; only `leaf server stop` ends it, and every later start of the page is persistent too";
+  "Without this flag, a start in an agent session keeps the page's lifetime, or uses session for a new page; a start outside one leaves a running server's lifetime alone and otherwise uses persistent. session: this session claims the page, and the server stops once no live session holds it; refused outside an agent session. persistent: claims nothing, and the server runs until `leaf server stop`";
+
+const prepareStart = (
+  pageDir: string,
+  requestedLifetime: ServiceLifetime | undefined,
+) =>
+  Effect.gen(function* () {
+    const harnesses = yield* Harnesses;
+    const claims = yield* Claims;
+    const harness = yield* harnesses.fromEnv;
+    if (requestedLifetime === "session" && harness === null) {
+      return yield* new RefusedError({
+        reason: "--lifetime session requires an agent session",
+      });
+    }
+    const claim =
+      harness !== null && requestedLifetime !== "persistent"
+        ? yield* claims.prepare(harness, pageDir, process.cwd())
+        : null;
+    yield* renewForCommand(pageDir);
+    return { harness, claim };
+  });
 
 const serverStartCommand = resultCommand(
   "start",
@@ -87,7 +109,7 @@ const serverStartCommand = resultCommand(
       Flag.withDescription(PORT_HELP),
     ),
     lifetime: Flag.Literals("lifetime", ["session", "persistent"] as const).pipe(
-      Flag.withDefault("session" as const),
+      Flag.optional,
       Flag.withDescription(LIFETIME_HELP),
     ),
     alongside: Flag.Boolean("alongside").pipe(
@@ -98,19 +120,13 @@ const serverStartCommand = resultCommand(
   ServerStartResultSchema,
   ({ alongside, host, lifetime, page, port }) =>
     Effect.gen(function* () {
+      const requestedLifetime = Option.getOrUndefined(lifetime);
       const pageDir = yield* resolvePageDir(page);
-      const harnesses = yield* Harnesses;
-      const claims = yield* Claims;
-      const harness = yield* harnesses.fromEnv;
-      const taking = harness !== null && lifetime === "session";
-      const claim = taking
-        ? yield* claims.prepare(harness, pageDir, process.cwd())
-        : null;
-      yield* renewForCommand(pageDir);
+      const { claim, harness } = yield* prepareStart(pageDir, requestedLifetime);
       const started = yield* startPage(pageDir, {
         host: Option.getOrUndefined(host),
         port: Option.getOrUndefined(port),
-        persistent: lifetime === "persistent",
+        lifetime: requestedLifetime,
         alongside,
         claim,
         harness,
@@ -130,7 +146,7 @@ const serverStartCommand = resultCommand(
   Command.withShortDescription("Start a page's server and print its URL."),
   Command.withDescription(
     "Start a page's server in the background and print its `url`.\n\n" +
-      "A page already served keeps its URL unless --host or --port changes it. Its server restarts only where one of those or --lifetime persistent changes how it serves, or where another Leaf started it.\n\n" +
+      "A page already served keeps its URL unless --host or --port changes it. Its server restarts only where --host, --port, or a different Leaf changes how it serves; changing --lifetime updates the running server in place.\n\n" +
       "Refuses to take a page from another live session, which `leaf page claim` does. Otherwise this session claims the page and prints the counts that `leaf page claim` does. With --lifetime persistent it takes no claim, so also run `leaf page claim` for the page's updates to reach you. A claim it already has stands until `leaf page release`. Either way `source_error` says why the saved page isn't live, or is null.",
   ),
 );
@@ -152,9 +168,9 @@ const serverRunCommand = Command.make(
       "persistent",
       "temporary",
     ] as const).pipe(
-      Flag.withDefault("session" as const),
+      Flag.optional,
       Flag.withDescription(
-        `${LIFETIME_HELP}; temporary: a server of its own on loopback, claiming nothing, until interrupted or until the process that ran this command exits`,
+        `${LIFETIME_HELP}. temporary: a server of its own on loopback, claiming nothing, until interrupted or until the process that ran this command exits`,
       ),
     ),
   },
@@ -162,11 +178,12 @@ const serverRunCommand = Command.make(
     Effect.scoped(
       Effect.gen(function* () {
         const outerScope = yield* Scope.Scope;
+        const requestedLifetime = Option.getOrUndefined(lifetime);
         const pageDir = yield* resolvePageDir(page);
         const hostVal = Option.getOrUndefined(host);
         const portVal = Option.getOrUndefined(port);
 
-        if (lifetime === "temporary") {
+        if (requestedLifetime === "temporary") {
           yield* renewForCommand(pageDir);
           const handle = yield* startTemporaryPageServer(pageDir, {
             host: hostVal,
@@ -182,20 +199,13 @@ const serverRunCommand = Command.make(
           return;
         }
 
-        const harnesses = yield* Harnesses;
-        const claims = yield* Claims;
-        const harness = yield* harnesses.fromEnv;
-        const taking = harness !== null && lifetime === "session";
-        const claim = taking
-          ? yield* claims.prepare(harness, pageDir, process.cwd())
-          : null;
-        yield* renewForCommand(pageDir);
+        const { claim, harness } = yield* prepareStart(pageDir, requestedLifetime);
 
         let here: ManagedServerHandle | undefined;
         const started = yield* startPage(pageDir, {
           host: hostVal,
           port: portVal,
-          persistent: lifetime === "persistent",
+          lifetime: requestedLifetime,
           alongside: true,
           claim,
           harness,
@@ -223,7 +233,7 @@ const serverRunCommand = Command.make(
   Command.withShortDescription("Serve a page in the foreground until stopped."),
   Command.withDescription(
     "Serve a page in the foreground, printing its URL and running until stopped.\n\n" +
-      "This blocks, so an agent serving a page to its user runs `leaf server start`. Except with --lifetime temporary, a page already served prints that server's URL and exits, or replaces that server where `leaf server start` would.",
+      "This blocks, so an agent serving a page to its user runs `leaf server start`. Except with --lifetime temporary, a page already served prints that server's URL and exits, or updates or replaces that server where `leaf server start` would.",
   ),
 );
 

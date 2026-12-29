@@ -120,12 +120,17 @@ the same URL, when it changes the page's packages or protocol.
 
 ## Page lifetime
 
-The first serve sets a page's lifetime. A session page, the default, stops when no live
-session holds it, and `leaf server start <page>` in a later session brings it back with
-all that was recorded on it, so a user needn't be warned that it stops. A page served
-with `--lifetime persistent` runs until `leaf server stop <page>`. A start with that flag
-claims nothing, so the page's input reaches an agent only if a session already holds the
-page or claims it later. Tell the user when you hand one over.
+In an agent session, a new page starts with `session` lifetime, and later starts keep the
+lifetime it has. Outside one, a start leaves a running server's lifetime alone and
+otherwise serves the page as `persistent`. A `session` page stops when no live session
+holds it, and `leaf server start <page>` in a later session brings it back with all that
+was recorded on it, so a user needn't be warned that it stops. A `persistent` page runs
+until `leaf server stop <page>`.
+
+`--lifetime session` or `--lifetime persistent` changes a page's lifetime without
+restarting a running server. `session` claims the page, so it needs an agent session.
+`persistent` claims nothing, so the page's input reaches an agent only if a session already
+holds the page or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle

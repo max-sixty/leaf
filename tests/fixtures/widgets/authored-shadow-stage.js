@@ -3,8 +3,8 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { shadowStage } from "/runtime/widget-api.js";
@@ -13,8 +13,7 @@ const StageNow = Mount.make("test/ShadowStage", { args: {} }, (node             
   Effect.sync(() => {
     const host = node.closest("lf-shadow-stage");
     if (!host) return Component.noop;
-    const authored = node.querySelector("[data-lf-authored]") ?? node;
-    shadowStage(host, [...authored.childNodes]);
+    shadowStage(host, [...node.childNodes]);
     return Component.noop;
   }),
 );
@@ -33,7 +32,7 @@ const ShadowStage = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(StageNow({}))
-          .children(drawAuthored(h, h.props.children ?? [])),
+          .children(drawSource(h, h.props.children ?? [])),
       ),
     ),
 });

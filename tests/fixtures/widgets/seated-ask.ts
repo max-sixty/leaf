@@ -2,8 +2,8 @@
 import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -66,7 +66,7 @@ const SeatedVerdict = Html.component({
     const settled = model.optimistic || Boolean(h.props.state?.settle?.value);
     return drawRoot(h, (root) =>
       root.children(
-        drawAuthored(h, h.props.children ?? []),
+        drawSource(h, h.props.children ?? []),
         h.button
           .key("press")
           .attrs(offerAttributes("button", "lf-settle"))

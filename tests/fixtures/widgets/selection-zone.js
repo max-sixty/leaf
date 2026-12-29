@@ -4,8 +4,8 @@ import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-u
 import {
 
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -54,7 +54,7 @@ const Zone = Html.component({
     drawRoot(h, (root) =>
       root
         .onMount(SyncZone({ state: h.props.state }))
-        .children(drawAuthored(h, h.props.children ?? [])),
+        .children(drawSource(h, h.props.children ?? [])),
     ),
 });
 

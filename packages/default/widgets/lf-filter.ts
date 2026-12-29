@@ -15,15 +15,7 @@
  * - `<lf-filter>` wraps only direct `<lf-options>` children in `FilterScope`, known
  *   statically on first render, so sibling headers stay untouched and questions nested
  *   inside filtered rows (`<details>`, `<lf-group>`, etc.) never hijack the outer filter. */
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Option,
-  Schema,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Component, Html, Mount, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawRoot,
@@ -34,7 +26,6 @@ import {
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { asSearchField } from "/runtime/widget-api.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import {
@@ -120,13 +111,6 @@ const Message = UiSchema.TaggedEnum({
 });
 type Msg = typeof Message.Type;
 
-// Keys typed into the search stay with Leaf (`asSearchField`).
-const SearchField = Mount.make("Filter.SearchField", {}, (field: HTMLInputElement) =>
-  Effect.sync(() => {
-    asSearchField(field);
-    return Component.noop;
-  }),
-);
 // A row Find or Leaf travel reveals in the filter's own `<lf-filter>` stays shown. A
 // nested filter's row passes through too, and its key, unique on the page, names no row
 // of this one, so revealing it here changes nothing. It also tells the author of a cell
@@ -668,10 +652,7 @@ const Filter = Html.component({
         searchFieldView(h, searchMarks, {
           value: criteria.query,
           input: (input) =>
-            input
-              .onMount(SearchField())
-              .value(criteria.query)
-              .on("input", ({ value }) => search(value)),
+            input.value(criteria.query).on("input", ({ value }) => search(value)),
           onClear: search(""),
         }),
         ...menuControls,

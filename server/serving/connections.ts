@@ -6,6 +6,7 @@
  * debited under a cross-process lock before I/O, redirects are refused,
  * responses are capped at 1 MiB, and a request ends once its upstream sends nothing for 15 seconds.
  */
+import { BunHttpClient } from "@effect/platform-bun";
 import {
   Bytes,
   Data,
@@ -14,11 +15,11 @@ import {
   FileSystem,
   Path,
   type PlatformError,
-  Predicate,
   Result,
   Schema,
   Stream,
 } from "effect";
+import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 import {
   FileLock,
   type FileLockError,
@@ -318,11 +319,35 @@ export interface ConnectionFetchResult {
 const readFailed = () =>
   new ConnectionError({ reason: "The upstream HTTPS read failed.", status: 502 });
 
+const ConnectionRequestSchema = Schema.Struct({
+  path: Schema.Unknown,
+});
+const decodeConnectionRequest = Schema.decodeUnknownResult(ConnectionRequestSchema, {
+  onExcessProperty: "error",
+});
+
+const ConnectionPathSchema = Schema.String.check(
+  Schema.makeFilter(
+    (relative) =>
+      relative.startsWith("/") &&
+      !relative.startsWith("//") &&
+      !relative.includes("\\") &&
+      !relative.includes("#") &&
+      !hasControlOrWhitespace(relative),
+  ),
+);
+const decodeConnectionPath = Schema.decodeUnknownResult(ConnectionPathSchema);
+
 /** The body's bytes, failing past the size limit or once the upstream goes silent. */
 const readBody = (
-  body: ReadableStream<Uint8Array>,
+  response: HttpClientResponse.HttpClientResponse,
 ): Effect.Effect<Uint8Array, ConnectionError> =>
-  Stream.fromReadableStream({ evaluate: () => body, onError: readFailed }).pipe(
+  response.stream.pipe(
+    Stream.catchIf(
+      (err) => err.reason._tag === "EmptyBodyError",
+      () => Stream.empty,
+    ),
+    Stream.mapError(readFailed),
     Stream.timeoutOrElse({
       duration: SILENCE_LIMIT,
       orElse: () => Stream.fail(readFailed()),
@@ -346,6 +371,10 @@ const readBody = (
     Effect.map(({ chunks }) => Bytes.concat(chunks)),
   );
 
+const ConnectionHttpClientLayer = BunHttpClient.layerOptions({
+  redirect: "manual",
+});
+
 /**
  * Perform one granted authenticated HTTPS GET.
  * Debits the connection allowance before I/O and never leaks credentials in
@@ -365,22 +394,15 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   yield* validateName(name);
-  const keys = Object.keys(posted);
-  if (keys.length !== 1 || keys[0] !== "path") {
+  const parsed = decodeConnectionRequest(posted);
+  if (Result.isFailure(parsed)) {
     return yield* new ConnectionError({
       reason: "Connection requests accept only path.",
       status: 400,
     });
   }
-  const relative = posted["path"];
-  if (
-    !Predicate.isString(relative) ||
-    !relative.startsWith("/") ||
-    relative.startsWith("//") ||
-    relative.includes("\\") ||
-    relative.includes("#") ||
-    hasControlOrWhitespace(relative)
-  ) {
+  const relative = decodeConnectionPath(parsed.success.path);
+  if (Result.isFailure(relative)) {
     return yield* new ConnectionError({
       reason: "Request path must start with / and stay on the granted origin.",
       status: 400,
@@ -413,53 +435,52 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
     }),
   );
 
-  const upstream = yield* Effect.tryPromise({
-    try: (signal) =>
-      fetch(`${grant.origin}${relative}`, {
-        method: "GET",
-        redirect: "manual",
-        headers: {
-          [grant.header]: `${grant.prefix}${grant.credential}`,
-          Accept: "application/json",
-        },
-        signal,
-      }),
-    catch: readFailed,
-  }).pipe(
-    Effect.timeoutOrElse({
-      duration: SILENCE_LIMIT,
-      orElse: () => Effect.fail(readFailed()),
+  const request = HttpClientRequest.get(`${grant.origin}${relative.success}`).pipe(
+    HttpClientRequest.setHeaders({
+      [grant.header]: `${grant.prefix}${grant.credential}`,
+      Accept: "application/json",
     }),
   );
 
-  if (upstream.status >= 300 && upstream.status < 400) {
-    yield* Effect.promise(async () => upstream.body?.cancel().catch(() => {}));
-    return yield* new ConnectionError({
-      reason: "The upstream response redirects; redirects are not allowed.",
-      status: 502,
-    });
-  }
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+      const upstream = yield* client.execute(request).pipe(
+        Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+        Effect.mapError(readFailed),
+        Effect.timeoutOrElse({
+          duration: SILENCE_LIMIT,
+          orElse: () => Effect.fail(readFailed()),
+        }),
+      );
 
-  const bodyBytes =
-    upstream.body === null ? new Uint8Array(0) : yield* readBody(upstream.body);
-  const decoded = decodeUtf8Strict(bodyBytes);
-  if (Result.isFailure(decoded)) return yield* readFailed();
+      if (upstream.status >= 300 && upstream.status < 400) {
+        return yield* new ConnectionError({
+          reason: "The upstream response redirects; redirects are not allowed.",
+          status: 502,
+        });
+      }
 
-  const headers: Record<string, string> = {};
-  upstream.headers.forEach((value, key) => {
-    const lower = key.toLowerCase();
-    if (
-      ALLOWED_RESPONSE_HEADERS.has(lower) ||
-      lower.startsWith("x-ratelimit-") ||
-      lower.startsWith("ratelimit")
-    ) {
-      headers[lower] = value;
-    }
-  });
+      const bodyBytes = yield* readBody(upstream);
+      const decoded = decodeUtf8Strict(bodyBytes);
+      if (Result.isFailure(decoded)) return yield* readFailed();
 
-  return {
-    status: upstream.status,
-    headers,
-    body: decoded.success,
-  };
+      const headers: Record<string, string> = {};
+      for (const [key, value] of Object.entries(upstream.headers)) {
+        if (
+          ALLOWED_RESPONSE_HEADERS.has(key) ||
+          key.startsWith("x-ratelimit-") ||
+          key.startsWith("ratelimit")
+        ) {
+          headers[key] = value;
+        }
+      }
+
+      return {
+        status: upstream.status,
+        headers,
+        body: decoded.success,
+      };
+    }),
+  ).pipe(Effect.provide(ConnectionHttpClientLayer));
 });

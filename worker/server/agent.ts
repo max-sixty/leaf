@@ -18,7 +18,6 @@ import {
   Option,
   Path,
   type PlatformError,
-  Predicate,
   RcRef,
   Ref,
   Scope,
@@ -31,6 +30,10 @@ import {
   appServerHandshake,
   appServerRequest,
   connectAppServer,
+  decodeAppServerNotification,
+  decodeThreadStartResult,
+  decodeThreadStatusResult,
+  decodeTurnStartResult,
   followTurn,
   type JsonRpcMessage,
   privateAppServer,
@@ -108,11 +111,6 @@ export const HOSTED_TURN_RECORDS = {
   terminal: "turn_stream_completed",
   following: "turn_following_ended",
 } as const;
-
-const asRecord = (value: unknown): Readonly<Record<string, unknown>> | undefined =>
-  Predicate.isObject(value) && !Array.isArray(value)
-    ? (value as Readonly<Record<string, unknown>>)
-    : undefined;
 
 const timedLog = <A, E, R>(
   event: string,
@@ -449,14 +447,11 @@ const startAppServerDelivery = Effect.fn("agent.startAppServerDelivery")(functio
         }),
     ),
   );
-  const turnObj = asRecord(started["turn"]);
-  const turnId =
-    typeof turnObj?.["id"] === "string" && turnObj["id"].length > 0
-      ? turnObj["id"]
-      : undefined;
-  if (turnId === undefined) {
+  const decodedTurn = decodeTurnStartResult(started);
+  if (Option.isNone(decodedTurn)) {
     return yield* new RefusedError({ reason: "Codex App Server returned no turn id" });
   }
+  const turnId = decodedTurn.value.turn.id;
   const lifecycle = yield* sessions.startTurn(threadId, turnId, expected);
   if (lifecycle === null) {
     return yield* new RefusedError({
@@ -836,94 +831,93 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
 
         const observe = (message: JsonRpcMessage): Effect.Effect<void> =>
           Effect.gen(function* () {
-            const method = message["method"];
-            const msgParams = asRecord(message["params"]) ?? {};
             if (!firstNotification) {
               firstNotification = true;
               yield* record("turn_first_notification", {
                 durationMs: yield* elapsedMs(startedMs),
               });
             }
-            if (method === "error") {
-              if (
-                msgParams["willRetry"] === true &&
-                isCodexRateLimited(msgParams["error"]) &&
-                !crowded
-              ) {
-                crowded = true;
-                yield* sayProgress(pageDir, threadId, CROWDED);
-              }
-            } else if (method === "thread/tokenUsage/updated") {
-              const last = asRecord(asRecord(msgParams["tokenUsage"])?.["last"]);
-              if (last !== undefined) {
-                tokens.modelRequests += 1;
-                if (typeof last["inputTokens"] === "number") {
-                  tokens.inputTokens += last["inputTokens"];
+            const decoded = decodeAppServerNotification(message);
+            if (Option.isNone(decoded)) return;
+            const notification = decoded.value;
+            switch (notification.method) {
+              case "error": {
+                if (
+                  notification.params.willRetry === true &&
+                  isCodexRateLimited(notification.params.error) &&
+                  !crowded
+                ) {
+                  crowded = true;
+                  yield* sayProgress(pageDir, threadId, CROWDED);
                 }
-                if (typeof last["cachedInputTokens"] === "number") {
-                  tokens.cachedInputTokens += last["cachedInputTokens"];
-                }
-                if (typeof last["outputTokens"] === "number") {
-                  tokens.outputTokens += last["outputTokens"];
-                }
+                return;
               }
-            } else if (
-              method === "hook/completed" &&
-              (msgParams["turnId"] == null || msgParams["turnId"] === turnId)
-            ) {
-              const run = asRecord(msgParams["run"]);
-              if (run !== undefined) {
-                yield* record("turn_hook_completed", {
-                  hookEvent: run["eventName"],
-                  status: run["status"],
-                  ...(run["durationMs"] != null
-                    ? { durationMs: run["durationMs"] }
-                    : {}),
-                });
+              case "thread/tokenUsage/updated": {
+                const last = notification.params.tokenUsage?.last;
+                if (last != null) {
+                  tokens.modelRequests += 1;
+                  tokens.inputTokens += last.inputTokens ?? 0;
+                  tokens.cachedInputTokens += last.cachedInputTokens ?? 0;
+                  tokens.outputTokens += last.outputTokens ?? 0;
+                }
+                return;
               }
-            } else if (
-              (method === "item/started" || method === "item/completed") &&
-              (msgParams["turnId"] == null || msgParams["turnId"] === turnId)
-            ) {
-              const item = asRecord(msgParams["item"]);
-              if (item === undefined) return;
-              const itemId = typeof item["id"] === "string" ? item["id"] : "";
-              if (method === "item/started") {
-                const at =
-                  typeof msgParams["startedAtMs"] === "number"
-                    ? msgParams["startedAtMs"]
-                    : 0;
+              case "hook/completed": {
+                const { params } = notification;
+                if (params.turnId != null && params.turnId !== turnId) return;
+                const run = params.run;
+                if (run != null) {
+                  yield* record("turn_hook_completed", {
+                    hookEvent: run.eventName,
+                    status: run.status,
+                    ...(run.durationMs != null ? { durationMs: run.durationMs } : {}),
+                  });
+                }
+                return;
+              }
+              case "item/started": {
+                const { params } = notification;
+                if (params.turnId != null && params.turnId !== turnId) return;
+                const item = params.item;
+                if (item == null) return;
+                const itemId = item.id ?? "";
+                const at = params.startedAtMs ?? 0;
                 itemStartedAt.set(itemId, at);
                 yield* record("turn_item_started", {
                   itemId,
-                  itemType: item["type"],
+                  itemType: item.type,
                   itemAtMs: at,
                 });
                 return;
               }
-              const at =
-                typeof msgParams["completedAtMs"] === "number"
-                  ? msgParams["completedAtMs"]
-                  : 0;
-              const itemStart = itemStartedAt.get(itemId);
-              itemStartedAt.delete(itemId);
-              yield* record("turn_item_completed", {
-                itemId,
-                itemType: item["type"],
-                itemAtMs: at,
-                ...(itemStart !== undefined ? { durationMs: at - itemStart } : {}),
-                ...(item["status"] ? { status: item["status"] } : {}),
-                ...(item["exitCode"] != null ? { exitCode: item["exitCode"] } : {}),
-              });
-              if (
-                item["type"] === "agentMessage" &&
-                item["phase"] === "commentary" &&
-                typeof item["text"] === "string" &&
-                !announced
-              ) {
-                announced = true;
-                crowded = false;
-                yield* sayProgress(pageDir, threadId, collapse(item["text"]));
+              case "item/completed": {
+                const { params } = notification;
+                if (params.turnId != null && params.turnId !== turnId) return;
+                const item = params.item;
+                if (item == null) return;
+                const itemId = item.id ?? "";
+                const at = params.completedAtMs ?? 0;
+                const itemStart = itemStartedAt.get(itemId);
+                itemStartedAt.delete(itemId);
+                yield* record("turn_item_completed", {
+                  itemId,
+                  itemType: item.type,
+                  itemAtMs: at,
+                  ...(itemStart !== undefined ? { durationMs: at - itemStart } : {}),
+                  ...(item.status ? { status: item.status } : {}),
+                  ...(item.exitCode != null ? { exitCode: item.exitCode } : {}),
+                });
+                if (
+                  item.type === "agentMessage" &&
+                  item.phase === "commentary" &&
+                  item.text != null &&
+                  !announced
+                ) {
+                  announced = true;
+                  crowded = false;
+                  yield* sayProgress(pageDir, threadId, collapse(item.text));
+                }
+                return;
               }
             }
           });
@@ -953,7 +947,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         let status: unknown;
         let fault: { readonly error?: string; readonly detail?: string };
         if (streamOutcome._tag === "Success") {
-          status = streamOutcome.success["status"] ?? null;
+          status = streamOutcome.success.status ?? null;
           fault = terminalFault(streamOutcome.success);
         } else {
           yield* interruptTurn(endpoint, threadId, turnId, fields);
@@ -1035,7 +1029,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         pending.length = 0;
         yield* logAgent("turn_abandoned_interrupt_completed", {
           eventId,
-          turnId: turn["id"],
+          turnId: turn.id,
           durationMs: yield* elapsedMs(startedMs),
         });
       });
@@ -1137,10 +1131,11 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               pending,
             ).pipe(Effect.result);
             if (resumeRes._tag === "Failure") return null;
-            const statusObj = asRecord(
-              asRecord(resumeRes.success["thread"])?.["status"],
-            );
-            if (statusObj?.["type"] === "active") {
+            const resumed = decodeThreadStatusResult(resumeRes.success);
+            if (
+              Option.isSome(resumed) &&
+              resumed.value.thread?.status?.type === "active"
+            ) {
               yield* endUnfollowedTurn(conn, threadId, pending, eventId);
             }
             yield* sessions.closeTurn(threadId).pipe(Effect.ignore);
@@ -1161,13 +1156,13 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               },
               pending,
             );
-            const threadObj = asRecord(result["thread"]);
-            if (typeof threadObj?.["id"] !== "string") {
+            const startedThread = decodeThreadStartResult(result);
+            if (Option.isNone(startedThread)) {
               return yield* new RefusedError({
                 reason: "Codex App Server thread/start returned no thread id",
               });
             }
-            threadId = threadObj["id"];
+            threadId = startedThread.value.thread.id;
           }
 
           const started = yield* startTurnOnConnection(

@@ -6,6 +6,8 @@ runs:
     - uses: astral-sh/setup-uv@v7
       with:
         python-version: "3.12"
+        # Only pre-commit runs on uv, and a job that never ran it would fail in cleanup.
+        ignore-nothing-to-cache: true
     - uses: pnpm/action-setup@v6
     - uses: actions/setup-node@v7
       with:

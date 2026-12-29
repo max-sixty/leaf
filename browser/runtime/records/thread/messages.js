@@ -101,7 +101,6 @@ import { designName } from "../../base/design-readings.js";
 import {
   kindWordWith,
   LABEL_WORDS,
-  registeredTag,
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
 import { tagWord } from "../../lib/element-word.js";
@@ -114,7 +113,7 @@ import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
-import { registry } from "../../state/registry.js";
+import { registeredTag, registry } from "../../state/registry.js";
 import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom,               } from "../../base/state-atom.js";
 

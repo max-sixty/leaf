@@ -130,8 +130,8 @@ export const RUNTIME_PROJECTED_ATTRIBUTE = Object.freeze({
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   class: "class",
   viewMembers: "data-lf-view-members",
-  // The width of a flow's widest block, measured as it lays out
-  // (`readings/flow-reach.ts`; layouts.css).
+  // On a flow holding a block that can be wider than the prose, whose style holds that
+  // width (`readings/flow-reach.ts`; layouts.css).
   reach: "data-lf-reach",
   // Which of a box's children are panes, painted from them
   // (`readings/declared-marks.ts`; layouts.css).

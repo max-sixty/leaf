@@ -32,7 +32,7 @@
 import { pageRange, selectionBackward, selectionEnds } from "./native-selection.js";
 import { overCharacter } from "./geometry.js";
 import { CONTROLS, DIRECT_PRESSES, PRESSES, WORKS } from "./control-selectors.js";
-import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
+import { registry, tagsDeclaring } from "../state/registry.js";
 import { inputCount } from "./user-inputs.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
@@ -42,6 +42,7 @@ import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
 import { onPress, pressHolds, pressing, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
+import { bodyIsData } from "../lib/declared-fact.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import {
   closestAcross,

@@ -89,7 +89,6 @@ import {
   readingId,
   rowFaces,
   threadControl,
-  controlId,
 
 
 
@@ -113,6 +112,7 @@ import {
   askedFocus,
   contributionEntryRecord,
   contributionEntrySource,
+  controlId,
   pressContributionControl,
 } from "../../features/contribution-controls.js";
 import {

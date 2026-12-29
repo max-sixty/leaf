@@ -15,6 +15,7 @@ import { errorMessage } from "../../../server/platform/refusals.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
 import distributionPayload from "../../distribution-payload.json" with { type: "json" };
 import { asUserError, decodeJson, tryAsync, tryUser, userError } from "./cli.ts";
+import type { LeafRunner } from "./fixtures.ts";
 import { armEnvironment, scrubApiKeys } from "./harnesses/environment.ts";
 import {
   HARNESSES,
@@ -23,7 +24,6 @@ import {
   MODELS,
   priceUsage,
 } from "./harnesses/models.ts";
-import { refreshComposition, safeRealPath } from "./page-fixtures.ts";
 import { mergeBase, runChecked, runProcess } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
@@ -62,9 +62,9 @@ export const pairedBaseFlag = Flag.String("base").pipe(
 export const optionalBaseFlag = Flag.String("base").pipe(
   Flag.withOptionalValue(""),
   Flag.optional,
-  Flag.withMetavar("REF"),
+  Flag.withMetavar("[REF]"),
   Flag.withDescription(
-    "Also run the merge base with origin/main, or REF (--base=REF).",
+    "Also run the merge base with origin/main, or REF (--base=REF). Without REF, put it after any arguments.",
   ),
 );
 
@@ -89,27 +89,42 @@ export const describeArms = (arms: Readonly<Record<string, string>>): string =>
     .map(([name, commit]) => `${name} ${commit.slice(0, 10)}`)
     .join(" vs ");
 
-/** Run `<armDir>/bin/leaf` under an isolated state home and clean environment. */
-export const runArmLeaf = Effect.fn("arms.runArmLeaf")(function* (
+interface ArmLeafRunnerOptions {
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly cwd?: string;
+}
+
+interface ArmLeafOptions extends ArmLeafRunnerOptions {
+  readonly stdin?: string;
+}
+
+/** Run `<armDir>/bin/leaf` and return `{ stdout, stderr, exitCode }` without failing on non-zero exit. */
+export const execArmLeaf = Effect.fn("arms.execArmLeaf")(function* (
   armDir: string,
   stateDir: string | null,
   args: ReadonlyArray<string>,
-  options?: {
-    readonly stdin?: string;
-    readonly env?: Readonly<Record<string, string | undefined>>;
-    readonly cwd?: string;
-  },
+  options?: ArmLeafOptions,
 ) {
   const env = armEnvironment({
     ...(stateDir !== null ? { XDG_STATE_HOME: stateDir } : {}),
     ...options?.env,
   });
-  const result = yield* runProcess(path.join(armDir, "bin", "leaf"), args, {
+  return yield* runProcess(path.join(armDir, "bin", "leaf"), args, {
     cwd: options?.cwd ?? REPO_ROOT,
     env,
     extendEnv: false,
     ...(options?.stdin !== undefined ? { stdin: options.stdin } : {}),
   });
+});
+
+/** Run `<armDir>/bin/leaf` under an isolated state home and clean environment. */
+export const runArmLeaf = Effect.fn("arms.runArmLeaf")(function* (
+  armDir: string,
+  stateDir: string | null,
+  args: ReadonlyArray<string>,
+  options?: ArmLeafOptions,
+) {
+  const result = yield* execArmLeaf(armDir, stateDir, args, options);
   if (result.exitCode === 0) return result.stdout;
   const output = `${result.stdout}\n${result.stderr}`.trim();
   const last = output
@@ -120,6 +135,21 @@ export const runArmLeaf = Effect.fn("arms.runArmLeaf")(function* (
   const cmd = `leaf ${args.join(" ")} exited ${result.exitCode}`;
   return yield* userError(last !== undefined ? `${last}\n${cmd}:\n${output}` : cmd);
 });
+
+/** Bind `<armDir>/bin/leaf` (and optional `stateDir` / `options`) into a `LeafRunner`. */
+export const armLeafRunner =
+  (
+    armDir: string,
+    stateDir: string | null = null,
+    options?: ArmLeafRunnerOptions,
+  ): LeafRunner =>
+  (args, stdin) =>
+    runArmLeaf(
+      armDir,
+      stateDir,
+      args,
+      stdin !== undefined ? { ...options, stdin } : options,
+    );
 
 /** Start `leaf server run --lifetime temporary` for `pageDir` inside `Scope` and return its URL. */
 export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
@@ -336,24 +366,4 @@ export const chooseArms = Effect.fn("arms.chooseArms")(function* (
   const baseDir = yield* extractCommittedArm(baseCommit, scratch, { paths });
   yield* runArmLeaf(baseDir, path.join(scratch, "check-base"), ["--root"]);
   return { base: { directory: baseDir, commit: baseCommit }, head };
-});
-
-/** The authored source file `arm` builds: `source` itself unless `authored` reads `base`'s copy. */
-export const armSource = Effect.fn("arms.armSource")(function* (
-  arms: Arms,
-  arm: ArmName,
-  source: string,
-  authored: boolean,
-) {
-  if (!(authored && arm === "base") || !arms.base) return source;
-  const rel = path.relative(safeRealPath(REPO_ROOT), safeRealPath(source));
-  if (rel.startsWith("..") || path.isAbsolute(rel)) {
-    return yield* userError("--authored needs a source inside this checkout");
-  }
-  const own = path.join(arms.base.directory, rel);
-  yield* refreshComposition(own);
-  if (!fs.existsSync(own)) {
-    return yield* userError(`${rel} is not present in the base arm`);
-  }
-  return own;
 });

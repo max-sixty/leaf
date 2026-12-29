@@ -25,7 +25,7 @@ import {
   PageNotReadyError,
   ProbeTimeoutError,
 } from "../../../../server/render/readiness.ts";
-import type * as PaneRegionsMod from "../../../leaf_dev/in_page/pane_regions.ts";
+import type * as PaneRegionsMod from "../../../in_page/pane_regions.ts";
 import {
   inPage,
   launchHeadlessShell,
@@ -36,9 +36,7 @@ import {
 } from "../../lib/browser.ts";
 import { tryAsync } from "../../lib/cli.ts";
 
-const paneRegions = inPage<typeof PaneRegionsMod>(
-  "dev/leaf_dev/in_page/pane_regions.js",
-);
+const paneRegions = inPage<typeof PaneRegionsMod>("dev/in_page/pane_regions.js");
 
 // Enough presses to cross the chrome and every pane of a dense workspace. A walk that
 // returns to its first stop has seen every stop.

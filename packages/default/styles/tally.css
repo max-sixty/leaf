@@ -1,6 +1,6 @@
-/* lf-tally: a region's questions still to answer, in a chip (chip.css) as a header's are,
+/* lf-tally: a region's questions still to answer, in a tag (`.lf-tag`) as a header's are,
  * after an optional Next question button while any question waits on the user (lf-tally.ts
- * says why it leads). The chip wears the user's ok tone while any question waits on the
+ * says why it leads). The tag wears the user's ok tone while any question waits on the
  * user, the agent's accent tone while only the agent owes an answer, and neutral ink once
  * settled or with none waiting (tokens.css, "Leaf's own marks"). */
 lf-tally {
@@ -14,7 +14,7 @@ lf-tally {
 lf-tally .lf-tally-count {
   white-space: nowrap;
 }
-/* Next question stands in a header row beside the chips at their type size, as tall as
+/* Next question stands in a header row beside the tags at their type size, as tall as
  * the layer's aim floor, so the row keeps the height its title gives it. */
 lf-tally .lf-tally-next {
   font: var(--lf-font-small);

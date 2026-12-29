@@ -39,8 +39,8 @@ Every command runs on that machine over the SSH file this writes:
   --first\`. \`agent-device help workflow\` says the rest. Each command takes some seconds,
   so join several with \`;\` in one SSH command.
 - **Leaf**: a clone of \`main\` in \`leaf/\`, so start with \`cd leaf\`. For a pushed branch,
-  \`git fetch origin BRANCH && git checkout FETCH_HEAD\`. \`(trap "" HUP; exec uv run
-  leaf-dev preview EXAMPLE) > ~/preview 2>&1 < /dev/null &\` serves an example, or an
+  \`git fetch origin BRANCH && git checkout FETCH_HEAD\`. \`(trap "" HUP; exec
+  dev/leaf-dev preview EXAMPLE) > ~/preview 2>&1 < /dev/null &\` serves an example, or an
   \`.html\` file with \`--source\`, past the end of the SSH command. Open the address it
   prints on the phone. An Android phone first needs its port: \`adb reverse tcp:PORT
   tcp:PORT\`.

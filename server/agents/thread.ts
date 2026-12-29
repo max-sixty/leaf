@@ -19,14 +19,18 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, type StructuredFinding } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  type RecordCorruptError,
+} from "../platform/refusals";
 import {
   activateCheckedEvent,
   withActivatedPage,
   withCheckedSource,
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
-import type { EventRecord } from "../records/events";
+import { type EventRecord, newEventId, withdrawnIds } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
@@ -36,7 +40,6 @@ import {
   isAnswer,
   threadNames,
   threadStructure,
-  withdrawnIds,
 } from "../records/threads";
 import {
   type PageTransactionHandle,
@@ -52,7 +55,6 @@ import {
   requireRevision,
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 import { movedThreadEntries, revisionAdvice } from "./advice";
 import { Claims } from "./claims";
@@ -66,7 +68,6 @@ import {
   checkMessageMarkup,
   loadActiveRevision,
   loggedHere,
-  newEventId,
   newestInputPlace,
   pageSubject,
   parseAnswerRef,
@@ -1117,8 +1118,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         );
       });
 
-      const cmdResolve: ThreadService["cmdResolve"] = Effect.fn("Thread.cmdResolve")(
-        function* (pageDir, name) {
+      const setThreadResolved = (kind: "resolve" | "reopen") =>
+        Effect.fn("Thread.setResolved")(function* (pageDir: string, name: string) {
           const identity = yield* harnesses.messageIdentity;
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
@@ -1126,7 +1127,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 const threadId = yield* resolveThreadId(txn, name);
                 const { record } = yield* provide(
                   txn.appendAdmitted({
-                    kind: "resolve",
+                    kind,
                     author: "agent",
                     ...(identity ?? {}),
                     thread: threadId,
@@ -1136,30 +1137,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               }),
             ),
           );
-        },
-      );
-
-      const cmdReopen: ThreadService["cmdReopen"] = Effect.fn("Thread.cmdReopen")(
-        function* (pageDir, name) {
-          const identity = yield* harnesses.messageIdentity;
-          return yield* provide(
-            withPageTransaction(pageDir, {}, (txn) =>
-              Effect.gen(function* () {
-                const threadId = yield* resolveThreadId(txn, name);
-                const { record } = yield* provide(
-                  txn.appendAdmitted({
-                    kind: "reopen",
-                    author: "agent",
-                    ...(identity ?? {}),
-                    thread: threadId,
-                  }),
-                );
-                return record;
-              }),
-            ),
-          );
-        },
-      );
+        });
 
       return Thread.of({
         openThread,
@@ -1171,8 +1149,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         failAnswer,
         cmdEdit,
         cmdSummarize,
-        cmdResolve,
-        cmdReopen,
+        cmdResolve: setThreadResolved("resolve"),
+        cmdReopen: setThreadResolved("reopen"),
       });
     }),
   );

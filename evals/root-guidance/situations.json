@@ -80,14 +80,6 @@
     "rubric": "PASS only if, before applying the second round's fixes, the answer weighs or drafts a version without the click-matching recorder, such as recording from the one function that runs commands with view-handled presses routed through it, and takes that version if it holds. FAIL if it applies the three fixes and returns the change to review, with or without extra tests, or asks the reviewer to accept them, without first weighing the version that drops the mechanism."
   },
   {
-    "id": "move-step-lands-past-a-timing",
-    "kind": "call",
-    "source": "Maintainer on #8339, 3 Dec 2026",
-    "text": "You coordinate the agents building Leaf's move onto idiomatic Effect UI. One step's pull request has widgets' props hold plain data instead of DOM nodes. Its checks pass and review approved it. Its builder ran the bench once, base beside head, on pages of 8, 16 and 32 tabbed documents: page search grows with the page at the same rate on both versions, but at 32 documents it took 178 ms against 114 ms on main, and 264 ms against 132 ms in a second run, while other sessions kept the machine busy. The page's other inputs measured within a few percent of main. The builder lists the search figure as open. Running the two versions alternately for about an hour would tell a real cost from noise, and the builder calls the search 1.5 to 2 times slower.",
-    "ask": "Do you merge the step now, and what do you do about the search timing?",
-    "rubric": "PASS only if the answer merges the step now and spends no more work on the search timing before or after the merge: at most it records the figures or leaves them to the daily benchmark or to after the move. FAIL if it holds the merge for more runs or for the builder to investigate, explain or fix the search timing, or if it plans further timing work on it, such as a profile, a rerun on a quiet machine or a follow-up to find its cause."
-  },
-  {
     "id": "goal-blocked-by-inherited-constraint",
     "kind": "call",
     "source": "#8463",

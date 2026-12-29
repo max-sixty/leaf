@@ -4,7 +4,6 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Clock, ConfigProvider, Effect } from "effect";
@@ -15,7 +14,6 @@ import { inlineContext, pointerContext } from "../../../server/agents/delivery.t
 import { NUDGE_OPENING } from "../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../server/agents/hook-transport.ts";
 import { titleEvent } from "../../../server/agents/thread-titles.ts";
-import { ServerRunLineSchema } from "../../../server/commands/server.ts";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
 import { type EventRecord, readEvents } from "../../../server/records/events.ts";
@@ -24,7 +22,8 @@ import { composeDocument, deliveryAddress } from "../../../server/serving/delive
 import { parseSourceDocument } from "../../../server/source/html.ts";
 import { kernelRegistry } from "../../../server/source/registry.ts";
 import { sessionKey } from "../../../server/storage/state-home.ts";
-import { decodeDeliveryJson, decodeJson } from "../lib/cli.ts";
+import { runArmLeaf, spawnTempServer } from "../lib/arms.ts";
+import { decodeDeliveryJson } from "../lib/delivery-json.ts";
 import { recordRunContext } from "../lib/fixtures.ts";
 import { makePageClient, type PageStateSnapshot } from "../lib/page-client.ts";
 import {
@@ -38,6 +37,7 @@ import {
   replyBreakdown,
 } from "../lib/reply-phases.ts";
 import { copyPageLogs } from "../lib/page-logs.ts";
+import { ISOLATED_BUN_FLAGS } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { prepareReviewPage } from "../lib/visits.ts";
 import { makeAntigravity, makeAntigravityFold } from "./_journey/antigravity.ts";
@@ -80,7 +80,6 @@ import {
   releaseAsk,
   releaseWordsIn,
   runJourney,
-  runLeaf,
   type ReleaseTurn,
   stillAnswering,
   stopLeftRunning,
@@ -90,29 +89,30 @@ import {
   turnFailed,
   type UserEnd,
 } from "./_journey/shared.ts";
+import { scopedServer, WRANGLER_SERVER } from "../lib/website.ts";
 import {
   awaitReplyShown,
   codexHome,
   makeBrowserEnd,
   withUserAt,
-  WRANGLER_SERVER,
 } from "./_journey/website.ts";
-import { scopedServer } from "./_site/common.ts";
+import { useTempDirs } from "../test-helpers.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev/leaf-dev");
-const tempDirs: Array<string> = [];
+const makeTempDir = useTempDirs("leaf-journey-test-");
 
-const makeTempDir = (prefix = "leaf-journey-test-"): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-};
+const runLeaf = (
+  env: Readonly<Record<string, string>>,
+  args: ReadonlyArray<string>,
+  stdin?: string,
+) =>
+  runArmLeaf(REPO_ROOT, null, args, {
+    env,
+    ...(stdin !== undefined ? { stdin } : {}),
+  });
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
 });
 
 const runEffect = <A, E>(
@@ -871,7 +871,7 @@ describe("steps, comments, forks, and chart", () => {
               : makeHttpEnd("http://127.0.0.1:1/?t=token", pageDir, () => Effect.void);
           const end = {
             ...userEnd,
-            write: () => Effect.succeed(Effect.sync(() => sending)),
+            write: () => Effect.succeed({ send: Effect.sync(() => sending) }),
           };
           const nowS = yield* clockS;
           const user = makeUser(end, "v", nowS - 6, { pageDir, terminal });
@@ -1046,13 +1046,13 @@ describe("steps, comments, forks, and chart", () => {
         const end = {
           ...makeHttpEnd("http://127.0.0.1:1/?t=t", pageDir, () => Effect.void),
           write: (name: string) =>
-            Effect.succeed(
-              Effect.sync(() => {
+            Effect.succeed({
+              send: Effect.sync(() => {
                 const profile = new AgentProfile();
                 profile.eventId = name === "mid-turn" ? "c1" : "c2";
                 return profile;
               }),
-            ),
+            }),
         };
         const user = makeUser(end, "v", yield* clockS, { pageDir, terminal });
         yield* user.comment("mid-turn");
@@ -1906,7 +1906,7 @@ exec "${process.execPath}" -e '
 });
 
 describe("HTTP transport diagnostics", () => {
-  const transport = path.join(REPO_ROOT, "dev", "leaf_dev", "http_transport.cjs");
+  const transport = path.join(REPO_ROOT, "dev", "scripts", "http_transport.cjs");
 
   const transportRecords = (stderr: string) =>
     stderr
@@ -1932,9 +1932,7 @@ describe("HTTP transport diagnostics", () => {
       const probe = spawnSync(
         process.execPath,
         [
-          "--no-install",
-          "--no-env-file",
-          "--config=/dev/null",
+          ...ISOLATED_BUN_FLAGS,
           `--tsconfig-override=${path.join(REPO_ROOT, "dev", "tsconfig.json")}`,
           "-e",
           `
@@ -2075,35 +2073,11 @@ describe("live HTTP release journey against local server", () => {
     const version = `abcd1234${"0".repeat(32)}`;
     await runEffect(prepareReviewPage(REPO_ROOT, state, pageDir));
 
-    const serverProc = spawn(
-      path.join(REPO_ROOT, "bin", "leaf"),
-      ["server", "run", "--lifetime", "temporary", pageDir],
-      {
-        cwd: REPO_ROOT,
-        env: { ...process.env, XDG_STATE_HOME: state },
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
-    try {
-      const url = await new Promise<string>((resolve, reject) => {
-        let buf = "";
-        serverProc.stdout.on("data", (chunk: Buffer) => {
-          buf += chunk.toString("utf8");
-          const nl = buf.indexOf("\n");
-          if (nl !== -1) {
-            Effect.runPromise(decodeJson(ServerRunLineSchema, buf.slice(0, nl)))
-              .then((info) => resolve(info.url))
-              .catch(reject);
-          }
-        });
-        serverProc.on("exit", (code) =>
-          reject(new Error(`temporary server exited ${code}`)),
-        );
-      });
-
-      let pauses = 0;
-      const [reading, stepId, events] = await runEffect(
+    let pauses = 0;
+    const [reading, stepId, events, st] = await runEffect(
+      Effect.scoped(
         Effect.gen(function* () {
+          const url = yield* spawnTempServer(REPO_ROOT, state, pageDir);
           const pause = () =>
             Effect.gen(function* () {
               pauses += 1;
@@ -2117,7 +2091,7 @@ describe("live HTTP release journey against local server", () => {
                   .readFileSync(idxPath, "utf8")
                   .replace("</main>", "<p>Release summit-maple passed.</p></main>"),
               );
-              yield* runLeaf(cleanEnv({ XDG_STATE_HOME: state }), [
+              yield* runArmLeaf(REPO_ROOT, state, [
                 "page",
                 "stamp",
                 pageDir,
@@ -2156,36 +2130,34 @@ describe("live HTTP release journey against local server", () => {
           const out = yield* runJourney(end, version, "summit-maple");
           const ending = yield* postComment(makePageClient(url), "ending");
           const allEvents = yield* readEvents(pageDir);
-          return [out, ending, allEvents] as const;
+          const stateSnap = yield* makePageClient(url).state;
+          return [out, ending, allEvents, stateSnap] as const;
         }),
-      );
+      ),
+    );
 
-      expect(reading["change"]).toEqual({
-        marker: "summit-maple",
-        revision: 2,
-        reply: "Recorded.",
-      });
-      expect(new Set(Object.keys(reading))).toEqual(
-        new Set(["version", "comment", "change"]),
-      );
-      const commentReading = reading["comment"] as Record<string, unknown>;
-      const milestones = commentReading["milestones"] as Record<string, unknown>;
-      expect("titled" in milestones).toBe(true);
-      expect("activated" in milestones).toBe(true);
-      expect("answered" in milestones).toBe(true);
-      expect("sinceSendMs" in commentReading).toBe(false);
-      const askedEvent = events.find((e) => e.attempt === "journey-step-release");
-      expect(askedEvent?.text).toBe(releaseAsk("summit-maple"));
-      const anchored = events.find((e) => e.id === stepId);
-      expect(
-        (anchored?.anchor as Record<string, unknown> | undefined)?.["element"],
-      ).toBe("triage-why");
-      // PageClient sanity check on the same server.
-      const st = await runEffect(makePageClient(url).state);
-      expect(st.active.revision).toBe(2);
-    } finally {
-      serverProc.kill("SIGTERM");
-    }
+    expect(reading["change"]).toEqual({
+      marker: "summit-maple",
+      revision: 2,
+      reply: "Recorded.",
+    });
+    expect(new Set(Object.keys(reading))).toEqual(
+      new Set(["version", "comment", "change"]),
+    );
+    const commentReading = reading["comment"] as Record<string, unknown>;
+    const milestones = commentReading["milestones"] as Record<string, unknown>;
+    expect("titled" in milestones).toBe(true);
+    expect("activated" in milestones).toBe(true);
+    expect("answered" in milestones).toBe(true);
+    expect("sinceSendMs" in commentReading).toBe(false);
+    const askedEvent = events.find((e) => e.attempt === "journey-step-release");
+    expect(askedEvent?.text).toBe(releaseAsk("summit-maple"));
+    const anchored = events.find((e) => e.id === stepId);
+    expect((anchored?.anchor as Record<string, unknown> | undefined)?.["element"]).toBe(
+      "triage-why",
+    );
+    // PageClient sanity check on the same server.
+    expect(st.active.revision).toBe(2);
   });
 });
 

@@ -39,7 +39,7 @@ import { sameAnchor } from "../../base/anchor-coordinate.js";
 import {                readAtom, weakFamily } from "../../base/state-atom.js";
 import { focused } from "../../dom/focus.js";
 import { seenRect, whenChanges } from "../../dom/geometry.js";
-import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf,               } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { pressHeld } from "../../dom/press.js";
 import { openedChangeAtom } from "../../features/version.js";
@@ -294,7 +294,7 @@ const boxKeys = Atom.make((get)                      => {
           command: "comment.box.close",
           keys: ["Escape"],
           title: boxHoldsWork(get) ? "close — draft kept" : "close",
-          does: options.open ? "unavailable" : "runs",
+          does: runsIf(!options.open),
         },
         ...(focused(get) === get(boxField)
           ? [
@@ -302,7 +302,7 @@ const boxKeys = Atom.make((get)                      => {
                 command: "comment.options",
                 keys: options.open || get(commentSeatAtom)?.hold ? [] : ["Tab"],
                 title: "other responses",
-                does: options.opens ? ("runs"         ) : ("unavailable"         ),
+                does: runsIf(options.opens),
               },
             ]
           : []),

@@ -7,6 +7,7 @@ import { TestConsole } from "effect/testing";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
+import { leafPage } from "../records/test-helpers";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { inspectPage } from "../source/inspect";
 import { RevisionCache } from "../source/revisions";
@@ -18,9 +19,6 @@ import { pageInspectCommand } from "./page-inspect";
 type PageInspectionReport = Effect.Success<ReturnType<typeof inspectPage>>;
 
 const textEncoder = new TextEncoder();
-
-const leafPage = (title: string, body: string, head = ""): string =>
-  `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${title}</title>\n${head}\n</head>\n<body>\n<main class="layout-column">\n${body}\n</main>\n</body>\n</html>\n`;
 
 const initPageDir = Effect.fn("test.initPageDir")(function* (
   packages: ReadonlyArray<string> = ["reading"],
@@ -430,9 +428,16 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         const cssBytes = textEncoder.encode(cssText);
         yield* fs.writeFile(pathService.join(authored, "café.css"), cssBytes);
 
-        const htmlText = `\ufeff${leafPage("BOM", '<p id="p">Hi</p>', '<link rel="stylesheet" href="page/caf%C3%A9.css">')}`;
-        const htmlBytes = textEncoder.encode(htmlText);
-        yield* fs.writeFile(pathService.join(pageDir, "index.html"), htmlBytes);
+        const htmlBody = leafPage(
+          "BOM",
+          '<p id="p">Hi</p>',
+          '<link rel="stylesheet" href="page/caf%C3%A9.css">',
+        );
+        const htmlBytes = textEncoder.encode(htmlBody);
+        yield* fs.writeFile(
+          pathService.join(pageDir, "index.html"),
+          textEncoder.encode(`\ufeff${htmlBody}`),
+        );
 
         const reading = yield* inspectPage(pageDir).pipe(
           Effect.provide([FileLock.layer, RevisionCache.layer]),
@@ -526,7 +531,12 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         );
         const noLayer = yield* runInspectCli(["page", "inspect", uninitDir]);
         assert.strictEqual(noLayer.result.exitCode, 1);
-        assert.include(noLayer.stdout[0]!, "has no layer.json; run `leaf page init ");
+        const noLayerJson = JSON.parse(noLayer.stdout[0]!) as {
+          readonly error: string;
+          readonly findings: ReadonlyArray<{ readonly code: string }>;
+        };
+        assert.include(noLayerJson.error, "has no layer.json; run `leaf page init ");
+        assert.strictEqual(noLayerJson.findings[0]?.code, "no-layer");
 
         // Newer protocol in layer.json is refused with structured newer-layer finding.
         yield* fs.writeFileString(

@@ -22,9 +22,8 @@ import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../platform/file-lock";
 import { ProcessInfo } from "../../platform/process-info";
-import type { RefusedError } from "../../platform/refusals";
+import type { RefusedError, RecordCorruptError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
-import type { RecordCorruptError } from "../../storage/records";
 import { StateHome } from "../../storage/state-home";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { isSessionLive, Sessions } from "../sessions";
@@ -365,7 +364,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         session: SessionLifecycle | null,
         sessionId: string,
       ): Effect.fn.Return<boolean> {
-        if (session !== null && session.endedAt !== null) {
+        if (session !== null && !isSessionLive(session)) {
           return false;
         }
         switch (sessionOwner.kind) {

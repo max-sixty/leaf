@@ -1,14 +1,12 @@
 /** The press check over the floating panel's views: every control in Questions and
  *  every listed thread keeps its face while its gesture travels and takes the next
  *  press without swallowing it (`AGENTS.md`, "Responsiveness"). */
-import { serveShipReview } from "../browser/navigation/helpers.ts";
 import {
   expandResolvedThreads,
   openPanelThread,
   openQuestions,
   openThreads,
 } from "../harness/actions.ts";
-import { serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import type { ServeFixture } from "../harness/serve.ts";
 import { panelView, waitUntilReady } from "../harness/waits.ts";
@@ -24,22 +22,21 @@ const PAGES = [
   // A single choice in Questions, and threads with Resolve, Reopen and reactions.
   {
     name: "ship-review",
-    open: serveShipReview,
+    open: (serve: ServeFixture) => serve.authored("ship-review"),
     controls: ["Resolve thread", "Reopen", "👍"],
     gestures: ["action", "undo", "reopen"],
   },
   // A multiple choice with Done, and a suggestion's Accept.
   {
     name: "deck",
-    open: (serve: ServeFixture) => serveExample(serve, "developer/deck"),
+    open: (serve: ServeFixture) => serve.authored("deck"),
     controls: ["Accept", "Done"],
     gestures: ["action", "undo"],
   },
   // A required draft's Edit.
   {
     name: "command-hub",
-    open: (serve: ServeFixture) =>
-      serveExample(serve, "../tests/fixtures/pages/command-hub"),
+    open: (serve: ServeFixture) => serve.authored("command-hub"),
     controls: ["Edit"],
     gestures: ["undo"],
   },

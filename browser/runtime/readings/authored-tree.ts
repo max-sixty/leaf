@@ -56,7 +56,7 @@ import {
 } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { builtIn } from "../lib/shadow-tree.js";
+import { builtIn, isShadowRoot, treesUnder } from "../lib/shadow-tree.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
@@ -191,17 +191,8 @@ export const freshKey = () => `~${++keys}`;
 
 /** The markup in `root` with every shadow root in it, its own included, written as the
  *  template that declares it, which `innerHTML` leaves out. */
-const markupOf = (root: Element | ShadowRoot): string => {
-  const shadowRoots: ShadowRoot[] = [];
-  const collect = ({ shadowRoot }: Element) => {
-    if (!shadowRoot) return;
-    shadowRoots.push(shadowRoot);
-    shadowRoot.querySelectorAll("*").forEach(collect);
-  };
-  if (root instanceof Element) collect(root);
-  root.querySelectorAll("*").forEach(collect);
-  return root.getHTML({ shadowRoots });
-};
+const markupOf = (root: Element | ShadowRoot): string =>
+  root.getHTML({ shadowRoots: treesUnder(root).filter(isShadowRoot) });
 
 /** The child of `element` that declares its shadow root. */
 const shadowTemplate = (element: Element) =>
@@ -403,11 +394,12 @@ export function walkSource(
       marks[RUNTIME_PROJECTED_ATTRIBUTE.target] = "_blank";
       if (!node.ns && showsWords(node)) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
     }
-    const isPane = marks["data-lf-reading-role"] === "pane";
+    const isPane = marks[kernelMarks["reading-role"].attribute] === "pane";
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
     if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
     else if (scrolls(node, marks)) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
-    const childExhibit = inExhibit || Object.hasOwn(marks, "data-lf-exhibit");
+    const childExhibit =
+      inExhibit || Object.hasOwn(marks, kernelMarks.exhibit.attribute);
     let foundPaneBody = false;
     const frozenChildren: SourceNode[] = node.children.map((child) => {
       if (typeof child === "string") return child;

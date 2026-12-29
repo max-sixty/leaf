@@ -1296,13 +1296,7 @@
   .lf-fp-icon > .lf-badges > .lf-fp-news-dot {
     display: none;
   }
-  /* Its count is of what waits on the user, so it wears the user's green (tokens.css,
-     "Leaf's own marks"): the green's ink as its ground, with the paper's words on it. The
-     brief check shown when Questions empties reuses the same pill in the same corner. */
-  .lf-fp-icon > .lf-badges > .lf-fp-badge {
-    background: var(--lf-ok-ink);
-    color: var(--lf-paper);
-  }
+  /* The brief check shown when Questions empties reuses the count's pill in its corner. */
   .lf-fp-icon[data-lf-cleared] > .lf-badges > .lf-fp-badge {
     padding: 0;
   }
@@ -2197,26 +2191,6 @@
     place-items: center;
     width: 16px;
     height: 1lh;
-    color: var(--lf-quiet);
-  }
-  .lf-fp-plan-step:is(
-      [data-lf-state="waiting"],
-      [data-lf-state="stalled"],
-      [data-lf-state="later"],
-      [data-lf-state="on_hold"]
-    )
-    > .lf-fp-plan-mark::before {
-    content: "";
-    display: block;
-    width: 8px;
-    height: 8px;
-    margin: 4px;
-    box-sizing: border-box;
-    border: 1.5px solid currentColor;
-    border-radius: 50%;
-  }
-  .lf-fp-plan-step[data-lf-state="done"] > .lf-fp-plan-mark {
-    color: var(--lf-ink);
   }
   .lf-fp-plan-step[data-lf-state="done"] > .lf-fp-plan-title,
   .lf-fp-plan-step[data-lf-state="dropped"] > .lf-fp-plan-title {
@@ -2224,12 +2198,6 @@
   }
   .lf-fp-plan-step[data-lf-state="dropped"] > .lf-fp-plan-title {
     text-decoration: line-through;
-  }
-  .lf-fp-plan-step[data-lf-state="failed"] > .lf-fp-plan-mark {
-    color: var(--lf-danger-ink);
-  }
-  .lf-fp-plan-step[data-lf-state="running"] > .lf-fp-plan-mark {
-    color: var(--lf-accent);
   }
   .lf-fp-plan-step[data-lf-state="running"] > .lf-fp-plan-title {
     font-weight: 600;

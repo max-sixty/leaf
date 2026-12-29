@@ -5,9 +5,14 @@ import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as DraftsCommentTargets from "../../../in_page/drafts_comment_targets.ts";
 import {
+  blurActive,
   openDevtools,
   openPanelThread,
+  painted,
+  pressKeys,
   selectionField,
+  selectionText,
+  selectWords,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -20,6 +25,7 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
   draftControl,
+  expectPanelSays,
   holdRoutes,
   openPage,
   rendered,
@@ -32,15 +38,10 @@ import {
 } from "../../harness/waits.ts";
 import {
   anchoredEvents,
-  blurActive,
   BOX,
   chooseCommentTarget,
   composeWith,
-  expectPanelSays,
   heardDraft,
-  painted,
-  press,
-  selectWords,
   withContext,
 } from "./helpers.ts";
 import { attachmentBoxes } from "./probes.ts";
@@ -99,9 +100,6 @@ const serveDatumSubject = (serve: ServeFixture, identified = false) =>
       },
     },
   );
-
-const selectionText = (page: Page) =>
-  page.evaluate(() => getSelection()?.toString() ?? "");
 
 test("completed page selection opens an empty comment without taking focus", async ({
   page,
@@ -353,7 +351,7 @@ test("undo scopes to passage, switching keeps draft, and re-selecting keeps sugg
 
   await compose(page, "#p0");
   await page.keyboard.type("x");
-  await press(page, "ArrowLeft", "End", "Backspace");
+  await pressKeys(page, "ArrowLeft", "End", "Backspace");
   await expect(field).toHaveJSProperty("value", "");
   await compose(page, "#p3");
   await page.keyboard.press("ControlOrMeta+z");
@@ -486,7 +484,7 @@ test("comment follows a new keyboard location while Resume recovers earlier draf
   await chooseCommentTarget(page, "#p3");
   const field = page.locator(BOX);
   await writeField(field, words);
-  await press(page, "Home", "ArrowRight");
+  await pressKeys(page, "Home", "ArrowRight");
   await rendered(page);
   await expect(page.locator(".lf-anchored-comment-box")).toHaveAttribute(
     "data-lf-placement",
@@ -505,7 +503,7 @@ test("comment follows a new keyboard location while Resume recovers earlier draf
   expect(Math.abs(af.x - bf.x - (at.x - bt.x))).toBeLessThanOrEqual(2);
   expect(Math.abs(af.y - bf.y - (at.y - bt.y))).toBeLessThanOrEqual(2);
 
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(field).toBeFocused();
   await expect(field).toBeInViewport();
   await expect(page.locator("#p3")).toBeInViewport();
@@ -517,7 +515,7 @@ test("comment follows a new keyboard location while Resume recovers earlier draf
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(field).toHaveJSProperty("value", words);
 
-  await press(page, "Home", "ArrowRight", "Shift+Tab");
+  await pressKeys(page, "Home", "ArrowRight", "Shift+Tab");
   await page.locator("#later-link").scrollIntoViewIfNeeded();
   await goToLink(page, "later-link");
   await expect(page.locator("#p41")).toBeFocused();
@@ -527,7 +525,7 @@ test("comment follows a new keyboard location while Resume recovers earlier draf
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "");
   await expect(field).toHaveAttribute("aria-label", /Paragraph 41/);
-  await press(page, "Escape", "g", "i");
+  await pressKeys(page, "Escape", "g", "i");
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", words);
   await expect(field).toHaveAttribute("aria-label", /Paragraph 3/);
@@ -615,7 +613,7 @@ test("Threads order, icon dot count, margin draft ink, reply/rewrite face, and l
   const thread = p41.locator(".lf-margin-marker");
   const preview = page.locator(".lf-margin-preview");
   await thread.click();
-  await press(page, "Escape", "c");
+  await pressKeys(page, "Escape", "c");
   const reply = preview.locator(".lf-page-thread leaf-text");
   await expect(reply).toBeFocused();
   const replyWords = "A reply with zirconium details.";
@@ -661,7 +659,7 @@ test("Threads order, icon dot count, margin draft ink, reply/rewrite face, and l
   const panel = page.locator(".lf-floating-panel");
   const mapList = page.locator(".lf-page-map-list");
   await blurActive(page);
-  await press(page, "g", "Shift+p");
+  await pressKeys(page, "g", "Shift+p");
   await expect(mapList).toContainText("More words added later");
   const search = page.locator(".lf-page-map-search input");
   await expect(search).toBeFocused();
@@ -670,7 +668,7 @@ test("Threads order, icon dot count, margin draft ink, reply/rewrite face, and l
   await expect(mapRows).toHaveCount(1);
   await expect(mapRows.first()).toHaveAccessibleName(/^Open thread:/);
   await expect(mapRows.first()).toContainText("Draft");
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await expect(page.locator(".lf-page-map-dialog")).toBeHidden();
 
   await mark.click();
@@ -701,14 +699,14 @@ test("Threads order, icon dot count, margin draft ink, reply/rewrite face, and l
   await expect(threadDot).toHaveCount(0);
   await reply.press("ControlOrMeta+a");
   await reply.press("Backspace");
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await expect(preview).toBeHidden();
   await expect(threadDot).toHaveCount(0);
   await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
 
   await thread.click();
   await writeField(reply, replyWords);
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await expect(preview).toBeHidden();
   await expect(mark).toHaveAccessibleName(/3 drafts unsent/);
 
@@ -735,7 +733,7 @@ test("unread news outranks a thread draft on its margin entry", async ({
   const reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text");
   await expect(reply).toBeFocused();
   await writeField(reply, "Holding an unsent reply.");
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   const dot = marker.locator(".lf-unread-dot");
   const faint = await tokenColour(page, "--lf-faint");
   await expect(dot).toHaveAttribute("data-lf-drafts", "");
@@ -760,12 +758,12 @@ test("unread news outranks a thread draft on its margin entry", async ({
   await expect(page.locator(".lf-margin-preview")).toContainText(
     "Fresh question from the agent.",
   );
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await expect(page.locator(".lf-margin-preview")).toBeHidden();
   await expect(dot).toHaveAttribute("data-lf-drafts", "");
   await expect(dot).toHaveCSS("background-color", faint);
   await blurActive(page);
-  await press(page, "g", "Shift+p");
+  await pressKeys(page, "g", "Shift+p");
   await expect(
     page.locator(".lf-page-map-list .lf-page-map-action").first(),
   ).toContainText("Your turn · Draft");
@@ -807,7 +805,7 @@ test("two drafts in one paragraph stand apart and reply draft outlasts resolve",
   expect(new Set(tops).size).toBe(2);
 
   await blurActive(page);
-  await press(page, "t", "c");
+  await pressKeys(page, "t", "c");
   const reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text");
   await expect(reply).toBeFocused();
   await writeField(reply, "A reply left unsent.");
@@ -881,7 +879,7 @@ test("mirrored datum retarget updates dismissed box without reopening it", async
     );
     await heardDraft(first, ctx!, words);
     await expect(first.locator(".lf-anchored-comment-box")).toBeHidden();
-    await press(first, "g", "i");
+    await pressKeys(first, "g", "i");
     await expect(first.locator(BOX)).toHaveJSProperty("value", words);
   });
 });
@@ -901,7 +899,7 @@ test("resume writing keeps editor identity, caret, and sent conversation", async
   await openPage(page, served.url);
   await composeWith(page, "#subject", "My original comment");
   const box = page.locator(BOX);
-  await press(page, "Home", "ArrowRight", "ArrowRight");
+  await pressKeys(page, "Home", "ArrowRight", "ArrowRight");
   const caret = await box.evaluate((el) => (el as HTMLTextAreaElement).selectionStart);
   await page.keyboard.press("Escape");
 
@@ -909,7 +907,7 @@ test("resume writing keeps editor identity, caret, and sent conversation", async
   await expect(page.locator("#editable .lf-draft-edit")).toBeFocused();
   // Focusing an editor is not an edit.
   await page.keyboard.press("Escape");
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(box).toBeFocused();
   await expect(box).toHaveJSProperty("value", "My original comment");
   expect(await box.evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(
@@ -933,18 +931,18 @@ test("resume writing keeps editor identity, caret, and sent conversation", async
   // The anchored comment box stays shut, so its box is not on the page to hold focus.
   await expect(page.locator("leaf-text:focus")).toHaveCount(0);
 
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(box).toBeFocused();
   await expect(box).toHaveJSProperty("value", "Mygi original comment");
   await expect(box).toHaveJSProperty("selectionStart", caret + 2);
   await sending(page, "first comment", () => page.keyboard.press("Enter"));
-  await press(page, "Escape", "g", "i");
+  await pressKeys(page, "Escape", "g", "i");
 
   const reply = page.locator("leaf-text[name=reply]:focus");
   await expect(reply).toBeVisible();
   await expect(reply).toHaveJSProperty("value", "");
   await writeField(reply, "Continue this thread");
-  await press(page, "Home", "ArrowRight", "Escape", "g", "i");
+  await pressKeys(page, "Home", "ArrowRight", "Escape", "g", "i");
   await expect(reply).toHaveJSProperty("value", "Continue this thread");
   expect(await reply.evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(
     1,
@@ -961,7 +959,7 @@ test("resume writing keeps editor identity, caret, and sent conversation", async
   await page.locator('#editable [data-lf-draft-action="edit"]').click();
   const edit = page.locator("#editable .lf-draft-edit");
   await writeField(edit, "Rewritten page text");
-  await press(page, "Home", "ArrowRight");
+  await pressKeys(page, "Home", "ArrowRight");
   // Escape and a press away both save; Tab leaves the edit open to resume.
   await page.keyboard.press("Tab");
   await expect(edit).not.toBeFocused();

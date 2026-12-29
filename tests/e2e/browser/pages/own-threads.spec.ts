@@ -1,13 +1,11 @@
 /** The example whose own widget draws its page's threads, as one chat: where its box
  *  writes, and what it shows as messages come and go. */
 import type { Locator, Page } from "playwright/test";
-import { textField, writeField } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
+import { appendAgentReply, textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import type { ServedPage } from "../../harness/serve.ts";
 import { openPage, sending } from "../../harness/waits.ts";
 import { dragWords } from "../send-placement/helpers.ts";
-import { appendAgentReply } from "../threads/support.ts";
 
 /** Write `words` in `box`, send them, and return the message the log holds for them. */
 async function send(page: Page, served: ServedPage, box: Locator, words: string) {
@@ -22,7 +20,7 @@ test("the lunch chat keeps its box as a comment is taken back, and shows what is
   serve,
 }) => {
   await page.setViewportSize({ width: 1440, height: 700 });
-  const served = await serveExample(serve, "developer/lunch-chat");
+  const served = await serve.authored("lunch-chat");
   await openPage(page, served.url);
   const chat = page.locator("#chat");
   const reply = textField(chat, { name: "Reply", exact: true });
@@ -56,7 +54,7 @@ test("the lunch chat carries a comment on a passage to its answer", async ({
   serve,
 }) => {
   await page.setViewportSize({ width: 1440, height: 700 });
-  const served = await serveExample(serve, "developer/lunch-chat");
+  const served = await serve.authored("lunch-chat");
   await openPage(page, served.url);
   const chat = page.locator("#chat");
   await dragWords(page.locator("#at-beans td").last(), "Beans on");

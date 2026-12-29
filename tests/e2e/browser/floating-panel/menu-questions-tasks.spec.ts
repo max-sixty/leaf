@@ -1,22 +1,37 @@
 /** Leaf menu, submenus, combobox search, copy link, Versions travel, failed-save reporting, and tabbed Questions/Tasks views in the floating panel. */
 import type { Locator, Page } from "playwright/test";
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  boxOf,
   openQuestions,
   openThreads,
   overPlainHttp,
+  pressKeys,
   saveSource,
+  showDone,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { tokenColour } from "../../harness/rings.ts";
-import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import {
+  leafJson,
+  leafPage,
+  LONG_PAGE,
+  runLeaf,
+  startWork,
+} from "../../harness/serve.ts";
 import {
   allowClipboard,
   closePanelMenu,
+  expectNear,
   openPage,
   panelMenu,
+  panelMenuAt,
   panelSettled,
   panelTab,
+  panelTabButton,
   previewParts,
   rendered,
   resized,
@@ -28,10 +43,8 @@ import {
 } from "../../harness/waits.ts";
 import { fieldPress } from "../drafts/helpers.ts";
 import { latestPress } from "../projection/helpers.ts";
-import { appendComment, expectClose } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
-  agentSaid,
+  claimPage,
   commandsRan,
   expectPlaceholder,
   expectRest,
@@ -43,23 +56,15 @@ import {
   fromBody,
   headOf,
   leafBtn,
-  leafJson,
   openTouchPage,
   openWithScript,
   panel,
-  panelMenuAt,
-  press,
   QUESTION_PAGE,
-  claimPage,
   settled,
-  showDone,
-  tabBtn,
   threadReading,
-  UNDO_PAGE,
-  userSaid,
   viewOf,
-  startWork,
 } from "./helpers.ts";
+import { UNDO_PAGE } from "../../harness/pages.ts";
 
 const menuRow = (menu: Locator, id: string) =>
   menu.locator(`.lf-fp-item[data-lf-row="${id}"]`);
@@ -132,7 +137,7 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
     await expect(
       about.getByRole("button", { name: "Copy Link", exact: true }),
     ).toBeVisible();
-    await press(refused, "Escape");
+    await pressKeys(refused, "Escape");
     await expect(
       (await panelMenu(refused)).locator('[data-lf-row="errors"]'),
     ).toHaveCount(0);
@@ -174,12 +179,12 @@ test("menu search finds rows, threads, commands, versions, and announces one com
     await search.fill("Capture area");
     await commandsRan.call("record", page);
     await rendered(page);
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await expect(page.locator("html")).toHaveAttribute("data-lf-capture-area", "");
     expect(await commandsRan.call("said", page)).toEqual([
       ["capture.area.open", "Enter"],
     ]);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(page.locator("html")).not.toHaveAttribute("data-lf-capture-area", "");
 
     const menu = await panelMenu(page);
@@ -198,13 +203,13 @@ test("menu search finds rows, threads, commands, versions, and announces one com
       menu.locator(".lf-fp-item:not(:disabled):not([tabindex='-1'])"),
     ).toHaveCount(0);
     await expectSelected(draw);
-    await press(page, "ArrowDown");
+    await pressKeys(page, "ArrowDown");
     await expect(search).toBeFocused();
     await expectSelected(items.last());
-    await press(page, "ArrowUp");
+    await pressKeys(page, "ArrowUp");
     await expect(search).toBeFocused();
     await expectSelected(draw);
-    await press(page, "ArrowUp");
+    await pressKeys(page, "ArrowUp");
     await expect(search).toBeFocused();
     await expectSelected(items.last());
 
@@ -220,24 +225,24 @@ test("menu search finds rows, threads, commands, versions, and announces one com
       await search.fill(words);
       await expect(items).toHaveText([last]);
     }
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(search).toBeFocused();
     await expect(search).toHaveValue("");
     await expect(annotations).toBeVisible();
     await search.fill("annotations");
     await expect(items.first()).toHaveAttribute("data-lf-row", "group:annotate");
     await expectSelected(items.first());
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(search).toHaveValue("");
     await expect(annotations).toBeVisible();
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await panelSettled(page, false);
 
     await panelMenu(page);
     await search.click();
     await page.keyboard.type("window long");
     await expect(items.first()).toContainText("Is the window long");
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await panelSettled(page, true, "thread");
     const back = headOf(page, ".lf-fp-back");
     await expect(back).toHaveAccessibleName("Back to Menu");
@@ -249,13 +254,13 @@ test("menu search finds rows, threads, commands, versions, and announces one com
     await panelMenu(page);
     await search.click();
     await page.keyboard.type("undo");
-    await press(page, "ArrowUp");
+    await pressKeys(page, "ArrowUp");
     await expectSelected(items.last());
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await expect(page.getByRole("combobox", { name: "Search commands" })).toHaveValue(
       "undo",
     );
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
   });
 
   await test.step("comment words find their titled thread and not Undo; version search opens versions", async () => {
@@ -275,15 +280,15 @@ test("menu search finds rows, threads, commands, versions, and announces one com
     await search.click();
     await page.keyboard.type("undo");
     await expectSelected(undoRow);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await page.keyboard.type("window long");
     await expect(undoRow).toHaveCount(0);
-    await press(page, "Enter");
+    await pressKeys(page, "Enter");
     await panelSettled(page, true, "thread");
     await expect(page.locator(".lf-fp-card .lf-page-thread")).toContainText(
       "Is the window long enough?",
     );
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
 
     await served.publish(
       2,
@@ -313,7 +318,7 @@ test("menu search finds rows, threads, commands, versions, and announces one com
       await search.click();
       await page.keyboard.type(typed);
       await expect(menuItems(menu)).toHaveText([`Ask Claude “${typed}”`]);
-      await press(page, "Enter");
+      await pressKeys(page, "Enter");
       await expect(field(page)).toBeFocused();
       await expectValue(page, typed);
       expect(
@@ -322,7 +327,7 @@ test("menu search finds rows, threads, commands, versions, and announces one com
           (el as HTMLTextAreaElement).selectionEnd,
         ]),
       ).toEqual([typed.length, typed.length]);
-      await press(page, "ControlOrMeta+Home", "Escape");
+      await pressKeys(page, "ControlOrMeta+Home", "Escape");
       await expectValue(page, typed);
     }
     await panelMenu(page);
@@ -401,16 +406,16 @@ test("menu groups, chevrons, Navigate routes, sub-views, and layers close cleanl
     await resized(page, 800, 400);
     await expect(search).toBeFocused();
     while ((await annotations.getAttribute("aria-selected")) !== "true")
-      await press(page, "ArrowDown");
-    await press(page, "Enter");
+      await pressKeys(page, "ArrowDown");
+    await pressKeys(page, "Enter");
     await panelSettled(page, true, "group");
     await expect(menuItems(view).first()).toBeFocused();
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await panelSettled(page, true, "menu");
     await expect(search).toBeFocused();
     await expect(annotations).toBeInViewport({ ratio: 1 });
     await resized(page, 1200, 900);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await panelSettled(page, false);
     await expect(leafBtn(page)).toBeFocused();
 
@@ -420,21 +425,21 @@ test("menu groups, chevrons, Navigate routes, sub-views, and layers close cleanl
     ).click();
     await panelSettled(page, false);
     await expect(leafBtn(page)).toBeFocused();
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(page.locator(".lf-legend-box")).toHaveCount(0);
 
-    await press(page, "t");
+    await pressKeys(page, "t");
     await writeField(field(page), "An unfinished reply");
     await menuRow(await panelMenu(page), "keyboard").click();
     const reference = page.locator(".lf-command-reference");
     await expect(reference).toBeVisible();
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(reference).toBeHidden();
     await expect(leafBtn(page)).toBeFocused();
-    await press(page, "t");
+    await pressKeys(page, "t");
     await expect(viewOf(page, "thread")).toBeVisible();
     await expectValue(page, "An unfinished reply");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
 
     await (
       await panelMenu(page)
@@ -478,7 +483,7 @@ for (const reduceMotion of [false, true] as const) {
     await floating(page, (await serve(LONG_PAGE, { comments: 1 })).url);
     if (reduceMotion) await page.emulateMedia({ reducedMotion: "reduce" });
     await leafBtn(page).click();
-    await press(page, "ArrowRight");
+    await pressKeys(page, "ArrowRight");
     const search = menuSearch(page);
     await expect(search).toBeFocused();
     const menu = viewOf(page, "menu");
@@ -487,19 +492,19 @@ for (const reduceMotion of [false, true] as const) {
       menu.locator(".lf-fp-item:not(:disabled):not([tabindex='-1'])"),
     ).toHaveCount(0);
 
-    await press(page, "ArrowDown");
+    await pressKeys(page, "ArrowDown");
     await expect(search).toBeFocused();
     await expectSelected(rows.first());
-    await press(page, "ArrowUp");
+    await pressKeys(page, "ArrowUp");
     await expectSelected(rows.last());
-    await press(page, "ArrowRight");
+    await pressKeys(page, "ArrowRight");
     await expect(await panelTab(page, "Questions")).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await press(page, "ArrowLeft");
+    await pressKeys(page, "ArrowLeft");
     await expect(search).toBeFocused();
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await panelSettled(page, false);
     await expect(leafBtn(page)).toBeFocused();
 
@@ -507,16 +512,16 @@ for (const reduceMotion of [false, true] as const) {
     await expect(search).toBeFocused();
     await page.keyboard.type("ver");
     await expect(search).toHaveValue("ver");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(search).toHaveValue("");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await panelSettled(page, false);
 
     const threads = viewOf(page, "threads");
     await leafBtn(page).focus();
-    await press(page, "g", "Shift+T");
+    await pressKeys(page, "g", "Shift+T");
     await expect(threads).toBeVisible();
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(threads).toHaveCount(0);
   });
 }
@@ -537,7 +542,7 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
     await expect(
       (await panelTab(page, "Questions")).locator(".lf-fp-count"),
     ).toHaveText("2");
-    await expect(tabBtn(page, "Tasks").locator(".lf-fp-count")).toHaveText("1");
+    await expect(panelTabButton(page, "Tasks").locator(".lf-fp-count")).toHaveText("1");
     await expect(head.locator("> *")).toHaveCount(1);
     await expect(summary).toHaveCSS("color", await tokenColour(page, "--lf-ink"));
   });
@@ -568,7 +573,7 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
       "Drafting the rollout plan for the schema migration across every cluster",
       "Checking",
     ]) {
-      task = await startWork(served.pageDir, line, isolatedSession.env, task);
+      task = await startWork(served.pageDir, line, isolatedSession.env, { task });
       await expect(head.locator("span").first()).toContainText(line);
       expect(await readBoxes()).toEqual(before);
     }
@@ -620,9 +625,9 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
     await row.click();
     await expect(view).toBeVisible();
     await expect(headOf(page, ".lf-fp-back")).toHaveAccessibleName("Back to Menu");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await panelSettled(page, true, "menu");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await panelSettled(page, false);
 
     await fromBody(page, "g", "Shift+V");
@@ -638,9 +643,9 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
 
     const versions = view.locator(".lf-fp-version > .lf-fp-item");
     await expect(versions.nth(1)).toBeFocused();
-    await press(page, "ArrowUp");
+    await pressKeys(page, "ArrowUp");
     await expect(versions.first()).toBeFocused();
-    await press(page, "End");
+    await pressKeys(page, "End");
     await expect(versions.nth(1)).toBeFocused();
     await expect(view.locator("[tabindex='0']")).toHaveCount(1);
 
@@ -661,15 +666,15 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
     await expect(shown).toHaveAccessibleName(/^v1\b/);
     await expect(shown).toBeFocused();
 
-    await press(page, "?");
+    await pressKeys(page, "?");
     const ref = page.locator(".lf-command-reference");
     await expect(
       ref.locator('[role=option][data-lf-command="panel.floating.versions.pick"] kbd'),
     ).toHaveText(["1–3"]);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(ref).toBeHidden();
     await expect(shown).toBeFocused();
-    await press(page, "1");
+    await pressKeys(page, "1");
     await expect(page).toHaveURL(/\/versions\/v1\b/);
   });
 });
@@ -693,9 +698,9 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   const failed = viewOf(page, "versions").locator(".lf-fp-failed");
   await expect(failed).toContainText("Latest edit couldn't be shown");
   await expect(failed.locator(".lf-fp-failed-error")).not.toBeEmpty();
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await panelSettled(page, true, "menu");
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await panelSettled(page, false);
 
   await saveSource(served, page, second);
@@ -712,7 +717,7 @@ test("the tabbed view is titled by its tab with Done folded under it", async ({
 }) => {
   const served = await serve(LONG_PAGE);
   const root = appendComment(served, "Is the window long enough?");
-  agentSaid(served, root, "Forty-eight hours covers the first cohort.", {
+  appendAgentReply(served, root, "Forty-eight hours covers the first cohort.", {
     responds: root,
   });
   await floating(page, served.url);
@@ -732,7 +737,7 @@ test("the tabbed view is titled by its tab with Done folded under it", async ({
   ]);
   await expect(heads).toHaveCount(0);
 
-  await tabBtn(page, "Tasks").click();
+  await panelTabButton(page, "Tasks").click();
   await expect(title).toHaveText("Tasks");
   await expect(page.locator(".lf-floating-panel .lf-rows-empty")).toHaveText(
     "No tasks.",
@@ -775,12 +780,12 @@ test("Questions shows message questions, holds thread news, returns on Back, and
       parseFloat((c as HTMLElement).style.minHeight),
       c.getBoundingClientRect().height,
     ]);
-    expectClose(least, height, 1);
+    expectNear(least, height, 1);
 
     await card.locator(".lf-fp-work-head .lf-fp-reply").click();
     await expect(viewOf(page, "thread")).toBeVisible();
     await writeField(field(page), "Ship #4812.");
-    await sending(page, "the answer", () => press(page, "ControlOrMeta+Enter"));
+    await sending(page, "the answer", () => pressKeys(page, "ControlOrMeta+Enter"));
     const back = page.locator(".lf-fp-back");
     await expect(back).toHaveAttribute("aria-label", "Back to Questions");
     await back.click();
@@ -789,7 +794,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
 
     await (await panelTab(page, "Threads")).click();
     await panelSettled(page, true, "threads");
-    userSaid(served, day, "Thursday.", { responds: day });
+    appendUserReply(served, day, "Thursday.", { responds: day });
     await told(page);
     await (await panelTab(page, "Questions")).click();
     await panelSettled(page, true, "work-list");
@@ -810,7 +815,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
     const notice = card.locator("[data-lf-news]");
     await expect(card.locator(".lf-msg")).toHaveCount(1);
     await expect(notice).toHaveCount(0);
-    agentSaid(served, asked, "Either one ships on Friday.");
+    appendAgentReply(served, asked, "Either one ships on Friday.");
     await told(page);
     await expect(notice).toBeVisible();
     await expect(card.locator(".lf-msg")).toHaveCount(1);
@@ -821,19 +826,19 @@ test("Questions shows message questions, holds thread news, returns on Back, and
   await test.step("replaces a question when the agent asks again in its thread", async () => {
     const served = await serve(LONG_PAGE);
     const root = appendComment(served, "Ship the release notes today.");
-    const asked = agentSaid(served, root, "Which build should ship?", {
+    const asked = appendAgentReply(served, root, "Which build should ship?", {
       responds: root,
       question: true,
-    });
+    }).id;
     await floating(page, served.url);
     await openQuestions(page);
     const msgs = page
       .locator(".lf-fp-work-item", { hasText: "Ship the release notes today." })
       .locator(".lf-msg");
     await expect(msgs.filter({ hasText: "Which build should ship?" })).toBeVisible();
-    const answer = userSaid(served, asked, "What's the difference?");
+    const answer = appendUserReply(served, asked, "What's the difference?").id;
     await told(page);
-    agentSaid(served, answer, "Which build ships, then?", {
+    appendAgentReply(served, answer, "Which build ships, then?", {
       responds: answer,
       question: [`message:${asked}`],
     });
@@ -888,7 +893,7 @@ test("Questions answers in place with Undo and Comment button opens the anchored
     ).toBeVisible();
     await expect(owed).toHaveText("2");
     expect(await boxOf(show)).toEqual(shown);
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expect(view).toHaveCount(0);
   });
 
@@ -903,7 +908,7 @@ test("Questions answers in place with Undo and Comment button opens the anchored
     await expect(showBtn).toBeVisible();
     const [cb, sb] = [await boxOf(commentBtn), await boxOf(showBtn)];
     expect(cb.x + cb.width).toBeLessThanOrEqual(sb.x + 1);
-    expectClose(cb.y, sb.y, 2);
+    expectNear(cb.y, sb.y, 2);
 
     await commentBtn.click();
     const editor = page.locator(".lf-response-control");
@@ -978,7 +983,7 @@ test("Questions groups by goal and Tasks shows plan steps by state", async ({
     "Threads 1",
   ]);
 
-  await press(page, "g", "Shift+A");
+  await pressKeys(page, "g", "Shift+A");
   await expect(title).toHaveText("Tasks");
   await expect(view.locator(".lf-fp-work-line .lf-fp-label")).toHaveText([
     "Write the note",
@@ -989,9 +994,9 @@ test("Questions groups by goal and Tasks shows plan steps by state", async ({
   await expect(outline).toHaveText(/^\s*Plan · Ship the migration\s*1 of 3$/);
   await expect(outline).toHaveAttribute("aria-expanded", "false");
   await expect(view.locator(".lf-fp-work-line")).toBeFocused();
-  await press(page, "ArrowUp");
+  await pressKeys(page, "ArrowUp");
   await expect(outline).toBeFocused();
-  await press(page, "Enter");
+  await pressKeys(page, "Enter");
   await expect(outline).toHaveText(/^\s*Plan$/);
   await expect(page.locator(".lf-fp-plan-goal")).toHaveText(
     /Ship the migration\s*1 of 3/,
@@ -1009,7 +1014,7 @@ test("Questions groups by goal and Tasks shows plan steps by state", async ({
   await steps.nth(2).locator(".lf-fp-plan-tag").click();
   await expect(title).toHaveText("Questions");
   await expect(await panelTab(page, "Questions")).toBeFocused();
-  await tabBtn(page, "Tasks").click();
+  await panelTabButton(page, "Tasks").click();
   await expect(outline).toHaveAttribute("aria-expanded", "true");
   await expect(detail).toBeVisible();
   await expect(await showDone(page)).toHaveCount(4);
@@ -1052,7 +1057,7 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
 
   await floating(page, served.url);
   await openQuestions(page);
-  await tabBtn(page, "Tasks").click();
+  await panelTabButton(page, "Tasks").click();
   const view = viewOf(page, "work-list");
   await showDone(page);
 
@@ -1109,7 +1114,7 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
   await page.reload();
   await waitUntilReady(page);
   await openQuestions(page);
-  await tabBtn(page, "Tasks").click();
+  await panelTabButton(page, "Tasks").click();
   await expect(page.getByRole("combobox", { name: "Show tasks as" })).toHaveValue(
     "summary",
   );
@@ -1157,7 +1162,7 @@ test("arriving answers and badge counts move nothing under mouse or finger", asy
         line.append(btn);
         return [words, line.getBoundingClientRect().height] as const;
       });
-      expectClose(withBtnH, wordsH, 0.5);
+      expectNear(withBtnH, wordsH, 0.5);
     });
   }
 
@@ -1216,7 +1221,7 @@ test("focusing the page field closes open tabbed views and Reply sits beside Sho
   await expect(replyBtn).toBeVisible();
   const [rb, sb] = [await boxOf(replyBtn), await boxOf(showBtn)];
   expect(rb.x + rb.width).toBeLessThanOrEqual(sb.x + 1);
-  expectClose(rb.y, sb.y, 2);
+  expectNear(rb.y, sb.y, 2);
 
   await fieldPress(page).click();
   await expect(questionsView).toBeVisible();
@@ -1228,7 +1233,7 @@ test("focusing the page field closes open tabbed views and Reply sits beside Sho
 
   await openQuestions(page);
   await page.locator(".lf-fp-close").focus();
-  await press(page, "Tab");
+  await pressKeys(page, "Tab");
   await expect(questionsView).toHaveCount(0);
   await expect(field(page)).toBeFocused();
 
@@ -1326,7 +1331,7 @@ test("an older version says so in the row, whose press or key opens the latest",
   await expect(latest.locator("kbd")).toHaveText(["g", "V", "l"]);
   await fromBody(page, "g", "Shift+V");
   await panelSettled(page, true, "versions");
-  await press(page, "l");
+  await pressKeys(page, "l");
   await expect(page).not.toHaveURL(/\/versions\//);
   await expectLatest();
 });

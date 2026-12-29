@@ -32,13 +32,9 @@ import { letGo } from "../../readings/let-go.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { documentHoldsKeysAtom, focused, onCurrentLocation } from "../../dom/focus.js";
 import { spell } from "../../dom/keyboard/bindings.js";
-import {
-  GO_TO_OPEN,
-  type KeyRow,
-  type KeyScope,
-} from "../../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
-import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
+import { keyReading, reachOf, sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
@@ -158,8 +154,7 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
   const { filter } = goTo;
   const typed = get(goToHints.typed.atom);
   const back = Boolean(filter || typed);
-  const there = (live: boolean): KeyRow["does"] => (live ? "runs" : "unavailable");
-  const place = there(!back);
+  const place = runsIf(!back);
   return [
     GO_TO_DOOR,
     {
@@ -176,7 +171,7 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
           command,
           title,
           keys: [key],
-          does: there(!back && Boolean(focusedThreadTarget(get))),
+          does: runsIf(!back && Boolean(focusedThreadTarget(get))),
           travels: true,
         })),
         {
@@ -232,7 +227,7 @@ const goToScopes = Atom.make((get): readonly KeyScope[] => {
           command: "navigation.go-to.back",
           title: typed ? "back one letter" : "all targets",
           keys: back ? ["Escape"] : [],
-          does: there(back),
+          does: runsIf(back),
         },
         // Live at every step, so the panel's Close ends the sequence from any of them.
         {
@@ -348,20 +343,11 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
 
     const readPageKeys = (): ReachedKeys => {
       const current = keyReading(read);
-      const around = new Set(
-        current.input.scopes.flatMap(({ scope, stands }) =>
-          stands === "around" ? [scope] : [],
-        ),
-      );
-      const byCommand = Map.groupBy(
-        current.reading.bindings.map(({ binding, to }) => ({
-          command: to.command,
-          binding,
-          around: around.has(to.scope) ? to.scope : null,
-        })),
-        ({ command }) => command,
-      );
-      return { byCommand, entered: commentBox(read) };
+      return {
+        byCommand: Map.groupBy(current.reading.bindings, ({ to }) => to.command),
+        reach: reachOf(current),
+        entered: commentBox(read),
+      };
     };
     // One change, so nothing reads an armed sequence whose map isn't yet waiting to be
     // read as one with no target.
@@ -393,7 +379,8 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
       if (thread) {
         const target = focusedThreadTarget(read);
         rest();
-        return placeThreadEdge(target, thread.edge);
+        placeThreadEdge(target, thread.edge);
+        return;
       }
       const filter = TARGET_FILTERS.find(
         ({ id }) => command === `navigation.target.filter.${id}`,
@@ -401,30 +388,37 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
       if (filter) {
         const found = narrowTo(filter);
         const [one, many] = filter.words;
-        return say.announce(
+        say.announce(
           found
             ? (get) =>
                 `${counted(found, `visible ${one}`, `visible ${many}`)}. ${sayGoToKeys(get)}`
             : `No visible ${many}`,
         );
+        return;
       }
       switch (command) {
         case "navigation.page.focus":
           rest();
-          return letGo();
+          letGo();
+          return;
         case "navigation.target":
-          return binding !== null && hints.type(spell(binding), say);
+          if (binding !== null) hints.type(spell(binding), say);
+          return;
         case "navigation.go-to.back":
           if (hints.backOneLetter(say)) return;
           narrowTo(null);
-          return say.announce("All go-to targets.");
+          say.announce("All go-to targets.");
+          return;
         case GO_TO_CLOSE:
           rest();
-          return say.announce("Go to cancelled");
+          say.announce("Go to cancelled");
+          return;
         // A page key typed before the map is drawn, which the map may yet answer, or a
         // miss. A key that writes nothing says none.
         case GO_TO_MISS:
-          return binding === null ? rest() : hints.type(spell(binding), say);
+          if (binding === null) rest();
+          else hints.type(spell(binding), say);
+          return;
       }
       if (hints.pressWalk(command, say)) return;
       if (binding) hints.confirm(spell(binding));

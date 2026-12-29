@@ -1,24 +1,18 @@
 /** Shared fixtures, event builders, and probes for `tests/e2e/browser/navigation/`. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import { openPanelThread } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { mediaPath, regionsSideBySide, solidSvg } from "../../harness/pages.ts";
-import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
+import { regionsSideBySide } from "../../harness/pages.ts";
+import { leafPage } from "../../harness/serve.ts";
+import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   addressCode,
   evaluateProbe,
-  panelSettled,
-  panelView,
   rendered,
   scrollSettled,
 } from "../../harness/waits.ts";
-
-export const PANEL = ".lf-floating-panel";
 
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 
@@ -30,77 +24,6 @@ main > header { grid-column: 1 / -1; }
   main > aside { position: sticky; top: 1rem; max-block-size: calc(100dvh - 2rem); overflow: auto; }
 }
 </style>`;
-
-export const WT_MERGE_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "examples", "wt-merge.html"),
-  "utf8",
-);
-export const WT_MERGE_OPTIONS = {
-  packages: JSON.parse(
-    fs.readFileSync(path.join(REPO_ROOT, "examples", "wt-merge.layer.json"), "utf8"),
-  ) as readonly string[],
-  reading: false,
-  pageFilesDir: path.join(REPO_ROOT, "examples", "wt-merge.page"),
-} as const;
-
-const VENDOR_BUILD_SVG = solidSvg(120, 80, "#d2dceb");
-const VENDOR_BUILD_PATH = mediaPath(VENDOR_BUILD_SVG);
-const SHIP_REVIEW_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "examples", "ship-review.html"),
-  "utf8",
-);
-const SHIP_REVIEW_LOG = fs
-  .readFileSync(path.join(REPO_ROOT, "examples", "ship-review.jsonl"), "utf8")
-  .replaceAll("/media/051bee487bfb5d13.png", VENDOR_BUILD_PATH)
-  .trim()
-  .split("\n")
-  .map(
-    (line) =>
-      JSON.parse(line) as {
-        kind: string;
-        author: "user" | "agent" | "page";
-        id?: string;
-        [key: string]: unknown;
-      },
-  );
-const SHIP_REVIEW_FILES: Readonly<Record<string, string>> = {
-  [VENDOR_BUILD_PATH.slice(1)]: VENDOR_BUILD_SVG,
-};
-
-/** Serve the ship-review example with its log. */
-export async function serveShipReview(serve: ServeFixture): Promise<ServedPage> {
-  const served = await serve(SHIP_REVIEW_HTML, { files: SHIP_REVIEW_FILES });
-  const admittedIds = new Map<string, string>();
-  for (const record of SHIP_REVIEW_LOG) {
-    if (record.kind === "action") {
-      const { id: origId, author: _author, ts: _ts, ...payload } = record;
-      const admitted = await served.postEvent(payload);
-      if (origId) admittedIds.set(origId, admitted.id);
-      continue;
-    }
-    const next: Record<string, unknown> = { ...record };
-    if (record.kind === "resolve") next["attention"] = false;
-    if (typeof record["responds"] === "string") {
-      next["responds"] = admittedIds.get(record["responds"]) ?? record["responds"];
-    }
-    if (typeof record["item"] === "string") {
-      next["item"] = admittedIds.get(record["item"]) ?? record["item"];
-    }
-    if (Array.isArray(record["events"])) {
-      next["events"] = record["events"].map((id: unknown) =>
-        typeof id === "string" ? (admittedIds.get(id) ?? id) : id,
-      );
-    }
-    served.appendEvent(
-      next as {
-        kind: string;
-        author: "user" | "agent" | "page";
-        [key: string]: unknown;
-      },
-    );
-  }
-  return served;
-}
 
 export const READING_REGIONS_PAGE = leafPage(
   "reading region navigation",
@@ -152,29 +75,6 @@ aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none"
 stroke="currentColor"></rect></svg><figcaption>A sample, for element anchors.</figcaption></figure>`,
 );
 
-export function userComment(
-  text: string,
-  anchor?: Readonly<Record<string, unknown>>,
-  extra?: Readonly<Record<string, unknown>>,
-) {
-  return {
-    kind: "comment",
-    author: "user" as const,
-    revision: 1,
-    text,
-    ...(anchor !== undefined ? { anchor } : {}),
-    ...extra,
-  };
-}
-
-export function anchoredComment(element: string, quote: string, id?: string) {
-  return userComment(
-    "About this bit.",
-    { element, quote },
-    id === undefined ? undefined : { id },
-  );
-}
-
 export function walkPosition(page: Page): Promise<string | null> {
   return walkWords.call("position", page);
 }
@@ -184,22 +84,6 @@ export async function expectWalkPosition(
   text: string | null,
 ): Promise<void> {
   await walkWords.waitFor("positionIs", page, [text], { polling: PROBE_POLL_MS });
-}
-
-/** Assert each badge shows its expected `data-lf-key-face` (or none when `""`). */
-export async function expectKeyFaces(
-  badges: Locator,
-  ...keys: readonly string[]
-): Promise<void> {
-  await expect(badges).toHaveCount(keys.length);
-  for (let i = 0; i < keys.length; i += 1) {
-    const key = keys[i]!;
-    if (key) {
-      await expect(badges.nth(i)).toHaveAttribute("data-lf-key-face", key);
-    } else {
-      await expect(badges.nth(i)).not.toHaveAttribute("data-lf-key-face", /.*/);
-    }
-  }
 }
 
 /** Render the known edge, finish finite motion, then render its ending. */
@@ -235,26 +119,6 @@ export async function wheelTo(
     await handle?.dispose();
   }
   await scrollSettled(page);
-}
-
-export async function commentNote(page: Page, holder: string): Promise<Locator> {
-  let index = -1;
-  await expect
-    .poll(async () => {
-      index = await page.evaluate((sel: string) => {
-        const root = document.querySelector(sel);
-        const els = root ? [root, ...root.querySelectorAll("*")] : [];
-        const first = els
-          .flatMap((el) => [...(el.ariaDetailsElements ?? [])])
-          .find((n) => n.matches(".lf-mark-note"));
-        return first
-          ? [...document.querySelectorAll(".lf-mark-note")].indexOf(first)
-          : -1;
-      }, holder);
-      return index;
-    })
-    .toBeGreaterThanOrEqual(0);
-  return page.locator(".lf-mark-note").nth(index);
 }
 
 /** Generated go-to hints painted in their transient layer. */
@@ -404,36 +268,6 @@ document.addEventListener('keydown', (event) => {
   return source.replace("</head>", `${script}\n</head>`);
 }
 
-export async function markPoint(
-  page: Page,
-  name: string,
-  index = 0,
-): Promise<readonly [number, number]> {
-  const box = await page.evaluate(
-    ([highlightName, i]: readonly [string, number]) => {
-      const range = [...(CSS.highlights.get(highlightName) ?? [])][i] as Range;
-      const rect = range.getClientRects()[0]!;
-      return {
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-        w: innerWidth,
-        h: innerHeight,
-      };
-    },
-    [name, index] as const,
-  );
-  expect(box.x >= 0 && box.x < box.w && box.y >= 0 && box.y < box.h).toBe(true);
-  return [box.x, box.y];
-}
-
-export async function showDone(page: Page): Promise<void> {
-  const heading = page
-    .locator(panelView("work-list"))
-    .locator('[data-lf-walk-key^="group:done:"]');
-  if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
-  await panelSettled(page, true, "work-list");
-}
-
 export async function holdSelection(
   page: Page,
   start: readonly [number, number],
@@ -444,30 +278,4 @@ export async function holdSelection(
   await page.mouse.down();
   if (options?.frameThePress) await rendered(page);
   await page.mouse.move(end[0], end[1], { steps: options?.steps ?? 8 });
-}
-
-export async function expectDesignMode(page: Page, on = true): Promise<void> {
-  const legend = page.locator(".lf-legend-box");
-  if (on) {
-    await expect(legend.first()).toBeAttached();
-  } else {
-    await expect(legend).toHaveCount(0);
-  }
-}
-
-export async function waitUntilPresented(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () => {
-      const entry = document.querySelector<
-        HTMLScriptElement & {
-          lfReadiness?: (expected: unknown, through?: string) => string | null;
-        }
-      >("script[data-lf-entry]");
-      return (
-        Boolean(entry?.lfReadiness) && entry!.lfReadiness!(null, "presented") === null
-      );
-    },
-    undefined,
-    { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
-  );
 }

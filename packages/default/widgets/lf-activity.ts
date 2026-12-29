@@ -346,9 +346,7 @@ const HoldRows = HoldReading(
     current: ({ current }) => current,
     shown: ({ shown }) => shown,
     regions: (mount) => [
-      ...mount.querySelectorAll(
-        ":scope > .lf-activity-list, :scope > .lf-activity-empty",
-      ),
+      ...mount.querySelectorAll(":scope > .lf-activity-list, :scope > .lf-rows-empty"),
     ],
     moves: (shown, current) => !sameRows(shown, current),
   },
@@ -531,7 +529,7 @@ export const Activity = Html.component({
             ),
           ),
         h.p
-          .class("lf-activity-empty")
+          .class("lf-rows-empty")
           .attr("data-lf-gen", "1")
           .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
           .children("Nothing yet."),

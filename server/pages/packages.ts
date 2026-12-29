@@ -2,7 +2,6 @@
  * Package authoring, installation, discovery, static checks, and script execution.
  */
 import {
-  Config,
   Effect,
   FileSystem,
   Path,
@@ -20,6 +19,8 @@ import {
   type SourceFinding,
   SourceFindingSchema,
 } from "../platform/refusals";
+import { readEnv } from "../platform/util";
+import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
 import {
   layerWidgets,
@@ -46,6 +47,7 @@ import {
   declarationAdvice,
   findingsToRefusedError,
   HTML_NAME,
+  HTML_NAME_RE,
   parseRegistryDeclarations,
   quoteSingle,
   type RegistryObject,
@@ -69,7 +71,6 @@ import { StateHome } from "../storage/state-home";
 
 const SCRIPTS_DIR = "scripts";
 
-const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 const WIDGET_NAME_RE = new RegExp(`^${WIDGET_NAME}$`);
 
 const WIDGET_NAME_RULE =
@@ -369,13 +370,11 @@ const readScripts = Effect.fn("packages.readScripts")(function* (
 export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
   script: string,
 ) {
-  const { home, path, uv } = yield* Config.all({
-    home: Config.String("HOME").pipe(Config.withDefault(homeDir())),
-    path: Config.String("PATH").pipe(Config.withDefault("")),
-    uv: Config.String("UV").pipe(Config.withDefault("")),
-  }).pipe(Effect.orDie);
-  const found = Bun.which(uv || "uv", { PATH: `${path}:${home}/.local/bin` });
-  if (found === null) {
+  const home = (yield* readEnv("HOME")) ?? homeDir();
+  const path = (yield* readEnv("PATH")) ?? "";
+  const uv = (yield* readEnv("UV")) ?? "";
+  const found = yield* findOnPath(uv || "uv", `${path}:${home}/.local/bin`);
+  if (found === undefined) {
     return yield* new RefusedError({
       reason:
         `the Python script ${quoteSingle(script)} needs uv, and ` +

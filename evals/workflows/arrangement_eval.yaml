@@ -63,9 +63,9 @@ cases:
       reveal: ""
     assert:
       - &id001
-        type: python
+        type: javascript
         metric: quality
-        value: file://../dev/leaf_dev/regrade.py:authoring
+        value: file://../dev/ts/commands/_eval/regrade.ts:authoring
         config:
           rubric: ""
   queue:
@@ -110,9 +110,9 @@ cases:
           visible.
       reveal: ""
     assert:
-      - type: python
+      - type: javascript
         metric: quality
-        value: file://../dev/leaf_dev/regrade.py:authoring
+        value: file://../dev/ts/commands/_eval/regrade.ts:authoring
         config:
           rubric:
             "At every declared width, the substantive information and navigation remain

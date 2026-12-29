@@ -7,8 +7,8 @@ import { PANEL_PAGE } from "../../harness/pages.ts";
 import { LONG_PAGE } from "../../harness/serve.ts";
 import { holdRoutes, openPage, sending } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { openCaptureArea } from "../threads/support.ts";
 import { BOX } from "./helpers.ts";
+import { openCaptureArea } from "../../harness/actions.ts";
 
 const RENDERER = "**/snapdom.esm.js";
 const WORDS = "why is this wrapped";

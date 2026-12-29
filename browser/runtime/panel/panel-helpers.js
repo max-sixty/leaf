@@ -12,7 +12,15 @@
    - `BandedGroups`: draws a list's groups, each a sticky title band, or a foldable
      disclosure heading (`.lf-fp-settled`) with its count, followed by its rows. */
 
-import { Html, Renderer, Schema } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Option,
+  Renderer,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
 import {
   KeySequence,
@@ -20,6 +28,7 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 import { pressAttributes } from "../lib/controls.js";
+import { keepsFocus } from "../lib/effect-helpers.js";
 import { Exposure,                   } from "../records/thread/read.js";
 import { drawInline, InlineSchema, inlineText,             } from "../lib/inline.js";
 import { clockWords } from "../state/clock-words.js";
@@ -31,11 +40,37 @@ export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
 export const PanelRowCardRef = Html.ref(ROW_REF_NAME, "div");
 export const PanelRowAnyRef = Renderer.ref             (ROW_REF_NAME);
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
-export const keepsFocus = { preventDefault: "always" }         ;
 // What a press on a row of a list its search field drives (`combobox`) keeps: the caret
 // in the field. The row's tooltip hears the press before the list round it could, so
 // the row keeps it itself.
 export const holdsSearch = (combobox         ) => (combobox ? keepsFocus : {});
+
+/** Makes `input` a combobox naming the list it controls and the chosen row, which
+ *  `read` gives for each draw. */
+export const wireCombobox =                                          (
+  input                  ,
+  changes                  ,
+  read
+
+
+   ,
+) =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    // The property reads null once the row leaves the page, while the attribute stays.
+    let named                 = null;
+    yield* Stream.runForEach(changes, (next) =>
+      Effect.gen(function* () {
+        const { controls, active } = read(next);
+        const row = active ? Option.getOrNull(yield* refs.lookup(active)) : null;
+        if (named !== row) input.ariaActiveDescendantElement = named = row;
+        const list = controls ? Option.getOrNull(yield* refs.lookup(controls)) : null;
+        if ((input.ariaControlsElements?.[0] ?? null) !== list)
+          input.ariaControlsElements = list ? [list] : null;
+      }),
+    );
+    return Component.noop;
+  });
 
 /** A row of a list's walk, by its walk key, and whether it is the list's one Tab stop. */
 export const walkRow = (key        , isStop         ) => ({

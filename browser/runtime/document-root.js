@@ -68,7 +68,7 @@ import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
-import { Keys } from "./dom/keyboard/keyboard.js";
+import { Keys, searchFieldsLayer } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { fieldCaretsLayer } from "./dom/focus-targets.js";
 import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
@@ -93,8 +93,7 @@ import {
 import { VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
-import { keyReading } from "./dom/keyboard/shown-keys.js";
-import { scopesAround } from "./dom/keyboard/key-location.js";
+import { keyReading, reachOf } from "./dom/keyboard/shown-keys.js";
 import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { UndoKeys } from "./records/undo.js";
 import { ChangesKeys, QuestionKeys, ReadingKeys } from "./panel/page-walk-keys.js";
@@ -144,26 +143,15 @@ import { ResumeWritingKeys } from "./records/draft-resume.js";
 import { FirstUnreadKeys } from "./records/thread/read.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
-import { AboutPage, aboutOpening } from "./panel/page-about.js";
+import { AboutDialog } from "./panel/page-about.js";
 import { questionsCountAtom } from "./state/work-list-api.js";
 import {
-  CommandReference,
+  CommandReferenceDialog,
   commandReferenceLayer,
   ReferenceKeys,
-  referenceOpening,
-
 } from "./panel/page-keys/command-reference.js";
-import {
-  PageMap,
-  mapOpening,
-
-} from "./panel/page-map-dialog.js";
-import {
-  MediaKeys,
-  MediaViewer,
-  viewerOpening,
-
-} from "./records/media.js";
+import { PageMapDialog } from "./panel/page-map-dialog.js";
+import { MediaKeys, MediaViewerDialog } from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { InteractionLog } from "./transport/interaction-log.js";
@@ -182,59 +170,11 @@ const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
 const PressesMark = UiAtom.share(Atom.make(pressesMarkPage), { name: "PressesMark" });
-const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
-const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
-const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
-const ViewerOpening = UiAtom.share(viewerOpening, { name: "ViewerOpening" });
 
 const ChromeMessage = UiSchema.TaggedEnum({
-  ClosedAbout: {},
-  // The command reference opened as `key` has closed; a newer opening stands.
-  ClosedReference: { key: Schema.Number },
-  // The Page Map opened as `key` has closed.
-  ClosedMap: { key: Schema.Number },
-  // The image viewer opened as `key` has closed.
-  ClosedViewer: { key: Schema.Number },
   // A close put the comment box away.
   LeftBox: {},
 });
-
-// The command reference stands open while an opening stands, each opening a new
-// instance (panel/page-keys/command-reference.js).
-const referenceView = (h                                   , opening                ) =>
-  opening && !opening.ended
-    ? CommandReference(h, {
-        key: String(opening.key),
-        props: { opening },
-        onEmit: {
-          RequestedClose: () => ChromeMessage.ClosedReference({ key: opening.key }),
-        },
-      })
-    : null;
-
-// The Page Map stands open while an opening stands, each opening a new instance
-// (panel/page-map-dialog.js).
-const mapView = (h                                   , opening                ) =>
-  opening && !opening.ended
-    ? PageMap(h, {
-        key: String(opening.key),
-        props: { opening },
-        onEmit: { RequestedClose: () => ChromeMessage.ClosedMap({ key: opening.key }) },
-      })
-    : null;
-
-// The image viewer stands open while an opening stands, each opening a new instance
-// (records/media.js).
-const viewerView = (h                                   , opening                ) =>
-  opening
-    ? MediaViewer(h, {
-        key: String(opening.key),
-        props: { opening },
-        onEmit: {
-          RequestedClose: () => ChromeMessage.ClosedViewer({ key: opening.key }),
-        },
-      })
-    : null;
 
 const ChromeRoot = Html.component({
   name: "leaf/Chrome",
@@ -243,10 +183,6 @@ const ChromeRoot = Html.component({
   reads: {
     hidden: AnnotationsHidden,
     pressesMark: PressesMark,
-    about: AboutOpening,
-    reference: ReferenceOpening,
-    map: MapOpening,
-    viewer: ViewerOpening,
     comment: CommentSeat,
     // Whether the comment box stands. Its going is how the chrome hears a close put the
     // box away, and the user the box held is handed on once that close's draw has
@@ -260,17 +196,6 @@ const ChromeRoot = Html.component({
 }).make({
   init: () => null,
   update: {
-    ClosedAbout: ($) => $.run(AboutOpening.set(null)),
-    ClosedReference: ($, { key }) =>
-      $.reads.reference?.key === key && !$.reads.reference.ended
-        ? $.run(ReferenceOpening.set(null))
-        : $.model,
-    ClosedMap: ($, { key }) =>
-      $.reads.map?.key === key && !$.reads.map.ended
-        ? $.run(MapOpening.set(null))
-        : $.model,
-    ClosedViewer: ($, { key }) =>
-      $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
     LeftBox: ($) => $.run(LeaveBox.make({})),
   },
   view: (h) =>
@@ -327,16 +252,10 @@ const ChromeRoot = Html.component({
           props: {},
           fallback: () => contents(h, []),
         }),
-        h.reads.about
-          ? AboutPage(h, {
-              key: "about",
-              props: h.reads.about,
-              onEmit: { RequestedClose: () => ChromeMessage.ClosedAbout() },
-            })
-          : null,
-        referenceView(h, h.reads.reference),
-        mapView(h, h.reads.map),
-        viewerView(h, h.reads.viewer),
+        AboutDialog(h, { key: "about" }),
+        CommandReferenceDialog(h, { key: "reference" }),
+        PageMapDialog(h, { key: "map" }),
+        MediaViewerDialog(h, { key: "viewer" }),
         Keys(h, {}),
         UndoKeys(h, {}),
         ReadingKeys(h, {}),
@@ -545,19 +464,14 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
       : steppedOnto(control),
   keys: (control) => {
     if (!advertisesKeys(readAtom)) return [];
-    const { input, reading } = keyReading(readAtom);
+    const current = keyReading(readAtom);
+    const { reading } = current;
     const drawn = new Set(
       [...control.querySelectorAll(".lf-key-badge")].map((key) =>
         (key.getAttribute("data-lf-key-face") ?? key.textContent).trim(),
       ),
     );
-    const around = new Set(
-      input.scopes.flatMap(({ scope, stands }) => (stands === "around" ? [scope] : [])),
-    );
-    const names = scopesAround(control);
-    const reaching = reading.bindings.filter(
-      ({ to }) => !around.has(to.scope) || names.has(to.scope),
-    );
+    const reaching = reading.bindings.filter(reachOf(current)(control));
     const says = new Set(control.getAttribute("aria-keyshortcuts")?.split(" "));
     // A control may name a command it doesn't run itself, as a menu row or a tab does.
     const command = control.getAttribute("data-lf-command");
@@ -652,6 +566,7 @@ const pageInputsLayer = Layer.mergeAll(
   userInputsLayer,
   scrollAimLayer,
   fieldCaretsLayer,
+  searchFieldsLayer,
 );
 
 /** The Commands of the chrome's views that reach past the views, which the root

@@ -31,7 +31,7 @@ export const SettledRow =      (
    ,
 ) =>
   h.span
-    .attrs(selectableAttributes("button", "lf-settled lf-disclosure-marker", "fold"))
+    .attrs(selectableAttributes("button", "lf-settled", "fold"))
     .attr("tabindex", "0")
     .attr("part", open ? "cell settled open" : "cell settled")
     .attr("aria-expanded", open ? "true" : "false")
@@ -47,5 +47,5 @@ export const SettledRow =      (
             ? drawInline(h, joinInline([SETTLED, joinInline(names, ", ")], ""))
             : "Settled",
         ),
-      changes ? h.span.class("lf-settled-diff lf-chip").children(`Δ${changes}`) : null,
+      changes ? h.span.class("lf-settled-diff lf-tag").children(`Δ${changes}`) : null,
     );

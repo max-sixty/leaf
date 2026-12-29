@@ -12,7 +12,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {                       MESSAGE_DRAWING } from "../base/ui-marks.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { objectRef } from "../lib/effect-helpers.js";
 
 import { failureView, reportFailure } from "../lib/failure.js";
 
@@ -204,9 +204,7 @@ export const HostMarks = Html.component({
 
 
 
-export const WidgetRootRef = strictRef            (
-  (value)                      => typeof value === "object" && value !== null,
-);
+export const WidgetRootRef = objectRef            ();
 
 /** Tells the page of the failure a box beside a widget's drawing shows, with an `error`
  *  event on the widget's element, the box's parent, as the box first stands and again

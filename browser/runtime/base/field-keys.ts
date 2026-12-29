@@ -5,7 +5,9 @@
  * is:
  *
  * - a key pressed in Leaf's chrome, at the chrome's root (`KeepChromeKeys`);
- * - a key typed into a field Leaf builds, at the field (`keepFieldKeys`);
+ * - a key typed into a field Leaf builds, at the field (`keepFieldKeys`, wired on
+ *   `leaf-text` itself and on every `.lf-search-input` by `searchFieldsLayer` in
+ *   dom/keyboard/keyboard.js);
  * - in capture, a key that lets go of a control out of sight, and a key aimed at the
  *   page while a surface standing over it claims every key, as Go-to does
  *   (panel/page-keys/controller.js).
@@ -38,6 +40,7 @@ import {
   type HtmlSubscription,
 } from "/vendor/effect-ui.js";
 import { composingKey } from "../lib/keys.js";
+import { isHTML } from "../lib/shadow-tree.js";
 
 type Press = HtmlSubscription.GlobalPayload<Html.KeyPayload>;
 type Hearer = (press: Press, heard: () => void) => void;
@@ -104,19 +107,21 @@ export const KeepChromeKeys = Mount.make("KeepChromeKeys", {}, (node: HTMLElemen
   ).pipe(Effect.as(Component.noop)),
 );
 
-/** With `prevented: "stays"`, a key whose default the field's own handler has already
- *  prevented stays with that handler, as the keyboard leaves one it hears on the
- *  document. A native search field takes this, since its view may answer its own arrows
- *  and Enter. A `leaf-text` hands over every key: its editor prevents keys, such as ↑ on
- *  an empty reply, that Leaf still answers. */
-export function keepFieldKeys(
-  host: HTMLElement,
-  { prevented = "read" }: { prevented?: "read" | "stays" } = {},
-) {
+/** Hands each keydown typed in `host`, a field Leaf builds, to the keyboard, and lets no
+ *  key of it bubble past the field. In a native search field, a key the field's own view
+ *  prevented stays with that view, which may answer its own arrows and Enter, as the
+ *  keyboard leaves one it hears on the document. A `leaf-text` hands over every key: its
+ *  editor prevents keys, such as ↑ on an empty reply, that Leaf still answers. */
+export function keepFieldKeys(host: HTMLElement) {
+  const search = isHTML(host, "input");
   for (const type of ["keydown", "keypress", "keyup"] as const)
     host.addEventListener(type, (event) => {
-      if (type === "keydown" && (prevented === "read" || !event.defaultPrevented))
-        handKey(event);
+      if (type === "keydown") {
+        // Chromium clears a search field on the Escape that drops a half-made word.
+        if (search && event.key === "Escape" && composingKey(event))
+          event.preventDefault();
+        else if (!search || !event.defaultPrevented) handKey(event);
+      }
       event.stopPropagation();
     });
 }

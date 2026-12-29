@@ -24,7 +24,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { DOMPurify } from "/vendor/purify.esm.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import { collectingLinks, linkMarks, pageLink } from "./message-links.js";
@@ -453,10 +453,10 @@ export const NamePending = Mount.make(
   "ThreadMessages.naming",
   { args: {} },
   (words             ) =>
-    Effect.acquireRelease(
-      Effect.sync(() => restSheenOutOfView(words)),
-      (letGo) => Effect.sync(letGo),
-    ).pipe(Effect.andThen(Effect.never), Effect.as(Component.noop)),
+    registered(() => restSheenOutOfView(words)).pipe(
+      Effect.andThen(Effect.never),
+      Effect.as(Component.noop),
+    ),
 );
 
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
@@ -687,15 +687,18 @@ export const ThreadsSay = Html.component({
 });
 
 // A listed draft in words, on one line, as it now stands (records/drafts.js, the drafts list):
-// what its message would say, Drawing for ink alone, read through `get`, so the words
-// follow each edit, which the list itself doesn't move for.
+// what its message would say, Drawing for ink alone, or the reply it holds where it says
+// nothing of its own, read through `get`, so the words follow each edit, which the list
+// itself doesn't move for.
 export const draftWords = (draft             , get          )         => {
   const reading = get(draftAtom(draft.context));
+  const text = reading && !reading.sending ? reading.text : "";
+  const drawing = draft.part === "comment" ? draft.payload?.drawing : undefined;
   return messageWords({
     attempt: `draft:${draft.context}`,
-    text: reading && !reading.sending ? reading.text : "",
+    text: text.trim() || drawing ? text : (draft.held ?? ""),
     suggestion: draft.part === "comment" && Boolean(draft.payload?.suggest),
-    drawing: draft.part === "comment" ? draft.payload?.drawing : undefined,
+    drawing,
   });
 };
 // Each wording of an agent's authored message parses once into immutable `SourceNode`s

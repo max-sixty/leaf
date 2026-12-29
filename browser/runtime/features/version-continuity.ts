@@ -62,7 +62,6 @@ import {
   pageScroller,
   placeKept,
   scrollChoices,
-  scrollLimit,
   scrollsFor,
 } from "../dom/scrolling.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
@@ -76,6 +75,7 @@ import {
   nextRender,
   sizeObserver,
 } from "../lib/frame-pass.js";
+import { scrollLimit } from "../lib/scroll-range.js";
 import { builtIn, under } from "../lib/shadow-tree.js";
 import {
   anchoringIsReady,
@@ -974,7 +974,10 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     let resting = false;
     const rest = (seen: number) =>
       nextRender(() => {
-        if (seen !== scrolls) return rest(scrolls);
+        if (seen !== scrolls) {
+          rest(scrolls);
+          return;
+        }
         resting = false;
         const boxes = [...moving];
         moving.clear();

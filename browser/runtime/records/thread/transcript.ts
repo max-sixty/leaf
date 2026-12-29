@@ -105,7 +105,14 @@ import { voicedNodes } from "../../base/voice.js";
 import { clockWords } from "../../state/clock-words.js";
 import { Said, namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
-import { callbackRef, contents, Press, strictRef } from "../../lib/effect-helpers.js";
+import {
+  callbackRef,
+  contents,
+  keepsFocus,
+  objectRef,
+  objectSchema,
+  Press,
+} from "../../lib/effect-helpers.js";
 import {
   KeptRewrite,
   RewriteOwner,
@@ -233,16 +240,9 @@ export type TranscriptRow =
   | FaceRow
   | SummaryRow;
 
-const isObject = (value: unknown): value is object =>
-  typeof value === "object" && value !== null;
-
-const MessageReadingSchema = Schema.declare((value): value is MessageReading =>
-  isObject(value),
-);
-const PlaceSchema = Schema.declare((value): value is Place => isObject(value));
-export const MessageCommandsSchema = strictRef<MessageCommands>(
-  (value): value is MessageCommands => isObject(value),
-);
+const MessageReadingSchema = objectSchema<MessageReading>();
+const PlaceSchema = objectSchema<Place>();
+export const MessageCommandsSchema = objectRef<MessageCommands>();
 const SummaryListSchema = Schema.declare(
   (value): value is readonly ThreadReading["summaries"][number][] =>
     Array.isArray(value),
@@ -250,9 +250,7 @@ const SummaryListSchema = Schema.declare(
 const MessageListSchema = Schema.declare((value): value is readonly MessageReading[] =>
   Array.isArray(value),
 );
-const WorkingSchema = Schema.declare((value): value is WorkingMessage =>
-  isObject(value),
-);
+const WorkingSchema = objectSchema<WorkingMessage>();
 
 // The face of a step the work in hand does not speak through: the step, still.
 const stepOf = (message: MessageReading) =>
@@ -883,7 +881,7 @@ function rewriteControls(
       (press) =>
         press
           .attr("type", "button")
-          .on("mousedown", () => undefined, { preventDefault: "always" })
+          .on("mousedown", () => undefined, keepsFocus)
           .on("click", ThreadMessageMessage.Rewrote({ act: "discard", value: "" })),
     ),
     SeatedSend(h, {
@@ -1056,7 +1054,9 @@ const reactKeys = (
     reactions && reacting
       ? KeyScopeRows(h, {
           key: "reacting",
-          props: { scope: reactionKeys(palette, reactions.choices.length) },
+          props: {
+            scope: reactionKeys(reactions.choices.length, { of: palette }),
+          },
           onEmit: {
             Pressed: ({ command, binding }) =>
               ThreadMessageMessage.PressedReactionKey({ command, binding }),

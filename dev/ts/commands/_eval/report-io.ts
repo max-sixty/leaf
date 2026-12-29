@@ -19,6 +19,7 @@ import { MEDIA_TYPES } from "../../../../server/source/urls.ts";
 import { runArmLeaf } from "../../lib/arms.ts";
 import { asUserError, decodeJson, tryUser } from "../../lib/cli.ts";
 import { requireValue } from "../../lib/errors.ts";
+import { copyTree, isDir, isFile } from "../../lib/fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import type { Sample } from "./eval-records.ts";
 import { digest, sampleAnchor, savedPhase, sortedBy } from "./report-data.ts";
@@ -48,18 +49,12 @@ export const preparePage = Effect.fn("evalReport.preparePage")(function* (
   ]);
 });
 
-const isFile = (file: string): boolean =>
-  fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
-
-const isDirectory = (dir: string): boolean =>
-  fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false;
-
 export const isImage = (file: string): boolean =>
   (MEDIA_TYPES[path.extname(file).toLowerCase()] ?? "").startsWith("image/");
 
 /** A directory's own files in name order, or none where it is gone. */
 export const filesIn = (dir: string): ReadonlyArray<string> =>
-  isDirectory(dir)
+  isDir(dir)
     ? fs
         .readdirSync(dir)
         .sort()
@@ -103,7 +98,7 @@ const imageDimensions = (file: string): Capture["size"] => {
     return width > 0 && height > 0 ? { width, height } : null;
   } catch (error) {
     if (path.extname(file).toLowerCase() === ".svg") return null;
-    throw error;
+    throw new Error(`${file}: ${errorMessage(error)}`, { cause: error });
   }
 };
 
@@ -137,8 +132,7 @@ const exportPhase = Effect.fn("evalReport.exportPhase")(function* (
   source: string,
   target: string,
 ) {
-  const copy = (to: string) =>
-    tryUser(() => fs.cpSync(source, to, { recursive: true, dereference: true }));
+  const copy = (to: string) => tryUser(() => copyTree(source, to));
   const { condition, payload } = sample.diagnostics;
   if (condition === "html") return yield* copy(path.dirname(target));
   const leaf = yield* requireValue(
@@ -198,8 +192,7 @@ export const gatherEvidence = Effect.fn("evalReport.gatherEvidence")(function* (
     Effect.fnUntraced(function* ({ sample, slot, source }) {
       const directory = path.join(bundle, slot);
       yield* tryUser(() => fs.mkdirSync(directory, { recursive: true }));
-      if (!isDirectory(source))
-        return [slot, markup`Saved output is missing.`] as const;
+      if (!isDir(source)) return [slot, markup`Saved output is missing.`] as const;
       const label =
         sample.diagnostics.condition === "html"
           ? "Open saved HTML page"

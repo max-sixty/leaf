@@ -1183,6 +1183,7 @@ export const makeUndo = Effect.gen(function* () {
         travel,
         history: false,
       });
+    return undefined;
   }
 
   // Tint what taking `event` back changed, as the page draws it now (the header): the

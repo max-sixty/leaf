@@ -194,7 +194,7 @@ import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
 import { holdPage } from "../../dom/on-screen-keyboard.js";
 import { marksSheet } from "../../base/stylesheets.js";
-import { overlapsAcross } from "../../lib/rect.js";
+import { clamp, overlapsAcross } from "../../lib/rect.js";
 
 
 
@@ -205,7 +205,7 @@ sheet.replaceSync(`
   /* The caret is drawn in the ink of the words it stands in, unless a rule on the
      field gives it another colour, as one on a textarea does. A screenshot's style
      hides it that way where the browser can't hold its blink
-     (dev/leaf_dev/browser.py, \`screenshot\`). */
+     (dev/ts/lib/browser.ts, \`takeScreenshot\`). */
   :host { display: grid; grid-template-columns: minmax(0, 1fr); cursor: text; caret-color: currentColor; }
   /* CodeMirror's provider places its defaults in lf-base. This control owns the
      unlayered editor face: the host supplies type and colour, caret colour included,
@@ -374,6 +374,9 @@ sheet.replaceSync(`
     grid-column: 1 / -1; line-height: 1.5; }
   .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal;
     border-block-end: 1px solid var(--lf-rule); }
+  .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
+  .lf-md-table-row:not(.lf-md-table-short) > .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
+    padding-inline-end: var(--lf-table-edge); }
   /* A row short of cells carries its rule on across the columns it lacks, above the
      room a last row keeps under it. */
   .cm-line.lf-md-table-short {
@@ -390,7 +393,7 @@ sheet.replaceSync(`
   .lf-md-table-head .lf-md-cell { padding-block-end: 0; border: 0; }
   .cm-line.lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
     font-size: var(--lf-t-working-label); line-height: 8px;
-    padding-inline: var(--lf-cell-inset); border-block-end: 1px solid var(--lf-border); }
+    padding-inline: var(--lf-table-edge); border-block-end: 1px solid var(--lf-border); }
   .cm-line.lf-md-table-rule.lf-md-shown { border-block-end-color: transparent; }
   .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;
     overflow-wrap: anywhere; }
@@ -1090,12 +1093,10 @@ class LeafText extends HTMLElement {
     const { clientX: x, clientY: y } = event;
     if (x >= area.left && x < area.right && y >= area.top && y < area.bottom) return;
     event.preventDefault();
-    const clamp = (value        , low        , high        ) =>
-      Math.min(Math.max(value, low), high - 1);
     const at = this.#view.posAtCoords(
       {
-        x: clamp(x, area.left, area.right),
-        y: clamp(y, area.top, area.bottom),
+        x: clamp(x, area.left, area.right - 1),
+        y: clamp(y, area.top, area.bottom - 1),
       },
       false,
     );
@@ -1354,8 +1355,8 @@ class LeafText extends HTMLElement {
     direction                                  = "none",
   ) {
     const length = this.#length;
-    const to = Math.min(Math.max(Number(end) || 0, 0), length);
-    const from = Math.min(Math.max(Number(start) || 0, 0), to);
+    const to = clamp(Number(end) || 0, 0, length);
+    const from = clamp(Number(start) || 0, 0, to);
     const [anchor, head] = direction === "backward" ? [to, from] : [from, to];
     // A draft's caret also stands in its place, where typing lands until the editor
     // builds and which the editor builds from (`#readRest`).

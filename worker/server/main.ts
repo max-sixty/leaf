@@ -12,9 +12,10 @@ import { RefusedError } from "../../server/platform/refusals";
 import { SignalExit } from "../../server/platform/run-main";
 import { readEnv } from "../../server/platform/util";
 import { WebsiteCodexHarness, makeWebsiteCodexHarness } from "./agent";
+import { PORT } from "./constants";
 import { startWebsiteServer } from "./http";
 import { initialState, writeLiveShell } from "./live-shell";
-import { PORT, logAgent, readSiteManifest, siteMetadata } from "./manifest";
+import { logAgent, readSiteManifest, siteMetadata } from "./manifest";
 import { watchStalls } from "./stalls";
 import {
   Publications,

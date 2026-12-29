@@ -1,10 +1,6 @@
-# Python developer-tooling workspace root.
-#
-# Leaf's server, CLI, hooks, render checks, and hosted worker run on Bun
-# (`server/`, `bin/leaf`, `worker/server/`), so this root project carries no
-# Python runtime dependencies or package build. Its `dev` dependency group
-# provides pytest, Playwright, `leaf-dev` (`dev/`), and Python lint/type tools
-# for the developer tooling and its tests (`dev/tests/`).
+# The Python tools that check this repository: pre-commit, which runs every hook
+# (`.pre-commit-config.yaml`), and Ruff. Leaf and its developer tooling run on Bun and
+# Node, so the root project ships no package and has no runtime dependencies.
 
 [project]
 name = "leaf"
@@ -14,28 +10,13 @@ dependencies = []
 
 [dependency-groups]
 dev = [
-  "playwright>=1.65",
-  # pytest 9.2 renames the node id xdist 3.8's `--dist loadgroup` writes its group
-  # into, so grouped tests spread across workers (pytest-dev/pytest-xdist#1386, fixed on
-  # xdist's master but unreleased).
-  "pytest>=9.1,<9.3",
-  "pytest-xdist>=3",
   "pre-commit>=4.6.2",
-  "pillow>=12.1",
-  # The developer tooling package in `dev/`.
-  "leaf-dev",
-  "ty>=0.0.94",
   "ruff>=0.17.3",
 ]
 
-# Keep `[tool.uv]` free of resolver settings such as `exclude-newer`: `uv run
-# --script` on bundled `packages/*/scripts/*.py` walks up to this file inside a
-# checkout, and an index without upload times would exclude every release.
-[tool.uv.workspace]
-members = ["dev"]
-
-[tool.uv.sources]
-leaf-dev = { workspace = true }
+# Give this file no `[tool.uv]` resolver settings such as `exclude-newer`: `uv run
+# --script` on bundled `packages/*/scripts/*.py` walks up to it inside a checkout, and an
+# index without upload times would exclude every release.
 
 [tool.ruff]
 target-version = "py312"
@@ -45,19 +26,12 @@ extend-exclude = [
   "browser/vendor",
   "packages/**/vendor",
   "server/vendor",
-  # The callers build/typescript.mjs writes beside each in-page module.
-  "dev/leaf_dev/in_page/[!_]*.py",
 ]
 
 [tool.ruff.lint]
 select = [
   "F", "E", "W", "I", "UP", "B", "RUF",
   "ASYNC", "LOG", "PLE",
-  # Pytest mistakes: invalid fixture arguments, missing exception types,
-  # duplicate cases, always-failing asserts, ineffective marks and parameters.
-  "PT002", "PT010", "PT014", "PT015", "PT024", "PT025", "PT026", "PT028",
-  # Imports of the APIs `banned-api` below names.
-  "TID251",
 ]
 # The formatter owns line wrapping; existing module setup and callable expressions
 # may put imports after setup or use a lambda as a value.
@@ -68,37 +42,6 @@ ignore = ["E402", "E501", "E731", "RUF001", "RUF002", "RUF003", "RUF005", "RUF03
 # `import http.cookiejar` beside a used `import http.client`; preview rules stay off.
 preview = true
 explicit-preview-rules = true
-
-[tool.ruff.lint.isort]
-known-first-party = ["leaf_dev"]
-
-# No code outside the CLI, the commands and the tests imports a `leaf-dev` command
-# module (dev/AGENTS.md).
-[tool.ruff.lint.flake8-tidy-imports.banned-api]
-"leaf_dev.commands".msg = "only the CLI and tests import a leaf-dev command module; move the code this needs into a module in dev/leaf_dev/ (dev/AGENTS.md)"
-
-[tool.ruff.lint.per-file-ignores]
-"dev/leaf_dev/cli.py" = ["TID251"]
-"dev/leaf_dev/commands/**" = ["TID251"]
-"dev/tests/**" = ["TID251"]
-
-# Every test gets its own tmp_path, XDG homes and browser, so tests shard independently.
-# `loadgroup` is the scheduler `leaf_dev.suite_whole_run` takes a hung test out of.
-# Two workers cap the browser load when runs overlap on one machine; CI's own runner sets
-# its count in ci.yaml.
-# `-n0` to debug a single test.
-[tool.pytest.ini_options]
-testpaths = ["dev/tests"]
-addopts = "-n 2 --dist loadgroup -p leaf_dev.suite_whole_run"
-# A test still running after half an hour is taken as hung. The limit guards the run
-# against a hang, and isn't held to the ten-times margin tests/AGENTS.md ("Results do not
-# depend on execution speed") gives an operation's deadline. The worker prints every
-# thread's stack and exits. xdist reports the test as crashed and starts another worker
-# for the rest (`leaf_dev.suite_whole_run`). Without the timeout, a call with no deadline
-# of its own (`page.evaluate`, a new page, a lock) holds its worker until the CI step's deadline. Pytest cancels this timer when a test reports a failure, so it does
-# not bound that test's cleanup, which the step's deadline bounds.
-faulthandler_timeout = 1800
-faulthandler_exit_on_timeout = true
 
 [tool.typos.files]
 # Generated output retains its original text, a planet its catalogue's name, a paper its

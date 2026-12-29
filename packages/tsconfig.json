@@ -2,7 +2,6 @@
   "extends": "../hooks/tsconfig.json",
   "compilerOptions": {
     "moduleDetection": "force",
-    "verbatimModuleSyntax": true,
     "types": ["bun", "node"]
   },
   "include": ["*/scripts/**/*.ts"]

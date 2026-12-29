@@ -87,8 +87,7 @@ const SYMBOLS                                      = {
     circle({ cx: "8", cy: "8", r: "1", ...SOLID }),
     circle({ cx: "12.5", cy: "8", r: "1", ...SOLID }),
   ],
-  // What waits on the user, an inbox's tray: Questions in the panel, tabs, margin, and
-  // Page Map.
+  // What waits on the user, an inbox's tray, wherever Leaf marks it.
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
   ],
@@ -135,6 +134,8 @@ const SYMBOLS                                      = {
       "M7 5.5V2.75L2.25 7.25L7 11.75V9c3.25 0 5.25 1 6.75 3.75-.45-4.75-2.75-7.25-6.75-7.25Z",
     ),
   ],
+  // Work not started, in a hairline, so it stays quieter than the marks of work that has.
+  ring: [circle({ cx: "8", cy: "8", r: "3.5", "stroke-width": "1" })],
   retry: [path("M12.5 6.75v-2.5M12.5 4.25H10M12.35 4.6A5 5 0 1 0 13 10.5")],
   save: [
     path(

@@ -4,7 +4,6 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type Locator, type Page, type Route, webkit } from "playwright/test";
-import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as PageWords from "../../../in_page/page_words.ts";
 import type * as StartupProjectedData from "../../../in_page/startup_projected_data.ts";
@@ -14,6 +13,9 @@ import {
   expectCommentNotes,
   openPanelThread,
   openThreads,
+  selectWords,
+  setVisibility,
+  ticked,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -24,7 +26,6 @@ import {
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { PROBE_POLL_MS } from "../../harness/session.ts";
 import { changeBar } from "../../harness/change-bars.ts";
 import {
   compareWith,
@@ -54,7 +55,6 @@ import {
   feedEntry,
   readFirstNews,
   serveDataProjection,
-  setVisibility,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -71,7 +71,6 @@ interface DataWindow extends Window {
 }
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
-const clock = inPage<typeof Clock>("dev/leaf_dev/in_page/clock.js");
 const pageWords = inPage<typeof PageWords>("tests/in_page/page_words.js");
 const startupProjectedData = inPage<typeof StartupProjectedData>(
   "tests/in_page/startup_projected_data.js",
@@ -88,29 +87,6 @@ async function commentOnDatum(page: Page, selector: string, text: string) {
   await writeField(page.locator(".lf-anchored-comment-box-draft leaf-text"), text);
   await page.keyboard.press("ControlOrMeta+Enter");
   await roundTrip(page);
-}
-
-async function selectWords(page: Page, selector: string, nth: number) {
-  const loc = page.locator(selector).nth(nth);
-  await loc.scrollIntoViewIfNeeded();
-  const [x, y] = await loc.evaluate((el) => {
-    const r = el.ownerDocument.createRange();
-    r.selectNodeContents(el);
-    const [line] = r.getClientRects();
-    const b = el.getBoundingClientRect();
-    return line
-      ? ([
-          line.left + Math.min(24, line.width / 2) - b.left,
-          line.top + line.height / 2 - b.top,
-        ] as const)
-      : ([b.width / 2, b.height / 2] as const);
-  });
-  await loc.click({ clickCount: 3, position: { x, y } });
-}
-
-async function ticked(page: Page) {
-  await clock.call("awaitTick", page);
-  await clock.waitFor("hasTicked", page, { polling: PROBE_POLL_MS });
 }
 
 test("a comment on external data outdates on change, and stale event responses still deliver new data", async ({

@@ -4,18 +4,21 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import axe from "axe-core";
 import type { Browser, Locator, Page } from "playwright/test";
-import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
+import type * as RaisedErrors from "../../../../dev/in_page/raised_errors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  appendComment,
   dispatchTouch,
+  drawOver,
   modeExit,
+  openCaptureArea,
   openDevtools,
   openPanelThread,
   pageComment,
   PANEL_THREAD,
   panelField,
+  pasteImage,
   pastePngFromClipboard,
   storedDrafts,
   writeField,
@@ -34,6 +37,7 @@ import { exampleMediaDir } from "../../harness/session.ts";
 import {
   addressCode,
   contentFrameOf,
+  expectDesignMode,
   expectPanelSays,
   holdRoutes,
   oneFrame,
@@ -48,21 +52,14 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { seriousAxeViolations } from "../../harness/axe.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { expectDesignMode } from "../aim/helpers.ts";
-import {
-  appendComment,
-  drawOver,
-  openCaptureArea,
-  seatPatch,
-  widgetFiles,
-} from "./support.ts";
+import { seatPatch } from "./support.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
-const raisedErrors = inPage<typeof RaisedErrors>(
-  "dev/leaf_dev/in_page/raised_errors.js",
-);
+const raisedErrors = inPage<typeof RaisedErrors>("dev/in_page/raised_errors.js");
 const widgetPreparation = inPage<typeof WidgetPreparation>(
   "tests/in_page/widget_preparation.js",
 );
@@ -123,34 +120,6 @@ interface MediaWindow extends Window {
   afterC?: boolean;
 }
 
-interface AxeViolation {
-  readonly id: string;
-  readonly impact: string;
-  readonly nodes: readonly { readonly html?: string }[];
-}
-
-async function seriousAxeViolations(page: Page): Promise<AxeViolation[]> {
-  await page.evaluate(axe.source);
-  return page.evaluate(async () => {
-    type AxeRun = (
-      d: Document,
-      o: Record<string, unknown>,
-    ) => Promise<{ violations: AxeViolation[] }>;
-    const { violations } = await (
-      window as unknown as { axe: { run: AxeRun } }
-    ).axe.run(document, {
-      runOnly: {
-        type: "tag",
-        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"],
-      },
-      resultTypes: ["violations"],
-      iframes: false,
-      rules: { "scrollable-region-focusable": { enabled: false } },
-    });
-    return violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  });
-}
-
 const viewerOf = (p: Page) => p.getByRole("dialog", { name: "Image viewer" });
 const btn = (s: Page | Locator, name: string | RegExp, exact = false) =>
   s.getByRole("button", { name, exact });
@@ -177,30 +146,6 @@ async function dragMouse(
   await page.mouse.move(x0, y0);
   await page.mouse.down();
   await page.mouse.move(x1, y1, steps ? { steps } : undefined);
-}
-
-async function pasteImage(
-  field: Locator,
-  pixels: Uint8Array,
-  count = 1,
-): Promise<void> {
-  await attachOn(field.page(), () =>
-    field.evaluate(
-      (target, { encoded, n }) => {
-        const bytes = Uint8Array.from(atob(encoded), (ch) => ch.charCodeAt(0));
-        const transfer = new DataTransfer();
-        for (let i = 0; i < n; i += 1)
-          transfer.items.add(
-            new File([bytes], `pasted-${i}.png`, { type: "image/png" }),
-          );
-        const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-        Object.defineProperty(paste, "clipboardData", { value: transfer });
-        target.dispatchEvent(paste);
-      },
-      { encoded: Buffer.from(pixels).toString("base64"), n: count },
-    ),
-  );
-  await expect(field).not.toHaveAttribute("aria-busy", "true");
 }
 
 async function pasteSolid(
@@ -233,7 +178,7 @@ async function openCapturePage(browser: Browser, serve: ServeFixture, touch = fa
         shadow: true,
         example: '<lf-capture-art id="example"></lf-capture-art>',
       },
-      "capture-art.js",
+      "capture-art",
     ),
   });
   const [width, height] = touch ? [390, 844] : [1200, 900];

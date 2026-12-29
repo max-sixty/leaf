@@ -11,7 +11,7 @@
  *   drawn, a click on the `target` text opens what holds them, as a reader opens a
  *   ticket. Where that fails, the comment goes on the page whole.
  * - A decision (`decide`), which no fixed script can make on a page it has never seen. A
- *   user agent (`MODELS.user`) makes it through the page's own controls with
+ *   user agent (`USER_MODELS`) makes it through the page's own controls with
  *   `playwright-cli`, attached to a tab this module opened, and reports what the page
  *   offered to copy. The tab records every clipboard write and copy, so what a copy
  *   button put on the clipboard is read exactly rather than from the agent.
@@ -29,7 +29,7 @@ import path from "node:path";
 import { Duration, Effect, FileSystem } from "effect";
 import type { ElementHandle, Locator, Page } from "playwright-core";
 import { shellQuote } from "../../../../server/platform/util.ts";
-import type * as DrawnQuotesMod from "../../../leaf_dev/in_page/drawn_quotes.ts";
+import type * as DrawnQuotesMod from "../../../in_page/drawn_quotes.ts";
 import { armEnvironment, MODELS } from "../../lib/arms.ts";
 import {
   inPage,
@@ -42,6 +42,7 @@ import {
   type ViewportWindow,
 } from "../../lib/browser.ts";
 import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { copyTree } from "../../lib/fixtures.ts";
 import { asRecord, type JsonRecord } from "../../lib/harnesses/child.ts";
 import type { EvalHarness } from "../../lib/harnesses/models.ts";
 import { scratch } from "../../lib/harnesses/sandbox.ts";
@@ -52,9 +53,7 @@ import { freePort, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { definition, fill } from "./eval-cases.ts";
 
-const drawnQuotes = inPage<typeof DrawnQuotesMod>(
-  "dev/leaf_dev/in_page/drawn_quotes.js",
-);
+const drawnQuotes = inPage<typeof DrawnQuotesMod>("dev/in_page/drawn_quotes.js");
 
 /** A decision can leave the page through Copy. User and judge browsers accept that
  *  permission alike; the headless shell otherwise refuses a normal clicked write. */
@@ -238,12 +237,7 @@ export const playwrightCli = Effect.fn("evalUser.playwrightCli")(function* (
   const modules = path.join(cwd, "node_modules");
   if (!fs.existsSync(modules)) {
     // pnpm keeps a package beside the packages it depends on.
-    yield* tryUser(() =>
-      fs.cpSync(path.dirname(fs.realpathSync(pinned)), modules, {
-        recursive: true,
-        dereference: true,
-      }),
-    );
+    yield* tryUser(() => copyTree(path.dirname(fs.realpathSync(pinned)), modules));
   }
   return [node, path.join(modules, "playwright", "cli.js"), "cli"] as const;
 });
@@ -318,6 +312,12 @@ const spyOnCopies = (): void => {
   );
 };
 
+const USER_MODELS: Readonly<Record<EvalHarness, string>> = {
+  "claude-code": MODELS["claude-code"],
+  codex: MODELS.user,
+  antigravity: MODELS["user-antigravity"],
+};
+
 const USER = definition<{
   readonly prompt: string;
   readonly output_schema: JsonRecord;
@@ -380,7 +380,7 @@ export const decide = Effect.fn("evalUser.decide")(function* (
   const trace = yield* runAgent(harness, {
     cwd,
     prompt,
-    model: harness === "antigravity" ? MODELS["user-antigravity"] : MODELS.user,
+    model: USER_MODELS[harness],
     tools: "Bash",
     schema: USER.output_schema,
     out: path.join(evidence, "stream.jsonl"),

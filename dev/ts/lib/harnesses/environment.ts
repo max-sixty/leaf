@@ -16,6 +16,7 @@ import {
   HARNESS_IDENTITY_ENV_VARS,
 } from "../../../../server/platform/env.ts";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
+import { isWithinDir } from "../../../../server/storage/files.ts";
 import { REPO_ROOT } from "../repo.ts";
 
 /** Provider keys that would bill a child's work to an API account instead of the
@@ -35,10 +36,15 @@ export const scrubApiKeys = <T>(
   return Object.fromEntries(Object.entries(env).filter(([key]) => !keys.includes(key)));
 };
 
+/** Where `eval run` tells the effects that Promptfoo calls the host's Claude Code
+ *  configuration is (`dev/ts/commands/_eval/promptfoo.ts`). No child is told of it. */
+export const HOST_CLAUDE_CONFIG_VARIABLE = "LEAF_EVAL_CLAUDE_CONFIG_DIR";
+
 const IDENTITY_SET = new Set<string>([
   ...HARNESS_IDENTITY_ENV_VARS,
   "LEAF",
   "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+  HOST_CLAUDE_CONFIG_VARIABLE,
 ]);
 
 const requireFromHere = createRequire(import.meta.url);
@@ -65,12 +71,6 @@ const headlessShellExecutable = (): string | undefined => {
     cachedHeadlessShell = null;
   }
   return cachedHeadlessShell ?? undefined;
-};
-
-const isUnderRoot = (entry: string): boolean => {
-  if (!entry) return false;
-  const rel = path.relative(REPO_ROOT, path.resolve(entry));
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 };
 
 const isLeafBinDir = (entry: string): boolean => {
@@ -113,15 +113,12 @@ export const armEnvironment = (
   }
   env["LEAF_RENDER_VIEWPORT"] ??= "fixed";
   env["UV_CACHE_DIR"] ??= path.join(accountHomeDir(), ".cache", "uv");
-  const venv = source["VIRTUAL_ENV"];
-  const venvBin = venv ? path.join(venv, "bin") : undefined;
   const cleanPath = (env["PATH"] ?? "")
     .split(path.delimiter)
     .filter(
       (entry) =>
         entry.length > 0 &&
-        entry !== venvBin &&
-        !isUnderRoot(entry) &&
+        !isWithinDir(path.resolve(entry), REPO_ROOT) &&
         !isLeafBinDir(entry),
     );
   if (options?.payload !== undefined) {

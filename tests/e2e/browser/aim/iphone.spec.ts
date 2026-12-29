@@ -1,12 +1,12 @@
 /** Comments by touch on an iPhone: the comment box clear of the selected line, and a
  *  Design tap beside a link. Emulated WebKit shows no native long-press menu. */
 import { devices } from "playwright/test";
-import { selectionField } from "../../harness/actions.ts";
+import { boxOf, selectionField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, rendered } from "../../harness/waits.ts";
-import { boxOf, rep } from "../widgets/helpers.ts";
-import { COMMENT_BAR, COMMENT_FIELD, expectDesignMode } from "./helpers.ts";
+import { expectDesignMode, openPage, rendered } from "../../harness/waits.ts";
+import { rep } from "../widgets/helpers.ts";
+import { COMMENT_BAR, COMMENT_FIELD } from "./helpers.ts";
 
 test.use({ ...devices["iPhone 15"], browserName: "webkit", watchShifts: false });
 test.skip(

@@ -20,7 +20,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { Cause, DateTime, Duration, Effect, Random } from "effect";
+import { Cause, Clock, DateTime, Duration, Effect, Random } from "effect";
 import { selectPickups } from "../../../../server/agents/delivery.ts";
 import { RENDER_VIEWPORT_VAR } from "../../../../server/pages/page-check.ts";
 import { BROWSER_EXECUTABLE_VAR } from "../../../../server/platform/env.ts";
@@ -38,14 +38,14 @@ import { armEnvironment, MODELS, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell, loadPage, openTab } from "../../lib/browser.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { requireValue } from "../../lib/errors.ts";
-import { walkFiles } from "../../lib/fixtures.ts";
+import { copyTree, walkFiles } from "../../lib/fixtures.ts";
 import {
   asRecord,
   clockS,
   holdsWithin,
   type JsonRecord,
 } from "../../lib/harnesses/child.ts";
-import type { EvalHarness } from "../../lib/harnesses/models.ts";
+import type { AgentHarness, EvalHarness } from "../../lib/harnesses/models.ts";
 import {
   childHome,
   childState,
@@ -135,7 +135,7 @@ type Live = Effect.Success<ReturnType<typeof openSession>>;
 const openSession = (options: {
   readonly cwd: string;
   readonly prompt: string;
-  readonly harness: EvalHarness;
+  readonly harness: AgentHarness;
   readonly model: string;
   readonly watch: WatchedPage | null;
   readonly work: string;
@@ -215,17 +215,6 @@ const openedInputs = (events: ReadonlyArray<EventRecord>): ReadonlySet<string> =
     ),
   );
 
-const copyTree = (
-  from: string,
-  to: string,
-  filter: (name: string) => boolean = () => true,
-): void =>
-  fs.cpSync(from, to, {
-    recursive: true,
-    dereference: true,
-    filter: (source) => source === from || filter(path.basename(source)),
-  });
-
 const stopServer = ({ arm, state }: Omit<WatchedPage, "page">, page: string) =>
   runArmLeaf(arm, state, ["server", "stop", page]).pipe(Effect.ignore);
 
@@ -269,7 +258,7 @@ interface UsabilityRun {
   readonly at: WatchedPage;
   readonly cwd: string;
   readonly work: string;
-  readonly harness: EvalHarness;
+  readonly harness: AgentHarness;
   readonly model: string;
 }
 
@@ -502,7 +491,7 @@ const postRound = Effect.fnUntraced(function* (
 /** The turn that holds the page, by its claim, where that turn is still open. On Codex,
  *  whose own turn can end before its hook closes Leaf's, that one must be running too. */
 export const observedActiveTurn = (
-  harness: EvalHarness,
+  harness: AgentHarness,
   page: JsonRecord,
   nativeTurn: unknown,
 ): unknown => {
@@ -884,8 +873,6 @@ const SETUP_LIMIT = 300;
 // How long a session goes unheard before its user takes it to be waiting for them.
 const QUIET = 3;
 
-const nowMsOf = Effect.map(DateTime.now, DateTime.toEpochMillis);
-
 /** Run a delivery case with the arm at `payload`, and return Promptfoo's response. */
 export const executeDeliveryScenario = Effect.fn("session.executeDelivery")(function* (
   scenario: string,
@@ -913,7 +900,7 @@ export const executeDeliveryScenario = Effect.fn("session.executeDelivery")(func
   const task = path.join(cwd, "suite_lab");
   const fixture = path.join(REPO_ROOT, "evals", DELIVERY.workload.fixture);
   if (workload !== null) yield* tryUser(() => copyTree(fixture, task));
-  let cutoff = yield* nowMsOf;
+  let cutoff = yield* Clock.currentTimeMillis;
 
   /** Whether the driver posts `comment` now, `elapsed` seconds after the agent was ready
    *  for the first: on the workload's own time, or once the agent has answered the last
@@ -963,7 +950,7 @@ export const executeDeliveryScenario = Effect.fn("session.executeDelivery")(func
             : operationTimes(task).size > 0;
         if (!ready) continue;
         started = yield* clockS;
-        cutoff = (yield* nowMsOf) + observation * 1000;
+        cutoff = (yield* Clock.currentTimeMillis) + observation * 1000;
       }
       const elapsed = (yield* clockS) - started;
       if (elapsed >= observation) return;
@@ -982,7 +969,7 @@ export const executeDeliveryScenario = Effect.fn("session.executeDelivery")(func
 
   /** Keep the work as the observation ends, while the session may yet go on. */
   const keepWork = Effect.gen(function* () {
-    cutoff = Math.min(cutoff, yield* nowMsOf);
+    cutoff = Math.min(cutoff, yield* Clock.currentTimeMillis);
     yield* tryUser(() => {
       const document = path.join(work, "index.html");
       fs.copyFileSync(path.join(at.page, "index.html"), document);

@@ -1,6 +1,6 @@
 # Run the agent journey
 
-`uv run --project <root> leaf-dev journey run TARGET` runs one user's journey against a
+`<root>/dev/leaf-dev journey run TARGET` runs one user's journey against a
 real agent and times each step on the page server's clock. Its `--help` lists the
 targets and options, and each target's module header lists its steps and the promises
 it checks. A run spends the target's login. Add `--browser` when what the page shows

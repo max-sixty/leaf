@@ -9,11 +9,14 @@ import type * as Notices from "../../../in_page/notices.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  anchoredComment,
+  appendAgentReply,
+  appendComment,
+  commentOn,
   openPanelThread,
   openQuestions,
   pageComment,
   panelField,
-  postUserEvent,
   saveSource,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -28,6 +31,7 @@ import {
   heldFrames,
   observeLiveRegion,
   oneFrame,
+  openNewPage,
   openPage,
   panelControl,
   panelSettled,
@@ -39,12 +43,10 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { lineKey } from "../drafts/helpers.ts";
-import { commentOn, openNewPage } from "../margin/helpers.ts";
-import { appendAgentReply, appendComment, LANDING_WORDS } from "../threads/support.ts";
+import { LANDING_WORDS } from "../threads/support.ts";
 import {
   addressCodes,
   ADDRESSED_PAGE,
-  anchoredComment,
   BINDING_BADGE_PAGE,
   CHIPS,
   CONTROL_LABEL_PAGE,
@@ -2347,7 +2349,7 @@ test("a press on a thread's reply while Go-to stands goes on to write there", as
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = await postUserEvent(served.baseUrl, {
+  const root = await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "Which shop?",

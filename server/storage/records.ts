@@ -17,6 +17,7 @@ import {
   Schema,
 } from "effect";
 import { settledFileStamp } from "../platform/fs-ops";
+import { RecordCorruptError } from "../platform/refusals";
 import { atomicReplaceFiles, isAbsentError, recordName, recordSince } from "./files";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 
@@ -24,14 +25,6 @@ const textEncoder = new TextEncoder();
 
 /** The most records of one kind a process holds, since some kinds have a file per use. */
 const KEPT_RECORDS = 64;
-export class RecordCorruptError extends Schema.TaggedError<
-  RecordCorruptError,
-  { readonly brand: unique symbol }
->()("RecordCorruptError", {
-  path: Schema.String,
-  message: Schema.String,
-  cause: Schema.optional(Schema.Defect()),
-}) {}
 
 /** What reading or writing a record under its lock can fail with. */
 export type LockedRecordError =
@@ -56,10 +49,8 @@ const decodeJsonUnknown = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown),
 );
 
-const globToRegExp = (pattern: string): RegExp => {
-  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*");
-  return new RegExp(`^${escaped}$`);
-};
+const globToRegExp = (pattern: string): RegExp =>
+  new RegExp(`^${pattern.split("*").map(RegExp.escape).join(".*")}$`);
 
 export interface DeclaredRecord {
   readonly kind: string;

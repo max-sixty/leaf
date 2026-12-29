@@ -30,7 +30,13 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, formatQuoted, localNowIso } from "../platform/refusals";
+import {
+  RefusedError,
+  formatQuoted,
+  localNowIso,
+  type RecordCorruptError,
+} from "../platform/refusals";
+import { NonNegativeInt } from "../platform/util";
 import { PageServices, pageUrl } from "../serving/service-record";
 import {
   authoredDigest,
@@ -72,11 +78,10 @@ import {
   threadNames,
   threadWidgets,
 } from "../records/threads";
-import { requireLayerRecord } from "../records/source-checks";
 import { type StoredData, dataErrors, dataRefused, readData } from "../source/data";
 import { type GrantedFileEntry, grantedFiles } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
-import type { LayerRecord } from "../source/layer";
+import { type LayerRecord, requireLayerRecord } from "../source/layer";
 import {
   type ComposedRegistry,
   elementDeclaration,
@@ -90,7 +95,6 @@ import {
   versionDescriptors,
 } from "../source/revisions";
 import { DATA_DIR, canonicalPath, resolvePageDir } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 
 /** Default message count for `leaf page state PAGE THREAD`. */
 const HISTORY_LIMIT = 50;
@@ -1282,7 +1286,6 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
 // CLI Command (`leaf page state`)
 // ============================================================================
 
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 const LimitInt = Schema.Int.pipe(
   Schema.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
 );

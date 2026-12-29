@@ -9,6 +9,7 @@ import { Console, Effect, Option } from "effect";
 import { Command } from "effect/cli";
 import type * as Playwright from "playwright-core";
 import { escapeHtml } from "../../../../server/source/html.ts";
+import { type Arm, chooseArms, optionalBaseFlag as baseFlag } from "../../lib/arms.ts";
 import {
   inPage,
   launchHeadlessShell,
@@ -18,19 +19,16 @@ import {
   takeScreenshot,
 } from "../../lib/browser.ts";
 import { runDirectory, tryAsync } from "../../lib/cli.ts";
-import type * as PinReadingMod from "../../../leaf_dev/in_page/pin_reading.ts";
+import type * as PinReadingMod from "../../../in_page/pin_reading.ts";
 import { galleryPage, media, shot } from "../../lib/gallery.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
 import {
-  type Arm,
-  baseFlag,
-  chooseArms,
-  frame,
-  openPngEditor,
-  type PngEditor,
-  type Rect,
-  serveArmPage,
-} from "./harness.ts";
+  type CanvasRect,
+  type ImageEditor,
+  openImageEditor,
+} from "../../lib/images.ts";
+import { REPO_ROOT } from "../../lib/repo.ts";
+import { serveArmSource } from "../../lib/visits.ts";
+import { frame } from "./harness.ts";
 import {
   accepted,
   anchors,
@@ -47,7 +45,7 @@ import {
   VIEWPORTS,
 } from "./pin-cases.ts";
 
-const pinReading = inPage<typeof PinReadingMod>("dev/leaf_dev/in_page/pin_reading.js");
+const pinReading = inPage<typeof PinReadingMod>("dev/in_page/pin_reading.js");
 
 const REPORT = path.join(REPO_ROOT, ".tmp", "pins", "report");
 const SCALE = 2;
@@ -70,7 +68,7 @@ export interface PinArmsResult {
   readonly head: PinArmResult;
 }
 
-export const frameForPinCase = (readings: ReadonlyArray<PinReading>): Rect => {
+export const frameForPinCase = (readings: ReadonlyArray<PinReading>): CanvasRect => {
   const [l, t, r, b] = frame(
     readings.flatMap((rd) => [rd.box, ...rd.pins.flatMap((p) => p.entries)]),
     16,
@@ -90,16 +88,15 @@ const formatFaults = (item: PinCase, vp: PinViewport, found: ReadonlyArray<PinFa
 export const writePinsReport = Effect.fn(function* (
   arms: PinArmsResult,
   outDir: string,
-  editPng: PngEditor,
+  editPng: ImageEditor,
   reportDir: string = REPORT,
 ) {
   const mediaDir = path.join(reportDir, "media");
   fs.rmSync(mediaDir, { recursive: true, force: true });
   fs.mkdirSync(mediaDir, { recursive: true });
-  const cropPin = (seen: PinCapture, rect: Rect, outPath: string) =>
+  const cropPin = (seen: PinCapture, rect: CanvasRect, outPath: string) =>
     editPng(seen.shotBytes, {
-      color: BLUE,
-      outlined: seen.reading.targets.flatMap((t) => t.parts),
+      marks: [{ color: BLUE, outlined: seen.reading.targets.flatMap((t) => t.parts) }],
       scale: SCALE,
       crop: rect,
     }).pipe(Effect.tap((bytes) => Effect.sync(() => fs.writeFileSync(outPath, bytes))));
@@ -163,20 +160,26 @@ const captureArm = Effect.fn(function* (
   browser: Playwright.Browser,
   armName: "base" | "head",
   arm: Arm,
-  htmlSource: string,
+  fixturePath: string,
   scratch: string,
   outDir: string,
 ) {
   const armOut = path.join(outDir, armName);
   fs.mkdirSync(armOut, { recursive: true });
-  const served = yield* serveArmPage(arm, htmlSource, path.join(scratch, armName));
+  const served = yield* serveArmSource(
+    arm.directory,
+    fixturePath,
+    path.join(scratch, armName),
+  );
   for (const ev of events())
-    yield* served.postEvent({
-      kind: ev.kind,
-      revision: ev.revision,
-      text: ev.text,
-      anchor: ev.anchor,
-    });
+    yield* tryAsync(() =>
+      served.client.post({
+        kind: ev.kind,
+        revision: ev.revision,
+        text: ev.text,
+        anchor: ev.anchor,
+      }),
+    );
 
   const cases: Record<string, Record<PinViewport, PinCapture>> = Object.fromEntries(
     CASES.map((c) => [c.name, {} as Record<PinViewport, PinCapture>]),
@@ -188,7 +191,7 @@ const captureArm = Effect.fn(function* (
           scale: SCALE,
         });
         yield* tryAsync(async () => {
-          await loadPage(page, served.url);
+          await loadPage(page, served.address);
           for (const item of CASES) {
             const reading: PinReading = await pinReading.call(
               "read",
@@ -222,16 +225,17 @@ export const pinsCommand = Command.make(
     const { outDir, scratch } = yield* runDirectory(REPO_ROOT, "pins");
     const arms = yield* chooseArms(Option.getOrUndefined(base), scratch);
     const browser = yield* launchHeadlessShell({ env: fontEnv });
-    const editPng = yield* openPngEditor(browser);
-    const htmlSource = source();
+    const { edit: editPng } = yield* openImageEditor(browser);
+    const fixturePath = path.join(scratch, "cases.html");
+    fs.writeFileSync(fixturePath, source(), "utf8");
     const baseResult = arms.base
-      ? yield* captureArm(browser, "base", arms.base, htmlSource, scratch, outDir)
+      ? yield* captureArm(browser, "base", arms.base, fixturePath, scratch, outDir)
       : undefined;
     const headResult = yield* captureArm(
       browser,
       "head",
       arms.head,
-      htmlSource,
+      fixturePath,
       scratch,
       outDir,
     );
@@ -241,9 +245,7 @@ export const pinsCommand = Command.make(
       editPng,
     );
     yield* Console.log(pagePath);
-    yield* Console.log(
-      `uv run leaf-dev preview --source ${pagePath} --slot pins --user`,
-    );
+    yield* Console.log(`dev/leaf-dev preview --source ${pagePath} --slot pins --user`);
   }, Effect.scoped),
 ).pipe(
   Command.withShortDescription(

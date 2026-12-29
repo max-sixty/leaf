@@ -2,7 +2,10 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { pathToFileURL } from "node:url";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useTempDirs } from "../../test-helpers.ts";
+import { REPO_ROOT } from "../repo.ts";
 import {
   acpUpdate,
   judgeSettings,
@@ -12,11 +15,14 @@ import {
   writeToolGate,
 } from "./antigravity.ts";
 
+const makeTempDir = useTempDirs("leaf-agy-test-");
 let dir = "";
 beforeEach(() => {
-  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "leaf-agy-test-")));
+  dir = makeTempDir();
 });
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 it("sends a prompt inline until agy would cut it off, then points at a file", () => {
   expect(stagePrompt("Grade this.", dir)).toEqual({
@@ -168,3 +174,120 @@ it("reads ACP updates, and a woken turn's usage from agy's transcript", () => {
   });
   expect(transcriptUsage("")).toEqual({});
 });
+
+const PROVIDER = pathToFileURL(
+  path.resolve(import.meta.dirname, "antigravity-judge.ts"),
+).href;
+
+// Records how it was run, and what the tool gate in its home says of each call.
+const AGY = `#!/usr/bin/env bun
+const { execFileSync } = require("node:child_process");
+const { readFileSync, writeFileSync } = require("node:fs");
+const { text } = require("node:stream/consumers");
+(async () => {
+  const home = process.env.HOME;
+  const hooks = JSON.parse(readFileSync(home + "/.gemini/config/hooks.json", "utf8"));
+  const { command } = hooks["judge-gate"].PreToolUse[0].hooks[0];
+  const { calls } = JSON.parse(readFileSync(SEEN + ".calls", "utf8"));
+  const decisions = calls.map((toolCall) =>
+    JSON.parse(execFileSync("/bin/sh", ["-c", command], {
+      input: JSON.stringify({ toolCall }), encoding: "utf8",
+    })).decision);
+  writeFileSync(SEEN, JSON.stringify({
+    argv: process.argv.slice(2), stdin: await text(process.stdin), home, decisions,
+    key: process.env.GEMINI_API_KEY ?? null,
+  }));
+  console.log(JSON.stringify({ event: "result", result: {
+    conversation_id: "c1", status: "SUCCESS", response: "ignored",
+    structured_output: { pass: true, score: 1, reason: "ok" },
+    usage: { input_tokens: 100, cache_read_tokens: 50, output_tokens: 20 },
+  } }));
+})();
+`;
+
+it("Promptfoo loads AntigravityJudge, which grades in an isolated home", async () => {
+  const seenPath = path.join(dir, "seen.json");
+  const screenshots = path.join(dir, "screenshots");
+  fs.mkdirSync(path.join(dir, "bin"));
+  fs.mkdirSync(screenshots);
+  fs.writeFileSync(path.join(screenshots, "page.png"), "png");
+  fs.writeFileSync(path.join(dir, "secret.txt"), "secret");
+  fs.writeFileSync(
+    path.join(dir, "bin", "agy"),
+    AGY.replaceAll("SEEN", JSON.stringify(seenPath)),
+    { mode: 0o755 },
+  );
+  const calls = [
+    { name: "read_file", args: { Path: path.join(screenshots, "page.png") } },
+    { name: "finish" },
+    { name: "read_file", args: { Path: path.join(dir, "secret.txt") } },
+    {
+      name: "read_file",
+      args: { Path: path.join(screenshots, "..", "secret.txt") },
+    },
+    { name: "search_web", args: {} },
+  ];
+  fs.writeFileSync(`${seenPath}.calls`, JSON.stringify({ calls }));
+  vi.stubEnv("PATH", `${path.join(dir, "bin")}${path.delimiter}${Bun.env["PATH"]}`);
+  vi.stubEnv("GEMINI_API_KEY", "ambient-secret");
+
+  const { loadApiProvider } = await import("promptfoo");
+  const schema = { type: "object", properties: { pass: { type: "boolean" } } };
+  const provider = await loadApiProvider(PROVIDER, {
+    options: {
+      config: { model: "gemini-4-neon-high", screenshots, output_schema: schema },
+    },
+  });
+  const result = await provider.callApi("Grade this sample.");
+  expect(result.error).toBeUndefined();
+  expect(JSON.parse(String(result.output))).toEqual({
+    pass: true,
+    score: 1,
+    reason: "ok",
+  });
+  expect(result.tokenUsage).toEqual({
+    prompt: 150,
+    completion: 20,
+    cached: 50,
+    total: 170,
+  });
+  expect(result.cost).toBe(0.000608);
+
+  const seen = JSON.parse(fs.readFileSync(seenPath, "utf8")) as {
+    readonly argv: ReadonlyArray<string>;
+    readonly stdin: string;
+    readonly home: string;
+    readonly decisions: ReadonlyArray<string>;
+    readonly key: string | null;
+  };
+  expect(seen.decisions).toEqual(["allow", "allow", "deny", "deny", "deny"]);
+  expect(JSON.parse(seen.stdin)).toEqual({
+    event: "user",
+    message: { content: "Grade this sample." },
+  });
+  expect(seen.home).not.toBe(os.homedir());
+  expect(seen.key).toBeNull();
+  expect(JSON.parse(seen.argv[seen.argv.indexOf("--json-schema") + 1]!)).toEqual(
+    schema,
+  );
+  expect(seen.argv[seen.argv.indexOf("--add-dir") + 1]).toBe(screenshots);
+  expect(seen.argv.join(" ")).not.toContain(REPO_ROOT);
+
+  // Reuse the same stubbed binary path (Effect Config caches PATH on first read) to
+  // verify failure formatting for structured and falsy non-nullish error values.
+  const agyPath = path.join(dir, "bin", "agy");
+  const runFailingAgy = async (error: unknown) => {
+    fs.writeFileSync(
+      agyPath,
+      `#!/usr/bin/env bun\nconsole.log(JSON.stringify({ event: "result", result: { conversation_id: "c", status: "ERROR", error: ${JSON.stringify(error)} } }));\n`,
+      { mode: 0o755 },
+    );
+    return provider.callApi("Grade this sample.");
+  };
+  expect(await runFailingAgy({ code: 429, message: "quota" })).toEqual({
+    error: 'Antigravity judge failed: {"code":429,"message":"quota"}',
+  });
+  expect(await runFailingAgy(0)).toEqual({
+    error: "Antigravity judge failed: 0",
+  });
+}, 120_000);

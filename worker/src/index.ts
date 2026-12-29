@@ -56,9 +56,10 @@ import type {
 import {
   CACHE_CONTROL,
   PUBLIC_IMMUTABLE_ASSET_HEADERS,
+  parseByteRange,
   sampleCorsHeaders,
 } from "../../server/serving/http-policy";
-import { SITE_MANIFEST } from "../server/constants";
+import { PORT, SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "../server/constants";
 import {
   blobDigest,
   HEALTH_PATH,
@@ -143,9 +144,8 @@ const MODEL_HOST = "api.openai.com";
 // The container's Leaf server (`Dockerfile`), and the environment it starts with.
 // Codex holds a dummy key that only the model proxy accepts, and trusts the CA that
 // Cloudflare's HTTPS interception signs with.
-const CONTAINER_PORT = 8080;
 const CONTAINER_ENV = {
-  LEAF_AGENT: "Agent",
+  LEAF_AGENT: WEBSITE_AGENT,
   OPENAI_API_KEY: "leaf-outbound-proxy",
   CODEX_CA_CERTIFICATE: "/etc/cloudflare/certs/cloudflare-containers-ca.crt",
   LEAF_PAGE_STORE_URL: `https://${PAGE_STORE_HOST}`,
@@ -372,7 +372,7 @@ export class VisitorSession extends DurableObject<Env> {
       });
       const attemptStart = Effect.gen(function* () {
         container.start({
-          image: container.images.leaf,
+          image: container.images.leaf!,
           instance: CONTAINER_INSTANCE,
           enableInternet: false,
           env: CONTAINER_ENV,
@@ -419,7 +419,7 @@ export class VisitorSession extends DurableObject<Env> {
     const container = this.ctx.container!;
     return Effect.gen(function* () {
       const health = yield* Effect.try({
-        try: () => container.getTcpPort(CONTAINER_PORT),
+        try: () => container.getTcpPort(PORT),
         catch: startError,
       });
       const deadline = (yield* Clock.currentTimeMillis) + CONTAINER_READY_MS;
@@ -487,7 +487,7 @@ export class VisitorSession extends DurableObject<Env> {
     let response: Response;
     try {
       response = await this.ctx
-        .container!.getTcpPort(CONTAINER_PORT)
+        .container!.getTcpPort(PORT)
         .fetch(request.url.replace(/^https:/, "http:"), request);
     } catch (error) {
       return lostAttempt("disconnected", "Lost the container's connection", error, 500);
@@ -611,9 +611,7 @@ export class VisitorSession extends DurableObject<Env> {
         }
         let path = route.inside;
         if (path === "api/state") {
-          const revision =
-            url.searchParams.get("revision") ||
-            request.headers.get("Leaf-View-Revision");
+          const revision = requestedViewRevision(url, request);
           if (revision) path += `?revision=${revision}`;
         }
         // A response saved under another release names that release's files, so the
@@ -927,10 +925,17 @@ const decodeSiteManifest = Schema.decodeUnknownSync(SiteManifestSchema);
 
 async function readManifest(env: Env, root: string): Promise<HeldRelease> {
   const response = await env.ASSETS.fetch(
-    new Request(`https://leaf.page${root}/${SITE_MANIFEST}`),
+    new Request(`${SITE_ORIGIN}${root}/${SITE_MANIFEST}`),
   );
   if (!response.ok) throw new Error(`site manifest returned ${response.status}`);
   return { ...decodeSiteManifest(await response.json()), root };
+}
+
+function requestedViewRevision(url: URL, request: Request): string | null {
+  return (
+    url.searchParams.getAll("revision").at(-1) ||
+    request.headers.get("Leaf-View-Revision")
+  );
 }
 
 /** Whether some edges may still run the version before this one. */
@@ -1033,9 +1038,7 @@ async function staticState(
   route: PageRoute,
   reference: string,
 ): Promise<Response> {
-  const viewRevision =
-    new URL(request.url).searchParams.get("revision") ||
-    request.headers.get("Leaf-View-Revision");
+  const viewRevision = requestedViewRevision(new URL(request.url), request);
   const statePath = route.states[viewRevision ?? ""] ?? route.state;
   const url = new URL(manifest.root + statePath, request.url);
   const response = await env.ASSETS.fetch(new Request(url));
@@ -1056,13 +1059,19 @@ async function staticState(
  * server always sends the whole file, and Safari plays a video only from a server that
  * sends parts. The site build writes the size of the film. */
 function askedPart(request: Request, response: Response): Response {
-  const [, first, last] =
-    /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range") ?? "") ?? [];
-  const size = Number(response.headers.get("Leaf-File-Size"));
-  const start = Number(first);
-  if (first === undefined || response.status !== 200 || !response.body || start >= size)
-    return response;
-  const end = Math.min(last ? Number(last) + 1 : Infinity, size);
+  const sizeHeader = response.headers.get("Leaf-File-Size");
+  if (sizeHeader === null || response.status !== 200 || !response.body) return response;
+  const size = Number(sizeHeader);
+  const range = parseByteRange(request.headers.get("Range"), size);
+  if (range === undefined) return response;
+  if (range === "unsatisfiable") {
+    void response.body.cancel();
+    return new Response(null, {
+      status: 416,
+      headers: { "Content-Range": `bytes */${size}` },
+    });
+  }
+  const { start, end } = range;
   let passed = 0;
   const part = new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
@@ -1306,7 +1315,7 @@ export default {
           publisher = other;
         }
       }
-      const published = publisher.pages[route.root];
+      const published = publisher.pages[route.root]!;
       stampDelivery(response.headers, published, publisher);
       // A tab reloading at the address of a version only the visitor's own copy had.
       if (

@@ -272,6 +272,22 @@ svg[data-lf-symbol] {
   inline-size: 16px;
   block-size: 16px;
 }
+/* A symbol that marks where work stands wears its tone (runtime/lib/standing-mark.js). */
+svg[data-lf-symbol][data-lf-tone="ok"] {
+  color: var(--lf-ok);
+}
+svg[data-lf-symbol][data-lf-tone="accent"] {
+  color: var(--lf-accent);
+}
+svg[data-lf-symbol][data-lf-tone="warn"] {
+  color: var(--lf-warn);
+}
+svg[data-lf-symbol][data-lf-tone="danger"] {
+  color: var(--lf-danger);
+}
+svg[data-lf-symbol][data-lf-tone="muted"] {
+  color: var(--lf-muted);
+}
 /* A message offers its controls while the pointer is over it, the keyboard's cue is
    on it or inside it, a rewrite's field included, or one of its pickers is open, and
    not for a press's focus alone: a pressed Copy keeps focus, and its message's controls
@@ -407,10 +423,11 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-muted);
 }
 /* The unread dot: news's one mark, wherever it is marked, a reply, a row of Threads,
-   the icon and a margin entry. Blue (`--lf-accent`) for agent news that needs no
-   move, and green (`--lf-ok`) where what is unread waits on the user
+   the icon, a margin entry and a widget's list of pages. Blue (`--lf-accent`) for agent
+   news that needs no move, and green (`--lf-ok`) where what is unread waits on the user
    (tokens.css, "Leaf's own marks"). */
 .lf-unread-dot {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -425,6 +442,27 @@ input[data-lf-voice="leaf"]::placeholder {
    `--lf-faint`). */
 .lf-unread-dot[data-lf-drafts] {
   background: var(--lf-faint);
+}
+/* The count: a number's pill, on the icon, a margin entry and a widget's list of pages.
+   It is ink unless what it counts has a colour, as a thread's count on its margin entry
+   wears the thread's accent blue, and green (`--lf-ok-ink`) where it counts what waits on
+   the user (tokens.css, "Leaf's own marks"). */
+.lf-badge-count {
+  flex: none;
+  min-width: var(--lf-badge-count);
+  height: var(--lf-badge-count);
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+  font: var(--lf-font-count);
+}
+.lf-badge-count[data-lf-turn="user"],
+.lf-margin-face[data-lf-turn="user"] > .lf-badges > .lf-badge-count {
+  background: var(--lf-ok-ink);
 }
 /* A control's badges: a count, and dots for news and for an error, on the top edge of
    the folded icon and of a margin entry. They stand in one row, so no badge covers
@@ -454,14 +492,10 @@ input[data-lf-voice="leaf"]::placeholder {
 
    Each badge wears one face whichever control carries it, since a count or a dot
    means the same on both: the folded icon's, which the user chose in the panel's
-   design review. A count is a 17px pill, a dot is a size up from a reply's so it
-   reads beside a count, and a paper ring parts each from what it stands over. A count
-   is ink unless what it counts has a colour, as a thread's count wears the thread's
-   accent blue, and a count that holds what waits on the user wears the user's turn in
-   green (below and floating-panel.css). */
+   design review. A dot is a size up from a reply's so it reads beside a count, and a
+   paper ring parts each badge from what it stands over. */
 .lf-badges {
   --lf-badge-dot: 8px;
-  --lf-badge-count: 17px;
   --lf-badge-arc: calc(var(--lf-badge-corner, 0px) * (1 - sin(45deg)));
   --lf-badge-seat: calc(var(--lf-badge-dot) / 2 - var(--lf-badge-arc));
   --lf-badge-reach: calc((var(--lf-badge-count) - var(--lf-badge-dot)) / 2);
@@ -483,16 +517,6 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-badges > .lf-badge-count {
   order: 2;
   margin: calc(-1 * var(--lf-badge-reach)) calc(-1 * var(--lf-badge-reach)) 0 0;
-  min-width: var(--lf-badge-count);
-  height: var(--lf-badge-count);
-  padding: 0 5px;
-  box-sizing: border-box;
-  border-radius: 999px;
-  display: grid;
-  place-items: center;
-  background: var(--lf-ink);
-  color: var(--lf-paper);
-  font: var(--lf-font-count);
 }
 .lf-badges > .lf-unread-dot {
   width: var(--lf-badge-dot);
@@ -1066,9 +1090,10 @@ input[data-lf-voice="leaf"]::placeholder {
    least this inset plus `--lf-clear` wide (browser/AGENTS.md, "A box inside a frame
    either meets its edge or stands clear of it"). A scroller holding such a seat keeps this much room at its sides.
    Under a finger the box is wider than the face, so the glyph stands inside the edge
-   by the difference. The symbol states it again, so a surface that sets its own face
-   gets its own inset. */
+   by the difference. The symbol, and the field that seats Send by it (response.css),
+   state it again, so a surface that sets its own face gets its own inset. */
 :root,
+.lf-compose-field,
 .lf-symbol-action {
   --lf-symbol-inset: calc((var(--lf-symbol-action-face) - 16px) / 2 + 3px);
 }
@@ -1119,6 +1144,15 @@ input[data-lf-voice="leaf"]::placeholder {
   border-color: var(--lf-accent);
   color: var(--lf-accent);
   background: var(--lf-accent-tint);
+}
+/* Forced colours drop the tint and paint an unselected toggle's transparent border,
+   which would frame every toggle as the selected one is. Keep that border on the
+   canvas. A commit is framed at rest. */
+@media (forced-colors: active) {
+  .lf-btn:not(.lf-commit):is([aria-pressed="false"], [aria-checked="false"]),
+  .lf-symbol-action:is([aria-pressed="false"], [aria-checked="false"]) {
+    border-color: Canvas;
+  }
 }
 /* A selection the page shows only in part (`data-lf-partial`), as Skim once the reader
    opens a gap it folded: the border steps back while the words keep the accent, since
@@ -1418,12 +1452,15 @@ input[data-lf-voice="leaf"]::placeholder {
 /* The fold face: the line a folded group stands as, which opens and closes it, a
    settled decision's (lf-options-settled.js). It runs the group's width, its words at
    weight 600 after the disclosure arrow, which the line's gap parts from them, and
-   draws no frame until a hovering pointer shows its edge; its ring stands inside it,
-   as a row's does. */
+   anything after them, such as a count, at its end. It draws no frame until a hovering
+   pointer shows its edge; its ring stands inside it, as a row's does. */
 .lf-fold {
-  display: flex;
+  display: grid;
   width: 100%;
+  grid-template-columns: auto 1fr;
+  grid-auto-flow: column;
   align-items: baseline;
+  align-content: center;
   min-height: var(--lf-aim-floor);
   gap: var(--lf-sp-2);
   padding: 7px 0;
@@ -1436,9 +1473,11 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 .lf-fold::before {
-  flex: none;
   align-self: start;
   margin-inline-end: 0;
+}
+.lf-fold[data-lf-band] {
+  color: var(--lf-muted);
 }
 @media (hover: hover) {
   .lf-fold:hover {
@@ -1660,9 +1699,6 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(.lf-margin-face[data-lf-agent-workflow]) > .lf-badges > .lf-badge-count,
 :where(.lf-margin-face[data-lf-kinds~="comment"]) > .lf-badges > .lf-badge-count {
   background: var(--lf-accent);
-}
-.lf-margin-face[data-lf-turn="user"] > .lf-badges > .lf-badge-count {
-  background: var(--lf-ok-ink);
 }
 /* A row that says the thread's word at its end, in Threads and the Page Map, says the
    user's turn in the same colour. */
@@ -2762,6 +2798,73 @@ input[data-lf-voice="leaf"]::placeholder {
   margin: 0;
   padding: 5px 8px;
   color: var(--lf-muted);
+}
+/* A note is the author's prose about a source line, not another source line. It is a
+   small card under its line, placed at the line's code column by its host
+   (`margin-inline-start`), with a caret pointing up at the line's first character. It
+   wears the gutter's ground and the frame's line, the code block's own chrome, rather
+   than a colour of its own, so the gutter runs on beside it and the block reads as one
+   piece. Its words are a size smaller than the code's, so the code leads. The
+   maintainer chose this over a full-width row between rules across the frame, which
+   copied a code review's inline comment and cut a block into as many boxes as it had
+   notes; over notes in a column beside their lines, which drift from their lines where
+   notes crowd and narrow the code; and over notes listed after the block, which leave
+   the reader matching numbers.
+
+   The card sits on the `[data-lf-authored]` wrapper holding the authored note element
+   (`.lf-code-note`). Its block spacing is the inner note's padding and the card is
+   drawn inside it, so frame-edge margin trimming cannot change the box. It fits its
+   words up to a readable 66ch measure, and its one grid column can shrink to zero so a
+   table in it scrolls inside the card. */
+.lf-code-note {
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  position: relative;
+  isolation: isolate;
+  inline-size: fit-content;
+  color: var(--lf-code-ink);
+  font: var(--lf-font-small);
+  white-space: normal;
+  overflow-wrap: break-word;
+  --lf-block-frame: 1;
+  --lf-code-inline-size: 94%;
+}
+.lf-code-note > * {
+  box-sizing: border-box;
+  max-inline-size: calc(38px + 66ch);
+  padding: 13px 26px 17px 12px;
+  --lf-ring-at: var(--lf-focus-ring-inset);
+  scroll-margin-inline: 0;
+}
+.lf-code-note > :dir(rtl) {
+  direction: rtl;
+}
+.lf-code-note::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 5px 14px 9px 0;
+  border: 1px solid var(--lf-code-border);
+  border-radius: var(--lf-r);
+  background: var(--lf-code-chrome);
+}
+.lf-code-note::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-start: 0;
+  inline-size: 8px;
+  block-size: 8px;
+  border-inline-start: 1px solid var(--lf-code-border);
+  border-block-start: 1px solid var(--lf-code-border);
+  background: var(--lf-code-chrome);
+  transform: rotate(45deg);
+}
+/* Inline code in a note keeps the code canvas's ground and ink, which stand apart from
+   the card's tint in both schemes, at nearly the note's size (`--lf-code-inline-size`). */
+.lf-code-note code {
+  background: var(--lf-pre-bg);
+  color: var(--lf-code-ink);
 }
 /* A time axis, drawn by every widget that has one (`axisMarks`, runtime/lib/time-axis.js).
    Each thing placed on it, a ruler's tick (`.lf-axis-tick`) and a gridline

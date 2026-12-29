@@ -9,12 +9,13 @@ import { median, sum } from "d3";
 import { Effect } from "effect";
 import type * as Playwright from "playwright-core";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
-import { armEntries, type ArmName, type Arms, armSource } from "../../lib/arms.ts";
+import { armEntries, type ArmName, type Arms } from "../../lib/arms.ts";
 import { loadPage, openTab, WINDOWS } from "../../lib/browser.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { dataFile, namedSource } from "../../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
+  armSource,
   type LongFrame,
   MAIN_THREAD_SCRIPT,
   mainThread,
@@ -52,7 +53,7 @@ const QUIET_TRIES = 20;
 // How many rounds the count pass takes at least.
 const COUNT_ROUNDS = 2;
 
-const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "leaf_dev", "in_page", "painted.js");
+const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "painted.js");
 
 const eventPostsFn = () =>
   performance

@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { centre } from "../../harness/actions.ts";
+import { boxOf, centre } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -23,7 +23,6 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { KEPT_IN_VIEW } from "../navigation/helpers.ts";
-import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -35,7 +34,7 @@ interface DialWindow extends Window {
 }
 
 const FRAMES_SCRIPT = fs.readFileSync(
-  path.join(REPO_ROOT, "dev", "leaf_dev", "frames.js"),
+  path.join(REPO_ROOT, "dev", "scripts", "frames.js"),
   "utf8",
 );
 const INCIDENT_REPORT = fs.readFileSync(
@@ -137,7 +136,7 @@ test("back between topics returns to the line", async ({ page, serve }) => {
     ),
   );
   await openPage(page, served.url);
-  await resized(page, 1440, 900);
+  await resized(page, 1280, 900);
 
   const link = page.locator("#to-cause");
   await page.locator("#from").evaluate((p) => {
@@ -783,3 +782,59 @@ test("a section without a gist folds whole", async ({ page, serve }) => {
   await depth(page, "Read");
   await expect(page.locator("main [hidden]")).toHaveCount(0);
 });
+
+test(
+  "docks in the top-right margin on wide reading columns and stays in flow elsewhere",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(DIAL_PAGE);
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+
+    const bar = page.locator(".lf-dial-bar");
+    const readGeometry = () =>
+      page.evaluate(() => {
+        const dialBar = document.querySelector(".lf-dial-bar")!;
+        const main = document.querySelector("main")!;
+        const mainRect = main.getBoundingClientRect();
+        const mainStyle = getComputedStyle(main);
+        const proseRight = mainRect.right - parseFloat(mainStyle.paddingRight);
+        const rail = parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue("--lf-rail"),
+        );
+        return {
+          position: getComputedStyle(dialBar).position,
+          bar: dialBar.getBoundingClientRect().toJSON(),
+          proseRight,
+          rail,
+        };
+      });
+
+    const docked = await readGeometry();
+    expect(docked.position).toBe("fixed");
+    expect(docked.bar.left).toBeGreaterThanOrEqual(docked.proseRight + docked.rail);
+
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    await rendered(page);
+    expect((await boxOf(bar)).y).toBeCloseTo(docked.bar.y, 1);
+
+    await resized(page, 1280, 800);
+    const narrow = await readGeometry();
+    expect(narrow.position).toBe("sticky");
+    expect(narrow.bar.right).toBeLessThanOrEqual(narrow.proseRight + 1);
+
+    await resized(page, 1440, 900);
+    await page.evaluate(() => {
+      document.body.setAttribute("data-rail", "none");
+    });
+    await rendered(page);
+    expect((await readGeometry()).position).toBe("sticky");
+
+    await page.evaluate(() => {
+      document.body.removeAttribute("data-rail");
+      document.documentElement.removeAttribute("data-lf-interactive");
+    });
+    await rendered(page);
+    expect((await readGeometry()).position).toBe("sticky");
+  },
+);

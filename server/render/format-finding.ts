@@ -3,7 +3,11 @@
  * summary formatting for browser render checks.
  */
 import { Path, Predicate } from "effect";
-import { formatQuoted, type SourceFinding } from "../platform/refusals";
+import {
+  formatQuoted,
+  formatSamplePrefix,
+  type SourceFinding,
+} from "../platform/refusals";
 import type { DrawnVisual } from "../records/render-reading";
 import type { FoldedThread } from "../records/threads";
 import { makeFinding, type RenderFinding } from "./findings";
@@ -328,9 +332,7 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
     finding.widths !== undefined
       ? `at ${finding.widths[0] === finding.widths[1] ? `${finding.widths[0]}px` : `${finding.widths[0]}–${finding.widths[1]}px`} wide, `
       : "";
-  const samplePrefix = (finding.samples ?? [])
-    .map((s) => `sample ${formatQuoted(s ?? "<unnamed>")}: `)
-    .join("");
+  const samplePrefix = formatSamplePrefix(finding.samples);
   const said = `${samplePrefix}${widthPrefix}${rawSaid}`;
 
   const refuses = spec?.kind.kind === "fails";
@@ -354,34 +356,6 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
     text,
   };
 };
-
-/** Convert a formatted render finding to a `SourceFinding` record for CLI reports. */
-export const renderFindingToSource = (
-  finding: FormattedRenderFinding,
-): SourceFinding => ({
-  code: finding.code,
-  severity: finding.severity,
-  ...(finding.at !== undefined ? { at: finding.at } : {}),
-  ...(finding.widths !== undefined ? { widths: finding.widths } : {}),
-  ...(finding.samples !== undefined && finding.samples.length > 0
-    ? { samples: finding.samples }
-    : {}),
-  values: finding.values,
-  text: finding.text,
-});
-
-/** Strip internal `refuses`/`unread` flags when emitting findings in JSON records. */
-export const renderFindingToJson = (
-  finding: FormattedRenderFinding,
-): Record<string, unknown> => ({
-  code: finding.code,
-  severity: finding.severity,
-  ...(finding.at !== undefined ? { at: finding.at } : {}),
-  ...(finding.widths !== undefined ? { widths: [...finding.widths] } : {}),
-  ...(finding.samples !== undefined ? { samples: [...finding.samples] } : {}),
-  ...(Object.keys(finding.values).length > 0 ? { values: finding.values } : {}),
-  text: finding.text,
-});
 
 /** Report open threads standing on a visual part that the drawn visual omitted. */
 export const undrawnThreadFindings = (

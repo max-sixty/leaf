@@ -6,6 +6,7 @@ import type { CDPSession, Locator, Page } from "playwright/test";
 import type * as Gestures from "../../../in_page/gestures.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
 import {
+  boxOf,
   dispatchTouch,
   openDevtools,
   textField,
@@ -35,7 +36,6 @@ import {
   waitForFlying,
   waitForLanded,
 } from "./deck-helpers.ts";
-import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

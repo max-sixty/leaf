@@ -6,7 +6,6 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import {
   PAGE_SUBJECT,
   agentFindings,
-  newEventId,
   pageSubject,
   refusedFromFindings,
   startEvent,
@@ -21,12 +20,11 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
-import { EventRecord } from "../records/events";
+import { EventRecord, newEventId } from "../records/events";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
-import type { RecordCorruptError } from "../storage/records";
 
 const CREATE_STATUSES = ["waiting", "running", "later", "on_hold"] as const;
 type CreateStatus = (typeof CREATE_STATUSES)[number];

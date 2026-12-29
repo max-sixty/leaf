@@ -27,12 +27,12 @@ import { mediaName } from "../../../../server/serving/media.ts";
 import type * as DataMod from "../../../../server/source/data.ts";
 import type * as LayerMod from "../../../../server/source/layer.ts";
 import { MEDIA_DIR } from "../../../../server/source/urls.ts";
-import { loadArm } from "../../lib/arm-records.ts";
-import { armEnvironment, MODELS, runArmLeaf } from "../../lib/arms.ts";
+import { armModule, underState } from "../../lib/arm-modules.ts";
+import { armEnvironment, execArmLeaf, MODELS, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell, openTab, WINDOWS } from "../../lib/browser.ts";
 import { tryAsync, tryUser } from "../../lib/cli.ts";
 import { requireValue } from "../../lib/errors.ts";
-import { isDir, isFile, walkFiles } from "../../lib/fixtures.ts";
+import { copyTree, isDir, isFile, walkFiles } from "../../lib/fixtures.ts";
 import { clockS } from "../../lib/harnesses/child.ts";
 import {
   childHome,
@@ -49,7 +49,6 @@ import {
   type Trace,
   traceSummary,
 } from "../../lib/harnesses/traces.ts";
-import { runProcess } from "../../lib/process.ts";
 import {
   DEFAULT_VIEWPORTS,
   definition,
@@ -60,7 +59,7 @@ import {
   type WindowName,
 } from "./eval-cases.ts";
 import { capturePhase, evalRun, isLeaf, pinnedShell } from "./eval-pages.ts";
-import { type ExecutorOptions, pageServices, spent, underState } from "./executor.ts";
+import { type ExecutorOptions, pageServices, spent } from "./executor.ts";
 import { loadPlainHtml, servePlainHtml } from "./plain-html.ts";
 
 const WORKFLOW = definition<{
@@ -69,7 +68,7 @@ const WORKFLOW = definition<{
 }>("authoring_eval");
 
 /** What a case's `metadata` says of how to author it (`evals/README.md`, "Case format"). */
-interface AuthoringCase {
+export interface AuthoringCase {
   readonly case: string;
   readonly files?: string;
   readonly installed?: ReadonlyArray<string>;
@@ -87,9 +86,6 @@ interface AuthoringOptions extends ExecutorOptions {
 // ============================================================================
 // Evidence
 // ============================================================================
-
-const copyTree = (from: string, to: string): void =>
-  fs.cpSync(from, to, { recursive: true, dereference: true });
 
 const byName = (dir: string, prefix = ""): Readonly<Record<string, string>> =>
   Object.fromEntries(
@@ -187,8 +183,8 @@ export const boundSources = Effect.fn("authoring.boundSources")(function* ({
   page,
 }: WatchedPage) {
   const [{ readPageCandidate }, { readData }, services] = yield* Effect.all([
-    tryAsync(() => loadArm<typeof LayerMod>(arm, "source/layer.ts")),
-    tryAsync(() => loadArm<typeof DataMod>(arm, "source/data.ts")),
+    armModule<typeof LayerMod>(arm, "source/layer.ts"),
+    armModule<typeof DataMod>(arm, "source/data.ts"),
     pageServices(arm),
   ]);
   const read = Effect.gen(function* () {
@@ -218,10 +214,7 @@ interface Checked {
 const checkLeaf = Effect.fnUntraced(function* ({ arm, state, page }: WatchedPage) {
   const document = path.join(page, "index.html");
   const check = (...flags: ReadonlyArray<string>) =>
-    runProcess(path.join(arm, "bin", "leaf"), ["page", "check", page, ...flags], {
-      env: armEnvironment({ XDG_STATE_HOME: state }),
-      extendEnv: false,
-    }).pipe(
+    execArmLeaf(arm, state, ["page", "check", page, ...flags]).pipe(
       Effect.map(({ exitCode, stdout, stderr }) => ({
         passed: exitCode === 0,
         said: stdout + stderr,

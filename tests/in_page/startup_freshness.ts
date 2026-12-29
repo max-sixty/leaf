@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/startup/freshness.spec.ts reads and draws inside the page. */
 import { readApplication } from "/runtime/check-api.js";
-import { drawnByTheClock } from "../../dev/leaf_dev/in_page/clock.js";
+import { drawnByTheClock } from "../../dev/in_page/clock.js";
 import { prepare } from "./widget_preparation.js";
 
 /** Whether the page's authoritative reading says its agent is listening. */

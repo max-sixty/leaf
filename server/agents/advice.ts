@@ -9,13 +9,10 @@ import {
   type RefusedError,
   type StructuredFinding,
   toStructuredFinding,
+  type RecordCorruptError,
 } from "../platform/refusals";
-import {
-  type EventMap,
-  type EventRecord,
-  type ServedAnchor,
-  getOrInsert,
-} from "../records/events";
+import { getOrInsert } from "../platform/util";
+import { type EventMap, type EventRecord, type ServedAnchor } from "../records/events";
 import { makeCheckFinding } from "../records/findings";
 import { unpointableBlocks } from "../records/markup-checks";
 import { type PageReading, pageReading } from "../records/projection";
@@ -29,7 +26,6 @@ import { collapse, valueCopies } from "../source/passages";
 import { declarationAdvice } from "../source/registry";
 import { type RevisionCache, loadRevision, sheetDrops } from "../source/revisions";
 import { walkDirectoryFiles } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 
 /**
  * Open threads that revisions after `after`, or activating `checked`, moved and

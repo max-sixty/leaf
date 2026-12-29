@@ -1,7 +1,13 @@
 /** Page search: which words it finds, the match it marks, says and selects, and how `n`
  *  repeats it; and travel from a thread's row to an element inside a popover. */
 import type { Page } from "playwright/test";
-import { selectionField, threadRow } from "../../harness/actions.ts";
+import {
+  readEdges,
+  rectsMeet,
+  selectionField,
+  selectionText,
+  threadRow,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { TARGETS_PAGE } from "../../harness/pages.ts";
 import { cielabApart, drawnPassage, SEEN_APART } from "../../harness/rings.ts";
@@ -13,7 +19,7 @@ import {
   rendered,
 } from "../../harness/waits.ts";
 import { BOX, pendingText } from "../drafts/helpers.ts";
-import { edgesOf, overlap, searchMarked, selectedText } from "./helpers.ts";
+import { searchMarked } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -88,8 +94,8 @@ test("slash finds page text and Enter hands the match to the comment box", async
     await search.fill("words absent from this page");
     await expect(status).toHaveAttribute("aria-label", "No matches");
     await stands();
-    const panel = await edgesOf(page, ".lf-fp-row");
-    const said = await edgesOf(page, ".lf-page-search-status");
+    const panel = await readEdges(page.locator(".lf-fp-row").first());
+    const said = await readEdges(page.locator(".lf-page-search-status").first());
     expect(said.left).toBeGreaterThanOrEqual(panel.left);
     expect(said.right).toBeLessThanOrEqual(panel.right);
     expect(said.top).toBeGreaterThanOrEqual(panel.top);
@@ -123,7 +129,7 @@ test("slash finds page text and Enter hands the match to the comment box", async
     await expect(page.locator(".lf-fp-field .lf-compose-press")).toHaveCount(0);
     await expect(page.locator(BOX)).not.toBeFocused();
     await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
-    expect(await selectedText(page)).toBe("button the key");
+    expect(await selectionText(page)).toBe("button the key");
     expect(await pendingText(page)).toBe("button the key");
     await page.keyboard.press("n");
     await expectPanelSays(page, "Match 1 of 1");
@@ -147,7 +153,7 @@ test("search starts at the first match in view and steps on through rewritten wo
   await page.keyboard.type("Unified");
   await expect(searchStatus(page)).toHaveText("1 of 2");
   await searchMarked(page, 2);
-  const title = await edgesOf(page, "#title");
+  const title = await readEdges(page.locator("#title").first());
   const match = await matchBox(page);
   const middle = (match.top + match.bottom) / 2;
   expect(match.left).toBeGreaterThanOrEqual(title.left);
@@ -350,7 +356,10 @@ test("the comment box stands clear of the passage a search selects", async ({
   );
   await openPage(page, served.url);
   const covers = async (passage: string) =>
-    overlap(await edgesOf(page, COMMENT_BOX), await edgesOf(page, passage));
+    rectsMeet(
+      await readEdges(page.locator(COMMENT_BOX).first()),
+      await readEdges(page.locator(passage).first()),
+    );
 
   await page.keyboard.press("/");
   await page.keyboard.type("needle");
@@ -417,11 +426,13 @@ test("search scrolls to the match inside a tall block, clear of the panel", asyn
   await searchMarked(page);
   const mark = await matchBox(page);
   expect(mark.top).toBeGreaterThan(0);
-  expect(mark.bottom).toBeLessThan((await edgesOf(page, ".lf-fp-row")).top);
+  expect(mark.bottom).toBeLessThan(
+    (await readEdges(page.locator(".lf-fp-row").first())).top,
+  );
 
   await page.keyboard.press("Enter");
   await expect(page.locator(BOX)).not.toBeFocused();
-  expect(await selectedText(page)).toBe("copper needle");
+  expect(await selectionText(page)).toBe("copper needle");
   expect(await pendingText(page)).toBe("copper needle");
 });
 
@@ -443,14 +454,16 @@ test("an open search's mark travels with its words as the page scrolls", async (
   await expect(searchStatus(page)).toHaveText("1 of 1");
   await searchMarked(page);
   const gap = async () =>
-    (await matchBox(page)).top - (await edgesOf(page, "#mid")).top;
+    (await matchBox(page)).top - (await readEdges(page.locator("#mid").first())).top;
   const seated = await gap();
   expect(Math.abs(seated), "the mark did not land on its own words").toBeLessThan(6);
-  const top = (await edgesOf(page, "#mid")).top;
+  const top = (await readEdges(page.locator("#mid").first())).top;
   await page.evaluate(() => {
     document.scrollingElement!.scrollTop += 60;
   });
-  await expect.poll(async () => (await edgesOf(page, "#mid")).top).not.toBe(top);
+  await expect
+    .poll(async () => (await readEdges(page.locator("#mid").first())).top)
+    .not.toBe(top);
   await rendered(page);
   expect(Math.abs((await gap()) - seated)).toBeLessThan(6);
 });
@@ -536,7 +549,7 @@ test("search opens from Select mode where the window shows no target", async ({
   await searchMarked(page);
   await page.keyboard.press("Enter");
   await expect(page.locator(BOX)).not.toBeFocused();
-  expect(await selectedText(page)).toBe("phrase only appears");
+  expect(await selectionText(page)).toBe("phrase only appears");
   expect(await pendingText(page)).toBe("phrase only appears");
 });
 
@@ -561,8 +574,8 @@ test("targets beside the panel's row stay reachable by hint and by search", asyn
   await openPage(page, served.url);
   await page.keyboard.press("s");
   await expect(page.locator(HINT)).toHaveCount(2);
-  const target = await edgesOf(page, "#right-edge");
-  const row = await edgesOf(page, ".lf-fp-row");
+  const target = await readEdges(page.locator("#right-edge").first());
+  const row = await readEdges(page.locator(".lf-fp-row").first());
   expect(target.top).toBeLessThan(row.bottom);
   expect(target.bottom).toBeGreaterThan(row.top);
   const hints = await page
@@ -572,9 +585,9 @@ test("targets beside the panel's row stay reachable by hint and by search", asyn
     );
   for (const hint of hints) {
     expect(hint.bottom).toBeLessThanOrEqual(800);
-    expect(overlap(hint, row)).toBe(false);
+    expect(rectsMeet(hint, row)).toBe(false);
   }
-  expect(overlap(hints[0]!, hints[1]!)).toBe(false);
+  expect(rectsMeet(hints[0]!, hints[1]!)).toBe(false);
 
   await page.keyboard.press("Escape");
   await page.keyboard.press("/");
@@ -584,7 +597,12 @@ test("targets beside the panel's row stay reachable by hint and by search", asyn
   await page.keyboard.type("This target");
   await expect(searchStatus(page)).toHaveText("1 of 1");
   await searchMarked(page);
-  expect(overlap(await matchBox(page), await edgesOf(page, ".lf-fp-row"))).toBe(false);
+  expect(
+    rectsMeet(
+      await matchBox(page),
+      await readEdges(page.locator(".lf-fp-row").first()),
+    ),
+  ).toBe(false);
 });
 
 test("search skips words the page hides and opens the folds that hold a match", async ({

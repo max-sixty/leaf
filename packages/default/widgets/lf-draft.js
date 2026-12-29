@@ -204,6 +204,9 @@ const DraftModel = Schema.Struct({
   // took, where a discard by pointer asked for the fold.
   fold: Schema.NullOr(Schema.Number),
 });
+// Where a draft stood as its editor closed: its top in the window, and how far its
+// scroller had scrolled.
+const Stood = Schema.Struct({ top: Schema.Number, scrolled: Schema.Number });
 const DraftMessage = UiSchema.TaggedEnum({
   // A press that opens the editor, with the caret it carries, or none.
   AskedToOpen: { ...Words, at: Schema.NullOr(Caret), arrive: Schema.Boolean },
@@ -211,12 +214,12 @@ const DraftMessage = UiSchema.TaggedEnum({
   // on again.
   ReturnedEdit: { ...Words, arrive: Schema.Boolean },
   // The editor closed: whether the user was in the draft, the height its room folds
-  // back from, where a press of Discard asked for the fold, and where its top stood, where
+  // back from, where a press of Discard asked for the fold, and where it stood, where
   // the draft keeps the words it shows (`KeepStill`).
   ClosedEditor: {
     focused: Schema.Boolean,
     fold: Schema.NullOr(Schema.Number),
-    top: Schema.NullOr(Schema.Number),
+    stood: Schema.NullOr(Stood),
   },
   // The draft store's edit went, as another tab's save or an undo takes it, while the
   // user wasn't in the editor.
@@ -239,14 +242,14 @@ const DraftMessage = UiSchema.TaggedEnum({
   PressedAway: {},
   PressedEscape: {},
   // The words the save sends and the generation of the draft they come from
-  // (`attempt`); whether the user was in the draft; where its top stood, as above.
+  // (`attempt`); whether the user was in the draft; where it stood, as above.
   StartedSave: {
     text: Schema.String,
     // What the agent changed that the save leaves out, which it tells the agent.
     unmerged: Unmerged,
     attempt: Schema.String,
     focused: Schema.Boolean,
-    top: Schema.NullOr(Schema.Number),
+    stood: Schema.NullOr(Stood),
   },
   CompletedSave: {},
   ClearedSaved: {},
@@ -404,8 +407,7 @@ const HostDraft = Mount.makeStream(
         let standing                      = null;
         let folding                   = null;
         const edit = draft(args.id, "edit");
-        const controller = new AbortController();
-        const { signal } = controller;
+        const signal = yield* Effect.abortSignal;
         const bodyOf = () => host.querySelector             (":scope > .lf-draft-body");
         const arming = restArming(() => host, {
           arm: () => send(DraftMessage.KeptTools()),
@@ -612,7 +614,6 @@ const HostDraft = Mount.makeStream(
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            controller.abort();
             stopPresses();
             arming.reset();
             standing?.();
@@ -693,7 +694,13 @@ const readBox = (fresh       , began       ) =>
       own,
       saved,
       focused: Boolean(host?.contains(document.activeElement)),
-      top: host && save.text === own ? host.getBoundingClientRect().top : null,
+      stood:
+        host && save.text === own
+          ? {
+              top: host.getBoundingClientRect().top,
+              scrolled: scrollerFor(host).scrollTop,
+            }
+          : null,
       text: save.text,
       unmerged: [...new Map(left.map((one) => [JSON.stringify(one), one])).values()],
     };
@@ -717,8 +724,8 @@ const SaveEdit = Command.make(
       const edit = draft(id, "edit");
       if (text === saved) {
         edit.clear();
-        const { focused, top } = box;
-        return DraftMessage.ClosedEditor({ focused, fold: null, top });
+        const { focused, stood } = box;
+        return DraftMessage.ClosedEditor({ focused, fold: null, stood });
       }
       if (kept && !(host && inWindow(host) && began.over === saved))
         return Component.noop;
@@ -740,7 +747,7 @@ const DiscardEdit = Command.make(
       if (text === saved) draft(id, "edit").clear();
       else draft(id, "edit").discard();
       const fold = pointer && host ? host.getBoundingClientRect().height : null;
-      return DraftMessage.ClosedEditor({ focused, fold, top: null });
+      return DraftMessage.ClosedEditor({ focused, fold, stood: null });
     }),
 );
 
@@ -947,16 +954,27 @@ export const FocusDraft = Command.make("FocusDraft", {}, () =>
 // Keeps the draft where it stood as its editor closes on the same words. While the body
 // takes the editor's place, Safari on an iPhone lays the page out shorter for a moment, and
 // where the page ends soon after the draft it scrolls up by as much (seen on iOS 27.3).
+// Only that scroll is undone: where the scroller stayed put, the draft moved with the
+// layout around it, and scrolling after it would fight the layout. Where the page came
+// out shorter, the scroller may lack the room to go back, and a scroll that moves
+// nothing would still stop one under way, so the move is cut to the room there is.
 const KeepStill = Command.make(
   "KeepDraftStill",
-  { args: { top: Schema.Number } },
-  ({ top }) =>
+  { args: Stood.fields },
+  ({ top, scrolled }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const draft = Option.getOrNull(yield* refs.lookup(DraftRoot));
-      const moved = draft ? draft.getBoundingClientRect().top - top : 0;
-      if (Math.abs(moved) >= 1)
-        scrollerFor(draft).scrollBy({ top: moved, behavior: "instant" });
+      if (!draft) return Component.noop;
+      const scroller = scrollerFor(draft);
+      const at = scroller.scrollTop;
+      if (Math.abs(at - scrolled) < 1) return Component.noop;
+      const room = scroller.scrollHeight - scroller.clientHeight - at;
+      const moved = Math.min(
+        Math.max(draft.getBoundingClientRect().top - top, -at),
+        room,
+      );
+      if (Math.abs(moved) >= 1) scroller.scrollBy({ top: moved, behavior: "instant" });
       return Component.noop;
     }),
 );
@@ -976,7 +994,7 @@ function closeEditor(
   $           ,
   focused         ,
   fold                                   = null,
-  top                = null,
+  stood                           = null,
 ) {
   const closed = $.evolve({
     editing: false,
@@ -987,7 +1005,7 @@ function closeEditor(
     typing: false,
     fold,
   });
-  const kept = top === null ? closed : closed.run(KeepStill.make({ top }));
+  const kept = stood === null ? closed : closed.run(KeepStill.make(stood));
   return focused ? kept.run(FocusDraft.make()) : kept;
 }
 // The editor opens on `text`, with the user brought into it where the opening asks.
@@ -1082,7 +1100,7 @@ export const Draft = Html.component({
     },
     ReturnedEdit: ($, words) =>
       $.model.editing ? $ : openEditor($, { ...words, at: null }),
-    ClosedEditor: ($, { focused, fold, top }) => closeEditor($, focused, fold, top),
+    ClosedEditor: ($, { focused, fold, stood }) => closeEditor($, focused, fold, stood),
     ClearedEdit: ($, { focused }) => ($.model.editing ? closeEditor($, focused) : $),
     ChangedElsewhere: ($, { text, began }) =>
       $.model.editing ? $.evolve({ text, began, held: text }) : $,
@@ -1126,12 +1144,12 @@ export const Draft = Html.component({
       const armed = $.model.hovering && held;
       return $.model.armed === armed ? $ : $.evolve({ armed });
     },
-    StartedSave: ($, { text, unmerged, attempt, focused, top }) =>
+    StartedSave: ($, { text, unmerged, attempt, focused, stood }) =>
       closeEditor(
         $.evolve({ submitted: text, wrote: null, failed: false, confirming: true }),
         focused,
         null,
-        top,
+        stood,
       ).run(
         ClearSaved.make(),
         RecordAction.make({

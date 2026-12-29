@@ -66,7 +66,6 @@ import {
 
 import { coarsePointer } from "../base/pointer.js";
 import { latestOffered,                      } from "../features/version-picker.js";
-import { asSearchField } from "../dom/control-labels.js";
 import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -85,11 +84,17 @@ import {
 
 } from "../dom/keyboard/shown-keys.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import { contents, noop, Press } from "../lib/effect-helpers.js";
+import {
+  contents,
+  keepsFocus,
+  noop,
+  Press,
+  registered,
+} from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-
+import { runsIf,                            } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import {
   PANEL_THREAD_SCOPE,
@@ -137,11 +142,11 @@ import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
 
 import {
-  keepsFocus,
   ListboxRef,
   PanelRowAnyRef,
   statusNodes,
   StatusWord,
+  wireCombobox,
 } from "./panel-helpers.js";
 import { workListView, questionWalkStops } from "./work-list-view.js";
 import {
@@ -377,7 +382,7 @@ const threadScope = ({ thread, field }                    )                  => 
     title: "In a thread",
     stands: "around",
     rows: threadRows({
-      reply: field?.threadId ? "runs" : "unavailable",
+      reply: runsIf(Boolean(field?.threadId)),
       resolution: { reopen: resolution?.reopen ?? false, drawn: Boolean(resolution) },
       move: onPage && !onPage.inMessage ? "Show on page" : null,
       news: Boolean(controls?.news),
@@ -511,7 +516,6 @@ const WALK_ROWS                    = walkKeys({
   noun: "Row",
 });
 const VERSIONS_PICK = "panel.floating.versions.pick";
-const there = (live         )                 => (live ? "runs" : "unavailable");
 // Versions' rows the digits show, 1 to 9, in their order.
 const numbered = (versions                 ) =>
   versions.rows
@@ -579,19 +583,19 @@ const panelScope = (
               },
             ]
           : []),
-      ...WALK_ROWS.map((row) => ({ ...row, does: there(inList) })),
+      ...WALK_ROWS.map((row) => ({ ...row, does: runsIf(inList) })),
       {
         command: "panel.floating.tabs",
         title: "move through the tabs",
         keys: ["ArrowLeft", "ArrowRight"],
-        does: there(atTabs),
+        does: runsIf(atTabs),
         travels: true,
       },
       {
         command: "panel.floating.versions.column",
         title: "switch between version and Compare",
         keys: ["ArrowLeft", "ArrowRight"],
-        does: there(column),
+        does: runsIf(column),
         travels: true,
       },
       ...(versions
@@ -601,7 +605,7 @@ const panelScope = (
               title: "show version",
               keys: digits.map(({ version }) => String(version)),
               label: top !== null && top > 1 ? `1–${top}` : "1",
-              does: there(digits.length > 0),
+              does: runsIf(digits.length > 0),
               // Each digit names its version, so `?` lists the keys alone.
               listed: "keys"         ,
             },
@@ -609,13 +613,13 @@ const panelScope = (
               command: LATEST_VERSION_COMMAND,
               title: "open latest",
               keys: ["l"],
-              does: there(latestOffered(versions)),
+              does: runsIf(latestOffered(versions)),
             },
             {
               command: VERSIONS_COMPARE_COMMAND,
               title: "compare",
               keys: ["v"],
-              does: there(Boolean(comparedRow(versions, focus)?.comparable)),
+              does: runsIf(Boolean(comparedRow(versions, focus)?.comparable)),
             },
           ]
         : []),
@@ -759,51 +763,21 @@ const SearchFacts = {
 };
 
 
-// Keeps field keys on the panel's native search input and names, while Menu or Threads
-// search holds it, the option the combobox stands on (`ariaControlsElements` +
-// `ariaActiveDescendantElement`, with `aria-selected` drawn declaratively by
-// `menuView`/`threadsListView`), so typing keeps refining live while focus stays in the
-// input. Its keys are `searchScope`'s.
-export const PanelSearchField = Mount.makeStream(
+// Names, while Menu or Threads search holds the panel's native search input, the option
+// the combobox stands on (`ariaControlsElements` + `ariaActiveDescendantElement`, with
+// `aria-selected` drawn declaratively by `menuView`/`threadsListView`), so typing keeps
+// refining live while focus stays in the input. Its keys are `searchScope`'s.
+export const PanelSearchField = Mount.make(
   "FloatingPanel.searchField",
   { args: SearchFacts },
   (input                  , _args             , changes                            ) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        asSearchField(input);
-        // Kept here because the property reads null once the row has left the page, while
-        // the attribute still names it.
-        let named                 = null;
-        // The option the field names and the list it controls, as each draw tells it.
-        const describe = (next             ) =>
-          Effect.gen(function* () {
-            const row =
-              isListSearch(next.searchMode) && next.activeKey !== null
-                ? Option.getOrNull(
-                    yield* refs.lookup(PanelRowAnyRef.at(next.activeKey)),
-                  )
-                : null;
-            if (named !== row) input.ariaActiveDescendantElement = named = row;
-            const controls = isListSearch(next.searchMode)
-              ? Option.getOrNull(yield* refs.lookup(ListboxRef))
-              : null;
-            if ((input.ariaControlsElements?.[0] ?? null) !== controls)
-              input.ariaControlsElements = controls ? [controls] : null;
-          });
-        return changes.pipe(
-          Stream.tap(describe),
-          Stream.ensuring(
-            Effect.sync(() => {
-              if (named !== null) input.ariaActiveDescendantElement = null;
-              if (input.ariaControlsElements !== null)
-                input.ariaControlsElements = null;
-            }),
-          ),
-          Stream.drain,
-        );
-      }),
-    ),
+    wireCombobox(input, changes, ({ searchMode, activeKey }) => ({
+      controls: isListSearch(searchMode) ? ListboxRef : null,
+      active:
+        isListSearch(searchMode) && activeKey !== null
+          ? PanelRowAnyRef.at(activeKey)
+          : null,
+    })),
 );
 
 // The search field's keys while Menu or Threads search holds it, ahead of what the field
@@ -826,7 +800,7 @@ const searchScope = (
             command: "panel.floating.search.step",
             title: "choose match",
             keys: ["ArrowDown", "ArrowUp"],
-            does: there(optionKeys.length > 0),
+            does: runsIf(optionKeys.length > 0),
             repeat: true,
             travels: true,
           },
@@ -834,7 +808,7 @@ const searchScope = (
             command: "panel.floating.search.tabs",
             title: "move through the tabs",
             keys: ["ArrowLeft", "ArrowRight"],
-            does: there(Boolean(controls?.tabs.length) && query === ""),
+            does: runsIf(Boolean(controls?.tabs.length) && query === ""),
             travels: true,
           },
         ],
@@ -1479,10 +1453,7 @@ export const ActiveIcon = Mount.make(
   { args: { seated: Schema.Boolean } },
   (button             , { seated }                     ) =>
     Effect.gen(function* () {
-      yield* Effect.acquireRelease(
-        Effect.sync(() => standIcon(button)),
-        (stop) => Effect.sync(stop),
-      );
+      yield* registered(() => standIcon(button));
       if (seated) standsFor(button, () => panelNodes()?.host ?? null);
       if (lastPlace().node?.matches(".lf-fp-icon")) focusDestination(button, "return");
       return Component.noop;
@@ -1564,6 +1535,7 @@ export function panelIconView     (
                       .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
                     h.span
                       .class("lf-fp-badge lf-badge-count")
+                      .attr("data-lf-turn", "user")
                       .attr(
                         "data-lf-shown",
                         badges.questions > 0 || badges.cleared ? "" : undefined,
@@ -1909,6 +1881,7 @@ export const FloatingPanelView = (
       const field = h.input
         .ref(SearchRef)
         .attr("type", "search")
+        .attr("enterkeyhint", "search")
         .attr("role", listSearching ? "combobox" : undefined)
         .attr("aria-autocomplete", listSearching ? "list" : undefined)
         .attr("aria-expanded", listSearching ? "true" : undefined)

@@ -45,6 +45,7 @@ import { writeDraft } from "./drafts";
 import { composeDocument, rebaseCss } from "./delivery";
 import { acceptEvent } from "./event-endpoint";
 import { readAndTell, startHandoverPass, untold } from "./handover";
+import { parseByteRange } from "./http-policy";
 import { watchServiceLifetime } from "./lifetime";
 import {
   pageListingPath,
@@ -1271,5 +1272,35 @@ describe("server/serving/delivery unavailable assets", () => {
     expect(mixed).toContain("font-weight: bold;");
     expect(mixed).not.toContain("background:");
     expect(mixed).not.toContain("gone.png");
+  });
+});
+
+describe("server/serving/http-policy parseByteRange", () => {
+  it("parses standard, clamped, open-ended, and suffix ranges and classifies invalid/unsatisfiable cases", () => {
+    expect(parseByteRange("bytes=0-1", 10)).toEqual({ start: 0, end: 2 });
+    expect(parseByteRange("  bytes=2-6  ", 10)).toEqual({ start: 2, end: 7 });
+    expect(parseByteRange("bytes=8-99", 10)).toEqual({ start: 8, end: 10 });
+    expect(parseByteRange("bytes=0-", 10)).toEqual({ start: 0, end: 10 });
+    expect(parseByteRange("bytes=4-", 10)).toEqual({ start: 4, end: 10 });
+    expect(parseByteRange("bytes=-5", 10)).toEqual({ start: 5, end: 10 });
+    expect(parseByteRange("bytes=-99", 10)).toEqual({ start: 0, end: 10 });
+
+    // Out-of-bounds, reversed, zero-suffix, and ranges on empty resources are unsatisfiable (416).
+    expect(parseByteRange("bytes=10-", 10)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=10-12", 10)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=6-2", 10)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=-0", 10)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=0-0", 0)).toBe("unsatisfiable");
+    expect(parseByteRange("bytes=-1", 0)).toBe("unsatisfiable");
+
+    // Absent, malformed, non-byte, and multi-range headers fall back to 200 whole response.
+    expect(parseByteRange(undefined, 10)).toBeUndefined();
+    expect(parseByteRange(null, 10)).toBeUndefined();
+    expect(parseByteRange("", 10)).toBeUndefined();
+    expect(parseByteRange("bytes=-", 10)).toBeUndefined();
+    expect(parseByteRange("bytes=-", 0)).toBeUndefined();
+    expect(parseByteRange("items=0-4", 10)).toBeUndefined();
+    expect(parseByteRange("bytes=0-1, 4-5", 10)).toBeUndefined();
+    expect(parseByteRange("bytes=abc-def", 10)).toBeUndefined();
   });
 });

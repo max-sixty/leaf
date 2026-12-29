@@ -2,10 +2,10 @@
 
 Each `evals/<task>/case.yaml` is a Promptfoo test; most run across Claude Code, Codex
 and Antigravity, while a few pin one harness for harness-specific hooks or hosted
-adapters.
+adapters. Pi authors a run that names it (`--harness pi`), on the host's Codex login.
 `leaf-dev eval run` builds the Leaf arms, turns the selected cases into a Promptfoo
 config, and runs `promptfoo eval`; Promptfoo does the rest. `--help` gives its options,
-and the header of `dev/leaf_dev/commands/eval/run.py` says how a run is built.
+and the header of `dev/ts/commands/_eval/run.ts` says how a run is built.
 
 A folder here with a `promptfooconfig` of its own is an experiment, which its README
 says how to run (`dev/AGENTS.md`, "Experiments"). Promptfoo applies its filters before
@@ -15,11 +15,11 @@ cases.
 
 ```sh
 pnpm install --frozen-lockfile
-uv run leaf-dev eval run page-reads-at-every-width --harness claude-code
-uv run leaf-dev eval run reading usability/resume --harness codex
-uv run leaf-dev eval run 'website-replies*' --harness codex --base -j 1
-uv run leaf-dev eval run document --harness claude-code --harness codex --condition both --repeat 3
-uv run leaf-dev eval run prompts/patch-review --harness antigravity --condition both
+dev/leaf-dev eval run page-reads-at-every-width --harness claude-code
+dev/leaf-dev eval run reading usability/resume --harness codex
+dev/leaf-dev eval run 'website-replies*' --harness codex --base -j 1
+dev/leaf-dev eval run document --harness claude-code --harness codex --condition both --repeat 3
+dev/leaf-dev eval run prompts/patch-review --harness antigravity --condition both
 pnpm run eval:view
 ```
 
@@ -34,10 +34,10 @@ pnpm run eval:view
 - **Conditions.** `--condition html` runs the plain HTML control on the tasks whose
   `metadata.conditions` declare one; `both` runs it beside Leaf. The control gets
   the same request, revisions and judge with no Leaf skill, runtime or widgets.
-- **Viewports.** `--viewport` sets the windows a page is captured and judged in. An
-  `authoring_eval` author isn't told them: it gets the request alone, so a page made here
+- **Viewports.** `--viewport` sets the windows a page is captured and judged in. A
+  short authoring case's author isn't told them: it gets the request alone, so a page made here
   can be compared with one made outside the harness from the same words, and a request
-  whose reader is on a phone says so itself. An `arrangement_eval` author is told, as the
+  whose reader is on a phone says so itself. An `arrangement` task's author is told, as the
   user's second message.
 - **Promptfoo options.** Anything after the cases goes to `promptfoo eval`, such as
   `--repeat 3`, `-j 4` or `--filter-pattern`.
@@ -71,12 +71,12 @@ selects one sample, and `--repeat 3` judges each sample three times to show the 
 own spread.
 
 ```sh
-uv run leaf-dev eval run --from .tmp/eval/<run> page-reads-at-every-width/dashboard
-uv run leaf-dev eval run --from .tmp/eval/<leaf-run> --from .tmp/eval/<html-run> --judge pair
-uv run leaf-dev eval run --from .tmp/eval/<run> --judge discovery --filter-pattern <sample-directory-name> --var focus='Explore short desktop windows and decision undo.'
+dev/leaf-dev eval run --from .tmp/eval/<run> page-reads-at-every-width/dashboard
+dev/leaf-dev eval run --from .tmp/eval/<leaf-run> --from .tmp/eval/<html-run> --judge pair
+dev/leaf-dev eval run --from .tmp/eval/<run> --judge discovery --filter-pattern <sample-directory-name> --var focus='Explore short desktop windows and decision undo.'
 ```
 
-`dev/leaf_dev/regrade.py` says what each judge reads and how a pair is scored.
+`dev/ts/commands/_eval/regrade.ts` says what each judge reads and how a pair is scored.
 
 ### Compare saved samples
 
@@ -93,8 +93,8 @@ run beside the runs it judged. To open outputs and raw evidence from the report,
 its `evidence/` directory on a separate static origin:
 
 ```sh
-uv run leaf-dev eval report ~/.tmp/leaf/eval-comparison .tmp/eval/<run> --output-url http://HOST:57912
-uv run python -m http.server 57912 --bind 0.0.0.0 --directory ~/.tmp/leaf/eval-comparison/evidence
+dev/leaf-dev eval report ~/.tmp/leaf/eval-comparison .tmp/eval/<run> --output-url http://HOST:57912
+python3 -m http.server 57912 --bind 0.0.0.0 --directory ~/.tmp/leaf/eval-comparison/evidence
 ```
 
 To prepend custom Leaf markup ahead of the generated **Outputs** browser, pass
@@ -149,30 +149,32 @@ do. These scores measure the judge, not the agent's behavior.
 
 A `case.yaml` holds the cases of one mode and, for complete tasks, one executor, so an
 address says what kind of run it starts. `usability/*` and `delivery/*` hold the
-diagnostic sessions of `usability_eval` and `delivery_eval`.
+diagnostic sessions of the `usability` and `delivery` executors.
 
-A complete task names `metadata.executor`, a `leaf_dev` Python module whose header says
-what it runs, and `metadata.scenario`, a case in `workflows/<module-name>.yaml`. That
-YAML owns the authored prompts, scenario inputs and native Promptfoo `assert` blocks.
+A complete task names `metadata.executor` (`arrangement`, `bun`, `delivery`, `fork`,
+`usability` or `website`; `dev/ts/commands/_eval/scenario-provider.ts` maps each to the
+module whose header says what it runs) and `metadata.scenario`, a case in
+`workflows/<executor>_eval.yaml`. That YAML owns the authored prompts, scenario inputs and
+native Promptfoo `assert` blocks.
 
 Authoring cases and complete tasks run on the real clock. Once a calendar date that the task's work must meet or
 schedule around has passed, such as a booking or a deadline, the agent stops to ask
 about it: whether the booking still stands, or which year was meant. So their
 fixtures and inputs leave such dates out, or, where the story needs one, name it
-`{week_ahead}`, which `usability_eval` fills in a prompt or a round's text with the
+`{week_ahead}`, which the `usability` executor fills in a prompt or a round's text with the
 date a week after the run. A relative phrase such as "a week from today" names two
 dates whenever the user's day and the UTC day differ, and the agent asks which.
 
 ### Choosing assertions and conditions
 
 Grade the outcome the user sees with the lightest check that settles it. Where reading
-the saved files or the checks' output settles it, use a JavaScript or Python assertion:
+the saved files or the checks' output settles it, use a JavaScript or TypeScript assertion:
 a shared one such as `draw-failures.ts`, `page-defects.ts` or `capture-pair.cjs`, or,
 for a case that ships a widget package, `package-lint.ts`, `widget-form.ts` and a
 check that operates the widget, such as `widget-rating.ts`. Grade what needs judgment
 with an `llm-rubric` over the saved HTML or an `agent-rubric` over the HTML and the
-rendered screens in `metadata.capture_evidence`. Complete `arrangement_eval` tasks get
-the live judge, `regrade.py:authoring`, from `workflows/arrangement_eval.yaml`; a short
+rendered screens in `metadata.capture_evidence`. Complete `arrangement` tasks get
+the live judge, `regrade.ts:authoring`, from `workflows/arrangement_eval.yaml`; a short
 authoring case uses it only for behavior neither the HTML nor the screens show, such as
 whether a submitted choice reaches Leaf's page state rather than `localStorage`
 (`workspace-header-is-one-row`).

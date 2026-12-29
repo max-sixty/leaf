@@ -498,7 +498,8 @@ describe("withPageTransaction", () => {
           ),
         );
         expect(err).toBeInstanceOf(RefusedError);
-        expect((err as RefusedError).reason).toContain("dup1");
+        if (!(err instanceof RefusedError)) return;
+        expect(err.reason).toContain("dup1");
       }),
     );
   });
@@ -562,7 +563,8 @@ describe("withPageTransaction", () => {
                 }),
               );
               expect(err).toBeInstanceOf(RefusedError);
-              expect((err as RefusedError).findings?.[0]?.code).toBe(expectedCode);
+              if (!(err instanceof RefusedError)) return;
+              expect(err.findings?.[0]?.code).toBe(expectedCode);
               expect(tx.events).toHaveLength(1);
             }),
           ),
@@ -625,9 +627,8 @@ describe("withPageTransaction", () => {
                 }),
               );
               expect(conflict).toBeInstanceOf(RefusedError);
-              expect((conflict as RefusedError).findings?.[0]?.code).toBe(
-                "attempt-conflict",
-              );
+              if (!(conflict instanceof RefusedError)) return;
+              expect(conflict.findings?.[0]?.code).toBe("attempt-conflict");
               expect(tx.events).toHaveLength(3);
             }),
           );
@@ -661,7 +662,8 @@ describe("withPageTransaction", () => {
               ]),
             );
             expect(err).toBeInstanceOf(RefusedError);
-            expect((err as RefusedError).findings?.[0]?.code).toBe("unknown-parent");
+            if (!(err instanceof RefusedError)) return;
+            expect(err.findings?.[0]?.code).toBe("unknown-parent");
             expect(tx.events).toHaveLength(1);
           }),
         ),

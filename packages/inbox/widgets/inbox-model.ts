@@ -1,6 +1,7 @@
-/* Pure decision-flattening, filtering, snooze-signature, URL-building, and prefetch
+/* Pure decision-flattening, filtering, park-signature, URL-building, and prefetch
  * rules for `<lf-inbox>`. Reads `ServedLivePage` entries from `readLivePages` directly
  * (no DOM globals, no extra server endpoint). */
+import type { ParkedMap } from "/runtime/lib/parked.js";
 import {
   buildPageTargetUrl,
   rewriteSameHostUrl,
@@ -8,9 +9,6 @@ import {
 } from "/runtime/lib/same-host-url.js";
 import { Schema } from "/vendor/effect-ui.js";
 import type { ServedLivePage } from "../../../browser/types/contract.js";
-
-/** The signature each decision was snoozed at, or null once unsnoozed. */
-export type SnoozedMap = Readonly<Record<string, string | null>>;
 
 export const InboxDecision = Schema.Struct({
   key: Schema.String,
@@ -85,24 +83,24 @@ export function buildOpenPageUrl(decision: InboxDecision, base: HostBase): strin
   });
 }
 
-/** Signature identifying one version of a decision so a snoozed item automatically
+/** Signature identifying one version of a decision so a parked item automatically
  *  resurfaces if its id or prompt changes. */
-export function snoozeSignature(decision: InboxDecision): string {
+export function parkSignature(decision: InboxDecision): string {
   return `${decision.id}:${decision.title}`;
 }
 
-export function isSnoozed(decision: InboxDecision, snoozed: SnoozedMap): boolean {
-  return snoozed[decision.key] === snoozeSignature(decision);
+export function isParked(decision: InboxDecision, parked: ParkedMap): boolean {
+  return parked[decision.key] === parkSignature(decision);
 }
 
-/** Partition live decisions into open and snoozed lists, applying the filter query. */
+/** Partition live decisions into open and parked lists, applying the filter query. */
 export function partitionDecisions(
   decisions: readonly InboxDecision[],
-  snoozed: SnoozedMap,
+  parked: ParkedMap,
   search: string,
 ): {
   readonly open: readonly InboxDecision[];
-  readonly snoozedItems: readonly InboxDecision[];
+  readonly parkedItems: readonly InboxDecision[];
 } {
   const query = search.trim().toLowerCase();
   const matches = (d: InboxDecision): boolean => {
@@ -116,16 +114,16 @@ export function partitionDecisions(
   };
 
   const open: InboxDecision[] = [];
-  const snoozedItems: InboxDecision[] = [];
+  const parkedItems: InboxDecision[] = [];
   for (const item of decisions) {
     if (!matches(item)) continue;
-    if (isSnoozed(item, snoozed)) snoozedItems.push(item);
+    if (isParked(item, parked)) parkedItems.push(item);
     else open.push(item);
   }
-  return { open, snoozedItems };
+  return { open, parkedItems };
 }
 
-/** Next open decision key to offer after acting on or snoozing `currentKey`. */
+/** Next open decision key to offer after acting on or parking `currentKey`. */
 export function nextKeyAfter(
   open: readonly InboxDecision[],
   currentKey: string | null,

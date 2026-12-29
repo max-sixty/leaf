@@ -346,7 +346,7 @@ export const makeGalleryCommand = (spec: GallerySpec) =>
       }
       yield* Console.log(pagePath);
       yield* Console.log(
-        `uv run leaf-dev preview --source ${pagePath} --slot ${spec.slot} --user`,
+        `dev/leaf-dev preview --source ${pagePath} --slot ${spec.slot} --user`,
       );
       if (visitErrors.length > 0) {
         return yield* userError(

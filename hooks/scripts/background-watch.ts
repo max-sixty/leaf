@@ -23,7 +23,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const launcher = path.join(projectRoot, "bin", "leaf");
 const args = process.argv.slice(2);
 
-let payload = "";
+let payload: string;
 try {
   payload = readFileSync(0, "utf8");
 } catch {

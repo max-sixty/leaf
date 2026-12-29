@@ -23,7 +23,7 @@
  *
  * State boundaries:
  * - Each parked entry (session or page key -> park signature) records through the
- *   `unsent: true` `park` verb so snoozes survive tab closes, sync across browsers
+ *   `unsent: true` `park` verb so parks survive tab closes, sync across browsers
  *   reaching this machine's Fleet server, undo with ⌘Z, and never create agent
  *   attention when a session claims the page. Park parks a whole session. Parking the
  *   entry holding the page shown moves on (`parking`): to the Sweep's next stop on an
@@ -48,7 +48,7 @@
  * A Sweep (`s`) steps through every open question on the user and every question waiting
  * in an agent's window across unparked pages (`sweepStops`, taken as it starts),
  * opening each page at its question, with a bar saying which stop of how many, and
- * whether the user has answered it since.
+ * whether that stop has left the queue since.
  *
  * A launch the user is writing in the New session dialog is Leaf's draft for the
  * `launch` verb, the prompt as its words and the other fields in its payload, so Escape,
@@ -130,7 +130,6 @@ import {
   RecordAction,
   widgetProps,
   type WidgetKeys,
-  type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -143,12 +142,12 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
+import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
 import {
-  asSearchField,
   draft,
   focusDestination,
   readLivePages,
@@ -175,7 +174,6 @@ import {
   questionTotal,
   pageAfterPark,
   pageMetaParts,
-  type ParkedMap,
   parkedPages,
   type PriorityCounter,
   priorityCounters,
@@ -202,6 +200,8 @@ import {
   sweepStops,
   syncRailOrder,
   type ThreadStandings,
+  type Unread,
+  unreadIn,
   visiblePagesInSections,
   waitingTitle,
 } from "./model.js";
@@ -251,7 +251,7 @@ const RailBandSchema = Schema.Literals([
 ]);
 const RailSlotSchema = Schema.Struct({
   band: RailBandSchema,
-  idle: Schema.Boolean,
+  onlyNews: Schema.Boolean,
   seq: Schema.Number,
 });
 const WaitingSchema = Schema.Struct({
@@ -504,16 +504,10 @@ const FocusSearchCmd = Command.make(
     }),
 );
 
-// A Fleet drawn anew, as a revision draws it, already holds the list: once the field
-// stands, Fleet takes in the pages it mounted with.
-const SearchFieldMount = Mount.make(
-  "Fleet.SearchField",
-  {},
-  (field: HTMLInputElement) =>
-    Effect.sync(() => {
-      asSearchField(field);
-      return FleetMessage.PagesChanged();
-    }),
+// A Fleet drawn anew, as a revision draws it, already holds the list: once it stands,
+// Fleet takes in the pages it mounted with.
+const InitialPages = Subscription.make("Fleet.initialPages", null, () =>
+  Stream.make(FleetMessage.PagesChanged()),
 );
 
 /* The New session dialog's fields beside its prompt, each standing for one key of the
@@ -601,6 +595,10 @@ const SaveLaunchPrompt = Command.make(
     }),
 );
 
+const isoNow = Effect.clockWith((clock) => clock.currentTimeMillis).pipe(
+  Effect.map((ms) => new Date(ms).toISOString()),
+);
+
 /* Reads the launch the draft holds, to be sent as that generation of it. Empty fields are
  * left to the agent. A send from the fields with no prompt written takes the user to the
  * prompt. */
@@ -608,7 +606,7 @@ const ReadLaunch = Command.make(
   "Fleet.readLaunch",
   { args: { widget: Schema.String } },
   ({ widget }) =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       const generation = draft(widget, "launch").read();
       if (!generation?.text.trim()) return FleetMessage.PromptWanted();
       const values = launchFields(generation.payload);
@@ -616,9 +614,10 @@ const ReadLaunch = Command.make(
         const value = values[name]?.trim();
         return value ? [[name, value] as const] : [];
       });
+      const asked = yield* isoNow;
       return FleetMessage.LaunchReady({
         attempt: generation.attempt,
-        asked: new Date().toISOString(),
+        asked,
         prompt: generation.text,
         fields: Object.fromEntries(fields),
       });
@@ -630,8 +629,8 @@ const DateRequest = Command.make(
   "Fleet.dateRequest",
   { args: { subject: Schema.String, ...RequestFields } },
   ({ subject, verb, detail, says }) =>
-    Effect.sync(() => {
-      const asked = new Date().toISOString();
+    Effect.gen(function* () {
+      const asked = yield* isoNow;
       const request = `${subject}@${asked}`;
       return FleetMessage.RequestReady({ request, asked, verb, detail, says });
     }),
@@ -695,18 +694,6 @@ const KEPT_KEYS = [
   "parkedOpen",
   "sessionsOpen",
 ] as const;
-
-function readParked(state: WidgetState | undefined): ParkedMap {
-  const reading = state?.park;
-  return reading && "units" in reading
-    ? Object.fromEntries(
-        Object.entries(reading.units).map(([key, { detail }]) => [
-          key,
-          detail.as as string | null,
-        ]),
-      )
-    : {};
-}
 
 function keepValue(
   props: { readonly id?: string | undefined; readonly scope?: string | undefined },
@@ -984,7 +971,7 @@ const lineCounts = (h: Html.H<FleetMessage>, added: number, removed: number) => 
 type RowLines = {
   readonly mark: StandingMark | "asked" | "failed" | null;
   readonly title: string;
-  readonly unread?: number;
+  readonly unread?: Unread;
   readonly counters?: readonly PriorityCounter[];
   readonly subtitle: RowSubtitle | null;
   readonly ts: string | null;
@@ -998,7 +985,15 @@ type RowLines = {
  *  row has goes by its place alone, so nothing a row comes to say moves the rows under
  *  it. */
 function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
-  const { mark, title, unread = 0, counters = [], subtitle, ts, changes = [] } = row;
+  const {
+    mark,
+    title,
+    unread = { count: 0, onUser: false },
+    counters = [],
+    subtitle,
+    ts,
+    changes = [],
+  } = row;
   const age = liveAge(h, ts);
   const open = changes.filter(({ landed }) => !landed);
   const added = open.reduce((sum, change) => sum + change.added, 0);
@@ -1070,10 +1065,7 @@ function menuHead(
         ? h.div
             .class("lf-fleet-pop-standing")
             .children(
-              h.span
-                .class("lf-fleet-mark")
-                .attr("data-lf-mark-kind", lead.standing.mark)
-                .attr("aria-hidden", "true"),
+              standingMark(h, lead.standing.mark),
               h.span.children(
                 lead.standing.text,
                 lead.standing.dated ? [" ", liveAge(h, lead.activity.ts)] : null,
@@ -1401,7 +1393,7 @@ function renderPageRow(
       lines: {
         mark: entry ? page.standing.mark : null,
         title: page.title,
-        unread: page.threads.unread,
+        unread: unreadIn(page),
         counters: priorityCounters(page),
         subtitle:
           asked ?? (entry ? rowSubtitle(page, group, entry.options.reason) : null),
@@ -1550,7 +1542,7 @@ function renderRequest(
   const lines = rowLines(h, {
     mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
     title,
-    unread: unread ? 1 : 0,
+    unread: { count: unread ? 1 : 0, onUser },
     counters: onUser ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
     subtitle: requestLine(request, "Requested"),
     ts: asked,
@@ -1657,7 +1649,7 @@ function pageMenuItems(
   );
 }
 
-// The head of a band the user folds: its caret, its name and its count.
+// The head of a band the user folds: its name and its count.
 function bandToggle(
   h: Html.H<FleetMessage>,
   band: {
@@ -1671,15 +1663,12 @@ function bandToggle(
 ) {
   return h.button
     .attrs(pressAttributes("fold", "lf-fleet-band-toggle"))
+    .attr("data-lf-band", "")
     .attr("data-lf-glide", `band:${band.id}`)
     .attr("aria-expanded", band.open ? "true" : "false")
     .attr("disabled", exhibit ? "" : undefined)
     .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
     .children(
-      h.span
-        .class("lf-fleet-band-caret")
-        .attr("aria-hidden", "true")
-        .children(band.open ? "▾" : "▸"),
       h.span.class("lf-fleet-band-label").children(band.label),
       h.span.class("lf-fleet-band-count").children(String(band.count)),
     );
@@ -1706,7 +1695,7 @@ const symbolPress = (
   );
 
 // The Sweep's bar over the stage: which stop of how many, the page and its question,
-// whether the user has answered it since the Sweep began, and the steps out of it.
+// whether it has left the queue since the Sweep began, and the steps out of it.
 function renderSweep(
   h: Html.H<FleetMessage>,
   sweep: { readonly stops: readonly SweepStop[]; readonly index: number },
@@ -2009,7 +1998,7 @@ const Fleet = Html.component({
         railOverlayOpen: false,
         popover: null,
       }).run(
-        HtmlCommand.focus(railHidden ? ShowRailRef : HideRailRef, () => Component.noop),
+        HtmlCommand.focus(railHidden ? ShowRailRef : HideRailRef, noop),
         keepValue($.props, "railHidden", railHidden),
       );
     },
@@ -2207,6 +2196,7 @@ const Fleet = Html.component({
   // Leaving the window or hiding the tab is the reader looking away from the rail even
   // with the pointer on it, so the rows held there move; a hidden tab draws no glide.
   subscriptions: () => [
+    InitialPages,
     LeftWindow,
     HtmlSubscription.onVisibility((visible) =>
       visible ? undefined : FleetMessage.Settle({ glide: false }),
@@ -2578,7 +2568,6 @@ const Fleet = Html.component({
                       keys
                         .control(filtering.scope(input), "fleet.filter")
                         .ref(SearchRef)
-                        .onMount(SearchFieldMount())
                         .value(model.search)
                         .attr("disabled", exhibit ? "" : undefined)
                         .on("input", ({ value }) =>
@@ -2614,7 +2603,7 @@ const Fleet = Html.component({
                         .class("lf-fleet-list-empty")
                         .attr("data-lf-voice", "leaf")
                         .children(
-                          h.p.children(listEmpty),
+                          h.p.class("lf-rows-empty").children(listEmpty),
                           searching
                             ? h.button
                                 .attrs(
@@ -2709,8 +2698,8 @@ const Fleet = Html.component({
                     // What waits on the user across the rail the bar stands for.
                     questions > 0
                       ? h.span
-                          .class("lf-fleet-count lf-fleet-ribbon-count")
-                          .attr("data-lf-count-kind", "questions")
+                          .class("lf-badge-count")
+                          .attr("data-lf-turn", "user")
                           .attr("title", counted(questions, "question"))
                           .children(String(questions))
                       : null,

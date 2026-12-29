@@ -4,13 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as RenderStartup from "../../in_page/render_startup.ts";
-import { ticked } from "../browser/projection/helpers.ts";
+import { KERNEL_PROTOCOL, serveDataProjection } from "../browser/startup/helpers.ts";
 import {
-  KERNEL_PROTOCOL,
-  serveDataProjection,
+  pageComment,
+  selectWords,
   setVisibility,
-} from "../browser/startup/helpers.ts";
-import { pageComment, selectWords, writeField } from "../harness/actions.ts";
+  ticked,
+  writeField,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../harness/serve.ts";

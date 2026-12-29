@@ -11,25 +11,28 @@
  * session (`leadPage`: a question in the agent's window or a stall on any page first, else the
  * newest status line), and parks, ranks and ends as one.
  *
- * Rail order in Attention grouping (maintainer choice, Fleet agent-order page,
- * 18 Dec 2026): the listing settles an entry's band and, within Needs attention,
- * whether its session sits idle until the user answers (`idle`), which puts it before
- * the entries whose agent has work. The agent holding Fleet ranks the sessions within
- * each of those groups (`agentOrder`, from the `fleet-order` data that
- * `scripts/order.ts` writes); a page no session holds keeps Fleet's own order. One move
- * rule covers both: a change of an existing entry's band or `idle`, like a new order,
- * applies whenever the reader is outside the sidebar, and while their pointer or focus
- * is in it, or it stands open over the page as on a phone, the move is held
- * (`syncRailOrder`'s `held`) until they leave or look away (`lf-fleet.ts`). An entry
- * held above its own band draws a muted title (`isHeld`), and one held in a folded band
- * draws its row under that band's heading (`drawn`), since the fold would hide a
- * session that has come to need the user. A new entry is the exception: it places at
- * once, at the end of its group until the agent ranks it, since holding it would hide
- * it. A filter shows the entries it matches in that same order.
+ * Rail order in Attention grouping (maintainer choice, Fleet agent-order page, 18 Dec
+ * 2026): the listing settles an entry's band and, within Needs attention, whether it
+ * only has messages to read (`onlyNews`), which puts it after the entries that need an
+ * answer or have gone quiet. So answering a session's last question moves it down at
+ * once, without waiting for the agent. The agent holding Fleet ranks the sessions
+ * within each of those groups (`agentOrder`, from the `fleet-order` data that
+ * `scripts/order.ts` writes); a page no session holds keeps Fleet's own order. Whether
+ * a session's agent is at work moves no row there, since the rank weighs that beside
+ * how much the user's answer matters. One move rule covers both: a change of an
+ * existing entry's band or `onlyNews`, like a new order, applies whenever the reader is
+ * outside the sidebar, and while their pointer or focus is in it, or it stands open
+ * over the page as on a phone, the move is held (`syncRailOrder`'s `held`) until they
+ * leave or look away (`lf-fleet.ts`). An entry held above its own band draws a muted
+ * title (`isHeld`), and one held in a folded band draws its row under that band's
+ * heading (`drawn`), since the fold would hide a session that has come to need the
+ * user. A new entry is the exception: it places at once, at the end of its group until
+ * the agent ranks it, since holding it would hide it. A filter shows the entries it
+ * matches in that same order.
  *
  * An entry in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
- * (`agentReason`): a question asked or answered, or a thread gaining unread messages
+ * (`agentSays`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`sessionWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.ts` wakes the agent for new questions.
@@ -46,7 +49,7 @@
  * questions and unread threads included, since nobody is there to act on an answer
  * (`offered`; maintainer choice, 23 Dec 2026).
  *
- * A page's row ends in the Questions count and unread blue dot of the page's own icon
+ * A page's row ends in the Questions count and unread dot of the page's own icon
  * (maintainer choice), on each page beneath its session's row as on a session's one
  * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
@@ -70,6 +73,7 @@
  * (`requestNeedsUser`), moving by the same rule as a page's row: while the reader is in
  * the sidebar, those there are the ones that stood there as they entered
  * (`requestJoins`). */
+
 import { counted } from "/runtime/lib/words.js";
 import {
   buildPageTargetUrl,
@@ -125,15 +129,13 @@ export { buildPageTargetUrl,               };
 
 
 
-
-
-
 /** One entry of the rail: a session with the pages Fleet lists of it, most urgent
  *  first, or a page no session holds. `key` is the session's id in its harness
  *  (`claim_session`), or the page's key where no session holds it; `session` is null
  *  there. `title` is the session's name (`railEntries`), or a one-page entry's page
  *  title, since that page's row stands for its session. `lead` is the page whose standing the entry's row
  *  shows (`leadPage`). */
+
 
 
 
@@ -164,9 +166,6 @@ export { buildPageTargetUrl,               };
 
 
 
-
-
-/** The signature each entry was parked at, or null once unparked. */
 
 
 
@@ -216,6 +215,10 @@ export const HARNESS_NAMES                                                    = 
 /** How each of the page's threads stands, by its id. */
 
 
+
+
+/** The threads with messages the user hasn't read: how many, and whether one of them is
+ *  a question's. */
 
 
 
@@ -290,16 +293,6 @@ export function isTerminalBlocked(page                                  )       
   return page.activity.intervention === "terminal";
 }
 
-/** Whether a session sits idle until the user answers: a question waits in its
- *  agent's window, or something waits on them while the agent is idle or awaits a nudge. */
-function waitsOnlyOnReader(page                )          {
-  return (
-    isTerminalBlocked(page) ||
-    (page.questions.length > 0 &&
-      (page.activity.state === "idle" || page.activity.intervention === "nudge"))
-  );
-}
-
 function pageParkSignature(page                , waiting         )         {
   const act = page.activity;
   return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.questions.join(",")}|${waiting.unread.join(",")}`;
@@ -352,6 +345,8 @@ export function isHeld(entry           , railOrder           )          {
   return slot !== undefined && BAND_PRIORITY[slot.band] < BAND_PRIORITY[entry.band];
 }
 
+const UNREAD_RANK = 4;
+
 function urgencyRank(page                )         {
   const act = page.activity;
   const onUser = page.questions.length;
@@ -361,7 +356,7 @@ function urgencyRank(page                )         {
   if (isTerminalBlocked(page)) return 0;
   if (onUser > 0) return 2;
   if (act.state === "stalled") return 3;
-  if (unread > 0) return 4;
+  if (unread > 0) return UNREAD_RANK;
   if (act.state === "running") return 6;
   if (act.presence === "here") return 7;
   return 9;
@@ -440,7 +435,6 @@ export function normalizePages(
         standing: describeStanding(raw),
         band,
         rank,
-        idle: band === "needs_attention" && waitsOnlyOnReader(raw),
         waiting,
         parkSignature: pageParkSignature(raw, waiting),
       };
@@ -500,12 +494,7 @@ export function railEntries(pages                      )                       {
       pages: group,
       lead,
       band,
-      // A session sits idle until the user answers where it waits in its own window, or
-      // where one of its pages waits only on the user and none has its agent at work.
-      idle:
-        group.some(isTerminalBlocked) ||
-        (group.some((page) => page.idle) &&
-          group.every((page) => page.idle || page.activity.state !== "running")),
+      onlyNews: first.rank === UNREAD_RANK,
       waiting: sessionWaiting(group),
       parkSignature: [...group]
         .sort((a, b) => a.page_key.localeCompare(b.page_key))
@@ -573,7 +562,7 @@ function filterRequests(
 }
 
 /** Each unparked entry's slot: a new entry joins the end of its group, and an existing
- *  entry whose band or `idle` changed moves to the end of its new group unless `held`,
+ *  entry whose band or `onlyNews` changed moves to the end of its new group unless `held`,
  *  when it keeps its slot until a later sync. */
 export function syncRailOrder(
   entries                      ,
@@ -587,10 +576,11 @@ export function syncRailOrder(
   for (const entry of entries) {
     if (isParked(entry, parked)) continue;
     const slot = current[entry.key];
-    const moved = slot && (slot.band !== entry.band || slot.idle !== entry.idle);
+    const moved =
+      slot && (slot.band !== entry.band || slot.onlyNews !== entry.onlyNews);
     if (!slot || (moved && !held)) {
       nextSeq += 1;
-      next[entry.key] = { band: entry.band, idle: entry.idle, seq: nextSeq };
+      next[entry.key] = { band: entry.band, onlyNews: entry.onlyNews, seq: nextSeq };
     } else {
       next[entry.key] = slot;
     }
@@ -719,12 +709,16 @@ export function buildRailSections(
       quiet: [],
     };
     const slot = (entry           )           =>
-      options.railOrder[entry.key] ?? { band: entry.band, idle: entry.idle, seq: 0 };
+      options.railOrder[entry.key] ?? {
+        band: entry.band,
+        onlyNews: entry.onlyNews,
+        seq: 0,
+      };
     for (const entry of unparked) buckets[slot(entry).band].push(entry);
     const rank = (entry           ) =>
       options.agentOrder[entry.key]?.rank ?? Number.MAX_SAFE_INTEGER;
     const byPlace = (a           , b           ) =>
-      Number(slot(b).idle) - Number(slot(a).idle) ||
+      Number(slot(a).onlyNews) - Number(slot(b).onlyNews) ||
       rank(a) - rank(b) ||
       slot(a).seq - slot(b).seq ||
       compareEntries(a, b);
@@ -846,6 +840,13 @@ export function dedupedUnreadThreads(
   );
   return page.unread_threads.filter((thread) => !questionThreads.has(thread.id));
 }
+
+export const unreadIn = (...pages                      )         => ({
+  count: pages.reduce((sum, page) => sum + page.threads.unread, 0),
+  onUser: pages.some(
+    (page) => dedupedUnreadThreads(page).length < page.unread_threads.length,
+  ),
+});
 
 const IMAGE_LINE = /^!\[[^\]]*\]\([^)]*\)$/;
 
@@ -1006,7 +1007,7 @@ export const summaryEntries = (
         pageKey: pages[0].page_key,
         title,
         mark,
-        unread: pages.reduce((sum, page) => sum + page.threads.unread, 0),
+        unread: unreadIn(...pages),
         counters: priorityCounters(...pages),
         says: held?.says[key] !== undefined ? held.says[key] : live(),
       };

@@ -4,8 +4,8 @@ import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-u
 import {
   type WidgetState,
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -48,7 +48,7 @@ const Owner = Html.component({
     drawRoot(h, (root) =>
       root
         .onMount(SyncOwner({ state: h.props.state }))
-        .children(drawAuthored(h, h.props.children ?? [])),
+        .children(drawSource(h, h.props.children ?? [])),
     ),
 });
 

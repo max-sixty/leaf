@@ -12,8 +12,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { commentOn, rowFor } from "../margin/helpers.ts";
-import { suggestionControl } from "../projection/helpers.ts";
+import { rowFor } from "../margin/helpers.ts";
 import {
   button,
   focusVisible,
@@ -21,6 +20,7 @@ import {
   MARGIN_RESPONSES,
   RAISED_BAR,
 } from "./helpers.ts";
+import { commentOn, marginControl } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 
@@ -256,7 +256,9 @@ test("deciding a reaction target releases its temporary choices", async ({
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+p");
   const sheet = page.getByRole("dialog", { name: "Page Map", exact: true });
-  const decision = suggestionControl(sheet, "sug-delete", "accept", { visible: false });
+  const decision = marginControl(sheet, "suggestion:sug-delete", "accept", {
+    visible: false,
+  });
   await decision.focus();
   await expect(decision).toBeFocused();
   await sending(page, "the map decision", () => page.keyboard.press("Enter"));

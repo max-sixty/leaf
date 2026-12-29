@@ -7,11 +7,13 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as NavigationCommandReference from "../../../in_page/navigation_command_reference.ts";
 import type * as RenderNavigation from "../../../in_page/render_navigation.ts";
 import {
+  appendComment,
   openPanelThread,
   openQuestions,
   openThreads,
   PANEL_THREAD,
   panelField,
+  userComment,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -34,9 +36,8 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { appendComment } from "../threads/support.ts";
 import { commandsRan } from "../floating-panel/helpers.ts";
-import { CONTROL_LABEL_PAGE, userComment } from "./helpers.ts";
+import { CONTROL_LABEL_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -55,7 +56,6 @@ interface ReferenceWindow extends Window {
   __nextCommandKeys?: Element | null;
   __nextCommandFirstKey?: Element | null;
   cancelled?: number;
-  stepped?: boolean;
   pushed?: boolean;
 }
 
@@ -1471,34 +1471,6 @@ test("a page's own address write keeps the reference and its words", async ({
   await rendered(page);
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("thread");
-});
-
-test("going back leaves about standing", async ({ page, serve }) => {
-  const served = await serve(NOTED_PAGE);
-  await openPage(page, served.url);
-  await page.evaluate(() => {
-    location.hash = "first";
-    location.hash = "second";
-  });
-  await page.waitForURL(/#second$/);
-  await (await panelControl(page, "about")).click();
-  const shown = page.getByRole("dialog", { name: "About this page", exact: true });
-  await expect(shown).toBeVisible();
-  await page.evaluate(() => {
-    const win = window as ReferenceWindow;
-    win.stepped = false;
-    window.navigation.addEventListener(
-      "navigatesuccess",
-      () => {
-        win.stepped = true;
-      },
-      { once: true },
-    );
-  });
-  await page.goBack();
-  await page.waitForURL(/#first$/);
-  await page.waitForFunction(() => Boolean((window as ReferenceWindow).stepped));
-  await expect(shown).toBeVisible();
 });
 
 test("a page's push under the reference ends it, runs nothing, and preserves words and selection", async ({

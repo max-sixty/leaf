@@ -11,24 +11,23 @@ import {
   Presence,
   type UnlistedPageStatus,
   unlistedPageStatus,
+  verifyLiveCandidate,
 } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
 import { resultCommand } from "../platform/command-result";
-import { type FileLockError, type LockTimeoutError } from "../platform/file-lock";
+import {
+  type FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+} from "../platform/file-lock";
 import { readEvents } from "../records/events";
+import { ThreadsCountSchema } from "../records/served-readings";
 import type { PageServices } from "../serving/service-record";
 import { htmlTitle } from "../source/html";
 import { readLatestHtml } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
+import type { RecordCorruptError } from "../platform/refusals";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-
-const ThreadsCountSchema = Schema.Struct({
-  open: NonNegativeInt,
-  unread: NonNegativeInt,
-});
 
 /** The newest revision's title, or `""` where the page has none that can be read. */
 const latestTitle = Effect.fn("pageList.latestTitle")(
@@ -82,6 +81,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   | FileSystem.FileSystem
   | Path.Path
+  | FileLock
   | StateHome
   | Claims
   | Harnesses
@@ -96,7 +96,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   const listings = new Map<string, LivePageListing>();
   const remainingCandidates = new Set<string>();
   for (const candidate of yield* presence.neighborCandidates) {
-    const verified = yield* presence.verifyLiveCandidate(candidate, true);
+    const verified = yield* verifyLiveCandidate(candidate, true);
     if (verified !== undefined) {
       listings.set(candidate.page, verified.listing);
     } else {

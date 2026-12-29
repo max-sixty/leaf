@@ -5,13 +5,17 @@
  */
 import { Context, Effect, FileSystem, Path, Predicate, Schema } from "effect";
 import { writeFdLine } from "../../server/platform/fs-ops";
-import { RefusedError } from "../../server/platform/refusals";
+import {
+  RefusedError,
+  errorClassName,
+  errorMessage,
+} from "../../server/platform/refusals";
 import type { PageRequestContext } from "../../server/serving/context";
 import { runtimeElement } from "../../server/serving/delivery";
 import type { PageSource } from "../../server/serving/page-source";
 import { PAGE_RESOURCE_RE } from "../../server/serving/routes";
 import { canonicalPath } from "../../server/storage/files";
-import { SITE_MANIFEST } from "./constants";
+import { SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "./constants";
 import {
   AGENT_ROOT,
   type SiteManifest,
@@ -20,13 +24,9 @@ import {
 } from "./protocol";
 import { revisionPath } from "../../server/source/page-paths";
 
-export { SITE_MANIFEST };
-export const SITE_ORIGIN = "https://leaf.page";
 const SITE_NAME = "leaf";
-export const WEBSITE_AGENT = "Agent";
 export const WEBSITE_AGENT_SESSION = "leaf-website-agent";
 export const PUBLICATION = { agent: WEBSITE_AGENT } as const;
-export const PORT = 8080;
 export const FAULT_DETAIL_LIMIT = 500;
 
 const SiteManifestJsonSchema = Schema.fromJsonString(SiteManifestSchema);
@@ -93,22 +93,9 @@ export const publishedPage = (
   return null;
 };
 
-/**
- * Map a release-addressed static URL (`<assets>/<inside>`) back to its public
- * page path, or `null` when no manifest page owns the prefix.
- */
-export const releasedPath = (
-  pages: Readonly<Record<string, SitePage>>,
-  pathname: string,
-): string | null => {
-  for (const [root, page] of Object.entries(pages)) {
-    if (pathname.startsWith(`${page.assets}/`)) {
-      return `${root === "/" ? "" : root}${pathname.slice(page.assets.length)}`;
-    }
-  }
-  return null;
-};
-
+// `publishedRevisionRoot` matches only revisions with the same execution identity,
+// which already hashes every `page/` and `vendor/` resource, so only HTML can differ
+// in whether it names `/effect-ui.js`.
 const namesEffectUi = (html: string): boolean => html.includes("/effect-ui.js");
 
 /**
@@ -203,28 +190,12 @@ export const boundedDetail = (message: string): string =>
     ? message
     : `…${message.slice(-FAULT_DETAIL_LIMIT)}`;
 
-export const errorClassName = (error: unknown): string => {
-  if (Predicate.isObject(error) && typeof error["_tag"] === "string" && error["_tag"]) {
-    return error["_tag"];
-  }
-  return error instanceof Error && error.name ? error.name : "Error";
-};
-
-export const errorDetailMessage = (error: unknown): string => {
-  if (error instanceof Error) return error.message;
-  if (Predicate.isObject(error)) {
-    if (typeof error["reason"] === "string") return error["reason"];
-    if (typeof error["message"] === "string") return error["message"];
-  }
-  return String(error);
-};
-
 export const faultFields = (
   error: unknown,
-): { readonly error: string; readonly detail?: string } => {
-  const detail = boundedDetail(errorDetailMessage(error));
-  return { error: errorClassName(error), ...(detail ? { detail } : {}) };
-};
+): { readonly error: string; readonly detail: string } => ({
+  error: errorClassName(error),
+  detail: boundedDetail(errorMessage(error)),
+});
 
 export const terminalFault = (
   terminal: Readonly<Record<string, unknown>>,

@@ -14,12 +14,22 @@ import { TokenType, tokenize } from "@csstools/css-tokenizer";
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import {
+  type Expression,
+  type Node,
+  type Program,
+  type StringLiteral,
+  type TemplateLiteral,
+  Visitor,
+  parseSync,
+} from "oxc-parser";
+import * as parse5 from "parse5";
 import { pageDelivery } from "../serving/delivery";
 import { pluginRoot, statIfExists } from "../storage/files";
 import {
   type CssBlockItem,
   analyzeCss,
+  buildLineIndex,
   parseCssBlockContents,
   parseStylesheet,
   serializeComponentValues,
@@ -418,21 +428,412 @@ const faceOverrides = (
   return refused;
 };
 
-const runJsFacts = Effect.fnUntraced(function* (
-  command: "keydown" | "literals" | "dressings" | "marks",
-  files: ReadonlyArray<string>,
-) {
-  const pathService = yield* Path.Path;
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const root = yield* pluginRoot();
-  return yield* spawner.string(
-    ChildProcess.make(process.execPath, [
-      pathService.join(root, "tests", "js_facts.mjs"),
-      command,
-      ...files,
-    ]),
+interface ParsedJsModule {
+  readonly file: string;
+  readonly program: Program;
+  readonly bindings: ReadonlyMap<string, ReadonlyArray<Expression>>;
+  readonly lineAt: (offset: number) => number;
+}
+
+const parseJsModules = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
+  const fs = yield* FileSystem.FileSystem;
+  const parsed = yield* Effect.forEach(
+    files,
+    (file) =>
+      fs.readFileString(file).pipe(
+        Effect.map((source): ParsedJsModule => {
+          const result = parseSync(file, source, { sourceType: "module" });
+          if (result.errors.length > 0) {
+            throw new Error(`${file}: ${result.errors[0]!.message}`);
+          }
+          const bindings = new Map<string, Array<Expression>>();
+          new Visitor({
+            VariableDeclarator(node) {
+              if (node.id.type === "Identifier" && node.init !== null) {
+                const list = bindings.get(node.id.name) ?? [];
+                list.push(node.init);
+                bindings.set(node.id.name, list);
+              }
+            },
+          }).visit(result.program);
+          const lineIndex = buildLineIndex(source);
+          return {
+            file,
+            program: result.program,
+            bindings,
+            lineAt: (offset) => lineIndex(offset).row,
+          };
+        }),
+      ),
+    { concurrency: "unbounded" },
   );
+  return new Map(parsed.map((mod) => [mod.file, mod] as const));
 });
+
+const astMethodName = (node: Node): string | undefined =>
+  node.type === "CallExpression" &&
+  node.callee.type === "MemberExpression" &&
+  !node.callee.computed &&
+  node.callee.property.type === "Identifier"
+    ? node.callee.property.name
+    : undefined;
+
+const astCalleeName = (node: Node): string | undefined =>
+  node.type !== "CallExpression"
+    ? undefined
+    : node.callee.type === "Identifier"
+      ? node.callee.name
+      : astMethodName(node);
+
+// The whole words of text joined from static strings and the expressions between them.
+// An expression counts only where whitespace or an end stands on both sides, and a
+// string's edge word only where it ends the text or meets whitespace.
+const joinedWords = (
+  parts: ReadonlyArray<string | Node | undefined>,
+  bindings: ReadonlyMap<string, ReadonlyArray<Expression>>,
+  seen: Set<string>,
+): Array<string> => {
+  const run = parts.filter(
+    (part): part is string | Node => part !== undefined && part !== "",
+  );
+  const open = (part: string | Node | undefined, edge: RegExp): boolean =>
+    part === undefined || (typeof part === "string" && edge.test(part));
+  return run.flatMap((part, i) => {
+    const before = run[i - 1];
+    const after = run[i + 1];
+    if (typeof part !== "string") {
+      return open(before, /\s$/) && open(after, /^\s/)
+        ? extractWords(part, bindings, seen)
+        : [];
+    }
+    const list = part.split(/\s+/);
+    if (before !== undefined && !/^\s/.test(part)) list.shift();
+    if (after !== undefined && !/\s$/.test(part)) list.pop();
+    return list.filter(Boolean);
+  });
+};
+
+// The whole words an expression's string value can hold, through templates, conditions,
+// concatenation and named constants. Words touching a dynamic part or join are omitted.
+const extractWords = (
+  node: Node | null | undefined,
+  bindings: ReadonlyMap<string, ReadonlyArray<Expression>>,
+  seen: Set<string> = new Set(),
+): Array<string> => {
+  switch (node?.type) {
+    case "Literal":
+      return typeof node.value === "string"
+        ? joinedWords([node.value], bindings, seen)
+        : [];
+    case "TemplateLiteral":
+      return joinedWords(
+        node.quasis.flatMap((quasi, i) => [
+          quasi.value.cooked ?? quasi.value.raw,
+          node.expressions[i],
+        ]),
+        bindings,
+        seen,
+      );
+    case "BinaryExpression": {
+      if (node.operator !== "+") return [];
+      const operands = (n: Node): Array<string | Node> =>
+        n.type === "BinaryExpression" && n.operator === "+"
+          ? [...operands(n.left), ...operands(n.right)]
+          : [n.type === "Literal" && typeof n.value === "string" ? n.value : n];
+      return joinedWords(operands(node), bindings, seen);
+    }
+    case "ConditionalExpression":
+      return [node.consequent, node.alternate].flatMap((e) =>
+        extractWords(e, bindings, seen),
+      );
+    case "LogicalExpression":
+      return [node.left, node.right].flatMap((e) => extractWords(e, bindings, seen));
+    case "Identifier": {
+      if (seen.has(node.name)) return [];
+      const nextSeen = new Set(seen);
+      nextSeen.add(node.name);
+      return (bindings.get(node.name) ?? []).flatMap((init) =>
+        extractWords(init, bindings, nextSeen),
+      );
+    }
+    case "CallExpression":
+      return astMethodName(node) === "trim" && node.callee.type === "MemberExpression"
+        ? extractWords(node.callee.object, bindings, seen)
+        : [];
+    default:
+      return [];
+  }
+};
+
+// Builders that dress an element in a role's face: `[roleArgIndex, classesArgIndex]`.
+const DRESSERS: Readonly<Record<string, readonly [role: number, classes: number]>> = {
+  offerActionElement: [1, 2],
+  offerContentElement: [1, 2],
+  actionClass: [0, 1],
+  selectableAttributes: [2, 1],
+  pressAttributes: [0, 1],
+  actionPress: [1, 2],
+};
+
+const readObjectConstants = (
+  mod: ParsedJsModule,
+  varName: string,
+): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const init of mod.bindings.get(varName) ?? []) {
+    const obj =
+      init.type === "CallExpression" && astMethodName(init) === "freeze"
+        ? init.arguments[0]
+        : init;
+    if (obj?.type !== "ObjectExpression") continue;
+    for (const property of obj.properties) {
+      if (property.type !== "Property" || property.computed) continue;
+      const key = property.key.type === "Identifier" ? property.key.name : undefined;
+      const val =
+        property.value.type === "Literal" && typeof property.value.value === "string"
+          ? property.value.value
+          : undefined;
+      if (key !== undefined && val !== undefined) out[key] = val;
+    }
+  }
+  return out;
+};
+
+const readDressingClasses = (mod: ParsedJsModule): ReadonlyArray<string> => {
+  const found: Array<string> = [];
+  new Visitor({
+    CallExpression(node) {
+      const name = astCalleeName(node);
+      if (name === undefined || !Object.hasOwn(DRESSERS, name)) return;
+      const [roleIdx, classesIdx] = DRESSERS[name]!;
+      if (extractWords(node.arguments[roleIdx], mod.bindings).length > 0) {
+        found.push(...extractWords(node.arguments[classesIdx], mod.bindings));
+      }
+    },
+  }).visit(mod.program);
+  return found;
+};
+
+const objectStringKeys = (node: Node | null | undefined): Array<string> => {
+  switch (node?.type) {
+    case "ObjectExpression":
+      return node.properties.flatMap((property) =>
+        property.type === "SpreadElement"
+          ? objectStringKeys(property.argument)
+          : !property.computed &&
+              property.key.type === "Literal" &&
+              typeof property.key.value === "string"
+            ? [property.key.value]
+            : [],
+      );
+    case "ConditionalExpression":
+      return [node.consequent, node.alternate].flatMap(objectStringKeys);
+    case "LogicalExpression":
+      return [node.left, node.right].flatMap(objectStringKeys);
+    default:
+      return [];
+  }
+};
+
+const readTemplateMarks = (
+  node: StringLiteral | TemplateLiteral,
+  bindings: ReadonlyMap<string, ReadonlyArray<Expression>>,
+  add: (offset: number, kind: "class" | "attribute", name: string) => void,
+): void => {
+  const expressions = node.type === "TemplateLiteral" ? node.expressions : [];
+  let markup = "";
+  if (node.type === "Literal") {
+    markup = node.value;
+  } else {
+    node.quasis.forEach((quasi, i) => {
+      markup +=
+        (quasi.value.cooked ?? quasi.value.raw) +
+        (i < expressions.length ? `lfexpr${i}z` : "");
+    });
+  }
+  if (!/<[a-z]/i.test(markup)) return;
+  const valueWords = (value: string): Array<string> =>
+    joinedWords(
+      value
+        .split(/(lfexpr\d+z)/)
+        .map((piece, i) => (i % 2 ? expressions[Number(piece.slice(6, -1))] : piece)),
+      bindings,
+      new Set(),
+    );
+  const tok = new parse5.Tokenizer(
+    {},
+    {
+      onStartTag({ attrs }) {
+        for (const attr of attrs) {
+          const name = attr.name.replace(/^[?.@]/, "");
+          if (name.startsWith("data-") && !name.includes("lfexpr")) {
+            add(node.start, "attribute", name);
+          }
+          if (name === "class") {
+            for (const word of valueWords(attr.value)) {
+              add(node.start, "class", word);
+            }
+          }
+        }
+      },
+      onEndTag() {},
+      onCharacter() {},
+      onNullCharacter() {},
+      onWhitespaceCharacter() {},
+      onComment() {},
+      onDoctype() {},
+      onEof() {},
+    },
+  );
+  tok.write(markup, true);
+};
+
+const readMarks = (
+  mod: ParsedJsModule,
+): ReadonlyArray<{
+  readonly line: number;
+  readonly kind: "class" | "attribute";
+  readonly name: string;
+}> => {
+  const found: Array<{
+    readonly line: number;
+    readonly kind: "class" | "attribute";
+    readonly name: string;
+  }> = [];
+  const add = (offset: number, kind: "class" | "attribute", name: string) => {
+    found.push({ line: mod.lineAt(offset), kind, name });
+  };
+  const attributes = (node: Node | null | undefined, offset: number) => {
+    for (const name of extractWords(node, mod.bindings)) {
+      if (name.startsWith("data-")) add(offset, "attribute", name);
+    }
+  };
+  const classes = (node: Node | null | undefined, offset: number) => {
+    for (const name of extractWords(node, mod.bindings)) add(offset, "class", name);
+  };
+  new Visitor({
+    TemplateLiteral(node) {
+      readTemplateMarks(node, mod.bindings, add);
+    },
+    Literal(node) {
+      if (typeof node.value === "string") readTemplateMarks(node, mod.bindings, add);
+    },
+    CallExpression(node) {
+      const name = astCalleeName(node);
+      const method = astMethodName(node);
+      const args = node.arguments;
+      if (method === "setAttribute" || method === "toggleAttribute") {
+        attributes(args[0], node.start);
+      }
+      if (name === "keeps" || name === "keepsAttribute") {
+        attributes(args[1], node.start);
+      }
+      if (
+        (method === "add" || method === "toggle") &&
+        node.callee.type === "MemberExpression" &&
+        node.callee.object.type === "MemberExpression" &&
+        !node.callee.object.computed &&
+        node.callee.object.property.type === "Identifier" &&
+        node.callee.object.property.name === "classList"
+      ) {
+        for (const arg of method === "toggle" ? args.slice(0, 1) : args) {
+          classes(arg, node.start);
+        }
+      }
+      if (name === "el" || name === "offer") {
+        classes(args[1], node.start);
+      }
+      // An Effect UI view's element: `h.div.class(...)`, `.attr(name, …)` and `.attrs({name: …})`.
+      if (method === "class") {
+        for (const arg of args) classes(arg, node.start);
+      }
+      if (method === "attr") attributes(args[0], node.start);
+      if (method === "attrs") {
+        for (const key of objectStringKeys(args[0])) {
+          if (key.startsWith("data-")) add(node.start, "attribute", key);
+        }
+      }
+    },
+    AssignmentExpression(node) {
+      if (
+        node.left.type !== "MemberExpression" ||
+        node.left.computed ||
+        node.left.property.type !== "Identifier"
+      ) {
+        return;
+      }
+      const { object, property } = node.left;
+      if (property.name === "className") classes(node.right, node.start);
+      if (
+        object.type === "MemberExpression" &&
+        !object.computed &&
+        object.property.type === "Identifier" &&
+        object.property.name === "dataset"
+      ) {
+        add(
+          node.start,
+          "attribute",
+          `data-${property.name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`,
+        );
+      }
+    },
+  }).visit(mod.program);
+  return found;
+};
+
+const readKeydownCounts = (
+  modules: ReadonlyArray<ParsedJsModule>,
+  pathService: Path.Path,
+): Record<string, number> => {
+  const counts: Record<string, number> = {};
+  for (const mod of modules) {
+    const name = pathService.basename(mod.file);
+    const loopStack: Array<ReadonlyMap<string, ReadonlyArray<unknown>>> = [new Map()];
+    new Visitor({
+      ForOfStatement(node) {
+        const current = loopStack[loopStack.length - 1]!;
+        let next = current;
+        if (
+          node.right.type === "ArrayExpression" &&
+          node.left.type === "VariableDeclaration"
+        ) {
+          const first = node.left.declarations[0];
+          if (first?.id.type === "Identifier") {
+            const copy = new Map(current);
+            copy.set(
+              first.id.name,
+              node.right.elements.map((el) =>
+                el !== null && el.type === "Literal" ? el.value : undefined,
+              ),
+            );
+            next = copy;
+          }
+        }
+        loopStack.push(next);
+      },
+      "ForOfStatement:exit"() {
+        loopStack.pop();
+      },
+      CallExpression(node) {
+        if (
+          astCalleeName(node) !== "addEventListener" &&
+          astMethodName(node) !== "on"
+        ) {
+          return;
+        }
+        const type = node.arguments[0];
+        const loops = loopStack[loopStack.length - 1]!;
+        if (
+          (type?.type === "Literal" && type.value === "keydown") ||
+          (type?.type === "Identifier" && loops.get(type.name)?.includes("keydown"))
+        ) {
+          counts[name] = (counts[name] ?? 0) + 1;
+        }
+      },
+    }).visit(mod.program);
+  }
+  return counts;
+};
 
 const readBundledNonVendor = Effect.fnUntraced(function* (ext: "js" | "css") {
   const fs = yield* FileSystem.FileSystem;
@@ -810,38 +1211,8 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           { concurrency: "unbounded" },
         );
 
-        const keydownSources = [
-          pathService.join(browserDir, "leaf.js"),
-          ...(yield* fs.glob("**/*.js", {
-            root: pathService.join(browserDir, "runtime"),
-          }))
-            .sort()
-            .map((rel) => pathService.join(browserDir, "runtime", rel)),
-          ...(yield* fs.glob("*/widgets/*.js", {
-            root: pathService.join(root, "packages"),
-          }))
-            .sort()
-            .map((rel) => pathService.join(root, "packages", rel)),
-          ...exampleWidgets,
-        ];
-
-        const [marksRaw, literalsRaw, dressingsRaw, keydownRaw] = yield* Effect.all(
-          [
-            runJsFacts("marks", jsModules),
-            runJsFacts("literals", [controlFacesPath, pagePaintPath, prepaintPath]),
-            runJsFacts("dressings", jsModules),
-            runJsFacts("keydown", keydownSources),
-          ],
-          { concurrency: 4 },
-        );
-
-        const literals = JSON.parse(literalsRaw) as Record<
-          string,
-          {
-            readonly constants: Record<string, string>;
-            readonly calls: Record<string, Array<Array<unknown>>>;
-          }
-        >;
+        const allJsModules = [...jsModules, ...exampleWidgets];
+        const parsedModules = yield* parseJsModules(allJsModules);
 
         // 1. Marks prefix check (`lf-` classes and `data-lf-` attributes).
         const libraries = new Set([
@@ -850,14 +1221,10 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "data-line-type",
           "task-list-item-checkbox",
         ]);
-        const marksByFile = JSON.parse(marksRaw) as Record<
-          string,
-          Array<{ readonly line: number; readonly kind: string; readonly name: string }>
-        >;
         const allMarks: Array<readonly [where: string, kind: string, name: string]> =
           [];
-        for (const [mod, entries] of Object.entries(marksByFile)) {
-          for (const entry of entries) {
+        for (const mod of jsModules) {
+          for (const entry of readMarks(parsedModules.get(mod)!)) {
             allMarks.push([
               `${pathService.relative(root, mod)}:${entry.line}`,
               entry.kind,
@@ -867,14 +1234,16 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         }
         assert.isAbove(allMarks.length, 1000, "the reading of marks is broken");
 
-        const faceConstants = literals[controlFacesPath]!.constants;
-        assert.isDefined(faceConstants["ACTION_FACES.commit"]);
+        const faceConstants = readObjectConstants(
+          parsedModules.get(controlFacesPath)!,
+          "ACTION_FACES",
+        );
+        assert.isDefined(faceConstants["commit"]);
         const faces = new Set<string>();
         for (const [key, value] of Object.entries(faceConstants)) {
-          if (!key.startsWith("ACTION_FACES.")) continue;
           for (const name of value.split(/\s+/).filter(Boolean)) {
             faces.add(name);
-            allMarks.push([key, "class", name]);
+            allMarks.push([`ACTION_FACES.${key}`, "class", name]);
           }
         }
         const leaks = allMarks
@@ -887,16 +1256,10 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         assert.deepStrictEqual(leaks, []);
 
         // 2. Press role face exclusivity across all non-vendor stylesheets.
-        const dressingsByFile = JSON.parse(dressingsRaw) as Record<
-          string,
-          Array<{ readonly classes: Array<string> }>
-        >;
         const placed = new Set<string>();
-        for (const list of Object.values(dressingsByFile)) {
-          for (const entry of list) {
-            for (const cls of entry.classes) {
-              if (!faces.has(cls)) placed.add(cls);
-            }
+        for (const mod of jsModules) {
+          for (const cls of readDressingClasses(parsedModules.get(mod)!)) {
+            if (!faces.has(cls)) placed.add(cls);
           }
         }
         for (const expectedFace of ["lf-symbol-action", "lf-btn", "lf-row"]) {
@@ -932,7 +1295,11 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         const marksCss = yield* fs.readFileString(
           pathService.join(browserDir, "styles", "components", "element-marks.css"),
         );
-        const questionAttr = `[${literals[pagePaintPath]!.constants["RUNTIME_PAINT_ATTRIBUTE.inQuestion"]}]`;
+        const paintAttributes = readObjectConstants(
+          parsedModules.get(pagePaintPath)!,
+          "RUNTIME_PAINT_ATTRIBUTE",
+        );
+        const questionAttr = `[${paintAttributes["inQuestion"]}]`;
         assert.include(baseCss + marksCss, questionAttr);
 
         const served = pageDelivery(
@@ -946,20 +1313,30 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         );
         assert.isTrue("data-lf-live" in (served.htmlAttributes ?? {}));
         assert.include(baseCss, "html[data-lf-live]");
-        assert.isTrue(
-          (literals[prepaintPath]!.calls["toggleAttribute"] ?? []).some(
-            (args) => args[0] === "data-lf-interactive" && args[1] === true,
-          ),
-        );
+        let setsInteractive = false;
+        new Visitor({
+          CallExpression(node) {
+            const [attr, flag] = node.arguments;
+            if (
+              astMethodName(node) === "toggleAttribute" &&
+              attr?.type === "Literal" &&
+              attr.value === "data-lf-interactive" &&
+              flag?.type === "Literal" &&
+              flag.value === true
+            ) {
+              setsInteractive = true;
+            }
+          },
+        }).visit(parsedModules.get(prepaintPath)!.program);
+        assert.isTrue(setsInteractive);
         assert.include(baseCss, "html[data-lf-interactive]");
         assert.notInclude(baseCss, 'script[type="module"][src="/leaf.js"]');
 
         // 4. Every runtime/widget keydown listener is accounted for.
-        const keydownCounts: Record<string, number> = {};
-        for (const item of keydownRaw.trim().split(/\s+/).filter(Boolean)) {
-          const name = item.split(":")[0]!;
-          keydownCounts[name] = (keydownCounts[name] ?? 0) + 1;
-        }
+        const keydownCounts = readKeydownCounts(
+          allJsModules.map((file) => parsedModules.get(file)!),
+          pathService,
+        );
         assert.deepStrictEqual(keydownCounts, {
           "controller.js": 2,
           "keyboard.js": 1,
@@ -974,7 +1351,6 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
           "interaction-log.js": 1,
           "block-controls.js": 1,
           "controls.js": 1,
-          "control-labels.js": 1,
           "field-keys.js": 2,
           "command-reference.js": 1,
           "panel-view.js": 1,

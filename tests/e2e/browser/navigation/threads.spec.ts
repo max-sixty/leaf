@@ -1,17 +1,22 @@
 /** Walking threads with `t`, the Threads panel's keyboard, thread cards' focus and
  *  names, and resolving with `r`. */
 import type { Locator, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as NavigationThreads from "../../../in_page/navigation_threads.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  commentNote,
   openPanelThread,
   openQuestions,
   openThreads,
-  PANEL_THREAD,
   pageComment,
+  PANEL_THREAD,
   panelField,
+  pressKeys,
+  storedDraftText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -34,6 +39,7 @@ import {
   allowClipboard,
   availableCommands,
   copiedText,
+  expectNear,
   holdMatching,
   openPage,
   panelSettled,
@@ -57,30 +63,20 @@ import {
   composeWith,
   fieldPress,
   heardDraft,
-  press,
-  storedDraftText,
   writeDraftElsewhere,
 } from "../drafts/helpers.ts";
 import { overlappedWords } from "../margin/helpers.ts";
 import {
-  appendAgentReply,
-  appendComment,
   byEvent,
-  expectClose,
   marginCard,
   markerFor,
   panelThread,
   SEATED_QUESTION_PAGE,
   waitNavIdle,
-  widgetFiles,
 } from "../threads/support.ts";
 import { QUESTION_WITH_CONTEXT_PAGE } from "../widgets/helpers.ts";
-import {
-  commentNote,
-  expectWalkPosition,
-  INLINE_PAGE,
-  READING_REGIONS_PAGE,
-} from "./helpers.ts";
+import { expectWalkPosition, INLINE_PAGE, READING_REGIONS_PAGE } from "./helpers.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -89,9 +85,7 @@ const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 const navigationThreads = inPage<typeof NavigationThreads>(
   "tests/in_page/navigation_threads.js",
 );
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
 const TWO_THREADS: readonly (readonly [string, string])[] = [
   ["p", "bold text"],
@@ -316,13 +310,13 @@ for (const returnRoute of ["walk", "passage"] as const) {
 
 test("the thread panel and a page thread carry names", async ({ page, serve }) => {
   await openPage(page, (await serve(READING_REGIONS_PAGE)).url);
-  await press(page, "g", "Shift+t");
+  await pressKeys(page, "g", "Shift+t");
   const region = page.getByRole("region", { name: "Leaf", exact: true });
   await expect(region.locator(panelView("threads"))).toBeFocused();
   await expect(region.locator(".lf-fp-title")).toHaveText("Threads");
-  await press(page, "Escape", "/");
+  await pressKeys(page, "Escape", "/");
   await page.keyboard.type("Left start");
-  await press(page, "Enter", "c");
+  await pressKeys(page, "Enter", "c");
   await page.keyboard.type("Is this landmark stable?");
   await page.keyboard.press("Enter");
   await expect(page.locator(".lf-page-thread")).toHaveAccessibleName(
@@ -407,8 +401,7 @@ for (const [label, fromBelow] of [
         if (returning) {
           const prev = outward.pop()!;
           expect(reading.scroll).toBe(prev.scroll);
-          for (let i = 0; i < 4; i += 1)
-            expectClose(reading.box[i]!, prev.box[i]!, 0.5);
+          for (let i = 0; i < 4; i += 1) expectNear(reading.box[i]!, prev.box[i]!, 0.5);
           expect(reading.plane).toBe(prev.plane);
         } else {
           outward.push(reading);
@@ -606,7 +599,7 @@ for (const [label, shadow] of [
               '<lf-shadow-reading id="shadow-reading"><p>Sample.</p></lf-shadow-reading>',
             content: "markup",
           },
-          "shadow-reading.js",
+          "shadow-reading",
         )
       : undefined;
     const served = await serve(
@@ -757,7 +750,7 @@ test("a walk to an inline draft shows the same subject with reduced motion", asy
 
   const top = await walk("no-preference");
   await page.keyboard.press("Escape");
-  expectClose(await walk("reduce"), top, 2);
+  expectNear(await walk("reduce"), top, 2);
 });
 
 for (const enters of ["c", "Enter"] as const) {
@@ -920,7 +913,7 @@ test("the thread walk reaches drafts without a page box", async ({ page, serve }
     "Orphaned reply words.",
   );
 
-  await press(page, "t");
+  await pressKeys(page, "t");
   await expect(orphanRow).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(threadsView).toBeHidden();
@@ -1026,7 +1019,7 @@ test("the thread walk reaches a page draft hidden by a folded panel", async ({
 
   await page.keyboard.press("c");
   await writeField(field, "Hidden page note.");
-  await press(page, "Escape", ".");
+  await pressKeys(page, "Escape", ".");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await page.keyboard.press("t");
@@ -1050,7 +1043,7 @@ test("the thread walk reaches a page draft hidden by a folded panel", async ({
   await sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
   const card = page.locator(MARGIN_THREAD);
   await expect(card).toBeFocused();
-  await press(page, "Escape");
+  await pressKeys(page, "Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await page.keyboard.press("t");
@@ -1269,7 +1262,7 @@ test("c lands where its badge is and in the card on screen", async ({
         ).toBeFocused();
       }
     });
-    await press(page, "Escape", "Escape");
+    await pressKeys(page, "Escape", "Escape");
     await expect(card).toBeHidden();
   }
 });
@@ -1285,12 +1278,12 @@ for (const width of [1200, 600] as const) {
     for (const fromThread of [false, true]) {
       let stoodIn: string | null = null;
       if (fromThread) {
-        await press(page, "t", "t");
+        await pressKeys(page, "t", "t");
         const loc = page.locator(`${PANEL_THREAD}, ${MARGIN_THREAD}`);
         await expect(loc).toBeFocused();
         stoodIn = await loc.getAttribute("data-lf-thread");
       }
-      await press(page, "g", "Shift+t");
+      await pressKeys(page, "g", "Shift+t");
       await expect(
         fromThread
           ? threads.locator(`.lf-fp-thread[data-lf-key="${stoodIn}"]`)
@@ -1303,9 +1296,9 @@ for (const width of [1200, 600] as const) {
       );
     }
 
-    await press(page, "g", "Shift+t");
+    await pressKeys(page, "g", "Shift+t");
     await expect(threads).toBeVisible();
-    await press(page, "g", "Shift+t");
+    await pressKeys(page, "g", "Shift+t");
     await panelSettled(page, false);
   });
 }
@@ -1405,7 +1398,7 @@ test("an inline thread rings its card for keyboard focus", async ({ page, serve 
 
   await page.keyboard.press("Escape");
   await expect(thread).toBeFocused();
-  await press(page, "Escape", "t");
+  await pressKeys(page, "Escape", "t");
   await expect(thread).toBeFocused();
   const current = await readPaint();
   expect(current.outline).toBe("solid");
@@ -1580,15 +1573,15 @@ test("inline thread surface has room without focus reflow", async ({ page, serve
       bodyMargin: parseFloat(getComputedStyle(bodyNode).marginTop),
     };
   });
-  expectClose(p.controlTop, p.controlsTop, 1);
-  expectClose(p.actionsTop, p.controlTop, 1);
-  expectClose(p.actionsBottom, p.controlBottom, 1);
+  expectNear(p.controlTop, p.controlsTop, 1);
+  expectNear(p.actionsTop, p.controlTop, 1);
+  expectNear(p.actionsBottom, p.controlBottom, 1);
   expect(p.controlBottom).toBeLessThanOrEqual(p.controlsBottom);
-  expectClose(p.headTop, p.controlsTop, 1);
+  expectNear(p.headTop, p.controlsTop, 1);
   expect(p.headRight).toBeLessThanOrEqual(p.controlLeft);
   expect(p.headRight).toBeLessThanOrEqual(p.controlsLeft);
   expect(await overlappedWords(page)).toEqual([]);
-  expectClose(p.bodyTop - p.headBottom, p.bodyMargin, 1);
+  expectNear(p.bodyTop - p.headBottom, p.bodyMargin, 1);
 
   expect(
     await thread
@@ -1671,7 +1664,7 @@ test("r resolves the focused thread while x is unbound", async ({ page, serve })
 
   await page.keyboard.press("?");
   await expect(page.locator(".lf-command-reference")).not.toContainText("In a thread");
-  await press(page, "Escape", "t");
+  await pressKeys(page, "Escape", "t");
   const first = panelThread(page, c1);
   await expect(first).toBeFocused();
   await page.keyboard.press("?");
@@ -1787,7 +1780,7 @@ for (const name of ["anchor01", "general1"] as const) {
       await expect(page.locator("#start")).toBeInViewport();
       await page.goBack();
       await expect(page.locator("#target")).toBeInViewport();
-      expectClose(await scrollYOf(page), readingOffset, 1);
+      expectNear(await scrollYOf(page), readingOffset, 1);
     }
   });
 }
@@ -1813,7 +1806,7 @@ test("t after a reload goes on from the thread it reopened", async ({
   await waitUntilReady(page);
   await expect(card).toHaveAttribute("data-lf-thread", second);
   await expect(card).toBeFocused();
-  expectClose(await scrollYOf(page), readTo, 2);
+  expectNear(await scrollYOf(page), readTo, 2);
   const entries = await historyLen(page);
   await page.keyboard.press("t");
   await expect(card).toHaveAttribute("data-lf-thread", first);
@@ -1836,20 +1829,20 @@ test("g b goes back to the last thread and a second press comes back", async ({
   await expect(card).not.toHaveAttribute("data-lf-thread", first);
   const second = (await card.getAttribute("data-lf-thread")) ?? "";
   for (const there of [first, second]) {
-    await press(page, "g", "b");
+    await pressKeys(page, "g", "b");
     await expect(card).toHaveAttribute("data-lf-thread", there);
     await expect(card).toBeFocused();
   }
   await page.keyboard.press("Escape");
   await expect(page.locator("body")).toBeFocused();
-  await press(page, "g", "b");
+  await pressKeys(page, "g", "b");
   await expect(card).toHaveAttribute("data-lf-thread", second);
   await expect(card).toBeFocused();
   await page.reload();
   await waitUntilReady(page);
   await expect(card).toHaveAttribute("data-lf-thread", second);
   await expect(card).toBeFocused();
-  await press(page, "g", "b");
+  await pressKeys(page, "g", "b");
   await expect(card).toHaveAttribute("data-lf-thread", first);
 });
 
@@ -1869,10 +1862,10 @@ test("g b from a thread just sent goes back to the one before", async ({
   await expect(view).toBeVisible();
   const sent = (await view.getAttribute("data-lf-thread")) ?? "";
   for (const keys of [[], ["c", "Escape"]] as const) {
-    await press(page, ...keys, "g", "b");
+    await pressKeys(page, ...keys, "g", "b");
     await expect(card).toHaveAttribute("data-lf-thread", first);
     await expect(card).toBeFocused();
-    await press(page, "g", "b");
+    await pressKeys(page, "g", "b");
     await expect(view).toHaveAttribute("data-lf-thread", sent);
   }
 });
@@ -2287,7 +2280,7 @@ test("a thread URL opens over an unsent comment", async ({ page, serve }) => {
   await page.goto(threadUrl(served.url, "general1"));
   await waitUntilReady(page);
   await expect(linkedThread(page, "general1")).toBeFocused();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(page.locator(".lf-response-control")).toBeFocused();
   await expect(page.locator(".lf-response-control")).toHaveJSProperty(
     "value",
@@ -2392,9 +2385,9 @@ test("g b goes back to a thread since resolved", async ({ page, serve }) => {
   await expect(page.locator(`.lf-page-thread[data-lf-thread="${second}"]`)).toHaveCount(
     0,
   );
-  await press(page, "g", "b");
+  await pressKeys(page, "g", "b");
   await expect(page.locator(PANEL_THREAD)).toHaveAttribute("data-lf-thread", second);
-  await press(page, "g", "b");
+  await pressKeys(page, "g", "b");
   await expect(card).toHaveAttribute("data-lf-thread", first);
   await expect(card).toBeFocused();
 });
@@ -2539,7 +2532,7 @@ test("a card the user scrolled away stays there until they go back into it", asy
     await expect(reply).toHaveJSProperty("value", "S");
     await rendered(page);
     expect(await scrollYOf(page)).toBe(held);
-    expectClose((await reply.boundingBox())!.y, at.y, 0.5);
+    expectNear((await reply.boundingBox())!.y, at.y, 0.5);
   });
 });
 

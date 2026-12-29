@@ -1,4 +1,4 @@
 # Shared instructions prepended to Leaf authoring cases.
 skill_prefix: "Use the Leaf skill ($leaf in Codex; leaf:leaf in Claude Code).\n\n"
-# The windows a run opens unless `eval run --viewport` names others (`leaf_dev.browser.WINDOWS`).
+# The windows a run opens unless `eval run --viewport` names others (`WINDOWS` in `dev/ts/lib/browser.ts`).
 default_viewports: [desktop]

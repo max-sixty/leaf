@@ -7,7 +7,7 @@ import { getService } from "../../browser/runtime/base/document-context.js";
 import { reveal } from "../../browser/runtime/dom/widget-elements.js";
 import { adoptRegistry } from "../../browser/runtime/state/registry.js";
 import "./boot.mjs";
-import { settled } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 
 test("viewsOf leaves generated holders untouched on reads, commits on show, keeps the member last shown, and emits accepted reveals", async () => {
   const { Effect, Exit, Scope, Stream } = await import("/vendor/effect-ui.js");

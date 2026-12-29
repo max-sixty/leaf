@@ -1,8 +1,7 @@
 /** Unit tests for `leaf-dev probe` and `leaf-dev words` parsing and report builders. */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { useTempDirs } from "../test-helpers.ts";
 import { isHttpUrl, parseStep } from "./probe.ts";
 import {
   keyed,
@@ -13,10 +12,7 @@ import {
   type WordRow,
 } from "./words.ts";
 
-const tempDirs: Array<string> = [];
-afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
-});
+const makeTempDir = useTempDirs("leaf-words-test-");
 
 const sampleRow = (over: Partial<WordRow> = {}): WordRow => ({
   step: "t (thread.next)",
@@ -96,8 +92,7 @@ describe("words report formatting", () => {
       renderTable("review-a-plan", { base: baseLine, head: headLine }),
     ).toMatchObject({ rows: 1, differ: 1 });
 
-    const out = mkdtempSync(path.join(os.tmpdir(), "leaf-words-test-"));
-    tempDirs.push(out);
+    const out = makeTempDir();
     const html = readFileSync(
       renderReport({ "review-a-plan": { base: baseLine, head: headLine } }, out),
       "utf8",

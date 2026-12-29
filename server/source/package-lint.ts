@@ -5,6 +5,8 @@
  * Pure TypeScript functions: zero Effect, zero `node:*`.
  */
 import { Result } from "effect";
+import type { SourceFinding } from "../platform/refusals";
+import { getOrInsert } from "../platform/util";
 import { analyzeCss, extractCssImportSpecifiers } from "./css";
 import { type CssLintOptions, lintCss, motionVarsFromCss } from "./css-lint";
 import { type JsLintOptions, lintJs } from "./js-lint";
@@ -16,7 +18,7 @@ import {
   type PropertySet,
   unguardedReads,
 } from "./styles";
-import { besidePath, isVendorPath, type SourceFinding } from "./urls";
+import { besidePath, isVendorPath } from "./urls";
 
 const PACKAGE_PAGE_SIDE_ENTRIES = [
   "defaults.css",
@@ -209,12 +211,7 @@ export const unsetProperties = (
     const css = utf8LenientDecoder.decode(data);
     const rowsByProperty = new Map<string, Array<number>>();
     for (const { name, row } of unguardedReads(css, isSet)) {
-      let rows = rowsByProperty.get(name);
-      if (rows === undefined) {
-        rows = [];
-        rowsByProperty.set(name, rows);
-      }
-      rows.push(row);
+      getOrInsert(rowsByProperty, name, () => []).push(row);
     }
     const label = `${pkg.root}/${rel}`;
     for (const name of [...rowsByProperty.keys()].sort()) {

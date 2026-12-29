@@ -7,6 +7,8 @@ import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
 import {
+  boxOf,
+  commentOn,
   dispatchTouch,
   openDevtools,
   openPanelThread,
@@ -17,7 +19,6 @@ import {
   undo,
   writeField,
 } from "../../harness/actions.ts";
-import { readExample, serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
@@ -33,10 +34,12 @@ import {
   contentFrameOf,
   copiedText,
   dwelt,
+  expectNear,
   holdMatching,
   holdRoutes,
   marginsLaidOut,
   openPage,
+  pastADoublePress,
   PREVIEW,
   putPreviewAway,
   readTraffic,
@@ -58,9 +61,8 @@ import {
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import { LINE_END } from "../aim/helpers.ts";
-import { commentOn, expectNear } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
-import { boxOf, cardPlaygroundPage, displayed, rep } from "./helpers.ts";
+import { cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
@@ -177,7 +179,7 @@ const openLiveDoc = (
   options?: OpenDocOptions,
 ) => openLive(serve, page, leafPage(title, body, options), options);
 const openExample = async (serve: ServeFixture, page: Page, name: string) => {
-  const served = await serveExample(serve, name);
+  const served = await serve.authored(name);
   await openPage(page, served.url);
   return served;
 };
@@ -252,12 +254,6 @@ const isUncovered = (loc: Locator) =>
     const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
     return hit !== null && node.contains(hit);
   });
-
-async function pastADoublePress(page: Page): Promise<void> {
-  const at = await page.evaluate(() => performance.now());
-  const h = await page.waitForFunction((t: number) => performance.now() - t > 700, at);
-  await h.dispose();
-}
 
 test.use({ watchShifts: false });
 
@@ -2510,8 +2506,9 @@ test("built code reader design comment keeps its identity after revision", async
   page,
   serve,
 }) => {
-  const { html, options } = readExample("code-comparison");
-  const served = await openLive(serve, page, html, options);
+  const served = await serve.authored("code-comparison");
+  const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+  await openPage(page, served.baseUrl);
   await page.getByRole("tab", { name: "Comment on the code" }).click();
   await page.locator("#target-reader-heading").scrollIntoViewIfNeeded();
   await page.keyboard.press("l");
@@ -2911,8 +2908,9 @@ for (const saved of [true, false])
     page,
     serve,
   }) => {
-    const { html, options } = readExample("shadow-scale");
-    const served = await openLive(serve, page, html, options);
+    const served = await serve.authored("shadow-scale");
+    const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+    await openPage(page, served.baseUrl);
     const playground = page.locator("#shadow-playground");
     const card = (name: string) =>
       btn(playground, name)
@@ -5750,8 +5748,7 @@ test("a narrow pane of a workspace keeps the preview over its choices", async ({
   expect(form.y + form.height).toBeLessThanOrEqual(pane.y + pane.height);
 });
 
-// With no reset button, a second press is a touch screen's only way back.
-test("a preset gives back what it replaced, and is undone as soon as it is pressed", async ({
+test("a preset pressed again still stands, and Undo gives back what it replaced", async ({
   page,
   serve,
 }) => {
@@ -5763,7 +5760,7 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
 <button id="late" commandfor="remind" command="--set" value="days=1">Late</button>
 <button id="early" commandfor="remind" command="--set" value="days=7">Early</button>
 </fieldset><label>Days before <input type="number" name="days" value="2"></label>
-<footer><button>Use it</button></footer></form><p>The preview.</p></lf-playground>`,
+<footer><button>Use it</button><button type="reset">Reset</button></footer></form><p>The preview.</p></lf-playground>`,
     ),
   );
   await openPage(page, served.url);
@@ -5778,11 +5775,12 @@ test("a preset gives back what it replaced, and is undone as soon as it is press
   await expect(days).toHaveValue("5");
 
   await late.click();
-  await early.dblclick();
-  await expect(days).toHaveValue("7");
-  await expect(early).toHaveAttribute("aria-pressed", "true");
+  await early.click();
   await pastADoublePress(page);
   await early.click();
+  await expect(days).toHaveValue("7");
+  await expect(early).toHaveAttribute("aria-pressed", "true");
+  await btn(page, "Undo", true).click();
   await expect(days).toHaveValue("5");
   await expect(early).toHaveAttribute("aria-pressed", "false");
 });
@@ -5832,36 +5830,6 @@ test("what an option or a preset holds is drawn with it picked, and the rest as 
   expect(await drawn()).toEqual(start);
   await page.getByRole("radio", { name: "Red" }).click();
   await expect.poll(drawn).toEqual({ ...start, light: "red 400", proposed: "red 400" });
-});
-
-test("a preset pressed again leaves what another one set", async ({ page, serve }) => {
-  const served = await serve(
-    leafPage(
-      "Look",
-      `<h1>Look</h1><lf-playground id="look" label="Which look?"><form>
-<button id="flat" commandfor="look" command="--set" value="radius=0">Flat</button>
-<button id="all" commandfor="look" command="--set" value="design=">Show all</button>
-<label>Radius <input type="number" name="radius" value="12"></label>
-<label><input type="radio" name="design" value="a"> Design A</label>
-<label><input type="radio" name="design" value="b"> Design B</label>
-<button>Use it</button></form></lf-playground>`,
-    ),
-  );
-  await openPage(page, served.url);
-  const radius = page.getByRole("spinbutton", { name: "Radius" });
-  const design = page.getByRole("radio", { name: "Design B" });
-  const all = page.getByRole("button", { name: "Show all" });
-  await design.click();
-  await page.getByRole("button", { name: "Flat" }).click();
-  await all.click();
-  await expect(design).not.toBeChecked();
-  await pastADoublePress(page);
-  await all.click();
-  await expect(design).toBeChecked();
-  await expect(radius).toHaveValue("0");
-  await page.getByRole("button", { name: "Flat" }).click();
-  await expect(radius).toHaveValue("12");
-  await expect(design).toBeChecked();
 });
 
 // An agent answers a press in the page, and on a phone everything else after the buttons is
@@ -6035,6 +6003,29 @@ test("Escape puts the pictures away before it closes the panel", async ({
   await expect(questions).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(questions).toBeHidden();
+});
+
+test("pictures hang under the settings with a thread open on one of them", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(lookPage('<p id="said"></p>', DRAWS, GOLD), {
+    events: [commentOn("loud")],
+  });
+  await openPage(page, served.url);
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-page-thread")).toBeVisible();
+  await page.locator("#loud").hover();
+  const shown = page.locator(".lf-playground-pictures");
+  await expect(shown).toBeVisible();
+  const [pictures, form, setting] = [
+    await boxOf(shown),
+    await boxOf(page.locator("#look form")),
+    await boxOf(page.locator("#look fieldset")),
+  ];
+  // Under the form by the gap between them.
+  expectNear(pictures.y, form.y + form.height, 8);
+  expectNear(pictures.x, setting.x, 1);
 });
 
 test("pictures beside a rail stand level with their setting, inside the window", async ({
@@ -6760,11 +6751,14 @@ test("a short workspace shows more below its playground regions", async ({
     return a.filter((p, i) => p.some((v, c) => Math.abs(v - b[i]![c]!) > 24)).length;
   };
 
-  const { html, options } = readExample("notification-playground", {
-    edit: (source) =>
-      source.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
-  });
-  await openServed(serve, page, html, options);
+  const served = await serve.authored("notification-playground");
+  const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+  await served.publish(
+    served.version + 1,
+    html.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
+    "No footer",
+  );
+  await openPage(page, served.baseUrl);
   await resized(page, 1100, 530);
   const playground = page.locator("#notification-playground");
   const controls = playground.locator("> form");
@@ -7057,11 +7051,16 @@ test("a sample child wears the playground's values from its first paint", async 
         let later: MessageEvent = event;
         try {
           later = new MessageEvent("message", { data, source, ports: [...ports] });
-        } catch {}
+        } catch {
+          // Firefox refuses a sandboxed frame's parent as `source`; keep `event`.
+        }
         held.add(later);
         let frames = 12;
-        const wait = () =>
-          (frames -= 1) ? requestAnimationFrame(wait) : dispatchEvent(later);
+        const wait = () => {
+          frames -= 1;
+          if (frames) requestAnimationFrame(wait);
+          else dispatchEvent(later);
+        };
         requestAnimationFrame(wait);
       },
       true,

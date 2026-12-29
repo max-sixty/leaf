@@ -15,7 +15,9 @@ import { EVENTS_FILE } from "../../../../server/storage/files.ts";
 import { runArmLeaf } from "../arms.ts";
 import { decodeJson } from "../cli.ts";
 import { userError } from "../errors.ts";
-import { antigravityChild, antigravityTurn } from "./antigravity.ts";
+import { withSuffix } from "../paths.ts";
+import { antigravityTurn } from "./antigravity.ts";
+import { antigravityChild } from "./antigravity-session.ts";
 import {
   type ChildOptions,
   clockS,
@@ -25,7 +27,7 @@ import {
   spawnJsonLinesChild,
 } from "./child.ts";
 import { codexChild } from "./codex.ts";
-import type { EvalHarness } from "./models.ts";
+import type { AgentHarness } from "./models.ts";
 import { piChild } from "./pi.ts";
 import {
   authoringSandboxInstructions,
@@ -37,8 +39,6 @@ import {
   seatbelt,
 } from "./sandbox.ts";
 import { readTrace, type TraceRecord } from "./traces.ts";
-
-export type AgentHarness = EvalHarness | "pi";
 
 // How long a turn takes is evidence to read, not a mark against it, so allow it hours.
 const TURN_LIMIT: Duration.Duration = Duration.hours(6);
@@ -186,10 +186,6 @@ export const openChild = (harness: AgentHarness, options: ChildOptions) => {
   }
 };
 
-/** `file` with its extension replaced by `suffix`. */
-const besides = (file: string, suffix: string): string =>
-  path.format({ ...path.parse(file), base: "", ext: suffix });
-
 /**
  * Run one isolated turn and return its trace, which is also kept in the file `out`. A
  * turn cut off at `limit` keeps the trace it reached, and is marked by a `.timed-out`
@@ -206,7 +202,7 @@ export const runAgent = Effect.fn("sessions.runAgent")(function* (
     readonly limit?: Duration.Input;
   },
 ) {
-  const options = { ...turn, limit, timedOut: besides(out, ".timed-out") };
+  const options = { ...turn, limit, timedOut: withSuffix(out, ".timed-out") };
   fsSync.writeFileSync(out, "");
   const keep = (record: TraceRecord): void =>
     fsSync.appendFileSync(out, `${JSON.stringify(record)}\n`);
@@ -272,7 +268,7 @@ export const liveSession = Effect.fn("sessions.liveSession")(function* <E, R>(
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       if (native !== null && fsSync.existsSync(native)) {
-        fsSync.cpSync(native, besides(stream, ".sessions"), { recursive: true });
+        fsSync.cpSync(native, withSuffix(stream, ".sessions"), { recursive: true });
       }
     }),
   );

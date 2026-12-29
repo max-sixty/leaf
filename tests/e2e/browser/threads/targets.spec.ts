@@ -4,10 +4,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as ThreadsTargets from "../../../in_page/threads_targets.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  cursorAt,
   openPanelThread,
   selectionField,
   selectWords,
@@ -19,6 +22,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   openPage,
   panelSettled,
   rendered,
@@ -29,16 +33,13 @@ import {
 } from "../../harness/waits.ts";
 import { altClick, lastComment, openCompactComment } from "../aim/helpers.ts";
 import {
-  appendAgentReply,
-  appendComment,
-  expectClose,
   marginCard,
   markerFor,
   optionsGroup,
   panelThread,
   serveMonthItems,
-  widgetFiles,
 } from "./support.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -72,9 +73,7 @@ async function openFromThreads(page: Page, root: string): Promise<Locator> {
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const threadsTargets = inPage<typeof ThreadsTargets>(
   "tests/in_page/threads_targets.js",
 );
@@ -112,16 +111,6 @@ const isOverflowing = (el: Locator) =>
   el.evaluate((n) => n.scrollHeight > n.clientHeight);
 const isWhole = (el: Locator) =>
   el.evaluate((n) => n.scrollHeight <= n.clientHeight + 1);
-
-const cursorAt = (page: Page, x: number, y: number) =>
-  page.evaluate(
-    ([px, py]: readonly [number, number]) => {
-      const at = document.elementFromPoint(px, py);
-      if (!at) throw new Error(`no element at (${px}, ${py})`);
-      return getComputedStyle(at).cursor;
-    },
-    [x, y] as const,
-  );
 
 async function withAlt<T>(page: Page, body: () => Promise<T>): Promise<T> {
   await page.keyboard.down("Alt");
@@ -270,7 +259,7 @@ test("a thread on words a widget renders in shadow DOM stands where the widget d
           shadow: true,
           example: '<lf-words-tree id="example"></lf-words-tree>',
         },
-        "shadow-word.js",
+        "shadow-word",
       ),
     },
   );
@@ -619,8 +608,8 @@ for (const { name, removed, touch } of [
     };
     await expectStaysOpen();
     const after = (await disclosure.boundingBox())!;
-    expectClose(after.x, before.x, 1);
-    expectClose(after.y, before.y, 1);
+    expectNear(after.x, before.x, 1);
+    expectNear(after.y, before.y, 1);
 
     appendAgentReply(
       served,
@@ -682,12 +671,12 @@ test("a long quote of replaced data has a local reading", async ({ page, serve }
   expect(await isWhole(quote)).toBe(true);
   await rendered(page);
   expect((await quote.boundingBox())!.height).toBeGreaterThan(compactQuote);
-  expectClose((await card.boundingBox())!.height, compact, 0.5);
+  expectNear((await card.boundingBox())!.height, compact, 0.5);
   expect(await isOverflowing(card)).toBe(true);
 
   await disclosure.click();
   await rendered(page);
-  expectClose((await card.boundingBox())!.height, compact, 0.5);
+  expectNear((await card.boundingBox())!.height, compact, 0.5);
   expect(await isOverflowing(quote)).toBe(true);
 });
 
@@ -708,7 +697,7 @@ const QUOTE_SUBJECT = widgetFiles(
     },
     example: '<lf-quote-subject id="example"></lf-quote-subject>',
   },
-  "quote-subject.js",
+  "quote-subject",
 );
 
 test("the agent opens a thread on an item the page drew, and it follows the item", async ({

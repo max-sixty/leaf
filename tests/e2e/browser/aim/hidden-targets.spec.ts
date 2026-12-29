@@ -3,12 +3,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import type * as Quotes from "../../../../dev/leaf_dev/in_page/quotes.ts";
-import { openPanelThread, panelField, writeField } from "../../harness/actions.ts";
+import type * as Quotes from "../../../../dev/in_page/quotes.ts";
+import {
+  boxOf,
+  openPanelThread,
+  panelField,
+  storedDraft,
+  storedDraftText,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
+  expectNear,
   openPage,
   rendered,
   resized,
@@ -16,9 +24,6 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { storedDraft, storedDraftText } from "../drafts/helpers.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   altClick,
   anchoredBox,
@@ -33,7 +38,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const quotes = inPage<typeof Quotes>("dev/leaf_dev/in_page/quotes.js");
+const quotes = inPage<typeof Quotes>("dev/in_page/quotes.js");
 
 const PLANE = "data-lf-plane";
 const CONTENTS_LINK = "#bg-contents a[href='#first']";

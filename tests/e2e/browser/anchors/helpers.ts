@@ -1,8 +1,6 @@
 /** Shared fixtures, in-page readers, and helpers for `tests/e2e/browser/anchors/`. */
-import fs from "node:fs";
-import path from "node:path";
 import type { JSHandle, Locator, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as AnchoredBox from "../../../in_page/anchored_box.ts";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as CurrentLocation from "../../../in_page/current_location.ts";
@@ -16,10 +14,9 @@ import { PANEL_THREAD, selectionField } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
+import { PROBE_POLL_MS } from "../../harness/session.ts";
 import { panelSettled, rendered } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { pageWidgets } from "../widgets/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 
 export {
   anchoredCommentBoxQuote,
@@ -27,10 +24,6 @@ export {
   pendingText,
   solidPng,
 } from "../drafts/helpers.ts";
-export { expectOpenThreads } from "../../harness/actions.ts";
-export { PANEL, userComment } from "../navigation/helpers.ts";
-export { suggestionControl } from "../projection/helpers.ts";
-export { pageWidgets } from "../widgets/helpers.ts";
 
 export const renderAnchors = inPage<typeof RenderAnchors>(
   "tests/in_page/render_anchors.js",
@@ -50,39 +43,8 @@ const threadReadingInPage = inPage<typeof ThreadReading>(
   "tests/in_page/thread_reading.js",
 );
 const threadsInPanelInPage = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
+  "dev/in_page/threads_in_panel.js",
 );
-
-export const escapeHtml = (text: string): string =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
-export function readExample(name: string): {
-  readonly html: string;
-  readonly packages: readonly string[];
-  readonly data?: Readonly<Record<string, unknown>>;
-  readonly patch?: string;
-} {
-  const base = path.join(REPO_ROOT, "examples", name);
-  const html = fs.readFileSync(`${base}.html`, "utf8");
-  const packages = JSON.parse(
-    fs.readFileSync(`${base}.layer.json`, "utf8"),
-  ) as string[];
-  const dataPath = `${base}.data.json`;
-  const patchPath = `${base}.patch`;
-  return {
-    html,
-    packages,
-    ...(fs.existsSync(dataPath)
-      ? {
-          data: JSON.parse(fs.readFileSync(dataPath, "utf8")) as Record<
-            string,
-            unknown
-          >,
-        }
-      : {}),
-    ...(fs.existsSync(patchPath) ? { patch: fs.readFileSync(patchPath, "utf8") } : {}),
-  };
-}
 
 export const CELLS_STYLE =
   "<style>.cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }</style>";
@@ -304,43 +266,6 @@ export async function selectedCommentMarksChosenStart(
       paintedRange.compareBoundaryPoints(Range.START_TO_START, range) === 0
     );
   });
-}
-
-export async function waitForPendingMark(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      (CSS.highlights.get("lf-pending")?.size ?? 0) > 0 ||
-      document.querySelector("[data-lf-mark~=pending]") !== null,
-  );
-}
-
-export async function markPoint(
-  page: Page,
-  name: string,
-  index = 0,
-): Promise<readonly [number, number]> {
-  const box = await page.evaluate(
-    ([highlightName, at]: readonly [string, number]) => {
-      const range = [...(CSS.highlights.get(highlightName) ?? [])][at] as
-        | Range
-        | undefined;
-      if (!range) throw new Error(`missing highlight ${highlightName}[${at}]`);
-      const rect = range.getClientRects()[0];
-      if (!rect) throw new Error(`empty highlight rect ${highlightName}[${at}]`);
-      return {
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-        w: innerWidth,
-        h: innerHeight,
-      };
-    },
-    [name, index] as const,
-  );
-  expect(
-    box.x >= 0 && box.x < box.w && box.y >= 0 && box.y < box.h,
-    `the ${name} mark at index ${index} is offscreen at (${box.x}, ${box.y})`,
-  ).toBe(true);
-  return [box.x, box.y];
 }
 
 export const markedRanges = (page: Page, name = "lf-mark"): Promise<string> =>

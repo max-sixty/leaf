@@ -1,7 +1,6 @@
 /** Before Playwright runs, compile stale `.js` siblings of browser and in-page `.ts`
- *  sources, as `pytest_configure`'s `ensure_typescript()` does, and join the browser
- *  runtime's modules (`server/platform/join-runtime.ts`), so that a page loads the few
- *  files an installed copy serves rather than some 400. */
+ *  sources, and join the browser runtime's modules (`server/platform/join-runtime.ts`),
+ *  so that a page loads the few files an installed copy serves rather than some 400. */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

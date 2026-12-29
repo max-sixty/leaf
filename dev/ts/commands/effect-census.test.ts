@@ -2,24 +2,15 @@
  * The Effect UI ratchet counts remaining imperative bridges and anti-idioms and refuses
  * a total past the base revision's without requiring a committed inventory file.
  */
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Exit } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { runGit, useTempDirs } from "../test-helpers.ts";
 import { census, checkEffectCensus } from "./effect-census.ts";
 
-const tempDirs: Array<string> = [];
-const makeTempDir = (): string => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "leaf-census-test-"));
-  tempDirs.push(dir);
-  return dir;
-};
-afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
-});
+const makeTempDir = useTempDirs("leaf-census-test-");
 
 const OWNER = `import { AtomRegistry, Effect, Layer, Mount } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -69,7 +60,7 @@ describe("effect-census", () => {
       ["add", "."],
       ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base"],
     ]) {
-      execFileSync("git", ["-C", root, ...args]);
+      runGit(root, args);
     }
 
     expect(Object.fromEntries(census(root))).toEqual({

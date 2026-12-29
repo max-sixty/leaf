@@ -30,6 +30,7 @@ import {
   browserScrolls,
   glideGoal,
   glideTo,
+  leaveReader,
   readerScrolls,
   scrollDrawn,
   setScroll,
@@ -42,8 +43,9 @@ import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
-import { builtIn, skipped } from "../lib/shadow-tree.js";
-import { portHeight } from "../lib/scroll-range.js";
+import { builtIn, drawn, skipped } from "../lib/shadow-tree.js";
+import { clamp } from "../lib/rect.js";
+import { fromEnd, scrollLimit } from "../lib/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
 // scroller lets fragment links, history restoration, wheel/touch input, and browser UI
@@ -164,6 +166,7 @@ export const scrollStarts = (box         ) => starts.get(box) ?? 0;
 // Record a landing before native scroll events, even if it coincides with layout. It
 // steers here and never as it ends, since the focus it lands is heard in between.
 export function startScroll(box         ) {
+  leaveReader(box);
   started.add(box);
   starts.set(box, (starts.get(box) ?? 0) + 1);
   chooseScroll(box);
@@ -279,21 +282,16 @@ watchScrollEnds((box) => {
   kept.delete(box);
 });
 
-// The furthest a box scrolls down: its scroll height less what its scrollport shows.
-export const scrollLimit = (box         ) =>
-  Math.max(0, box.scrollHeight - portHeight(box));
-
 // How far short of a scroll edge a box still stands at it: fractional layout and scaled
 // displays leave the browser a pixel short of where a scroll was aimed.
 export const SCROLL_SLACK = 2;
-export const atScrollEnd = (box         ) =>
-  scrollLimit(box) - box.scrollTop <= SCROLL_SLACK;
+export const atScrollEnd = (box         ) => fromEnd(box) <= SCROLL_SLACK;
 export const scrollToEnd = (box         ) => setScroll(box, { top: scrollLimit(box) });
 
 // A reading step or jump to an edge takes over native motion, at once or in a glide.
 export function stepTo(box         , top        , { glides = false } = {}) {
   // Go-to requests the edges with ±Infinity. The browser treats either as zero.
-  const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
+  const goal = clamp(Math.round(top), 0, scrollLimit(box));
   if (browserScrolls(box)) stopWhereItStands(box);
   if (glides && motionPlays()) glideTo(box, goal);
   else if (!setScroll(box, { top: goal })) return;
@@ -330,7 +328,7 @@ export const aimedTop = (box         ) => {
 // How much of a move a box can make from where it stands, or from `from`: a box at its
 // end moves no further, whatever it is asked.
 export const reachable = (box         , top        , from         = box.scrollTop) =>
-  Math.max(-from, Math.min(scrollLimit(box) - from, top));
+  clamp(top, -from, scrollLimit(box) - from);
 
 // Run `then` once the scroll a key has the browser drive in `box`, as Space's and
 // PageDown's are, has ended, and say whether it waits. A step pressed while others wait
@@ -547,10 +545,6 @@ export function followEnd(
     stood = { top, extent, limit, end: limit - top <= SCROLL_SLACK };
   };
   const extentNow = () => ({ extent: box.scrollHeight, limit: scrollLimit(box) });
-  // A box not drawn, as a closed tab's panel isn't, reads as empty, so a reading there
-  // would stand its reader at an end of zero and send them to the end when the panel
-  // shows again.
-  const drawn = () => box.checkVisibility({ contentVisibilityAuto: true });
   // The reader may have moved back before the next scroll event.
   const atStoodEnd = () => {
     if (!stood) return false;
@@ -576,13 +570,13 @@ export function followEnd(
     starts: since,
     heads,
     top,
-    fromEnd,
+    fromEnd: startFromEnd,
   }                                 ) =>
     end &&
     (starts.get(box) ?? 0) === since &&
     (heads === "across" ||
       box.scrollTop === top ||
-      Math.abs(scrollLimit(box) - box.scrollTop - fromEnd) < 1);
+      Math.abs(fromEnd(box) - startFromEnd) < 1);
   // Whether the reader's latest input, since the last reading, asked to open content in
   // the box, and whether content was shown there since the last reading (the header).
   let asked = false;
@@ -613,7 +607,10 @@ export function followEnd(
   const check = () => {
     const opened = asked && shown;
     asked = shown = false;
-    if (!drawn()) return;
+    // A box not drawn, as a closed tab's panel isn't, reads as empty, so a reading there
+    // would stand its reader at an end of zero and send them to the end when the panel
+    // shows again.
+    if (!drawn(box)) return;
     if (!holds()) {
       const scroll = held;
       held = null;
@@ -621,7 +618,7 @@ export function followEnd(
         if (stayed(scroll) && !opened && !yields(stood)) scrollToEnd(box);
       } else if (stood && scrollLimit(box) !== stood.limit) {
         const follows = !opened && atStoodEnd() && !yields(stood);
-        const by = follows ? scrollLimit(box) - box.scrollTop : 0;
+        const by = follows ? fromEnd(box) : 0;
         const room = stood.extent - stood.limit;
         const move =
           box.clientHeight < room ? leavingInSight(box, inUse(), by, room) : by;
@@ -632,7 +629,7 @@ export function followEnd(
   };
   const stopWatching = watchHeld(box, check);
   const scrolled = () => {
-    if (drawn()) stand(stood ?? extentNow());
+    if (drawn(box)) stand(stood ?? extentNow());
   };
   const stopEnds = watchScrollEnds((ended) => {
     if (ended === box) check();
@@ -640,7 +637,7 @@ export function followEnd(
   // Where the box stands as the keeper starts is its first reading. Left to the first
   // scroll event or size reading, it took in whatever changed before that: an entry
   // appended to a log just opened at its end left the reader short of it for good.
-  if (drawn()) stand(extentNow());
+  if (drawn(box)) stand(extentNow());
   box.addEventListener("scroll", scrolled, { passive: true });
   return {
     stop: () => {

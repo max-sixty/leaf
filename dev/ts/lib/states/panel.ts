@@ -18,7 +18,8 @@ import {
   settle,
   waitUntilReady,
 } from "../browser.ts";
-import { decodeDeliveryJsonSync, decodeJsonSync } from "../cli.ts";
+import { decodeJsonSync } from "../cli.ts";
+import { decodeDeliveryJsonSync } from "../delivery-json.ts";
 import type { DriveContext } from "../visits.ts";
 import {
   answerTheTurn,

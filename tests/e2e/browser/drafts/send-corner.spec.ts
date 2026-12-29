@@ -2,11 +2,20 @@
  *  in the corner they leave free (`response.css`; `text-field.ts`, `:state(corner-taken)`;
  *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). */
 import type { Locator, Page } from "playwright/test";
-import { textField } from "../../harness/actions.ts";
+import {
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
+  textField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { openPage, rendered, sending } from "../../harness/waits.ts";
-import { LONG_THREAD_PAGE, LONG_THREAD_ROOT } from "../margin/helpers.ts";
-import { MARGIN_EDITOR_ROOTS } from "./helpers.ts";
+import { QUESTION_PAGE } from "../../harness/pages.ts";
+import { expectNear, openPage, rendered, sending } from "../../harness/waits.ts";
+import {
+  COMMENT_ON_QUESTION,
+  LONG_THREAD_PAGE,
+  LONG_THREAD_ROOT,
+} from "../margin/helpers.ts";
+import { FAKE_RECOGNITION } from "./helpers.ts";
 
 // How long the pointer rests on Send before it takes a press (`DWELL` in
 // `browser/runtime/lib/rest-arming.ts`).
@@ -23,8 +32,7 @@ const RECORD_SEND_FADES = `(() => {
   }, true);
 })()`;
 
-interface SendCornerWindow extends Window {
-  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
+interface SendCornerWindow extends EditorRootsWindow {
   __lfSendFades?: boolean[];
 }
 
@@ -54,7 +62,7 @@ function readCorner(field: Locator): Promise<CornerReading> {
       box.left + box.width / 2,
       box.top + box.height / 2,
     ];
-    const lines = (window as SendCornerWindow).marginEditorRoots
+    const lines = (window as SendCornerWindow).editorRoots
       ?.get(words)
       ?.querySelectorAll(".cm-line");
     const lastLine = lines?.[lines.length - 1];
@@ -138,7 +146,7 @@ for (const commentBox of ["card", "panel"] as const) {
     // once, in a square no taller than the row, and it takes a press once the pointer
     // has rested there; typing puts it away again.
     const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
-    await page.addInitScript(MARGIN_EDITOR_ROOTS);
+    await page.addInitScript(EDITOR_ROOTS);
     await page.addInitScript(RECORD_SEND_FADES);
     await openPage(page, served.url);
     const field =
@@ -212,6 +220,54 @@ for (const commentBox of ["card", "panel"] as const) {
   });
 }
 
+/** Where the symbol in the field's corner ends its drawing and stands on its line, and
+ *  where the field lets its words end. */
+function readSymbol(field: Locator, press: string) {
+  return field.evaluate((el, selector) => {
+    const symbol = el
+      .querySelector(`:scope > ${selector} svg`)!
+      .getBoundingClientRect();
+    const words = el.querySelector(":scope > leaf-text")!;
+    const { borderRightWidth, paddingRight } = getComputedStyle(words);
+    return {
+      // Each symbol keeps 3px of its box clear on either side (controls.css).
+      end: symbol.right - 3,
+      middle: (symbol.top + symbol.bottom) / 2,
+      wordsEnd:
+        words.getBoundingClientRect().right -
+        Number.parseFloat(borderRightWidth) -
+        Number.parseFloat(paddingRight),
+    };
+  }, press);
+}
+
+test("a box's microphone and Send end their line where its words do", async ({
+  page,
+  serve,
+}) => {
+  // Every box seats them by one rule (`response.css`, `--lf-compose-action-end`), so
+  // the first word swaps one for the other in place, in a widget's box as in a card's.
+  const served = await serve(QUESTION_PAGE, { events: [COMMENT_ON_QUESTION] });
+  await page.addInitScript(FAKE_RECOGNITION);
+  await openPage(page, served.url);
+  await page.locator('[data-lf-margin-for="bracket"] .lf-margin-marker').click();
+  for (const box of [
+    ".lf-margin-preview .lf-thread-reply",
+    "#jobs .lf-options-write",
+  ]) {
+    const field = page.locator(`${box} .lf-compose-field`);
+    await field.locator(":scope > leaf-text").click();
+    await expect(field.locator(":scope > .lf-compose-dictate")).toBeVisible();
+    const microphone = await readSymbol(field, ".lf-compose-dictate");
+    await page.keyboard.type("Short");
+    await rendered(page);
+    const send = await readSymbol(field, ".lf-compose-submit");
+    expectNear(send.end, send.wordsEnd, 0.5, { box, send });
+    expectNear(microphone.end, send.end, 0.5, { box, microphone, send });
+    expectNear(microphone.middle, send.middle, 0.5, { box, microphone, send });
+  }
+});
+
 test("a box's key gives way to words that reach it", async ({ page, serve }) => {
   // A reply box holding words says the key that enters it just before Send, on Send's
   // line, while the words' last row leaves that room free, and the key gives way once
@@ -219,7 +275,7 @@ test("a box's key gives way to words that reach it", async ({ page, serve }) => 
   // `.lf-compose-key`; `text-field.ts`, `:state(key-corner-taken)`). Send keeps its own
   // corner: words that reach the key alone leave Send standing.
   const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
-  await page.addInitScript(MARGIN_EDITOR_ROOTS);
+  await page.addInitScript(EDITOR_ROOTS);
   await openPage(page, served.url);
   const card = page.locator(".lf-margin-preview .lf-page-thread");
   const field = await openCardReply(page);
@@ -268,7 +324,7 @@ for (const marker of ["", "- "] as const) {
     // stays away from the words that reach it. A list item's words alone reach the
     // corner, not the box its lines stand in, which is as wide as the field.
     const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
-    await page.addInitScript(MARGIN_EDITOR_ROOTS);
+    await page.addInitScript(EDITOR_ROOTS);
     await openPage(page, served.url);
     const field = await openPanelField(page);
     await page.keyboard.type(`${marker}A line above.`);

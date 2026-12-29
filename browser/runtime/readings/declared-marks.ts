@@ -7,6 +7,8 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
 import { holdsFor } from "../lib/declared-fact.js";
 import { openingTitle, titleWords } from "../lib/element-title.js";
+import { layoutNames } from "../lib/layout-names.js";
+import { labelWords } from "../lib/words.js";
 import { isElementName } from "../state/registry-contract.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 
@@ -39,7 +41,6 @@ type MarkSpec = {
 const NATIVE_FLOW_TAGS = new Set(["section", "article", "details", "figure"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
-const LAYOUTS = new Set(["column", "workspace"]);
 
 const MARKABLE = {
   tagOf: (node: MarkableElement) => node.tag,
@@ -55,17 +56,8 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   if (label) return label;
   if (roleValue !== "group") return "";
   const heading = openingTitle(MARKABLE, node, true);
-  return heading ? titleWords(MARKABLE, heading).replace(/\s+/g, " ").trim() : "";
+  return heading ? labelWords(titleWords(MARKABLE, heading)) : "";
 };
-
-// The Layouts a class attribute names, each without the `layout-` prefix.
-const layoutNames = (classAttr: string | undefined): string[] =>
-  (classAttr ?? "")
-    .trim()
-    .split(/\s+/)
-    .filter((token) => token.startsWith("layout-"))
-    .map((token) => token.slice("layout-".length))
-    .filter((name) => LAYOUTS.has(name));
 
 // Why an authored override means nothing on its element, or null where it holds
 // (`registry.contract.authored_inert`).
@@ -174,7 +166,8 @@ export function computeDeclaredMarks(
         (child) => result.has(child) && !IGNORED_PANE_SIBLINGS.has(child.tag),
       );
       const panes = relevant.filter(
-        (child) => result.get(child)?.["data-lf-reading-role"] === "pane",
+        (child) =>
+          result.get(child)?.[KERNEL_MARKS["reading-role"].attribute] === "pane",
       );
       if (panes.length > 0)
         painted[PAGE_PAINT_ATTRIBUTE.panes] =
@@ -198,7 +191,7 @@ export function computeDeclaredMarks(
           continue;
         const childMarks = result.get(child)!;
         if (
-          childMarks["data-lf-reading-role"] === "pane" ||
+          childMarks[KERNEL_MARKS["reading-role"].attribute] === "pane" ||
           Object.hasOwn(childMarks, KERNEL_MARKS.bound.attribute)
         )
           continue;

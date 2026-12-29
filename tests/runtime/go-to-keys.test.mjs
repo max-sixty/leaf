@@ -23,7 +23,8 @@ import {
 } from "/runtime/transport/notifications.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { hostKeyboard, offerKeys, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import "./first-answer.mjs";
 
 after(

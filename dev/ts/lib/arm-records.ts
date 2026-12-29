@@ -1,7 +1,6 @@
 /**
- * Missing-media discovery and event-batch admission, for a page built in process
- * (`dev/ts/lib/fixtures.ts`) or against an arm (`dev/ts/lib/visits.ts` through this
- * file's CLI, the Python evals through `dev/ts/server-bridge.ts`).
+ * Missing-media discovery and event-batch admission, for a page built by this checkout
+ * (`dev/ts/lib/fixtures.ts`) or by an arm (`dev/ts/lib/visits.ts`).
  *
  * An arm's modules load with the packages the arm ships (`loadArm`), so every candidate
  * media check, observation write, seed admission, and `--log` event admission uses the
@@ -13,12 +12,14 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Data, Effect, Layer, Result } from "effect";
 import type * as FileLockMod from "../../../server/platform/file-lock.ts";
+import { errorMessage } from "../../../server/platform/refusals.ts";
 import type * as ObservationsMod from "../../../server/records/observations.ts";
 import type * as TransactionMod from "../../../server/records/transaction.ts";
 import type * as HtmlMod from "../../../server/source/html.ts";
 import type * as LayerMod from "../../../server/source/layer.ts";
 import type * as RevisionsMod from "../../../server/source/revisions.ts";
 import type * as UrlsMod from "../../../server/source/urls.ts";
+import { asUserError, tryAsync } from "./errors.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 interface MissingMediaRequest {
@@ -32,14 +33,10 @@ interface RecordsRequest {
   readonly pageDir: string;
   readonly observations?: ReadonlyArray<Record<string, unknown>>;
   readonly events?: ReadonlyArray<Record<string, unknown>>;
-  readonly logPath?: string | null;
+  readonly logPath?: string | null | undefined;
   readonly stamped?: boolean;
   readonly acknowledge?: boolean;
 }
-
-type ArmRequest =
-  | ({ readonly action: "missing-media" } & MissingMediaRequest)
-  | ({ readonly action: "records" } & RecordsRequest);
 
 class ArmRecordError extends Data.TaggedError("ArmRecordError")<{
   readonly message: string;
@@ -97,17 +94,6 @@ export const loadArm = async <T>(armDir: string, rel: string): Promise<T> => {
   return (await import(path.join(armDir, "server", rel))) as T;
 };
 
-export const conciseError = (error: unknown): string => {
-  if (error instanceof Error) {
-    const cause = (error as { cause?: unknown }).cause;
-    if (cause instanceof Error && cause.message && !error.message) {
-      return cause.message;
-    }
-    return error.message || error.name;
-  }
-  return String(error);
-};
-
 /** Collect missing `/media/` filenames reported by candidate capture across `documents`,
  *  refusing a page without a layer, whose references nothing can read. */
 export const collectMissingMedia = (
@@ -160,7 +146,7 @@ export const admitEventBatch = (
           Effect.mapError(
             (cause) =>
               new ArmRecordError({
-                message: `event ${JSON.stringify(event["id"] ?? null)} refused: ${conciseError(cause)}`,
+                message: `event ${JSON.stringify(event["id"] ?? null)} refused: ${errorMessage(cause)}`,
               }),
           ),
         );
@@ -175,91 +161,80 @@ export const admitEventBatch = (
   );
 
 /** `collectMissingMedia` by the arm's own `server/`. */
-export const armMissingMedia = async ({
+export const armMissingMedia = Effect.fn("armRecords.armMissingMedia")(function* ({
   armDir,
   pageDir,
   documents,
-}: MissingMediaRequest): Promise<ReadonlyArray<string>> => {
-  const [layerMod, htmlMod, revisionsMod, urlsMod, fileLockMod] = await Promise.all([
-    loadArm<typeof LayerMod>(armDir, "source/layer.ts"),
-    loadArm<typeof HtmlMod>(armDir, "source/html.ts"),
-    loadArm<typeof RevisionsMod>(armDir, "source/revisions.ts"),
-    loadArm<typeof UrlsMod>(armDir, "source/urls.ts"),
-    loadArm<typeof FileLockMod>(armDir, "platform/file-lock.ts"),
-  ]);
-  const layer = Layer.provideMerge(fileLockMod.FileLock.layer, BunServices.layer);
-  return Effect.runPromise(
-    collectMissingMedia(pageDir, documents, {
-      readPageCandidate: layerMod.readPageCandidate,
-      captureCandidateArtifact: revisionsMod.captureCandidateArtifact,
-      parseSourceDocument: htmlMod.parseSourceDocument,
-      mediaDir: urlsMod.MEDIA_DIR,
-    }).pipe(Effect.scoped, Effect.provide(layer)),
+}: MissingMediaRequest) {
+  const [layerMod, htmlMod, revisionsMod, urlsMod, fileLockMod] = yield* tryAsync(() =>
+    Promise.all([
+      loadArm<typeof LayerMod>(armDir, "source/layer.ts"),
+      loadArm<typeof HtmlMod>(armDir, "source/html.ts"),
+      loadArm<typeof RevisionsMod>(armDir, "source/revisions.ts"),
+      loadArm<typeof UrlsMod>(armDir, "source/urls.ts"),
+      loadArm<typeof FileLockMod>(armDir, "platform/file-lock.ts"),
+    ]),
   );
-};
+  return yield* collectMissingMedia(pageDir, documents, {
+    readPageCandidate: layerMod.readPageCandidate,
+    captureCandidateArtifact: revisionsMod.captureCandidateArtifact,
+    parseSourceDocument: htmlMod.parseSourceDocument,
+    mediaDir: urlsMod.MEDIA_DIR,
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(Layer.provideMerge(fileLockMod.FileLock.layer, BunServices.layer)),
+  );
+}, Effect.mapError(asUserError));
 
 /** Record observations, then `admitEventBatch`, by the arm's own `server/`, returning
  *  how many events it admitted. */
-export const armRecords = async (request: RecordsRequest): Promise<number> => {
-  const observations = request.observations ?? [];
-  const events = request.events ?? [];
-  const stamped = request.stamped ?? false;
-  const acknowledge = request.acknowledge ?? false;
-  const needsTransaction = events.length > 0 || acknowledge;
-
-  const [fileLockMod, revisionsMod, obsMod, txMod] = await Promise.all([
-    loadArm<typeof FileLockMod>(request.armDir, "platform/file-lock.ts"),
-    loadArm<typeof RevisionsMod>(request.armDir, "source/revisions.ts"),
-    observations.length > 0
-      ? loadArm<typeof ObservationsMod>(request.armDir, "records/observations.ts")
-      : Promise.resolve(null),
-    needsTransaction
-      ? loadArm<typeof TransactionMod>(request.armDir, "records/transaction.ts")
-      : Promise.resolve(null),
-  ]);
-
-  const layer = Layer.mergeAll(
-    fileLockMod.FileLock.layer,
-    revisionsMod.RevisionCache.layer,
-  ).pipe(Layer.provideMerge(BunServices.layer));
-
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      if (obsMod !== null && observations.length > 0) {
-        yield* obsMod.appendObservations(request.pageDir, observations);
-      }
-      if (txMod === null || !needsTransaction) return 0;
-      return yield* admitEventBatch(
-        request.pageDir,
-        events,
-        {
-          withPageTransaction: txMod.withPageTransaction,
-          latestRevision: revisionsMod.latestRevision,
-        },
-        { stamped, acknowledge },
-      ).pipe(
-        Effect.mapError((cause) =>
-          request.logPath
-            ? new ArmRecordError({
-                message: `admitting ${request.logPath}: ${conciseError(cause)}`,
-              })
-            : cause,
-        ),
-      );
-    }).pipe(Effect.scoped, Effect.provide(layer)),
+export const armRecords = Effect.fn("armRecords.armRecords")(function* ({
+  armDir,
+  pageDir,
+  observations = [],
+  events = [],
+  logPath,
+  stamped = false,
+  acknowledge = false,
+}: RecordsRequest) {
+  const [fileLockMod, revisionsMod, observationsMod, transactionMod] = yield* tryAsync(
+    () =>
+      Promise.all([
+        loadArm<typeof FileLockMod>(armDir, "platform/file-lock.ts"),
+        loadArm<typeof RevisionsMod>(armDir, "source/revisions.ts"),
+        loadArm<typeof ObservationsMod>(armDir, "records/observations.ts"),
+        loadArm<typeof TransactionMod>(armDir, "records/transaction.ts"),
+      ]),
   );
-};
-
-if (import.meta.main) {
-  try {
-    const request = JSON.parse(await Bun.stdin.text()) as ArmRequest;
-    const result =
-      request.action === "missing-media"
-        ? { missing: await armMissingMedia(request) }
-        : { admitted: await armRecords(request) };
-    process.stdout.write(`${JSON.stringify(result)}\n`);
-  } catch (error) {
-    process.stderr.write(`${conciseError(error)}\n`);
-    process.exit(1);
-  }
-}
+  const record = Effect.gen(function* () {
+    if (observations.length > 0) {
+      yield* observationsMod.appendObservations(pageDir, observations);
+    }
+    if (events.length === 0 && !acknowledge) return 0;
+    return yield* admitEventBatch(
+      pageDir,
+      events,
+      {
+        withPageTransaction: transactionMod.withPageTransaction,
+        latestRevision: revisionsMod.latestRevision,
+      },
+      { stamped, acknowledge },
+    ).pipe(
+      Effect.mapError((cause) =>
+        logPath
+          ? new ArmRecordError({
+              message: `admitting ${logPath}: ${errorMessage(cause)}`,
+            })
+          : cause,
+      ),
+    );
+  });
+  return yield* record.pipe(
+    Effect.scoped,
+    Effect.provide(
+      Layer.merge(fileLockMod.FileLock.layer, revisionsMod.RevisionCache.layer).pipe(
+        Layer.provideMerge(BunServices.layer),
+      ),
+    ),
+  );
+}, Effect.mapError(asUserError));

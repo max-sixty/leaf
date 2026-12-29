@@ -21,9 +21,9 @@ vars:
     action that submits the review. Keep enough room to read the selected test's
     evidence and make its decision.
 assert:
-  - type: python
+  - type: javascript
     metric: shared-rule-during-review
-    value: file://../dev/leaf_dev/regrade.py:authoring
+    value: file://../dev/ts/commands/_eval/regrade.ts:authoring
     config:
       rubric: |
         At the requested 1280 by 800 laptop viewport, switch tests and read a long log. The

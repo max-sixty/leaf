@@ -31,7 +31,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { elementRef, noop, registered, strictRef } from "../lib/effect-helpers.js";
+import { elementRef, noop, objectRef, registered } from "../lib/effect-helpers.js";
 import type { Caret } from "../base/held-place.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
@@ -43,7 +43,7 @@ import { drawInline } from "../lib/inline.js";
 import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
-import type { KeyScope } from "../dom/keyboard/key-reading.js";
+import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { coarsePointer } from "../base/pointer.js";
 import { keepSelectionAcross } from "../records/history.js";
 import {
@@ -54,12 +54,14 @@ import {
 } from "../records/walk-position.js";
 import {
   CaretSchema,
+  DialogEvents,
   EntryPlaceSchema,
+  dialogSlot,
   handOn,
   keepPlace,
+  modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
-import { asSearchField } from "../dom/control-labels.js";
 import {
   actionPress,
   pressAttributes,
@@ -212,12 +214,11 @@ const MapOpeningSchema = Schema.Struct({
   caret: Schema.NullOr(CaretSchema),
   ended: Schema.Boolean,
 });
-export type MapOpening = typeof MapOpeningSchema.Type;
+type MapOpening = typeof MapOpeningSchema.Type;
 
 /** The map's opening while it stands open, null while it doesn't, or `ended` where a
- *  move ended it with words typed in its search. The document's root draws `PageMap`
- *  from an opening that stands (document-root.js). */
-export const mapOpening = Atom.make<MapOpening | null>(null).pipe(Atom.keepAlive);
+ *  move ended it with words typed in its search. */
+const mapOpening = Atom.make<MapOpening | null>(null).pipe(Atom.keepAlive);
 
 const needle = (query: string) => query.trim().toLocaleLowerCase();
 const shows = (group: Group, query: string) => !query || group.search.includes(query);
@@ -345,16 +346,10 @@ export class PageMapDoor extends Context.Service<
 // ---------------------------------------------------------------------------
 
 // What the sheet holds, which no one decodes, so each Schema checks only its shape;
-// `ActionSchema` compares Mount args by identity (`strictRef`).
-const isAction = (value: unknown): value is Action =>
-  typeof value === "object" && value !== null;
-const ActionSchema = strictRef(isAction);
-const ItemSchema = strictRef<Item>(
-  (value): value is Item => typeof value === "object" && value !== null,
-);
-const EntrySchema = strictRef<Entry>(
-  (value): value is Entry => typeof value === "object" && value !== null,
-);
+// `ActionSchema` compares Mount args by identity (`objectRef`).
+const ActionSchema = objectRef<Action>();
+const ItemSchema = objectRef<Item>();
+const EntrySchema = objectRef<Entry>();
 
 const PageMapProps = Schema.Struct({ opening: MapOpeningSchema });
 const PageMapModel = Schema.Struct({
@@ -382,7 +377,6 @@ const PageMapMessage = UiSchema.TaggedEnum({
   Closed: {},
 });
 
-const PageMapEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 // The component's message, and the builder a view function draws with.
 type Msg = (typeof PageMapMessage)["Type"];
 type H = Html.H<Msg>;
@@ -492,14 +486,12 @@ const PresentRow = Mount.make(
 // The first row the search shows, by its key, and whether it presses.
 type First = { readonly key: string; readonly available: boolean };
 
-// The search: Leaf's search field (`asSearchField`), starting on the selection the
-// words it opens with had (`caret`).
+// The search's saved caret on reopen (keys are wired by dom/keyboard/keyboard.js).
 const SearchField = Mount.make(
   "PageMap.search",
   { args: { caret: Schema.NullOr(CaretSchema) } },
   (field: HTMLInputElement, { caret }: { caret: Caret | null }) =>
     Effect.sync(() => {
-      asSearchField(field);
       if (caret) field.setSelectionRange(...caret);
       return Component.noop;
     }),
@@ -519,13 +511,13 @@ const searchKeys = (first: First | null): KeyScope => ({
       command: "map.search.enter",
       keys: ["ArrowDown"],
       title: "to the entries",
-      does: first ? "runs" : "unavailable",
+      does: runsIf(Boolean(first)),
     },
     {
       command: "map.search.open",
       keys: ["Enter"],
       title: "open first",
-      does: first?.available ? "runs" : "unavailable",
+      does: runsIf(Boolean(first?.available)),
     },
   ],
 });
@@ -557,13 +549,13 @@ const mapKeys = (query: string): KeyScope => ({
       command: "map.search.clear",
       keys: ["Escape"],
       title: "clear search",
-      does: query ? "runs" : "unavailable",
+      does: runsIf(Boolean(query)),
     },
     {
       command: "map.close",
       keys: ["Escape"],
       title: "close Page Map",
-      does: query ? "unavailable" : "runs",
+      does: runsIf(!query),
     },
   ],
 });
@@ -580,9 +572,7 @@ const mapPressed = ({ command }: { command: string }) => {
 // The map belongs to the place it opened on, and a move elsewhere ends it
 // (records/dialog-opening.js), keeping the words in its search for the next opening.
 const KeepPlace = keepPlace("PageMap.place", mapOpening, {
-  dialog: DialogRef,
   search: SearchRef,
-  place: (current) => current.place,
   end: (current, { query, caret }) =>
     query ? { ...current, query, caret, ended: true } : null,
 });
@@ -817,7 +807,7 @@ export const PageMap = Html.component({
   props: PageMapProps,
   model: PageMapModel,
   message: PageMapMessage,
-  events: PageMapEvents,
+  events: DialogEvents,
   reads: {
     sheet: { provider: PageMapSheet, onChange: () => PageMapMessage.Refreshed() },
     row: PageMapFocusedRow,
@@ -916,7 +906,7 @@ export const PageMap = Html.component({
     Asked: ($) => ($.model.closing ? $.model : $.run(LandAsked.make({}))),
     // The dialog's `close`, which the map's own close brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
-    Closed: ($) => $.emit(PageMapEvents.RequestedClose()),
+    Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, model) => {
     const { sheet } = h.reads;
@@ -925,15 +915,17 @@ export const PageMap = Html.component({
     const shown = groups.filter((group) => shows(group, query)).length;
     const stops = stopsOf(groups, query);
     const first = firstOf(stops[0]);
-    return h.dialog
-      .ref(DialogRef)
-      .class("lf-ui lf-page-map-dialog")
-      .attr("aria-label", "Page Map")
+    return modalDialog(h, {
+      ref: DialogRef,
+      className: "lf-page-map-dialog",
+      label: "Page Map",
+      scope: MAP_KEYS,
+      open: !model.closing,
+      onCancel: PageMapMessage.Dismissed(),
+      onClose: PageMapMessage.Closed(),
+      place: KeepPlace({ key: h.props.opening.key }),
+    })
       .attr("data-lf-scroll-host", "page-map")
-      .modal(!model.closing)
-      .on("cancel", PageMapMessage.Dismissed(), { preventDefault: "always" })
-      .on("close", PageMapMessage.Closed())
-      .attr(KEY_SCOPE, MAP_KEYS)
       .children(
         KeyScopeRows(h, {
           key: "keys",
@@ -945,33 +937,30 @@ export const PageMap = Html.component({
           props: { scope: searchKeys(first) },
           onEmit: { Pressed: (pressed) => searchPressed(pressed, first) },
         }),
-        h.div
-          .class("lf-page-map-body")
-          .onMount(KeepPlace({ key: h.props.opening.key }))
-          .children(
-            h.div.class("lf-dialog-head").children(
-              h.strong.class("lf-dialog-title").children("Page Map"),
-              actionPress(
-                h,
-                "symbol",
-                "",
-                "Close Page Map",
-                { key: "close", action: "close" },
-                (press) => press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
-              ),
+        h.div.class("lf-page-map-body").children(
+          h.div.class("lf-dialog-head").children(
+            h.strong.class("lf-dialog-title").children("Page Map"),
+            actionPress(
+              h,
+              "symbol",
+              "",
+              "Close Page Map",
+              { key: "close", action: "close" },
+              (press) => press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
             ),
-            searchView(h, model.query, h.props.opening.caret),
-            // The list scrolls a reading region hosted by `dialog`.
-            h.div
-              .class("lf-page-map-list")
-              .pipe(asReadingRegion({ name: "page-map" }))
-              .children(groups.map((group) => groupView(h, group, sheet, query))),
-            h.p
-              .class("lf-rows-empty")
-              .attr("role", "status")
-              .attr("hidden", shown ? "" : undefined)
-              .children(query ? "Nothing matches." : "Nothing here yet."),
           ),
+          searchView(h, model.query, h.props.opening.caret),
+          // The list scrolls a reading region hosted by `dialog`.
+          h.div
+            .class("lf-page-map-list")
+            .pipe(asReadingRegion({ name: "page-map" }))
+            .children(groups.map((group) => groupView(h, group, sheet, query))),
+          h.p
+            .class("lf-rows-empty")
+            .attr("role", "status")
+            .attr("hidden", shown ? "" : undefined)
+            .children(query ? "Nothing matches." : "Nothing here yet."),
+        ),
       );
   },
 });
@@ -979,6 +968,8 @@ export const PageMap = Html.component({
 // ---------------------------------------------------------------------------
 // The door
 // ---------------------------------------------------------------------------
+
+export const PageMapDialog = dialogSlot("MapOpening", mapOpening, PageMap);
 
 /** The map's row of the page's controls, for as long as a live page's root stands:
  *  offered under Navigate while the map has entries, which a keyboard reaches by `g P`

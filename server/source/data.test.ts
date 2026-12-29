@@ -11,7 +11,7 @@ import {
   mergeDataDocumentReadings,
   payloadError,
   readData,
-  readSource,
+  sourceReading,
   resourceUrls,
   sourceFilePath,
   valueRevision,
@@ -365,7 +365,7 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
         const pageDir = yield* disk.makeTempDirectoryScoped({ prefix: "leaf-data-" });
         const source = sourceFilePath(pageDir, "numbers", pathService);
         yield* publish(source, "integer", "run-1", 1);
-        const read = readSource(pageDir, "numbers", counting("integer", "integer"));
+        const read = sourceReading(pageDir, "numbers", counting("integer", "integer"));
         const replacing = FileSystem.make({
           ...disk,
           readFile: (target) =>

@@ -84,6 +84,7 @@
    scroll away the frame it is loading; that is why `data-lf-presented`, which such a
    host waits on before showing the frame, never waits on this reading. */
 
+import { Effect, Exit } from "/vendor/effect-ui.js";
 import {
   callbacksPending,
   nextFrame,
@@ -91,7 +92,7 @@ import {
   observeRenderingWork,
 } from "../lib/frame-pass.js";
 import { enqueueWork, runWork } from "../lib/queued-work.js";
-import { frameVisibility, onFrameVisibility } from "./frame-visibility.js";
+import { onFrameVisibility, pageShows } from "./frame-visibility.js";
 import { createStateAtom } from "./state-atom.js";
 
 import type { Work } from "../lib/queued-work.js";
@@ -142,6 +143,18 @@ export function holdRendering() {
   };
 }
 
+/** Run `effect` under a finite rendering hold (`holdRendering`), settling on success
+ *  and cancelling on failure or interruption. */
+export const withRenderingHold = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  Effect.acquireUseRelease(
+    Effect.sync(holdRendering),
+    () => effect,
+    (release, exit) =>
+      Effect.sync(() => release(Exit.isSuccess(exit) ? "settle" : "cancel")),
+  );
+
 // The pass's callbacks and counted size deliveries, heard as each is asked for.
 observeRenderingWork((work) => {
   if (work === "delivery") heard = true;
@@ -159,7 +172,7 @@ function paintedOwed() {
 /** Resolve once the frame the page has asked for has painted, or at once where it has
  * asked for none or draws no frames. */
 export function afterOwedFrame(): Promise<void> {
-  if (!callbacksPending() || !rendered()) return Promise.resolve();
+  if (!callbacksPending() || !pageShows()) return Promise.resolve();
   // A callback asked for now joins the pass the waiting callbacks run in, and a task
   // queued from a frame's callbacks runs once the frame has painted. A page at rest
   // asks for the pass's frame before the check's (`unsettle`), so that task runs before
@@ -168,7 +181,7 @@ export function afterOwedFrame(): Promise<void> {
   return new Promise((painted) => owedFrame.push(painted));
 }
 document.addEventListener("visibilitychange", () => {
-  if (!rendered()) paintedOwed();
+  if (!pageShows()) paintedOwed();
 });
 
 const owedThisScript: Map<() => unknown, ScriptWork> = new Map();
@@ -191,14 +204,12 @@ export function afterScript(callback: () => unknown) {
 }
 
 export const renderingState = () => {
-  const visible = rendered();
+  const visible = pageShows();
   return {
     updatesSettled: quiet || !visible,
     preparationsSettled: !pending.size || !visible,
   };
 };
-
-const rendered = () => !document.hidden && frameVisibility()?.visible !== false;
 
 function unsettle() {
   quiet = false;

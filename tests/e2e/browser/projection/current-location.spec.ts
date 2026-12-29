@@ -3,16 +3,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  marginControl,
   openPanelThread,
-  panelField,
-  postUserEvent,
   openQuestions,
   openThreads,
-  writeField,
+  panelField,
+  saveSource,
   undo,
+  writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -29,6 +30,7 @@ import {
   roundTrip,
   scrollSettled,
   sending,
+  tabOnto,
   told,
   waitForRevision,
   waitUntilReady,
@@ -38,9 +40,6 @@ import {
   expectPanelOffers,
   expectQuestionsAnswered,
   QUESTIONS_IN_ORDER,
-  saveSource,
-  suggestionControl,
-  tabOnto,
 } from "./helpers.ts";
 import {
   HELD_WIDGET,
@@ -51,9 +50,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 
 const LIVE_KEYS_ASKS =
@@ -637,7 +634,7 @@ Once the session has built up some context, the model decides.</pre></lf-draft>
 </lf-group>`,
     ),
   );
-  await postUserEvent(served.baseUrl, {
+  await served.postEvent({
     kind: "comment",
     revision: 1,
     text: "Should the heading say README?",
@@ -714,7 +711,7 @@ test("focus ring tracks current location across questions, options, suggestion t
   await expect(suggestion).toHaveAttribute("data-lf-in-question", "1");
   expect(await readRing(suggestion)).toEqual(rowRing);
 
-  const accept = suggestionControl(page, "sug-refill", "accept");
+  const accept = marginControl(page, "suggestion:sug-refill", "accept");
   await accept.focus();
   await page.keyboard.press("Tab");
   await rendered(page);

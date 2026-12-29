@@ -38,7 +38,7 @@ lf-fleet {
   font: var(--lf-font-ui);
   color: var(--lf-ink);
   --lf-ground: var(--lf-paper);
-  --lf-fleet-count-size: 1.125rem;
+  --lf-fleet-count-size: 17px;
   background: var(--lf-ground);
 }
 
@@ -196,16 +196,10 @@ lf-fleet {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--lf-sp-2);
-    padding: var(--lf-sp-3) var(--lf-sp-2);
+    gap: var(--lf-sp-1);
+    padding-block: var(--lf-sp-2);
     font: var(--lf-font-small);
-    color: var(--lf-muted);
-    font-style: italic;
     text-align: center;
-  }
-
-  .lf-fleet-list-empty > p {
-    margin: 0;
   }
 
   .lf-fleet-clear-filter {
@@ -219,26 +213,18 @@ lf-fleet {
 
   .lf-fleet-band-head,
   .lf-fleet-band-toggle {
-    display: flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
-    inline-size: 100%;
     padding: var(--lf-sp-1) calc(2 * var(--lf-sp-2));
     font: var(--lf-font-heading);
-    box-sizing: border-box;
     text-align: start;
   }
 
-  .lf-fleet-band-head,
-  .lf-fleet-band-caret,
-  .lf-fleet-band-label {
+  .lf-fleet-band-head {
+    display: flex;
     color: var(--lf-muted);
   }
 
-  .lf-fleet-band-caret {
-    inline-size: 0.75rem;
-    flex: none;
-    text-align: center;
+  .lf-fleet-band-toggle {
+    gap: var(--lf-sp-1);
   }
 
   .lf-fleet-band-label {
@@ -384,19 +370,14 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
-  /* The page's unread threads, marked as its own icon marks them: a dot in the
-   * agent's blue (tokens.css, "Leaf's own marks"), set apart from the count of what
-   * waits on the user so the two don't read as one mark. Where no count shows, the dot,
-   * or the words after a title, keep the place they have beside a one-digit count, so
-   * one-pill and zero-pill rows align in one column and the ··· covers neither; a row
-   * showing both `>_` and a Questions count shifts the dot one pill left. */
+  /* The page's unread threads, marked as its own icon marks them, set apart from the
+   * count of what waits on the user so the two don't read as one mark. Where no count
+   * shows, the dot, or the words after a title, keep the place they have beside a
+   * one-digit count, so one-pill and zero-pill rows align in one column and the ···
+   * covers neither; a row showing both `>_` and a Questions count shifts the dot one
+   * pill left. */
   .lf-fleet-unread {
-    flex: none;
-    inline-size: 6px;
-    block-size: 6px;
     margin-inline-end: var(--lf-sp-1);
-    border-radius: 50%;
-    background: var(--lf-accent);
   }
 
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
@@ -404,22 +385,7 @@ lf-fleet {
   }
 
   .lf-fleet-count {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     min-inline-size: var(--lf-fleet-count-size);
-    padding: 2px var(--lf-sp-1);
-    border-radius: 999px;
-    font: var(--lf-font-fine);
-    font-variant-numeric: tabular-nums;
-    background: var(--lf-chip);
-    color: var(--lf-ink-2);
-  }
-
-  .lf-fleet-count[data-lf-count-kind="questions"] {
-    background: var(--lf-ok-ink);
-    color: var(--lf-ground);
   }
 
   .lf-fleet-count[data-lf-count-kind="terminal"] {
@@ -833,9 +799,6 @@ lf-fleet {
     z-index: 1;
     padding-block: 0.5rem;
     background: var(--lf-ground);
-    --lf-compose-action-foot: calc(
-      (1.3125rem + 16px - var(--lf-symbol-action-face)) / 2
-    );
   }
 
   .lf-fleet-asked-list {

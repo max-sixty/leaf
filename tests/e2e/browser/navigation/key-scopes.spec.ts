@@ -8,12 +8,16 @@ import type * as NavigationKeyScopes from "../../../in_page/navigation_key_scope
 import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  anchoredComment,
+  appendAgentReply,
+  appendComment,
+  markPoint,
   openDevtools,
   openPanelThread,
   openQuestions,
   openThreads,
-  panelField,
   PANEL_THREAD,
+  panelField,
   selectWords,
   writeField,
 } from "../../harness/actions.ts";
@@ -32,9 +36,11 @@ import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
 import {
   availableCommands,
   draftControl,
+  expectDesignMode,
   expectPanelSays,
   holdRoutes,
   openPage,
+  PANEL,
   panelSettled,
   panelTab,
   panelView,
@@ -47,24 +53,14 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  PANEL_REPLY,
-  THREAD_DIFF_PAGE,
-  waitNavIdle,
-} from "../threads/support.ts";
+import { PANEL_REPLY, THREAD_DIFF_PAGE, waitNavIdle } from "../threads/support.ts";
 import {
   ADDRESSED_PAGE,
-  anchoredComment,
   BINDING_BADGE_PAGE,
   CONTROL_LABEL_PAGE,
   DISCLOSED_PAGE,
-  expectDesignMode,
   holdSelection,
   INLINE_PAGE,
-  markPoint,
-  PANEL,
   wheelTo,
   WHERE_I_STAND_PAGE,
 } from "./helpers.ts";
@@ -1615,7 +1611,7 @@ test(
         await wheelAway(box);
         await page.keyboard.press("Space");
         await expect.poll(() => scrolledIn(box)).toBeGreaterThan(300);
-        await scrollSettled(page);
+        await scrollSettled(page, `#${inside}`);
         await expect(box.locator(":checked, [data-hit]")).toHaveCount(0);
         expect(await page.evaluate(() => scrollY)).toBe(0);
         await page.keyboard.press(nextControl(browserName));

@@ -37,7 +37,7 @@ interface DeploymentConfig {
 const config = parse(
   readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8"),
 ) as unknown as DeploymentConfig;
-const [container] = config.containers;
+const container = config.containers[0]!;
 const dockerfile = readFileSync(new URL("../Dockerfile", import.meta.url), "utf8");
 const codexConfig = parse(
   readFileSync(new URL("../codex-config.toml", import.meta.url), "utf8"),
@@ -49,7 +49,7 @@ const packageManifest = JSON.parse(
 
 describe("deployment configuration", () => {
   it("lets each session object start its container from the image its code names", () => {
-    const [binding] = config.durable_objects.bindings;
+    const binding = config.durable_objects.bindings[0]!;
     const live = config.migrations.reduce((classes, migration) => {
       for (const created of migration.new_sqlite_classes ?? []) classes.add(created);
       for (const renamed of migration.renamed_classes ?? []) {
@@ -66,12 +66,12 @@ describe("deployment configuration", () => {
     expect(binding.class_name).toBe(container.class_name);
     expect(container.scheduling_policy).toBe("durable_object");
     expect(Object.keys(container.images)).toEqual(["leaf"]);
-    expect(workerSource).toContain("image: container.images.leaf,");
+    expect(workerSource).toContain("image: container.images.leaf!,");
   });
 
   it("keeps one bounded remote development environment away from leaf.page", () => {
     const dev = config.env.dev;
-    const [devContainer] = dev.containers;
+    const devContainer = dev.containers[0]!;
 
     expect(dev.name).toBe("leaf-website-dev");
     expect(dev.workers_dev).toBe(true);
@@ -119,12 +119,11 @@ describe("deployment configuration", () => {
     expect(dockerfile).toContain("codex-resources /codex-bin/codex-resources");
     expect(dockerfile).toContain("test -x /codex-bin/codex-resources/bwrap");
     // Leaf runs from the copy Codex installed, routed through `bin/leaf` onto Bun, so
-    // the agent's `leaf` acts for its session without a Python `.venv`.
+    // the agent's `leaf` acts for its session.
     expect(dockerfile).toContain(
       "ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local",
     );
     expect(dockerfile).toContain("PATH=/codex-bin:$LEAF_INSTALL/bin:$PATH");
-    expect(dockerfile).not.toContain("uv sync");
     expect(dockerfile).toContain("WORKDIR $LEAF_INSTALL");
     expect(dockerfile).toContain(
       'CMD ["bun", "--no-install", "--no-env-file", "--config=/dev/null", "--tsconfig-override=/codex-home/plugins/cache/leaf/leaf/local/server/vendor/tsconfig.json", "/codex-home/plugins/cache/leaf/leaf/local/worker/server/main.ts", "serve", "--port", "8080"]',

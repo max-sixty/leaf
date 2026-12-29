@@ -5,31 +5,20 @@
  * well as after.
  *
  * `axisMarks` returns the ruler's ticks and the gridlines as marks any renderer
- * draws. The widget draws the ticks into its ruler and the gridlines into a layer that
- * spans its lanes, and draws its own marks in the lanes, as an Effect UI view does:
+ * draws, and `drawAxisMarks` draws a list of them in an Effect UI view. The widget
+ * draws the ticks into its ruler and the gridlines into a layer that spans its lanes,
+ * and draws its own marks in the lanes:
  *
  * ```js
  * // `width` is the ruler's, and `span` the part of it the axis is drawn across.
  * const span = width - 2 * AXIS_EDGE;
  * const axis = axisMarks(0, duration, duration, span / duration);
- * const marks = (list) =>
- *   list.map((mark) =>
- *     h.span
- *       .key(mark.key)
- *       .class(mark.class)
- *       .attrs({
- *         "data-lf-major": mark.major ? "" : undefined,
- *         "data-lf-flip": mark.flip ? "" : undefined,
- *         style: `--lf-axis-at: ${mark.at}`,
- *       })
- *       .children(mark.label ?? ""),
- *   );
  * h.div
  *   .class("my-axis")
  *   .attr("style", `--lf-axis-edge: ${AXIS_EDGE}px`)
  *   .children(
- *     h.div.class("my-ruler").children(marks(axis.ruler)),
- *     h.div.class("my-grid").children(marks(axis.grid)),
+ *     h.div.class("my-ruler").children(drawAxisMarks(h, axis.ruler)),
+ *     h.div.class("my-grid").children(drawAxisMarks(h, axis.grid)),
  *     h.div.class("my-lane").children(
  *       h.span
  *         .class("my-bar lf-on-axis")
@@ -80,6 +69,8 @@
  * start, so overlapping extents never share a row and the row count is the smallest
  * that greedy order allows.
  */
+
+
 /** How far inside the drawing the axis's span starts and ends, in pixels. */
 export const AXIS_EDGE = 12;
 /** The least distance between major ticks, in pixels. */
@@ -317,6 +308,21 @@ export function axisMarks(
       .map((tick) => mark(tick, "lf-axis-gridline")),
   };
 }
+
+/** Draws ticks or gridlines from `axisMarks` as Effect UI `<span>`s. */
+export const drawAxisMarks =      (
+  h             ,
+  marks                                                          ,
+) =>
+  marks.map((mark) =>
+    h.span
+      .key(mark.key)
+      .class(mark.class)
+      .attr("data-lf-major", mark.major ? "" : undefined)
+      .attr("data-lf-flip", mark.flip ? "" : undefined)
+      .style({ "--lf-axis-at": mark.at })
+      .children(mark.label),
+  );
 
 /** Greedy rows for extents: a Map from each item's `id` to its row, from 0. */
 export function assignRows                          (

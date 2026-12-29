@@ -70,8 +70,13 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { syncScheduler } from "../base/effect-runtime.js";
-import { holdRendering } from "../base/rendering.js";
-import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
+import { withRenderingHold } from "../base/rendering.js";
+import {
+  createStateAtom,
+  firstReading,
+  readAtom,
+  type AtomRead,
+} from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
 import { focused, midUse } from "../dom/focus.js";
@@ -457,15 +462,10 @@ const loadedAtom = Atom.make((get) => {
   const widgets = get(foldedWidgetsAtom);
   if (!base || !drawn) return Effect.succeed(null);
   return Effect.gen(function* () {
-    yield* Effect.acquireRelease(
-      Effect.sync(() => holdRendering()),
-      (hold, exit) =>
-        Effect.sync(() => hold(Exit.isSuccess(exit) ? "settle" : "cancel")),
-    );
     const { doc, baseAuthored, baseDocument } = yield* get.result(loadedBase(base));
     const diff = diffWith(doc, baseAuthored, baseDocument, drawn, widgets);
     return Object.freeze<Comparison>({ base, ...diff });
-  }).pipe(Effect.scoped);
+  }).pipe(withRenderingHold);
 });
 /** The comparison standing, or null: the last one read with the base asked for, which
  *  stands while a revision has it read again. Bases compare by identity, since each ask
@@ -1045,16 +1045,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               yield* Effect.gen(function* () {
                 registry.set(authoredRootAtom, authoredRootOf(doc.documentElement));
                 registry.set(pageSourceAtom, plan.nodes);
-                yield* Atom.toStream(pageSourceDrawn.atom).pipe(
-                  Stream.filter((drawn) => drawn === plan.nodes),
-                  Stream.runHead,
+                yield* firstReading((get) =>
+                  get(pageSourceDrawn.atom) === plan.nodes ? true : null,
                 );
                 placeAgain();
-              }).pipe(
-                Effect.ensuring(Effect.sync(release)),
-                Effect.provideService(Scheduler.Scheduler, syncScheduler),
-                Effect.provideService(AtomRegistry.AtomRegistry, registry),
-              );
+              }).pipe(Effect.ensuring(Effect.sync(release)));
               restoreSelection();
               restoreCarryScroll = restoreCarry(carry.records, carry.held);
               currentIntent.handoff(restoreFocus);

@@ -17,7 +17,7 @@ import {
 import { Context, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
-
+import { runsIf,                            } from "../../dom/keyboard/key-reading.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { releaseFocus } from "../../dom/focus-layers.js";
 import { PageModes, pageModeStands,               } from "../../dom/page-modes.js";
@@ -202,10 +202,7 @@ export const selectDoor = (get          )         => ({
   description: "Comment on an element",
   keys: ["s"],
   touch: { words: "Select mode", group: "annotate" },
-  does:
-    anchoringIsReady(get) && !pageModeStands(get, "select-mode")
-      ? "runs"
-      : "unavailable",
+  does: runsIf(anchoringIsReady(get) && !pageModeStands(get, "select-mode")),
 });
 /** The mode's keys while it chooses a target, with page search's way in among them. Escape
  *  takes back a typed letter in a row of its own, so the way out always says what it
@@ -226,14 +223,14 @@ export const selectKeys = (get          , searchDoor        )           => {
         label: "a–z",
         travels: true,
         listed: "keys",
-        does: get(letters.offered) ? "runs" : "unavailable",
+        does: runsIf(get(letters.offered)),
       },
       ...walkRows(get),
       {
         command: "targeting.letter.back",
         title: "back one letter",
         keys: ["Escape"],
-        does: typed ? "runs" : "unavailable",
+        does: runsIf(typed),
       },
       {
         command: "targeting.back",

@@ -134,6 +134,7 @@ import {
   boundFile,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
 import { plainPress } from "/runtime/lib/keys.js";
@@ -237,12 +238,8 @@ function headingSlugs(headings: Iterable<Element>) {
   return slugs;
 }
 
-// The text a value holds, its file's name, its binding key, and the file it names: its
-// stable key where it gives one, else its name.
-const textOf = (value: DocumentValue | null) =>
-  typeof value === "string" ? value : (value?.text ?? "");
-const nameOf = (value: DocumentValue | null) =>
-  typeof value === "string" ? null : (value?.name ?? null);
+// A document value's binding key and the file it names: its stable key where it gives
+// one, else its name.
 const bindingOf = (value: DocumentValue | null) =>
   typeof value === "string" ? null : (value?.key ?? null);
 const fileOf = (value: DocumentValue | null) =>
@@ -867,13 +864,13 @@ const Turn = Schema.NullOr(Schema.Literals(["now", "later"]));
 class Grammar extends Query.Service<Grammar>()("lf-text-document/Grammar", {
   args: { language: Schema.String },
   success: Schema.Boolean,
-  error: Schema.Defect(),
+  error: Schema.String,
   staleTime: "Infinity",
 }) {}
 const loadGrammar = Grammar.toLayer(({ language }) =>
   Effect.tryPromise({
     try: async () => Boolean(await ensureSyntaxLanguage(language)),
-    catch: (error) => error,
+    catch: String,
   }),
 );
 
@@ -1517,7 +1514,7 @@ export const TextDocument = Html.component({
       const drawn =
         turn === "now" && loaded(props, $.queries.grammar) ? value : model.drawn;
       if (drawn === undefined) return $.evolve({ turn: turn ?? $.model.turn });
-      const source = textOf(drawn.value);
+      const source = textDocumentText(drawn.value);
       const file = fileOf(drawn.value);
       const before = model.drawn?.value ?? null;
       const id = props.id ?? "";
@@ -1541,7 +1538,7 @@ export const TextDocument = Html.component({
         drawn,
         listing: drawn === model.drawn ? model.listing : relist(model.listing, source),
         previewNodes,
-        loadedFrame: source === textOf(before) ? model.loadedFrame : null,
+        loadedFrame: source === textDocumentText(before) ? model.loadedFrame : null,
       });
     },
   },
@@ -1573,9 +1570,10 @@ export const TextDocument = Html.component({
     const value = h.props.value ?? NO_VALUE;
     const shownValue = drawn?.value ?? null;
     const origin = drawn?.origin ?? null;
-    const source = textOf(shownValue);
+    const source = textDocumentText(shownValue);
     const file = fileOf(shownValue);
-    const named = label ?? nameOf(shownValue) ?? sourceAttr ?? reference ?? "";
+    const named =
+      label ?? textDocumentName(shownValue) ?? sourceAttr ?? reference ?? "";
     const columns = lineLength?.columns ?? 0;
     const tab = lineLength?.tab ?? 0;
     // The lines the listing holds, counted as its runs are drawn.
@@ -1729,7 +1727,7 @@ export const TextDocument = Html.component({
             drawn !== value &&
             ShowFailure(h, {
               key: "failure",
-              props: { reason: failure, source: textOf(value.value) },
+              props: { reason: failure, source: textDocumentText(value.value) },
             }),
           figure,
           // Until the first value draws, the written children stand in its place, which the

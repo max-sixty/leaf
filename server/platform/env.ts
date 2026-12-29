@@ -2,9 +2,8 @@
  * Names of the environment variables that carry harness session identity, sandboxing
  * and the browser Leaf draws with.
  *
- * Kept free of `bun:*` and `effect` imports so `server/`, Node Playwright tests
- * (`tests/e2e/`) and the eval judges Node runs (`dev/ts/lib/harnesses/`) can import it
- * directly.
+ * Kept free of `bun:*` and `effect` imports so `server/` and Node Playwright tests
+ * (`tests/e2e/`) can import it directly.
  */
 
 export const BROWSER_EXECUTABLE_VAR = "LEAF_BROWSER_EXECUTABLE";

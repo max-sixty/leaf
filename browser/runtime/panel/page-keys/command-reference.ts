@@ -30,7 +30,7 @@
    ↑ and ↓ choose a command, from the search or from a command, and Enter in the search
    presses the chosen one. In the search each is the field's own `keydown`, gated on the
    commands the words show, and the search keeps a key its view prevented
-   (dom/control-labels.js, `asSearchField`). On a command, ↑ and ↓ are rows of the
+   (dom/keyboard/keyboard.js, `searchFieldsLayer`). On a command, ↑ and ↓ are rows of the
    results' own scope (`RESULTS_SCOPE`), which say that each step travels, since it
    scrolls the list to the command it lands on. Each step has the panel say where the
    chosen command stands among the commands the search shows, and the panel goes on
@@ -82,7 +82,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { isHTML } from "../../lib/shadow-tree.js";
-import { labelWords } from "../../lib/words.js";
+import { capitalized, labelWords } from "../../lib/words.js";
 import { dismissPopovers, handBack } from "../../readings/let-go.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
@@ -97,7 +97,7 @@ import { presented } from "../../dom/geometry.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Caret } from "../../base/held-place.js";
-import { asSearchField } from "../../dom/control-labels.js";
+import { wireCombobox } from "../panel-helpers.js";
 import {
   actionPress,
   offerAttributes,
@@ -111,8 +111,8 @@ import {
   contents,
   elementRef,
   noop,
+  objectRef,
   registered,
-  strictRef,
 } from "../../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { Keyboard } from "../../dom/keyboard/shown-keys.js";
@@ -122,6 +122,7 @@ import {
   KeyAddress,
   KeyReading,
   readKeys,
+  runsIf,
   sameAddress,
   type KeyCommand,
   type KeyRow,
@@ -133,9 +134,12 @@ import { GoToSequence } from "./go-to-sequence.js";
 import { returnPlace } from "../../records/history.js";
 import {
   CaretSchema,
+  DialogEvents,
   EntryPlaceSchema,
+  dialogSlot,
   handOn,
   keepPlace,
+  modalDialog,
   placeHere,
 } from "../../records/dialog-opening.js";
 import type { WorkingPlace } from "../../base/held-place.js";
@@ -196,12 +200,6 @@ const commandReferenceBinding = (value: string | null | undefined) =>
     .replace(/^\s+/, "")
     .replace(/\s+/g, " ");
 
-// Titles are written for the surface that shows them most: a compact lowercase word
-// for a hint, a sentence for a route only the reference shows. Listed
-// together, the reference starts every one with a capital, as a menu does.
-const listedTitle = (title: string) =>
-  `${title.charAt(0).toLocaleUpperCase()}${title.slice(1)}`;
-
 const referenceKeySteps = (
   keys: readonly (readonly string[])[],
   shown: readonly string[],
@@ -250,7 +248,10 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
                   ? [keys.map(spell)]
                   : [];
             const steps = keySteps.map(stepText);
-            const name = listedTitle(command.title);
+            // Titles are written for the surface that shows them most: a compact lowercase
+            // word for a hint, a sentence for a route only the reference shows. Listed
+            // together, the reference starts every one with a capital, as a menu does.
+            const name = capitalized(command.title);
             const words = commandReferenceWords(
               `${at.command} ${title} ${steps.join(" ")} ${name} ${description}`,
             );
@@ -405,9 +406,7 @@ function projectCommandReference(catalog: ReferenceCatalog, state: Model) {
 // ---------------------------------------------------------------------------
 
 const ElementRefSchema = elementRef();
-const HeldSchema = strictRef<WorkingPlace>(
-  (value): value is WorkingPlace => typeof value === "object" && value !== null,
-);
+const HeldSchema = objectRef<WorkingPlace>();
 /** One opening of the reference: the words its search starts on, a notice saying why it
  *  opened again, the place the user held before stepping into the panel, which it opens
  *  from (`held`), the control dismissal hands the user back to, where that isn't where
@@ -433,14 +432,11 @@ const ReferenceOpeningSchema = Schema.Struct({
     }),
   ),
 });
-export type ReferenceOpening = typeof ReferenceOpeningSchema.Type;
+type ReferenceOpening = typeof ReferenceOpeningSchema.Type;
 
 /** The reference's opening while it stands open, null while it doesn't, or `ended`
- *  where a navigation ended it with words typed in its search. The document's root
- *  draws `CommandReference` from an opening that stands (document-root.js). */
-export const referenceOpening = Atom.make<ReferenceOpening | null>(null).pipe(
-  Atom.keepAlive,
-);
+ *  where a navigation ended it with words typed in its search. */
+const referenceOpening = Atom.make<ReferenceOpening | null>(null).pipe(Atom.keepAlive);
 // An opening after `current`, with a key of its own, so it draws a reference of its own.
 const opening =
   (fields: Pick<ReferenceOpening, "query" | "notice" | "held" | "returnTo">) =>
@@ -524,10 +520,6 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
 });
 type Msg = (typeof CommandReferenceMessage)["Type"];
 type H = Html.H<Msg>;
-
-const CommandReferenceEvents = UiSchema.TaggedEnum({
-  RequestedClose: {},
-});
 
 const DialogRef = Html.ref("CommandReference.dialog", "dialog");
 const SearchRef = Html.ref("CommandReference.search", "input");
@@ -663,7 +655,7 @@ const referencePlace = createStateAtom<{
   readonly chosen: string | null;
 } | null>(null);
 
-// The search: Leaf's search field (`asSearchField`), whose combobox relations to the
+// The search: Leaf's search field (`searchFieldView`), whose combobox relations to the
 // results and the chosen command's row are element references read once each draw
 // commits (`Renderer.Refs`). It publishes where the chosen command stands among the
 // commands it shows as its draws change them (`referencePlace`), and takes the place
@@ -683,8 +675,6 @@ export const WireSearch = Mount.make(
     changes: Stream.Stream<{ selected: string | null; shown: readonly string[] }>,
   ) =>
     Effect.gen(function* () {
-      asSearchField(search);
-      if (caret) search.setSelectionRange(...caret);
       let published: ReturnType<typeof referencePlace.peek> = null;
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -692,23 +682,15 @@ export const WireSearch = Mount.make(
             referencePlace.set(null);
         }),
       );
-      const refs = yield* Renderer.Refs;
-      const results = Option.getOrNull(yield* refs.lookup(ResultsRef));
-      if (results) search.ariaControlsElements = [results];
-      // The property reads null once the row has left the page, while the attribute still
-      // names it.
-      let named: Element | null = null;
-      yield* Stream.runForEach(changes, ({ selected, shown }) =>
-        Effect.gen(function* () {
-          published = { ids: shown, chosen: selected };
-          referencePlace.set(published);
-          const row = selected
-            ? Option.getOrNull(yield* refs.lookup(RowRef.at(selected)))
-            : null;
-          if (named !== row) search.ariaActiveDescendantElement = named = row;
-        }),
-      );
-      return Component.noop;
+      if (caret) search.setSelectionRange(...caret);
+      return yield* wireCombobox(search, changes, ({ selected, shown }) => {
+        published = { ids: shown, chosen: selected };
+        referencePlace.set(published);
+        return {
+          controls: ResultsRef,
+          active: selected ? RowRef.at(selected) : null,
+        };
+      });
     }),
 );
 
@@ -716,7 +698,6 @@ export const WireSearch = Mount.make(
 // it (records/dialog-opening.js): no pick runs on the place the user left, and the words in
 // its search wait on the ended opening, where the next `?` starts with them.
 export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
-  dialog: DialogRef,
   search: SearchRef,
   place: (current) => current.captured?.place,
   end: ({ key }, { query, caret }) =>
@@ -801,7 +782,7 @@ const resultsScope = (onCommand: boolean): KeyScope => ({
     },
   ].map((row) => ({
     ...row,
-    does: onCommand ? "runs" : "unavailable",
+    does: runsIf(onCommand),
     repeat: true,
     travels: true,
     listed: "never",
@@ -948,7 +929,7 @@ export const CommandReference = Html.component({
   props: CommandReferenceProps,
   model: CommandReferenceModel,
   message: CommandReferenceMessage,
-  events: CommandReferenceEvents,
+  events: DialogEvents,
   reads: {
     quick: QuickShortcuts,
     row: FocusedCommand,
@@ -1085,7 +1066,7 @@ export const CommandReference = Html.component({
         ? $.evolve({ picked: null }).run(
             ReopenReference.make({ returnTo: returnTo ?? captured?.origin ?? null }),
           )
-        : $.emit(CommandReferenceEvents.RequestedClose());
+        : $.emit(DialogEvents.RequestedClose());
     },
   },
   view: (h, model) => {
@@ -1096,20 +1077,19 @@ export const CommandReference = Html.component({
       h.reads.keyboard.reading.closes?.command === "command.reference.close";
     const anyShown = shown.visibleCommands.length > 0;
     return (
-      h.dialog
-        .ref(DialogRef)
+      modalDialog(h, {
+        ref: DialogRef,
+        className: "lf-command-reference",
+        label: "Keyboard shortcuts",
+        scope: REFERENCE_SCOPE.scope,
+        open: !model.closing,
+        onCancel: CommandReferenceMessage.Dismissed(),
+        onClose: CommandReferenceMessage.Closed(),
+        place: KeepPlace({ key: h.props.opening.key }),
+      })
         .attr("id", "lf-command-reference")
-        .class("lf-ui lf-command-reference")
-        .attr("aria-label", "Keyboard shortcuts")
-        .attr("closedby", "any")
         // Focused as it opens, so the dialog is not silent to a screen reader.
         .attr("tabindex", "-1")
-        .modal(!model.closing)
-        .on("cancel", CommandReferenceMessage.Dismissed(), {
-          preventDefault: "always",
-        })
-        .on("close", CommandReferenceMessage.Closed())
-        .attr(KEY_SCOPE, REFERENCE_SCOPE.scope)
         .children(
           KeyScopeRows(h, {
             key: "keys",
@@ -1130,24 +1110,21 @@ export const CommandReference = Html.component({
             },
           }),
           h.div.class("lf-command-reference-view").children(
-            h.div
-              .class("lf-dialog-head lf-command-reference-head")
-              .onMount(KeepPlace({ key: h.props.opening.key }))
-              .children(
-                h.div.class("lf-dialog-title").children("Keyboard shortcuts"),
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-command-reference-close",
-                  "Close Keyboard shortcuts",
-                  { key: "close", action: "close" },
-                  (press) =>
-                    press
-                      .ref(CloseRef)
-                      .attr("aria-keyshortcuts", closesNow ? "Escape" : undefined)
-                      .on("click", CommandReferenceMessage.Dismissed()),
-                ),
+            h.div.class("lf-dialog-head lf-command-reference-head").children(
+              h.div.class("lf-dialog-title").children("Keyboard shortcuts"),
+              actionPress(
+                h,
+                "symbol",
+                "lf-command-reference-close",
+                "Close Keyboard shortcuts",
+                { key: "close", action: "close" },
+                (press) =>
+                  press
+                    .ref(CloseRef)
+                    .attr("aria-keyshortcuts", closesNow ? "Escape" : undefined)
+                    .on("click", CommandReferenceMessage.Dismissed()),
               ),
+            ),
             h.label.class("lf-choice lf-command-reference-preference").children(
               h.input
                 .attr("type", "checkbox")
@@ -1248,6 +1225,12 @@ export const CommandReference = Html.component({
 // ---------------------------------------------------------------------------
 // The doors
 // ---------------------------------------------------------------------------
+
+export const CommandReferenceDialog = dialogSlot(
+  "ReferenceOpening",
+  referenceOpening,
+  CommandReference,
+);
 
 // `?` answers through a modal and a scope that claims every key (`everywhere`), and the
 // reference lists it for its key alone.

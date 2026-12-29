@@ -6,6 +6,7 @@ import { chromium, type Locator, type Page } from "playwright/test";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
 import type * as WidgetsWorkspaces from "../../../in_page/widgets_workspaces_and_bounds.ts";
+import { boxOf, saveSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -16,15 +17,10 @@ import {
   solidSvg,
 } from "../../harness/pages.ts";
 import { markEdges, parseRgb, tokenColour } from "../../harness/rings.ts";
-import {
-  leafPage,
-  patchManifest,
-  runLeaf,
-  type ServeFixture,
-} from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { leafPage, runLeaf } from "../../harness/serve.ts";
 import {
   evaluateProbe,
+  expectNear,
   heldFrames,
   holdRoutes,
   openPage,
@@ -38,17 +34,9 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { expectQuestionsAnswered, saveSource } from "../projection/helpers.ts";
-import {
-  boxOf,
-  cardPlaygroundPage,
-  displayed,
-  nextControl,
-  pageWidgets,
-  rep,
-} from "./helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { expectQuestionsAnswered } from "../projection/helpers.ts";
+import { cardPlaygroundPage, displayed, nextControl, rep } from "./helpers.ts";
 
 // Disable trace DOM snapshots so Playwright's own snapshot walk does not read
 // `scrollTop` on hidden-tab logs during `logs in a hidden tab open on their newest entries`.
@@ -259,23 +247,6 @@ function revisedLog(first: number, last: number): string {
     "a revised log",
     `<h1 id="t">Deploy</h1>${filler}<div id="log" data-bound="end">${entries}</div>${filler}`,
   );
-}
-
-async function serveLiveProgress(serve: ServeFixture, env: NodeJS.ProcessEnv) {
-  const read = (file: string) =>
-    fs.readFileSync(path.join(REPO_ROOT, "examples", file), "utf8");
-  const packages = JSON.parse(read("live-progress.layer.json")) as string[];
-  const data = JSON.parse(read("live-progress.data.json")) as { "release-log": string };
-  const served = await serve(read("live-progress.html"), {
-    packages,
-    reading: packages.includes("reading"),
-  });
-  await served.setData(
-    "release-patch",
-    await patchManifest(read("live-progress.patch"), env),
-  );
-  await served.setData("release-log", data["release-log"]);
-  return served;
 }
 
 for (const { id, source } of [
@@ -1115,10 +1086,9 @@ test("regions inside a bounded pane body flow within the body that scrolls", asy
 
 test("a release page is wide and keeps the log on its newest line", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
-  const served = await serveLiveProgress(serve, isolatedSession.env);
+  const served = await serve.authored("live-progress");
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   await openPage(page, served.baseUrl);
   const bodyIds = ["lp-current-state", "lp-checks", "lp-log", "lp-release"] as const;
@@ -1803,11 +1773,10 @@ test("a bound a revision gives a log's part takes its box from the log", async (
 });
 
 test("monitoring evidence moves without stealing position or the summary", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serveLiveProgress(serve, isolatedSession.env);
+  const served = await serve.authored("live-progress");
   await openPage(page, served.baseUrl);
   await expectQuestionsAnswered(page, "0/1");
   await sending(page, "the rollback pick", () =>
@@ -1861,12 +1830,12 @@ test("monitoring evidence moves without stealing position or the summary", async
       "The export now holds every order.",
     ],
     [
-      '<dl id="lp-k-traffic" class="lf-metric"><dt>Traffic on v2</dt><dd><strong>25%</strong> <small>paused at 14:09</small></dd></dl>',
-      '<dl id="lp-k-traffic" class="lf-metric"><dt>Target traffic</dt><dd><strong>100%</strong> <small>expanding</small></dd></dl>',
+      '<dl id="lp-k-traffic" class="lf-stat"><dt>Traffic on v2</dt><dd><strong>25%</strong> <small>paused at 14:09</small></dd></dl>',
+      '<dl id="lp-k-traffic" class="lf-stat"><dt>Target traffic</dt><dd><strong>100%</strong> <small>expanding</small></dd></dl>',
     ],
     [
-      '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>4 of 5</strong> <small>finance export failing</small></dd></dl>',
-      '<dl id="lp-k-checks" class="lf-metric"><dt>Checks passing</dt><dd><strong>5 of 5</strong> <small>all checks green</small></dd></dl>',
+      '<dl id="lp-k-checks" class="lf-stat"><dt>Checks passing</dt><dd><strong>4 of 5</strong> <small>finance export failing</small></dd></dl>',
+      '<dl id="lp-k-checks" class="lf-stat"><dt>Checks passing</dt><dd><strong>5 of 5</strong> <small>all checks green</small></dd></dl>',
     ],
     [
       '<small class="lf-tag danger">blocked · now</small>',
@@ -1903,7 +1872,7 @@ test("monitoring evidence moves without stealing position or the summary", async
     incorporated = incorporated.replace(pattern, () => after);
   }
   const stamped = await served.publish(
-    2,
+    served.version + 1,
     incorporated,
     "Pass the finance check and promote checkout-v2",
   );

@@ -28,6 +28,7 @@ import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
+import { elementChildren, walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   TraceCompareReport,
@@ -35,14 +36,6 @@ import {
   TraceCompareState,
 } from "./lf-trace.js";
 
-const under = (node: SourceElement): readonly SourceElement[] => [
-  node,
-  ...(node.tag === "template" || node.opaque
-    ? []
-    : node.children.flatMap((child) =>
-        typeof child === "string" ? [] : under(child),
-      )),
-];
 type View = {
   readonly source: SourceElement;
   readonly ids: readonly (string | undefined)[];
@@ -50,11 +43,10 @@ type View = {
   readonly label: string | null;
 };
 const recordingViews = (children: readonly SourceNode[] = []) =>
-  children
-    .filter((child) => typeof child !== "string")
+  elementChildren(children)
     .filter(({ view }) => view)
     .map((source): View => {
-      const nodes = under(source);
+      const nodes = [...walkSourceElements([source])];
       const attrs = nodes.find(({ tag }) => tag === "lf-trace")?.attrs;
       if (!attrs?.id)
         throw new Error(

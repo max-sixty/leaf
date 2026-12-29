@@ -49,6 +49,22 @@ export const StructuredFindingSchema = Schema.Struct({
 
 export type StructuredFinding = typeof StructuredFindingSchema.Type;
 
+export const toSourceFinding = (
+  finding: SourceFinding | StructuredFinding,
+): SourceFinding => ({
+  code: finding.code,
+  severity: finding.severity,
+  ...(finding.at !== undefined && finding.at.length > 0 ? { at: finding.at } : {}),
+  ...("widths" in finding && finding.widths !== undefined
+    ? { widths: finding.widths }
+    : {}),
+  ...(finding.samples !== undefined && finding.samples.length > 0
+    ? { samples: finding.samples }
+    : {}),
+  values: finding.values,
+  text: finding.text,
+});
+
 export const toStructuredFinding = (
   finding: SourceFinding | StructuredFinding,
 ): StructuredFinding =>
@@ -101,6 +117,14 @@ export const formatQuoted = (value: string): string => {
   return `'${escaped}'`;
 };
 
+/** Prefix each sample template id onto a finding's diagnostic prose. */
+export const formatSamplePrefix = (
+  samples: ReadonlyArray<string | null> | undefined,
+): string =>
+  samples === undefined || samples.length === 0
+    ? ""
+    : samples.map((s) => `sample ${formatQuoted(s || "<unnamed>")}: `).join("");
+
 /** Format an element reference from its tag and optional authored id (`<tag id=…>` or `<tag>`). */
 export const elementAt = (tag: string, id = ""): string =>
   id.length > 0 ? `<${tag} id=${id}>` : `<${tag}>`;
@@ -119,6 +143,10 @@ export const localNowIso: Effect.Effect<string> = Effect.map(
   Clock.currentTimeMillis,
   formatLocalIsoFromMs,
 );
+
+/** Error name of a failed or thrown value, for structured fault records. */
+export const errorClassName = (error: unknown): string =>
+  error instanceof Error ? error.name : "Error";
 
 /** What failed, for a person or agent: the file and the system's reason, or the error with its cause. */
 export const errorMessage = (error: unknown): string => {
@@ -147,6 +175,15 @@ export interface RefusalJson {
   readonly findings: ReadonlyArray<Record<string, unknown>>;
   readonly usage?: string | undefined;
 }
+
+export class RecordCorruptError extends Schema.TaggedError<
+  RecordCorruptError,
+  { readonly brand: unique symbol }
+>()("RecordCorruptError", {
+  path: Schema.String,
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
 export class RefusedError extends Schema.TaggedError<
   RefusedError,

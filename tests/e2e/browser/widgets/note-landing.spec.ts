@@ -47,9 +47,7 @@ async function expectLanding(page: Page, noteId: string, minRows = 0): Promise<v
   await rendered(page);
   const at = await page.evaluate((id) => {
     const note = document.getElementById(id)!;
-    const line = note.closest(
-      ".lf-diff-note-outlet, .lf-code-note",
-    )!.previousElementSibling!;
+    const line = note.closest(".lf-code-note")!.previousElementSibling!;
     const header = note.closest("lf-diff")?.querySelector("details > summary");
     const { top, height } = line.getBoundingClientRect();
     return {

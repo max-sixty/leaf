@@ -10,6 +10,7 @@ import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { servedMessage as said, servedThread } from "../served.mjs";
+import { settled as drawn } from "./timing.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
@@ -72,9 +73,6 @@ function reply({ liked = false } = {}) {
   );
   return { alone, box, order };
 }
-
-// A draw lands a microtask after the call that starts it, and its Mounts as it commits.
-const drawn = () => new Promise((committed) => setTimeout(committed));
 
 const pressed = (box, emoji) =>
   box.querySelector(`[data-lf-emoji="${emoji}"]`)?.getAttribute("aria-pressed") ?? null;

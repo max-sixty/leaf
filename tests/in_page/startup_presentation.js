@@ -47,12 +47,6 @@ export function regions()
   }));
 }
 
-/** The id of the body of the region `id`, or null while the page holds no such
- *  region. */
-export function regionBody(id        )                {
-  return readingRegion(id)?.body.id ?? null;
-}
-
 /** Whether the page holds the region `id`. */
 export function holdsRegion(id        )          {
   return readingRegion(id) !== undefined;

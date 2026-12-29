@@ -13,7 +13,7 @@ name: ci
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
 #   with those arguments in place of the suite.
-# The daily schedule also runs the developer-tool tests in dev/tests and a new user's
+# The daily schedule also runs the developer-tool tests and a new user's
 # first run on a bare machine, and keeps a compiled Leaf for each platform to download
 # (`executable`), which no other event does.
 # No event here builds the website: publish-site builds it on each push to main that
@@ -71,9 +71,16 @@ jobs:
       - name: Check bundles, browser, runtime and Worker
         run: pnpm run check
 
-      # Bun compiles Leaf's source again for every command a test runs. A pull request's
-      # tests run the bundle an installed copy makes of itself, which saves that, and
-      # main's suites run the source, as a checkout and Codex do.
+      # Before the bundle, as main's suites run them: a test that changes a copy of Leaf
+      # needs the copy to run its own files, and a bundle reads those of the folder it was
+      # built in (`server/platform/build.ts`).
+      - name: Run the integration server tests in edited files
+        if: github.event_name == 'pull_request'
+        run: pnpm run test:server:edited HEAD^1
+
+      # Bun compiles Leaf's source again for every command a test runs. The rest of a pull
+      # request's tests run the bundle an installed copy makes of itself, which saves that,
+      # and main's suites run the source, as a checkout and Codex do.
       - name: Bundle Leaf as an installed copy does
         if: github.event_name == 'pull_request'
         run: |
@@ -87,10 +94,6 @@ jobs:
         run: >-
           pnpm run test:server
           ${{ github.event_name == 'pull_request' && '--tags-filter=!integration' || '--reporter=default --reporter=github-actions --reporter=json --outputFile.json=.tmp/test-results/server-results.json' }}
-
-      - name: Run the integration server tests in edited files
-        if: github.event_name == 'pull_request'
-        run: pnpm run test:server:edited HEAD^1
 
       # Every pull request runs smoke, so a runtime-only change still meets a real
       # browser. Other events run it in the single E2E step below, so a smoke failure's
@@ -180,18 +183,12 @@ jobs:
       - uses: ./.github/actions/setup
       # Ubuntu 24.04's AppArmor refuses user namespaces to programs it has no profile
       # for, Bubblewrap among them, so the sandbox eval authors run in on Linux
-      # (`leaf_dev.sandbox.linux_sandbox`) fails here until the runner allows them.
+      # (`linuxSandbox`) fails here until the runner allows them.
       - name: Let Bubblewrap make user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: 🧪 Python developer-tool tests
+      - name: 🧪 Developer-tool tests
         timeout-minutes: 60
-        run: uv run pytest dev/tests -n 3 -v
-      - name: 🧪 TypeScript developer-tool tests
-        if: ${{ !cancelled() }}
         run: pnpm run test:dev
-      - name: 🧪 Node developer-tool tests
-        if: ${{ !cancelled() }}
-        run: pnpm run test:dev-node
       # Every other job runs Leaf where setup has put uv, Python and a browser's
       # libraries. This installs the commit in a container that has none of them
       # (dev/ts/commands/_journey/first-run.ts).

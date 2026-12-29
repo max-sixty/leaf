@@ -5,17 +5,14 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { findPluginRootSync } from "./fast-entry";
 
-// Walked up to, since a bundle of this module stands in another folder.
-const rootAbove = (dir: string): string => {
-  if (fs.existsSync(path.join(dir, "bin", "leaf"))) return dir;
-  const parent = path.dirname(dir);
-  if (parent === dir) throw new Error("Could not locate Leaf's plugin root");
-  return rootAbove(parent);
+export const renderProbePath = (name: string): string => {
+  // Walked up to, since a bundle of this module stands in another folder.
+  const root = findPluginRootSync(import.meta.dirname);
+  if (root === undefined) throw new Error("Could not locate Leaf's plugin root");
+  return path.join(root, "server", "render", "render-probes", name);
 };
-
-export const renderProbePath = (name: string): string =>
-  path.join(rootAbove(import.meta.dirname), "server", "render", "render-probes", name);
 
 export const readRenderProbe = (name: string): string =>
   fs.readFileSync(renderProbePath(name), "utf8");

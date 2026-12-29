@@ -5,21 +5,25 @@ import type { Browser, Locator, Page } from "playwright/test";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsCharts from "../../../in_page/widgets_charts.ts";
 import {
+  boxOf,
   centre,
   dispatchTouch,
   openDevtools,
   openPanelThread,
+  selectionText,
 } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { escapeHtml } from "../../harness/pages.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   dwelt,
   evaluateProbe,
+  expectNear,
   holdRoutes,
   oneFrame,
   openPage,
+  openTouchPage,
   panelControl,
   PREVIEW,
   rendered,
@@ -30,10 +34,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { readExample } from "../anchors/helpers.ts";
 import { panelSays } from "../drafts/helpers.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -53,9 +54,6 @@ const CELLS = `<style>
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .cells > * { margin: 0; }
 </style>`;
-
-const escapeHtml = (text: string) =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const chartMarkup = (id: string, body: string, attrs = "") =>
   `<lf-chart id="${id}"${attrs ? ` ${attrs}` : ""}><pre>\n${escapeHtml(body)}\n</pre></lf-chart>`;
@@ -313,8 +311,7 @@ async function shapeMiddle(
   return [box.x + box.width / 2, box.y + box.height / 2];
 }
 
-const selectedText = (page: Page) =>
-  page.evaluate(() => (getSelection()?.toString() ?? "").trim());
+const selectedText = async (page: Page) => (await selectionText(page)).trim();
 
 const queueLine = (id: string, depths: readonly number[], attrs = "") =>
   chartMarkup(
@@ -323,14 +320,8 @@ const queueLine = (id: string, depths: readonly number[], attrs = "") =>
     attrs,
   );
 
-async function mobilePage(browser: Browser, url: string): Promise<Page> {
-  const page = await browser.newPage({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-  });
-  return openPage(page, url);
-}
+const mobilePage = (browser: Browser, url: string) =>
+  openTouchPage(browser, url, { isMobile: true });
 
 async function focusDots(page: Page): Promise<Locator> {
   await page.locator("#before").focus();
@@ -2571,11 +2562,7 @@ test(
   "alert-review charts keep hour ticks clear of each other under zoom",
   { tag: "@webkit" },
   async ({ page, serve }) => {
-    const example = readExample("alert-review");
-    const served = await serve(example.html, {
-      packages: example.packages,
-      reading: example.packages.includes("reading"),
-    });
+    const served = await serve.authored("alert-review");
 
     await page.setViewportSize({ width: 274, height: 538 });
     await openPage(page, served.url);
@@ -2644,7 +2631,7 @@ test.describe("merge film inspection", () => {
     browser,
     serve,
   }) => {
-    const served = await serveExample(serve, "wt-merge");
+    const served = await serve.authored("wt-merge");
     const context = await browser.newContext({
       viewport: { width: 320, height: 844 },
       hasTouch: true,

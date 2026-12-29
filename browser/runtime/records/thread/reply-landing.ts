@@ -36,6 +36,7 @@ import { Schema } from "/vendor/effect-ui.js";
 import { setScroll } from "../../dom/arrivals.js";
 import { seenRect, showsContents, slotTop, stuckBox } from "../../dom/geometry.js";
 import { userScrollport } from "../../lib/scroll-range.js";
+import { clamp } from "../../lib/rect.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
 import { under } from "../../lib/shadow-tree.js";
@@ -444,7 +445,7 @@ export function followBoxGrowth(input: Element) {
     return;
   }
   if (!pinnedReply(reply)) return revealWritingArea(held, input, reply);
-  const by = Math.max(0, Math.min(growth(input, reply), covered(reply)));
+  const by = clamp(growth(input, reply), 0, covered(reply));
   if (by) {
     const box = scrollerFor(reply);
     setScroll(box, { top: box.scrollTop + by });

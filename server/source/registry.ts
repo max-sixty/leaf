@@ -23,6 +23,7 @@ import {
   formatFindingText,
   formatQuoted,
 } from "../platform/refusals";
+import { getOrInsert } from "../platform/util";
 import {
   checkSchema,
   dereferenceSchema,
@@ -134,6 +135,7 @@ export interface PageRegistry {
 
 export { KERNEL_PROTOCOL };
 export const HTML_NAME: string = defaultKernelRegistry.$names.html;
+export const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 export const WIDGET_NAME: string = defaultKernelRegistry.$names.widget;
 export const ELEMENT_ID = "[A-Za-z0-9][A-Za-z0-9_-]*";
 export const DATA_SOURCE_NAME = HTML_NAME;
@@ -222,12 +224,7 @@ const KINDS_BY_FLAG: ReadonlyMap<string, ReadonlySet<string>> = (() => {
   for (const [kind, contract] of Object.entries(kernelEventKinds())) {
     for (const [key, value] of Object.entries(contract)) {
       if (value === true) {
-        let set = map.get(key);
-        if (set === undefined) {
-          set = new Set();
-          map.set(key, set);
-        }
-        set.add(kind);
+        getOrInsert(map, key, () => new Set()).add(kind);
       }
     }
   }
@@ -652,6 +649,11 @@ const FINDING_TEMPLATES = {
       "Leaf writes $layer when it selects the page's packages; leave it out of this registry",
     GUARANTEES.selected,
   ),
+  "no-layer": plain(
+    (v: { readonly page: string }) =>
+      `${v.page} has no layer.json; run \`leaf page init ${v.page}\` first`,
+    GUARANTEES.selected,
+  ),
   "layer-unavailable": plain(
     (v: { readonly error: string }) =>
       `this Leaf cannot compose the page's layer: ${v.error}; repair the` +
@@ -899,15 +901,14 @@ const declaredRefusal =
       tag,
     );
 
-export const formatFindingsRefusal = (
-  findings: ReadonlyArray<RegistryFinding>,
-): string => findings.map((f) => f.text).join("\n");
+export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
+  findings.map((f) => f.text).join("\n");
 
 export const findingsToRefusedError = (
   findings: ReadonlyArray<RegistryFinding>,
 ): RefusedError =>
   new RefusedError({
-    reason: formatFindingsRefusal(findings),
+    reason: formatFindingsMessage(findings),
     findings,
   });
 
@@ -1403,12 +1404,17 @@ export const visualParts = (
   };
 };
 
-/** Owner tag -> outcome -> member tags retired by that outcome. */
-export const retirementSlots = (
-  registry: ComposedRegistry,
+/** Format the visual-part prefixes a widget admits for error prose. */
+export const admittedParts = (prefixes: ReadonlyArray<string>): string =>
+  prefixes.length > 0
+    ? `ids starting with ${prefixes.map(formatQuoted).join(" or ")}`
+    : "no visual parts";
+
+const collectRetirementSlots = (
+  entries: Iterable<readonly [string, ElementDeclaration]>,
 ): Record<string, Record<string, Array<string>>> => {
   const slots: Record<string, Record<string, Array<string>>> = {};
-  for (const [tag, entry] of composedElements(registry)) {
+  for (const [tag, entry] of entries) {
     const outcome = entry["retired-when"];
     if (outcome === undefined || entry.owners === undefined) continue;
     for (const owner of entry.owners) {
@@ -1417,6 +1423,12 @@ export const retirementSlots = (
   }
   return slots;
 };
+
+/** Owner tag -> outcome -> member tags retired by that outcome. */
+export const retirementSlots = (
+  registry: ComposedRegistry,
+): Record<string, Record<string, Array<string>>> =>
+  collectRetirementSlots(composedElements(registry));
 
 // --- Composition stamps (run strictly AFTER validation) ---
 
@@ -1474,13 +1486,7 @@ const stampDerivedStates = (
   registry: RegistryObject,
   declarations: Record<string, ElementDeclaration>,
 ): void => {
-  const slots: Record<string, Record<string, Array<string>>> = {};
-  for (const [tag, decl] of Object.entries(declarations)) {
-    if (decl["retired-when"] === undefined || decl.owners === undefined) continue;
-    for (const owner of decl.owners) {
-      ((slots[owner] ??= {})[decl["retired-when"]] ??= []).push(tag);
-    }
-  }
+  const slots = collectRetirementSlots(Object.entries(declarations));
 
   const decisions: RegistryObject = {};
   const states: RegistryObject = {};
@@ -1527,7 +1533,7 @@ const isJsonSchema = (value: unknown): value is JsonSchema =>
   Predicate.isBoolean(value) || Predicate.isObject(value);
 
 export const upgraded = (
-  registry: ComposedRegistry | RegistryObject,
+  registry: Readonly<Record<string, unknown>>,
   tag: string,
 ): boolean => {
   const modules = registry[MODULES];
@@ -2052,7 +2058,9 @@ const eventClauseAdvice = (
   return found;
 };
 
-const elementMembers = (registry: RegistryObject): Map<string, Set<string>> => {
+export const elementMembers = (
+  registry: ComposedRegistry | RegistryObject,
+): Map<string, Set<string>> => {
   const members = new Map<string, Set<string>>();
   for (const [name, entry] of Object.entries(elementDeclarations(registry))) {
     if (!Predicate.isObject(entry)) continue;
@@ -2060,12 +2068,7 @@ const elementMembers = (registry: RegistryObject): Map<string, Set<string>> => {
     if (!Array.isArray(owners)) continue;
     for (const owner of owners) {
       if (!Predicate.isString(owner)) continue;
-      let set = members.get(owner);
-      if (set === undefined) {
-        set = new Set<string>();
-        members.set(owner, set);
-      }
-      set.add(name);
+      getOrInsert(members, owner, () => new Set<string>()).add(name);
     }
   }
   return members;

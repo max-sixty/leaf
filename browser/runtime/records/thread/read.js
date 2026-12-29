@@ -1,7 +1,7 @@
 /* Compiled from read.ts by build/typescript.mjs; edit that file. */ /* What the views of threads ask of read tracking (host/read-tracking.js), which keeps
    what the page has shown of each message: `Exposure` on what they draw, and
    `OpenFirstUnread` as the user asks for the first unread message. */
-import { GO_TO_OPEN } from "../../dom/keyboard/key-reading.js";
+import { GO_TO_OPEN, runsIf } from "../../dom/keyboard/key-reading.js";
 import { pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { hasUnread } from "../../state/thread/model.js";
 import { threadList } from "./state.js";
@@ -77,7 +77,7 @@ export const FirstUnreadKeys = pageCommand(
     title: "first unread",
     keys: [],
     through: { command: GO_TO_OPEN, binding: "u" },
-    does: threadList(get).some(hasUnread) ? "runs" : "unavailable",
+    does: runsIf(threadList(get).some(hasUnread)),
     travels: true,
   }),
   () => OpenFirstUnread.make({ thread: null }),

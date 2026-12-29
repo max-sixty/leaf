@@ -31,6 +31,20 @@ export function samplePng(
   );
 }
 
+/** Sample every pixel in `[left, top, right, bottom)`, row by row. */
+export function sampleRect(
+  page: Page,
+  png: Uint8Array,
+  [left, top, right, bottom]: readonly [number, number, number, number],
+  viewportWidth?: number,
+): ReturnType<typeof samplePng> {
+  const points: [number, number][] = [];
+  for (let y = top; y < bottom; y += 1) {
+    for (let x = left; x < right; x += 1) points.push([x, y]);
+  }
+  return samplePng(page, png, points, viewportWidth);
+}
+
 /** Resolve a CSS custom property colour as serialized by the browser. */
 export function tokenColour(page: Page, name: string): Promise<string> {
   return page.evaluate((token: string) => {
@@ -264,14 +278,10 @@ export async function drawnPassage(page: Page, passage: readonly [string, string
       height: Math.round(b.height),
     };
   }, passage);
-  const points: [number, number][] = [];
-  for (let y = 0; y < box.height; y += 1) {
-    for (let x = 0; x < box.width; x += 1) points.push([x, y]);
-  }
-  const { pixels } = await samplePng(
+  const { pixels } = await sampleRect(
     page,
     await page.screenshot({ clip: box }),
-    points,
+    [0, 0, box.width, box.height],
     box.width,
   );
   const counts = new Map<number, number>();

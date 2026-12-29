@@ -116,12 +116,8 @@ function initialState(
     return { value, ranks, units: {} };
   }
   let value = null;
-  if (record?.kind === "attribute")
-    value = ownedRecordMembers(widget, `[${record.attr}]`, record)
-      .map((member) => member.id)
-      .filter(Boolean)
-      .sort();
-  else if (record?.kind === "value") value = widget.getAttribute(record.attr);
+  if (record?.kind === "attribute" || record?.kind === "value")
+    value = domValue(widget, record);
   // Markup admitted before a layer change gave its tag a body can lack the <pre>.
   // Its body then reads as empty, as the server reads it (server/source/html.ts).
   else if (record?.kind === "body")

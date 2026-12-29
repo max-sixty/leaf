@@ -4,15 +4,20 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
-import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
+import type * as Clock from "../../../../dev/in_page/clock.ts";
 import type * as DraftsRevisions from "../../../in_page/drafts_revisions.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
+  blurActive,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
   panelField,
+  pressKeys,
+  selectWords,
+  storedDraft,
+  storedDraftText,
   textField,
   writeField,
 } from "../../harness/actions.ts";
@@ -38,14 +43,9 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
-  blurActive,
   BOX,
   chooseCommentTarget,
   postDraftEdit,
-  press,
-  selectWords,
-  storedDraft,
-  storedDraftText,
   tabDrafts,
   withContext,
   writeDraftElsewhere,
@@ -69,7 +69,7 @@ type EditorKind =
 
 test.use({ watchShifts: false });
 
-const clock = inPage<typeof Clock>("dev/leaf_dev/in_page/clock.js");
+const clock = inPage<typeof Clock>("dev/in_page/clock.js");
 const draftsRevisions = inPage<typeof DraftsRevisions>(
   "tests/in_page/drafts_revisions.js",
 );
@@ -558,7 +558,7 @@ for (const reader of ["panel", "card"] as const) {
       text: "It holds the words a revision keeps exact.",
     });
     await openPage(page, served.baseUrl);
-    await press(page, "g", "u");
+    await pressKeys(page, "g", "u");
     await page.waitForFunction(() =>
       Boolean(document.activeElement?.matches(".lf-msg[data-lf-message]")),
     );
@@ -797,7 +797,7 @@ for (const change of [
     const ed = page.locator(BOX);
     const words = "Keep this unfinished observation.";
     await writeField(ed, words);
-    await press(page, "Home", "Shift+ArrowRight");
+    await pressKeys(page, "Home", "Shift+ArrowRight");
     const caret = await caretSpan(ed);
     await rendered(page);
 
@@ -855,7 +855,7 @@ for (const change of [
       await expect(ed).toBeHidden();
     }
     if (hidden) {
-      await press(page, "g", "i");
+      await pressKeys(page, "g", "i");
       await expect(ed).toBeFocused();
     }
     await expect(shown).toHaveText("Different saved words.");

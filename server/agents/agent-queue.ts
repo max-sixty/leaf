@@ -35,8 +35,8 @@
  * prompt as read.
  */
 import { Effect, type PlatformError } from "effect";
-import type { SourceFinding } from "../platform/refusals";
-import type { LockedRecordError, RecordCorruptError } from "../storage/records";
+import type { SourceFinding, RecordCorruptError } from "../platform/refusals";
+import type { LockedRecordError } from "../storage/records";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { Sessions } from "./sessions";

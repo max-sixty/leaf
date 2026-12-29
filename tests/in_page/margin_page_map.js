@@ -8,7 +8,7 @@ import {
 
   stand,
   standAt,
-} from "../../dev/leaf_dev/in_page/contributions.js";
+} from "../../dev/in_page/contributions.js";
 import { contributionEntries, onCurrentLocation } from "/runtime/check-api.js";
 
 

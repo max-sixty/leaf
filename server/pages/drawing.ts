@@ -8,20 +8,18 @@ import { Effect, Layer } from "effect";
 import { refusedFromFindings } from "../agents/page-ops";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
-import { toStructuredFinding } from "../platform/refusals";
+import { toSourceFinding, toStructuredFinding } from "../platform/refusals";
 import { readEvents } from "../records/events";
 import {
   markupFindings,
   messageScriptBodies,
   splitPreformatted,
-  walkParse5Elements,
 } from "../records/markup-checks";
 import { writeVisuals } from "../records/render-reading";
 import { liveOtherPageOrigins } from "../render/check";
 import {
   type FormattedRenderFinding,
   formatRenderFinding,
-  renderFindingToSource,
 } from "../render/format-finding";
 import { readDrawnVisuals } from "../render/version";
 import { startPageServer } from "../serving/page-server";
@@ -31,6 +29,7 @@ import {
   type SourceDocument,
   ancestorElements,
   elementAttrs,
+  htmlElements,
   parseSourceDocument,
   scriptKind,
 } from "../source/html";
@@ -48,7 +47,7 @@ import {
 } from "../source/revisions";
 import { MEDIA_DIR } from "../source/urls";
 import { canonicalPath } from "../storage/files";
-import { desktopViewport, runInProcessBrowserCheck, userEngine } from "./page-check";
+import { readBrowserEnvironment, runInProcessBrowserCheck } from "./page-check";
 import { capturePageSnapshot } from "./snapshot";
 
 const DrawingLayer = Layer.mergeAll(ServingRuntime.layer, WakeNotifier.liveLayer);
@@ -65,19 +64,22 @@ export const placesJudgedWidget = (
   registry: ComposedRegistry,
 ): boolean => {
   const modules = registry.$modules;
-  let judged = document.lfElements.some(
-    ({ attrs, tag }) =>
-      Object.hasOwn(modules, tag) &&
-      (modules[tag]!.startsWith("page/") ||
-        bodyIsData(elementDeclaration(registry, tag)) ||
-        Object.values(attrs).some((value) => value.startsWith(`/${MEDIA_DIR}/`))),
+  return (
+    document.lfElements.some(
+      ({ attrs, tag }) =>
+        Object.hasOwn(modules, tag) &&
+        (modules[tag]!.startsWith("page/") ||
+          bodyIsData(elementDeclaration(registry, tag)) ||
+          Object.values(attrs).some((value) => value.startsWith(`/${MEDIA_DIR}/`))),
+    ) ||
+    htmlElements(document.tree).some(
+      (element) =>
+        NATIVE_CONTROLS.has(element.tagName) &&
+        ancestorElements(element).some(({ tagName }) =>
+          Object.hasOwn(modules, tagName),
+        ),
+    )
   );
-  walkParse5Elements(document.tree, (element) => {
-    judged ||=
-      NATIVE_CONTROLS.has(element.tagName) &&
-      ancestorElements(element).some(({ tagName }) => Object.hasOwn(modules, tagName));
-  });
-  return judged;
 };
 
 /** `markup` alone on a page, without the scripts that a thread never runs. */
@@ -88,7 +90,7 @@ const messagePage = (markup: string): SourceDocument => {
     " content=\"script-src 'self' 'unsafe-eval'; frame-src 'self'\"></head>" +
     `<body><main class="layout-column">${markup}</main></body></html>`;
   const scripts: Array<readonly [number, number]> = [];
-  walkParse5Elements(parseSourceDocument(source).tree, (element) => {
+  for (const element of htmlElements(parseSourceDocument(source).tree)) {
     const at = element.sourceCodeLocation;
     if (
       element.tagName === "script" &&
@@ -98,7 +100,7 @@ const messagePage = (markup: string): SourceDocument => {
     ) {
       scripts.push([at.startOffset, at.endOffset]);
     }
-  });
+  }
   for (const [start, end] of scripts.reverse()) {
     source = source.slice(0, start) + source.slice(end);
   }
@@ -149,7 +151,7 @@ export const checkMessageDraws = Effect.fn("drawing.checkMessageDraws")(function
   });
   const found = pageCode.map(formatRenderFinding);
   const toFinding = (finding: FormattedRenderFinding) =>
-    toStructuredFinding(renderFindingToSource(finding));
+    toStructuredFinding(toSourceFinding(finding));
   const failed = found.filter((finding) => finding.refuses);
   if (failed.length > 0) {
     return yield* refusedFromFindings(
@@ -181,12 +183,13 @@ export const drawVisuals = Effect.fn("drawing.drawVisuals")(function* (
         host: "127.0.0.1",
         port: 0,
       });
+      const env = yield* readBrowserEnvironment(canonicalDir);
       const launched = yield* launchBrowser({
-        engine: yield* userEngine(canonicalDir),
+        engine: env.engine,
       }).pipe(Effect.orElseSucceed(() => null));
       if (launched === null) return undefined;
       return yield* readDrawnVisuals(launched.browser, preview.url, {
-        viewport: yield* desktopViewport(canonicalDir),
+        viewport: env.desktop,
         liveOrigins: yield* liveOtherPageOrigins(),
       });
     }),

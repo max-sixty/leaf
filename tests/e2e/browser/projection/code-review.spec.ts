@@ -7,9 +7,10 @@ import type { Locator } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as ProjectionCodeReview from "../../../in_page/projection_code_review.ts";
 import {
+  marginControl,
   openPanelThread,
-  postUserEvent,
   selectionField,
+  ticked,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -26,6 +27,7 @@ import {
   panelSettled,
   rendered,
   resized,
+  rootOverflow,
   roundTrip,
   select,
   sending,
@@ -34,7 +36,7 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { rootOverflow, suggestionControl, ticked } from "./helpers.ts";
+import { callDiff, type CallDiffJson, callNode, type CallNode } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -73,24 +75,6 @@ async function serveCalls(serve: ServeFixture, options: ServeCallsOptions = {}) 
   return served;
 }
 
-interface CallNode {
-  readonly key: string;
-  readonly label: string;
-  readonly status: string;
-  readonly kind: string;
-  readonly children: readonly CallNode[];
-  readonly file?: string;
-  readonly line?: number;
-}
-
-interface CallDiffJson {
-  readonly mode: string;
-  readonly from: string;
-  readonly to: string;
-  readonly trees: readonly { readonly entry: string; readonly tree: CallNode }[];
-  readonly message?: string;
-}
-
 interface ReviewWindow extends Window {
   folded?: Promise<void>;
   firstCallsHeight?: number;
@@ -101,38 +85,8 @@ interface WatchPlaceWindow extends Window {
   lfWordsJudged?: () => Promise<void>;
 }
 
-function callNode(
-  label: string,
-  file?: string,
-  line?: number,
-  options?: {
-    readonly status?: string;
-    readonly children?: readonly CallNode[];
-    readonly kind?: string;
-  },
-): CallNode {
-  return {
-    key: label,
-    label,
-    status: options?.status ?? "same",
-    kind: options?.kind ?? "call",
-    children: options?.children ?? [],
-    ...(file !== undefined ? { file } : {}),
-    ...(line !== undefined ? { line } : {}),
-  };
-}
-
 const valueDigest = (value: unknown): string =>
   crypto.createHash("md5").update(JSON.stringify(value)).digest("hex").slice(0, 16);
-
-function callDiff(...roots: readonly CallNode[]): CallDiffJson {
-  return {
-    mode: "diff",
-    from: "main",
-    to: "feature",
-    trees: roots.map((root) => ({ entry: root.key, tree: root })),
-  };
-}
 
 function lineKey(filePath: string, side: "old" | "new", words: string): string {
   return JSON.stringify([filePath, side, words]);
@@ -183,7 +137,7 @@ test("page state and browser share accepted decisions and bound source revisions
   const currentRev = await served.setData("instructions", "Current instructions.\n");
 
   await openPage(page, served.baseUrl);
-  await suggestionControl(page, "change", "accept").click();
+  await marginControl(page, "suggestion:change", "accept").click();
   await roundTrip(page);
   await expect(page.locator("#change lf-old")).toBeHidden();
   await expect(page.locator("#change lf-new")).toBeVisible();
@@ -422,6 +376,7 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
   await expect(page.locator(".lf-response-control")).toBeFocused();
 
   await resized(page, 390, 900);
+  await rendered(page);
   expect(await rootOverflow(page)).toBe(0);
   await page.emulateMedia({ media: "print" });
   await expect(description).toBeVisible();
@@ -869,7 +824,7 @@ test("diff coordinates separate durable identity from source navigation and over
     lineKey("app.py", "new", "added()"),
   ];
   for (const key of keys) {
-    await postUserEvent(served.baseUrl, {
+    await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "About this line",
@@ -1780,6 +1735,7 @@ test("large diff filters, navigates lazy files, and inline diff omits search on 
     await expect(diff.locator("[data-line]")).toHaveCount(4);
 
     await resized(page, 390, 900);
+    await rendered(page);
     expect(await rootOverflow(page)).toBe(0);
     const place = await search.evaluate((field) =>
       (window as WatchPlaceWindow).lfPlace!(field),
@@ -2187,6 +2143,7 @@ test("call diff projects stable commentable rows", async ({ page, serve }) => {
   await expect(page.locator(".lf-live")).toHaveText("Opened gateway/limits.py:102.");
 
   await resized(page, 390, 900);
+  await rendered(page);
   expect(await rootOverflow(page)).toBe(0);
 });
 

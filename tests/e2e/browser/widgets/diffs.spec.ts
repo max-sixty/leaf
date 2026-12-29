@@ -554,7 +554,6 @@ for (const [label, width, height, touch] of [
       hasTouch: touch,
       isMobile: touch,
     });
-    let noteWidth = 0;
     await holdRoutes(page, "**/widgets/lf-diff.js", async (held) => {
       await page.goto(served.url, { waitUntil: "commit" });
       await held;
@@ -567,21 +566,20 @@ for (const [label, width, height, touch] of [
         await expect(sources.nth(i)).toContainText("diff --git");
       }
       await expect(page.locator("#single lf-diff-note")).toBeVisible();
-      noteWidth = await page
-        .locator("#single lf-diff-note")
-        .evaluate((note) => note.getBoundingClientRect().width);
     });
     await waitUntilReady(page);
     await waitDiffsRendered(page, 6);
     await expect(page.locator("#code [data-line]").last()).toContainText("z = 3");
     await expect(page.locator("#single lf-diff-note")).toBeVisible();
-    expectNear(
-      await page
-        .locator("#single lf-diff-note")
-        .evaluate((n) => n.getBoundingClientRect().width),
-      noteWidth,
-      0.01,
-    );
+    const dockedNote = await page.locator("#single lf-diff-note").evaluate((n) => {
+      const card = n.closest(".lf-code-note")!.getBoundingClientRect();
+      const reader = n.closest("code")!.getBoundingClientRect();
+      return {
+        right: card.right,
+        readerRight: reader.right,
+      };
+    });
+    expect(dockedNote.right).toBeLessThanOrEqual(dockedNote.readerRight + 1);
     await expect(page.locator("#folded details[open]")).toHaveCount(0);
     await expect(page.locator("#file-view [data-line]").last()).toContainText(
       "The first file remains readable.",
@@ -1000,9 +998,14 @@ test("a diff gutter numbers each file in its own column", async ({ page, serve }
       added: inspect('#patch .lf-diff-file[data-lf-path="added.py"]'),
       deleted: inspect('#patch .lf-diff-file[data-lf-path="deleted.py"]'),
       hydrated: inspect("#hydrated .lf-diff-file"),
-      noteCardLeft: Number.parseFloat(
-        getComputedStyle(document.querySelector("#added-note")!, "::after").left,
-      ),
+      noteCardLeft: (() => {
+        const card = document.querySelector("#added-note")!.closest(".lf-code-note")!;
+        return (
+          card.getBoundingClientRect().left -
+          card.parentElement!.getBoundingClientRect().left +
+          Number.parseFloat(getComputedStyle(card, "::before").left)
+        );
+      })(),
     };
   });
 
@@ -3029,24 +3032,31 @@ test("a file row says its whole path only while it cuts it", async ({
   await expect(long).not.toHaveAttribute("title", filePath);
 });
 
-test("a table in a note keeps its words whole on a phone", async ({
+test("a table in a note keeps its words whole and a long note stays within a phone reader", async ({
   browser,
   serve,
 }) => {
   const note =
     "<table><thead><tr><th>Region</th><th>Processor</th><th>Settled</th><th>Outstanding</th></tr></thead>" +
     "<tbody><tr><td>europe_west</td><td>Adyen</td><td>1,234,567.89</td><td>-98,765,432.10</td></tr></tbody></table>";
+  const longProse =
+    "This authored explanation is wider than a phone viewport and wraps within the reader even beside a long source line. ".repeat(
+      2,
+    );
   const served = await serve(
     leafPage(
       "Table in a note",
       `<lf-diff id="patch"><pre>${singleLineFiles("app.py")}</pre>` +
-        `<lf-diff-note id="note" file="app.py" side="new" at="1">${note}</lf-diff-note></lf-diff>`,
+        `<lf-diff-note id="note" file="app.py" side="new" at="1">${note}</lf-diff-note></lf-diff>` +
+        `<lf-diff id="wide-line"><pre>${patchFile("wide.py", 1, [`long_line = "${"x".repeat(120)}"`])}</pre>` +
+        `<lf-diff-note id="long-note" file="wide.py" side="new" at="2">${longProse}</lf-diff-note></lf-diff>`,
     ),
   );
   const page = await openPage(
     await browser.newPage({ viewport: { width: 390, height: 844 } }),
     served.url,
   );
+  await waitDiffsRendered(page, 2);
   const rows = await page.locator("#note :is(th, td)").evaluateAll((cells) =>
     cells.map((cell) => {
       const words = new Range();
@@ -3055,6 +3065,19 @@ test("a table in a note keeps its words whole on a phone", async ({
     }),
   );
   expect(rows).toEqual(Array.from({ length: 8 }, () => 1));
+  const longNote = await page.locator("#long-note").evaluate((el) => {
+    const card = el.closest(".lf-code-note")!.getBoundingClientRect();
+    const code = el.closest("code")!;
+    const reader = code.getBoundingClientRect();
+    return {
+      scrollWidth: code.scrollWidth,
+      clientWidth: code.clientWidth,
+      cardRight: card.right,
+      readerRight: reader.right,
+    };
+  });
+  expect(longNote.scrollWidth).toBeGreaterThan(longNote.clientWidth);
+  expect(longNote.cardRight).toBeLessThanOrEqual(longNote.readerRight + 1);
   expect(await rootOverflow(page)).toBe(0);
 });
 
@@ -3084,23 +3107,32 @@ test("author notes follow source lines and survive a source refresh", async ({
   await expect(page.locator("lf-diff [data-line]")).toHaveCount(3);
 
   const placement = await page.locator("lf-diff-note").evaluateAll((notes) =>
-    notes.map((el) => ({
-      id: el.id,
-      datum:
-        el
-          .closest(".lf-diff-note-outlet")
-          ?.previousElementSibling?.querySelector<HTMLElement>("[data-lf-datum]")
-          ?.dataset["lfDatumLabel"] ?? null,
-      width: el.getBoundingClientRect().width,
-      reader: el.closest("code")!.getBoundingClientRect().width,
-    })),
+    notes.map((el) => {
+      const card = el.closest(".lf-code-note")!.getBoundingClientRect();
+      const reader = el.closest("code")!.getBoundingClientRect();
+      return {
+        id: el.id,
+        datum:
+          el
+            .closest(".lf-code-note")
+            ?.previousElementSibling?.querySelector<HTMLElement>("[data-lf-datum]")
+            ?.dataset["lfDatumLabel"] ?? null,
+        width: card.width,
+        right: card.right,
+        readerWidth: reader.width,
+        readerRight: reader.right,
+      };
+    }),
   );
   expect(Object.fromEntries(placement.map((r) => [r.id, r.datum]))).toEqual({
     "old-note": "app.py · old line 2",
     "new-note": "app.py · new line 2",
     "context-note": "app.py · old line 1 · new line 1",
   });
-  for (const row of placement) expectNear(row.width, row.reader, 2);
+  for (const row of placement) {
+    expect(row.width).toBeLessThan(row.readerWidth / 2);
+    expect(row.right).toBeLessThanOrEqual(row.readerRight + 1);
+  }
 
   const captured = await anchorsInPage.call("contentsReading", note);
   expect([captured.element, captured.quote, captured.exact]).toEqual([
@@ -3147,7 +3179,7 @@ test("author notes follow source lines and survive a source refresh", async ({
   );
   await told(page);
   await rendered(page);
-  await expect(page.locator(".lf-diff-note-outlet:has(> #new-note)")).toHaveAttribute(
+  await expect(page.locator(".lf-code-note:has(> #new-note)")).toHaveAttribute(
     "data-lf-unmatched",
     "app.py · new 2 — line unavailable",
   );
@@ -3387,7 +3419,7 @@ test("fragment link to note in unrendered diff file lands on first click", async
             focused: document.activeElement === noteEl,
             datum:
               noteEl
-                .closest(".lf-diff-note-outlet")
+                .closest(".lf-code-note")
                 ?.previousElementSibling?.querySelector<HTMLElement>("[data-lf-datum]")
                 ?.dataset["lfDatumLabel"] ?? null,
           };

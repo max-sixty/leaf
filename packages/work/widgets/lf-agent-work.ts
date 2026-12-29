@@ -147,7 +147,7 @@ const AgentWork = Html.component({
                     .children(String(open.length))
                 : null,
             ),
-          open.length ? open.map(line) : h.span.class("lf-work-empty").children(empty),
+          open.length ? open.map(line) : h.p.class("lf-rows-empty").children(empty),
           results[0] ? h.div.class("lf-agent-latest").children(line(results[0])) : null,
           results.length > 1
             ? h.details

@@ -59,9 +59,8 @@ lf-prose-diff {
   flex: none;
 }
 
-.lf-prose-diff-empty {
+lf-prose-diff > .lf-rows-empty {
   padding: var(--lf-sp-3);
-  color: var(--lf-muted);
   font: var(--lf-font-ui);
 }
 

@@ -348,7 +348,7 @@ export async function errorAbout(
   await raisedErrorsInPage.call(
     "raiseAbout",
     page.locator(`${box} leaf-text`),
-    "Draft kept; can't be edited here",
+    "Draft kept; can’t be edited here",
   );
   await ctx.expect(page.locator(`${box} .lf-compose-error`)).toBeVisible();
 }

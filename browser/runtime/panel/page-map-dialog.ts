@@ -500,7 +500,7 @@ const SEARCH_KEYS = "page-map-search";
 const searchKeys = (anyRow: boolean, opens: string | null): KeyScope => ({
   scope: SEARCH_KEYS,
   stands: "around",
-  title: "In the Page Map's search",
+  title: "In the Page Map’s search",
   rows: [
     {
       command: "map.search.enter",

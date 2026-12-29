@@ -443,7 +443,7 @@ for (const clipboardAllowed of [true, false] as const) {
       }
       await copyOutcomes.waitFor("count", child);
       expect(await copyOutcomes.call("labels", child)).toEqual([
-        clipboardAllowed ? "Code copied" : "Unable to copy code",
+        clipboardAllowed ? "Code copied" : "Code not copied",
       ]);
       expect(
         await child.evaluate(

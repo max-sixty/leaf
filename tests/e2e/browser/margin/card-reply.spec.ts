@@ -839,7 +839,7 @@ test("a margin card rings as one frame and keeps its reply ring over an error", 
     const reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text");
     await reply.focus();
     await expect(reply).toBeFocused();
-    await marginCardInPage.call("failDraft", reply, "Draft kept; can't be edited here");
+    await marginCardInPage.call("failDraft", reply, "Draft kept; can’t be edited here");
     await expect(page.locator(".lf-margin-preview .lf-compose-error")).toBeVisible();
     await rendered(page);
     const drawn = await ringsDrawn(page);

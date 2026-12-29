@@ -29,6 +29,7 @@ import { readEnv } from "../platform/util";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { launcher, pluginRoot } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
@@ -39,6 +40,7 @@ import {
   hookContext,
   makeAgentTestLayer,
 } from "./test-helpers";
+import { ANTIGRAVITY_ENDPOINT } from "./schemas";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";
 
@@ -601,15 +603,12 @@ describe("agents/hook-registration", () => {
       const sid = "dispatched-chat";
       const codex = { name: "codex", session: sid, agent: "Codex" } as const;
       const openedAt = "2026-11-30T12:00:00.000Z";
-      const appServer = Layer.succeed(
-        ProcessInfo,
-        ProcessInfo.of({
-          pidAlive: () => Effect.succeed(true),
-          processInfo: () => Effect.succeed({ ppid: 1, name: "codex" }),
-          ancestry: () => Effect.succeed([{ pid: 123, name: "codex" }]),
-          processArgv: () => Effect.succeed(["codex", "app-server"]),
-        }),
-      );
+      const appServer = Layer.mock(ProcessInfo)({
+        pidAlive: () => Effect.succeed(true),
+        processInfo: () => Effect.succeed({ ppid: 1, name: "codex" }),
+        ancestry: () => Effect.succeed([{ pid: 123, name: "codex" }]),
+        processArgv: () => Effect.succeed(["codex", "app-server"]),
+      });
 
       for (const [native, started] of [
         [sid, true],
@@ -741,24 +740,27 @@ describe("agents/hook-registration", () => {
 
       yield* Effect.gen(function* () {
         const sessions = yield* Sessions;
+        const home = yield* StateHome;
         assert.isNull(yield* sessions.readState("unclaimed"));
         assert.isNull(yield* sessions.readLifecycle("unclaimed"));
 
-        const antigravityEndpoint = {
+        yield* sessions.ensure("claimed", { kind: "antigravity", pid: process.pid });
+        yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
+          pid: process.pid,
           address: "127.0.0.1:1",
           token: "",
-          pid: process.pid,
-        };
-        yield* sessions.updateState("claimed", (state) =>
-          Effect.succeed([{ ...state, antigravityEndpoint }, undefined] as const),
-        );
+        });
         yield* claimFromEnv(page);
         assert.isUndefined((yield* sessions.readState("claimed"))?.hooksRan);
         yield* says("PreInvocation", "claimed");
         assert.isTrue((yield* sessions.readState("claimed"))?.hooksRan);
       }).pipe(
         Effect.provide(
-          makeAgentTestLayer({ ...env, ANTIGRAVITY_CONVERSATION_ID: "claimed" }),
+          makeAgentTestLayer({
+            ...env,
+            ANTIGRAVITY_CONVERSATION_ID: "claimed",
+            ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:1",
+          }),
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

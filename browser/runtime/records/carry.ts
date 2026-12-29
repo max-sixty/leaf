@@ -92,6 +92,7 @@ import type { ControlName } from "../readings/control-name.js";
 import { readAtom } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
 import { fieldValues, givesAnswer } from "../lib/question.js";
+import { tellSet } from "../lib/widget-events.js";
 import { answers } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
@@ -556,8 +557,7 @@ const tellPage = (node: Element) => {
   if (node instanceof HTMLInputElement && node.type === "radio" && !node.checked)
     return;
   if (!typesText(node)) userInputs().changed.add(node);
-  for (const type of ["input", "change"])
-    node.dispatchEvent(new Event(type, { bubbles: true }));
+  tellSet(node);
 };
 
 // Restore authored values and disclosures in the replacement turn. Scroll joins the

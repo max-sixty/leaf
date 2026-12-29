@@ -14,6 +14,7 @@ import * as path from "node:path";
 import process from "node:process";
 import { Effect, FileSystem } from "effect";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
+import { ProcessInfo } from "../../../../server/platform/process-info.ts";
 import { readEnv, shellQuote } from "../../../../server/platform/util.ts";
 import { asUserError, checkFlag, requireValue, tryUser, userError } from "../errors.ts";
 import { resolvePath } from "../paths.ts";
@@ -230,63 +231,31 @@ export const sendSignal = (pid: number, signal: NodeJS.Signals | 0): boolean => 
   }
 };
 
-/** Every process on the machine, with its parent and command line. */
-export const listProcesses = runProcess("ps", ["-ww", "-eo", "pid=,ppid=,args="]).pipe(
-  Effect.map(({ stdout }) =>
-    [...stdout.matchAll(/^\s*(\d+)\s+(\d+)\s+(.*)$/gm)].map(
-      ([, pid, parent, args]) => ({
-        pid: Number(pid),
-        parent: Number(parent),
-        args: args!,
-      }),
-    ),
-  ),
-  Effect.orElseSucceed(() => []),
-);
-
-/** Parse `ps axeww -o pid=,args=` output for processes whose env `HOME`/`XDG_STATE_HOME` lies under `root`. */
-export const leftRunningPidsFromPs = (psOutput: string, root: string) =>
-  psOutput.split("\n").flatMap((line) => {
-    const [, pid, command, rest] = /^\s*(\d+)\s+(\S+)(.*)$/.exec(line) ?? [];
-    if (pid === undefined) return [];
-    // Ignore `-e HOME=<root>` / `-e XDG_STATE_HOME=<root>` passed on a command
-    // line (e.g. the shared `tmux` server's `new-session -e HOME=...` args).
-    const homes = rest!.matchAll(/(?<!(?:^|\s)-e)\s(?:HOME|XDG_STATE_HOME)=(\S+)/g);
-    return [...homes].some(([, home]) => isUnder(home!, root))
-      ? [{ pid: Number(pid), name: path.basename(command!) }]
-      : [];
-  });
-
-const leftRunningPidsFromProc = (root: string) =>
-  fsSync.readdirSync("/proc").flatMap((entry) => {
-    if (!/^\d+$/.test(entry)) return [];
-    try {
-      const environ = fsSync.readFileSync(`/proc/${entry}/environ`, "utf8");
-      const homes = environ
-        .split("\0")
-        .flatMap((line) => /^(?:HOME|XDG_STATE_HOME)=(.+)$/s.exec(line)?.[1] ?? []);
-      if (!homes.some((home) => isUnder(home, root))) return [];
-      const name = fsSync.readFileSync(`/proc/${entry}/comm`, "utf8").trim();
-      return [{ pid: Number(entry), name }];
-    } catch {
-      return []; // It exited, or belongs to another user.
-    }
-  });
-
 /** Find and stop processes whose `HOME` or `XDG_STATE_HOME` lies under `root`. */
 export const stopLeftRunning = Effect.fn("sandbox.stopLeftRunning")(function* (
   root: string,
 ) {
-  const found =
-    process.platform === "linux"
-      ? leftRunningPidsFromProc(root)
-      : leftRunningPidsFromPs(
-          (yield* runProcess("ps", ["axeww", "-o", "pid=,args="])).stdout,
-          root,
-        );
-  const signalled = found.filter(
-    ({ pid }) => pid !== process.pid && sendSignal(pid, "SIGTERM"),
-  );
+  const found = yield* Effect.gen(function* () {
+    const proc = yield* ProcessInfo;
+    const pids = yield* proc.listPids;
+    const matched: Array<{ readonly pid: number; readonly name: string }> = [];
+    for (const pid of pids) {
+      if (pid === process.pid) continue;
+      const env = yield* proc.processEnv(pid);
+      if (env === undefined) continue;
+      const home = env["HOME"];
+      const stateHome = env["XDG_STATE_HOME"];
+      if (
+        (home !== undefined && isUnder(home, root)) ||
+        (stateHome !== undefined && isUnder(stateHome, root))
+      ) {
+        const info = yield* proc.processInfo(pid);
+        matched.push({ pid, name: info?.name ?? String(pid) });
+      }
+    }
+    return matched;
+  }).pipe(Effect.provide(ProcessInfo.layer));
+  const signalled = found.filter(({ pid }) => sendSignal(pid, "SIGTERM"));
   yield* holdsWithin(
     Effect.sync(() => !signalled.some(({ pid }) => sendSignal(pid, 0))),
     10,

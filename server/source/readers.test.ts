@@ -6,6 +6,7 @@ import {
   type AuthoringNode,
   canonicalJsonBytes,
   elementAttrs,
+  elementMarkup,
   type HtmlElement,
   type HtmlNode,
   isHtmlElement,
@@ -300,6 +301,46 @@ describe("source/html (parse5)", () => {
       "<body><main>Text</main></body><body></body>",
     );
     assert.deepStrictEqual(duplicateBody.authoring.bodyLines, [1, 1]);
+  });
+
+  it("elementMarkup stays stable across re-indented text, attributes, and comments while preserving <style> and <pre> comments", () => {
+    const empty = new Map<string, { readonly digest: string }>();
+    const digestOf = (html: string) =>
+      elementMarkup(parseSourceDocument(html), empty, "target");
+
+    // Reformatting inter-tag and ordinary text whitespace yields the same digest.
+    assert.strictEqual(
+      digestOf('<div id="target"><p>hello world</p></div>'),
+      digestOf('<div id="target">\n  <p>\n    hello   world\n  </p>\n</div>'),
+    );
+
+    // Re-indenting multi-line attribute values (SVG paths, wrapped styles) and comments stays stable.
+    assert.strictEqual(
+      digestOf('<svg id="target"><path d="M 0 0\n  L 10 10\n  Z"/></svg>'),
+      digestOf('<svg id="target"><path d="M 0 0\n    L 10 10\n    Z"/></svg>'),
+    );
+    assert.strictEqual(
+      digestOf(
+        '<div id="target" style="\n  color: red;\n  padding: 4px;\n"><!--\n  note line 1\n  note line 2\n--><p>ok</p></div>',
+      ),
+      digestOf(
+        '  <div id="target" style="\n    color: red;\n    padding: 4px;\n  "><!--\n      note line 1\n      note line 2\n    --><p>ok</p></div>',
+      ),
+    );
+
+    // Raw <style> string literals keep their exact whitespace.
+    assert.notStrictEqual(
+      digestOf(
+        '<div id="target"><style>.a::before { content: "1   2"; }</style></div>',
+      ),
+      digestOf('<div id="target"><style>.a::before { content: "1 2"; }</style></div>'),
+    );
+
+    // A `</pre>` inside an HTML comment must not end <pre> whitespace preservation early.
+    assert.notStrictEqual(
+      digestOf('<div id="target"><pre><!-- </pre> -->   keep   me</pre></div>'),
+      digestOf('<div id="target"><pre><!-- </pre> --> keep me</pre></div>'),
+    );
   });
 });
 

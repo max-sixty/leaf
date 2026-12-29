@@ -1306,10 +1306,11 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-muted);
 }
 /* The answer face: one of the answers a question offers, as Questions' cards offer a
-   decision's choices (panel/work-list-view.js, `choiceView`). Each stands in a hairline
+   decision's choices. Each stands in a hairline
    frame in the ink, so the reader sees a set to pick from rather than presses that act,
    and the chosen one wears the user's green wash and edge, as the page marks its chosen
-   option (lf-options), with a green check before its words. It stands exactly a line tall
+   option (lf-options), with a green check before its words, or the widget's `.lf-picked`
+   mark when it draws one. It stands exactly a line tall
    (`--lf-line`), so the words an answer leaves in its place move nothing beside it, and
    at least as wide as the floor, so the reach of an answer as short as "A" lies over no
    answer beside it. Its words wrap rather than running past their surface's edge. */
@@ -1341,7 +1342,14 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-ok-wash);
   color: var(--lf-ink);
 }
-.lf-answer[aria-pressed="true"]::before {
+.lf-answer > .lf-picked {
+  display: inline-block;
+  margin-block-start: calc((1lh - var(--lf-choice-mark)) / 2);
+  margin-block-end: calc((1lh - var(--lf-choice-mark)) / 2);
+  margin-inline-end: 6px;
+  vertical-align: top;
+}
+.lf-answer[aria-pressed="true"]:not(:has(> .lf-picked))::before {
   content: "✓";
   color: var(--lf-ok);
   margin-inline-end: 6px;

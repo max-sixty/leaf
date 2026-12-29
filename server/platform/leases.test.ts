@@ -13,7 +13,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { FileLock } from "./file-lock";
-import { Leases, ServerChangingError, WAITER_LOCK } from "./leases";
+import { KERNEL_PROTOCOL, Leases, ServerChangingError, WAITER_LOCK } from "./leases";
 
 const TestLayer = Leases.layer.pipe(
   Layer.provideMerge(FileLock.layer),
@@ -86,20 +86,36 @@ await Effect.runPromise(
         // While child holds the wait lease, parent sees it held, speaking current protocol, and cannot takeLease.
         assert.isTrue(yield* locks.probeHeld(leasePath));
         assert.isTrue(yield* leases.leaseSpeaksHere(leasePath));
-        assert.isFalse(yield* leases.leaseSpeaksHere(leasePath, 999_999));
         const contended = yield* leases.takeLease(leasePath).pipe(Effect.scoped);
         assert.isTrue(Option.isNone(contended));
 
         // Supersede replaces the lease atomically with a new inode & protocol.
+        // Exact protocol match: neither a lower nor a higher protocol speaks KERNEL_PROTOCOL.
+        for (const foreign of [KERNEL_PROTOCOL - 1, KERNEL_PROTOCOL + 1]) {
+          const foreignScope = yield* Scope.make();
+          const superseded = yield* leases
+            .takeLease(leasePath, { supersede: true, content: String(foreign) })
+            .pipe(Scope.provide(foreignScope));
+          assert.isTrue(Option.isSome(superseded));
+          if (Option.isSome(superseded)) {
+            assert.isTrue(yield* superseded.value.stillNamed);
+          }
+          assert.isFalse(yield* leases.leaseSpeaksHere(leasePath));
+          yield* Scope.close(foreignScope, Exit.void);
+        }
+
         const superScope = yield* Scope.make();
         const superseded = yield* leases
-          .takeLease(leasePath, { supersede: true, content: "999999" })
+          .takeLease(leasePath, {
+            supersede: true,
+            content: String(KERNEL_PROTOCOL),
+          })
           .pipe(Scope.provide(superScope));
         assert.isTrue(Option.isSome(superseded));
         if (Option.isSome(superseded)) {
           assert.isTrue(yield* superseded.value.stillNamed);
         }
-        assert.isTrue(yield* leases.leaseSpeaksHere(leasePath, 999_999));
+        assert.isTrue(yield* leases.leaseSpeaksHere(leasePath));
 
         // Let old holder exit cleanly; superseded lease remains held until its scope closes.
         yield* Deferred.succeed(releaseChild, undefined);

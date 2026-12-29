@@ -96,8 +96,7 @@ const Message = UiSchema.TaggedEnum({
   PickedShows: { shows: SummaryShows },
   Narrowed: { narrow: Schema.Boolean },
   Wrote: { text: Schema.String },
-  Asked: {},
-  Refused: { text: Schema.String },
+  Asked: { text: Schema.String, attempt: Schema.optional(Schema.String) },
   WantedBox: {},
   WantedReply: {},
   RepliedTo: { key: Schema.String },
@@ -254,27 +253,12 @@ export const Summary = Html.component({
     PickedShows: ($, { shows }) => $.emit(Events.Shows({ shows })),
     Narrowed: ($, { narrow }) => $.evolve({ narrow }),
     Wrote: ($, { text }) => $.run(KeepWords.make({ widget: $.props.widget, text })),
-    Asked: ($) => {
-      const { widget } = $.props;
-      const text = box(widget).read()?.text.trim();
-      if (!text) return $.model;
-      box(widget).clear();
-      return $.run(
-        ThreadAction.make({ action: { kind: "start", text } }).pipe(
-          Command.map((outcome) =>
-            outcome === "admitted" ? Component.noop : Message.Refused({ text }),
-          ),
+    Asked: ($, { text, attempt }) =>
+      $.run(
+        ThreadAction.make({ action: { kind: "start", text, attempt } }).pipe(
+          Command.asNoop,
         ),
-      );
-    },
-    // A question that wasn't sent goes back ahead of what has been typed since.
-    Refused: ($, { text }) => {
-      const { widget } = $.props;
-      const since = box(widget).read()?.text;
-      return $.run(
-        KeepWords.make({ widget, text: since ? `${text}\n\n${since}` : text }),
-      );
-    },
+      ),
     WantedBox: ($) => {
       const step = $.evolve({ replying: null }).run(FocusBox.make({}));
       return drawnOf($.props.shows, $.model.narrow) === "goals"
@@ -438,7 +422,11 @@ export const Summary = Html.component({
 
     const chat = model.earlier ? model.chat : model.chat.slice(-SHOWN);
     const replying = model.replying === null ? null : h.reads.standing[model.replying];
-    const reader = PrimaryReader({ ready: model.ready, release: model.release }).pipe(
+    const reader = PrimaryReader({
+      ready: model.ready,
+      release: model.release,
+      keeps: true,
+    }).pipe(
       Mount.map((event) =>
         event._tag === "Open"
           ? Message.Reached({
@@ -477,11 +465,11 @@ export const Summary = Html.component({
     return withKeys(
       h,
       {
-        title: "In Fleet's summary",
+        title: "In Fleet’s summary",
         rows: [
           {
             id: "fleet.summary.ask",
-            title: "Write to Fleet's agent",
+            title: "Write to Fleet’s agent",
             keys: ["a"],
             message: Message.WantedBox(),
           },
@@ -593,7 +581,11 @@ export const Summary = Html.component({
                             },
                             onEmit: {
                               Edited: ({ value }) => Message.Wrote({ text: value }),
-                              RequestedSend: () => Message.Asked(),
+                              RequestedSend: ({ text }) =>
+                                Message.Asked({
+                                  text,
+                                  attempt: box(widget).read()?.attempt,
+                                }),
                             },
                           }),
                     ),

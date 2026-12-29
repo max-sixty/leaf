@@ -755,7 +755,7 @@ test("closed manifest rows judge their evidence before showing metadata", async 
 
   for (const name of Object.keys(corruptions)) {
     const host = page.locator(`#${name}`);
-    await expect(host.locator(".lf-error")).toContainText("Couldn't be shown");
+    await expect(host.locator(".lf-error")).toContainText("Couldn’t be shown");
     await expect(
       host.locator(".lf-diff-stat, .lf-diff-evidence, .lf-diff-source-path"),
     ).toHaveCount(0);
@@ -1057,7 +1057,7 @@ test("file tree reads standalone data without a diff package", async ({
 
   const tree = page.locator("#project-files");
   const added = tree.getByRole("treeitem", { name: /main\.py/ });
-  await expect(added).toHaveAccessibleName("main.py, added +2");
+  await expect(added).toHaveAccessibleName("main.py, +2 · added");
   expectNear((await tree.boundingBox())!.height, 240, 0.01);
 
   const row = tree.getByRole("treeitem", { name: /README\.md/ });
@@ -1072,7 +1072,7 @@ test("file tree reads standalone data without a diff package", async ({
       ...others,
     ],
   });
-  await expect(added).toHaveAccessibleName("main.py, added +5");
+  await expect(added).toHaveAccessibleName("main.py, +5 · added");
   await expect(row).toHaveAttribute("aria-selected", "true");
 
   const search = tree.getByRole("textbox");
@@ -1353,8 +1353,8 @@ test("a file tree reads whole beside a small patch", async ({ page, serve }) => 
     }),
   );
   expect(shown).toEqual([
-    ["added +2", true],
-    ["deleted −1", true],
+    ["+2 · added", true],
+    ["−1 · deleted", true],
     ["+2 −1", true],
     ["renamed", true],
     ["changed", true],

@@ -53,6 +53,7 @@ import { designStands, designTarget, takesDesignPress } from "../design-mode.js"
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { capturing, CommentBox } from "./box.js";
+import { heldTarget } from "./held.js";
 import { choosingTarget, pointsAtTarget, SelectMode } from "./select-mode.js";
 
 /** Whether Draw mode or Capture area stands, which take every press on the page. */
@@ -144,6 +145,13 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         const pointerMode = pointerModeStands(get);
         const design = designStands(get);
         const shows = showsAim(get);
+        const held = get(heldTarget);
+        if (held)
+          return {
+            ...NOTHING,
+            target: held,
+            placed: aimPlacement(held.element, held.surface),
+          };
         if (x < 0 || !(pointerMode || design || shows)) return NOTHING;
         if (pointerMode) {
           // A press shows the cursor of the element it began on, which holds the pointer

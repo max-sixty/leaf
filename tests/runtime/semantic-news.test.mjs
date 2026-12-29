@@ -391,17 +391,16 @@ test("content this tab saw read is no news when an undo makes it unread again", 
   );
 });
 
-test("words that reach a thread the user resolved are no news until it reopens", () => {
-  // The agent's answer to a request the user resolved over goes in unannounced
-  // (`thread.post_reply`), so the server serves it unread in a thread still resolved.
+test("words in a resolved thread are no news until it reopens", () => {
+  // A closing `--resolve` reply or an edit in a resolved thread leaves unread words
+  // inside a closed thread; they are no news until the thread reopens.
   const closed = {
     ...thread("t", [message("answer")]),
-    resolved: { author: "user" },
+    resolved: { author: "agent" },
   };
   const quiet = observeSemanticNews(null, reading({ threads: [closed] }));
   assert.deepEqual(quiet.news, []);
-  // The agent's reopen brings the thread back holding the same words, which are news
-  // now.
+  // Reopening brings the thread back holding the same words, which are news now.
   const reopened = observeSemanticNews(
     quiet.observed,
     reading({ threads: [thread("t", [message("answer")])] }),

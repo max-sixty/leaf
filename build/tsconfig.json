@@ -8,6 +8,7 @@
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,
+    "incremental": true,
     "skipLibCheck": true,
     "types": ["node"],
     "resolveJsonModule": true,

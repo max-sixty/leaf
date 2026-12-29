@@ -1416,12 +1416,14 @@ test.describe("a form's changes left without a signal", () => {
       await restarting(page, () => page.reload());
       await expect(line(page, 14)).toHaveValue(SHORT);
       await expect(state(page, 15)).toHaveValue("Ready");
-      const all = [{ s14: SHORT, o15: "Ready" }];
-      await expect.poll(() => valuesIn(served)).toEqual(all);
+      const both = { s14: SHORT, o15: "Ready" };
       await settledOn(page);
+      // The tab may send the first change by itself just before it reloads.
+      const sent = await valuesIn(served);
+      expect(sent).toEqual(sent.length > 1 ? [{ s14: SHORT }, both] : [both]);
       await restarting(page, () => page.reload());
       await roundTrip(page);
-      expect(await valuesIn(served)).toEqual(all);
+      expect(await valuesIn(served)).toEqual(sent);
     });
   });
 

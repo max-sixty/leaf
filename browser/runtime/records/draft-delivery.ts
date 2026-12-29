@@ -190,17 +190,15 @@ function backToWords(ctx: string) {
 // the page refuses before posting, such as a reply to a thread being settled, drew
 // nothing: the words stay in the box and the caller hears null, as for a draft it could
 // not claim.
-export function sendMessage(
+export function sendMessage<T extends PromiseLike<unknown>>(
   ctx: string,
   owns: () => boolean,
-  send: (
-    attempt: string,
-    payload: DraftPayload | undefined,
-  ) => PromiseLike<unknown> | null | undefined,
-  back: () => unknown,
+  send: (attempt: string, payload: DraftPayload | undefined) => T | null | undefined,
+  back: () => unknown = () => backToWords(ctx),
 ) {
-  const current = claimAndSend(ctx, owns, send, back, true)?.words;
-  if (!current) return null;
+  const sent = claimAndSend(ctx, owns, send, back, true);
+  if (!sent) return null;
+  const { words: current, flight: delivery } = sent;
   // A first message opens a thread keyed by its attempt. Until the log takes it, the
   // draft it was sent from owns what is written under it, and a reply a refusal handed
   // back to that draft (`held`) stands in the box of the thread this send opens.
@@ -220,7 +218,7 @@ export function sendMessage(
       selection: null,
       generation: previousPlace.generation,
     });
-  return { attempt: current.attempt, id: `${PENDING}${current.attempt}` };
+  return { attempt: current.attempt, id: `${PENDING}${current.attempt}`, delivery };
 }
 
 // Words an undo took back from the log, given back to the draft they were written in

@@ -158,8 +158,8 @@ export const hasUnread = (thread               ) => Boolean(thread?.unread.lengt
  * rows by: a closed thread's closing, the event its row's age dates; an open thread's
  * latest turn as it last moved (`moved`), so a rewrite counts. The user's own reply,
  * rewrite or resolve on its way, which the log doesn't hold yet, is newer than all of
- * it. A message that reaches a closed thread without reopening it, as the
- * agent's unannounced one does, leaves the thread where its closing put it, so a row's
+ * it. A change that reaches a closed thread without reopening it, such as a user
+ * reaction or an agent edit, leaves the thread where its closing put it, so a row's
  * place and its age agree. */
 export function lastChange
 

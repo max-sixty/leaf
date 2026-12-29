@@ -82,11 +82,11 @@ A browser can't reach the machine a Claude Code cloud session runs on, unless bo
 the user's Tailscale network. The user sets that up once, in an environment for sessions
 that serve pages:
 
-1. In Tailscale's [access controls](https://login.tailscale.com/admin/acls/file), add
+1. In Tailscale's [access controls](https://console.tailscale.com/admin/acls/file), add
    `"tagOwners": {"tag:leaf": ["autogroup:admin"]}`, and change `"src": ["*"]` to
    `"src": ["autogroup:member"]` in the rule that allows everything. The user's devices
    can then open pages on a cloud machine, which can reach none of them.
-2. In [trust credentials](https://login.tailscale.com/admin/settings/trust-credentials),
+2. In [trust credentials](https://console.tailscale.com/admin/settings/trust-credentials),
    generate an OAuth credential with write access to auth keys and the tag `tag:leaf`.
 3. In the environment's settings at [claude.ai/code](https://claude.ai/code), keep
    network access limited with package managers allowed, add `*.tailscale.com` to the

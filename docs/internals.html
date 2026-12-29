@@ -3540,9 +3540,10 @@ flowchart TD
                 A label beside each comment or answer records its delivery and handling
                 from recorded evidence alone.
                 <strong>On it</strong> relays the agent’s own word, with the age of the
-                line that said it; italic labels are Leaf’s observations. An answer in
-                <code>lf-options</code> shows one tick in place of
-                <em>Queued for Claude</em> and two in place of <em>Delivered</em>.
+                line that said it; italic labels are Leaf’s observations. A picked
+                answer shows one tick in place of <em>Queued for Claude</em> and two in
+                place of <em>Delivered</em>; an accepted or rejected suggestion shows
+                neither.
               </p>
               <table id="stages-table" class="site-compact gist">
                 <thead>
@@ -7393,6 +7394,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 
 const CHOICES = [
   ["ship", "Ship"],
@@ -7425,15 +7427,22 @@ const Verdict = Html.component({
     const decide = h.props.state?.decide;
     return drawRoot(h, (root) =&gt;
       root.children(
-        CHOICES.map(([value, label]) =&gt;
-          h.button
+        CHOICES.map(([value, label]) =&gt; {
+          const pressed = decide?.value === value;
+          return h.button
             .attrs(pressAttributes("answer"))
             .attr("data-lf-part", `choice:${value}`)
-            .attr("aria-pressed", String(decide?.value === value))
+            .attr("aria-pressed", String(pressed))
             .attr("aria-disabled", String(!decide?.available))
+            .attr("title", pressed &amp;&amp; decide?.delivered ? "Delivered" : undefined)
             .on("click", Message.Chose({ value, label }))
-            .children(label),
-        ),
+            .children(
+              pressed
+                ? symbolSvg(h, decide?.delivered ? "pickup" : "check", "lf-picked")
+                : null,
+              label,
+            );
+        }),
       ),
     );
   },
@@ -7456,41 +7465,47 @@ export default defineWidget("lf-verdict", Verdict);
                     ><code>pressAttributes</code> comes from Leaf’s library of shared
                     web code. It gives a button the attributes of a press in Leaf’s
                     answer role, so the button wears the face Leaf gives the answers a
-                    question offers, with a check before the chosen one.</lf-note
+                    question offers.</lf-note
                   >
-                  <lf-note at="10"
+                  <lf-note at="9"
+                    ><code>symbolSvg</code> draws Leaf’s receipt ticks from
+                    <code>symbols.js</code>: one tick (<code>check</code>) while queued
+                    and two (<code>pickup</code>) once <code>decide.delivered</code> is
+                    true.</lf-note
+                  >
+                  <lf-note at="11"
                     >A label for each answer the declaration’s <code>enum</code> lists.
                     The server reads only the declaration, so the module names the
                     answers again.</lf-note
                   >
-                  <lf-note at="14"
+                  <lf-note at="15"
                     >The one message the view sends to <code>update</code>: a click on
                     an answer, carrying its value and its label.</lf-note
                   >
-                  <lf-note at="18"
+                  <lf-note at="19"
                     ><code>Html.component</code> declares the component’s props, what it
                     keeps of its own (its Model) and its messages.
                     <code>make</code> then says how the component starts
                     (<code>init</code>), answers a message (<code>update</code>) and
                     draws (<code>view</code>).</lf-note
                   >
-                  <lf-note at="20"
+                  <lf-note at="21"
                     ><code>widgetProps</code> declares the <code>state</code> prop. Leaf
                     passes <code>state</code> as it mounts the component, and again each
                     time the state changes, whether this tab, another tab, Undo or a new
                     revision of the page changed it.</lf-note
                   >
-                  <lf-note at="21"
+                  <lf-note at="22"
                     >The Model holds what the user is doing in the widget, such as a
                     drag under way. This widget keeps nothing there, since its answer is
                     Leaf’s state.</lf-note
                   >
-                  <lf-note at="27"
+                  <lf-note at="28"
                     >Pressing the answer the user already gave records nothing. An
                     answer the author wrote isn’t the user’s yet, so pressing that one
                     records it.</lf-note
                   >
-                  <lf-note at="30"
+                  <lf-note at="31"
                     ><code>RecordAction</code> records an action of the verb
                     <code>decide</code>. For a verb with a <code>record</code>, the
                     action’s <code>detail</code> is the value to record, under the key
@@ -7499,7 +7514,7 @@ export default defineWidget("lf-verdict", Verdict);
                     widget’s words. A screen reader says them as Leaf acknowledges the
                     press, and Undo names the press with them in this tab.</lf-note
                   >
-                  <lf-note at="34"
+                  <lf-note at="35"
                     >Leaf has set the new <code>state</code> before the Command ends, so
                     the press shows before the browser’s next frame. If the server then
                     refuses the action, Leaf sets <code>state</code> back to what the
@@ -7507,29 +7522,29 @@ export default defineWidget("lf-verdict", Verdict);
                     a component that draws from <code>state</code> doesn’t need, so
                     <code>Command.asNoop</code> drops it.</lf-note
                   >
-                  <lf-note at="38"
+                  <lf-note at="39"
                     >The view draws from the props each time they change.
                     <code>state</code> holds each declared verb’s state by name, here
                     <code>decide</code>. It can be unset, so the view reads it with
                     <code>?.</code> and draws no answer.</lf-note
                   >
-                  <lf-note at="39"
+                  <lf-note at="40"
                     ><code>drawRoot</code> draws the widget’s own element,
                     <code>lf-verdict</code>, with the attributes Leaf computes for it,
                     the author’s among them. The view adds the buttons as its children,
                     so the stylesheet’s rule on <code>lf-verdict</code> spaces
                     them.</lf-note
                   >
-                  <lf-note at="44"
+                  <lf-note at="46"
                     ><code>data-lf-part</code> marks each button as a part a user can
                     comment on, under an id the declaration’s
                     <code>visual</code> admits.</lf-note
                   >
-                  <lf-note at="45"
+                  <lf-note at="47"
                     ><code>decide.value</code> is the answer, or
                     <code>null</code> before there is one, and
                     <code>aria-pressed</code> marks its button, so the face shows the
-                    check and a screen reader says which is pressed.
+                    pressed style and a screen reader says which is pressed.
                     <code>decide.available</code> is false while the user may not press,
                     as when the page has no server to record the action.
                     <code>aria-disabled</code> shows that and, unlike
@@ -7538,7 +7553,7 @@ export default defineWidget("lf-verdict", Verdict);
                     needs no check of its own. <code>decide.undoable</code> says whether
                     Undo would take the answer back.</lf-note
                   >
-                  <lf-note at="55"
+                  <lf-note at="63"
                     ><code>defineWidget</code> hands Leaf the component for
                     <code>lf-verdict</code>. Leaf mounts it where each
                     <code>lf-verdict</code> element stands, with Leaf’s services, so its

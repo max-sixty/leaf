@@ -369,7 +369,7 @@ describe("platform/launcher (bin/leaf)", () => {
         "package check /tmp/kit",
         "package init /tmp/kit --widget lf-demo",
         "package install /tmp/kit",
-        "package run playwright import_trace.py --help",
+        "package run playwright import_trace.ts --help",
         "package check --render /tmp/kit",
         "package check /tmp/kit --render",
       ]) {

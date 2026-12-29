@@ -87,7 +87,7 @@ import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
 import { excerptWords } from "../lib/words.js";
-import { threadHeadingNodes, threadHeadingWords } from "../records/thread/messages.js";
+import { threadRowParts, threadRowWords } from "../records/thread/messages.js";
 import { closestAcross, isHTML } from "../lib/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { holdUserPlace } from "../readings/user-place.js";
@@ -108,13 +108,13 @@ type Group = ReturnType<typeof marginMapGroups<Offer>>[number];
 type Action = Group["actions"][number];
 type ControlAction = Extract<Action, { kind: "control" }>;
 type ItemAction = Extract<Action, { kind: "item" }>;
-type Heading = ReturnType<typeof threadHeadingWords>;
+type Thread = ReturnType<typeof threadRowWords>;
 
 // ---------------------------------------------------------------------------
 // What the map reads
 // ---------------------------------------------------------------------------
 
-// The groups and their search words, what each thread's row names it, by the row's
+// The groups and their search words, what each thread's row wears, by the row's
 // key, and what the page calls its agent, which a receipt's words take. The words each
 // group's passage says are read from the page, and the sheet follows them, so a change
 // to them refilters the search; a draft's row reads its words as the sheet is read, as
@@ -136,16 +136,16 @@ const sheetAtom = Atom.make((get) => {
         ? excerptWords(loadDraft(item.draft)?.text ?? "", 60)
         : null,
   );
-  const headings: ReadonlyMap<string, Heading> = new Map(
+  const threads: ReadonlyMap<string, Thread> = new Map(
     groups.flatMap((group) =>
       group.actions.flatMap((action) =>
         action.kind === "item" && action.item.thread
-          ? [[action.key, threadHeadingWords(get, action.item.thread)] as const]
+          ? [[action.key, threadRowWords(get, action.item.thread)] as const]
           : [],
       ),
     ),
   );
-  return { targets, groups, headings, agent: get(agentAtom) };
+  return { targets, groups, threads, agent: get(agentAtom) };
 });
 export const PageMapSheet = UiAtom.share(sheetAtom, { name: "PageMapSheet" });
 
@@ -381,6 +381,7 @@ const PageMapMessage = UiSchema.TaggedEnum({
 // The component's message, and the builder a view function draws with.
 type Msg = (typeof PageMapMessage)["Type"];
 type H = Html.H<Msg>;
+type ThreadParts = ReturnType<typeof threadRowParts<Msg>>;
 
 const DialogRef = Html.ref("PageMap.dialog", "dialog");
 const RowRef = Html.ref("PageMap.row", "button");
@@ -607,21 +608,22 @@ const LandOnRow = UiCommand.make(
 );
 
 // A row's kind leads it, its name follows, and what it says of its state, such as
-// whose turn a thread is, ends it, where Threads says the same. A thread's row names
-// it as Threads does (`threadHeadingNodes`).
-const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
+// whose turn a thread is, ends it, where Threads says the same. A thread's row wears
+// what its row in Threads does (`threadRowParts`), its dot on its kind's corner.
+const rowFace = (h: H, action: Action, thread?: ThreadParts) => [
   h.span
     .class("lf-row-lead")
     .children(
       action.symbol
         ? symbolSvg(h, action.symbol, "lf-margin-kind")
         : h.span.class("lf-margin-kind").children(action.glyph),
+      thread?.dot,
     ),
   h.span
     .class("lf-page-map-action-label-word lf-row-main")
     .children(
-      heading
-        ? threadHeadingNodes(h, heading)
+      thread
+        ? thread.name
         : voicedNodes(
             h,
             (action.kind === "item" ? action.visibleWords : undefined) ??
@@ -635,30 +637,42 @@ const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
     : null,
 ];
 
-const itemRow = (
+const pressRow = (
   h: H,
-  action: ItemAction,
-  heading: Heading | undefined,
-  agent: string,
+  action: Action,
+  marks: Readonly<Record<string, string | undefined>>,
+  thread?: ThreadParts,
 ) =>
   tooltip(
     h,
     h.button
       .ref(RowRef.at(action.key))
       .attrs(pressAttributes("row", "lf-page-map-action"))
-      .attrs(
-        receiptAttributes(action.receipt, { awaitsUser: action.awaitsUser, agent }),
-      )
-      .attr("data-lf-map-key", action.key)
-      .attr("data-lf-map-item", action.item.id)
-      .attr(
-        "aria-label",
-        [action.label, wordsText(action.context ?? "")].filter(Boolean).join(", "),
-      )
+      .attrs(marks)
       .on("click", PageMapMessage.Pressed({ key: action.key }))
       .onMount(PresentRow({ action }))
-      .children(rowFace(h, action, heading)),
-    { key: action.key, side: "inline-end" },
+      .children(rowFace(h, action, thread)),
+    { key: action.key, side: "inline-end", face: thread?.says },
+  );
+
+const itemRow = (h: H, action: ItemAction, thread: Thread | undefined, agent: string) =>
+  pressRow(
+    h,
+    action,
+    {
+      ...receiptAttributes(action.receipt, { awaitsUser: action.awaitsUser, agent }),
+      "data-lf-map-key": action.key,
+      "data-lf-map-item": action.item.id,
+      "data-lf-unread": thread?.unread ? "" : undefined,
+      "aria-label": [
+        action.label,
+        thread?.unread && "New",
+        wordsText(action.context ?? ""),
+      ]
+        .filter(Boolean)
+        .join(", "),
+    },
+    thread && threadRowParts(h, thread),
   );
 
 // The ids of the controls a disclosure owns, which its `aria-controls` names.
@@ -699,35 +713,23 @@ const controlRow = (
     "data-lf-map-key": action.key,
     "data-lf-map-margin-entry": action.key,
   };
-  const present = PresentRow({ action });
-  const face = rowFace(h, action, undefined);
   return contributionHostTag(record) === "span"
     ? h.span
         .key(action.key)
         .class("lf-page-map-action lf-row-plain")
         .attrs(marks)
-        .onMount(present)
-        .children(face)
-    : tooltip(
-        h,
-        h.button
-          .ref(RowRef.at(action.key))
-          .attrs(pressAttributes("row", "lf-page-map-action"))
-          .attrs(marks)
-          .on("click", PageMapMessage.Pressed({ key: action.key }))
-          .onMount(present)
-          .children(face),
-        { key: action.key, side: "inline-end" },
-      );
+        .onMount(PresentRow({ action }))
+        .children(rowFace(h, action))
+    : pressRow(h, action, marks);
 };
 
-// A group's rows depend on the group, the headings and the agent's name alone, which the
+// A group's rows depend on the group, its threads and the agent's name alone, which the
 // sheet replaces only when the entries change, so a search keystroke updates each
 // section's `hidden` and leaves its rows alone.
 const groupRows = (
   h: H,
   group: Group,
-  headings: ReadonlyMap<string, Heading>,
+  threads: ReadonlyMap<string, Thread>,
   agent: string,
 ) =>
   h.div
@@ -735,7 +737,7 @@ const groupRows = (
     .children(
       group.actions.map((action) =>
         action.kind === "item"
-          ? itemRow(h, action, headings.get(action.key), agent)
+          ? itemRow(h, action, threads.get(action.key), agent)
           : controlRow(h, action, group.actions, agent),
       ),
     );
@@ -747,7 +749,7 @@ const groupRows = (
 const groupView = (
   h: H,
   group: Group,
-  { headings, agent }: { headings: ReadonlyMap<string, Heading>; agent: string },
+  { threads, agent }: { threads: ReadonlyMap<string, Thread>; agent: string },
   query: string,
   chosen: string | null,
 ) =>
@@ -767,7 +769,7 @@ const groupView = (
         .children(
           h.span.class("lf-row-main").children(drawInline(h, group.entry.title)),
         ),
-      h.lazy(groupRows, group, headings, agent),
+      h.lazy(groupRows, group, threads, agent),
     );
 
 // The field names the keys its scope runs there now (`aria-keyshortcuts`).

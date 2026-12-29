@@ -88,6 +88,25 @@ test("thread rows name action owed, unread answers, and untitled replies", async
     ).toEqual({ beside: true, after: true });
   });
 
+  await test.step("Page Map marks and previews an unread thread as Threads does", async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+P");
+    const map = page.getByRole("dialog", { name: "Page Map", exact: true });
+    const row = map.getByRole("button", { name: "Open thread: Why forty?, New" });
+    await expect(row.locator(".lf-unread-dot")).toBeVisible();
+    await expect(row.locator(".lf-row-end")).toHaveCount(0);
+    await row.hover();
+    await expect(map.locator(".lf-preview-face")).toContainText(
+      "Forty is what the slowest device holds.",
+    );
+    // The first puts the preview away.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(map).toBeHidden();
+  });
+
   await test.step("complete answers stay unread without Your turn until a widget asks", async () => {
     await expect((await threadRow(page, asked)).locator(".lf-row-end")).toHaveText(
       "Your turn",

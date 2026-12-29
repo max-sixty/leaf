@@ -882,6 +882,14 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-page-map-action > .lf-row-lead {
     width: 1lh;
     justify-items: center;
+    /* A thread's dot stands on its symbol's corner, as on the icon's in the panel. */
+    & > * {
+      grid-area: 1 / 1;
+    }
+    & > .lf-unread-dot {
+      place-self: start;
+      box-shadow: 0 0 0 2px var(--lf-ground);
+    }
   }
   .lf-page-map-action:is(button, [role="button"]):not([aria-disabled="true"]) {
     cursor: pointer;

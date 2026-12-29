@@ -264,7 +264,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     prompt: { text: kind === "task" ? "Rebuild the banner quieter" : null },
     ...standing,
   });
-  // Each line with who says it, on the margin entry and the Page Map row alike.
+  // Each line with who says it, on the margin entry and the Page Map row.
   const said = (held) => {
     const item = marker("thread", "comment", threadMarks(held, "Claude", false));
     const [row] = map([inventory({ items: [item] })])[0].actions;
@@ -288,8 +288,8 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     unread: 2,
   });
   assert.equal(threadMarks(busy, "Claude", false).workflowReceipt, working);
-  // What it holds unread is Leaf's news.
-  assert.deepEqual(said(busy), both("2 unread", "leaf"));
+  // What it holds unread is Leaf's news, which the Page Map row's dot says.
+  assert.deepEqual(said(busy), [["2 unread", "leaf"], null]);
   // A stalled workflow paints no progress, so the line says Threads' word for it, in
   // Leaf's voice, since Leaf observed it.
   const stopped = Object.freeze({

@@ -2604,6 +2604,10 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
+/* A thread's row keeps its dot's room whether or not it has news. */
+.lf-row:not([data-lf-unread]) > .lf-row-lead > .lf-unread-dot {
+  visibility: hidden;
+}
 .lf-row-main {
   grid-column: main;
   min-width: 0;

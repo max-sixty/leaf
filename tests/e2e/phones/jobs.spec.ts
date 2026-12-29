@@ -39,7 +39,7 @@ ${Array.from({ length: 8 }, (_, i) => `<h2>Step ${i + 9}</h2><p>${LIGHT.repeat(3
   );
 
 const said = (id: string, author: "user" | "agent", text: string) => ({
-  kind: id === "opening" ? "comment" : "reply",
+  kind: (id === "opening" ? "comment" : "reply") as "comment" | "reply",
   id,
   author,
   revision: 1,

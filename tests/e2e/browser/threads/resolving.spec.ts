@@ -89,7 +89,7 @@ async function verdictPage(serve: ServeFixture, title: string, extra = "") {
     ),
     { files: VERDICT_FILES },
   );
-  const root = appendComment(served, "Please combine the jobs.", {
+  const root = await appendComment(served, "Please combine the jobs.", {
     anchor: { element: "proposal" },
   });
   return { served, root };
@@ -111,11 +111,11 @@ interface SettlementSurface {
 
 async function anchoredLongPage(serve: ServeFixture, gesture: Gesture) {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "About this bit.", {
+  const root = await appendComment(served, "About this bit.", {
     anchor: { element: "p55", quote: "Paragraph 55." },
   });
   if (gesture === "reopen") {
-    served.appendEvent({ kind: "resolve", author: "user", thread: root });
+    await served.appendEvent({ kind: "resolve", author: "user", thread: root });
   }
   return { served, root };
 }
@@ -195,11 +195,11 @@ async function seatSurface(
   const served = await serve(
     SEATED_QUESTION_PAGE.replace("</main>", `${FILLER}</main>`),
   );
-  const root = appendComment(served, "These jobs can share one visit.", {
+  const root = await appendComment(served, "These jobs can share one visit.", {
     anchor: { element: "jobs" },
   });
   if (gesture === "reopen") {
-    served.appendEvent({ kind: "resolve", author: "user", thread: root });
+    await served.appendEvent({ kind: "resolve", author: "user", thread: root });
   }
   await openPage(page, served.url);
   await resized(page, 1920, 900);
@@ -295,7 +295,7 @@ async function readerSurface(
     },
   );
   if (gesture === "reopen") {
-    served.appendEvent({ kind: "resolve", author: "user", thread: "opening" });
+    await served.appendEvent({ kind: "resolve", author: "user", thread: "opening" });
   }
   await openPage(page, served.url);
   await resized(page, 1440, 900);
@@ -380,13 +380,13 @@ test("a thread resolved among others folds into the closed Resolved section at o
   const served = await serve(SEATED_QUESTION_PAGE);
   const comment = (text: string) =>
     appendComment(served, text, { anchor: { element: "jobs" } });
-  comment("Check the earlier job's timing.");
-  const root = comment("These jobs can share one visit.");
-  comment("Check the later job's timing.");
-  served.appendEvent({
+  await comment("Check the earlier job's timing.");
+  const root = await comment("These jobs can share one visit.");
+  await comment("Check the later job's timing.");
+  await served.appendEvent({
     kind: "resolve",
     author: "user",
-    thread: comment("The access arrangements are settled."),
+    thread: await comment("The access arrangements are settled."),
   });
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -431,7 +431,7 @@ test("a thread resolved while the user writes folds onto its summary", async ({
   const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
   await thread.locator("leaf-text").click();
   await page.keyboard.type("Thinking it over");
-  served.appendEvent({
+  await served.appendEvent({
     kind: "resolve",
     author: "agent",
     agent: "Claude",
@@ -443,7 +443,7 @@ test("a thread resolved while the user writes folds onto its summary", async ({
   await page.keyboard.press("Escape");
   const summary = page.locator("#proposal .lf-resolved-summary");
   await expect(summary).toBeFocused();
-  served.appendEvent({ kind: "reopen", author: "user", thread: root });
+  await served.appendEvent({ kind: "reopen", author: "user", thread: root });
   await told(page);
   await expect(summary).toHaveCount(0);
   await expect(thread).toBeFocused();
@@ -454,9 +454,13 @@ test("resolve acknowledges the press and recovers a refusal", async ({
   serve,
 }) => {
   const served = await serve(QUESTION_PAGE);
-  const root = appendComment(served, "Check whether these jobs can share one visit.", {
-    anchor: { element: "bracket" },
-  });
+  const root = await appendComment(
+    served,
+    "Check whether these jobs can share one visit.",
+    {
+      anchor: { element: "bracket" },
+    },
+  );
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await commentMarker(page).click();
@@ -560,7 +564,7 @@ test("resolving one of two threads leaves the user in the card", async ({
     "Check whether these jobs can share one visit.",
     "And whether the second visit needs a permit.",
   ]) {
-    appendComment(served, text, { anchor: { element: "bracket" } });
+    await appendComment(served, text, { anchor: { element: "bracket" } });
   }
   await openPage(page, served.url);
   await resized(page, 1440, 900);
@@ -593,7 +597,7 @@ test("resolve in a card moves on to the next thread at its passage", async ({
   ] as const;
   const served = await serve(QUESTION_PAGE);
   for (const text of said)
-    appendComment(served, text, { anchor: { element: "bracket" } });
+    await appendComment(served, text, { anchor: { element: "bracket" } });
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const card = page.locator(".lf-margin-preview");
@@ -634,8 +638,10 @@ test("resolve in a card moves on across the passages of its target", async ({
   serve,
 }) => {
   const served = await serve(QUESTION_PAGE);
-  appendComment(served, "Is one mount enough?", { anchor: { element: "mounts-p" } });
-  appendComment(served, "Which January?", {
+  await appendComment(served, "Is one mount enough?", {
+    anchor: { element: "mounts-p" },
+  });
+  await appendComment(served, "Which January?", {
     anchor: { element: "mounts-p", quote: "January" },
   });
   await openPage(page, served.url);
@@ -664,9 +670,13 @@ test("a card repaint keeps the user on the control they reached", async ({
   serve,
 }) => {
   const served = await serve(QUESTION_PAGE);
-  const root = appendComment(served, "Check whether these jobs can share one visit.", {
-    anchor: { element: "bracket" },
-  });
+  const root = await appendComment(
+    served,
+    "Check whether these jobs can share one visit.",
+    {
+      anchor: { element: "bracket" },
+    },
+  );
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await page.evaluate(() => {
@@ -698,7 +708,7 @@ test("a card repaint keeps the user on the control they reached", async ({
   await expect(resolve).toBeVisible();
   await resolve.focus();
   await expect(resolve).toBeFocused();
-  appendAgentReply(served, root, "Both jobs fit one visit.");
+  await appendAgentReply(served, root, "Both jobs fit one visit.");
   await told(page);
   await expect(card).toContainText("Both jobs fit one visit.");
   await expect(resolve).toBeFocused();
@@ -714,7 +724,7 @@ test("a card repaint keeps the user on the control they reached", async ({
 
 test("a settlement in flight leaves its opposite live", async ({ page, serve }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = appendComment(
+  const root = await appendComment(
     served,
     "Resolve this and change my mind before the page answers.",
     { anchor: { element: "jobs" } },
@@ -750,8 +760,8 @@ test("a settlement in flight leaves its opposite live", async ({ page, serve }) 
 
 test("taking back a resolve is the user's own gesture", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Keep the discussion here.");
-  appendAgentReply(served, root, "An answer.");
+  const root = await appendComment(served, "Keep the discussion here.");
+  await appendAgentReply(served, root, "An answer.");
   await openPage(page, served.url);
   await openPanelThread(page, root);
   await sending(page, "the resolve", () => panelSettle(page).click());
@@ -790,7 +800,7 @@ async function openResolvedLong(page: Page, serve: ServeFixture) {
   const root = String(
     (await served.readEvents()).find((e) => e.kind === "comment")!["id"],
   );
-  served.appendEvent({ kind: "resolve", author: "user", thread: root });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: root });
   await openPage(page, served.url);
   await expectOpenThreads(page, 0);
   return { served, root };
@@ -810,10 +820,10 @@ test("a reply in a resolved thread reopens it", async ({ page, serve }) => {
 
 test("a reply in a seat's resolved thread reopens it", async ({ page, serve }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = appendComment(served, "Is the retry budget per job?", {
+  const root = await appendComment(served, "Is the retry budget per job?", {
     anchor: { element: "jobs" },
   });
-  served.appendEvent({ kind: "resolve", author: "user", thread: root });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: root });
   await openPage(page, served.url);
   await resized(page, 1920, 900);
   await page.locator("#jobs .lf-resolved-summary").click();
@@ -842,7 +852,9 @@ test("a reply in a seat's resolved thread reopens it", async ({ page, serve }) =
 
 test("a late reply reopens its resolved thread", async ({ page, serve }) => {
   const { served, root } = await openResolvedLong(page, serve);
-  appendAgentReply(served, root, "This arrived after resolution.", { responds: root });
+  await appendAgentReply(served, root, "This arrived after resolution.", {
+    responds: root,
+  });
   await told(page);
   await expectOpenThreads(page, 1);
   const view = await openPanelThread(page, root);
@@ -860,10 +872,10 @@ for (const arrival of ["walk", "focus"] as const) {
   }) => {
     const section = arrival === "walk" ? "cache-ask" : "passage";
     const served = await serve(ATTACHED_THREAD_PAGE);
-    const root = appendComment(served, "The disk cache costs more.", {
+    const root = await appendComment(served, "The disk cache costs more.", {
       anchor: { element: section },
     });
-    appendAgentReply(served, root, "Noted.", { responds: root });
+    await appendAgentReply(served, root, "Noted.", { responds: root });
     await openPage(page, served.url);
     await resized(page, 1440, 900);
     const element = page.locator(`#${section}`);
@@ -898,7 +910,7 @@ for (const arrival of ["walk", "focus"] as const) {
 
 test("r leaves a thread the user scrolled away from", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  appendComment(served, "Does this paragraph need a source?", {
+  await appendComment(served, "Does this paragraph need a source?", {
     anchor: { element: "p2" },
   });
   await openPage(page, served.url);
@@ -939,7 +951,7 @@ test("r leaves a thread the user scrolled away from", async ({ page, serve }) =>
 const LAST_WORD = "Built. One thing the plan missed is fixed too.";
 async function answeredInCard(page: Page, serve: ServeFixture) {
   const served = await serve(ATTACHED_THREAD_PAGE);
-  const root = appendComment(served, "Shall I build this?", {
+  const root = await appendComment(served, "Shall I build this?", {
     author: "agent",
     anchor: { element: "passage", quote: "latency budgets" },
   });
@@ -951,8 +963,8 @@ async function answeredInCard(page: Page, serve: ServeFixture) {
   await sending(page, "the go-ahead", () => page.keyboard.press("ControlOrMeta+Enter"));
   await expect(card).toContainText("Yes, build it.");
   return async () => {
-    appendAgentReply(served, root, LAST_WORD);
-    served.appendEvent({
+    await appendAgentReply(served, root, LAST_WORD);
+    await served.appendEvent({
       kind: "resolve",
       author: "agent",
       agent: "Codex",

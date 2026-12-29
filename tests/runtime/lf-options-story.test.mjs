@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept, RecordAction, TakeBack } from "/runtime/effect-widget.js";
+import { Kept, RecordAction } from "/runtime/effect-widget.js";
 import {
   GroupPageFacts,
   Options,
@@ -225,7 +225,7 @@ test("an asked pick takes the options answering with its value, in the asker's w
   );
 });
 
-test("Done marks the set answered, with the words left in the field, and a second press takes that answer back unless the picks have changed", () => {
+test("Done marks the set answered, with the words left in the field, and a second press sends only what has changed", () => {
   /** @param {string[]} value @param {string[]} [words] */
   const done = (value, words = []) =>
     RecordAction.make({
@@ -265,23 +265,29 @@ test("Done marks the set answered, with the words left in the field, and a secon
       .expectExact(done(["ship", "hold"]))
       .resolve(RecordAction, Component.noop),
   );
-  tell(
-    {
-      multiple: true,
-      state: reading(["hold", "ship"], sent(["ship", "hold"])),
-    },
-    (s) =>
+  for (const state of [
+    reading(["hold", "ship"], sent(["ship", "hold"])),
+    // The pick Done sent was refused, so no pick stands to differ from it.
+    reading([], sent(["ship"])),
+  ])
+    tell({ multiple: true, state }, (s) =>
       s
         .send({ _tag: "PressedDone" })
-        .expectExact(TakeBack.make({ verb: "answer" }))
-        .resolve(TakeBack, Component.noop),
-  );
-  // The pick Done sent was refused, so no pick stands to differ from it.
-  tell({ multiple: true, state: reading([], sent(["ship"])) }, (s) =>
+        .expectExact(read)
+        .resolve(ReadUnsent, { _tag: "Finished", text: "" })
+        .expectNone(),
+    );
+  tell({ multiple: true, state: reading(["ship"], sent(["ship"])) }, (s) =>
     s
       .send({ _tag: "PressedDone" })
-      .expectExact(TakeBack.make({ verb: "answer" }))
-      .resolve(TakeBack, Component.noop),
+      .expectExact(read)
+      .resolve(ReadUnsent, { _tag: "Finished", text: "Ask Ben" })
+      .expectExact(
+        chose(["ship"], "Answered “Ask Ben”", ["Ask Ben"]),
+        done(["ship"], ["Ask Ben"]),
+      )
+      .resolve(RecordAction, Component.noop)
+      .resolve(RecordAction, Component.noop),
   );
   tell(
     {

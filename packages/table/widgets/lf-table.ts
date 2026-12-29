@@ -328,7 +328,9 @@ const Table = Html.component({
         RecordAction.make({
           verb: "done",
           detail: {
-            answered: Object.fromEntries(answered.map(({ id, ruling }) => [id, ruling])),
+            answered: Object.fromEntries(
+              answered.map(({ id, ruling }) => [id, ruling]),
+            ),
             changed: changed.map(({ id }) => id),
             left: Object.fromEntries(
               left.map(({ id, recommended }) => [id, recommended || null]),

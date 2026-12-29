@@ -739,7 +739,7 @@ test("unread news outranks a thread draft on its margin entry", async ({
   await expect(dot).toHaveAttribute("data-lf-drafts", "");
   await expect(dot).toHaveCSS("background-color", faint);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Codex",

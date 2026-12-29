@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Page, Route } from "playwright/test";
 import { storedDrafts } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import type { IsolatedSession } from "../../harness/session.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
@@ -44,7 +44,7 @@ for (const back of ["as they type on", "without another key", "in a file they le
       ["b", other],
     ] as const) {
       fs.writeFileSync(at, "Notes.\n", "utf8");
-      await runLeaf(["file", "bind", served.pageDir, name, at], isolatedSession.env);
+      await served.run(["file", "bind", served.pageDir, name, at]);
     }
     await openPage(page, served.baseUrl);
     const status = page.locator("#notes .lf-file-editor-status");
@@ -92,10 +92,7 @@ test("a version adds a file to an open editor, and takes one with unsaved words 
     return at;
   });
   for (const [n, name] of ["a", "b"].entries())
-    await runLeaf(
-      ["file", "bind", served.pageDir, name, files[n]!],
-      isolatedSession.env,
-    );
+    await served.run(["file", "bind", served.pageDir, name, files[n]!]);
   await openPage(page, served.baseUrl);
   const line = (text: string) => page.locator("#notes .cm-line", { hasText: text });
   const status = page.locator("#notes .lf-file-editor-status");
@@ -157,7 +154,7 @@ test("a version that takes an editor out keeps the words typed just before", asy
   );
   const file = path.join(isolatedSession.dir, "a.md");
   fs.writeFileSync(file, "Notes.\n", "utf8");
-  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  await served.run(["file", "bind", served.pageDir, "a", file]);
   await openPage(page, served.baseUrl);
   await page.locator("#notes .cm-line", { hasText: "Notes." }).click();
   await page.keyboard.press("End");
@@ -195,7 +192,7 @@ test("Save draft keeps the reader's words on the line both changed, and the file
     fs.renameSync(`${file}.next`, file);
   };
   write("Gate", "Signs", "Pavement", "Pump", "Lights");
-  await runLeaf(["file", "bind", served.pageDir, "list", file], isolatedSession.env);
+  await served.run(["file", "bind", served.pageDir, "list", file]);
   await openPage(page, served.baseUrl);
   const list = page.locator("#list");
   const lines = list.locator(".lf-file-editor-edit .cm-line");
@@ -263,7 +260,7 @@ test("words typed with no signal are there when the page is opened again", async
   );
   const file = path.join(isolatedSession.dir, "a.md");
   fs.writeFileSync(file, "One\nTwo\n", "utf8");
-  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  await served.run(["file", "bind", served.pageDir, "a", file]);
   const context = await browser.newContext();
   const silent = () => {};
   const open = async () => openPage(await context.newPage(), served.baseUrl);
@@ -316,7 +313,7 @@ test("words two tabs kept and saved don't return once the file changes back", as
   );
   const file = path.join(isolatedSession.dir, "a.md");
   fs.writeFileSync(file, "Plan.\n", "utf8");
-  await runLeaf(["file", "bind", served.pageDir, "a", file], isolatedSession.env);
+  await served.run(["file", "bind", served.pageDir, "a", file]);
   const context = await browser.newContext();
   const status = (page: Page) => page.locator("#notes .lf-file-editor-status");
   const one = await openPage(await context.newPage(), served.baseUrl);
@@ -371,7 +368,7 @@ for (const where of ["where it arose", "on another device that opens the page"])
     const file = path.join(isolatedSession.dir, "checklist.md");
     const read = () => fs.readFileSync(file, "utf8");
     fs.writeFileSync(file, "Gate\nSigns\nPump\n", "utf8");
-    await runLeaf(["file", "bind", served.pageDir, "list", file], isolatedSession.env);
+    await served.run(["file", "bind", served.pageDir, "list", file]);
     await openPage(page, served.baseUrl);
     const line = (on: Page, text: string) =>
       on.locator("#list .lf-file-editor-edit .cm-line", { hasText: text });
@@ -430,7 +427,7 @@ async function openLines(
     fs.renameSync(`${file}.next`, file);
   };
   write(...lines);
-  await runLeaf(["file", "bind", served.pageDir, "a", file], session.env);
+  await served.run(["file", "bind", served.pageDir, "a", file], { env: session.env });
   await openPage(page, served.baseUrl);
   return {
     served,
@@ -620,7 +617,7 @@ test("a reload reopens the file the reader had open, unless the address names an
   for (const name of ["a", "b"]) {
     const file = path.join(isolatedSession.dir, `${name}.md`);
     fs.writeFileSync(file, `${LONG.join("\n")}\n`, "utf8");
-    await runLeaf(["file", "bind", served.pageDir, name, file], isolatedSession.env);
+    await served.run(["file", "bind", served.pageDir, name, file]);
   }
   await openPage(page, served.baseUrl);
   page.on("dialog", (dialog) => dialog.accept());

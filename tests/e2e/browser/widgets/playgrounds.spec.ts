@@ -955,7 +955,7 @@ test("a secret typed in a playground stays in its field", async ({
     anchor: { element: "account" },
   });
   const frozen = await served.freezeEvent(asked.id);
-  await onlyInTheirFields(frozen);
+  await onlyInTheirFields(JSON.stringify(frozen));
 
   for (const [name, values] of [
     ["account", { who: "Ada" }],
@@ -969,10 +969,7 @@ test("a secret typed in a playground stays in its field", async ({
   expect(await shown()).toEqual({ ...typed, who: "Ada" });
 
   const copyPath = path.join(isolatedSession.dir, "copy.html");
-  await runLeaf(
-    ["page", "export", served.pageDir, "--runtime", "-o", copyPath],
-    isolatedSession.env,
-  );
+  await served.run(["page", "export", served.pageDir, "--runtime", "-o", copyPath]);
   await onlyInTheirFields(fs.readFileSync(copyPath, "utf8"));
 
   await reloadReady(page);
@@ -2537,7 +2534,10 @@ test("built code reader design comment keeps its identity after revision", async
   await expect(head).not.toHaveAttribute("data-lf-detached", "");
 });
 
-test("a press in flight reads as sent, and a second one leaves it so", async ({ page, serve }) => {
+test("a press in flight reads as sent, and a second one leaves it so", async ({
+  page,
+  serve,
+}) => {
   const served = await openServed(serve, page, PLAYGROUND_PAGE);
   const choose = page.locator("#card-playground [data-lf-playground-submit]");
   await holdRoutes(page, "**/api/event", async (held) => {

@@ -1,17 +1,17 @@
 /**
- * Structured finding formatting, undrawn-part thread checks, and screen
- * summary formatting for browser render checks.
+ * Structured finding formatting and undrawn-part thread checks for browser
+ * render checks. Kept free of `server/storage/`, `server/source/`, and `bun:*`
+ * imports so Node Playwright tests can load it directly.
  */
-import { Path, Predicate } from "effect";
+import { Predicate } from "effect";
+import type { ServedAnchor } from "../../browser/types/contract";
 import {
   formatQuoted,
   formatSamplePrefix,
   type SourceFinding,
 } from "../platform/refusals";
-import type { DrawnVisual } from "../records/render-reading";
-import type { FoldedThread } from "../records/threads";
+import type { DrawnVisual } from "../records/render-reading-schema";
 import { makeFinding, type RenderFinding } from "./findings";
-import type { SavedScreens } from "./screens";
 
 const GUARANTEES = {
   data: "each widget reads the data its markup names, in its declared contract",
@@ -359,7 +359,11 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
 
 /** Report open threads standing on a visual part that the drawn visual omitted. */
 export const undrawnThreadFindings = (
-  threads: ReadonlyArray<FoldedThread>,
+  threads: ReadonlyArray<{
+    readonly id: string;
+    readonly resolved: unknown;
+    readonly anchor: ServedAnchor;
+  }>,
   visuals: Readonly<Record<string, DrawnVisual>>,
 ): ReadonlyArray<RenderFinding> => {
   const findings: Array<RenderFinding> = [];
@@ -390,27 +394,4 @@ export const undrawnThreadFindings = (
     }
   }
   return findings;
-};
-
-/** Format saved screen entries into Leaf's grouped `browser.screens` JSON shape. */
-export const formatScreensJson = (
-  screens: SavedScreens,
-  pathService: Path.Path,
-  next?: string,
-): Record<string, unknown> => {
-  const views: Array<{ readonly shows: string; readonly files: Array<string> }> = [];
-  for (const { file, label } of screens.files) {
-    const base = pathService.basename(file);
-    const last = views[views.length - 1];
-    if (last !== undefined && last.shows === label) {
-      last.files.push(base);
-    } else {
-      views.push({ shows: label, files: [base] });
-    }
-  }
-  return {
-    directory: screens.directory,
-    views,
-    ...(next !== undefined ? { next } : {}),
-  };
 };

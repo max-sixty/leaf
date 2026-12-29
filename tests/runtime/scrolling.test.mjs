@@ -16,7 +16,9 @@ import {
   fingerWheel,
   followEnd,
   readerScroll,
+  scrollChoices,
   scrollsFor,
+  steeredSince,
   stepTo,
 } from "/runtime/dom/scrolling.js";
 
@@ -233,5 +235,30 @@ test("an entry drawn during a glide keeps the reader at the end only where the g
   assert.equal(top, 220, "u was taken back to the end");
   finishGlides();
   end.stop();
+  box.remove();
+});
+
+test("a landing takes its box from a scroll key's sequence that moved nothing", () => {
+  // ArrowDown in a list starts the page's sequence though the list takes the key, and an
+  // undo's landing within the quiet spell after it is Leaf's, not the reader's: counted
+  // as the reader's, it let go of the control the landing focused (#12505).
+  const box = document.createElement("div");
+  document.body.append(box);
+  let top = 0;
+  Object.defineProperties(box, {
+    scrollTop: { get: () => top },
+    scrollHeight: { get: () => 1000 },
+    clientHeight: { get: () => 100 },
+  });
+  box.scrollTo = (/** @type {ScrollToOptions} */ { top: to = top }) => {
+    top = to;
+  };
+  aimScroll(box, new window.KeyboardEvent("keydown", { key: "ArrowDown" }));
+  stepTo(box, 400);
+  const landed = scrollChoices();
+  box.dispatchEvent(new window.Event("scroll"));
+  assert.equal(readerScroll(box), null);
+  assert.equal(steeredSince(landed), false, "the landing's scroll was the reader's");
+  box.dispatchEvent(new window.Event("scrollend"));
   box.remove();
 });

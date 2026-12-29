@@ -2817,18 +2817,12 @@ flowchart TD
     "record": {"kind": "attribute", "attr": "selected"},
     "words": true
   },
-  "answer": {
-    "detail": {"properties": {
-      "value": {"type": "array", "items": {"type": "string"}},
-      "words": {"type": "array", "items": {"type": "string"}}
-    }}
+  "mark": {
+    "record": {"kind": "attribute", "attr": "selected"},
+    "words": true
   }
 },
-"question": {
-  "answer": "choose",
-  "when": {"settled": [false]},
-  "receipt": true
-}
+"question": "choose"
 </code></pre>
                 <lf-note at="2"
                   >The verb's name, which the widget sends as the event's
@@ -2848,30 +2842,17 @@ flowchart TD
                   list in <code>detail.words</code>.</lf-note
                 >
                 <lf-note at="6"
-                  ><code>answer</code> is the Done press that closes a
-                  <code>multiple</code> choice. It carries the picks and words it sends,
-                  so the question opens again once the user changes them.</lf-note
+                  >Each pick in a <code>multiple</code> choice, before Done sends them.
+                  It is neither the answer nor a task, so Leaf saves it and tells nobody
+                  until the user sends something.</lf-note
                 >
-                <lf-note at="13"
-                  >The widget decides whether its question is answered. After each pick,
-                  Done or undo, Leaf calls the module's static <code>answered</code> and
-                  sends the result with the action. A single choice is answered once the
-                  user picks an option or types an answer, and a
-                  <code>multiple</code> one once the user presses Done. An option the
-                  author pre-selected answers nothing.</lf-note
-                >
-                <lf-note at="14"
-                  >The question's typed answer comes from the current
-                  <code>choose</code> value.</lf-note
-                >
-                <lf-note at="15"
-                  >The widget asks only while its markup lacks <code>settled</code>, the
-                  attribute the agent adds once it has carried the decision
-                  out.</lf-note
-                >
-                <lf-note at="16"
-                  >The widget shows on the pick whether the agent has it, with one tick
-                  or two, so the margin adds no Queued or Delivered mark.</lf-note
+                <lf-note at="11"
+                  >The widget asks, and <code>choose</code> answers: the pick itself, or
+                  the Done press that sends a <code>multiple</code> choice's picks. The
+                  answer stands until the user clears it, undoes it, or a revision asks
+                  again. An option the author pre-selected answers nothing, and an
+                  <code>lf-options</code> marked <code>settled</code> asks
+                  nothing.</lf-note
                 >
               </lf-code>
               <p id="coordinate">
@@ -2966,15 +2947,14 @@ flowchart TD
                to paste here, when the door would store anything different:
                server/source/product-page.test.ts -->
                 <lf-code id="captured-log">
-                  <pre><code class="language-json">{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
+                  <pre><code class="language-json">{"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},
- "says": "Answered “After the canary is healthy”", "answered": true, "attempt": "1f82bf7ba6828718a418aa6076e29c63", "author": "user",
- "id": "f541943a",
+ "says": "After the canary is healthy", "attempt": "1f82bf7ba6828718a418aa6076e29c63",
+ "id": "f541943a", "ts": "2026-09-23T22:09:53-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
    "depends": ["ship"],
    "state": {"origin": "lf-options",
-     "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
      "detail": {"type": "object",
@@ -2987,17 +2967,17 @@ flowchart TD
        "required": ["value"],
        "additionalProperties": false}},
    "answer": null},
+ "attention": true,
  "facts": {"says": {}, "names": {}},
- "attention": true, "ts": "2026-09-23T22:09:53-07:00", "seq": 2}
-{"kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
+ "seq": 2}
+{"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
- "says": "Chose “Later”", "answered": true, "attempt": "26e7a30143df35cda03ec8b7b164f2b6", "author": "user",
- "id": "0450d79c",
+ "says": "Later", "attempt": "26e7a30143df35cda03ec8b7b164f2b6",
+ "id": "0450d79c", "ts": "2026-09-23T22:09:54-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
    "depends": ["ship", "ship-later"],
    "state": {"origin": "lf-options",
-     "decides": false,
      "unit": "widget",
      "record": {"kind": "attribute", "attr": "selected"},
      "detail": {"type": "object",
@@ -3010,22 +2990,22 @@ flowchart TD
        "required": ["value"],
        "additionalProperties": false}},
    "answer": null},
+ "attention": true,
  "facts": {"says": {"ship-later": "Later Next week, after the load test."},
    "names": {"ship-later": "Later"}},
- "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 3}
-{"kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c", "answered": true, "author": "user",
- "id": "6d9e1f06", "attention": true, "ts": "2026-09-23T22:09:54-07:00", "seq": 4}
-{"kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "f541943a", "answered": false, "author": "user",
- "id": "935db19d", "attention": true, "ts": "2026-09-23T22:09:55-07:00", "seq": 5}
-</code></pre>
+ "seq": 3}
+{"author": "user", "kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c",
+ "id": "6d9e1f06", "ts": "2026-09-23T22:09:54-07:00", "attention": true, "seq": 4}
+{"author": "user", "kind": "undo", "attempt": "5a3b1fb07f32ba1933b472b288a03e36", "undoes": "f541943a",
+ "id": "935db19d", "ts": "2026-09-23T22:09:55-07:00", "attention": true, "seq": 5}</code></pre>
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
                     <code>widget</code>, <code>verb</code>, <code>detail</code>,
                     <code>says</code>, the widget's name for what the user did, which
-                    Undo shows, <code>answered</code>, the widget's word on whether its
-                    question is answered, and <code>attempt</code>, its retry key. Leaf
-                    added the remaining fields. <code>attention</code> records whether
-                    the agent must hear of the event, as it must of an answer.</lf-note
+                    Undo and Questions show, and <code>attempt</code>, its retry key.
+                    Leaf added the remaining fields. <code>attention</code> records
+                    whether the agent must hear of the event, as it must of an
+                    answer.</lf-note
                   >
                   <lf-note at="5"
                     >Leaf derives <code>meaning</code> and refuses a sender that
@@ -3047,7 +3027,7 @@ flowchart TD
                     >Leaf generates the eight-hex <code>id</code>; <code>seq</code> is
                     the record's line in the log.</lf-note
                   >
-                  <lf-note at="21"
+                  <lf-note at="20"
                     >The widget said this action answers its question, so it completes
                     the question. <code>null</code> means it closes no thread; a widget
                     with a <code>resolves</code> attribute would name one here.</lf-note
@@ -3431,10 +3411,10 @@ flowchart TD
             <section id="stages">
               <h2>Stages of an update</h2>
               <p id="stages-lede" class="gist">
-                A label beside each comment or widget update records its delivery and
-                handling from recorded evidence alone.
+                A label beside each comment or answer records its delivery and handling
+                from recorded evidence alone.
                 <strong>On it</strong> relays the agent’s own word, with the age of the
-                line that said it; italic labels are Leaf’s observations. A pick in
+                line that said it; italic labels are Leaf’s observations. An answer in
                 <code>lf-options</code> shows one tick in place of
                 <em>Queued for Claude</em> and two in place of <em>Delivered</em>.
               </p>
@@ -3778,12 +3758,12 @@ flowchart TD
                 </tbody>
               </table>
               <p id="progress-lists-answer">
-                The user answers a question in the widget or thread that asks it, or on
-                its card in Questions; Leaf adds no control of its own for ending one. A
-                widget’s question is answered when the widget says so
-                (<code>question</code>): after a pick, or after Done on a multi-select
-                choice. A question in a thread is answered by the user’s reply there, in
-                words or a reaction such as 👍. The agent ends its own tasks with
+                The user answers a question in the widget or thread that asks it, where
+                its card in Questions takes them; Leaf adds no control of its own for
+                ending one. A widget’s question is answered by the verb its
+                <code>question</code> names: a pick, or Done on a multi-select choice. A
+                question in a thread is answered by the user’s reply there, in words or
+                a reaction such as 👍. The agent ends its own tasks with
                 <code>leaf task status ... done|failed|dropped</code>, settles the
                 user’s answer on a page widget with
                 <code>leaf task status ... &lt;event-id&gt; done</code>, and ends a
@@ -7214,7 +7194,7 @@ flowchart LR
     "verbs": {
       "decide": { "record": { "attr": "verdict" } }
     },
-    "question": { "answer": "decide" },
+    "question": "decide",
     "visual": { "prefixes": ["choice:"] },
     "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
@@ -7257,10 +7237,10 @@ flowchart LR
                     >The widget asks the user something, where one that only records
                     would leave <code>question</code> out. The question is the heading
                     of the group around the widget, and it stays in Questions, the
-                    user’s list of everything waiting on them, until it is answered.
-                    <code>answer</code> names the verb whose value is the answer, so the
-                    question is answered once <code>decide</code> has one. Leaf then
-                    delivers that answer to the agent.</lf-note
+                    user’s list of everything waiting on them, until it is answered. It
+                    names the verb that answers, so a press of
+                    <code>decide</code> answers the question. Leaf then delivers that
+                    answer to the agent.</lf-note
                   >
                   <lf-note at="13"
                     >Each button is a part of the widget that a user can comment on, and
@@ -7311,7 +7291,7 @@ const Verdict = Html.component({
             RecordAction.make({
               verb: "decide",
               detail: { value },
-              says: `Chose “${label}”`,
+              says: label,
             }).pipe(Command.asNoop),
           ),
   },

@@ -394,7 +394,7 @@ for (const touch of [false, true]) {
 
     // A finger pans a capture at 100% without opening it.
     await imageOptions(shot).tap();
-    await shot.getByRole("button", { name: "100%", exact: true }).tap();
+    await shot.getByRole("radio", { name: "100%", exact: true }).tap();
     const viewport = shot.locator(".lf-shotviewport").first();
     await viewport.scrollIntoViewIfNeeded();
     const box = await boxOf(viewport);

@@ -1,13 +1,7 @@
 /* The work reading puts active tasks first. Keep its order, including
  * replies and tasks outside the plan. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import {
-  agentName,
-  answerWords,
-  nameOf,
-  readWork,
-  sourceById,
-} from "/runtime/widget-api.js";
+import { agentName, nameOf, readWork, sourceById } from "/runtime/widget-api.js";
 import {
   defineWidget,
   drawRoot,
@@ -17,30 +11,29 @@ import {
 import { OpenThread } from "/runtime/threads.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { drawInline, inlineText } from "/runtime/lib/inline.js";
-import type { Work as PageWork } from "./plan.js";
-
-type Row = PageWork["tasks"][number];
+import { taskSummary, type TaskRow } from "./plan.js";
 
 const Work = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
     const { phase, work } = readWork(get);
-    const describe = (row: Row) => {
+    const describe = (row: TaskRow) => {
       const { record: item, question, status } = row;
       const { id, thread, source } = item;
       const subject = "subject" in source ? source.subject : source;
       const { state, outcome, reason } = item;
       const title = nameOf(get, item);
       const running = state === "running" && reason === null;
-      const detail = state === "on_hold" ? status?.text : row.detail;
+      const summary = taskSummary(row);
       return {
         id,
         title,
         // Only the current answer has words. Earlier updates to the same widget
         // and a pending answer without an event have no attributable value.
-        answer: question?.source.kind === "widget" ? answerWords(get, question) : "",
-        detail: inlineText(detail) === inlineText(title) ? null : detail,
-        status: state === "on_hold" ? "On hold" : status?.text,
+        answer: question?.source.kind === "widget" ? (question.answer?.says ?? "") : "",
+        detail:
+          inlineText(summary.detail) === inlineText(title) ? null : summary.detail,
+        status: summary.status,
         voice: status?.voice,
         tone: running
           ? "active"

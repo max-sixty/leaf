@@ -218,11 +218,6 @@ lf-fleet {
     text-align: start;
   }
 
-  .lf-fleet-band-head {
-    display: flex;
-    color: var(--lf-muted);
-  }
-
   .lf-fleet-band-toggle {
     gap: var(--lf-sp-1);
   }
@@ -1083,72 +1078,21 @@ lf-fleet {
     text-decoration: none;
   }
 
-  /* The New session dialog: a sheet standing near the window's top, as Leaf's own
-   * dialogs do, its prompt first and the fields the agent may fill in under it. */
+  /* The New session dialog: Leaf's comment box near the window's top, with the pictures
+   * pasted into it hung below, as a comment on a page hangs them. */
   .lf-fleet-composer {
-    --lf-fleet-composer-top: max(10dvh, 12px);
     position: fixed;
-    inset: var(--lf-fleet-composer-top) 0 auto;
+    inset: max(10dvh, 12px) 0 auto;
     inline-size: min(34rem, calc(100% - 24px));
-    max-block-size: calc(100dvh - var(--lf-fleet-composer-top) - 12px);
-    box-sizing: border-box;
     margin: 0 auto;
-    padding: 14px;
-    flex-direction: column;
-    /* Under a finger, the reach of a pasted picture's removal mark runs a few pixels
-     * past the sheet's padding, so the sheet clips sideways rather than scroll. */
-    overflow: hidden auto;
-    border: 1px solid var(--lf-border);
-    border-radius: var(--lf-r);
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
-    box-shadow: var(--lf-raise-2);
-    font: var(--lf-font-ui);
-  }
-
-  .lf-fleet-composer[open] {
-    display: flex;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
   }
 
   .lf-fleet-composer::backdrop {
     background: var(--lf-shade);
-  }
-
-  /* The sheet's parts stand apart by their own margins rather than a gap, which would
-   * also stand between the prompt and the pictures pasted under it. */
-  .lf-fleet-composer-title {
-    margin: 0 0 var(--lf-sp-3);
-    padding-inline-end: 2rem;
-    font: var(--lf-font-title);
-  }
-
-  .lf-fleet-composer-close {
-    position: absolute;
-    inset-block-start: 10px;
-    inset-inline-end: 10px;
-  }
-
-  .lf-fleet-composer-fields {
-    margin-block-start: var(--lf-sp-3);
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-    gap: var(--lf-sp-2) var(--lf-sp-3);
-  }
-
-  .lf-fleet-composer-field {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-inline-size: 0;
-  }
-
-  .lf-fleet-composer-field > span {
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-  }
-
-  .lf-fleet-composer-field > :is(input, select) {
-    inline-size: 100%;
   }
 }
 

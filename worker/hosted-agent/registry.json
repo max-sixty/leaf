@@ -7,6 +7,28 @@
         },
         {
           "when": {
+            "required": ["sent"]
+          },
+          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say. Where they changed it again after writing to you, the one before their words is what those are about."
+        },
+        {
+          "when": {
+            "required": ["detail"],
+            "properties": {
+              "detail": {
+                "required": ["value"],
+                "properties": {
+                  "value": {
+                    "const": null
+                  }
+                }
+              }
+            }
+          },
+          "text": "The user cleared their answer, so the question asks again. If you acted on the answer, undo or redo what depended on it."
+        },
+        {
+          "when": {
             "required": ["detail"],
             "properties": {
               "detail": {
@@ -14,7 +36,7 @@
               }
             }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated` without `required`, which would ask them again. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
         },
         {
           "when": {
@@ -47,7 +69,11 @@
               {
                 "not": {
                   "required": ["detail"],
-                  "properties": { "detail": { "required": ["unmerged"] } }
+                  "properties": {
+                    "detail": {
+                      "required": ["unmerged"]
+                    }
+                  }
                 }
               }
             ]
@@ -67,47 +93,6 @@
         },
         {
           "when": {
-            "not": {
-              "anyOf": [
-                {
-                  "required": ["answer"]
-                },
-                {
-                  "required": ["command"]
-                }
-              ]
-            }
-          },
-          "text": "This action owes no answer of its own."
-        },
-        {
-          "when": {
-            "required": ["command"],
-            "not": {
-              "anyOf": [
-                {
-                  "required": ["answer"]
-                },
-                {
-                  "required": ["meaning"],
-                  "properties": {
-                    "meaning": {
-                      "required": ["scope"],
-                      "properties": {
-                        "scope": {
-                          "const": "thread"
-                        }
-                      }
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "text": "They handed work over. Answer it with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they handed over is in `detail`."
-        },
-        {
-          "when": {
             "required": ["waiting"]
           },
           "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."
@@ -121,9 +106,9 @@
         },
         {
           "when": {
-            "required": ["discussed"]
+            "required": ["questions"]
           },
-          "text": "The user's decisions in `discussed` are what their message is about, so they left Questions when the user wrote and return there once you answer, unless an open task names them in `gates`. Where your answer is a `--task` that one of them waits on, such as what the user asked to see before deciding or carrying out an answer they gave in words, add `--gates <id>` for it: the decision then stays out of Questions until the task ends. Leave out one the user can decide now."
+          "text": "The batch's `questions` are what the page still asks the user. Each stands in Questions, the user's list, except while you owe an answer about it or an open task of yours names it in `gates`. It belongs there while you would act on an answer given now. So where your answer is a `--task`, add `--gates <id>` for each question whose answer has to wait for that task: the task redraws, settles or carries out what it asks, the user wants the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it. That question leaves Questions at once and returns when the task ends, if the page still asks it. Leave the others there, since the user may be about to answer one: a question the task touches only in part, such as one row of a table, or one whose pick you would act on now."
         },
         {
           "when": {
@@ -145,7 +130,7 @@
           "when": {
             "required": ["on_hold"]
           },
-          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
         }
       ],
       "status": [
@@ -177,7 +162,7 @@
           "when": {
             "required": ["on_hold"]
           },
-          "text": "Your tasks in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
+          "text": "Your tasks in the batch's `on_hold` are on hold, with any reason in `detail`. Where this input is what one waits on, or ends it, it frees that task: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a task this input doesn't free."
         }
       ]
     }

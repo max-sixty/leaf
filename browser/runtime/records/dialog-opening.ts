@@ -64,7 +64,9 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { clearSelection } from "../dom/native-selection.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
+import { actionPress } from "../lib/controls.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
+import { onPressOutside } from "../lib/press-outside.js";
 import type { Caret } from "../base/held-place.js";
 
 /** The key of the history entry the user stands on. */
@@ -158,7 +160,8 @@ type HeldWords = { readonly query: string; readonly caret: Caret | null };
  *  `key` of `opening` once a committed move takes the user off the place it opened on
  *  (`place`, defaulting to `opening.place`): it closes the `<dialog>` and sets the
  *  opening to what `end` makes of it and the words in its `search` (defaulting to
- *  `null`). */
+ *  `null`). It also cancels the `<dialog>` at the click of a press outside it
+ *  (lib/press-outside.js). */
 export const keepPlace = <
   O extends { readonly key: number; readonly place?: EntryPlace },
 >(
@@ -194,6 +197,12 @@ export const keepPlace = <
           registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
         };
         navigation?.addEventListener("currententrychange", left);
+        // A press outside puts the dialog away as Escape does, through its `cancel`.
+        onPressOutside(
+          dialog,
+          () => dialog.dispatchEvent(new Event("cancel", { cancelable: true })),
+          yield* Effect.abortSignal,
+        );
         yield* Effect.addFinalizer(() =>
           Effect.sync(() =>
             navigation?.removeEventListener("currententrychange", left),
@@ -204,16 +213,17 @@ export const keepPlace = <
       }),
   );
 
-/** The native modal `<dialog>` shell shared by Leaf's chrome dialogs: `lf-ui`,
- *  `aria-label`, `closedby="any"` (backdrop click dismissal), key scope, `.modal(open)`,
- *  intercepted `cancel`, `close`, and `keepPlace` mounted directly on the `<dialog>`.
- *  Returns the element builder so callers chain dialog-specific attributes and
- *  `.children(...)`. */
+/** The native modal `<dialog>` shell shared by Leaf's chrome dialogs: their one look
+ *  (`lf-dialog`, chrome.css) unless it `fills` the window, `aria-label`, key scope,
+ *  `.modal(open)`, intercepted `cancel`, `close`, and `keepPlace` mounted directly on the
+ *  `<dialog>`. Returns the element builder so callers chain dialog-specific attributes
+ *  and `.children(...)`. */
 export function modalDialog<Msg, R = never>(
   h: Html.H<Msg>,
   {
     ref,
     className,
+    fills = false,
     label,
     scope,
     open,
@@ -223,6 +233,7 @@ export function modalDialog<Msg, R = never>(
   }: {
     readonly ref: Renderer.Ref<HTMLDialogElement>;
     readonly className: string;
+    readonly fills?: boolean;
     readonly label: string;
     readonly scope: string;
     readonly open: boolean;
@@ -233,15 +244,34 @@ export function modalDialog<Msg, R = never>(
 ) {
   return h.dialog
     .ref(ref)
-    .class(`lf-ui ${className}`)
+    .class(`lf-ui ${fills ? "" : "lf-dialog "}${className}`)
     .attr("aria-label", label)
-    .attr("closedby", "any")
     .attr(KEY_SCOPE, scope)
     .modal(open)
     .on("cancel", onCancel, { preventDefault: "always" })
     .on("close", onClose)
     .onMount(place);
 }
+
+/** A dialog's head: its `name`, then its Close, which `close` gives a ref and a press. */
+export const dialogHead = <Msg>(
+  h: Html.H<Msg>,
+  name: string,
+  close: Parameters<typeof actionPress<Msg>>[5],
+) =>
+  h.div
+    .class("lf-dialog-head")
+    .children(
+      h.strong.class("lf-dialog-title").children(name),
+      actionPress(
+        h,
+        "symbol",
+        "",
+        `Close ${name}`,
+        { key: "close", action: "close" },
+        close,
+      ),
+    );
 
 const SlotMessage = UiSchema.TaggedEnum({
   Closed: { key: Schema.Number },

@@ -193,7 +193,7 @@ export interface PageFacts {
   readonly started: ReadonlyArray<{
     readonly item: string;
     readonly about: string;
-    readonly line: string;
+    readonly line: string | null;
   }>;
   readonly owed: ReadonlyArray<string>;
   readonly text: string;
@@ -383,7 +383,11 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     if (task.state === "ended" || task.start !== null) continue;
     owed.push(
       `${task.id}, "${task.prompt.text ?? ""}"` +
-        (task.waiting_on ? `, on hold for: ${task.waiting_on}` : ""),
+        (task.state === "on_hold"
+          ? task.detail
+            ? `, on hold for: ${task.detail}`
+            : ", on hold"
+          : ""),
     );
   }
 
@@ -438,7 +442,11 @@ export const formatPageBlock = (facts: PageFacts): string => {
   }
   parts.push(
     "Started items, which the page shows as under way, each with its line:\n" +
-      bullets(facts.started.map((s) => `${s.item}, ${s.about}: "${s.line}"`)),
+      bullets(
+        facts.started.map((s) =>
+          s.line ? `${s.item}, ${s.about}: "${s.line}"` : `${s.item}, ${s.about}`,
+        ),
+      ),
   );
   if (facts.owed.length > 0) {
     parts.push(

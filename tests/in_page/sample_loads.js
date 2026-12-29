@@ -1,51 +1,48 @@
-/* Compiled from sample_loads.ts by build/typescript.mjs; edit that file. */ /* What a live sample tells the page's scripts as its page loads: `SAMPLE_READY`, from
-   the sample's own element, with the sample in its detail (`SampleLoad`), which the
-   `lf-sample` widget's module names. The page loads that module as a sample draws, so
-   this module takes only its types, which hold the name it spells here, and the
-   detail it reads, to the widget's. */
+/* Compiled from sample_loads.ts by build/typescript.mjs; edit that file. */ /* Which live sample's page loads next, read from the load state its `lf-sample` wears. */
 
 
-const READY                      = "lf-sample-ready";
+// The first sample loaded since `watch`, null until one is, and undefined before `watch`.
+let first                           ;
 
-
-// The first sample heard since `hear`, null until one says it, and undefined before
-// `hear`.
-let first                          ;
-
-/** Hear the next sample that says its page loaded, and whether the page stood
- *  presented as it said so, forgetting any heard. */
-export function hear()       {
+/** Watch for the next sample whose page loads, and whether the page stood presented as
+ *  it did, forgetting any seen. */
+export function watch()       {
   first = null;
-  document.addEventListener(
-    READY,
-    (event) => {
-      if (!(event instanceof CustomEvent))
-        throw new Error(`${READY} came without its detail`);
-      const { sample }             = event.detail;
-      first = { sample, presented: document.body.hasAttribute("data-lf-presented") };
-    },
-    { once: true },
-  );
+  const observer = new MutationObserver((records) => {
+    for (const { target } of records) {
+      if (!(target instanceof Element)) continue;
+      if (target.getAttribute("data-lf-load-state") !== "ready") continue;
+      first = {
+        sample: target,
+        presented: document.body.hasAttribute("data-lf-presented"),
+      };
+      observer.disconnect();
+      return;
+    }
+  });
+  observer.observe(document, {
+    subtree: true,
+    attributeFilter: ["data-lf-load-state"],
+  });
 }
 
-const heard = () => {
-  if (first === undefined) throw new Error("nothing hears the samples' loads");
-  if (!first) throw new Error("no sample has said its page loaded");
+const loaded = () => {
+  if (first === undefined) throw new Error("nothing watches the samples load");
+  if (!first) throw new Error("no sample's page has loaded");
   return first;
 };
 
-/** Whether a sample has said its page loaded since `hear`. */
-export function heardReady()          {
+/** Whether a sample's page has loaded since `watch`. */
+export function hasLoaded()          {
   return Boolean(first);
 }
 
-/** Whether the first sample that said its page loaded since `hear` is `sample`. */
-export function firstReadyFrom(sample         )          {
-  return heard().sample === sample;
+/** Whether the first sample whose page loaded since `watch` is `sample`. */
+export function firstLoadedIs(sample         )          {
+  return loaded().sample === sample;
 }
 
-/** Whether the page stood presented when the first sample said its page loaded since
- *  `hear`. */
-export function presentedAtFirstReady()          {
-  return heard().presented;
+/** Whether the page stood presented when the first sample's page loaded since `watch`. */
+export function presentedAtFirstLoad()          {
+  return loaded().presented;
 }

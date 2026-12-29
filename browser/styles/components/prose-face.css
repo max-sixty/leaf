@@ -62,7 +62,9 @@ caption {
 blockquote {
   margin: 18px 0;
   padding: 2px var(--lf-quote-inset);
-  border-inline-start: var(--lf-quote-rule);
+  border: var(--lf-quote-rule);
+  border-block-width: 0;
+  border-inline-end-width: 0;
   color: var(--lf-muted);
   font-style: var(--lf-quote-style);
   --lf-block-frame: 1;

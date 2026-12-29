@@ -80,6 +80,7 @@
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
+import { waitsOnStep } from "../../lib/work-standing.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -268,9 +269,16 @@ function workingMessage(
   // else one that stopped or went quiet, which keeps the line it last said.
   const ownTasks = thread.tasks.filter((item) => item.source.kind === "task");
   const ownRunning = ownTasks.find(inHand);
-  const ownStart = ownRunning?.start ?? null;
+  const ownStart =
+    ownRunning?.start && ownRunning.start.text
+      ? { ...ownRunning.start, text: ownRunning.start.text }
+      : null;
   const stoppedOwnTask =
-    ownTasks.find((item) => item.state === "stalled" && item.start) ?? null;
+    ownTasks.find((item) => item.state === "stalled" && item.start?.text) ?? null;
+  const stoppedOwnStart =
+    stoppedOwnTask?.start && stoppedOwnTask.start.text
+      ? { ...stoppedOwnTask.start, text: stoppedOwnTask.start.text }
+      : null;
 
 
 
@@ -305,23 +313,25 @@ function workingMessage(
             condition: null,
             agent: null,
           }
-        : stopped
-          ? {
-              words: stopped.detail,
-              position: stopped.detail_seq,
-              live: false,
-              condition: workflowWord(stopped, agent),
-              agent: stopped.agent,
-            }
-          : stoppedOwnTask?.start
+        : ownRunning
+          ? progressStep
+          : stopped
             ? {
-                words: stoppedOwnTask.start.text,
-                position: stoppedOwnTask.start.seq,
+                words: stopped.detail,
+                position: stopped.detail_seq,
                 live: false,
-                condition: ownTaskWord(stoppedOwnTask, agent),
-                agent: null,
+                condition: workflowWord(stopped, agent),
+                agent: stopped.agent,
               }
-            : progressStep;
+            : stoppedOwnStart && stoppedOwnTask
+              ? {
+                  words: stoppedOwnStart.text,
+                  position: stoppedOwnStart.seq,
+                  live: false,
+                  condition: ownTaskWord(stoppedOwnTask, agent),
+                  agent: null,
+                }
+              : progressStep;
   if (!step?.words) return null;
   const { words, position, live, condition, agent: speaker } = step;
   const agentMessage = messages.findLast((message) => message.author === "agent");
@@ -329,7 +339,7 @@ function workingMessage(
   // task's line can be user-authored, so it supplies no reply visibility evidence.
   const work = runningLine?.detail
     ? runningLine
-    : !running && !ownStart
+    : !running && !ownRunning
       ? stopped
       : null;
   const progress =
@@ -383,7 +393,7 @@ export function threadReading(thread              , agent        )              
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (server/records/tasks.ts, `ownTaskReading`), and its
   // word opens the task's row in Tasks (messages.js), unless it is a goal that only
-  // waits on one of its steps, which has none (server/records/goals.ts, `waitsOnStep`).
+  // waits on one of its steps, which has none (lib/work-standing.ts, `waitsOnStep`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))
@@ -398,8 +408,7 @@ export function threadReading(thread              , agent        )              
     if (asking.has(message.id)) return { word: leafSays("Waiting on me"), task: null };
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
     if (!task) return null;
-    const listed = task.state !== "waiting" || !task.leading;
-    return { word: ownTaskWord(task, agent), task: listed ? task.id : null };
+    return { word: ownTaskWord(task, agent), task: waitsOnStep(task) ? null : task.id };
   };
   // What ended a step comes from the server (`completed_by`). A held reading keeps a
   // step until the message that ended it is among the messages shown; one its turn

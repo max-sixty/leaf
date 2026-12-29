@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 36,
-    "delivery_clauses_distinct_total_chars": 15567,
+    "delivery_clauses_distinct_total_chars": 16235,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -52,22 +52,22 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
     },
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
-        "events_bytes": 786,
+        "events_bytes": 766,
         "handling_bytes": 1825,
         "threads_bytes": 2,
-        "total_bytes": 3034,
+        "total_bytes": 3011,
       },
       "comment_single": {
         "events_bytes": 517,
-        "handling_bytes": 3399,
+        "handling_bytes": 3477,
         "threads_bytes": 454,
-        "total_bytes": 4791,
+        "total_bytes": 4869,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 3536,
+        "handling_bytes": 3614,
         "threads_bytes": 1033,
-        "total_bytes": 5557,
+        "total_bytes": 5635,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3503,
+      "action_in_thread": 3583,
       "action_page_question": 1769,
-      "comment_untitled": 3344,
-      "edit_rewrite": 3749,
-      "reaction_on_reply": 4073,
-      "reply_titled": 3470,
+      "comment_untitled": 3424,
+      "edit_rewrite": 3829,
+      "reaction_on_reply": 4153,
+      "reply_titled": 3550,
       "resolve": 476,
     },
     "wakes_chars": {
@@ -195,22 +195,6 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
     },
     "c07": {
       "applies_to": [
-        "handling.comment",
-        "handling.reply",
-        "handling.edit",
-      ],
-      "chars": 239,
-      "opening": "The user wrote this while unsubmitted widget work stood",
-      "when": [
-        {
-          "required": [
-            "unsent",
-          ],
-        },
-      ],
-    },
-    "c08": {
-      "applies_to": [
         "handling.reply",
       ],
       "chars": 126,
@@ -219,7 +203,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c09": {
+    "c08": {
       "applies_to": [
         "handling.reply",
       ],
@@ -240,7 +224,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c10": {
+    "c09": {
       "applies_to": [
         "handling.reply",
       ],
@@ -254,7 +238,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c11": {
+    "c10": {
       "applies_to": [
         "handling.reply",
       ],
@@ -268,7 +252,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c12": {
+    "c11": {
       "applies_to": [
         "handling.edit",
       ],
@@ -284,7 +268,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c13": {
+    "c12": {
       "applies_to": [
         "handling.edit",
       ],
@@ -300,7 +284,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c14": {
+    "c13": {
       "applies_to": [
         "handling.edit",
       ],
@@ -326,7 +310,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c15": {
+    "c14": {
       "applies_to": [
         "handling.edit",
       ],
@@ -348,7 +332,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c16": {
+    "c15": {
       "applies_to": [
         "handling.resolve",
       ],
@@ -358,7 +342,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c17": {
+    "c16": {
       "applies_to": [
         "handling.reopen",
       ],
@@ -368,7 +352,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c18": {
+    "c17": {
       "applies_to": [
         "handling.action",
       ],
@@ -378,11 +362,51 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
+    "c18": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 247,
+      "opening": "The user saved this without asking you for anything",
+      "when": [
+        {
+          "required": [
+            "sent",
+          ],
+        },
+      ],
+    },
     "c19": {
       "applies_to": [
         "handling.action",
       ],
-      "chars": 429,
+      "chars": 120,
+      "opening": "The user cleared their answer, so the question asks",
+      "when": [
+        {
+          "properties": {
+            "detail": {
+              "properties": {
+                "value": {
+                  "const": null,
+                },
+              },
+              "required": [
+                "value",
+              ],
+            },
+          },
+          "required": [
+            "detail",
+          ],
+        },
+      ],
+    },
+    "c20": {
+      "applies_to": [
+        "handling.action",
+      ],
+      "chars": 382,
       "opening": "The user's save left out each change in",
       "when": [
         {
@@ -399,7 +423,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c20": {
+    "c21": {
       "applies_to": [
         "handling.action",
       ],
@@ -457,7 +481,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c21": {
+    "c22": {
       "applies_to": [
         "handling.action",
       ],
@@ -476,7 +500,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c22": {
+    "c23": {
       "applies_to": [
         "handling.action",
       ],
@@ -521,7 +545,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c23": {
+    "c24": {
       "applies_to": [
         "handling.action",
       ],
@@ -554,72 +578,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c24": {
-      "applies_to": [
-        "handling.action",
-      ],
-      "chars": 38,
-      "opening": "This action owes no answer of its own.",
-      "when": [
-        {
-          "not": {
-            "anyOf": [
-              {
-                "required": [
-                  "answer",
-                ],
-              },
-              {
-                "required": [
-                  "command",
-                ],
-              },
-            ],
-          },
-        },
-      ],
-    },
     "c25": {
-      "applies_to": [
-        "handling.action",
-      ],
-      "chars": 368,
-      "opening": "The user pressed a button and looks there for what comes",
-      "when": [
-        {
-          "not": {
-            "anyOf": [
-              {
-                "required": [
-                  "answer",
-                ],
-              },
-              {
-                "properties": {
-                  "meaning": {
-                    "properties": {
-                      "scope": {
-                        "const": "thread",
-                      },
-                    },
-                    "required": [
-                      "scope",
-                    ],
-                  },
-                },
-                "required": [
-                  "meaning",
-                ],
-              },
-            ],
-          },
-          "required": [
-            "command",
-          ],
-        },
-      ],
-    },
-    "c26": {
       "applies_to": [
         "handling.action",
       ],
@@ -633,7 +592,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c27": {
+    "c26": {
       "applies_to": [
         "handling.undo",
       ],
@@ -643,7 +602,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c28": {
+    "c27": {
       "applies_to": [
         "handling.report",
       ],
@@ -653,7 +612,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c29": {
+    "c28": {
       "applies_to": [
         "handling.error",
       ],
@@ -663,7 +622,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c30": {
+    "c29": {
       "applies_to": [
         "handling.render",
       ],
@@ -673,31 +632,31 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c31": {
+    "c30": {
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 2790,
+      "chars": 2870,
       "opening": "If the event asks for work, first post one line in its",
       "when": [
         "always",
       ],
     },
-    "c32": {
+    "c31": {
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 472,
-      "opening": "The user's decisions in \`discussed\` are what their",
+      "chars": 820,
+      "opening": "The batch's \`questions\` are what the page still asks the",
       "when": [
         {
           "required": [
-            "discussed",
+            "questions",
           ],
         },
       ],
     },
-    "c33": {
+    "c32": {
       "applies_to": [
         "answering.reply",
       ],
@@ -707,7 +666,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "always",
       ],
     },
-    "c34": {
+    "c33": {
       "applies_to": [
         "answering.reply",
       ],
@@ -733,13 +692,13 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c35": {
+    "c34": {
       "applies_to": [
         "answering.reply",
         "answering.status",
       ],
-      "chars": 431,
-      "opening": "Your tasks in the batch's \`on_hold\` are on hold for what",
+      "chars": 421,
+      "opening": "Your tasks in the batch's \`on_hold\` are on hold, with",
       "when": [
         {
           "required": [
@@ -748,14 +707,34 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         },
       ],
     },
-    "c36": {
+    "c35": {
       "applies_to": [
         "answering.status",
       ],
       "chars": 1496,
       "opening": "It answers a page question and opens a task on you. The",
       "when": [
-        "always",
+        {
+          "not": {
+            "required": [
+              "command",
+            ],
+          },
+        },
+      ],
+    },
+    "c36": {
+      "applies_to": [
+        "answering.status",
+      ],
+      "chars": 575,
+      "opening": "The user pressed a button, which opens a task on you,",
+      "when": [
+        {
+          "required": [
+            "command",
+          ],
+        },
       ],
     },
   },
@@ -868,7 +847,7 @@ The backfill moves to Tuesdays.",
       },
       "total_static_chars": 8016,
       "turn_end_check_md": 6152,
-      "writer_system": 6641,
+      "writer_system": 6605,
     },
   },
   "lifecycle_notices": {

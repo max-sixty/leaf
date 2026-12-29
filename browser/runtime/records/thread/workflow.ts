@@ -185,14 +185,14 @@ export const strongestWorkflow = (workflows: readonly Workflow[]) =>
 // An open task's word, wherever it stands, in the agent's voice since it opened the
 // task: On it while a start runs on it, else what it means for the user's request,
 // which the user chose over "Task open": Waiting on what the agent named its work
-// waiting on (`waiting_on`), Later when deferred, or Still to do. One whose start
-// stopped, went quiet, or waits on a dialog in the agent's window says so in Leaf's
-// voice, as an update's does.
+// waiting on (`detail`), or On hold when none was named, Later when deferred, or Still
+// to do. One whose start stopped, went quiet, or waits on a dialog in the agent's
+// window says so in Leaf's voice, as an update's does.
 export const ownTaskWord = (
   task: {
     readonly state: ServedRecordState;
     readonly reason: Workflow["reason"];
-    readonly waiting_on?: string | null;
+    readonly detail?: string | null;
   },
   agent: string,
 ) =>
@@ -205,8 +205,10 @@ export const ownTaskWord = (
         : agentSays(
             task.state === "running"
               ? "On it"
-              : task.state === "on_hold" && task.waiting_on
-                ? `Waiting on ${task.waiting_on}`
+              : task.state === "on_hold"
+                ? task.detail
+                  ? `Waiting on ${task.detail}`
+                  : "On hold"
                 : task.state === "later"
                   ? "Later"
                   : "Still to do",

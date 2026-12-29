@@ -68,7 +68,6 @@ const reading = (events, restated = [], { inForce = true } = {}) => {
 
 adoptRegistry({
   $layer: { identity: "projection-presentation" },
-  $decisions: {},
   $modules: { "lf-choice": "widgets/lf-choice.js" },
   "lf-choice": {
     verbs: { decide: { ...spec, writer: "user" } },

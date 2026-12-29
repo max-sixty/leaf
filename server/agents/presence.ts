@@ -37,7 +37,7 @@ import {
 import {
   ActivityCounts,
   ServedStallReason,
-  ServedWorkKind,
+  ServedStep,
   ThreadsCountSchema,
   UnreadThreadSchema,
 } from "../records/served-readings";
@@ -86,6 +86,7 @@ const CompactActivityBaseFields = {
   counts: defaultKey(ActivityCounts, EMPTY_ACTIVITY_COUNTS),
   ts: defaultKey(Schema.NullOr(Schema.String), null),
   next_transition_at: defaultKey(Schema.NullOr(Schema.String), null),
+  step: defaultKey(Schema.NullOr(ServedStep), null),
 };
 
 const CompactActivitySchema = Schema.Union([
@@ -94,9 +95,7 @@ const CompactActivitySchema = Schema.Union([
     presence: defaultKey(Schema.Literals(["here", "away"]), "away"),
     state: Schema.Literal("running"),
     reason: defaultKey(Schema.Null, null),
-    intervention: defaultKey(Schema.NullOr(Schema.Literal("terminal")), null),
-    observed: defaultKey(Schema.String, ""),
-    observed_kind: defaultKey(Schema.NullOr(ServedWorkKind), null),
+    intervention: defaultKey(Schema.Null, null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
@@ -107,8 +106,6 @@ const CompactActivitySchema = Schema.Union([
       Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
       null,
     ),
-    observed: defaultKey(Schema.Literal(""), ""),
-    observed_kind: defaultKey(Schema.Null, null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
@@ -116,8 +113,6 @@ const CompactActivitySchema = Schema.Union([
     state: Schema.Literal("waiting"),
     reason: defaultKey(Schema.Null, null),
     intervention: defaultKey(Schema.NullOr(Schema.Literal("reclaim")), null),
-    observed: defaultKey(Schema.Literal(""), ""),
-    observed_kind: defaultKey(Schema.Null, null),
   }),
   Schema.Struct({
     ...CompactActivityBaseFields,
@@ -125,8 +120,6 @@ const CompactActivitySchema = Schema.Union([
     state: defaultKey(Schema.Literal("idle"), "idle"),
     reason: defaultKey(Schema.Null, null),
     intervention: defaultKey(Schema.Null, null),
-    observed: defaultKey(Schema.Literal(""), ""),
-    observed_kind: defaultKey(Schema.Null, null),
   }),
 ]);
 
@@ -136,11 +129,10 @@ const DEFAULT_COMPACT_ACTIVITY: typeof CompactActivitySchema.Type = {
   reason: null,
   intervention: null,
   detail: "",
-  observed: "",
-  observed_kind: null,
   counts: EMPTY_ACTIVITY_COUNTS,
   ts: null,
   next_transition_at: null,
+  step: null,
 };
 
 const QuestionRowSchema = Schema.Struct({

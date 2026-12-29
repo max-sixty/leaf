@@ -17,11 +17,8 @@ import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
 import { locationAt } from "/runtime/records/walks.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
-import {
-  isTask,
-  questionContexts,
-  questionPlaceNames,
-} from "/runtime/state/work/source.js";
+import { isTask } from "/runtime/lib/work-standing.js";
+import { questionContexts, questionPlaceNames } from "/runtime/state/work/source.js";
 import { servedWorkListRow, servedState, servedThread } from "../served.mjs";
 
 // A list of questions with the indexes the page's inventory publishes.
@@ -546,7 +543,7 @@ test("a region asks the user where its markup holds a widget that asks, before a
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   adoptRegistry({
     $layer: { identity: "region-asks" },
-    "lf-ask": { question: { answer: "choose" } },
+    "lf-ask": { question: "choose" },
     "lf-note": {},
   });
   const template = document.createElement("template");

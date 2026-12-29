@@ -104,6 +104,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-session-menu", "fleet", fleet.fleetSessionMenu, {
     region: ".lf-fleet-popover:visible",
   }),
+  makeState("fleet-page-menu", "fleet", fleet.fleetPageMenu, {
+    region: ".lf-fleet-popover:visible",
+  }),
   makeState("fleet-sessions", "fleet", fleet.fleetSessions, {
     region: ".lf-fleet-list",
   }),
@@ -970,7 +973,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("hub-choice", "command-hub", panel.questionsChoice),
   makeState("hub-choice-answered", "command-hub", panel.questionsChoiceAnswered),
   makeState("hub-tasks", "command-hub", panel.tasks),
-  makeState("questions-answer-held", "catch-up", panel.questionsLongAnswerHeld, {
+  makeState("questions-answer-long", "catch-up", panel.questionsLongAnswer, {
     window: WINDOWS.phone,
   }),
   makeState("hub-workers", "command-hub", diffCode.hubWorkers),

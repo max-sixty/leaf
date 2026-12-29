@@ -209,8 +209,7 @@ export async function panelStatusTerminal(
     Object.assign(activity, {
       presence: "here",
       state: "running",
-      intervention: "terminal",
-      observed_kind: "terminal",
+      step: { kind: "terminal", since: null },
     });
   };
   const state = (await client.state()) as Record<string, unknown>;
@@ -564,6 +563,7 @@ export async function panelRewriteGrown(
   );
   await page.keyboard.press("ControlOrMeta+Enter");
   await ctx.expect(messages).toHaveCount(sent);
+  await ctx.expect(messages.last()).not.toHaveAttribute("aria-busy", "true");
   await page.locator(".lf-fp-field leaf-text").click();
   await page.keyboard.press("ArrowUp");
   await ctx.expect(page.locator(".lf-msg-editor leaf-text")).toBeFocused();
@@ -771,6 +771,10 @@ export async function questionsThreadChoice(
   await card.focus();
 }
 
+// Picks the first option of the question `id` on the page, with Questions still open.
+const answerBehind = (page: Playwright.Page, id: string) =>
+  page.locator(`#${id} .lf-pick`).first().dispatchEvent("click");
+
 export async function questionsChoice(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -790,13 +794,13 @@ export async function questionsChoiceAnswered(
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]',
   );
-  await card.locator(".lf-fp-answer").first().click();
+  await answerBehind(page, "decision-dedupe");
   await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
   // Who the answer goes to, and Undo, follow from the server.
   await ctx.expect(card.locator(".lf-fp-handoff")).toBeVisible();
 }
 
-export async function questionsLongAnswerHeld(
+export async function questionsLongAnswer(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
@@ -805,7 +809,7 @@ export async function questionsLongAnswerHeld(
     '.lf-fp-work-item[data-lf-question-id="widget:cu-nextest-choice"]',
   );
   await card.scrollIntoViewIfNeeded();
-  await card.locator(".lf-fp-answer", { hasText: "Ask Tomasz" }).click();
+  await answerBehind(page, "cu-nextest-choice"); // Ask Tomasz
   await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
 }
 

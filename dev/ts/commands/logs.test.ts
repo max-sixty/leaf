@@ -601,7 +601,6 @@ describe("logs response-times", () => {
         facts: {},
         verb: "select",
         detail: { value: ["opt-a"] },
-        answered: true,
         meaning: {
           scope: "thread",
           unit: "pick-1",

@@ -122,7 +122,7 @@ describe("records/recorded-state declarations", () => {
   it("fixes fold units, refuses overrides/non-string attrs/browser bindings, enforces unique slots, and completes defaults", () => {
     const unitCases: ReadonlyArray<readonly [string, string, string, string, string]> =
       [
-        ["lf-options", "choose", "unit", "attribute", "widget"],
+        ["lf-options", "mark", "unit", "attribute", "widget"],
         ["lf-draft", "edit", "unit", "body", "widget"],
         ["lf-test-task", "status", "unit", "value", "widget"],
         ["lf-board", "move", "widget", "position", "unit"],
@@ -179,7 +179,7 @@ describe("records/recorded-state declarations", () => {
       ["lf-draft", "edit", "body", null],
       ["lf-board", "move", "position", null],
       ["lf-test-task", "status", "value", "status"],
-      ["lf-options", "choose", "attribute", "selected"],
+      ["lf-options", "mark", "attribute", "selected"],
     ];
     for (const [tag, verb, kind, attr] of slotCases) {
       refuseReg(
@@ -190,6 +190,24 @@ describe("records/recorded-state declarations", () => {
         "shared-slot",
         tag,
         { verbs: ["parallel", verb], kind, attr },
+      );
+    }
+
+    // Only a quiet user verb may write where the answer stands, whatever order they come in.
+    const options = composeBase()["lf-options"] as Obj;
+    const { mark, choose } = options["verbs"] as { mark: Obj; choose: Obj };
+    for (const verbs of [
+      { mark, choose, parallel: mark },
+      { choose, mark, parallel: mark },
+      { choose, parallel: { unit: "widget", record: mark["record"], writer: "agent" } },
+    ]) {
+      refuseReg(
+        (r) => {
+          (r["lf-options"] as Obj)["verbs"] = structuredClone(verbs);
+        },
+        "shared-slot",
+        "lf-options",
+        { kind: "attribute", attr: "selected" },
       );
     }
 
@@ -231,7 +249,7 @@ describe("records/recorded-state admission & composition", () => {
     const base = composeBase();
     const view = memView(
       '<main><lf-options id="picks"><lf-option id="first">First</lf-option></lf-options>' +
-        '<lf-draft id="draft" required><pre>Initial words</pre></lf-draft>' +
+        '<lf-draft id="draft"><pre>Initial words</pre></lf-draft>' +
         '<lf-board id="board"><lf-column id="todo" label="Todo"><lf-card id="card">Card</lf-card></lf-column>' +
         '<lf-column id="done" label="Done"></lf-column></lf-board></main>',
       base,
@@ -247,7 +265,7 @@ describe("records/recorded-state admission & composition", () => {
       { unit: "card", value: "missing", rank: "0i" },
     ];
     const cases: ReadonlyArray<
-      readonly [string, string, Obj, ReadonlyArray<Obj>, Obj, string]
+      readonly [string, string, Obj, ReadonlyArray<Obj>, string]
     > = [
       [
         "picks",
@@ -261,7 +279,6 @@ describe("records/recorded-state admission & composition", () => {
           { value: ["first"], animate: true },
           { value: ["missing"] },
         ],
-        { answered: true },
         "picks",
       ],
       [
@@ -269,31 +286,22 @@ describe("records/recorded-state admission & composition", () => {
         "edit",
         { value: "New words" },
         [{}, { text: "New words" }, { value: 1 }, { value: "New words", text: "news" }],
-        { answered: true },
         "draft",
       ],
-      [
-        "board",
-        "move",
-        { unit: "card", value: "done", rank: "0i" },
-        moveBad,
-        {},
-        "card",
-      ],
+      ["board", "move", { unit: "card", value: "done", rank: "0i" }, moveBad, "card"],
     ];
-    for (const [widget, verb, valid, invalid, extra, unit] of cases) {
-      const admitted = Result.getOrThrow(admit(view, act(widget, verb, valid, extra)));
+    for (const [widget, verb, valid, invalid, unit] of cases) {
+      const admitted = Result.getOrThrow(admit(view, act(widget, verb, valid)));
       if (admitted.kind === "action") {
         assert.deepStrictEqual(admitted.detail, valid);
         assert.strictEqual(admitted.meaning.unit, unit);
       }
       for (const req of ["widget", "verb", "detail", "revision"] as const) {
-        const missing = act(widget, verb, valid, extra);
+        const missing = act(widget, verb, valid);
         delete missing[req];
         refuseEvent(admit(view, missing), undefined, { rule: "required" });
       }
-      for (const detail of invalid)
-        refuseEvent(admit(view, act(widget, verb, detail, extra)));
+      for (const detail of invalid) refuseEvent(admit(view, act(widget, verb, detail)));
     }
 
     // Owned member sets for both user and agent writers.
@@ -307,6 +315,7 @@ describe("records/recorded-state admission & composition", () => {
           "lf-options.question": DEL,
           "lf-options.verbs.choose.writer": "agent",
           "lf-options.verbs.choose.words": DEL,
+          "lf-options.verbs.mark": DEL,
         });
       }
       ok(validateRegistry(reg, "test registry"));
@@ -317,7 +326,6 @@ describe("records/recorded-state admission & composition", () => {
         revision: 1,
         widget: "owned",
         verb: "choose",
-        ...(writer === "user" ? { answered: false } : {}),
       };
       for (const value of [[], ["first"], ["first", "second"]]) {
         const res = Result.getOrThrow(
@@ -560,7 +568,7 @@ describe("records/recorded-state admission & composition", () => {
 
 describe("records/vocabulary history, wakeups, and revised state definitions", () => {
   it.live(
-    "wakes late gestures under active vocabulary across question/attention matrix",
+    "a late gesture quiet on its own version stays quiet, and one the newest version no longer hears wakes nobody",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -568,51 +576,42 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-late-" });
         const html =
           '<!doctype html><html><head><title>Choice</title></head><body><main><lf-group id="ask" label="Which pick?"><lf-pick id="choice" value="author">Pick</lf-pick></lf-group></main></body></html>';
-        const matrix: ReadonlyArray<readonly [boolean, "question" | "attention"]> = [
+        const matrix: ReadonlyArray<readonly [boolean, "question" | "task"]> = [
           [true, "question"],
           [false, "question"],
-          [true, "attention"],
-          [false, "attention"],
+          [true, "task"],
+          [false, "task"],
         ];
 
-        for (const [activeAttention, declaration] of matrix) {
-          const dir = path.join(tmp, `${activeAttention}-${declaration}`);
+        for (const [declares, declaration] of matrix) {
+          const dir = path.join(tmp, `${declares}-${declaration}`);
           yield* writePage(dir, {
             html,
             files: { "page/widgets/lf-pick.js": "export function upgrade() {}\n" },
           });
-          const publish = Effect.fnUntraced(function* (
-            needsAttention: boolean,
-            ver: number,
-          ) {
+          const publish = Effect.fnUntraced(function* (declared: boolean, ver: number) {
             const pick = stateful();
-            if (needsAttention && declaration === "question")
-              pick["question"] = { answer: "first" };
-            else if (needsAttention) patch(pick, { "verbs.first.attention": true });
+            if (declared && declaration === "question") pick["question"] = "first";
+            else if (declared) patch(pick, { "verbs.first.task": true });
             yield* writeJson(dir, "page/registry.json", { "lf-pick": pick });
             yield* stamp(dir, ver);
           });
-          yield* publish(!activeAttention, 1);
+          yield* publish(!declares, 1);
           const original = latestRevision(yield* readEvents(dir))!;
-          yield* publish(activeAttention, 2);
+          yield* publish(declares, 2);
           assert.isAbove(latestRevision(yield* readEvents(dir))!, original);
 
-          const asked = !activeAttention && declaration === "question";
-          const extra = { revision: original, ...(asked ? { answered: true } : {}) };
           const action = yield* appendOne(
             dir,
-            act("choice", "first", { value: "user" }, extra),
+            act("choice", "first", { value: "user" }, { revision: original }),
           );
-          const woke = activeAttention && declaration === "attention";
-          assert.strictEqual(action.attention, woke);
+          assert.isFalse(action.attention);
+          assert.strictEqual(action["facts"]?.sent, declares ? false : undefined);
           assert.strictEqual(
             action.kind === "action" && Object.hasOwn(action.meaning, "answer"),
-            asked,
+            !declares && declaration === "question",
           );
-          assert.deepStrictEqual(
-            unacknowledged(yield* readEvents(dir), 0),
-            woke ? [action] : [],
-          );
+          assert.deepStrictEqual(unacknowledged(yield* readEvents(dir), 0), []);
         }
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );

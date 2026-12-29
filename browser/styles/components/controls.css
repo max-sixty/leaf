@@ -272,6 +272,31 @@ svg[data-lf-symbol] {
   inline-size: 16px;
   block-size: 16px;
 }
+/* An answer the user picked, as a mark a widget draws where the answer's ring stood: one
+   tick (`check`) until the agent has the answer and a messenger's two (`pickup`) from
+   then on, larger and thinner than the one, so the two stay apart at 18px. The ticks are
+   the ground's colour, as if cut out of the green. A forced palette drops the green, so
+   there the mark takes the palette's own colours. */
+svg.lf-picked {
+  display: block;
+  box-sizing: border-box;
+  inline-size: var(--lf-choice-mark);
+  block-size: var(--lf-choice-mark);
+  padding: 0.16em;
+  border-radius: 50%;
+  background: var(--lf-ok);
+  color: var(--lf-ground);
+  stroke-width: 2.25;
+  &[data-lf-symbol="pickup"] {
+    padding: 0.075em;
+    stroke-width: 1.75;
+  }
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: Canvas;
+  }
+}
 /* A symbol that marks where work stands wears its tone (runtime/lib/standing-mark.js). */
 svg[data-lf-symbol][data-lf-tone="ok"] {
   color: var(--lf-ok);
@@ -766,8 +791,13 @@ input[data-lf-voice="leaf"]::placeholder {
   ):dir(rtl)::before {
   rotate: -90deg;
 }
-.lf-disclosure-marker::before {
+/* The down arrow on a press that opens a menu or drawer turns over while it is open. */
+.lf-disclosure-marker::before,
+[aria-expanded] > svg[data-lf-symbol="down"] {
   transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
+}
+[aria-expanded="true"] > svg[data-lf-symbol="down"] {
+  rotate: 180deg;
 }
 /* The faces of Leaf's control roles, one face each. A widget builds a control by its
  * role (lib/controls.js), and control-faces.js (`ACTION_FACES`) lists the roles, is the one
@@ -1108,11 +1138,11 @@ input[data-lf-voice="leaf"]::placeholder {
   place-items: center;
   justify-content: normal;
 }
-/* A symbol in the accent's tone (`data-lf-tone`) is the commit of what it stands in,
-   such as the anchored comment box's Send and a rewrite's Save, and keeps the accent under the
-   pointer; disabled, it takes the quiet ink. */
-.lf-symbol-action[data-lf-tone="accent"]:not(:disabled, [aria-disabled="true"]) {
-  color: var(--lf-accent);
+/* A symbol that commits what it stands in, such as a text box's Send and a rewrite's
+   Save, wears the user's green (`data-lf-tone`), under the pointer too, since what it
+   sends is theirs. Disabled, it takes the quiet ink. */
+.lf-symbol-action[data-lf-tone="user"]:not(:disabled, [aria-disabled="true"]) {
+  color: var(--lf-ok-ink);
 }
 /* A symbol whose menu, picker or popover is open (`aria-expanded`), such as a
    message's reaction picker, keeps the chip while it shows. */
@@ -1171,17 +1201,18 @@ input[data-lf-voice="leaf"]::placeholder {
 /* #endregion */
 /* The disc, a variant of the symbol (`data-lf-disc`): a glyph drawn in its action's
    own ink, whose state shows on a disc behind it, a square of the face (its
-   `::before`), while its box stays clear: the anchored comment box's Send, Dictate and
+   `::before`), while its box stays clear: a text box's Send, Dictate and
    Other responses, and a thread's Resolve and Reopen. The disc is clear at
-   rest and takes its tint under a pointer or visible focus, or while what the press
-   opens shows, as a symbol's chip does; a toggle on (Dictate listening) shows it in
-   the accent. Its ink is its tone (`data-lf-tone`): the quiet ink by default
-   (Dictate, Other responses), the accent for the anchored comment box's commit (Send), the full
-   ink (Resolve), the settled tone for a thread settled (Reopen, drawn done at rest,
-   so the press shows on hover as a deeper disc), and the danger tone for a dictation
-   that failed. Reopen's disc wears a neutral hairline edge on its chip tint. The tint is the
-   chip, which is also Resolve's disc under the pointer, so the edge is what keeps a
-   hovered Resolve from looking already done. A press disabled keeps the quiet ink.
+   rest and takes its tint (`--lf-disc-tint`) under a pointer or visible focus, or while
+   what the press opens shows, as a symbol's chip does; a toggle on (Dictate listening)
+   shows it in the accent. Its tone (`data-lf-tone`) sets its ink and its tint: the quiet
+   ink on the accent's tint by default (Dictate, Other responses), a Send's own (above),
+   the full ink (Resolve), the settled tone for a thread settled (Reopen, drawn done at
+   rest, so the press shows on hover as a deeper disc), and the danger tone for a
+   dictation that failed. Reopen's disc wears a neutral hairline edge on its chip tint.
+   The tint is the chip, which is also Resolve's disc under the pointer, so the edge is
+   what keeps a hovered Resolve from looking already done. A press disabled keeps the
+   quiet ink.
 
    A disc stands on the ground its holder gives it (`--lf-disc-ground`), none by
    default: an anchored comment box whose words run under Send gives its paper, so Send covers the
@@ -1189,6 +1220,7 @@ input[data-lf-voice="leaf"]::placeholder {
    its `::after`); a holder that lights the disc before the press takes a pointer gives
    its rest a tint (`--lf-disc-rest`). */
 .lf-symbol-action[data-lf-disc] {
+  --lf-disc-tint: var(--lf-accent-tint);
   border: 0;
   background: var(--lf-disc-ground, transparent);
   box-shadow: none;
@@ -1243,64 +1275,34 @@ input[data-lf-voice="leaf"]::placeholder {
     [aria-pressed="true"],
     [aria-expanded="true"]
   )::before {
-  background: var(--lf-accent-tint);
+  background: var(--lf-disc-tint);
 }
 @media (hover: hover) {
   .lf-symbol-action[data-lf-disc]:not(:disabled, [aria-disabled="true"]):hover::before {
-    background: var(--lf-accent-tint);
+    background: var(--lf-disc-tint);
   }
 }
 .lf-symbol-action[data-lf-disc][aria-pressed="true"] {
   color: var(--lf-accent);
 }
+.lf-symbol-action[data-lf-disc][data-lf-tone="user"] {
+  --lf-disc-tint: var(--lf-ok-wash);
+}
 .lf-symbol-action[data-lf-disc][data-lf-tone="ink"] {
+  --lf-disc-tint: var(--lf-chip);
   color: var(--lf-ink);
 }
-.lf-symbol-action[data-lf-disc][data-lf-tone="ink"]:not(
-    :disabled,
-    [aria-disabled="true"]
-  ):focus-visible::before {
-  background: var(--lf-chip);
-}
-@media (hover: hover) {
-  .lf-symbol-action[data-lf-disc][data-lf-tone="ink"]:not(
-      :disabled,
-      [aria-disabled="true"]
-    ):hover::before {
-    background: var(--lf-chip);
-  }
-}
 .lf-symbol-action[data-lf-disc][data-lf-tone="positive"] {
+  --lf-disc-tint: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
   color: var(--lf-ink);
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="positive"]::before {
   background: var(--lf-chip);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lf-ink-2) 45%, transparent);
 }
-.lf-symbol-action[data-lf-disc][data-lf-tone="positive"]:not(
-    :disabled,
-    [aria-disabled="true"]
-  ):focus-visible::before {
-  background: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
-}
-@media (hover: hover) {
-  .lf-symbol-action[data-lf-disc][data-lf-tone="positive"]:not(
-      :disabled,
-      [aria-disabled="true"]
-    ):hover::before {
-    background: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
-  }
-}
 .lf-symbol-action[data-lf-disc][data-lf-tone="negative"] {
+  --lf-disc-tint: var(--lf-danger-tint);
   color: var(--lf-danger-ink);
-}
-.lf-symbol-action[data-lf-disc][data-lf-tone="negative"]:focus-visible::before {
-  background: var(--lf-danger-tint);
-}
-@media (hover: hover) {
-  .lf-symbol-action[data-lf-disc][data-lf-tone="negative"]:hover::before {
-    background: var(--lf-danger-tint);
-  }
 }
 .lf-symbol-action[data-lf-disc]:is(:disabled, [aria-disabled="true"]) {
   opacity: 1;
@@ -1803,48 +1805,38 @@ input[data-lf-voice="leaf"]::placeholder {
   border-color: var(--lf-ok);
   --lf-entry-tint: var(--lf-ok-wash);
 }
-/* A thread's comment boxes, a field that is its own face (`data-lf-focus-face=""`), as a
-   package's is, the anchored comment box's field (`.lf-response-control`, response.css) and its
-   choices share their frame and focus paint. Other uses of the editor plumbing, such
-   as option entry, supply their own face. Containers place comment boxes; they do not
-   supply a second frame. A field shows its words' focus, and not its buttons': it
+/* A field that draws its own frame (`data-lf-focus-face`, records/field-frame.js), on
+   its edge or, where it meets a card's edge, over it, and the anchored comment box's
+   choices share their frame and focus paint. Where a surface around the field frames
+   it, as the floating panel and an option group do, it has none. A field shows its
+   words' focus, and not its buttons': it
    rings while its `leaf-text` holds focus, which a field's words always show, so the
    field reads the host's own `:focus`, which a shadow host matches, not its
    `:focus-visible`, which a host never does. */
-.lf-comment-box leaf-composition-field > .lf-compose-field,
-.lf-compose-field[data-lf-focus-face=""],
-.lf-response-control,
+.lf-compose-field[data-lf-focus-face],
 .lf-response-face {
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-.lf-comment-box leaf-composition-field > .lf-compose-field:has(> leaf-text:focus),
-.lf-compose-field[data-lf-focus-face=""]:has(> leaf-text:focus) {
-  --lf-ring-at: 0px;
+.lf-compose-field[data-lf-focus-face]:has(> leaf-text:focus) {
   border-color: transparent;
 }
-.lf-response-control:is(:focus-visible, leaf-text:focus),
 .lf-response-face:focus-visible {
   outline: var(--lf-focus-ring);
   --lf-ring-at: 0px;
   border-color: transparent;
 }
-/* Floating comment surfaces have one elevation. The page card reserves the ring's
-   room inside its scrollport; a filter lets its shadow extend beyond that clip. */
-.lf-response-control,
+/* A choice lifts as the field does. A filter lets its shadow extend beyond the clip of a
+   scrollport that holds it. */
 .lf-response-face {
   filter: drop-shadow(var(--lf-raise-1));
 }
-/* The field and its choices share height, vertical padding and type. Tab opens
-     the anchored picker without replacing or moving the field.
-     The field can grow with its words without changing its corner. The shared UI
-     supplies the thread’s 14px face and line height; vertical padding keeps
-     that face in the 32px resting box. */
-.lf-response-control,
+/* A choice shares the field's height, vertical padding and type. Tab opens the anchored
+   picker without replacing or moving the field. */
 .lf-response-face {
   box-sizing: border-box;
-  min-height: var(--lf-response-height);
+  min-height: var(--lf-line);
   color: var(--lf-ink-2);
   font-weight: 400;
   line-height: inherit;
@@ -1993,8 +1985,8 @@ input[data-lf-voice="leaf"]::placeholder {
 
 /* The general leaf text box, in one rule. It is stated page-side like the rest of the
    shared vocabulary's faces (chrome.css), so a widget's own box that names the same
-   property wins. The compact response field is excluded because it shares its complete
-   control geometry with the response buttons (chrome.css). The box grows with its
+   property wins. The words of a field whose frame Leaf draws are excluded, since the
+   field states their padding and frame (response.css). The box grows with its
    words — a textarea through field-sizing, a text field through its own content — so
    no script measures one. Rejected: a script that resets height to auto to re-measure,
    which makes the box briefly too small for its own text on every keystroke — and a
@@ -2003,9 +1995,9 @@ input[data-lf-voice="leaf"]::placeholder {
    of lines: a fixed height can stop a long comment with the screen mostly empty.
    Both selectors: the panel's boxes sit inside .lf-ui, a widget's own box wears the
    class itself. */
-.lf-ui :is(textarea, leaf-text):where(:not(.lf-response-control)),
-:is(textarea, leaf-text).lf-ui:where(:not(.lf-response-control)) {
-  padding: var(--lf-compose-pad-block, 8px) var(--lf-compose-pad-inline-start, 10px);
+.lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
+:is(textarea, leaf-text).lf-ui:where(:not(.lf-compose-field > leaf-text)) {
+  padding: 8px 10px;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   background: var(--lf-card);
@@ -2086,7 +2078,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* A page's own text box: a frame of lines, as many as its `rows`. */
 :where(textarea.lf-ui) {
   height: auto;
-  padding-block: var(--lf-sp-2);
+  padding-block-start: var(--lf-sp-2);
+  padding-block-end: var(--lf-sp-2);
 }
 :where(
   select,
@@ -2191,8 +2184,8 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-quiet);
   opacity: 1;
 }
-.lf-ui :is(textarea, leaf-text):where(:not(.lf-response-control)),
-:is(textarea, leaf-text).lf-ui:where(:not(.lf-response-control)) {
+.lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
+:is(textarea, leaf-text).lf-ui:where(:not(.lf-compose-field > leaf-text)) {
   --lf-ring-at: 0px;
   &:is(:focus-visible, leaf-text:focus) {
     border-color: transparent;
@@ -2430,7 +2423,7 @@ input[data-lf-voice="leaf"]::placeholder {
    recording's moments. Its words are what the reader scans, so they
    stand in the ink at the list's own type. Under a hovering pointer or the keys, the
    offer's wash (`--lf-offer-hover`) lies over whatever ground the row has, as an image,
-   so a list's own tint shows through it; a listbox's selected option is the keys'
+   so a list's own tint shows through it; the row a list's search has chosen is the keys'
    target, as in the command reference. The current item (`aria-current`) has a
    stripe and tint. A selected tab uses a stronger tint alone, so it stands out
    beside a hovered tab, and its muted words take the second ink to stay legible on it. In forced colours the tint disappears, so the stripe
@@ -2470,7 +2463,8 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-row:where(:not(:disabled, [aria-disabled="true"])):is(
     :focus-visible,
     [role="option"][aria-selected="true"]
-  ) {
+  ),
+[data-lf-chosen] > * > .lf-row:nth-child(1 of .lf-row) {
   background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
 }
 @media (hover: hover) {
@@ -2613,6 +2607,10 @@ input[data-lf-voice="leaf"]::placeholder {
   margin-inline-end: 8px;
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
+}
+/* A thread's row keeps its dot's room whether or not it has news. */
+.lf-row:not([data-lf-unread]) > .lf-row-lead > .lf-unread-dot {
+  visibility: hidden;
 }
 .lf-row-main {
   grid-column: main;
@@ -2855,8 +2853,9 @@ input[data-lf-voice="leaf"]::placeholder {
   inset-inline-start: 0;
   inline-size: 8px;
   block-size: 8px;
-  border-inline-start: 1px solid var(--lf-code-border);
-  border-block-start: 1px solid var(--lf-code-border);
+  border: 1px solid var(--lf-code-border);
+  border-block-end-width: 0;
+  border-inline-end-width: 0;
   background: var(--lf-code-chrome);
   transform: rotate(45deg);
 }

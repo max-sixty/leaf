@@ -92,7 +92,7 @@ import {
 
 } from "../lib/inline.js";
 import { declarationFor, registry } from "../state/registry.js";
-import { selectPart } from "../state/semantic-state.js";
+import { foldedWidgetsAtom } from "../state/widget-reading.js";
 import {
   conversationsAbout,
   headingAfter,
@@ -100,6 +100,7 @@ import {
 } from "../records/thread/placement.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { capitalized, counted, labelWords } from "../lib/words.js";
+
 
 
 
@@ -411,19 +412,17 @@ function membersPart(element         , parts        ) {
   return true;
 }
 
-const widgetStates = selectPart((root) => root.effective.widgets).atom;
-// The members a widget's answer picks, as the widget reads its own state: the value of
-// the verb that answers its question where that verb records a pick on its members
-// (`verbs`), folded from the authored initial values and every action in force
-// since, so a group authored settled with its pick `selected` marks that pick as the
-// widget does.
+// The members the user has picked in a widget whose question they answer by picking its
+// members (`verbs`): those their latest act records, which may be marks they have yet to
+// send, else those the author marked, as in a group authored settled with its pick
+// `selected`.
 function picked(widget         )                       {
-  const verb = declarationFor(widget)?.question?.answer;
-  const record = verb ? declarationFor(widget)?.verbs?.[verb]?.record : null;
-  const value =
-    verb && record?.kind === "attribute"
-      ? readAtom(widgetStates).get(widget.id)?.state[verb]?.value
-      : null;
+  const verb = declarationFor(widget)?.question;
+  const held = readAtom(foldedWidgetsAtom).get(widget.id);
+  const picks = (spec                        ) => spec?.record?.kind === "attribute";
+  if (!verb || !held || !picks(held.specs.get(verb))) return new Set();
+  const last = held.entries.findLast(({ spec }) => picks(spec));
+  const value = last ? last.value : held.state[verb]?.value;
   return new Set(Array.isArray(value) ? value : []);
 }
 

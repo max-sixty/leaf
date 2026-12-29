@@ -698,7 +698,6 @@ test("a widget reaching round a wide block leaves the map its presses", async ({
   await resized(page, 1400, 900);
 
   const group = page.locator("#plan");
-  await expect(group).toHaveAttribute("data-lf-reach", "available");
   await scrolled(page, 420);
   expect((await boxOf(group)).x).toBeLessThan(
     (await boxOf(page.locator("#contents .lf-toc-rows"))).x,
@@ -927,7 +926,6 @@ test("the map opens on the page as the record leaves it", async ({ page, serve }
     detail: {
       value: Array.from({ length: 16 }, (_, n) => `Checkpoint ${n}.`).join("\n"),
     },
-    answered: true,
   });
 
   await page.setViewportSize({ width: 1400, height: 900 });

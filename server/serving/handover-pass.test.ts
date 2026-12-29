@@ -19,7 +19,6 @@ import { ChildProcessSpawner } from "effect/process";
 import { Delivery, inlineDelivery } from "../agents/delivery";
 import type { HarnessName } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
-import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import {
@@ -285,11 +284,9 @@ describe("serving/handover-pass contracts", () => {
             session: "s1",
             subject: { kind: "page" },
             title: "editing",
+            state: "running",
+            detail: "editing",
           });
-          yield* appendEvent(
-            pg,
-            startEvent(t.id, "editing", { agent: "Claude", session: "s1" }, null),
-          );
           yield* save(pg, "handed over");
           yield* pass.look;
           assert.strictEqual(reads, 5);

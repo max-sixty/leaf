@@ -14,11 +14,12 @@
      accessible name (browser/AGENTS.md): quiet at rest, with the library's fill under
      a hovering pointer, and the chip while what it opens shows (`aria-expanded`). One
      that carries badges (`.lf-badges`), as the icon does, draws no ground in
-     any state, since its badges stand over its top edge. One that commits what it stands in, as Send and a rewrite's Save do, is in the
-     accent (`data-lf-tone="accent"`). A disc (`data-lf-disc`) is drawn in its
-     action's own ink (`data-lf-tone`: `accent`, `ink`, `positive` or `negative`) and
-     shows its state on a disc behind the glyph rather than a chip, as the anchored comment box's
-     Send and Dictate and a thread's Resolve and Reopen do. One seated inside a
+     any state, since its badges stand over its top edge. One that commits what it stands
+     in, as Send and a rewrite's Save do, wears the user's green (`data-lf-tone="user"`).
+     A disc (`data-lf-disc`) is drawn in its action's own ink (`data-lf-tone`: `user`,
+     `ink`, `positive` or `negative`) and shows its state on a disc behind the glyph
+     rather than a chip, as a text box's Send and Dictate and a thread's Resolve and
+     Reopen do. One seated inside a
      page-owned box (`data-lf-seated`), as the icon is inside
      `<lf-icon>`, inherits its seat's corner radius so its focus ring follows
      the seat's shape.
@@ -28,7 +29,8 @@
      opens a gap it folded, steps its border back.
    - `commit`: the one press on a surface that commits the user's work, framed in the
      accent; pressed (`aria-pressed`), as a question's Done once answered, in the ok
-     tone.
+     tone. The maintainer chose the accent here, though Send and Save wear the user's
+     green.
    - `mark`: a small symbol seated on the thing it acts on, at a corner or in a
      block's toolbar, where a larger face would cover the thing. One riding a
      corner stands on a patch of its ground (`data-lf-corner`), and one standing alone

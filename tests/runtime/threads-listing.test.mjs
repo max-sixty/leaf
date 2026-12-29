@@ -174,7 +174,7 @@ test("only an open thread says New in Threads", async () => {
       ],
       [1, true, 1, false],
     );
-    const markSel = Locator.attr("class", "lf-fp-news-mark lf-unread-dot");
+    const markSel = Locator.attr("class", "lf-unread-dot");
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ThreadsList, props);
       const openRow = s.get(Locator.attr("data-lf-key", "open-msg"));

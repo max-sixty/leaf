@@ -4,10 +4,10 @@
    The real semantic publisher and rendering loop run under a controlled frame clock:
    a frame runs only when the test runs the callbacks the page asked the browser for. */
 import assert from "node:assert/strict";
-import { setImmediate } from "node:timers/promises";
 import test, { after } from "node:test";
 import "./boot.mjs";
 import { servedState, servedThread } from "../served.mjs";
+import { turns } from "./timing.mjs";
 
 /** @type {FrameRequestCallback[]} */
 let asked = [];
@@ -69,9 +69,7 @@ const reading = () => {
 // Whether the page has adopted its latest reading.
 const adopted = () => applicationState.peek().authoritative?.taken === taken;
 // Let a reading's preparation and every task it queues run, but no frame.
-const settle = async () => {
-  for (let step = 0; step < 5; step++) await setImmediate();
-};
+const settle = () => turns(5);
 
 // After a long gesture task the browser may run an arriving reading before the frame
 // that paints what the gesture drew; the reading waits for that frame instead

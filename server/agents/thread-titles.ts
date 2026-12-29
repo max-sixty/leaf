@@ -34,6 +34,7 @@ import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import {
   Inference,
   type InferenceError,
+  type InferenceRequest,
   type InferenceResult,
   type RateLimitedError,
 } from "./inference/index";
@@ -143,6 +144,31 @@ type TitleGenerate = (
   >,
   RateLimitedError | InferenceError
 >;
+
+/** Wrap an inference runner into a `TitleGenerate`, supplying the title prompt,
+ *  output schema, and result unwrapping across local harnesses and hosted Codex. */
+export const generatorForInference =
+  (
+    infer: (
+      request: InferenceRequest,
+    ) => Effect.Effect<InferenceResult, RateLimitedError | InferenceError>,
+  ): TitleGenerate =>
+  (request, pageDir) =>
+    infer({
+      input: request,
+      pageDir,
+      schema: TITLE_OUTPUT_SCHEMA,
+      instructions: TITLE_INSTRUCTIONS,
+    }).pipe(
+      Effect.map(({ value, usage, ...measured }) => {
+        const title = Predicate.isObject(value) ? value["title"] : undefined;
+        return {
+          title: typeof title === "string" ? title : "",
+          ...measured,
+          ...usage,
+        };
+      }),
+    );
 
 type TitleRecordSink = (
   event: string,
@@ -416,25 +442,9 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
         );
       });
 
-      const generatorForHarness: ThreadTitlesService["generatorForHarness"] =
-        (harness) => (request, pageDir) =>
-          inference
-            .infer(harness, {
-              input: request,
-              pageDir,
-              schema: TITLE_OUTPUT_SCHEMA,
-              instructions: TITLE_INSTRUCTIONS,
-            })
-            .pipe(
-              Effect.map(({ value, usage, ...measured }) => {
-                const title = Predicate.isObject(value) ? value["title"] : undefined;
-                return {
-                  title: typeof title === "string" ? title : "",
-                  ...measured,
-                  ...usage,
-                };
-              }),
-            );
+      const generatorForHarness: ThreadTitlesService["generatorForHarness"] = (
+        harness,
+      ) => generatorForInference((request) => inference.infer(harness, request));
 
       const nameAdmittedThread: ThreadTitlesService["nameAdmittedThread"] = (
         generate,

@@ -1115,8 +1115,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         );
       });
 
-      const cmdResolve: ThreadService["cmdResolve"] = Effect.fn("Thread.cmdResolve")(
-        function* (pageDir, name) {
+      const setThreadResolved = (kind: "resolve" | "reopen") =>
+        Effect.fn("Thread.setResolved")(function* (pageDir: string, name: string) {
           const identity = yield* harnesses.messageIdentity;
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
@@ -1124,7 +1124,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 const threadId = yield* resolveThreadId(txn, name);
                 const { record } = yield* provide(
                   txn.appendAdmitted({
-                    kind: "resolve",
+                    kind,
                     author: "agent",
                     ...(identity ?? {}),
                     thread: threadId,
@@ -1134,30 +1134,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               }),
             ),
           );
-        },
-      );
-
-      const cmdReopen: ThreadService["cmdReopen"] = Effect.fn("Thread.cmdReopen")(
-        function* (pageDir, name) {
-          const identity = yield* harnesses.messageIdentity;
-          return yield* provide(
-            withPageTransaction(pageDir, {}, (txn) =>
-              Effect.gen(function* () {
-                const threadId = yield* resolveThreadId(txn, name);
-                const { record } = yield* provide(
-                  txn.appendAdmitted({
-                    kind: "reopen",
-                    author: "agent",
-                    ...(identity ?? {}),
-                    thread: threadId,
-                  }),
-                );
-                return record;
-              }),
-            ),
-          );
-        },
-      );
+        });
 
       return Thread.of({
         openThread,
@@ -1169,8 +1146,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         failAnswer,
         cmdEdit,
         cmdSummarize,
-        cmdResolve,
-        cmdReopen,
+        cmdResolve: setThreadResolved("resolve"),
+        cmdReopen: setThreadResolved("reopen"),
       });
     }),
   );

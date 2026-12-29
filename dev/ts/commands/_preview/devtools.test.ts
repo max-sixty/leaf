@@ -1,32 +1,19 @@
 /** Opt-in Effect UI DevTools bridge test for `leaf-dev preview --devtools`. */
-import { mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Exit, Layer, Scope } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { startTemporaryPageServer } from "../../../../server/pages/hosting.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
 import { namedSource, preparePage, readFixture } from "../../lib/page-fixtures.ts";
-import { resolvePath } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { useTempDirs } from "../../test-helpers.ts";
 import { DEVTOOLS_CLIENT_PATH, startDevTools } from "./devtools.ts";
 import { runLeaf } from "./service.ts";
 
 const ServingLayer = LiveServingLayer.pipe(Layer.provideMerge(BunServices.layer));
-const temps: Array<string> = [];
-const makeTemp = (): string => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "leaf-preview-devtools-"));
-  temps.push(dir);
-  return resolvePath(dir);
-};
-
-afterEach(() => {
-  for (const dir of temps.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+const makeTemp = useTempDirs("leaf-preview-devtools-");
 
 const freePort = (): Promise<number> =>
   new Promise((resolve, reject) => {

@@ -20,7 +20,8 @@ import {
   noop,
   strictRef,
 } from "/runtime/lib/effect-helpers.js";
-import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { hostKeyboard } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 
 test("strictRef compares distinct objects by reference identity rather than structure", () => {
   const Snapshot = strictRef(

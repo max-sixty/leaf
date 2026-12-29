@@ -1,5 +1,8 @@
 /**
- * Detached child process spawning and starter/child FD handoff.
+ * Child-process helpers: detached spawning with starter/child FD handoff
+ * (`startDetached`, `withAnswering`), captured command execution
+ * (`runCommandCapture`), and fire-and-forget detached launches
+ * (`spawnDetachedQuiet`).
  *
  * Uses Effect's `ChildProcess` directly:
  * - `detached: true` puts the child in its own POSIX session/process group.
@@ -264,3 +267,75 @@ export const leafServerSpawnSpec = (
         ...subcommandArgs,
       ],
 });
+
+/** Run a command with piped stdout/stderr, returning both as UTF-8 text and its exit code. */
+export const runCommandCapture = (
+  command: string,
+  args: ReadonlyArray<string>,
+  options?: {
+    readonly cwd?: string | undefined;
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly stdin?: string | undefined;
+  },
+): Effect.Effect<
+  { readonly stdout: string; readonly stderr: string; readonly exitCode: number },
+  PlatformError.PlatformError,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(command, args, {
+          cwd: options?.cwd,
+          env: options?.env,
+          extendEnv: true,
+          stdin:
+            options?.stdin !== undefined
+              ? { stream: Stream.make(textEncoder.encode(options.stdin)) }
+              : "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
+      const [stdout, stderr, status] = yield* Effect.all(
+        [
+          Stream.mkString(Stream.decodeText(handle.stdout)),
+          Stream.mkString(Stream.decodeText(handle.stderr)),
+          handle.exitStatus,
+        ],
+        { concurrency: "unbounded" },
+      );
+      return {
+        stdout,
+        stderr,
+        exitCode: status._tag === "Exited" ? Number(status.code) : 1,
+      };
+    }),
+  );
+
+/** Spawn a detached fire-and-forget process with stdio ignored; returns whether spawn succeeded. */
+export const spawnDetachedQuiet = (
+  command: string,
+  args: ReadonlyArray<string>,
+  options?: {
+    readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+  },
+): Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(command, args, {
+          env: options?.env,
+          extendEnv: true,
+          detached: true,
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+        }),
+      );
+      yield* Effect.asVoid(handle.unref);
+      return true;
+    }),
+  ).pipe(Effect.orElseSucceed(() => false));

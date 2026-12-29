@@ -1,17 +1,9 @@
 /** Input discovery, asset layering, and snapshot-diff watch tests for preview. */
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
-import os from "node:os";
+import { mkdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { layerRoots } from "../../../../server/source/layer.ts";
 import { ASSETS_LOCK } from "../../lib/leaf-assets.ts";
@@ -23,6 +15,7 @@ import {
 } from "../../lib/page-fixtures.ts";
 import { resolvePath } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { useTempDirs } from "../../test-helpers.ts";
 import {
   diffSnapshots,
   snapshotWatched,
@@ -35,18 +28,7 @@ const TestLayer = FileLock.layer.pipe(Layer.provideMerge(BunServices.layer));
 const run = <A, E>(eff: Effect.Effect<A, E, Layer.Success<typeof TestLayer>>) =>
   Effect.runPromise(eff.pipe(Effect.provide(TestLayer)));
 
-const temps: Array<string> = [];
-const makeTemp = (prefix = "leaf-preview-watch-"): string => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
-  temps.push(dir);
-  return resolvePath(dir);
-};
-
-afterEach(() => {
-  for (const dir of temps.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+const makeTemp = useTempDirs("leaf-preview-watch-");
 
 describe("preview input discovery and watching", () => {
   it("resolves checkout layer, per-file .layer.json overrides, and shared media", async () => {

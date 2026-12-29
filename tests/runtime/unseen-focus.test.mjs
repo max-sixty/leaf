@@ -7,7 +7,8 @@ import { capturedKeys } from "../../browser/runtime/panel/page-keys/controller.j
 import { focused } from "../../browser/runtime/dom/focus.js";
 import { startScroll } from "../../browser/runtime/dom/scrolling.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
-import { hostKeyboard, scopeOn, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, scopeOn } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
 
 // jsdom lays nothing out, so no point of the window shows a block to read.

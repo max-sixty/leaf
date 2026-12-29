@@ -11,6 +11,7 @@ import { LiveLayer } from "../live-layer";
 import {
   multiValueFlags,
   printsItself,
+  starterFlag,
   usageExitCode,
 } from "../platform/cli-presenter";
 import { withAnswering } from "../platform/detached";
@@ -150,21 +151,11 @@ const codexRunCommand = Command.make(
     harness: Flag.String("harness").pipe(
       Flag.withDescription("Serialized JSON harness argument."),
     ),
-    starter: Flag.String("starter").pipe(
-      Flag.atLeast(2),
-      Flag.withDescription("Detached starter file descriptors: ANSWER_FD LOCK_FD."),
-    ),
+    starter: starterFlag,
   },
   ({ codexPath, harness, starter }) =>
     Effect.gen(function* () {
-      const answerFd = Number(starter[0]);
-      const lockFd = Number(starter[1]);
-      if (!Number.isInteger(answerFd) || !Number.isInteger(lockFd)) {
-        return yield* new RefusedError({
-          reason: "--starter expects two integer file descriptors",
-          exitCode: 2,
-        });
-      }
+      const [answerFd, lockFd] = starter;
       const parsed = parseHarnessArg(harness);
       if (parsed === undefined) {
         return yield* new RefusedError({

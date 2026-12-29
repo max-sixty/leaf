@@ -14,6 +14,10 @@ import {
   deliveryAddress,
   pageDelivery,
 } from "../../server/serving/delivery";
+import {
+  SOURCE_TEMPLATE_CLOSE,
+  SOURCE_TEMPLATE_OPEN,
+} from "../../server/serving/document-markers";
 import { SERVED_PATH_RE } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { PageServices } from "../../server/serving/service-record";
@@ -39,8 +43,6 @@ import {
 
 const textEncoder = new TextEncoder();
 
-const SOURCE_TEMPLATE_OPEN = '<template id="lf-source">';
-const SOURCE_TEMPLATE_CLOSE = "</template>";
 const NOSCRIPT_STRIPPED = new Set(["script", "template"]);
 
 const stripNoscriptUnsafe = (

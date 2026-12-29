@@ -8,7 +8,7 @@
    then, and none whose reader reads null only within a task. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers";
+import { turns } from "./timing.mjs";
 
 import "./boot.mjs";
 import {
@@ -36,7 +36,7 @@ import {
   widgetPlace,
 } from "/runtime/records/walk-position.js";
 
-const settled = () => new Promise((resolve) => setImmediate(resolve));
+const settled = () => turns(1);
 const frame = () => new Promise((resolve) => nextRender(resolve));
 /** @param {number} position @param {number} [step] */
 const hunk = (position, step = position) => ({

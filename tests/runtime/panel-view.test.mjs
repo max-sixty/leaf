@@ -44,7 +44,7 @@ import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/box.js";
 import { PanelSeat } from "/runtime/panel/icon.js";
-import { settled } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import {
   findCommands,
   menuControl,

@@ -33,12 +33,12 @@ import {
   composeDocument,
   deliveredResource,
   deliveryAddress,
-  jsonScript,
   rebaseCss,
   runtimeElement,
   runtimeSettings,
   spliceText,
 } from "../serving/delivery";
+import { jsonScript } from "../serving/document-markers";
 import {
   type ExecutingArtifact,
   ServingRuntime,

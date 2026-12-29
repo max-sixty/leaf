@@ -35,11 +35,11 @@ import {
   WebsiteCodexHarness,
   writeFailureAnswer,
 } from "./agent";
+import { SITE_ORIGIN } from "./constants";
 import { makeWebsiteHttpApp, startWebsiteServer } from "./http";
 import { initialState, writeLiveShell } from "./live-shell";
 import {
   FAULT_DETAIL_LIMIT,
-  SITE_ORIGIN,
   agentEventFields,
   boundedDetail,
   faultFields,

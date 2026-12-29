@@ -9,9 +9,9 @@ import { watchArrivalsIn } from "/runtime/dom/arrivals.js";
 import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { registry } from "/runtime/state/registry.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { settled as delivered } from "./timing.mjs";
 
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-const delivered = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test("a held surface in a nested declared shadow stage reads no ordinary content", async () => {
   const tag = "x-reach-nested-stage";

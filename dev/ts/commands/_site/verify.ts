@@ -18,7 +18,7 @@ import {
   scopedRenderContext,
   scopedRenderPage,
 } from "../../../../server/render/probes.ts";
-import { SITE_MANIFEST } from "../../../../worker/server/manifest.ts";
+import { SITE_MANIFEST } from "../../../../worker/server/constants.ts";
 import { goToThreads, launchHeadlessShell } from "../../lib/browser.ts";
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
 import { answered, type PageStateSnapshot, readState } from "../../lib/page-client.ts";

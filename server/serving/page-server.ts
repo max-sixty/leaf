@@ -33,6 +33,7 @@ import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
 import { requireLayerRecord } from "../records/source-checks";
+import { SAMPLE_ROOTS_RE, SAMPLE_ROUTE_RE } from "../source/page-paths";
 import {
   type RevisionCache,
   latestRevision,
@@ -82,8 +83,6 @@ import {
 import type { WakeNotifier } from "./services";
 
 const PAGE_ROOT_PREFIX_RE = /^\/[0-9a-f]{16}(?=\/|$)/;
-const SAMPLE_ROUTE_RE = /^\/api\/samples\/([a-f0-9]{32}(?:~[a-f0-9]{64})?)(\/.*)?$/;
-const SAMPLE_ROOTS_RE = /^(?:\/api\/samples\/[a-f0-9]{32}(?:~[a-f0-9]{64})?(?=\/|$))+/;
 const BESIDE_ROUTE_RE = /^\/api\/files\/[^/]+\/beside$/;
 const SUPPORTED_PAGE_METHODS: ReadonlySet<string> = new Set([
   "GET",

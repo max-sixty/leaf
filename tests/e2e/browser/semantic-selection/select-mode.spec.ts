@@ -4,10 +4,14 @@
 import type { Page } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import {
+  blurActive,
   hintCodeAt,
   modeExit,
   openDevtools,
+  readEdges,
+  rectsMeet,
   selectionField,
+  selectionText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -27,8 +31,8 @@ import {
   scrollSettled,
   sending,
 } from "../../harness/waits.ts";
-import { blurActive, BOX, pendingText } from "../drafts/helpers.ts";
-import { edgesOf, overlap, searchMarked, selectedText } from "./helpers.ts";
+import { BOX, pendingText } from "../drafts/helpers.ts";
+import { searchMarked } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -106,7 +110,7 @@ test("a one- or two-character code term offers a comment", async ({ page, serve 
   for (const term of ["x", "id"]) {
     await page.getByText(term, { exact: true }).selectText();
     await expect(selectionField(page)).toBeVisible();
-    expect(await selectedText(page)).toBe(term);
+    expect(await selectionText(page)).toBe(term);
     await expect(page.locator(`${BOX}:focus`)).toHaveCount(0);
   }
 
@@ -226,7 +230,7 @@ test("Select mode reads no box in a closed tab, and names its words once it open
   await page.keyboard.press("s");
   await expect(hints).not.toHaveCount(0);
   // A target's hint stands by its upper-left corner (readings/key-badges/hints.js, `seatHints`).
-  const words = await edgesOf(page, "#closed-words");
+  const words = await readEdges(page.locator("#closed-words").first());
   const boxes = await hints.evaluateAll((nodes) =>
     nodes.map((node) => node.getBoundingClientRect().toJSON() as DOMRect),
   );
@@ -357,7 +361,7 @@ test("a hint's letter comments on the element it names, without selecting its wo
   await expect(hints).toHaveCount(3); // help was a layer over the picker, not its end
   await page.keyboard.type(await hintCodeAt(page, "#prose"));
 
-  expect(await selectedText(page)).toBe("");
+  expect(await selectionText(page)).toBe("");
   await expect(live).toContainText("Chosen paragraph: A paragraph with enough words");
   await expect(hints).toHaveCount(0);
   const field = page.locator(BOX);
@@ -496,8 +500,8 @@ test("a dense map keeps one-key hints, branches only its tail, and ends at its w
     await page.keyboard.press(last[1]!);
     await expect(hints).toHaveCount(0);
     await expect(field).toBeFocused();
-    const figure = await edgesOf(page, "#visual-59");
-    const bar = await edgesOf(page, COMMENT_BOX);
+    const figure = await readEdges(page.locator("#visual-59").first());
+    const bar = await readEdges(page.locator(COMMENT_BOX).first());
     expect(Math.abs(bar.top - figure.top)).toBeLessThan(100);
     await page.keyboard.press("Escape");
     await expect(field).toBeHidden();
@@ -528,8 +532,8 @@ test("nested targets' hints read as an outline and follow their targets", async 
   await expect(hints).toHaveCount(2);
 
   await test.step("the child's chip stands right of its container's, both outside", async () => {
-    const outer = await edgesOf(page, "#outer");
-    const inner = await edgesOf(page, "#inner");
+    const outer = await readEdges(page.locator("#outer").first());
+    const inner = await readEdges(page.locator("#inner").first());
     const boxes = await hints.evaluateAll((nodes) =>
       nodes.map((node) => node.getBoundingClientRect().toJSON() as DOMRect),
     );
@@ -537,7 +541,7 @@ test("nested targets' hints read as an outline and follow their targets", async 
     expect(Math.abs(outer.left - inner.left)).toBeLessThan(0.5);
     for (const box of boxes) expect(box.right).toBeLessThanOrEqual(outer.left);
     expect(second.left).toBeGreaterThanOrEqual(first.left + 8);
-    expect(overlap(first, second)).toBe(false);
+    expect(rectsMeet(first, second)).toBe(false);
   });
 
   await test.step("a chip keeps its offset when layout moves its target", async () => {
@@ -580,7 +584,10 @@ test("targets that share one box take one hint, for the innermost", async ({
     ),
   );
   await openPage(page, served.url);
-  const [outer, inner] = [await edgesOf(page, "#outer"), await edgesOf(page, "#inner")];
+  const [outer, inner] = [
+    await readEdges(page.locator("#outer").first()),
+    await readEdges(page.locator("#inner").first()),
+  ];
   for (const edge of ["left", "top", "right", "bottom"] as const)
     expect(Math.abs(outer[edge] - inner[edge]), edge).toBeLessThan(0.5);
 
@@ -684,7 +691,7 @@ for (const route of ["keyboard", "touch"] as const) {
     // The draft's contour stands on the node's frame, not on the diagram.
     await expect(start.locator('[data-lf-mark~="pending"]')).toHaveCount(1);
     await expect(page.locator("#flow")).not.toHaveAttribute("data-lf-mark");
-    expect(await selectedText(page)).toBe("");
+    expect(await selectionText(page)).toBe("");
     await writeField(page.locator(BOX), "Explain this shape.");
     const submit = page.locator(`${COMMENT_BOX} .lf-compose-submit`);
     await sending(page, "the selected shape comment", () =>
@@ -898,16 +905,19 @@ test("a partly clipped target keeps its hint in sight", async ({ page, serve }) 
     await startAt("#edge", -5);
     await page.keyboard.press("s");
     await expect(hints).toHaveCount(1);
-    expect((await edgesOf(page, HINT)).top).toBeGreaterThanOrEqual(0);
+    expect((await readEdges(page.locator(HINT).first())).top).toBeGreaterThanOrEqual(0);
     await page.keyboard.press("Escape");
   });
 
   await test.step("a passage at the panel's row", async () => {
-    await startAt("#edge", (await edgesOf(page, ".lf-fp-row")).top - 5);
+    await startAt(
+      "#edge",
+      (await readEdges(page.locator(".lf-fp-row").first())).top - 5,
+    );
     await page.keyboard.press("s");
     await expect(hints).toHaveCount(1);
-    expect((await edgesOf(page, HINT)).bottom).toBeLessThanOrEqual(
-      (await edgesOf(page, ".lf-fp-row")).top,
+    expect((await readEdges(page.locator(HINT).first())).bottom).toBeLessThanOrEqual(
+      (await readEdges(page.locator(".lf-fp-row").first())).top,
     );
     await page.keyboard.press("Escape");
   });
@@ -916,6 +926,6 @@ test("a partly clipped target keeps its hint in sight", async ({ page, serve }) 
     await startAt("#edge-visual", -8);
     await page.keyboard.press("s");
     await expect(hints).toHaveCount(1);
-    expect((await edgesOf(page, HINT)).top).toBeGreaterThanOrEqual(0);
+    expect((await readEdges(page.locator(HINT).first())).top).toBeGreaterThanOrEqual(0);
   });
 });

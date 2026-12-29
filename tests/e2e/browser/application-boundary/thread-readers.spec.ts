@@ -8,6 +8,7 @@ import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as PackageReader from "../../../in_page/package_reader.ts";
 import type * as VersionPicker from "../../../in_page/version_picker.ts";
 import {
+  boxOf,
   openQuestions,
   openThreads,
   PANEL_THREAD,
@@ -29,10 +30,9 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
-import { boxOf, pageWidgets } from "../widgets/helpers.ts";
 import {
   boundary,
   emptyWidget,

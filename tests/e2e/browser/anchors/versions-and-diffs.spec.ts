@@ -2,9 +2,11 @@
  *  closed-box and deck annotation withholding, and native Git diff metadata. */
 import type { Locator, Page } from "playwright/test";
 import {
+  expectOpenThreads,
   openPanelThread,
   PANEL_THREAD,
   threadRow,
+  userComment,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -18,6 +20,7 @@ import {
   holdMatching,
   marginsLaidOut,
   openPage,
+  panelMenuAt,
   rendered,
   resized,
   scrollSettled,
@@ -29,27 +32,23 @@ import {
   wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { openVersionsMenu } from "../projection/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   anchorsInPage,
   commentIds,
   diffHoldsInPage,
-  escapeHtml,
-  expectOpenThreads,
   focusInPage,
   INLINE_PAGE,
   lineKey,
-  pageWidgets,
   pageWordsInPage,
   renderAnchors,
   selectedCommentMarksChosenStart,
   showOnPage,
   threadHead,
   TWO_FILE_MANIFEST,
-  userComment,
   waitForDiffRendered,
 } from "./helpers.ts";
+import { escapeHtml } from "../../harness/pages.ts";
 
 test.use({ watchShifts: false });
 
@@ -370,7 +369,7 @@ test("a version published under an open menu reaches it", async ({ page, serve }
   const pinnedUrl = `${served.url}${served.url.includes("?") ? "&" : "?"}pin`;
   await openPage(page, pinnedUrl);
 
-  const versions = await openVersionsMenu(page);
+  const versions = await panelMenuAt(page, "versions");
   const rows = versions.locator(".lf-fp-version");
   await expect(rows).toHaveCount(2);
   const focusedRow = rows.first().locator(".lf-fp-item");
@@ -459,7 +458,7 @@ test("the menu compares with any older version and retries after a failed compar
     await menu.getByRole("button", { name: "Hide changes since v1" }).click();
     await expect(changeBars(page)).toHaveCount(0);
 
-    menu = await openVersionsMenu(page);
+    menu = await panelMenuAt(page, "versions");
     await menu
       .locator(".lf-fp-version")
       .filter({ hasText: "v1" })
@@ -520,7 +519,7 @@ test("the menu compares with any older version and retries after a failed compar
       await held.release();
     }
 
-    const menu = await openVersionsMenu(page);
+    const menu = await panelMenuAt(page, "versions");
     const compare = menu.getByRole("button", { name: "Compare with v2" });
     await expect(compare).toHaveAttribute("aria-pressed", "false");
     await compare.click();

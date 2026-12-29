@@ -1,14 +1,13 @@
 /** What a live sample leaves alone in the page around it: the host's scroll and focus
  *  through the child's own moves, and the opaque origin between the two. Its log, drafts,
  *  Expand, host commands and Reset are in `journeys/sample-practice.spec.ts`. */
-import type { Frame, Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as RenderControls from "../../../in_page/render_controls.ts";
 import { PANEL_THREAD, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
-  contentFrameOf,
   evaluateProbe,
   openPage,
   rendered,
@@ -16,6 +15,12 @@ import {
   scrollSettled,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import {
+  childOf,
+  sampleControl as control,
+  sampleReady as ready,
+  scrolledTo,
+} from "../sample-reading-helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -58,14 +63,6 @@ const CONTAINED_PAGE = leafPage(
 </script>`,
   },
 );
-
-const childOf = (sample: Locator): Promise<Frame> =>
-  contentFrameOf(sample.locator("iframe"));
-const control = (sample: Locator, name: string): Locator =>
-  sample.getByRole("button", { name, exact: true });
-const ready = (sample: Locator) =>
-  expect(sample).toHaveAttribute("data-lf-load-state", "ready");
-const scrolledTo = (target: Page | Frame) => target.evaluate(() => window.scrollY);
 
 test("a child's landing, disclosure and typing scroll only the child", async ({
   page,

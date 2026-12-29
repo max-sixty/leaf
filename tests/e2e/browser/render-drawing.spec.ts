@@ -5,12 +5,20 @@ import path from "node:path";
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
+  type Box,
+  boxOf,
   centre,
+  cursorAt,
+  DEFAULT_STROKE as STROKE,
+  dispatchPaste,
+  drawOver,
   modeExit,
   openDevtools,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
+  pasteImage,
+  type Point,
   storedDrafts,
   textField,
   writeField,
@@ -25,12 +33,15 @@ import {
   type ServeFixture,
 } from "../harness/serve.ts";
 import {
+  expectNear,
+  expectNearArray,
   holdRoutes,
   openPage,
+  PANEL,
+  panelControl,
   panelSettled,
   pressDraftControl,
   readTraffic,
-  panelControl,
   rendered,
   resized,
   sending,
@@ -42,33 +53,22 @@ import {
 import {
   BOX as FIELD,
   chooseCommentTarget,
-  dispatchPaste,
-  pasteImage,
   SAMPLE_PNG,
   solidPng,
 } from "./drafts/helpers.ts";
 import {
-  type Box,
-  cursorAt,
   type DrawingPayload,
-  drawOver,
   expectDrawMode,
-  expectNearArray,
   MAP_CHOICE_PAGE,
   markBox,
   markRelation,
-  type Point,
   pressed,
   sendDrawing,
-  STROKE,
   strokeOver,
   SWATCH_PAGE,
   trace,
 } from "./drawing-helpers.ts";
-import { expectNear } from "./margin/helpers.ts";
-import { PANEL } from "./navigation/helpers.ts";
 import { THREAD_DIFF_PAGE } from "./threads/support.ts";
-import { boxOf } from "./widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 

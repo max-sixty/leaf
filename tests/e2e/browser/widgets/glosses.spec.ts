@@ -3,9 +3,15 @@ import type * as Focus from "../../../in_page/focus.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { dwelt, openPage, PREVIEW, select, wordPoint } from "../../harness/waits.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { boxOf } from "./helpers.ts";
+import {
+  dwelt,
+  expectNear,
+  openPage,
+  PREVIEW,
+  select,
+  wordPoint,
+} from "../../harness/waits.ts";
+import { boxOf } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 

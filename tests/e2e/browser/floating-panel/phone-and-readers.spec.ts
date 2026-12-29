@@ -2,14 +2,27 @@
  *  `PrimaryReader` and `ThreadPart` integration. */
 import path from "node:path";
 import type { Browser, Locator, Page } from "playwright/test";
-import { openThreads, selectionField, writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  boxOf,
+  openThreads,
+  pressKeys,
+  selectionField,
+  selectionText,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   openPage,
+  openTouchPage,
+  panelMenuAt,
   panelSettled,
   panelTab,
+  panelTabButton,
   panelView,
   rendered,
   resized,
@@ -19,10 +32,7 @@ import {
 } from "../../harness/waits.ts";
 import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
-import { appendComment, expectClose } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
-  agentSaid,
   expectRest,
   field,
   floating,
@@ -30,14 +40,9 @@ import {
   headOf,
   inField,
   leafBtn,
-  openTouchPage,
   PAGE_ANNOTATED,
   panel,
-  panelMenuAt,
-  press,
-  selectionText,
   settled,
-  tabBtn,
   viewOf,
   waitTwoFrames,
 } from "./helpers.ts";
@@ -88,8 +93,8 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
     await expect(headOf(page, ".lf-fp-work-page")).toBeVisible();
     await field(page).tap();
     await writeField(field(page), "I think the export");
-    agentSaid(served, root, "The export first.");
-    agentSaid(served, root, "Then the reconciler.");
+    appendAgentReply(served, root, "The export first.");
+    appendAgentReply(served, root, "Then the reconciler.");
     await told(page);
     const notice = headOf(page, ".lf-thread-news");
     await expect(notice).toBeVisible();
@@ -215,7 +220,11 @@ for (const width of [260, 402] as const) {
       thread: root,
       title: "Reasons for adding and reverting",
     });
-    agentSaid(served, root, `The export first. ${"The reports read it. ".repeat(120)}`);
+    appendAgentReply(
+      served,
+      root,
+      `The export first. ${"The reports read it. ".repeat(120)}`,
+    );
     const page = await openTouchPage(browser, served.url, { width, height: 700 });
     await openThreads(page);
     await page
@@ -273,13 +282,13 @@ for (const width of [260, 402] as const) {
         return hit !== null && close.contains(hit);
       }),
     ).toBe(true);
-    for (const icon of [back!, ...presses.slice(1)]) expectClose(icon.width, 34, 0.5);
+    for (const icon of [back!, ...presses.slice(1)]) expectNear(icon.width, 34, 0.5);
 
     if (width === 260) {
       expect(presses[0]!.y).toBeGreaterThanOrEqual(back!.y + back!.height - 1);
       return;
     }
-    expectClose(middles[0]!, back!.y + back!.height / 2, 1);
+    expectNear(middles[0]!, back!.y + back!.height / 2, 1);
 
     const title = headOf(page, ".lf-fp-title");
     const beforeW = await title.evaluate((el) => el.clientWidth);
@@ -310,8 +319,8 @@ for (const width of [260, 402] as const) {
     for (let i = 0; i < sels.length; i += 1) {
       if (sels[i] === ".lf-next-unread") continue;
       const afterBox = await boxOf(page.locator(`.lf-fp-head ${sels[i]}`));
-      expectClose(afterBox.x, beforeBoxes[i]!.x, 0.5);
-      expectClose(afterBox.y, beforeBoxes[i]!.y, 0.5);
+      expectNear(afterBox.x, beforeBoxes[i]!.x, 0.5);
+      expectNear(afterBox.y, beforeBoxes[i]!.y, 0.5);
     }
   });
 }
@@ -353,7 +362,7 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
         ["Threads", "threads"],
         ["Menu", "menu"],
       ] as const) {
-        await tabBtn(page, tab).tap();
+        await panelTabButton(page, tab).tap();
         await panelSettled(page, true, view);
         await page.waitForFunction(
           () => !document.querySelector(".lf-fp-controls :active"),
@@ -375,10 +384,13 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
         if (stood) expect(now).toEqual(stood);
         stood = now;
         const box = await boxOf(close);
-        expectClose(box.width, 34, 0.5);
+        expectNear(box.width, 34, 0.5);
         if (closed) expect(box).toEqual(closed);
         closed = box;
-        const [line, activeBox] = [await boxOf(strip), await boxOf(tabBtn(page, tab))];
+        const [line, activeBox] = [
+          await boxOf(strip),
+          await boxOf(panelTabButton(page, tab)),
+        ];
         const midY = box.y + box.height / 2;
         expect(midY).toBeGreaterThanOrEqual(line.y);
         expect(midY).toBeLessThanOrEqual(line.y + line.height);
@@ -388,7 +400,7 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
       if (width === 360) {
         await expect(strip).toHaveAttribute("data-lf-more-after", "");
         await (await panelTab(page, "Menu")).focus();
-        await press(page, "ArrowRight");
+        await pressKeys(page, "ArrowRight");
         await panelSettled(page, true, "work-list");
         expect(
           await page.evaluate(() => {
@@ -400,21 +412,21 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
             return hit !== null && aux.contains(hit);
           }),
         ).toBe(true);
-        await press(page, "ArrowRight", "ArrowRight");
+        await pressKeys(page, "ArrowRight", "ArrowRight");
         await panelSettled(page, true, "threads");
         expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
         const line = await boxOf(strip);
-        fitsIn(await boxOf(tabBtn(page, "Threads")), line);
+        fitsIn(await boxOf(panelTabButton(page, "Threads")), line);
         await expect(strip).not.toHaveAttribute("data-lf-more-after", "");
-        await press(page, "ArrowLeft", "ArrowLeft", "ArrowLeft");
+        await pressKeys(page, "ArrowLeft", "ArrowLeft", "ArrowLeft");
         await panelSettled(page, true, "menu");
         expect(await strip.evaluate((el) => el.scrollLeft)).toBe(0);
 
         const [threadsBefore, auxBefore] = [
-          await boxOf(tabBtn(page, "Threads")),
+          await boxOf(panelTabButton(page, "Threads")),
           await boxOf(page.locator(".lf-fp-controls .lf-fp-aux")),
         ];
-        expectClose(auxBefore.width, 70, 0.5);
+        expectNear(auxBefore.width, 70, 0.5);
         expect(threadsBefore.x + threadsBefore.width).toBeGreaterThan(
           line.x + line.width,
         );
@@ -424,7 +436,7 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
         await page.touchscreen.tap(tapX, threadsBefore.y + threadsBefore.height / 2);
         await panelSettled(page, true, "threads");
         expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
-        fitsIn(await boxOf(tabBtn(page, "Threads")), line);
+        fitsIn(await boxOf(panelTabButton(page, "Threads")), line);
       }
     });
   }
@@ -623,7 +635,7 @@ test("touch selection unfolds folded panel unless over selected words or holding
     await leafBtn(page).tap();
     await field(page).tap();
     await page.keyboard.type("Ask about the tide");
-    await press(page, "Escape");
+    await pressKeys(page, "Escape");
     await expectRest(page, "mark");
 
     const passage = page.locator("#passage");
@@ -795,7 +807,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await floating(page, served.url);
     const reader = page.locator("#reader");
     await expect(reader.locator(".lf-msg")).toContainText("Is the window long enough?");
-    agentSaid(served, root, "Forty-eight hours covers the first cohort.");
+    appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
     await told(page);
     await expect(reader.locator(".lf-thread-content > .lf-thread-news")).toHaveText(
       "1 new",
@@ -830,7 +842,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     );
     await expect(viewOf(page, "thread")).toHaveCount(0);
 
-    agentSaid(served, root, "Forty-eight hours covers the first cohort.");
+    appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
     await told(page);
     await expect(reader.locator(".lf-thread-content > .lf-thread-news")).toHaveText(
       "1 new",
@@ -870,7 +882,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(reader.locator(".reply-slot leaf-text")).toBeVisible();
     await expect(reader.locator(".lf-msg")).toHaveCount(0);
     await rendered(page);
-    agentSaid(served, root, "Forty-eight hours covers the first cohort.");
+    appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
     await told(page);
     const notice = reader
       .locator(".reply-slot")

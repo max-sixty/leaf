@@ -1,15 +1,14 @@
 /** Serving a Playwright recording and reading its player, for the specs that drive one. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Browser, Locator, Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
+import { serveExample } from "../harness/examples.ts";
 import { expect } from "../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "../harness/session.ts";
-import { openPage } from "../harness/waits.ts";
-import { expectClose } from "./threads/support.ts";
+import { expectNearObject } from "../harness/waits.ts";
 
 const GALLERY_DIR = path.join(REPO_ROOT, "examples", "developer");
-const PAIRED_DIR = path.join(REPO_ROOT, "tests", "fixtures", "pages");
 export const RULER = ".lf-axis-tick[data-lf-major]";
 export const WORDS = ".lf-trace-label > span";
 type Phase = {
@@ -111,30 +110,12 @@ export async function tracePage(
   return { served, revisions };
 }
 
-async function serveExample(
-  serve: ServeFixture,
-  dir: string,
-  stem: string,
-  packages?: string[],
-) {
-  const html = fs.readFileSync(path.join(dir, `${stem}.html`), "utf8");
-  const pkgs = packages ?? readJson<string[]>(dir, `${stem}.layer.json`);
-  const rec = readJson<{ "release-journey": Rec }>(dir, `${stem}.data.json`)[
-    "release-journey"
-  ];
-  const served = await serve(html, {
-    packages: pkgs,
-    reading: pkgs.includes("reading"),
-    files: mediaFilesFor([rec]),
-  });
-  await served.setData("release-journey", rec);
-  return served;
-}
-
 export const serveGallery = (serve: ServeFixture) =>
-  serveExample(serve, GALLERY_DIR, "playwright-trace-gallery");
+  serveExample(serve, "developer/playwright-trace-gallery");
 export const servePaired = (serve: ServeFixture) =>
-  serveExample(serve, PAIRED_DIR, "playwright-paired-results", ["playwright"]);
+  serveExample(serve, "../tests/fixtures/pages/playwright-paired-results", {
+    packages: ["playwright"],
+  });
 
 export const loc = (w: Locator, cls: string) => w.locator(`.lf-trace-${cls}`);
 export const btn = (w: Locator, name: string) =>
@@ -149,14 +130,6 @@ export const momentRow = (w: Locator, label: string) =>
   loc(w, "bookmarks").getByRole("button", {
     name: new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
   });
-export const nearObj = <T extends Record<string, number>>(a: T, b: T, tol = 1) => {
-  for (const k of Object.keys(b) as (keyof T)[]) expectClose(a[k]!, b[k]!, tol);
-};
-export const openView = async (
-  b: Browser,
-  url: string,
-  opts?: Parameters<Browser["newPage"]>[0],
-) => openPage(await b.newPage(opts), url);
 
 export const imageView = (w: Locator) =>
   loc(w, "picture").evaluate((img) => {
@@ -186,7 +159,7 @@ export async function expectFitted(w: Locator) {
     ] as const;
   });
   expect(count).toBe(1);
-  nearObj(actual, expected);
+  expectNearObject(actual, expected);
 }
 
 export const waitTreeStill = (page: Page) =>

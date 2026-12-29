@@ -2,7 +2,13 @@
  *  folding a decided change away, and recovering from a refused or ambiguous decision. */
 import type { Page, Route } from "playwright/test";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
-import { expectCommentNotes, panelField, undo } from "../../harness/actions.ts";
+import {
+  appendComment,
+  boxOf,
+  expectCommentNotes,
+  panelField,
+  undo,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -13,6 +19,8 @@ import {
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   compose,
+  expectNear,
+  HOLD_MOTION,
   holdMatching,
   holdRoutes,
   marginsLaidOut,
@@ -29,10 +37,10 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { expectNear, rowFor } from "../margin/helpers.ts";
+import { rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
-import { appendComment, openMarginCard } from "../threads/support.ts";
-import { boxOf, expectAcceptAll, HOLD_MOTION } from "./helpers.ts";
+import { openMarginCard } from "../threads/support.ts";
+import { expectAcceptAll } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

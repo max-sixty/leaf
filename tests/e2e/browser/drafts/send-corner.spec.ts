@@ -2,11 +2,10 @@
  *  in the corner they leave free (`response.css`; `text-field.ts`, `:state(corner-taken)`;
  *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). */
 import type { Locator, Page } from "playwright/test";
-import { textField } from "../../harness/actions.ts";
+import { EDITOR_ROOTS, textField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { openPage, rendered, sending } from "../../harness/waits.ts";
 import { LONG_THREAD_PAGE, LONG_THREAD_ROOT } from "../margin/helpers.ts";
-import { MARGIN_EDITOR_ROOTS } from "./helpers.ts";
 
 // How long the pointer rests on Send before it takes a press (`DWELL` in
 // `browser/runtime/lib/rest-arming.ts`).
@@ -24,7 +23,7 @@ const RECORD_SEND_FADES = `(() => {
 })()`;
 
 interface SendCornerWindow extends Window {
-  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
+  editorRoots?: WeakMap<Element, ShadowRoot>;
   __lfSendFades?: boolean[];
 }
 
@@ -54,7 +53,7 @@ function readCorner(field: Locator): Promise<CornerReading> {
       box.left + box.width / 2,
       box.top + box.height / 2,
     ];
-    const lines = (window as SendCornerWindow).marginEditorRoots
+    const lines = (window as SendCornerWindow).editorRoots
       ?.get(words)
       ?.querySelectorAll(".cm-line");
     const lastLine = lines?.[lines.length - 1];
@@ -138,7 +137,7 @@ for (const commentBox of ["card", "panel"] as const) {
     // once, in a square no taller than the row, and it takes a press once the pointer
     // has rested there; typing puts it away again.
     const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
-    await page.addInitScript(MARGIN_EDITOR_ROOTS);
+    await page.addInitScript(EDITOR_ROOTS);
     await page.addInitScript(RECORD_SEND_FADES);
     await openPage(page, served.url);
     const field =
@@ -219,7 +218,7 @@ test("a box's key gives way to words that reach it", async ({ page, serve }) => 
   // `.lf-compose-key`; `text-field.ts`, `:state(key-corner-taken)`). Send keeps its own
   // corner: words that reach the key alone leave Send standing.
   const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
-  await page.addInitScript(MARGIN_EDITOR_ROOTS);
+  await page.addInitScript(EDITOR_ROOTS);
   await openPage(page, served.url);
   const card = page.locator(".lf-margin-preview .lf-page-thread");
   const field = await openCardReply(page);
@@ -268,7 +267,7 @@ for (const marker of ["", "- "] as const) {
     // stays away from the words that reach it. A list item's words alone reach the
     // corner, not the box its lines stand in, which is as wide as the field.
     const served = await serve(LONG_THREAD_PAGE, { events: [LONG_THREAD_ROOT] });
-    await page.addInitScript(MARGIN_EDITOR_ROOTS);
+    await page.addInitScript(EDITOR_ROOTS);
     await openPage(page, served.url);
     const field = await openPanelField(page);
     await page.keyboard.type(`${marker}A line above.`);

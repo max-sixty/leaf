@@ -7,7 +7,12 @@ import type { Locator, Page } from "playwright/test";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationKeyboardJourney from "../../../in_page/navigation_keyboard_journey.ts";
-import { openPanelThread, panelField, writeField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  panelField,
+  userComment,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
@@ -20,7 +25,7 @@ import {
   sending,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { INLINE_PAGE, userComment, withDeckKeys } from "./helpers.ts";
+import { INLINE_PAGE, withDeckKeys } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

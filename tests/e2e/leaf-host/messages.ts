@@ -31,6 +31,11 @@ export interface HostReplyOptions {
   readonly identity?: Readonly<{ readonly agent: string; readonly session?: string }>;
 }
 
+export interface HostPickupOptions {
+  readonly phase?: "queued" | "opened" | "failed" | undefined;
+  readonly failure?: string | undefined;
+}
+
 export type HostOperation =
   | {
       readonly op: "run";
@@ -52,7 +57,6 @@ export type HostOperation =
     }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }
   | { readonly op: "stop"; readonly url: string }
-  | { readonly op: "setClock"; readonly timeMs: number | null }
   | {
       readonly op: "postReply";
       readonly pageDir: string;
@@ -76,6 +80,7 @@ export type HostOperation =
       readonly op: "pickUp";
       readonly pageDir: string;
       readonly eventIds: readonly string[];
+      readonly options?: HostPickupOptions | undefined;
       readonly env: HostSessionEnv;
     }
   | {

@@ -3,6 +3,7 @@
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  boxOf,
   openPanelThread,
   pageComment,
   PANEL_THREAD,
@@ -13,9 +14,8 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage, roundTrip, sending } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { BOX, FIELD_SEND } from "../drafts/helpers.ts";
-import { boxOf, pageWidgets } from "../widgets/helpers.ts";
 import {
   boundary,
   emptyWidget,

@@ -14,12 +14,8 @@ import {
   startNearWork,
   WIDE_TABLE_PAGE,
 } from "../browser/check/helpers.ts";
-import {
-  anchoredComment,
-  INLINE_PAGE,
-  pageAtRest,
-} from "../browser/navigation/helpers.ts";
-import { openDevtools, openQuestions } from "../harness/actions.ts";
+import { INLINE_PAGE, pageAtRest } from "../browser/navigation/helpers.ts";
+import { anchoredComment, openDevtools, openQuestions } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { CHANGE_SHAPES_PAGE, TYPED_PARTS_PAGE } from "../harness/pages.ts";

@@ -6,14 +6,16 @@ import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginRail from "../../../in_page/margin_rail.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
-import { undo } from "../../harness/actions.ts";
+import { commentOn, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   marginsLaidOut,
+  openNewPage,
   openPage,
   rendered,
   resized,
@@ -24,11 +26,8 @@ import {
   told,
 } from "../../harness/waits.ts";
 import {
-  commentOn,
   contributions,
-  expectNear,
   MARGIN_ENTRY_KEYBOARD_PAGE,
-  openNewPage,
   putCardAway,
   readMainColumn,
   rowFor,

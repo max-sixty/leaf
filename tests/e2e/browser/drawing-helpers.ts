@@ -1,13 +1,9 @@
 /** Shared drawing fixtures, stroke drivers, and mark-geometry readers. */
 import type { Locator, Page } from "playwright/test";
+import { type Box, boxOf, DEFAULT_STROKE, type Point } from "../harness/actions.ts";
 import { expect } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { sending } from "../harness/waits.ts";
-import { expectNear } from "./margin/helpers.ts";
-import { boxOf } from "./widgets/helpers.ts";
-
-export type Point = readonly [number, number];
-export type Box = { x: number; y: number; width: number; height: number };
 
 export interface DrawingPayload {
   readonly box: readonly [number, number];
@@ -24,12 +20,6 @@ export interface DrawingPayload {
   };
   readonly says?: string;
 }
-
-export const STROKE: readonly [Point, Point, Point] = [
-  [0.22, 0.62],
-  [0.5, 0.25],
-  [0.78, 0.62],
-];
 
 const FILLER = Array.from(
   { length: 12 },
@@ -54,33 +44,6 @@ export const SWATCH_PAGE = leafPage(
   },
 );
 
-export const UNDO_PAGE = leafPage(
-  "undo",
-  `
-<h1 id="h">Undo</h1>
-<lf-draft id="note-cli"><pre>
-First line of the note.
-
-Second paragraph of the note.
-</pre></lf-draft>
-<lf-group id="picks-decision" label="Should we keep the mounts?"><h2 id="picks-decision-h">Should we keep the mounts?</h2>
-<lf-options id="picks">
-  <lf-option id="opt-a">Keep the mounts</lf-option>
-  <lf-option id="opt-b" selected>Replace the mounts</lf-option>
-</lf-options></lf-group>
-`,
-);
-
-export function expectNearArray(
-  a: readonly number[],
-  b: readonly number[],
-  tol: number,
-  detail?: unknown,
-): void {
-  expect(a.length, String(detail ?? "")).toBe(b.length);
-  b.forEach((v, i) => expectNear(a[i]!, v, tol, detail ?? { a, b }));
-}
-
 export const expectDrawMode = (page: Page, on = true) =>
   on
     ? expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "")
@@ -94,20 +57,6 @@ export const pressed = (box: Box, [fx, fy]: Point): Point => [
   Math.round(box.x + box.width * fx),
   Math.round(box.y + box.height * fy),
 ];
-
-export const cursorAt = (page: Page, x: number, y: number) =>
-  page.evaluate(
-    ([px, py]) => {
-      let at: Element | null = document.elementFromPoint(px, py);
-      while (at?.shadowRoot) {
-        const inner = at.shadowRoot.elementFromPoint(px, py);
-        if (!inner || inner === at) break;
-        at = inner;
-      }
-      return getComputedStyle(at!).cursor;
-    },
-    [x, y] as const,
-  );
 
 export async function trace(
   page: Page,
@@ -126,7 +75,7 @@ export async function trace(
 export async function strokeOver(
   page: Page,
   locator: Locator,
-  points: readonly [Point, Point, Point] = STROKE,
+  points: readonly [Point, Point, Point] = DEFAULT_STROKE,
   steps = 8,
 ): Promise<Point> {
   await locator.scrollIntoViewIfNeeded();
@@ -134,22 +83,6 @@ export async function strokeOver(
   const pts = points.map((p) => pressed(box, p));
   await trace(page, pts, steps);
   return pts[0]!;
-}
-
-export async function drawOver(
-  page: Page,
-  locator: Locator,
-  points: readonly [Point, Point, Point] = STROKE,
-  steps = 8,
-): Promise<Point> {
-  await locator.scrollIntoViewIfNeeded();
-  const start = pressed(await boxOf(locator), points[0]);
-  await page.mouse.move(...start);
-  await page.keyboard.press("w");
-  await expectDrawMode(page);
-  expect(await cursorAt(page, ...start)).toBe("crosshair");
-  await expect(page.locator("[data-lf-aimed]")).toHaveCount(0);
-  return strokeOver(page, locator, points, steps);
 }
 
 // Read box and scrollY in one page call because a repaint can replace the node.

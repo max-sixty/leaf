@@ -4,15 +4,23 @@ import { devices, type Locator, type Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
-import { openQuestions, writeField } from "../../harness/actions.ts";
+import {
+  openQuestions,
+  saveSource,
+  showDone,
+  userComment,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  expectPanelSays,
   holdMatching,
   holdRoutes,
   openPage,
+  PANEL,
   panelSettled,
   panelView,
   PREVIEW,
@@ -23,18 +31,8 @@ import {
   sending,
   waitForRevision,
 } from "../../harness/waits.ts";
-import {
-  expectPanelSays,
-  expectQuestionsAnswered,
-  saveSource,
-} from "../projection/helpers.ts";
-import {
-  expectWalkPosition,
-  PANEL,
-  showDone,
-  userComment,
-  walkPosition,
-} from "./helpers.ts";
+import { expectQuestionsAnswered } from "../projection/helpers.ts";
+import { expectWalkPosition, walkPosition } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

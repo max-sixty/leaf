@@ -1,10 +1,18 @@
 /** Design mode: a press comments on what the agent made and does nothing else, words stay
  *  the selection's, Leaf's own surfaces keep working, and the mode stands until ended. */
 import type { Page } from "playwright/test";
-import { openThreads, PANEL_THREAD, writeField } from "../../harness/actions.ts";
+import {
+  boxOf,
+  commentOn,
+  modeExit,
+  openThreads,
+  PANEL_THREAD,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectDesignMode,
   goToVersions,
   openPage,
   panelControl,
@@ -17,17 +25,13 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { lineKey } from "../drafts/helpers.ts";
-import { commentOn } from "../margin/helpers.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   altClick,
   COMMENT_BAR,
   COMMENT_FIELD,
-  expectDesignMode,
   legendFor,
   legendIds,
   legendStands,
-  modeExit,
   openSource,
   renderAim,
   REPLAYED_PAGE,

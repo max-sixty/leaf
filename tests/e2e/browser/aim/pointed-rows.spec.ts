@@ -2,10 +2,11 @@
  *  row and its card, through sending, travel, revisions, reflow and undo. Where it stands
  *  is presentation, so its event still names the whole target. */
 import type { Locator, Page } from "playwright/test";
-import { saveSource, writeField } from "../../harness/actions.ts";
+import { boxOf, commentOn, saveSource, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import {
+  expectNear,
   openPage,
   rendered,
   resized,
@@ -13,8 +14,8 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { commentOn, expectNear, scrollInstant } from "../margin/helpers.ts";
-import { boxOf, rep } from "../widgets/helpers.ts";
+import { scrollInstant } from "../margin/helpers.ts";
+import { rep } from "../widgets/helpers.ts";
 import { altClick, openCompactComment, openSource, scrollIntoView } from "./helpers.ts";
 
 test.use({ watchShifts: false });

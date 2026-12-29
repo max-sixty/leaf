@@ -3,10 +3,15 @@
 import type { Locator, Page } from "playwright/test";
 import type * as DraftsReplySessions from "../../../in_page/drafts_reply_sessions.ts";
 import {
+  appendComment,
+  dispatchPaste,
   openDevtools,
   openPanelThread,
   PANEL_THREAD,
+  pressKeys,
+  setVisibility,
   storedDrafts,
+  storedDraftText,
   textField,
   threadRow,
   writeField,
@@ -21,9 +26,11 @@ import {
   type ServeFixture,
 } from "../../harness/serve.ts";
 import {
+  expectNear,
   holdMatching,
   marginsLaidOut,
   openPage,
+  PANEL,
   rendered,
   resized,
   roundTrip,
@@ -34,27 +41,21 @@ import {
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 import {
-  appendComment,
-  expectClose,
   marginCard,
   markerFor,
   PANEL_REPLY,
   panelThread,
   SEAT_DIFF,
+  seedPanelThreads,
 } from "../threads/support.ts";
 import {
   anchoredEvents,
-  dispatchPaste,
   FAKE_RECOGNITION,
   type FakeRecognizerWindow,
-  hideAndShow,
   lineKey,
-  press,
   readCaret,
   SAMPLE_PNG,
-  seedPanelThreads,
   setCaret,
-  storedDraftText,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -62,8 +63,6 @@ test.use({ watchShifts: false });
 const draftsReplySessions = inPage<typeof DraftsReplySessions>(
   "tests/in_page/drafts_reply_sessions.js",
 );
-
-const PANEL = ".lf-floating-panel";
 
 const BUTTONS_AROUND_A_THREAD = leafPage(
   "A thread between buttons",
@@ -322,8 +321,8 @@ What should we do next?</lf-test-task></lf-test-plan>
     await page.keyboard.type("A");
     await roundTrip(page);
     const after = await readInlineReply(page, bounded);
-    expectClose(after.scroll, before.scroll, 1);
-    expectClose(after.reply, before.reply, 1);
+    expectNear(after.scroll, before.scroll, 1);
+    expectNear(after.reply, before.reply, 1);
   });
 }
 
@@ -559,7 +558,7 @@ test("a reply box on a diff's line stays as its thread is resolved while the use
   await (await threadRow(page, root)).click();
   await expect(field).toBeFocused();
   await resolveElsewhere(served, root);
-  await hideAndShow(page);
+  await setVisibility(page, "hidden", "visible");
   await told(page);
   await rendered(page);
   await expect(inline).toHaveAttribute("data-lf-resolved", "");
@@ -998,7 +997,7 @@ for (const [resolved, cleared] of [
     let words = "I still need to send my answer about that line.";
     await writeField(inline.locator("leaf-text"), words);
     if (cleared) {
-      await press(page, "ControlOrMeta+a", "Backspace");
+      await pressKeys(page, "ControlOrMeta+a", "Backspace");
       words = "";
     }
     if (resolved) {
@@ -1059,7 +1058,7 @@ test("keyboard file navigation keeps its destination beside a retained reply", a
   const reply = inline.locator("leaf-text");
   const words = "Keep this draft while I inspect the test.";
   await writeField(reply, words);
-  await press(page, "Home", "ArrowRight");
+  await pressKeys(page, "Home", "ArrowRight");
   const [caret] = await readCaret(reply);
   const first = page.locator("#files").getByRole("treeitem").first();
   await tabUntil(page, first);
@@ -1076,7 +1075,7 @@ test("keyboard file navigation keeps its destination beside a retained reply", a
   expect(await storedDraftText(page, `reply:${root}`)).toBe(words);
   await page.keyboard.press("Tab");
   await expect(page.locator("#after-files")).toBeFocused();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   const resumed = page.locator("leaf-text:focus");
   await expect(resumed).toHaveJSProperty("value", words);
   await expect(resumed).toHaveJSProperty("selectionStart", caret);
@@ -1094,10 +1093,10 @@ test("tab browsing continues a displaced reply without an annotation overlay", a
         '<a id="second-link" href="#p3">Second link</a><p id="p3">',
     ).replace("<body>", '<body data-annotations="page">'),
   });
-  await press(page, "t", "c");
+  await pressKeys(page, "t", "c");
   const words = "I still need to send my answer about that line.";
   await writeField(inline.locator("leaf-text"), words);
-  await press(page, "Home", "ArrowRight");
+  await pressKeys(page, "Home", "ArrowRight");
   resolveByAgent(served, root);
   await told(page);
   await page.keyboard.press("Tab");

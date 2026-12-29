@@ -2,8 +2,13 @@
 import type { Locator } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, resized, rootOverflow, scrollSettled } from "../../harness/waits.ts";
-import { expectNear } from "../margin/helpers.ts";
+import {
+  expectNear,
+  openPage,
+  resized,
+  rootOverflow,
+  scrollSettled,
+} from "../../harness/waits.ts";
 import { WIDE_TABLE_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });

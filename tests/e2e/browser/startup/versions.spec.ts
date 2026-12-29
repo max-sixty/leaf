@@ -108,7 +108,7 @@ test("restating a widget is how a version takes the pen back", async ({
   await expect(page.getByRole("button", { name: /^Show Rewritten/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  await tellOfEdits(page, served);
+  await tellOfEdits(served);
   const corrected = "Run the migration after deploying — it needs the new column.";
   await served.publish(
     2,

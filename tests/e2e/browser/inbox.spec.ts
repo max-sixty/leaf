@@ -9,7 +9,7 @@ import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { openPage, refuse, sending, tabOnto } from "../harness/waits.ts";
-import { appendComment } from "./threads/support.ts";
+import { appendComment } from "../harness/actions.ts";
 
 test.use({ watchShifts: false });
 

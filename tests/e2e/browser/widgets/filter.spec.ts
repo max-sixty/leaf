@@ -15,6 +15,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 import { nextControl } from "./helpers.ts";
 
 const FEATURE_GALLERY = path.join(
@@ -23,7 +24,6 @@ const FEATURE_GALLERY = path.join(
   "developer",
   "feature-gallery.html",
 );
-const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
 
 test("filter combines fields and search without closing rows", async ({
   page,
@@ -485,10 +485,6 @@ test("custom runtime filter widget composes with lf-options via FilterShare", as
     example:
       '<lf-min-size id="s"><lf-options id="o" multiple closed><lf-option id="a" data-size="100">A</lf-option></lf-options></lf-min-size>',
   };
-  const customJs = fs.readFileSync(
-    path.join(WIDGET_FIXTURES, "min-size-filter.js"),
-    "utf8",
-  );
   const body = `
     <lf-group id="size-group" label="Choose large items">
       <lf-min-size id="size-filter">
@@ -501,10 +497,7 @@ test("custom runtime filter widget composes with lf-options via FilterShare", as
     </lf-group>
   `;
   const served = await serve(leafPage("Custom FilterShare", body), {
-    files: {
-      "page/registry.json": JSON.stringify({ "lf-min-size": customDecl }),
-      "page/widgets/lf-min-size.js": customJs,
-    },
+    files: widgetFiles("lf-min-size", customDecl, "min-size-filter"),
   });
   await openPage(page, served.url);
 

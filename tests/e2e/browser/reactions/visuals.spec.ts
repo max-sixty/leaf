@@ -5,7 +5,10 @@ import type * as LayoutPasses from "../../../../dev/in_page/layout_passes.ts";
 import type * as RenderReactions from "../../../in_page/render_reactions.ts";
 import {
   accessibleDetails,
+  boxOf,
+  commentOn,
   selectionField,
+  selectionText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -13,6 +16,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   heldFrames,
   openPage,
   rendered,
@@ -21,11 +25,8 @@ import {
   select,
   sending,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { widgetFiles, widgetFixture } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
-import { commentOn, expectNear } from "../margin/helpers.ts";
-import { widgetFiles } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   BAR,
   button,
@@ -60,8 +61,7 @@ graph LR
 const altClick = (target: Locator) => target.click({ modifiers: ["Alt"] });
 const pendingIn = (part: Locator) => part.locator('[data-lf-mark~="pending"]');
 const respondTo = (page: Page, name: string) => button(page, `Respond to ${name}`);
-const selectedText = (page: Page) =>
-  page.evaluate(() => getSelection()!.toString().trim());
+const selectedText = async (page: Page) => (await selectionText(page)).trim();
 
 const circle = (attributes = "", radius = 8) =>
   `<svg viewBox="0 0 20 20" width="40" height="40" ${attributes}><circle cx="10" cy="10" r="${radius}" /></svg>`;

@@ -7,13 +7,18 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as Posts from "../../../in_page/posts.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  appendComment,
   openPanelThread,
   openThreads,
   pageComment,
   PANEL_THREAD,
   panelField,
+  pasteImage,
+  pressKeys as press,
   selectWords,
+  storedDraft,
   storedDrafts,
+  storedDraftText,
   textField,
   undo,
   writeField,
@@ -32,6 +37,7 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
   draftControl,
+  expectPanelSays,
   holdMatching,
   openPage,
   panelMenu,
@@ -44,10 +50,10 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
-  appendComment,
   PANEL_REPLY,
   panelThread,
   SEATED_QUESTION_PAGE,
+  seedPanelThreads,
 } from "../threads/support.ts";
 import {
   anchoredCommentBoxQuote,
@@ -55,21 +61,15 @@ import {
   composeWith,
   draftTexts,
   expectErrorWaitsInMenu,
-  expectPanelSays,
   FIELD_SEND,
   fieldPress,
   openSeatBox,
   panelSays,
-  pasteImage,
   pendingText,
-  press,
   readCaret,
   restarting,
   SAMPLE_PNG,
-  seedPanelThreads,
   setCaret,
-  storedDraft,
-  storedDraftText,
   tabDrafts,
   untilDraftSettled,
 } from "./helpers.ts";

@@ -2,6 +2,7 @@
  *  drawing, the parts a widget's `visual` contract offers, and a diagram's boxes. */
 import type { Locator, Page } from "playwright/test";
 import {
+  boxOf,
   expectCommentNotes,
   openPanelThread,
   PANEL_THREAD,
@@ -18,8 +19,6 @@ import {
   sending,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { widgetFiles } from "../threads/support.ts";
-import { boxOf } from "../widgets/helpers.ts";
 import {
   altClick,
   COMMENT_BAR,
@@ -31,6 +30,7 @@ import {
   renderAim,
   SELECT_HINT,
 } from "./helpers.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 

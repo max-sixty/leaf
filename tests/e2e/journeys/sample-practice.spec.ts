@@ -3,15 +3,21 @@
  *  did in it. */
 import type { Frame, Locator, Page } from "playwright/test";
 import type * as RenderControls from "../../in_page/render_controls.ts";
+import {
+  childOf,
+  sampleControl as control,
+  sampleReady as ready,
+  scrolledTo,
+} from "../browser/sample-reading-helpers.ts";
 import { PANEL_THREAD, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
 import {
-  contentFrameOf,
   evaluateProbe,
   holdMatching,
   openPage,
+  PANEL,
   rendered,
   resized,
   rootOverflow,
@@ -24,7 +30,6 @@ const renderControls = inPage<typeof RenderControls>(
   "tests/in_page/render_controls.js",
 );
 
-const PANEL = ".lf-floating-panel";
 const QUESTION = `${PANEL_THREAD}[data-lf-thread="question"]`;
 
 const historySample = (id: string) => `
@@ -53,15 +58,6 @@ if (new URL(location.href).searchParams.has('startup-failure'))
     detail: {reason: 'Practice could not start'},
   }));
 </script>`;
-
-const childOf = (sample: Locator): Promise<Frame> =>
-  contentFrameOf(sample.locator("iframe"));
-const control = (sample: Locator, name: string): Locator =>
-  sample.getByRole("button", { name, exact: true });
-const ready = (sample: Locator) =>
-  expect(sample).toHaveAttribute("data-lf-load-state", "ready");
-
-const scrolledTo = (page: Page) => page.evaluate(() => window.scrollY);
 
 /** The kinds the log of the sample shown in `child` holds, beside the event that put
  *  its one revision live and what the user has read. */

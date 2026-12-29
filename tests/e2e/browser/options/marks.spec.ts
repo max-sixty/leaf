@@ -22,6 +22,8 @@ import { leafPage } from "../../harness/serve.ts";
 import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
+  expectKeyFaces,
+  HOLD_MOTION,
   openPage,
   rendered,
   resized,
@@ -29,13 +31,9 @@ import {
   tabOnto,
   waitForRevision,
 } from "../../harness/waits.ts";
-import {
-  boxOf,
-  expectKeyFaces,
-  HOLD_MOTION,
-  QUESTION_WITH_CONTEXT_PAGE,
-} from "../widgets/helpers.ts";
+import { QUESTION_WITH_CONTEXT_PAGE } from "../widgets/helpers.ts";
 import { ground, markCorner, ROW_OPTIONS_PAGE } from "./helpers.ts";
+import { boxOf } from "../../harness/actions.ts";
 
 const motionTiming = inPage<{
   readonly motionTime: (property: string) => ReturnType<typeof MotionTiming.motionTime>;

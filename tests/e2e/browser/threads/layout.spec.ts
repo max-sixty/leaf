@@ -5,10 +5,15 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ThreadsLayout from "../../../in_page/threads_layout.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  EDITOR_ROOTS,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
   panelField,
+  pasteImage,
   selectWords,
   writeField,
 } from "../../harness/actions.ts";
@@ -24,6 +29,7 @@ import {
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
+  expectNear,
   holdMatching,
   oneFrame,
   openPage,
@@ -34,16 +40,11 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { MARGIN_EDITOR_ROOTS, pasteImage } from "../drafts/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
-  appendAgentReply,
-  appendComment,
-  appendUserReply,
   cardAtRest,
   exampleMediaBytes,
-  expectClose,
   LANDING_WORDS,
   longDiffThread,
   marginCard,
@@ -62,7 +63,7 @@ const shadowDecl = (tag: string) => ({
 });
 
 interface EditorRootsWin extends Window {
-  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
+  editorRoots?: WeakMap<Element, ShadowRoot>;
 }
 
 async function namedInPlace(
@@ -94,8 +95,8 @@ async function namedInPlace(
   await expect(heading.locator(".lf-thread-name-pending")).toBeVisible();
   await rendered(page);
   const pending = await where();
-  expectClose(pending.card, before.card, 0.5);
-  expectClose(pending.words, before.words, 0.5);
+  expectNear(pending.card, before.card, 0.5);
+  expectNear(pending.words, before.words, 0.5);
 
   served.appendEvent({
     kind: "thread_title",
@@ -110,16 +111,15 @@ async function namedInPlace(
   await expect(heading).toBeVisible();
   await rendered(page);
   const titled = await where();
-  expectClose(titled.card, before.card, 0.5);
-  expectClose(titled.words, before.words, 0.5);
+  expectNear(titled.card, before.card, 0.5);
+  expectNear(titled.words, before.words, 0.5);
 }
 
 async function wordsAsDrawn(locator: Locator) {
   return locator.evaluate((node) => {
     const words =
-      (window as EditorRootsWin).marginEditorRoots
-        ?.get(node)
-        ?.querySelector(".cm-content") ?? node;
+      (window as EditorRootsWin).editorRoots?.get(node)?.querySelector(".cm-content") ??
+      node;
     const lines = new Map<number, string>();
     const walk = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
     for (let text = walk.nextNode(); text; text = walk.nextNode()) {
@@ -331,7 +331,7 @@ test("a later message copies its markdown from the card's edge", async ({
       .querySelector(".lf-margin-preview-close")!
       .getBoundingClientRect().right,
   }));
-  expectClose(edges.copy, edges.close, 1);
+  expectNear(edges.copy, edges.close, 1);
 
   await page.keyboard.press("ControlOrMeta+c");
   await expect(reply.locator(".lf-msg-copy")).toHaveAttribute(
@@ -540,7 +540,7 @@ test("a head's words take its controls' room while they hide", async ({
     const whole = steps[0]!;
     const finalWidths = steps.at(-1)!;
     for (let i = 0; i < parts.length; i += 1) {
-      expectClose(finalWidths[i]!, least[i]!, 0.05);
+      expectNear(finalWidths[i]!, least[i]!, 0.05);
     }
     for (const widths of steps) {
       for (let at = 0; at < parts.length; at += 1) {
@@ -602,16 +602,16 @@ test("a margin message copy keeps its edge when send motion ends", async ({
         };
       });
     const moving = await readEdges();
-    expectClose(moving.top, 0, 1);
-    expectClose(moving.right, moving.cardEnd, 1);
+    expectNear(moving.top, 0, 1);
+    expectNear(moving.right, moving.cardEnd, 1);
     await page.waitForFunction(
       () => !document.querySelector(".lf-margin-preview-card")!.getAnimations().length,
     );
     await rendered(page);
     const settled = await readEdges();
-    expectClose(settled.right, moving.right, 1);
-    expectClose(settled.top, moving.top, 1);
-    expectClose(settled.cardEnd, moving.cardEnd, 1);
+    expectNear(settled.right, moving.right, 1);
+    expectNear(settled.top, moving.top, 1);
+    expectNear(settled.cardEnd, moving.cardEnd, 1);
     await route.continue();
     await roundTrip(page);
   } finally {
@@ -651,7 +651,7 @@ test("the user's words end where the agent's do", async ({ page, serve }) => {
       const agent = thread.locator(".lf-msg[data-lf-author=agent]");
       await expect(agent).toContainText("Check that these");
       await rendered(page);
-      expectClose(await readWordsEnd(agent), await readWordsEnd(user), 0.5);
+      expectNear(await readWordsEnd(agent), await readWordsEnd(user), 0.5);
     });
   }
 });
@@ -663,7 +663,7 @@ for (const finger of [false, true] as const) {
   }) => {
     const { served, root } = await longDiffThread(serve);
     const context = await browser.newContext({ hasTouch: finger, isMobile: finger });
-    await context.addInitScript(MARGIN_EDITOR_ROOTS);
+    await context.addInitScript(EDITOR_ROOTS);
     const page = await openPage(await context.newPage(), served.url);
     await resized(page, 1280, 900);
     const words = LANDING_WORDS.trim();
@@ -704,7 +704,7 @@ for (const finger of [false, true] as const) {
         await rendered(page);
         const drawn = await wordsAsDrawn(sent);
         expect(drawn.lines).toEqual(typed.lines);
-        expectClose(drawn.end, typed.end, 0.5);
+        expectNear(drawn.end, typed.end, 0.5);
       });
     }
   });
@@ -1692,8 +1692,8 @@ test("a zoomed window places floating surfaces by their held edges", async ({
   await resized(page, 605, 898);
   const readings = await threadsLayout.call("zoomedPlacements", page);
   for (const reading of readings) {
-    expectClose(reading.right, reading.targetRight, 0.5);
-    expectClose(reading.bottom, reading.targetTop, 0.5);
+    expectNear(reading.right, reading.targetRight, 0.5);
+    expectNear(reading.bottom, reading.targetTop, 0.5);
   }
 });
 
@@ -1752,12 +1752,12 @@ test("a dropped surface keeps its box until placement commits", async ({
         (el) => (el as HTMLElement & { lfDroppedBox?: DOMRect }).lfDroppedBox ?? null,
       );
       expect(released).not.toBeNull();
-      expectClose(released!.x, held.x, 0.5);
-      expectClose(released!.y, held.y, 0.5);
+      expectNear(released!.x, held.x, 0.5);
+      expectNear(released!.y, held.y, 0.5);
       await expect(holder).not.toHaveAttribute("data-lf-carried", "");
       const landed = (await holder.boundingBox())!;
-      expectClose(landed.x, held.x, 0.5);
-      expectClose(landed.y, held.y, 0.5);
+      expectNear(landed.x, held.x, 0.5);
+      expectNear(landed.y, held.y, 0.5);
     });
   }
 });
@@ -1805,8 +1805,8 @@ test("a carried card travels with the pointer when turned", async ({
       await oneFrame(page);
       const held = (await card.boundingBox())!;
       await page.mouse.up();
-      expectClose(held.x - resting.x, -40, 0.5);
-      expectClose(held.y - resting.y, -30, 0.5);
+      expectNear(held.x - resting.x, -40, 0.5);
+      expectNear(held.y - resting.y, -30, 0.5);
     });
   }
 });
@@ -1899,7 +1899,7 @@ test("a scaled floating draft keeps its room when its passage scrolls away", asy
     (el) =>
       el.getBoundingClientRect().width / Number.parseFloat(getComputedStyle(el).width),
   );
-  expectClose(scale, 1.2, 0.001);
+  expectNear(scale, 1.2, 0.001);
 
   await page.mouse.move(20, 100);
   await page.mouse.wheel(0, 1000);

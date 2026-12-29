@@ -5,16 +5,19 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as WidgetsQuestionsPanel from "../../../in_page/widgets_questions_panel.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
-import { openQuestions } from "../../harness/actions.ts";
+import { boxOf, openQuestions, showDone } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectKeyFaces,
+  expectNear,
   holdMatching,
   holdRoutes,
   openPage,
+  PANEL,
   panelSettled,
   panelView,
   rendered,
@@ -24,10 +27,10 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { claimPage, expectNear } from "../margin/helpers.ts";
-import { expectWalkPosition, PANEL, showDone } from "../navigation/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
+import { expectWalkPosition } from "../navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
-import { boxOf, expectKeyFaces, QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
+import { QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

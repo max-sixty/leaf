@@ -5,7 +5,9 @@ import type { Page, Route } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import type { ServedPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   holdMatching,
+  openNewPage,
   openPage,
   refuse,
   rendered,
@@ -13,11 +15,9 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { expectNear, openNewPage } from "../margin/helpers.ts";
 import {
   AFTER,
   BEFORE,
-  boxOf,
   capture,
   imageOptions,
   INK,
@@ -27,6 +27,7 @@ import {
   shotPage,
   view,
 } from "./helpers.ts";
+import { boxOf } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 

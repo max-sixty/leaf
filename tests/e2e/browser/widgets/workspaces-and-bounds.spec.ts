@@ -25,6 +25,7 @@ import {
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   evaluateProbe,
+  expectNear,
   heldFrames,
   holdRoutes,
   openPage,
@@ -38,17 +39,10 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { expectQuestionsAnswered, saveSource } from "../projection/helpers.ts";
-import {
-  boxOf,
-  cardPlaygroundPage,
-  displayed,
-  nextControl,
-  pageWidgets,
-  rep,
-} from "./helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { expectQuestionsAnswered } from "../projection/helpers.ts";
+import { cardPlaygroundPage, displayed, nextControl, rep } from "./helpers.ts";
+import { boxOf, saveSource } from "../../harness/actions.ts";
 
 // Disable trace DOM snapshots so Playwright's own snapshot walk does not read
 // `scrollTop` on hidden-tab logs during `logs in a hidden tab open on their newest entries`.

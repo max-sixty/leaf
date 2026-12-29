@@ -6,6 +6,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { currentLocationRing } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  expectNear,
   marginsLaidOut,
   openPage,
   rendered,
@@ -13,7 +14,6 @@ import {
   rootOverflow,
 } from "../../harness/waits.ts";
 import { solidPng } from "../drafts/helpers.ts";
-import { expectClose } from "../threads/support.ts";
 import {
   type Box,
   boxes,
@@ -93,7 +93,7 @@ p.facts, div.facts {font-size:12px;}
   ]);
   expect(at["card-note"].top).toBeGreaterThanOrEqual(at["card-title"].bottom);
   expect(at.value.left).toBeGreaterThan(at.term.left);
-  expectClose(at.value.left, at["second-value"].left, 1);
+  expectNear(at.value.left, at["second-value"].left, 1);
   expect(at["option-facts"].left).toBeGreaterThan(at["route-name"].left);
   expect(at["option-prose"].width).toBeGreaterThan(at["route-two"].width * 0.75);
   expect(at["authored-value"].top).toBeGreaterThanOrEqual(at["authored-term"].bottom);
@@ -147,18 +147,18 @@ for (const direction of DIRECTIONS) {
           ? (["left", "right"] as const)
           : (["right", "left"] as const);
       for (const id of ["narrow", "wide", "available", "turned"] as const) {
-        expectClose(at[id][start], at.prose[start], 1);
+        expectNear(at[id][start], at.prose[start], 1);
       }
       const wide = await wideWidth(page);
-      expectClose(at.wide.width, wide, 1);
+      expectNear(at.wide.width, wide, 1);
       expect(at.available.width).toBeGreaterThan(wide + 50);
-      expectClose(at.available[end], at.room[end], 1);
+      expectNear(at.available[end], at.room[end], 1);
       for (const edge of ["left", "right"] as const) {
-        expectClose(at.turned[edge], at.available[edge], 1);
-        expectClose(at.celled[edge], at.cell[edge], 1);
-        expectClose(at.itemed[edge], at.cell[edge], 1);
+        expectNear(at.turned[edge], at.available[edge], 1);
+        expectNear(at.celled[edge], at.cell[edge], 1);
+        expectNear(at.itemed[edge], at.cell[edge], 1);
       }
-      expectClose(at.beside.width, at.cell.width, 1);
+      expectNear(at.beside.width, at.cell.width, 1);
       expect(await rootOverflow(page)).toBe(0);
       // A focus ring beside the tables leaves nothing to scroll sideways either.
       await ringFocus(page, "prose");
@@ -487,10 +487,10 @@ for (const direction of DIRECTIONS) {
     });
     expect(rows).toHaveLength(2);
     for (const { line, words: inset } of rows) {
-      expectClose(line[0], 0, 0.5);
-      expectClose(line[1], 0, 0.5);
+      expectNear(line[0], 0, 0.5);
+      expectNear(line[1], 0, 0.5);
       expect(inset[0]).toBeGreaterThan(0.5);
-      expectClose(inset[0], inset[1], 0.5);
+      expectNear(inset[0], inset[1], 0.5);
     }
   });
 }
@@ -680,19 +680,19 @@ test(
       ...(["smp-a", "smp-b", "s7-6", "s7-7", "fr-a", "fr-b"] as const),
       ...(["auto-a", "auto-b"] as const),
     ]);
-    expectClose(at["pair-a-h"].bottom, at["pair-b-h"].bottom, 0.5);
-    expectClose(at["pair-a-b"].top, at["pair-b-b"].top, 0.5);
+    expectNear(at["pair-a-h"].bottom, at["pair-b-h"].bottom, 0.5);
+    expectNear(at["pair-a-b"].top, at["pair-b-b"].top, 0.5);
     expect(at["pair-a-h"].height, "the longer header wraps").toBeGreaterThan(45);
-    expectClose(at["ch-a-b"].top, at["ch-b-b"].top, 0.5);
-    expectClose(at["ch-b"].bottom, at["ch-b-b"].bottom, 0.5);
+    expectNear(at["ch-a-b"].top, at["ch-b-b"].top, 0.5);
+    expectNear(at["ch-b"].bottom, at["ch-b-b"].bottom, 0.5);
     expect(at["ch-a-tag"].width).toBeLessThan(at["ch-a"].width * 0.6);
     await expect(page.locator("#choices")).toHaveCSS("border-top-width", "0px");
-    expectClose(at["smp-a"].top, at["smp-b"].top, 0.5);
+    expectNear(at["smp-a"].top, at["smp-b"].top, 0.5);
     expect(at["smp-a"].height).toBeLessThan(at["smp-b"].height - 40);
     expect(at["s7-6"].height).toBeGreaterThan(0);
-    expectClose(at["s7-7"].left, at["s7-6"].left, 0.5);
+    expectNear(at["s7-7"].left, at["s7-6"].left, 0.5);
     expect(at["s7-7"].top).toBeGreaterThanOrEqual(at["s7-6"].bottom - 0.5);
-    expectClose(at["fr-a"].top, at["fr-b"].top, 0.5);
+    expectNear(at["fr-a"].top, at["fr-b"].top, 0.5);
     expect(at["auto-b"].left).toBeGreaterThanOrEqual(at["auto-a"].right);
 
     await resized(page, PHONE.width, PHONE.height);

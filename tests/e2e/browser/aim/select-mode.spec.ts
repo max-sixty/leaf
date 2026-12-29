@@ -1,18 +1,16 @@
 /** Select mode's target map: how it nests in Design mode and replaces Draw mode, and how
  *  it follows the scrollers its targets stand in. */
 import type { Page } from "playwright/test";
-import { PANEL_THREAD, writeField } from "../../harness/actions.ts";
+import { modeExit, PANEL_THREAD, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, rendered, sending } from "../../harness/waits.ts";
+import { expectDesignMode, openPage, rendered, sending } from "../../harness/waits.ts";
 import { rep } from "../widgets/helpers.ts";
 import {
   chooseByKeyboard,
   COMMENT_FIELD,
-  expectDesignMode,
   lastComment,
   legendFor,
-  modeExit,
   openSource,
   SELECT_HINT,
   walkTargets,

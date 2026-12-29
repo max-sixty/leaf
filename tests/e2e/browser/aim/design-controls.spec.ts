@@ -1,17 +1,21 @@
 /** The page's own controls in Design mode: which target each names, how the picker
  *  announces and frames it, and that choosing one comments on it without working it. */
 import type { Page } from "playwright/test";
-import { openPanelThread, writeField } from "../../harness/actions.ts";
+import { boxOf, openPanelThread, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { openPage, sending, waitForRevision } from "../../harness/waits.ts";
-import { boxOf, rep } from "../widgets/helpers.ts";
+import {
+  expectDesignMode,
+  openPage,
+  sending,
+  waitForRevision,
+} from "../../harness/waits.ts";
+import { rep } from "../widgets/helpers.ts";
 import {
   anchorsInPage,
   chooseByKeyboard,
   COMMENT_BAR,
   COMMENT_FIELD,
-  expectDesignMode,
   lastComment,
   LINE_END,
   openSource,

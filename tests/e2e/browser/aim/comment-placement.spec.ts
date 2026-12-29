@@ -1,11 +1,20 @@
 /** Where an aimed or selected comment's box stands: the side it keeps as its words grow,
  *  the edges it holds, the window it stays inside, and when it chooses a side again. */
 import type { Locator, Page } from "playwright/test";
-import { openDevtools, selectionField, writeField } from "../../harness/actions.ts";
+import {
+  boxOf,
+  EDITOR_ROOTS,
+  openDevtools,
+  selectionField,
+  writeField,
+} from "../../harness/actions.ts";
+import { readExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTIONS_PAGE } from "../../harness/pages.ts";
-import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
+  expectNear,
+  HOLD_MOTION,
   oneFrame,
   openPage,
   panelSettled,
@@ -16,9 +25,7 @@ import {
   sending,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { MARGIN_EDITOR_ROOTS } from "../drafts/helpers.ts";
-import { expectNear } from "../margin/helpers.ts";
-import { boxOf, HOLD_MOTION, rep } from "../widgets/helpers.ts";
+import { rep } from "../widgets/helpers.ts";
 import {
   altClick,
   anchoredBox,
@@ -26,7 +33,6 @@ import {
   COMMENT_FIELD,
   dragWords,
   openCompactComment,
-  openReleaseNotes,
   openSource,
   scrollTopTo,
   shownWindow,
@@ -47,6 +53,21 @@ const placementOf = (page: Page) =>
   page.locator(COMMENT_BAR).getAttribute("data-lf-placement");
 const numbered = (count: number, words = "") =>
   rep(count, (n) => `Line ${n}${words}`, "\n");
+
+async function openReleaseNotes(
+  page: Page,
+  serve: ServeFixture,
+  width: number,
+  height: number,
+): Promise<void> {
+  const { html, options } = readExample("release-notes");
+  const served = await serve(
+    html,
+    options.files ? { files: options.files } : undefined,
+  );
+  await openPage(page, served.url);
+  await resized(page, width, height);
+}
 
 /** Whether the field holds more than it shows. */
 const overflows = (field: Locator) =>
@@ -512,10 +533,7 @@ test("a side comment near the window's foot holds its foot and grows up", async 
 const drawnComment = (page: Page) =>
   page.locator(FRAME).evaluate((frame) => {
     const at = frame.getBoundingClientRect();
-    const roots = Reflect.get(window, "marginEditorRoots") as WeakMap<
-      Element,
-      ShadowRoot
-    >;
+    const roots = Reflect.get(window, "editorRoots") as WeakMap<Element, ShadowRoot>;
     const words = roots
       .get(document.querySelector(".lf-response-control")!)!
       .querySelector(".cm-line")!;
@@ -533,7 +551,7 @@ test("a side comment's words and Send keep to its edges as lines come and go", a
   page,
   serve,
 }) => {
-  await page.addInitScript(MARGIN_EDITOR_ROOTS);
+  await page.addInitScript(EDITOR_ROOTS);
   await openSource(page, serve, LOW_PASSAGE);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await resized(page, 1440, 900);

@@ -7,6 +7,7 @@ import type * as Revealing from "../../../in_page/revealing.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsTabs from "../../../in_page/widgets_tabs.ts";
 import {
+  boxOf,
   centre,
   openPanelThread,
   openThreads,
@@ -21,7 +22,9 @@ import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   holdMatching,
+  holdMotion,
   holdRoutes,
   openPage,
   paneScrollBehavior,
@@ -37,9 +40,9 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { panelSays } from "../drafts/helpers.ts";
-import { expectNear, scrollInstant } from "../margin/helpers.ts";
-import { holdMotion, waitNavIdle } from "../threads/support.ts";
-import { boxOf, displayed, rep } from "./helpers.ts";
+import { scrollInstant } from "../margin/helpers.ts";
+import { waitNavIdle } from "../threads/support.ts";
+import { displayed, rep } from "./helpers.ts";
 
 const revealing = inPage<typeof Revealing>("tests/in_page/revealing.js");
 const tabsInPage = inPage<typeof WidgetsTabs>("tests/in_page/widgets_tabs.js");

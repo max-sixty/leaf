@@ -2,7 +2,7 @@
  *  script mutations on comment and draft marks, cross-shadow preview/drag, and
  *  Chrome <137 selection fallback. */
 import crypto from "node:crypto";
-import { openDevtools } from "../../harness/actions.ts";
+import { openDevtools, userComment } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
@@ -23,7 +23,6 @@ import {
   renderAnchors,
   restOn,
   solidPng,
-  userComment,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });

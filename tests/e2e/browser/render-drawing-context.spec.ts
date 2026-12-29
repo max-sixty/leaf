@@ -7,7 +7,7 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
 import { holdRoutes, openPage, rendered } from "../harness/waits.ts";
-import { drawOver } from "./threads/support.ts";
+import { drawOver } from "../harness/actions.ts";
 
 test.use({ watchShifts: false });
 

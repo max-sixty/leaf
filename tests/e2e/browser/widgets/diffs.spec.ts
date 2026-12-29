@@ -11,6 +11,8 @@ import type * as Landing from "../../../in_page/landing.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetTrips from "../../../in_page/widget_trips.ts";
 import {
+  appendAgentReply,
+  appendComment,
   openPanelThread,
   selectionField,
   textField,
@@ -30,6 +32,7 @@ import {
 } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS } from "../../harness/session.ts";
 import {
+  expectNear,
   expectPanelSays,
   holdMatching,
   holdRoutes,
@@ -53,10 +56,9 @@ import {
   confirmingResizeNotices,
   consumeBrowserErrors,
 } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { lineKey, panelSays } from "../drafts/helpers.ts";
-import { appendAgentReply, appendComment, expectClose } from "../threads/support.ts";
-import { displayed, pageWidgets } from "./helpers.ts";
+import { displayed } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -573,7 +575,7 @@ for (const [label, width, height, touch] of [
     await waitDiffsRendered(page, 6);
     await expect(page.locator("#code [data-line]").last()).toContainText("z = 3");
     await expect(page.locator("#single lf-diff-note")).toBeVisible();
-    expectClose(
+    expectNear(
       await page
         .locator("#single lf-diff-note")
         .evaluate((n) => n.getBoundingClientRect().width),
@@ -781,9 +783,9 @@ test("any box that scrolls starts the sticky header slot again", async ({
   const inline = await readPinnedInBox(page, "inline");
   const hidden = await readPinnedInBox(page, "hidden");
   expect([box.scrolled, inline.scrolled, hidden.scrolled]).toEqual([400, 400, 400]);
-  expectClose(box.gap, 0, 1.5);
-  expectClose(hidden.gap, 0, 1.5);
-  expectClose(inline.scrollportGap, 0, 1.5);
+  expectNear(box.gap, 0, 1.5);
+  expectNear(hidden.gap, 0, 1.5);
+  expectNear(inline.scrollportGap, 0, 1.5);
   expect(
     await page.evaluate(() => ({
       panel: getComputedStyle(document.querySelector("#panel")!).top,
@@ -873,8 +875,8 @@ test("a diff pins to its page tab panel or past an option card", async ({
     };
   });
   expect(tab.scrolled).toBe(400);
-  expectClose(tab.scrollportGap, 0, 1.5);
-  expectClose(option.option, option.top, 1);
+  expectNear(tab.scrollportGap, 0, 1.5);
+  expectNear(option.option, option.top, 1);
 });
 
 test("a file's comment opens inline where the file ends below the window", async ({
@@ -1013,15 +1015,15 @@ test("a diff gutter numbers each file in its own column", async ({ page, serve }
   const expectedSingle = Array.from({ length: 12 }, (_, i) => [String(i + 1)]);
   expect(added.cells).toEqual(expectedSingle);
   expect(deleted.cells).toEqual(expectedSingle);
-  for (const edge of added.edges) expectClose(edge[0]!, added.edges[0]![0]!, 0.5);
+  for (const edge of added.edges) expectNear(edge[0]!, added.edges[0]![0]!, 0.5);
 
   const saved = 3 * added.ch;
-  expectClose(notes.gutterWidth - added.gutterWidth, saved, 1.0);
-  expectClose(notes.codeAt - added.codeAt, saved, 1.0);
-  expectClose(deleted.gutterWidth, added.gutterWidth, 0.5);
-  expectClose(added.signGap, notes.signGap, 0.5);
-  expectClose(added.glyphLeft, added.rowLeft + added.codeAt, 0.5);
-  expectClose(reading.noteCardLeft, added.codeAt, 0.5);
+  expectNear(notes.gutterWidth - added.gutterWidth, saved, 1.0);
+  expectNear(notes.codeAt - added.codeAt, saved, 1.0);
+  expectNear(deleted.gutterWidth, added.gutterWidth, 0.5);
+  expectNear(added.signGap, notes.signGap, 0.5);
+  expectNear(added.glyphLeft, added.rowLeft + added.codeAt, 0.5);
+  expectNear(reading.noteCardLeft, added.codeAt, 0.5);
   expect(added.plusGap).toBeGreaterThan(2);
 
   expect(reading.hydrated.cells.map((pair) => pair.join(":"))).toEqual([":3", ":4"]);
@@ -1032,7 +1034,7 @@ test("a diff gutter numbers each file in its own column", async ({ page, serve }
     return { width: btn.getBoundingClientRect().width, cols: btn.children.length };
   });
   expect(hydratedAfter.cols).toBe(2);
-  expectClose(hydratedAfter.width, reading.hydrated.gutterWidth, 0.5);
+  expectNear(hydratedAfter.width, reading.hydrated.gutterWidth, 0.5);
 
   const cmpButtons = page.locator("#cmp .lf-diff-line-comment");
   const readCmpCells = () =>
@@ -1908,7 +1910,7 @@ test("a diff file keeps focus when its evidence changes kind", async ({
             now.focused,
           ]).toEqual([true, true, true]);
           room = Math.max(room, now.above);
-          expectClose(now.top, start.top, room + 1);
+          expectNear(now.top, start.top, room + 1);
           if (patch === regular) await expect(line2).toContainText("new first");
         }
         if (!startsAsRename) {
@@ -2303,7 +2305,7 @@ test("a diff keeps the file named while its hunks go past and lands below that n
   expect((await diffLanding(page)).headTop).toBe(slot);
 
   const press = await readDiffPress(page);
-  expectClose(press.top, press.headTop + 5, 2);
+  expectNear(press.top, press.headTop + 5, 2);
   expect(press.hit).toBe("comment");
 
   await page.evaluate((s: number) => {
@@ -2490,7 +2492,7 @@ test("a file closed from its middle leaves its row where it was pressed", async 
         await rendered(page);
         await foldSettled(rows.first());
         const closed = await tops();
-        expectClose(closed[0]!, pinned[0]!, 1);
+        expectNear(closed[0]!, pinned[0]!, 1);
         expect(closed[1]! - closed[0]!).toBeGreaterThan(0);
         expect(closed[1]! - closed[0]!).toBeLessThan(60);
         await expect(rows.first()).toBeFocused();
@@ -2501,7 +2503,7 @@ test("a file closed from its middle leaves its row where it was pressed", async 
           "",
         );
         await rendered(page);
-        expectClose((await tops())[0]!, closed[0]!, 1);
+        expectNear((await tops())[0]!, closed[0]!, 1);
       }
     });
   }
@@ -2554,13 +2556,13 @@ test(
         const before = await tops();
         await comment();
         const atOpen = await tops();
-        expectClose(atOpen[0], before[0], 1);
-        expectClose(atOpen[1], before[1], 1);
+        expectNear(atOpen[0], before[0], 1);
+        expectNear(atOpen[1], before[1], 1);
         await page.keyboard.press("Escape");
         await expect(field).toHaveCount(0);
         const atClose = await tops();
-        expectClose(atClose[0], before[0], 1);
-        expectClose(atClose[1], before[1], 1);
+        expectNear(atClose[0], before[0], 1);
+        expectNear(atClose[1], before[1], 1);
         await comment();
         await page.keyboard.insertText("Why so long?");
         await sending(page, "the file comment", () =>
@@ -2571,8 +2573,8 @@ test(
         ).toBeInViewport({ ratio: 1 });
         await rendered(page);
         const afterSend = await tops();
-        expectClose(afterSend[0], before[0], 1);
-        expectClose(afterSend[1], before[1], 1);
+        expectNear(afterSend[0], before[0], 1);
+        expectNear(afterSend[1], before[1], 1);
 
         // Read past the file's end, its Comment doesn't stand over its conversation.
         await page.evaluate(() =>
@@ -2663,7 +2665,7 @@ test("a press in a file conversation lands where it aims", async ({ page, serve 
     await oneFrame(page);
     const heldBox = (await button.boundingBox())!;
     for (const k of ["x", "y", "width", "height"] as const)
-      expectClose(heldBox[k], box[k], 1);
+      expectNear(heldBox[k], box[k], 1);
     await sending(page, "the resolution", () => page.mouse.up());
   };
 
@@ -2975,7 +2977,7 @@ test(
           };
         });
 
-        expectClose(head.height, head.reserved, 0.5);
+        expectNear(head.height, head.reserved, 0.5);
         expect(head.bases.map((b) => b.text)).toEqual(
           renamed ? ["original.md", "config.md"] : ["config.md"],
         );
@@ -3098,7 +3100,7 @@ test("author notes follow source lines and survive a source refresh", async ({
     "new-note": "app.py · new line 2",
     "context-note": "app.py · old line 1 · new line 1",
   });
-  for (const row of placement) expectClose(row.width, row.reader, 2);
+  for (const row of placement) expectNear(row.width, row.reader, 2);
 
   const captured = await anchorsInPage.call("contentsReading", note);
   expect([captured.element, captured.quote, captured.exact]).toEqual([
@@ -3435,7 +3437,7 @@ test("a reader on a file keeps their line as a file above leaves", async ({
   await served.setData("patch", patchOf("beta", "gamma"));
   await expect(files).toHaveCount(2);
   await rendered(page);
-  expectClose((await line.boundingBox())!.y, before, 1);
+  expectNear((await line.boundingBox())!.y, before, 1);
 });
 
 test("comments on code open with their starts beside the line numbers", async ({

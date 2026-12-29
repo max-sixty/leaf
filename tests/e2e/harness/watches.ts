@@ -3,18 +3,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { isDeepStrictEqual } from "node:util";
+import axe from "axe-core";
 import { buildSync } from "esbuild";
 import {
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
   type ConsoleMessage,
+  type ElementHandle,
+  expect,
   type Frame,
   type Page,
   type Request,
   type Response,
   test,
 } from "playwright/test";
+import { rendered } from "../../../server/render/readiness.ts";
 import { armInterception, clearInPageRoutes, registerRawPageRoute } from "./in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
@@ -795,4 +799,182 @@ export async function withLaunchedWatchedBrowser<T>(
       await raw.close();
     }
   }
+}
+
+interface AxeCheck {
+  readonly relatedNodes: Array<{ readonly target: Array<string | string[]> }>;
+}
+
+export interface AxeNode {
+  readonly html?: string;
+  readonly target: Array<string | string[]>;
+  readonly failureSummary?: string;
+  readonly any: AxeCheck[];
+  readonly all: AxeCheck[];
+  readonly none: AxeCheck[];
+}
+
+export interface AxeViolation {
+  readonly id: string;
+  readonly impact?: string;
+  readonly help: string;
+  readonly nodes: AxeNode[];
+}
+
+const DEFAULT_AXE_TAGS = [
+  "wcag2a",
+  "wcag2aa",
+  "wcag21a",
+  "wcag21aa",
+  "wcag22a",
+  "wcag22aa",
+] as const;
+
+/** Run axe-core on `target` and return serious or critical violations. Disables
+ *  `scrollable-region-focusable` (Chrome 132+ natively focuses scrollers). */
+export async function seriousAxeViolations(
+  target: Page | Frame,
+  options?: { readonly skippedRules?: readonly string[] },
+): Promise<AxeViolation[]> {
+  await target.evaluate((src) => {
+    if (!("axe" in window)) (0, eval)(src);
+  }, axe.source);
+  const disabled = new Set<string>([
+    "scrollable-region-focusable",
+    ...(options?.skippedRules ?? []),
+  ]);
+  const rules = Object.fromEntries(
+    [...disabled].map((rule) => [rule, { enabled: false }]),
+  );
+  return target.evaluate(
+    async ([tagValues, ruleConfig]) => {
+      const { axe: axeApi } = window as unknown as {
+        axe: {
+          run: (
+            ctx: Document,
+            opts: Record<string, unknown>,
+          ) => Promise<{ violations: AxeViolation[] }>;
+        };
+      };
+      const { violations } = await axeApi.run(document, {
+        runOnly: { type: "tag", values: tagValues },
+        resultTypes: ["violations"],
+        iframes: false,
+        rules: ruleConfig,
+      });
+      return violations.filter(
+        (v) => v.impact === "serious" || v.impact === "critical",
+      );
+    },
+    [[...DEFAULT_AXE_TAGS], rules] as const,
+  );
+}
+
+/** One DOM write `tests/write_watch.js` heard, by the step of the scroll it came in. */
+export interface ScrollWrite {
+  readonly step: number | null;
+  readonly key: string;
+  readonly type: string;
+  readonly attribute?: string | null;
+  readonly target: readonly string[];
+  /** The numbers of the nodes a child-list write added or removed. */
+  readonly nodes?: readonly number[];
+}
+
+interface WriteWatchWindow extends Window {
+  lfWrites?: ScrollWrite[] | null;
+  lfWriteStep?: number | null;
+}
+
+/** Return the DOM writes recorded since `window.lfWrites` was started, and end recording. */
+export const takeWrites = (page: Page): Promise<ScrollWrite[]> =>
+  page.evaluate(() => {
+    const win = window as WriteWatchWindow;
+    const writes = win.lfWrites ?? [];
+    win.lfWrites = null;
+    return writes;
+  });
+
+/** What Leaf wrote while `scroller` (an element id, ElementHandle, or the document when
+ *  omitted) scrolled by each of `steps`. */
+export async function scrollWrites(
+  page: Page,
+  steps: readonly number[],
+  scroller?: string | ElementHandle<Element>,
+): Promise<ScrollWrite[]> {
+  await page.mouse.move(2, 300);
+  await rendered(page);
+  await page.evaluate(() => {
+    const win = window as WriteWatchWindow;
+    win.lfWrites = [];
+    win.lfWriteStep = null;
+  });
+  const isHandle = typeof scroller === "object" && scroller !== null;
+  const readTop = () =>
+    isHandle
+      ? scroller.evaluate((el) => el.scrollTop)
+      : page.evaluate(
+          (id) =>
+            (id ? document.getElementById(id)! : document.scrollingElement!).scrollTop,
+          scroller,
+        );
+  const start = await readTop();
+  for (const [index, step] of steps.entries()) {
+    if (isHandle) {
+      await scroller.evaluate(
+        (el, [i, dy]: readonly [number, number]) => {
+          (window as WriteWatchWindow).lfWriteStep = i;
+          el.scrollBy(0, dy);
+        },
+        [index, step] as const,
+      );
+    } else {
+      await page.evaluate(
+        ([i, dy, id]: readonly [number, number, string | undefined]) => {
+          (window as WriteWatchWindow).lfWriteStep = i;
+          (id ? document.getElementById(id)! : document.scrollingElement!).scrollBy(
+            0,
+            dy,
+          );
+        },
+        [index, step, scroller] as const,
+      );
+    }
+    await rendered(page);
+  }
+  // Firefox keeps a scroll offset in 1/60 px, so a fractional start comes back off
+  // in the fifth decimal.
+  expect(await readTop(), "the scroll did not go where its steps lead").toBeCloseTo(
+    start + steps.reduce((a, b) => a + b, 0),
+    2,
+  );
+  return takeWrites(page);
+}
+
+/** Report any target whose writes recur on more than a third of `frames` scroll steps. */
+export function scrollFollowers(
+  writes: readonly ScrollWrite[],
+  frames: number,
+  formatTarget: (target: readonly string[]) => string = (target) => target.join(" > "),
+): string[] {
+  const groups = new Map<string, ScrollWrite[]>();
+  for (const write of writes) {
+    const key =
+      write.key ??
+      `${write.type}:${write.attribute ?? ""}:${formatTarget(write.target)}`;
+    const list = groups.get(key) ?? [];
+    list.push(write);
+    groups.set(key, list);
+  }
+  const found: string[] = [];
+  for (const list of groups.values()) {
+    const first = list[0]!;
+    const steps = new Set(list.map((w) => w.step)).size;
+    if (steps > Math.max(2, frames / 3)) {
+      found.push(
+        `${first.type} ${first.attribute ?? ""} on ${formatTarget(first.target)} follows the scroll, written on ${steps} steps`,
+      );
+    }
+  }
+  return found;
 }

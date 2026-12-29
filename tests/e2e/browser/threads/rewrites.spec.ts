@@ -11,9 +11,16 @@ import {
   type Page,
 } from "playwright/test";
 import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  dispatchPaste,
+  drawOver,
+  EDITOR_ROOTS,
   openPanelThread,
   PANEL_THREAD,
   storedDrafts,
+  storedDraftText,
   textField,
   threadRow,
   writeField,
@@ -29,6 +36,7 @@ import {
 } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   expectPanelSays,
   holdMatching,
   holdRoutes,
@@ -51,22 +59,12 @@ import {
   httpErrorConsole,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
-import {
-  dispatchPaste,
-  MARGIN_EDITOR_ROOTS,
-  readCaret,
-  storedDraftText,
-} from "../drafts/helpers.ts";
+import { readCaret } from "../drafts/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import {
-  appendAgentReply,
-  appendComment,
   appendEdit,
-  appendUserReply,
   byEvent,
-  drawOver,
   exampleMediaBytes,
-  expectClose,
   LANDING_WORDS,
   marginCard,
   markerFor,
@@ -148,7 +146,7 @@ const LONG_THREAD_EVENTS = [
 ] as const;
 
 interface EditorRootsWin extends Window {
-  marginEditorRoots?: WeakMap<Element, ShadowRoot>;
+  editorRoots?: WeakMap<Element, ShadowRoot>;
 }
 
 type RewriteSurface = "panel" | "seat" | "card" | "feed" | "shelf";
@@ -332,9 +330,7 @@ function readWordBoxes(message: Locator) {
   return message.evaluate((el) => {
     const host = el.querySelector(".lf-msg-editor leaf-text");
     const words = host
-      ? (window as EditorRootsWin).marginEditorRoots
-          ?.get(host)
-          ?.querySelector(".cm-content")
+      ? (window as EditorRootsWin).editorRoots?.get(host)?.querySelector(".cm-content")
       : el.querySelector(".lf-msg-text");
     if (!words) throw new Error("missing message words");
     const walker = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
@@ -454,7 +450,7 @@ async function openPanelThreadByTap(page: Page, root: string): Promise<Locator> 
 
 test("a rewrite of a comment just sent is the reply box", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  await page.addInitScript(MARGIN_EDITOR_ROOTS);
+  await page.addInitScript(EDITOR_ROOTS);
   await openPage(page, served.url);
   await resized(page, 1200, 900);
   await page.locator("#p1").click({ modifiers: ["Alt"] });
@@ -500,15 +496,15 @@ test("a rewrite of a comment just sent is the reply box", async ({ page, serve }
   const padding = await card
     .locator(".lf-margin-preview-card")
     .evaluate((face) => Number.parseFloat(getComputedStyle(face).paddingInlineStart));
-  expectClose(box.x - replyBox.x, padding, 0.5);
-  expectClose(replyBox.x + replyBox.width - box.x - box.width, padding, 0.5);
+  expectNear(box.x - replyBox.x, padding, 0.5);
+  expectNear(replyBox.x + replyBox.width - box.x - box.width, padding, 0.5);
 
   const opened = (await message.boundingBox())!;
-  expectClose(opened.y, beforeMsg.y, 0.5);
-  expectClose(opened.height, beforeMsg.height, 0.5);
+  expectNear(opened.y, beforeMsg.y, 0.5);
+  expectNear(opened.height, beforeMsg.height, 0.5);
   const editingLine = await readFirstLine(editor.locator("leaf-text"));
-  expectClose(editingLine[0], firstLine[0], 0.5);
-  expectClose(editingLine[1], firstLine[1], 0.5);
+  expectNear(editingLine[0], firstLine[0], 0.5);
+  expectNear(editingLine[1], firstLine[1], 0.5);
   await rendered(page);
   expect(await ringGaps(page, field)).toEqual([]);
 
@@ -656,7 +652,7 @@ for (const surface of ["panel", "seat", "card", "feed"] as const) {
       browser,
       serve,
       surface,
-      { initScript: MARGIN_EDITOR_ROOTS },
+      { initScript: EDITOR_ROOTS },
     );
     const row = await replyRow(page, thread);
     const reply = row.locator("leaf-text").first();
@@ -673,10 +669,10 @@ for (const surface of ["panel", "seat", "card", "feed"] as const) {
         message: (await message.boundingBox())!,
         reply: (await reply.boundingBox())!,
       };
-      expectClose(now.message.y, rest.message.y, 0.5);
-      expectClose(now.message.height, rest.message.height, 0.5);
-      expectClose(now.reply.y, rest.reply.y, 0.5);
-      expectClose(now.reply.height, rest.reply.height, 0.5);
+      expectNear(now.message.y, rest.message.y, 0.5);
+      expectNear(now.message.height, rest.message.height, 0.5);
+      expectNear(now.reply.y, rest.reply.y, 0.5);
+      expectNear(now.reply.height, rest.reply.height, 0.5);
     };
 
     await page.keyboard.press("ArrowUp");
@@ -684,8 +680,8 @@ for (const surface of ["panel", "seat", "card", "feed"] as const) {
     await expect(editor).toBeFocused();
     await rendered(page);
     const editingLine = await readFirstLine(editor);
-    expectClose(editingLine[0], firstLine[0], 0.5);
-    expectClose(editingLine[1], firstLine[1], 0.5);
+    expectNear(editingLine[0], firstLine[0], 0.5);
+    expectNear(editingLine[1], firstLine[1], 0.5);
     await assertUnmoved();
 
     const field = (await message
@@ -701,10 +697,10 @@ for (const surface of ["panel", "seat", "card", "feed"] as const) {
           )
         : 0;
     if (surface === "panel" || surface === "seat" || surface === "card") {
-      expectClose(field.height, replyField.height - 2 * padding, 0.5);
+      expectNear(field.height, replyField.height - 2 * padding, 0.5);
     }
     if (surface === "seat" || surface === "card") {
-      expectClose(field.x - replyField.x, padding, 0.5);
+      expectNear(field.x - replyField.x, padding, 0.5);
     }
 
     const head = (await message.locator(".lf-msg-head").boundingBox())!;
@@ -791,7 +787,7 @@ for (const surface of ["panel", "seat", "card", "feed", "shelf"] as const) {
       browser,
       serve,
       surface,
-      { text: PICTURED, initScript: MARGIN_EDITOR_ROOTS },
+      { text: PICTURED, initScript: EDITOR_ROOTS },
     );
     const shown = await messageAsDrawn(thread, message);
     expect(new Set(shown.words.map(([, , top]) => top)).size).toBeGreaterThanOrEqual(2);
@@ -860,7 +856,7 @@ for (const scale of ["1.5", "2"] as const) {
         { watchShifts: false, cpuThrottle },
         async (watched) => {
           const context = await watched.newContext();
-          await context.addInitScript(MARGIN_EDITOR_ROOTS);
+          await context.addInitScript(EDITOR_ROOTS);
           const page = await openPage(await context.newPage(), served.url);
           await resized(page, 1400, 900);
           const thread = await openPanelThread(page, mine);
@@ -1216,7 +1212,7 @@ test("a rewrite under a finger keeps its message head", async ({ browser, serve 
   await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
   await rendered(page);
   const now = (await head.boundingBox())!;
-  expectClose(now.height, rest.height, 0.5);
+  expectNear(now.height, rest.height, 0.5);
   for (const name of ["Discard", "Save"] as const) {
     const box = (await message
       .getByRole("button", { name, exact: true })
@@ -1283,7 +1279,7 @@ for (const opened of ["", " begun as its thread opened"])
       });
       await expect(thread.getByText("The bolts are in too.")).toBeAttached();
       await rendered(page);
-      expectClose(await height(), held, 0.5);
+      expectNear(await height(), held, 0.5);
       const words = message.locator(".lf-msg-editor leaf-text");
       const covered = await words.evaluate((field) => {
         const { left, right, bottom } = field.getBoundingClientRect();
@@ -1297,7 +1293,7 @@ for (const opened of ["", " begun as its thread opened"])
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await rendered(page);
-      expectClose((await save.boundingBox())!.y, box.y, 0.5);
+      expectNear((await save.boundingBox())!.y, box.y, 0.5);
       await sending(page, "the rewrite", () => page.mouse.up());
       await expect(message.locator(".lf-msg-text")).toHaveText(
         "Fit the north bracket. And the south one.",
@@ -1328,8 +1324,8 @@ test("an answer leaves a message where it stands while the user rewrites it", as
   await expect(thread.locator(".lf-new-reply")).toBeAttached();
   await rendered(page);
   const after = (await words.boundingBox())!;
-  expectClose(after.x, before.x, 0.5);
-  expectClose(after.y, before.y, 0.5);
+  expectNear(after.x, before.x, 0.5);
+  expectNear(after.y, before.y, 0.5);
 
   await page.keyboard.type(".");
   await sending(page, "the rewrite", () =>
@@ -1385,7 +1381,7 @@ for (const [opened, ended] of [
     await told(page);
     await rendered(page);
     for (const [at, now] of (await stood()).entries())
-      expectClose(now, before[at]!, 0.5);
+      expectNear(now, before[at]!, 0.5);
     await expect(thread.getByRole("button", { name: "1 new" })).toBeVisible();
 
     await end.click();
@@ -1474,8 +1470,8 @@ test(
     await page.mouse.down();
     await rendered(page);
     const pressed = (await resolve.boundingBox())!;
-    expectClose(pressed.x, box.x, 0.5);
-    expectClose(pressed.y, box.y, 0.5);
+    expectNear(pressed.x, box.x, 0.5);
+    expectNear(pressed.y, box.y, 0.5);
     await sending(page, "the resolution", () => page.mouse.up());
   },
 );
@@ -1508,8 +1504,8 @@ test("a card's message controls cover its head", async ({ browser, serve }) => {
   await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
   await rendered(page);
   const headNow = await readFirstLine(head);
-  expectClose(headNow[0], words[0], 0.5);
-  expectClose(headNow[1], words[1], 0.5);
+  expectNear(headNow[0], words[0], 0.5);
+  expectNear(headNow[1], words[1], 0.5);
   const resolve = card.getByRole("button", { name: "Resolve thread", exact: true });
   await expect(resolve).toBeHidden();
 
@@ -1727,7 +1723,7 @@ test("a long rewrite keeps its caret in view", async ({ page, serve }) => {
     const editor = message.locator(".lf-msg-editor leaf-text");
     await expect(editor).toBeFocused();
     await rendered(page);
-    expectClose((await message.boundingBox())!.height, height, 0.5);
+    expectNear((await message.boundingBox())!.height, height, 0.5);
     const before = await page.evaluate(() => document.scrollingElement!.scrollTop);
     await page.keyboard.type("Z");
     await rendered(page);
@@ -1744,7 +1740,7 @@ test("a long rewrite keeps its caret in view", async ({ page, serve }) => {
     const editor = message.locator(".lf-msg-editor leaf-text");
     await expect(editor).toBeFocused();
     await rendered(page);
-    expectClose((await message.boundingBox())!.height, height, 0.5);
+    expectNear((await message.boundingBox())!.height, height, 0.5);
     const [lastTop, lastBottom, listTop, listFoot] = await editor.evaluate((n) => {
       const box = n.getBoundingClientRect();
       const line = Number.parseFloat(getComputedStyle(n).lineHeight);
@@ -1883,8 +1879,8 @@ test("opening a rewrite after a shortened message leaves no gap", async ({
   ).toHaveText("Short.");
   await expect(thread.locator(".lf-thread-news")).toHaveCount(0);
   await rendered(page);
-  expectClose((await reply.boundingBox())!.y, beforeReplyY, 1);
-  expectClose(await readReplyGap(), restingGap, 0.5);
+  expectNear((await reply.boundingBox())!.y, beforeReplyY, 1);
+  expectNear(await readReplyGap(), restingGap, 0.5);
 
   await reply.click();
   await rendered(page);
@@ -1893,10 +1889,10 @@ test("opening a rewrite after a shortened message leaves no gap", async ({
   await page.keyboard.press("ArrowUp");
   await expect(latest.locator(".lf-msg-editor leaf-text")).toBeFocused();
   await rendered(page);
-  expectClose((await latest.boundingBox())!.y, held.y, 0.5);
+  expectNear((await latest.boundingBox())!.y, held.y, 0.5);
   await page.keyboard.press("Escape");
   await rendered(page);
-  expectClose((await latest.boundingBox())!.y, held.y, 0.5);
+  expectNear((await latest.boundingBox())!.y, held.y, 0.5);
 });
 
 test("undoing a tall rewrite in a margin card collapses the card", async ({
@@ -1931,7 +1927,7 @@ test("undoing a tall rewrite in a margin card collapses the card", async ({
   );
   await expect(opening.locator(".lf-msg-text")).toHaveText("Why this cap?");
   await rendered(page);
-  expectClose((await card.boundingBox())!.height, restingHeight, 0.5);
+  expectNear((await card.boundingBox())!.height, restingHeight, 0.5);
 });
 
 test("a version lands once the card holding an unsent reply closes", async ({
@@ -2099,7 +2095,7 @@ test("a card at the window's foot grows back to how it stood", async ({
     p40: appendComment(served, long, { anchor: { element: "p40" } }),
   };
 
-  await page.addInitScript(MARGIN_EDITOR_ROOTS);
+  await page.addInitScript(EDITOR_ROOTS);
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await resized(page, 1512, 860);
@@ -2135,9 +2131,9 @@ test("a card at the window's foot grows back to how it stood", async ({
     const asItStood = async () => {
       const now = await standing();
       expect(now.scroll).toBe(stood.scroll);
-      expectClose(now.card.y, stood.card.y, 0.5);
-      expectClose(now.card.height, stood.card.height, 0.5);
-      expectClose(now.words[1], stood.words[1], 0.5);
+      expectNear(now.card.y, stood.card.y, 0.5);
+      expectNear(now.card.height, stood.card.height, 0.5);
+      expectNear(now.words[1], stood.words[1], 0.5);
       expect(now.scrolls).toBe(false);
     };
     return { message, words, asItStood };
@@ -2164,8 +2160,8 @@ test("a card at the window's foot grows back to how it stood", async ({
     await expect(editor).toBeFocused();
     await rendered(page);
     const editorColumn = await readColumn(editor);
-    expectClose(editorColumn[0], textColumn[0], 0.5);
-    expectClose(editorColumn[1], textColumn[1], 0.5);
+    expectNear(editorColumn[0], textColumn[0], 0.5);
+    expectNear(editorColumn[1], textColumn[1], 0.5);
     await asItStood();
 
     await page.keyboard.press("Enter");
@@ -2258,7 +2254,7 @@ test("saving one of two open rewrites leaves no gap", async ({ page, serve }) =>
   await roundTrip(page);
   await rendered(page);
   const givenBack = (await latest.boundingBox())!.height - typedHeight;
-  expectClose((await reply.boundingBox())!.y, typedReplyY + givenBack, 0.5);
+  expectNear((await reply.boundingBox())!.y, typedReplyY + givenBack, 0.5);
   await expect(earlier.locator(".lf-msg-editor leaf-text")).toHaveJSProperty(
     "value",
     "Fit the north bracket. And the east.",

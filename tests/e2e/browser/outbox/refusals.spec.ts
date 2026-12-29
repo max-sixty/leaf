@@ -7,7 +7,7 @@ import type * as Gestures from "../../../in_page/gestures.ts";
 import { PANEL_THREAD, pageComment, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { BOARD_PAGE } from "../../harness/pages.ts";
+import { BOARD_PAGE, UNDO_PAGE } from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -38,7 +38,6 @@ import {
   refuseAndSettle,
   refuseGesture,
   sentBy,
-  UNDO_PAGE,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });

@@ -5,9 +5,12 @@ import type { Locator, Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
+  appendAgentReply,
+  appendComment,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
+  pressKeys as press,
   undo,
   writeField,
 } from "../../harness/actions.ts";
@@ -18,6 +21,7 @@ import {
   compose,
   marginsLaidOut,
   openPage,
+  PANEL,
   panelTab,
   panelView,
   rendered,
@@ -29,8 +33,6 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import {
-  appendAgentReply,
-  appendComment,
   appendEdit,
   marginCard,
   markerFor,
@@ -43,15 +45,14 @@ import {
   SEATED_QUESTION_PAGE,
   summarizeThread,
   waitNavIdle,
-  widgetFiles,
 } from "./support.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
-const PANEL = ".lf-floating-panel";
 const FILLER = Array.from(
   { length: 40 },
   (_, n) => `<p>Filler paragraph ${n}.</p>`,
@@ -75,9 +76,6 @@ const showOnPageBtn = (p: Page) =>
   p.locator(PANEL).getByRole("button", { name: "Show on page", exact: true });
 const threadRowLoc = (p: Page, key: string) =>
   p.locator(`${panelView("threads")} .lf-fp-thread[data-lf-key="${key}"]`);
-const press = async (p: Page, ...keys: readonly string[]) => {
-  for (const k of keys) await p.keyboard.press(k);
-};
 
 async function threadsPage(serve: ServeFixture) {
   const html = `<h1>Where threads open</h1>${SECTIONS.map(

@@ -1,8 +1,8 @@
 /** The wt-merge example's film: its keyboard routes, step inspection and availability,
  *  terminal seek, and its outcomes on a phone. */
+import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { openPage, resized, scrollSettled } from "../../harness/waits.ts";
-import { WT_MERGE_HTML, WT_MERGE_OPTIONS } from "../navigation/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -10,7 +10,7 @@ test("merge film keyboard routes hold steps and respect the scrubber", async ({
   page,
   serve,
 }) => {
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const served = await serveExample(serve, "wt-merge");
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   await expect(page.locator("#lede .by-mouse")).toBeVisible();
@@ -45,7 +45,7 @@ test("merge film inspection and step availability follow the run", async ({
   page,
   serve,
 }) => {
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const served = await serveExample(serve, "wt-merge");
   await openPage(page, served.url);
   await resized(page, 390, 900);
 
@@ -74,7 +74,7 @@ test("merge film inspection and step availability follow the run", async ({
 });
 
 test("merge film terminal seeks to the result it reports", async ({ page, serve }) => {
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const served = await serveExample(serve, "wt-merge");
   await openPage(page, served.url);
   await resized(page, 390, 900);
 
@@ -119,7 +119,7 @@ test("merge film steps from a terminal line keep focus on the nearest line", asy
   page,
   serve,
 }) => {
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const served = await serveExample(serve, "wt-merge");
   await openPage(page, served.url);
   await resized(page, 1280, 900);
 
@@ -147,7 +147,7 @@ test("merge film steps from a terminal line keep focus on the nearest line", asy
 });
 
 test("merge film steps have a keyboard route", async ({ page, serve }) => {
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const served = await serveExample(serve, "wt-merge");
   await openPage(page, served.url);
 
   const end = page.locator("#step-end button");
@@ -189,7 +189,7 @@ test("merge film steps have a keyboard route", async ({ page, serve }) => {
 });
 
 test("merge film refuses unknown seek chapters", async ({ page, serve }) => {
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const served = await serveExample(serve, "wt-merge");
   await openPage(page, served.url);
 
   const film = page.locator("#merge-film");
@@ -213,7 +213,7 @@ test(
   { tag: "@webkit" },
   async ({ browser, browserName, serve }) => {
     test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
-    const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+    const served = await serveExample(serve, "wt-merge");
     const context = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -244,7 +244,7 @@ test("merge film shows its whole phone stage in a laptop-height pane", async ({
   page,
   serve,
 }) => {
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const served = await serveExample(serve, "wt-merge");
   await openPage(page, served.url);
   await resized(page, 800, 720);
 
@@ -282,7 +282,7 @@ test("merge film phone holds readable outcomes and preserves them on reflow", as
   serve,
 }) => {
   test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const served = await serveExample(serve, "wt-merge");
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,

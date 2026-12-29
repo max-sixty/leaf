@@ -7,6 +7,8 @@ import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
 import {
+  boxOf,
+  commentOn,
   dispatchTouch,
   openDevtools,
   openPanelThread,
@@ -33,10 +35,12 @@ import {
   contentFrameOf,
   copiedText,
   dwelt,
+  expectNear,
   holdMatching,
   holdRoutes,
   marginsLaidOut,
   openPage,
+  pastADoublePress,
   PREVIEW,
   putPreviewAway,
   readTraffic,
@@ -58,9 +62,8 @@ import {
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import { LINE_END } from "../aim/helpers.ts";
-import { commentOn, expectNear } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
-import { boxOf, cardPlaygroundPage, displayed, rep } from "./helpers.ts";
+import { cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
@@ -252,12 +255,6 @@ const isUncovered = (loc: Locator) =>
     const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
     return hit !== null && node.contains(hit);
   });
-
-async function pastADoublePress(page: Page): Promise<void> {
-  const at = await page.evaluate(() => performance.now());
-  const h = await page.waitForFunction((t: number) => performance.now() - t > 700, at);
-  await h.dispose();
-}
 
 test.use({ watchShifts: false });
 

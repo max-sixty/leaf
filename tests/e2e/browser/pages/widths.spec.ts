@@ -3,6 +3,7 @@
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectNear,
   heldFrames,
   marginsLaidOut,
   openPage,
@@ -11,7 +12,6 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { expectClose } from "../threads/support.ts";
 import {
   type Box,
   boxes,
@@ -61,11 +61,11 @@ test("authored blocks choose wide or available space", async ({ page, serve }) =
   await expect(page.locator("#options")).not.toHaveAttribute("data-lf-space");
   const at = await boxes(page, ["prose", "wide", "table", "nested-prose", "options"]);
   expect(at.wide.width).toBeGreaterThan(at.prose.width);
-  expectClose(at.table.width, at.wide.width, 1);
-  expectClose(at.wide.left, at.prose.left, 1);
+  expectNear(at.table.width, at.wide.width, 1);
+  expectNear(at.wide.left, at.prose.left, 1);
   for (const id of ["nested-prose", "options"] as const) {
-    expectClose(at[id].width, at.prose.width, 1);
-    expectClose(at[id].left, at.wide.left, 1);
+    expectNear(at[id].width, at.prose.width, 1);
+    expectNear(at[id].left, at.wide.left, 1);
   }
   expect(await rootOverflow(page)).toBe(0);
 
@@ -138,12 +138,12 @@ ${line(30)}</pre>
       ...long,
     ]);
     const wide = await wideWidth(page);
-    for (const id of short) expectClose(at[id].width, at.prose.width, 1);
+    for (const id of short) expectNear(at[id].width, at.prose.width, 1);
     for (const id of medium) {
       expect(at[id].width).toBeGreaterThan(at.prose.width + 50);
       expect(at[id].width).toBeLessThan(wide - 25);
     }
-    for (const id of long) expectClose(at[id].width, wide, 1);
+    for (const id of long) expectNear(at[id].width, wide, 1);
     expect(at.long.height, "the longest line wraps").toBeGreaterThan(at.medium.height);
     // Each flow reaches round its block, so a comment's card beside the flow stands
     // clear of it.
@@ -155,11 +155,11 @@ ${line(30)}</pre>
     ] as const) {
       expect(at[flow].right).toBeGreaterThanOrEqual(at[block].right - 1);
     }
-    expectClose(at.caption.width, at.prose.width, 1);
-    expectClose(at.held.width, at.prose.width, 1);
-    expectClose(at["wrapped-table"].width, at.wrapper.width, 1);
+    expectNear(at.caption.width, at.prose.width, 1);
+    expectNear(at.held.width, at.prose.width, 1);
+    expectNear(at["wrapped-table"].width, at.wrapper.width, 1);
     for (const id of [...short, ...medium, ...long, "held"] as const) {
-      expectClose(at[id].left, at.prose.left, 1);
+      expectNear(at[id].left, at.prose.left, 1);
     }
     expect(await rootOverflow(page)).toBe(0);
 
@@ -170,7 +170,7 @@ ${line(30)}</pre>
       "white-space",
       "pre",
     );
-    expectClose((await page.locator("#long-listing").boundingBox())!.width, wide, 1);
+    expectNear((await page.locator("#long-listing").boundingBox())!.width, wide, 1);
   },
 );
 
@@ -212,7 +212,7 @@ test("a board's minimum keeps to the room the column can grant", async ({
           ).toBe(0);
         }
       } else if (width === 1440) {
-        expectClose(at.wide.width, await wideWidth(page), 1);
+        expectNear(at.wide.width, await wideWidth(page), 1);
         expect(at.room.width).toBeGreaterThan(at.wide.width);
       }
     });
@@ -248,11 +248,11 @@ for (const direction of DIRECTIONS) {
           ...(["prose", "wide", "available", "holder", "nested"] as const),
           ...(["grid", "cell"] as const),
         ]);
-        expectClose(at.available.width, width - 2 * gutter, 1);
+        expectNear(at.available.width, width - 2 * gutter, 1);
         expect(at.wide.width).toBeGreaterThanOrEqual(at.prose.width);
-        expectClose(at.nested.left, at.holder.left, 1);
-        expectClose(at.nested.right, at.holder.right, 1);
-        expectClose(at.cell.width, (at.grid.width - 16) / 2, 1);
+        expectNear(at.nested.left, at.holder.left, 1);
+        expectNear(at.nested.right, at.holder.right, 1);
+        expectNear(at.cell.width, (at.grid.width - 16) / 2, 1);
         expect(await rootOverflow(page)).toBe(0);
       }
       // Firefox can count a breakout moved by a relative offset at its place in flow
@@ -285,8 +285,8 @@ test(
     );
     const { plain, small, large } = await boxes(page, ["plain", "small", "large"]);
     for (const block of [small, large]) {
-      expectClose(block.left, plain.left, 1);
-      expectClose(block.right, plain.right, 1);
+      expectNear(block.left, plain.left, 1);
+      expectNear(block.right, plain.right, 1);
     }
     expect(await rootOverflow(page)).toBe(0);
   },
@@ -319,7 +319,7 @@ for (const layout of ["column", "workspace"] as const) {
         DESKTOP,
       );
       const { words: text } = await boxes(page, ["words"]);
-      expectClose(text.right - text.left, 200, 1);
+      expectNear(text.right - text.left, 200, 1);
     });
   }
 }
@@ -398,8 +398,8 @@ test("a breakout a revision inserts deeper lands before it paints", async ({
     }),
   );
   expect(at.moved.left, "the new list is deeper").toBeGreaterThan(before.left + 20);
-  expectClose(at.wide.left, at.holder.left, 1);
-  expectClose(at.wide.right, at.holder.right, 1);
+  expectNear(at.wide.left, at.holder.left, 1);
+  expectNear(at.wide.right, at.holder.right, 1);
 });
 
 test("a sample fills the room its authored width takes", async ({ page, serve }) => {
@@ -436,11 +436,11 @@ test("a sample fills the room its authored width takes", async ({ page, serve })
   expect(at["block-available"].width).toBeGreaterThan(at["block-wide"].width);
   for (const width of ["wide", "available"] as const) {
     for (const edge of ["left", "right"] as const) {
-      expectClose(at[`sample-${width}`][edge], at[`block-${width}`][edge], 1);
+      expectNear(at[`sample-${width}`][edge], at[`block-${width}`][edge], 1);
     }
   }
-  expectClose(at["sample-plain"].width, at.prose.width, 1);
-  expectClose(at["sample-nested"].width, at.item.width, 1);
+  expectNear(at["sample-plain"].width, at.prose.width, 1);
+  expectNear(at["sample-nested"].width, at.item.width, 1);
   expect(await rootOverflow(page)).toBe(0);
 });
 
@@ -501,20 +501,20 @@ def bracket():
     const screen = await read();
     expect(screen.sprint.width).toBeGreaterThan(screen.prose.width + 1);
     await page.emulateMedia({ media: "print" });
-    expectClose((await read()).sprint.width, screen.prose.width, 1);
+    expectNear((await read()).sprint.width, screen.prose.width, 1);
     await page.emulateMedia({ media: "screen" });
   });
 
   await test.step("on screen each exhibit grows and the column stays put", async () => {
     const at = await read();
     // The room is the body's box; a breakout stops at the shell's 24px gutter.
-    expectClose(at.sprint.left, at.room.left + 24, 1);
-    expectClose(at.sprint.right, at.room.right - 24, 1);
-    expectClose(at["wide-patch"].left, at.t.left, 1);
+    expectNear(at.sprint.left, at.room.left + 24, 1);
+    expectNear(at.sprint.right, at.room.right - 24, 1);
+    expectNear(at["wide-patch"].left, at.t.left, 1);
     expect(at["wide-patch"].width).toBeGreaterThan(at.t.width);
     expect(at["wide-patch"].width).toBeLessThan(at.room.width);
-    expectClose(at.patch.width, at.t.width, 1);
-    expectClose(at.prose.width, at.t.width, 1);
+    expectNear(at.patch.width, at.t.width, 1);
+    expectNear(at.prose.width, at.t.width, 1);
     expect(await rootOverflow(page)).toBe(0);
   });
 
@@ -523,8 +523,8 @@ def bracket():
     const at = await read();
     expect(at.t.width).toBeLessThan(720);
     for (const exhibit of [at.sprint, at["wide-patch"]]) {
-      expectClose(exhibit.left, at.t.left, 1);
-      expectClose(exhibit.width, at.t.width, 1);
+      expectNear(exhibit.left, at.t.left, 1);
+      expectNear(exhibit.width, at.t.width, 1);
     }
     expect(await rootOverflow(page)).toBe(0);
   });
@@ -561,11 +561,11 @@ test("a tag no package of Leaf's ships takes the room its declaration asks for",
   await openPage(page, served.url);
   await resized(page, 1762, 900);
   const at = await boxes(page, ["prose", "roomy", "one", "two", "available"]);
-  expectClose(at.available.width, 1762 - 2 * 24, 1);
-  expectClose(at.roomy.left, at.available.left, 1);
-  expectClose(at.roomy.width, at.available.width, 1);
-  expectClose(at.one.width, (at.roomy.width - 24) / 2, 1);
-  expectClose(at.two.width, at.one.width, 1);
+  expectNear(at.available.width, 1762 - 2 * 24, 1);
+  expectNear(at.roomy.left, at.available.left, 1);
+  expectNear(at.roomy.width, at.available.width, 1);
+  expectNear(at.one.width, (at.roomy.width - 24) / 2, 1);
+  expectNear(at.two.width, at.one.width, 1);
   expect(await rootOverflow(page)).toBe(0);
 });
 
@@ -621,15 +621,15 @@ diff --git a/feeders/mount.py b/feeders/mount.py
     const at = await read();
     const cap = pane ? at.plain.width : (stated ?? (await wideWidth(page)));
     if (pane) {
-      expectClose(at.available.width, at.plain.width, 1);
+      expectNear(at.available.width, at.plain.width, 1);
       expect(cap).toBeGreaterThan(1280);
     } else {
       // The room past the prose's start edge is wider, so the cap is what holds them.
       expect(at.available.right - at.plain.left).toBeGreaterThan(cap);
     }
     for (const block of [at.named, at.patch]) {
-      expectClose(block.width, cap, 1);
-      expectClose(block.left, at.plain.left, 1);
+      expectNear(block.width, cap, 1);
+      expectNear(block.left, at.plain.left, 1);
     }
     const hidden = () =>
       patch
@@ -641,7 +641,7 @@ diff --git a/feeders/mount.py b/feeders/mount.py
 
     await resized(page, 540, 720);
     const narrow = await read();
-    expectClose(narrow.named.width, narrow.plain.width, 1);
+    expectNear(narrow.named.width, narrow.plain.width, 1);
     expect(narrow.plain.width).toBeLessThan(540);
     expect(await hidden()).toBeGreaterThan(0);
     expect(await rootOverflow(page)).toBe(0);
@@ -685,17 +685,17 @@ test("a question or callout widens only as its own place and frame allow", async
   ]);
   const wide = await wideWidth(page);
   expect(wide).toBeGreaterThan(at.prose.width);
-  expectClose(at.granted.width, wide, 1);
+  expectNear(at.granted.width, wide, 1);
   const spans = (inner: Box, outer: Box) => {
-    expectClose(inner.left, outer.left, 1);
-    expectClose(inner.right, outer.right, 1);
+    expectNear(inner.left, outer.left, 1);
+    expectNear(inner.right, outer.right, 1);
   };
   spans(at.contained, at.prose);
   spans(at.list, at.prose);
   spans(at.listed, at["listed-t"]);
   expect(at.listed.width).toBeLessThan(at.prose.width);
-  expectClose(at.tracked.width, 350, 1);
-  expectClose(at.wrapper.width, wide, 1);
+  expectNear(at.tracked.width, 350, 1);
+  expectNear(at.wrapper.width, wide, 1);
   spans(at.wrapped, at.wrapper);
   // Negative margins leave the prose without leaving the room beside it.
   for (const box of [at.pulled, at.spilled]) {
@@ -723,8 +723,8 @@ test("a board of many columns keeps to its workspace cell", async ({ page, serve
     { width: 1726, height: 900 },
   );
   const { cell, six } = await boxes(page, ["cell", "six"]);
-  expectClose(cell.width, 290, 1);
-  expectClose(six.width, cell.width, 1);
+  expectNear(cell.width, 290, 1);
+  expectNear(six.width, cell.width, 1);
 });
 
 test("the document holds no room for the chrome on screen or paper", async ({

@@ -2240,50 +2240,172 @@ input[data-lf-voice="leaf"]::placeholder {
    over the double-bordered blue toggle pill, bare words, upstream's framed and joined
    segments, and an underline. Their words take the choice type and the word role's
    height, which that face leaves alone; the row wraps where it runs out of room, and a
-   long name wraps inside its radio. */
-.lf-radio-group:where(:not(fieldset)) {
+   long name wraps inside its radio.
+
+   A page's own radios wear the same face: a `<fieldset class="lf-radio-group">`, and any
+   fieldset of radios inside a box that sets `--lf-radio-group: 1`, as a form in the
+   playground's layout does. A style query asks for that property, which the group sets
+   for its radios, so the native look never flashes and no script stamps a class. Each
+   label is the thumb a button is. The native rules weigh nothing, so a package restyles
+   them whatever its rule weighs, as it does an idiom's (idioms.css). */
+:where(.lf-radio-group),
+:where(fieldset) {
+  --lf-radio-track: light-dark(
+    color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
+    oklab(from var(--lf-ground) calc(l - 0.032) a b)
+  );
+  --lf-radio-hover: color-mix(in srgb, var(--lf-ink) 4%, var(--lf-radio-track));
+}
+:where(.lf-radio-group) {
+  --lf-radio-group: 1;
   box-sizing: border-box;
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
-  inline-size: fit-content;
   max-inline-size: 100%;
+}
+.lf-radio-group:where(:not(fieldset)) {
+  inline-size: fit-content;
   min-block-size: var(--lf-chooser);
   padding: 2px;
   border: 1px solid transparent;
   border-radius: var(--lf-r);
-  background: light-dark(
-    color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
-    oklab(from var(--lf-ground) calc(l - 0.032) a b)
-  );
+  background: var(--lf-radio-track);
 }
-.lf-radio-group > [role="radio"] {
-  font: var(--lf-font-choice);
-  color: var(--lf-ink-2);
-  border-radius: var(--lf-r-s);
-  margin: 0;
+/* The box of a fieldset, whose legend stands above its track. A box answers no query of
+   its own property, so the class states it apart from the fieldsets the query finds. */
+:where(fieldset.lf-radio-group) {
+  position: relative;
+  isolation: isolate;
+  anchor-scope: --lf-radio-last;
   min-inline-size: 0;
-  max-inline-size: 100%;
-  box-sizing: border-box;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 3px;
+  border: 0;
 }
-/* Stay at (0,2,0) so `.lf-btn[aria-checked="true"][data-lf-partial]` keeps its border. */
-.lf-radio-group > [aria-checked="true"] {
-  border-color: var(--lf-rule);
-  background: var(--lf-radio-thumb);
-  color: var(--lf-accent);
-}
-.lf-radio-group > [role="radio"]:focus-visible {
-  z-index: 2;
-}
-/* Unselected options lift to full ink on a faint slot wash under the pointer; the
-   raised thumb's border and accent ink keep selection distinct. The user chose this
-   over an underline under the pointer. */
-@media (hover: hover) {
-  .lf-radio-group > [aria-checked="false"]:enabled:hover {
-    background-color: var(--lf-radio-hover);
-    color: var(--lf-ink);
+@container style(--lf-radio-group: 1) {
+  :where(fieldset:has(> label > input[type="radio"])) {
+    position: relative;
+    isolation: isolate;
+    anchor-scope: --lf-radio-last;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 3px;
+    border: 0;
+  }
+  :where(fieldset > legend) {
+    float: none;
+    /* On the track's edge, outside the fieldset's padding. */
+    margin: 0 -3px 3px;
+    padding: 0;
+    color: var(--lf-ink-2);
+    font: var(--lf-font-status);
+  }
+  /* The track under every option. It ends with the last one, however long the legend is,
+     so each option brings the ground around it too, for one past that end on a fuller
+     row above. */
+  :where(fieldset:has(> label > input[type="radio"]))::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    inset-inline-end: calc(anchor(--lf-radio-last end, 3px) - 3px);
+    z-index: -1;
+    border-radius: var(--lf-r);
+    background: var(--lf-radio-track);
+  }
+  fieldset > label:has(> input[type="radio"]):last-of-type {
+    anchor-name: --lf-radio-last;
+  }
+  /* What the word role's face gives a button. */
+  :where(fieldset > label:has(> input[type="radio"])) {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--lf-sp-1);
+    min-inline-size: var(--lf-aim-floor);
+    min-block-size: var(--lf-line);
+    padding: 4px var(--lf-control-pad);
+    border: 1px solid transparent;
+    background: var(--lf-radio-track);
+    box-shadow: 0 0 0 3px var(--lf-radio-track);
+    cursor: pointer;
+    --lf-ring-at: var(--lf-focus-ring-inset);
+    /* Forced colours paint a transparent border, which would frame every option as the
+       checked one is. */
+    @media (forced-colors: active) {
+      border-color: Canvas;
+    }
+  }
+  :where(fieldset > label:has(> input[type="radio"]))::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, (100% - var(--lf-aim-floor)) / 2);
+    z-index: -1;
+  }
+  /* At the track's corner of the label, where a key letter for the radio stands clear of
+     its words. */
+  :where(fieldset > label > input[type="radio"]) {
+    position: absolute;
+    inset-block-start: -4px;
+    inset-inline-start: -4px;
+    opacity: 0;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    float: none;
+  }
+  :where(fieldset > label > input[type="radio"]:focus-visible) {
+    outline: none;
+  }
+  :where(fieldset > label:has(> input[type="radio"]:focus-visible)) {
+    outline: var(--lf-focus-ring);
+    clip-path: none;
+    --lf-band-w: var(--lf-focus-ring-w);
+    --lf-band-ink: var(--lf-ok);
+  }
+
+  .lf-radio-group > [role="radio"],
+  :where(fieldset > label:has(> input[type="radio"])) {
+    font: var(--lf-font-choice);
+    color: var(--lf-ink-2);
+    border-radius: var(--lf-r-s);
+    margin: 0;
+    max-inline-size: 100%;
+    box-sizing: border-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .lf-radio-group > [role="radio"] {
+    min-inline-size: 0;
+  }
+  /* Stay at (0,2,0) so `.lf-btn[aria-checked="true"][data-lf-partial]` keeps its border. */
+  .lf-radio-group > [aria-checked="true"],
+  :where(fieldset > label:has(> input[type="radio"]:checked)) {
+    border-color: var(--lf-rule);
+    background: var(--lf-radio-thumb);
+    color: var(--lf-accent);
+  }
+  .lf-radio-group > [role="radio"]:focus-visible {
+    z-index: 2;
+  }
+  :where(fieldset > label:has(> input[type="radio"]:disabled)) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  /* Unselected options lift to full ink on a faint slot wash under the pointer; the
+     raised thumb's border and accent ink keep selection distinct. The user chose this
+     over an underline under the pointer. */
+  @media (hover: hover) {
+    .lf-radio-group > [aria-checked="false"]:enabled:hover,
+    :where(fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover) {
+      background-color: var(--lf-radio-hover);
+      color: var(--lf-ink);
+    }
   }
 }
 

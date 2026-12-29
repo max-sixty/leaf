@@ -1345,16 +1345,13 @@ test("a forced palette frames only the chosen words", async ({ page, serve }) =>
   const framed = () =>
     page.evaluate(() => {
       const canvas = getComputedStyle(document.documentElement).backgroundColor;
-      const edge = (el: Element, pseudo?: string) =>
-        getComputedStyle(el, pseudo).borderTopColor !== canvas;
+      const edge = (el: Element) => getComputedStyle(el).borderTopColor !== canvas;
       const words = [...document.querySelectorAll("#f .lf-btn")].filter((el) =>
         el.matches("[aria-checked], [aria-pressed]"),
       );
       return [
         ...words.filter((el) => edge(el)),
-        ...[...document.querySelectorAll("fieldset > label")].filter((el) =>
-          edge(el, "::before"),
-        ),
+        ...[...document.querySelectorAll("fieldset > label")].filter(edge),
       ].map((el) => el.textContent!.trim());
     });
   expect(await framed()).toEqual(["All", "Done", "Warm"]);

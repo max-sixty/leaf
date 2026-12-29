@@ -9,11 +9,12 @@ import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js"
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { letGo } from "/runtime/readings/let-go.js";
-import { focusDestination } from "/runtime/dom/focus.js";
+import { currentLocationLayer, focusDestination } from "/runtime/dom/focus.js";
+import { pressLayer } from "/runtime/dom/press.js";
 import { createChangeWalk } from "/runtime/panel/change-walk.js";
 import { onward, restingWalk, retireWalk } from "/runtime/records/walk-position.js";
 import { positionOf, stepping, Walks, walkOrigin } from "/runtime/records/walks.js";
-import { getService } from "/runtime/base/document-context.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { noticeReadingAtom, Notifications } from "/runtime/transport/notifications.js";
 import { byUser } from "./user-event.mjs";
 
@@ -381,6 +382,36 @@ test("an act that takes the user's stop out of the walk goes on to the next, and
   keep(["a"]);
   round()?.go();
   assert.equal(arrivals.at(-1)?.key, "a");
+});
+
+test("an act pressed in the user's stop goes on from there though the press takes no focus", async (t) => {
+  const walked = await walking(t, ["a", "b", "c"], {
+    on: (get, at) => at?.place?.closest("p")?.id ?? null,
+  });
+  t.after(
+    provideDocumentLayer(document, Layer.mergeAll(pressLayer, currentLocationLayer)),
+  );
+  await walkedOnto(walked, "a");
+  const resolve = document.createElement("button");
+  document.getElementById("b")?.append(resolve);
+  /** @type {ReturnType<ReturnType<typeof onward>>} */
+  let next = null;
+  resolve.addEventListener("click", () => {
+    const goesOn = onward(readAtom);
+    walked.keep(["a", "c"]);
+    next = goesOn();
+  });
+  const input = { bubbles: true, composed: true, isPrimary: true, button: 0 };
+  resolve.dispatchEvent(byUser(new PointerEvent("pointerdown", input)));
+  resolve.dispatchEvent(byUser(new MouseEvent("mousedown", input)));
+  // Safari focuses no button, so focus leaves the stop for nowhere.
+  /** @type {HTMLElement} */ (document.activeElement).blur();
+  await new Promise((heard) => setTimeout(heard));
+  resolve.dispatchEvent(byUser(new PointerEvent("pointerup", input)));
+  resolve.dispatchEvent(byUser(new MouseEvent("click", input)));
+  assert.equal(document.activeElement, document.body);
+  next?.go();
+  assert.equal(walked.arrivals.at(-1)?.key, "c");
 });
 
 test("an act goes nowhere from off the walk, from a stop it left as it was, or from the last", async (t) => {

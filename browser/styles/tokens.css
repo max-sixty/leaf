@@ -466,6 +466,9 @@
   --lf-pre-inset: 14px;
   --lf-list-inset: 24px;
   --lf-cell-inset: 14px;
+  /* An outer cell's room between its words and its row's edge. A table clips there, so
+     it holds what a cell's contents draw outside their box: a ring or a picture's lift. */
+  --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
   --lf-link-underline-offset: 2px;
   --lf-serif: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, ui-serif, serif;
   --lf-sans: system-ui, -apple-system, "Segoe UI", sans-serif;

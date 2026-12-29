@@ -72,16 +72,13 @@ test("a table too wide to wrap scrolls inside the wide room", async ({
   await test.step("it grows from the prose's start edge no further than the room", async () => {
     const { start, width, room } = await table.evaluate((t) => {
       const main = t.closest("main")!;
-      // Its box holds room past its columns for the marks on its rows.
-      const { paddingLeft, paddingRight } = getComputedStyle(t);
-      const [before, after] = [parseFloat(paddingLeft), parseFloat(paddingRight)];
       const box = t.getBoundingClientRect();
       const edge =
         main.getBoundingClientRect().left +
         parseFloat(getComputedStyle(main).paddingLeft);
       return {
-        start: Math.round(box.left + before - edge),
-        width: Math.round(box.width - before - after),
+        start: Math.round(box.left - edge),
+        width: Math.round(box.width),
         room: parseFloat(
           getComputedStyle(document.documentElement).getPropertyValue("--lf-wide"),
         ),
@@ -210,7 +207,8 @@ test("a table keeps its columns' natural width wherever it stands", async ({
       allocatedStart: Math.round(left("allocated") - left("bare")),
       wideScrolls: wide.scrollWidth - wide.clientWidth,
       wideInside: Math.round(
-        wide.parentElement!.getBoundingClientRect().right - inner(wide),
+        wide.parentElement!.getBoundingClientRect().right -
+          wide.getBoundingClientRect().right,
       ),
       codeRatio: size(cell.querySelector("code")!) / size(cell),
     };
@@ -442,9 +440,8 @@ test("the ui theme's tables scroll inside themselves and never widen the page", 
     expect(await rootOverflow(page), `${window}px`).toBe(0);
     await expect(card).toHaveCSS("display", "block");
     expect(await scrollsBy(card), `${window}px`).toBeGreaterThan(0);
-    // Past the card by the 2px each side holds for the marks on its rows.
     expect(await width("#card-tbl")).toBeLessThanOrEqual(
-      (await width("#card-box")) + 5,
+      (await width("#card-box")) + 1,
     );
   }
 

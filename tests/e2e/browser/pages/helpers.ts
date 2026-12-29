@@ -64,8 +64,7 @@ export interface Box {
   readonly height: number;
 }
 
-/** The border boxes of the elements with these ids, read in one pass. A table's stops at
- *  its columns, short of the padding that holds the marks on its rows. */
+/** The border boxes of the elements with these ids, read in one pass. */
 export function boxes<Id extends string>(
   page: Page,
   ids: readonly Id[],
@@ -73,19 +72,10 @@ export function boxes<Id extends string>(
   return page.evaluate(
     (wanted) =>
       Object.fromEntries(
-        wanted.map((id) => {
-          const el = document.getElementById(id)!;
-          const { x, y, width, height } = el.getBoundingClientRect();
-          const { paddingLeft, paddingRight } = getComputedStyle(el);
-          const [start, end] =
-            el.localName === "table"
-              ? [parseFloat(paddingLeft), parseFloat(paddingRight)]
-              : [0, 0];
-          return [
-            id,
-            new DOMRect(x + start, y, width - start - end, height).toJSON() as Box,
-          ];
-        }),
+        wanted.map((id) => [
+          id,
+          document.getElementById(id)!.getBoundingClientRect().toJSON() as Box,
+        ]),
       ) as Record<Id, Box>,
     [...ids],
   );

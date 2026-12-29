@@ -369,14 +369,14 @@ sheet.replaceSync(`
      under its last row. */
   .lf-md-table { display: grid; grid-template-columns: repeat(var(--lf-table-columns), auto);
     justify-content: start; font-family: var(--lf-sans); font-style: normal;
-    font-variant-numeric: tabular-nums;
-    --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur)); }
+    font-variant-numeric: tabular-nums; }
   .cm-line.lf-md-table-row { display: grid; grid-template-columns: subgrid;
     grid-column: 1 / -1; line-height: 1.5; }
   .lf-md-cell { padding: 8px var(--lf-cell-inset); overflow-wrap: normal; word-break: normal;
     border-block-end: 1px solid var(--lf-rule); }
   .lf-md-cell:first-child { padding-inline-start: var(--lf-table-edge); }
-  .lf-md-cell-end { padding-inline-end: var(--lf-table-edge); }
+  .lf-md-table-row:not(.lf-md-table-short) > .lf-md-cell:nth-last-child(1 of .lf-md-cell) {
+    padding-inline-end: var(--lf-table-edge); }
   /* A row short of cells carries its rule on across the columns it lacks, above the
      room a last row keeps under it. */
   .cm-line.lf-md-table-short {

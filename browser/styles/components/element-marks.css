@@ -341,8 +341,48 @@
       calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark);
 }
 :where(tr, thead, tbody, tfoot):where([data-lf-aimed]) {
-  background-image: linear-gradient(var(--lf-mark) 0 0) !important;
+  --lf-row-veil: linear-gradient(var(--lf-mark) 0 0);
+  background-image: var(--lf-row-veil) !important;
   box-shadow: none;
+}
+/* A row whose sides a clip meets, as a theme's table meets every row's, keeps its
+   brackets on its edge rather than inside it, where their clip would cut a strip out of
+   the row. The clip leaves the row and the brackets' lips over and under it, and the
+   row draws their sides itself, just inside its edge, as a background. */
+:where(tr[data-lf-flush]):where(
+  [data-lf-aimed],
+  [data-lf-traced],
+  [data-lf-mark]
+):where(
+  :not([data-lf-proxied], [data-lf-mark~="focus"], :focus-visible, leaf-text:focus)
+) {
+  --lf-flush-at: 0px;
+  --lf-row-side: linear-gradient(var(--lf-band-ink) 0 0);
+  background-image:
+    var(--lf-row-side), var(--lf-row-side), var(--lf-row-veil, none) !important;
+  background-position:
+    0 0,
+    100% 0,
+    0 0 !important;
+  background-size:
+    var(--lf-band-w) 100%,
+    var(--lf-band-w) 100%,
+    auto !important;
+  background-repeat: no-repeat !important;
+  clip-path: polygon(
+    0 -2px,
+    8px -2px,
+    8px 0.5px,
+    calc(100% - 8px) 0.5px,
+    calc(100% - 8px) -2px,
+    100% -2px,
+    100% calc(100% + 2px),
+    calc(100% - 8px) calc(100% + 2px),
+    calc(100% - 8px) calc(100% - 0.5px),
+    8px calc(100% - 0.5px),
+    8px calc(100% + 2px),
+    0 calc(100% + 2px)
+  );
 }
 :where(
   [data-lf-aimed][data-lf-beside-marker]:not(

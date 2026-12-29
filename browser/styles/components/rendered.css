@@ -105,7 +105,7 @@ leaf-text.lf-response-control,
   margin-bottom: 0;
 }
 .lf-msg-body :is(p, ul, ol, pre, blockquote, table, hr) {
-  margin-block: 6px;
+  margin: 6px 0;
 }
 /* A message keeps its source's spaces and line breaks, wrapped as its draft's editor
    wraps them (annotations/composing/text-field.js), a space at a line's end hanging past it. */

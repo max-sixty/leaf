@@ -86,9 +86,8 @@ as `/page/styles.css`, so that a later edit touches only the file it changes.
 Where the page has no theme, choose the type, colours and spacing that suit this subject,
 in the page's own CSS. Leaf adds none of its own there, so what you leave unstyled shows
 in the browser's black Times, and a picture shows at its own size however narrow its box.
-Pad a table's outer cells on their outer sides too, by about 8px as Leaf's themes do: the
-user can point at a whole row, and its highlight stands on the row's edge, where words
-without padding would touch it.
+Leave about 8px between a table's left and right edges and the words in its first and last
+columns: the user can point at a whole row, and its highlight follows those edges.
 Set `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette through to
 Leaf’s controls. A page with light colours only opens white for someone who keeps their
 browser dark: set `color-scheme: light dark` on `:root` and write each colour as

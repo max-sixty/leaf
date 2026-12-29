@@ -59,7 +59,7 @@ dd {
 
 table,
 blockquote {
-  margin-block: var(--lf-sp-3);
+  margin: var(--lf-sp-3) 0;
 }
 
 caption {

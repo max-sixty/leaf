@@ -494,6 +494,14 @@ a[data-lf-external]::after {
  * Markdown, and `lf-text-document` previews). Each consumer wraps these rules in
  * `@layer lf-reading-face` and its own `@scope` boundary. */
 
+/* A table keeps room under its content for an overlay scrollbar's track, and over it for
+ * the mark on a first row. */
+@media screen {
+  table {
+    padding-block: var(--lf-focus-ring-w) var(--lf-text-scroll-clearance);
+  }
+}
+
 /* A table's columns hold what is in them, and the space between two of them is
  * one gutter wide. display:block shrink-wraps the grid inside a block box so a table
  * takes the measure only when its content asks for it, wraps its cells, all but a
@@ -504,19 +512,8 @@ table {
   overflow: auto hidden;
   border-collapse: collapse;
   font: var(--lf-t-5)/1.5 var(--lf-sans);
-  /* Its rows reach the prose's edges, and it holds the room their marks take past them,
-     which no width given the table counts. */
-  margin: 18px calc(-1 * var(--lf-focus-ring-w));
-  padding: var(--lf-focus-ring-w);
-  box-sizing: content-box;
+  margin: 18px 0;
   font-variant-numeric: tabular-nums;
-}
-
-/* A table keeps room under its content for an overlay scrollbar's track. */
-@media screen {
-  table {
-    padding-block-end: var(--lf-text-scroll-clearance);
-  }
 }
 
 /* A table standing in the column or a flow, whose box holds the prose's measure
@@ -527,15 +524,6 @@ table {
     min-inline-size: min(100%, var(--lf-col));
   }
 }
-
-/* #region editorial */
-table {
-  /* An outer cell's room on its outer side, between its words and the mark on their
-     row. It holds whatever a cell's contents draw outside their box, a focus ring or a
-     capture's lift, whose blur reaches furthest, since the table clips past its edges. */
-  --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
-}
-/* #endregion */
 
 table > * {
   --lf-top: 0px;
@@ -653,8 +641,7 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
      columns on narrow viewports or thread cards (`--lf-row-names-max` in rendered.css). */
   & > * > tr > :where(th, td):first-child {
     position: sticky;
-    /* Past the table's padding to its own edge, or cells would show beside the names. */
-    inset-inline-start: calc(-1 * var(--lf-focus-ring-w));
+    inset-inline-start: 0;
     z-index: 1;
   }
   & > * > tr > :where(th, td):first-child:not([colspan]) {

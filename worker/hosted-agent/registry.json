@@ -7,6 +7,28 @@
         },
         {
           "when": {
+            "required": ["sent"]
+          },
+          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say. Where they changed it again after writing to you, the one before their words is what those are about."
+        },
+        {
+          "when": {
+            "required": ["detail"],
+            "properties": {
+              "detail": {
+                "required": ["value"],
+                "properties": {
+                  "value": {
+                    "const": null
+                  }
+                }
+              }
+            }
+          },
+          "text": "The user cleared their answer, so the question asks again. If you acted on the answer, undo or redo what depended on it."
+        },
+        {
+          "when": {
             "required": ["detail"],
             "properties": {
               "detail": {
@@ -14,7 +36,7 @@
               }
             }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated` without `required`, which would ask them again. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
         },
         {
           "when": {
@@ -47,7 +69,11 @@
               {
                 "not": {
                   "required": ["detail"],
-                  "properties": { "detail": { "required": ["unmerged"] } }
+                  "properties": {
+                    "detail": {
+                      "required": ["unmerged"]
+                    }
+                  }
                 }
               }
             ]
@@ -64,47 +90,6 @@
             }
           },
           "text": "The user decided a suggestion; `detail.outcome` says which way: `accept` keeps the lf-new branch and `reject` the lf-old one. The page already shows it, and the user may be aiming at the next one, so while other suggestions on the page wait, leave the page as it is unless something else has to change. Then write each kept branch in as plain prose with its ids and remove its suggestion."
-        },
-        {
-          "when": {
-            "not": {
-              "anyOf": [
-                {
-                  "required": ["answer"]
-                },
-                {
-                  "required": ["command"]
-                }
-              ]
-            }
-          },
-          "text": "This action owes no answer of its own."
-        },
-        {
-          "when": {
-            "required": ["command"],
-            "not": {
-              "anyOf": [
-                {
-                  "required": ["answer"]
-                },
-                {
-                  "required": ["meaning"],
-                  "properties": {
-                    "meaning": {
-                      "required": ["scope"],
-                      "properties": {
-                        "scope": {
-                          "const": "thread"
-                        }
-                      }
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "text": "They handed work over. Answer it with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they handed over is in `detail`."
         },
         {
           "when": {

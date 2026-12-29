@@ -168,7 +168,6 @@ describe("records/activation", () => {
               widget: "pick",
               verb: "choose",
               revision: 1,
-              answered: true,
               detail: { value: ["a"] },
             });
             return [onIntro, onQuestion] as const;

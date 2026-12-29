@@ -13,6 +13,8 @@ import {
   type SourceDocument,
   parseSourceDocument,
 } from "../source/html";
+import { fieldValues } from "../../browser/runtime/lib/question";
+import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { drawnMarkup, enclosingIds } from "../source/passages";
 import { kindsDeclaring } from "../source/registry";
 import {
@@ -311,12 +313,18 @@ export const contents = (
 
 export const unsent = (action: EventRecord): boolean => action.facts?.sent === false;
 
+/** Whether an act keeps what the user set in the widget, which a revision that asks its
+ *  question again leaves them, where one that records a value rests on the words it was
+ *  made on. */
+export const keepsSettings = (action: EventMap["action"]): boolean =>
+  unsent(action) && !action.meaning.state?.record;
+
 const sends = (action: EventMap["action"]): boolean => {
   const state = action.meaning.state;
   return (
     state !== undefined &&
     action.meaning.unit === action.widget &&
-    !(Boolean(state.record) || state.decides || unsent(action))
+    !(Boolean(state.record) || state.origin === SUGGESTION || unsent(action))
   );
 };
 
@@ -355,7 +363,7 @@ const withoutMembers = (
   dropped: (member: string) => boolean,
 ): EventMap["action"] => {
   if (action.meaning.state?.record?.["kind"] !== "attribute") return action;
-  const value = action.detail["value"] as ReadonlyArray<string>;
+  const value = (action.detail["value"] ?? []) as ReadonlyArray<string>;
   const gone = new Set(value.filter(dropped));
   if (gone.size === 0) return action;
   return {
@@ -388,26 +396,21 @@ export const restatedReading = (
   const value = reading.detail["value"] as ReadonlyArray<string>;
   const words = reading.detail["words"] as ReadonlyArray<string> | undefined;
   if (value.length === 0 && !words?.length) return null;
-  const { answer: _answer, ...meaning } = reading.meaning;
-  return { ...reading, meaning };
+  return unanswered(reading);
+};
+
+/** `action` as a revision that asks its widget's question again leaves it: its state
+ *  stands, and it answers no more. */
+const unanswered = (action: EventMap["action"]): EventMap["action"] => {
+  const { answer: _answer, ...meaning } = action.meaning;
+  return { ...action, meaning };
 };
 
 const unsentReading = (
   action: EventMap["action"],
   sent: EventMap["action"] | null,
 ): EventMap["action"] => {
-  const detailSchema = action.meaning.state?.detail;
-  const properties =
-    Predicate.isObject(detailSchema) && Predicate.isObject(detailSchema["properties"])
-      ? (detailSchema["properties"] as Readonly<Record<string, unknown>>)
-      : {};
-  let recordedField: string | undefined;
-  for (const [name, schema] of Object.entries(properties)) {
-    if (Predicate.isObject(schema) && Object.hasOwn(schema, "propertyNames")) {
-      recordedField = name;
-      break;
-    }
-  }
+  const recordedField = fieldValues(action.meaning.state?.detail);
   const told =
     recordedField !== undefined && sent !== null
       ? sent.detail[recordedField]
@@ -463,8 +466,11 @@ const mapLast = <V>(map: LastMap<V> | undefined): V | null => map?.last() ?? nul
  * `(widget, unit, verb)` coordinate.
  */
 export class InForce {
+  private readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly inside: ReadonlyMap<string, ReadonlySet<string>>;
   readonly floors = new Map<string, number>();
+  /** The latest revision that restated a widget or anything in it. */
+  private readonly askedAgain = new Map<string, number>();
   private readonly at = new Map<string, LastMap<EventMap["action"]>>();
   private readonly coordByKey = new Map<string, Coordinate>();
   private readonly coordOfId = new Map<string, string>();
@@ -472,6 +478,7 @@ export class InForce {
   private readonly sent = new Map<string, LastMap<EventMap["action"]>>();
 
   constructor(within: ReadonlyMap<string, ReadonlyArray<string>>) {
+    this.within = within;
     this.inside = contents(within);
   }
 
@@ -495,16 +502,6 @@ export class InForce {
       const last = mapLast(actions);
       if (last !== null) {
         result.set(key, { coordinate: this.coordByKey.get(key)!, event: last });
-      }
-    }
-    return result;
-  }
-
-  unsent(): Array<EventMap["action"]> {
-    const result: Array<EventMap["action"]> = [];
-    for (const { event: winner } of this.winners().values()) {
-      if (this.waits(winner)) {
-        result.push(unsentReading(winner, this.lastSent(winner.widget)));
       }
     }
     return result;
@@ -538,9 +535,11 @@ export class InForce {
       getOrInsert(this.sent, action.widget, () => new LastMap()).set(action.id, action);
     }
     const restatedList = restatedUnder(action, this.floors, this.inside);
-    const reading =
+    const kept =
       restatedList.length > 0 ? this.reading(action, new Set(restatedList)) : action;
-    if (reading === null) return [];
+    if (kept === null) return [];
+    const asked = this.askedAgain.get(action.widget) ?? 0;
+    const reading = asked > action.revision ? unanswered(kept) : kept;
 
     const coordinate = eventCoordinate(action);
     const key = coordinateKey(coordinate);
@@ -570,7 +569,12 @@ export class InForce {
     action: EventMap["action"],
     restated: ReadonlySet<string>,
   ): EventMap["action"] | null {
-    if (restated.size === 1 && restated.has(action.widget) && this.waits(action)) {
+    if (
+      restated.size === 1 &&
+      restated.has(action.widget) &&
+      keepsSettings(action) &&
+      this.waits(action)
+    ) {
       return unsentReading(action, this.lastSent(action.widget));
     }
     return restatedReading(action, restated);
@@ -592,6 +596,27 @@ export class InForce {
     restated: ReadonlyArray<string>,
     kept: EventRecord["kept"] = {},
   ): Array<Change> {
+    const changes: Array<Change> = [];
+    // The widgets round what was rewritten ask again, whatever their answers rest on.
+    for (const widget of restated.flatMap((id) => this.within.get(id) ?? [id])) {
+      this.askedAgain.set(widget, revision);
+      for (const actionId of this.resting.get(widget) ?? []) {
+        const key = this.coordOfId.get(actionId)!;
+        const bucket = this.at.get(key)!;
+        const action = bucket.get(actionId)!;
+        if (action.meaning.answer === undefined || action.revision >= revision)
+          continue;
+        const after = unanswered(action);
+        if (mapLast(bucket) === action) {
+          changes.push({
+            coordinate: this.coordByKey.get(key)!,
+            before: action,
+            after,
+          });
+        }
+        bucket.set(actionId, after);
+      }
+    }
     const hit = new Map<string, Map<string, Set<string>>>();
     for (const identity of restated) {
       this.floors.set(identity, Math.max(this.floors.get(identity) ?? 0, revision));
@@ -608,7 +633,6 @@ export class InForce {
         }
       }
     }
-    const changes: Array<Change> = [];
     for (const [key, reached] of hit) {
       const coordinate = this.coordByKey.get(key)!;
       const bucket = this.at.get(key)!;

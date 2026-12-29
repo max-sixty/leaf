@@ -43,8 +43,10 @@ test("the help overlay answers to one owner", async ({ page, serve }) => {
   await openPage(page, served.url);
 
   await startupKeys.call("declareUnderDraftHeading", page.locator("body"));
-  // On a draft, where both declarations stand.
-  await page.locator("lf-draft").first().getByRole("button", { name: "Edit" }).focus();
+  // On a draft being edited, where both declarations stand.
+  const draft = page.locator("lf-draft").first();
+  await draft.getByRole("button", { name: "Edit" }).click();
+  await draft.getByRole("button", { name: "Save" }).focus();
   await page.keyboard.press("?");
   await expect(page.locator(".lf-command-reference")).toBeVisible();
   await expect(
@@ -56,7 +58,7 @@ test("the help overlay answers to one owner", async ({ page, serve }) => {
     }),
   ).toBeVisible();
   await expect(
-    page.locator('.lf-command-reference [role=option][data-lf-command="draft.edit"]'),
+    page.locator('.lf-command-reference [role=option][data-lf-command="draft.save"]'),
   ).toBeAttached();
 
   // Help is a scope: the table stands down behind it, so c must open nothing under

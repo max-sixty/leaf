@@ -320,7 +320,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `server/source/passages.ts`), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 96,
+    "protocol": 97,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `defineRecord` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
       "since": 55,
@@ -428,12 +428,6 @@
             }
           },
           "text": "A design comment is about how the page looks or behaves. Its anchor's `element` is an authored element's id or, if it starts `lf-`, a part of Leaf's chrome, such as `lf-comment-field`. `name`, when present, is the accessible name of the control, region or picture the user clicked. Fix it in this page's source. If the behavior belongs to a package's widget, or the user asks for a wider fix, change the package and take the change into the page as the Leaf skill's `references/extending-leaf.md` says, and say so in your reply. A fix to Leaf itself is the user's to raise; offer to file it (SKILL.md, \"Commands\")."
-        },
-        {
-          "when": {
-            "required": ["unsent"]
-          },
-          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds what they had changed and not yet sent, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
         }
       ],
       "reply": [
@@ -476,12 +470,6 @@
         },
         {
           "when": {
-            "required": ["unsent"]
-          },
-          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds what they had changed and not yet sent, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
-        },
-        {
-          "when": {
             "required": ["waiting"]
           },
           "text": "Your questions in `waiting`, asked with a widget in this thread, still wait on the user's pick, even where their words answer them. Judge from each one's `text` whether the words do. If they answer every one and nothing else in the thread waits on the user, close the thread: `--resolve` on a `--done` reply, or `leaf thread resolve <page> <message>` after any other. Otherwise leave it open, and take each answered one off Questions by rewriting the message that asks it, with its widget retired: `leaf thread edit <page> <message>`, with `settled` on an `lf-options`, for example."
@@ -510,12 +498,6 @@
         },
         {
           "when": {
-            "required": ["unsent"]
-          },
-          "text": "The user wrote this while unsubmitted widget work stood on the page: `unsent` holds what they had changed and not yet sent, while `leaf page state` may already hold later edits or the authored defaults. Read their message against `unsent`."
-        },
-        {
-          "when": {
             "required": ["suggestion"],
             "properties": {
               "suggestion": { "const": true },
@@ -541,10 +523,28 @@
         },
         {
           "when": {
+            "required": ["sent"]
+          },
+          "text": "The user saved this without asking you for anything (`sent` is false): it is how they left the widget, for you to read beside what else they say. Where they changed it again after writing to you, the one before their words is what those are about."
+        },
+        {
+          "when": {
+            "required": ["detail"],
+            "properties": {
+              "detail": {
+                "required": ["value"],
+                "properties": { "value": { "const": null } }
+              }
+            }
+          },
+          "text": "The user cleared their answer, so the question asks again. If you acted on the answer, undo or redo what depended on it."
+        },
+        {
+          "when": {
             "required": ["detail"],
             "properties": { "detail": { "required": ["unmerged"] } }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated` without `required`, which would ask them again. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
         },
         {
           "when": {
@@ -646,34 +646,6 @@
         },
         {
           "when": {
-            "not": {
-              "anyOf": [{ "required": ["answer"] }, { "required": ["command"] }]
-            }
-          },
-          "text": "This action owes no answer of its own."
-        },
-        {
-          "when": {
-            "required": ["command"],
-            "not": {
-              "anyOf": [
-                { "required": ["answer"] },
-                {
-                  "required": ["meaning"],
-                  "properties": {
-                    "meaning": {
-                      "required": ["scope"],
-                      "properties": { "scope": { "const": "thread" } }
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "text": "The user pressed a button and looks there for what comes of it. Before your turn ends, write what you found or changed where they pressed: inside a form right after its last button, and otherwise right under the widget, unless its package says where that goes. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing."
-        },
-        {
-          "when": {
             "required": ["waiting"]
           },
           "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."
@@ -735,7 +707,12 @@
       ],
       "status": [
         {
+          "when": { "not": { "required": ["command"] } },
           "text": "It answers a page question and opens a task on you. The user may still be reading there and choose again, so keep the options and the evidence of the question they answered last until they say they are done or move on. Before your turn ends, say what came of the answer where they pressed: inside a form right after its last button, and otherwise right under the widget. Say what you found or changed, what is still open, and whether picking another would replace what you did or add to it, but not what they picked or sent, which the page already shows. In the same revision, correct every other part the answer made untrue, such as advice they turned down, a plan or patch drawn on another pick, and the page’s title and opening. Settle each question answered earlier, unless its work failed or is half done, as its widget’s instructions say: `settled` on an `lf-options`, for example, folds it to a line that names the pick, and the user can still open it. Cut the words over it to what a later reader needs. Once no question holds up the work, have the page open on what was agreed before you start it (`SKILL.md`, \"Respond to input\"). Once the work is finished, have the question’s heading say the outcome; work that failed or is half done still reads as open. If they choose again, put the question back in its heading before you start. Before work it unblocks, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
+        },
+        {
+          "when": { "required": ["command"] },
+          "text": "The user pressed a button, which opens a task on you, and looks there for what comes of it. Do the work, and before your turn ends write what you found or changed where they pressed: inside a form right after its last button, and otherwise right under the widget, unless its package says where that goes. The widget already shows what they sent, so leave that out, and where nothing else came of it, add nothing. For work that outlasts your turn, run `leaf task status <page> <event-id> running --text \"<the work>\"`; always end with `leaf task status <page> <event-id> done`."
         },
         {
           "when": { "required": ["on_hold"] },
@@ -922,7 +899,7 @@
               "type": "object",
               "properties": {
                 "says": {
-                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Five are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one whose unsent work changes, and one whose own words the action sets. A Done has the words of the pick it confirms.",
+                  "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Five are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one the user changes without sending it, and one whose own words the action sets.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },
@@ -931,18 +908,13 @@
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },
-                "picked": {
-                  "description": "The options a multiple choice held as the user pressed its Done.",
-                  "type": "array",
-                  "items": { "type": "string" }
-                },
                 "words": {
-                  "description": "What the user had written in their own words beside that pick (`$verbs.words`), or, on an edit of an element's words, the paragraphs they changed since the agent last received the log.",
+                  "description": "On an edit of an element's words, the paragraphs they changed since the agent last received the log.",
                   "type": "array",
                   "items": { "type": "string" }
                 },
                 "sent": {
-                  "description": "False on an action whose verb records work the user hasn't sent (`$verbs.unsent`).",
+                  "description": "False on an action the user hasn't sent, which is one whose verb is quiet (`$verbs`), unless it lists words it left out for the agent to put back (`unmerged`).",
                   "const": false
                 },
                 "element": {
@@ -960,11 +932,6 @@
                   "description": "On a drawing, a digest of the source of the element it was drawn on, layout white space aside, and of the files that source names (`elementMarkup`), which says which revisions show it. Absent where the page's author didn't write the element.",
                   "type": "string",
                   "pattern": "^[0-9a-f]{16}$"
-                },
-                "unsent": {
-                  "description": "The actions holding work the user hadn't sent, on the widgets their words are about, as they wrote (`unsentWork`, `server/records/admission.ts`).",
-                  "type": "array",
-                  "items": { "type": "object" }
                 }
               },
               "additionalProperties": false
@@ -1735,10 +1702,9 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": ["origin", "unit", "record", "decides", "detail"],
+                  "required": ["origin", "unit", "record", "detail"],
                   "additionalProperties": false
                 }
               },
@@ -1746,7 +1712,6 @@
               "additionalProperties": false
             },
             "revision": { "type": "integer", "minimum": 1 },
-            "answered": { "type": "boolean" },
             "attempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$" }
           },
           "required": [
@@ -1836,7 +1801,6 @@
             "kind": { "const": "undo" },
             "seq": { "type": "integer", "minimum": 1 },
             "undoes": { "type": "string", "minLength": 1 },
-            "answered": { "type": "boolean" },
             "attempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$" }
           },
           "required": ["attention", "id", "ts", "author", "kind", "seq", "undoes"],
@@ -1878,10 +1842,9 @@
                     },
                     "unit": { "type": "string", "minLength": 1 },
                     "record": { "type": ["object", "null"] },
-                    "decides": { "type": "boolean" },
                     "detail": { "type": ["object", "boolean"] }
                   },
-                  "required": ["origin", "unit", "record", "decides", "detail"],
+                  "required": ["origin", "unit", "record", "detail"],
                   "additionalProperties": false
                 }
               },

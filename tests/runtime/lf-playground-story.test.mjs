@@ -334,7 +334,8 @@ test("a press sends the choices and not the scene, after what waits to be record
         changed: ["tone"],
         says: { act: "Build it", summary: "A loud card." },
       },
-      says: "Chose “Build it”",
+      // What Questions then shows as the answer.
+      says: "Build it · A loud card. · title: Field note, tone: loud",
     });
   }));
 

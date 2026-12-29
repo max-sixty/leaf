@@ -52,7 +52,6 @@ export const ACTION_ON_QUESTION = {
   widget: "bracket",
   verb: "choose",
   detail: { value: ["br-steel"] },
-  answered: true,
   facts: { says: {}, names: {} },
   meaning: {
     scope: "page",
@@ -269,7 +268,6 @@ export async function serveQuestionCommented(serve: ServeFixture) {
     widget: "bracket",
     verb: "choose",
     detail: { value: ["br-steel"] },
-    answered: true,
   });
   await served.appendEvent(
     commentOn("bracket", "Check whether these jobs can share one visit."),

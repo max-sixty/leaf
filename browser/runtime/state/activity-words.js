@@ -437,7 +437,7 @@ function workListKinds(items                         ) {
       byWords.set(nouns, group);
     }
     group.count++;
-    const title = item.record.source.kind === "task" ? item.record.prompt.text : null;
+    const title = nouns === TASK ? item.record.prompt.text : null;
     if (title !== null) {
       if (group.titles.length) group.titles.push(leafSays(" · "));
       group.titles.push(agentSays(title));

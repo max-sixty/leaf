@@ -170,7 +170,7 @@ where a package answers with the browser's own call instead.
 | The word for an element's kind, a widget's own word for it included                                        | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index               | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether a thread is news, how many threads are open or news, and the message a turn shows on               | `lib/thread-readings.js` `announces`, `isNews`, `threadCounts`, `turnMessage`          |
-| Whether a declared fact holds for an element with given attributes                                         | `lib/declared-fact.js` `holdsFor`, `matchesWhen`                                       |
+| Whether a declared fact holds for an element with given attributes                                         | `lib/declared-fact.js` `holdsFor`                                                      |
 | The caption that titles an element, over any form of markup                                                | `lib/element-title.js` `openingTitle`, `titleWords`                                    |
 | Whether the page can copy here, with or without the Clipboard API                                          | `transport/copy-control.js` `canCopy`                                                  |
 | How the runtime asks the page's server for anything                                                        | `transport/http.js` `pageFetch`, which `executeHttp` and `streamHttp` go through       |

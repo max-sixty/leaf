@@ -461,9 +461,8 @@ leaf package check packages/signoff --render</code></pre>
             <p>
               This is the whole <code>registry.json</code> of another widget,
               <code>lf-verdict</code>, which asks whether to ship a release. The
-              <code>lf-signoff</code> that <code>package init</code> wrote has no
-              <code>visual</code> or <code>question</code>: it records an answer without
-              asking for one.
+              <code>lf-signoff</code> that <code>package init</code> wrote is the same
+              without <code>visual</code>.
             </p>
             <pre id="verdict-registry"><code class="language-json">{
   "lf-verdict": {
@@ -476,7 +475,7 @@ leaf package check packages/signoff --render</code></pre>
     "verbs": {
       "decide": { "record": { "attr": "verdict" } }
     },
-    "question": { "answer": "decide" },
+    "question": "decide",
     "visual": { "prefixes": ["choice:"] },
     "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
@@ -532,7 +531,7 @@ leaf package check packages/signoff --render</code></pre>
             </p>
             <pre
               id="page-reference-command"
-            ><code class="language-bash">leaf page reference PAGE | jq '.["$verbs"], .["$question"], .["$attributes"]'</code></pre>
+            ><code class="language-bash">leaf page reference PAGE | jq '.["$verbs"], .["$attributes"]'</code></pre>
           </section>
           <section id="module">
             <h2>The module</h2>
@@ -707,21 +706,24 @@ leaf package check packages/signoff --render</code></pre>
               >. Its entries move by dragging and by keyboard.
             </p>
             <p id="record-empty">
-              The first pick or move answers the question. Where picking or moving
-              nothing is a valid answer, draw a button that records it. Leaf doesn’t
-              count an empty list as an answer unless the module does:
+              Any use of the verb that <code>question</code> names answers the question.
+              Where picking or moving nothing is a valid answer, draw a button that
+              records an empty list. To let the user take an answer back to nothing,
+              record <code>{ value: null }</code>, and the question asks again.
             </p>
-            <pre
-              id="record-answered"
-            ><code class="language-js">export default defineWidget("lf-list", List, {
-  // "pick" is the verb. Its action is null until the user records one.
-  answered: (state) =&gt; Boolean(state.pick?.action),
-});</code></pre>
             <p id="record-done">
-              To wait until the user presses Done, declare a second verb for that press,
-              such as <code>"done": { "detail": {} }</code>, and test it in
-              <code>answered</code> instead. <code>question</code> still names the verb
-              that holds the answer.
+              To wait until the user presses Done, record what they pick with another
+              verb, and record the whole answer with the verb that
+              <code>question</code> names when they press it. Where a pick changes after
+              Done, first record <code>{ value: null }</code>, so the agent stops acting
+              on an answer the user is changing, and the question asks again until the
+              next Done.
+            </p>
+            <p id="record-quiet">
+              Leaf saves what any other verb records without telling the agent at once.
+              The agent reads where the user left it with the next thing they send. For
+              a button that asks the agent to do something, give its verb
+              <code>"task": true</code>.
             </p>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
@@ -1644,9 +1646,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               >
                 <p>Start with canary clients; expand after the error rate settles.</p>
                 <lf-options id="spec-options">
-                  <lf-option id="so-rewrite" label="Canary clients" recommended>
-                    <strong>Canary clients</strong> Start with a small group and compare
-                    its error rate before expanding.</lf-option
+                  <lf-option id="so-rewrite" label="Canary clients">
+                    <strong class="lf-recommended">Canary clients</strong> Start with a
+                    small group and compare its error rate before expanding.</lf-option
                   >
                   <lf-option id="so-shim" label="All clients"
                     ><strong>All clients</strong> Enable the release for everyone once

@@ -250,7 +250,7 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
       });
     } else {
       resources.set(logical, {
-        data: yield* readShipped(pathService.join(root, rel), options),
+        data: yield* readShipped(pathService.join(root, rel)),
         mime: resourceType(logical),
       });
     }
@@ -465,9 +465,7 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
     ["widgets"],
     { shipped: true },
   )) {
-    const data = yield* readShipped(pathService.join(assetsDir, rel), {
-      shipped: true,
-    });
+    const data = yield* readShipped(pathService.join(assetsDir, rel));
     kernelBrowserFiles.set(rel, data);
   }
   yield* collectImportedSheets(assetsDir, kernelBrowserFiles);

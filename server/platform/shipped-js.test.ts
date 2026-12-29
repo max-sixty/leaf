@@ -47,13 +47,13 @@ const redirectPluginRoot = (realRoot: string, virtualRoot: string) =>
 
 describe("platform/shipped-js", () => {
   it.live(
-    "maps served names, strips sibling .ts lazily with cache invalidation, preserves plain JS, and respects shipped scope",
+    "maps served names, strips sibling .ts lazily with source-text caching, and preserves plain JS",
     () =>
       Effect.gen(function* () {
-        const realFs = yield* FileSystem.FileSystem;
+        const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const root = yield* realFs.realPath(
-          yield* realFs.makeTempDirectoryScoped({ prefix: "leaf-shipped-js-" }),
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-shipped-js-" }),
         );
 
         expect(
@@ -75,57 +75,38 @@ describe("platform/shipped-js", () => {
           "broken.ts": "export const = ;",
         });
 
-        let tsReads = 0;
-        const countingFs = FileSystem.make({
-          ...realFs,
-          readFile: (target) =>
-            Effect.sync(() => {
-              if (target.endsWith(".ts")) tsReads += 1;
-            }).pipe(Effect.andThen(realFs.readFile(target))),
-        });
+        const keepsJs = pathService.join(root, "keeps.js");
+        const keepsTs = pathService.join(root, "keeps.ts");
 
-        yield* Effect.gen(function* () {
-          const keepsJs = pathService.join(root, "keeps.js");
-          const keepsTs = pathService.join(root, "keeps.ts");
+        // Real .js wins over sibling .ts.
+        expect(
+          textDecoder.decode(yield* readShipped(pathService.join(root, "both.js"))),
+        ).toBe("export const fromRealJs = 2;\n");
 
-          // Real .js wins over sibling .ts.
-          expect(
-            textDecoder.decode(yield* readShipped(pathService.join(root, "both.js"))),
-          ).toBe("export const fromRealJs = 2;\n");
+        // .d.ts and missing files fail NotFound.
+        expect(
+          Exit.isFailure(
+            yield* Effect.exit(readShipped(pathService.join(root, "ambient.d.js"))),
+          ),
+        ).toBe(true);
 
-          // .d.ts and missing files fail NotFound, and shipped:false never falls back to .ts.
-          expect(
-            Exit.isFailure(
-              yield* Effect.exit(readShipped(pathService.join(root, "ambient.d.js"))),
-            ),
-          ).toBe(true);
-          expect(
-            Exit.isFailure(
-              yield* Effect.exit(readShipped(keepsJs, { shipped: false })),
-            ),
-          ).toBe(true);
+        // Identical source hits the stripped-bytes cache; an edit strips afresh.
+        const first = yield* readShipped(keepsJs);
+        expect(textDecoder.decode(first)).toContain("n * 2");
+        expect(yield* readShipped(keepsJs)).toBe(first);
 
-          // First read strips `.ts`; second hits cache without re-reading `.ts`; edit invalidates.
-          const first = textDecoder.decode(yield* readShipped(keepsJs));
-          expect(first).toContain("n * 2");
-          expect(tsReads).toBe(1);
-          expect(textDecoder.decode(yield* readShipped(keepsJs))).toBe(first);
-          expect(tsReads).toBe(1);
+        yield* fs.writeFileString(
+          keepsTs,
+          "export const double = (n: number): number => n * 33;\n",
+        );
+        expect(textDecoder.decode(yield* readShipped(keepsJs))).toContain("n * 33");
 
-          yield* realFs.writeFileString(
-            keepsTs,
-            "export const double = (n: number): number => n * 33;\n",
-          );
-          expect(textDecoder.decode(yield* readShipped(keepsJs))).toContain("n * 33");
-          expect(tsReads).toBe(2);
-
-          // Invalid TypeScript syntax fails with a typed PlatformError.
-          expect(
-            Exit.isFailure(
-              yield* Effect.exit(readShipped(pathService.join(root, "broken.js"))),
-            ),
-          ).toBe(true);
-        }).pipe(Effect.provideService(FileSystem.FileSystem, countingFs));
+        // Invalid TypeScript syntax fails with a typed PlatformError.
+        expect(
+          Exit.isFailure(
+            yield* Effect.exit(readShipped(pathService.join(root, "broken.js"))),
+          ),
+        ).toBe(true);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

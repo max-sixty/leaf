@@ -326,7 +326,7 @@ export const readPackageBytes = Effect.fn("layerSheets.readPackageBytes")(functi
   const allFiles = [...new Set([...snapshot.files, ...assetFiles])];
   const bytes = new Map<string, Uint8Array>();
   for (const rel of allFiles) {
-    bytes.set(rel, yield* readShipped(pathService.join(root, rel), { shipped }));
+    bytes.set(rel, yield* readShipped(pathService.join(root, rel)));
   }
   yield* collectImportedSheets(root, bytes);
   return { ...snapshot, files: [...bytes.keys()], bytes };
@@ -420,7 +420,6 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
   for (let idx = 0; idx < packages.length; idx++) {
     const pkg = packages[idx]!;
     const isKernel = idx === 0;
-    const shipped = isKernel || (yield* isShippedPackage(pkg.root));
     const sheets = new Map<string, Uint8Array>();
     const rels = yield* packageAssetRels(pkg, isKernel, true);
 
@@ -429,8 +428,7 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
       const isSheet = rel.endsWith(".css");
       if (asset === undefined && !isSheet) continue;
       const data =
-        pkg.bytes?.get(rel) ??
-        (yield* readShipped(pathService.join(pkg.root, rel), { shipped }));
+        pkg.bytes?.get(rel) ?? (yield* readShipped(pathService.join(pkg.root, rel)));
       if (isSheet) sheets.set(rel, data);
       if (asset !== undefined) files.set(asset.logical, { data, mime: asset.mime });
     }

@@ -190,7 +190,6 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     let layoutsCss = "";
 
     for (const entry of entries) {
-      if (entry === undefined) continue;
       if (entry.rel.endsWith(".css")) {
         sources.push({ kind: "css", text: entry.text });
         if (!isVendorPath(entry.rel)) nonVendorCss.push(entry.text);

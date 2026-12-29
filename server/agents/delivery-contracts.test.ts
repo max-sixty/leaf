@@ -805,7 +805,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
   );
 
   it.live(
-    "wakes on a verb that gives the agent work without creating questions or owed answers",
+    "opens a task for each press of a verb that gives the agent work, and none for a quiet one",
     () =>
       withPage({ stamp: false }, (p) =>
         Effect.gen(function* () {
@@ -851,7 +851,11 @@ describe("delivery contracts — attention & eligibility rules", () => {
           const first = yield* p.act("row", "archive");
           assert.isFalse(quiet.attention);
           assert.isTrue(first.attention);
-          assert.deepStrictEqual((yield* durable()).answers, []);
+          const owed = () =>
+            durable().pipe(
+              Effect.map((work) => work.answers.map(({ input }) => input)),
+            );
+          assert.deepStrictEqual(yield* owed(), [first.id]);
 
           const batchItems = yield* p.deliverable;
           assert.deepStrictEqual(
@@ -859,7 +863,10 @@ describe("delivery contracts — attention & eligibility rules", () => {
             [quiet.id, first.id],
           );
           const { id, batch } = yield* p.freeze(batchItems);
-          assert.isFalse(batch.events.some((ev) => "answer" in ev));
+          assert.deepStrictEqual(
+            batch.events.map((ev) => "answer" in ev),
+            [false, true],
+          );
           assert.deepStrictEqual(
             batch.events.map((ev) =>
               clausesFor(batch, ev).some((t) => t.includes("pressed a button")),
@@ -873,7 +880,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
           assert.isFalse((yield* p.act("row", "edit")).attention);
           yield* p.writeHtml(source.replace("Archive this", "Archive this row"));
           assert.isFalse((yield* p.stamp("rev2")).attention);
-          assert.deepStrictEqual((yield* durable()).workflows, []);
+          assert.deepStrictEqual(yield* owed(), [repeated.id]);
 
           const undone = yield* p.undo(repeated.id);
           const fresh = yield* p.act("row", "archive", {}, { revision: 2 });
@@ -889,17 +896,15 @@ describe("delivery contracts — attention & eligibility rules", () => {
           );
           const threadMove = yield* p.act("thread-row", "archive", {}, { revision: 2 });
           assert.isTrue(threadMove.attention);
-          assert.isFalse("answer" in (threadMove as EventMap["action"]).meaning);
-          assert.deepStrictEqual((yield* durable()).answers, []);
+          assert.deepStrictEqual(yield* owed(), [fresh.id, threadMove.id]);
           yield* p.post({
             kind: "reply",
             author: "agent",
             parent: threadMsg.id,
+            responds: threadMove.id,
             text: "Archived.",
           });
-          assert.isFalse(
-            (yield* durable()).workflows.some((w) => w.input === threadMove.id),
-          );
+          assert.deepStrictEqual(yield* owed(), [fresh.id]);
           assert.isTrue(
             (yield* p.act("thread-row", "archive", {}, { revision: 2 })).attention,
           );
@@ -2578,14 +2583,19 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           assert.isUndefined(edit["names"]);
           assert.isUndefined(edit["answer"]);
           assert.notInclude(JSON.stringify(edit), "8 January");
-          assert.include(
-            clausesFor(batch, edit),
-            "This action owes no answer of its own.",
-          );
           yield* p.heard;
 
           const again = yield* p.ask;
           assert.deepStrictEqual(yield* p.heard, [again.id]);
+
+          // Words about how a widget stands reach the agent with that, though the user has
+          // changed it since, unless they took it back.
+          const shown = yield* p.save("Pay by 20 January.");
+          const taken = yield* p.move("card-0", "todo");
+          const about = yield* p.ask;
+          const since = yield* p.save("Pay by 27 January.");
+          yield* p.undo(taken.id);
+          assert.deepStrictEqual(yield* p.heard, [shown.id, about.id, since.id]);
         }),
       ),
   );

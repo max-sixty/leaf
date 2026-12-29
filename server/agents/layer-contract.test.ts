@@ -456,7 +456,12 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
         ...owes("status"),
       },
       "pick before Done": { kind: "action", meaning: onPage, sent: false },
-      "Done pressed with rows left": { kind: "action", meaning: onPage, command: true },
+      "button that gives work": {
+        kind: "action",
+        meaning: onPage,
+        command: true,
+        ...owes("status"),
+      },
       "answer cleared": { kind: "action", meaning: onPage, detail: { value: null } },
       "save that left out a change made meanwhile": {
         kind: "action",

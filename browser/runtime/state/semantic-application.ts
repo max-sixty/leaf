@@ -347,8 +347,7 @@ const threadIndex = (
 const servingIndex = (workflows: readonly Workflow[]) => {
   const serving: Map<string, Workflow> = new Map();
   for (const workflow of workflows)
-    if (workflow.task !== null && !serving.has(workflow.task))
-      serving.set(workflow.task, workflow);
+    if (!serving.has(workflow.task)) serving.set(workflow.task, workflow);
   return serving;
 };
 
@@ -786,21 +785,22 @@ export function createSemanticApplication({
       return thread ? [thread] : [];
     };
     const unheld = isUnheld(state);
-    // A send this tab has not delivered, in the served workflow's shape, naming the
-    // record it serves once `localUpdates` publishes it.
+    // A send this tab has not delivered, in the served workflow's shape. It serves a task
+    // of its own until `localUpdates` names the thread's newest.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
       const turn = isTurnEvent(entry.event) ? entry.thread : null;
       const thread = threadOfEntry(entry);
       if (!turn || thread === null || !stands(turn.id)) return null;
+      const id = `pending:${entry.event.attempt}`;
       return {
-        id: `pending:${entry.event.attempt}`,
+        id,
         seq: entry.order,
         input: turn.id,
         message: turnMessage(turn),
         thread,
         local: true,
         coordinate: ["thread", thread],
-        task: null,
+        task: id,
         state: "waiting",
         reason: null,
         taken_in: false,

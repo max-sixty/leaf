@@ -93,47 +93,6 @@
         },
         {
           "when": {
-            "not": {
-              "anyOf": [
-                {
-                  "required": ["answer"]
-                },
-                {
-                  "required": ["command"]
-                }
-              ]
-            }
-          },
-          "text": "This action owes no answer of its own."
-        },
-        {
-          "when": {
-            "required": ["command"],
-            "not": {
-              "anyOf": [
-                {
-                  "required": ["answer"]
-                },
-                {
-                  "required": ["meaning"],
-                  "properties": {
-                    "meaning": {
-                      "required": ["scope"],
-                      "properties": {
-                        "scope": {
-                          "const": "thread"
-                        }
-                      }
-                    }
-                  }
-                }
-              ]
-            }
-          },
-          "text": "They handed work over. Answer it with `answer-choice` and change nothing else on the page, as your instructions say under “Saved choices”. What they handed over is in `detail`."
-        },
-        {
-          "when": {
             "required": ["waiting"]
           },
           "text": "Your questions in `waiting`, asked in a thread about this widget, still wait on the user. Judge from each one's `text` whether this action answers it. Resolve the thread of one it settles, unless something else in that thread still waits on them: `leaf thread resolve <page> <message>`, the message being its id after `message:`. Leave one that still needs the user."

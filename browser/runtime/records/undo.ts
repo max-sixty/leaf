@@ -503,26 +503,32 @@ function moveEditOver(ctx: string, from: readonly string[], now: string | undefi
   saveDraft(ctx, kept.text, { ...edit, over: now });
   return true;
 }
-// Give back the words of a widget's action once the page draws its undo, less those its
-// verb still stands on, which the words given back are an edit of.
+// Give back the words of a widget's action once the page draws its undo, less those the
+// widget still stands on, as a list stands on words it marked and then sent. The words
+// given back are an edit of what the action's own verb stands on.
 function settleActionWords(
   event: UndoEvent,
   words: NonNullable<ReturnType<typeof actionWrote>>,
 ) {
   const { ctx, sent, wrote, widget, verb } = words;
   const { meaning } = event;
-  const state = widgetStateWith(readAtom, widget)[verb];
-  const standing = state && "units" in state ? state.units[unitIn(event) ?? ""] : state;
+  const state = widgetStateWith(readAtom, widget);
+  const standingAt = (each: string) => {
+    const at = state[each];
+    return at && "units" in at ? at.units[unitIn(event) ?? ""] : at;
+  };
+  const standing = standingAt(verb);
   const { record } = (meaning?.state ?? {}) as {
     record?: { kind?: string } | null;
   };
   const over = record?.kind === "body" ? (standing?.value as string) : null;
-  const held = standing?.detail
-    ? declaredWords({ detail: standing.detail, meaning })
-    : [];
+  const saidBy = (at: ReturnType<typeof standingAt>) =>
+    at?.detail ? declaredWords({ detail: at.detail, meaning }) : [];
+  const held = saidBy(standing);
+  const shown = Object.keys(state).flatMap((each) => saidBy(standingAt(each)));
   if (!wrote.length && sent)
     return giveBackWords(sent.ctx, sent.text, sent.payload as object | undefined);
-  const lost = wrote.filter((said) => !held.includes(said));
+  const lost = wrote.filter((said) => !shown.includes(said));
   if (lost.length) {
     const text = lost.join("\n\n");
     if (over === null) return giveBackWords(ctx, text);

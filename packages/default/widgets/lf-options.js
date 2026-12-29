@@ -100,7 +100,8 @@ const ELSE = "Something else";
 
 /** The verb a pick records: the answer itself, or where the group takes several, a mark
  *  that waits for Done to send it. Both record `selected`, so a mark reads as a pick does
- *  and a revision takes a dropped option out of either. */
+ *  and a revision takes a dropped option out of either. Once Done has sent the answer, each
+ *  mark sends the whole of it again (`pick`), so the agent has what the user sees. */
 const pickVerb = ({ multiple }                       ) =>
   multiple ? "mark" : "choose";
 
@@ -131,22 +132,14 @@ const ownName = (words        )         =>
 const available = (state                         )          =>
   Boolean(state?.choose?.available);
 
-/** Whether Done sent what the user's picks still say, for a group whose question is
- *  answered. A pick changed since leaves the question answered and Done live again, with
- *  a change to send, as in `lf-table`. */
+/** Whether the answer sent says what the user's picks say. The two differ only once an
+ *  undo has taken back a send and left its mark, and then Done is live to send it. */
 const doneStands = (props              , asking         )          => {
   const sent = picksAt(props.state, "choose");
   const now = picksOf(props);
   const same = (key             ) =>
     JSON.stringify(sent?.[key].toSorted()) === JSON.stringify(now?.[key].toSorted());
   return !asking && sent !== null && same("value") && same("words");
-};
-
-const doneAvailable = (state                         , done         )          => {
-  const choose = state?.choose;
-  return done
-    ? Boolean(choose && "undoable" in choose && choose.undoable)
-    : available(state);
 };
 
 const isSourceOption = (node            )                        =>
@@ -524,7 +517,6 @@ const WalkMarks = Command.make(
 const groupKeys = (
   config             ,
   props              ,
-  done         ,
   drawnOptions                        ,
 )                            => {
   const { offered, multiple, choosable } = config;
@@ -559,7 +551,7 @@ const groupKeys = (
               id: "option.done",
               answer: true,
               title: "Done",
-              when: doneAvailable(props.state, done),
+              when: available(props.state),
               message: OptionsMessage.PressedDone(),
             },
           ]
@@ -590,18 +582,28 @@ const namesOf = (options                        , { value, words }       ) =>
   ].join(", ") || "No options selected";
 
 /** Records a pick: `says` names the change where it marks one of several, and an answer
- *  says itself. A single choice left with nothing clears the answer. */
+ *  says itself. Where the group's answer has been sent, a mark sends it again as it now
+ *  stands. A single choice left with nothing clears the answer. */
 const pick = (
-  config             ,
+  props              ,
+  { asking }            ,
   options                        ,
   picks       ,
   says        ,
   attempt         ,
 ) => {
-  if (config.multiple) return record("mark", picks, says, attempt);
-  return picks.value.length || picks.words.length
-    ? record("choose", picks, namesOf(options, picks), attempt)
-    : record("choose", { value: null, words: [] }, says);
+  if (groupConfig(props).multiple) {
+    const sent = !asking && picksAt(props.state, "choose") !== null;
+    return [
+      record("mark", picks, says, attempt),
+      ...(sent ? [record("choose", picks, namesOf(options, picks))] : []),
+    ];
+  }
+  return [
+    picks.value.length || picks.words.length
+      ? record("choose", picks, namesOf(options, picks), attempt)
+      : record("choose", { value: null, words: [] }, says),
+  ];
 };
 
 /** What the user has picked, with `text` joining it as an answer in their own words. */
@@ -622,7 +624,14 @@ const pickInWords = (
 ) => {
   const config = groupConfig(props);
   const picks = pickedWith(props, facts, text);
-  return pick(config, allOptions(config, facts), picks, `Added “${text}”`, attempt);
+  return pick(
+    props,
+    facts,
+    allOptions(config, facts),
+    picks,
+    `Added “${text}”`,
+    attempt,
+  );
 };
 
 
@@ -686,7 +695,7 @@ export const Options = Html.component({
       const answers = sent.text !== "";
       const land =
         answers && !groupConfig($.props).multiple ? StandOnQuestion : ReachField;
-      return (answers ? $.run(pickInWords($.props, $.reads.facts, sent)) : $).run(
+      return (answers ? $.run(...pickInWords($.props, $.reads.facts, sent)) : $).run(
         land.make().pipe(Command.asNoop),
       );
     },
@@ -699,11 +708,13 @@ export const Options = Html.component({
       const options = allOptions(config, $.reads.facts);
       const value = pickedIds(props, options);
       if (!config.multiple && $.reads.facts.asking)
-        return $.run(pick(config, options, { value, words: own }, text));
+        return $.run(
+          ...pick(props, $.reads.facts, options, { value, words: own }, text),
+        );
       const words = own.filter((each) => each !== text);
-      return $.run(pick(config, options, { value, words }, `Took back “${text}”`)).run(
-        ReachField.make().pipe(Command.asNoop),
-      );
+      return $.run(
+        ...pick(props, $.reads.facts, options, { value, words }, `Took back “${text}”`),
+      ).run(ReachField.make().pipe(Command.asNoop));
     },
     Picked: ($, { id }) => {
       const config = groupConfig($.props);
@@ -725,17 +736,23 @@ export const Options = Html.component({
           : `Chose “${option.name}”`;
       const own = ownWords($.props);
       if (config.multiple || !own.length)
-        return $.run(pick(config, options, { value: next, words: own }, says));
+        return $.run(
+          ...pick($.props, $.reads.facts, options, { value: next, words: own }, says),
+        );
       return $.run(StandOnPick.make({ id }).pipe(Command.asNoop)).run(
-        pick(config, options, { value: next, words: [] }, says),
+        ...pick($.props, $.reads.facts, options, { value: next, words: [] }, says),
       );
     },
     // The second click of a double-click selected a word, so the first was on its way to
     // the word too, and the pick it made goes back.
-    ReachedForWords: ($) =>
-      $.run(
-        TakeBack.make({ verb: pickVerb(groupConfig($.props)) }).pipe(Command.asNoop),
-      ),
+    ReachedForWords: ($) => {
+      const { multiple } = groupConfig($.props);
+      const sent = !$.reads.facts.asking && picksAt($.props.state, "choose") !== null;
+      const verbs = multiple ? [...(sent ? ["choose"] : []), "mark"] : ["choose"];
+      return $.run(
+        ...verbs.map((verb) => TakeBack.make({ verb }).pipe(Command.asNoop)),
+      );
+    },
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
     // `--choose`: the pick of the one option carrying `value`, or the empty pick. A
     // value two options carry doesn't say which the user picks, so it picks nothing.
@@ -747,15 +764,17 @@ export const Options = Html.component({
         .filter((option) => option.value === value)
         .map((option) => option.id);
       if (ids.length !== (value ? 1 : 0)) return $.model;
-      return $.run(pick(config, options, { value: ids, words: [] }, words));
+      return $.run(
+        ...pick($.props, $.reads.facts, options, { value: ids, words: [] }, words),
+      );
     },
     PressedDone: ($) => {
-      const { state } = $.props;
-      const done = doneStands($.props, $.reads.facts.asking);
-      if (!doneAvailable(state, done)) return $.model;
-      return done
-        ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
-        : $.run(ReadUnsent.make(fieldOf(groupConfig($.props))));
+      if (!available($.props.state)) return $.model;
+      return $.run(
+        doneStands($.props, $.reads.facts.asking)
+          ? record("choose", { value: null, words: [] }, "Took back the answer")
+          : ReadUnsent.make(fieldOf(groupConfig($.props))),
+      );
     },
     Finished: ($, left) => {
       const { props } = $;
@@ -763,7 +782,8 @@ export const Options = Html.component({
       const config = groupConfig(props);
       const adds = left.text !== "" && config.offered && available(props.state);
       const picks = pickedWith(props, facts, adds ? left.text : undefined);
-      return (adds ? $.run(pickInWords(props, facts, left)) : $).run(
+      return $.run(
+        ...(adds ? [record("mark", picks, `Added “${left.text}”`, left.attempt)] : []),
         record("choose", picks, namesOf(allOptions(config, facts), picks)),
       );
     },
@@ -851,7 +871,7 @@ export const Options = Html.component({
                 : {}),
             },
           }),
-          withKeys(h, groupKeys(config, props, done, drawnOptions), (keys) => [
+          withKeys(h, groupKeys(config, props, drawnOptions), (keys) => [
             settled
               ? SettledRow(h, {
                   open,
@@ -951,10 +971,7 @@ export const Options = Html.component({
                         keys
                           .control(press, "option.done")
                           .attr("aria-pressed", done ? "true" : "false")
-                          .attr(
-                            "aria-disabled",
-                            doneAvailable(state, done) ? undefined : "true",
-                          )
+                          .attr("aria-disabled", canChoose ? undefined : "true")
                           .on("click", OptionsMessage.PressedDone())
                           .children("Done", keys.badge(KeyBadge(h), "option.done")),
                     ),

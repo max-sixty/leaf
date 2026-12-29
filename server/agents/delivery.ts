@@ -530,7 +530,9 @@ const asTheyStand = (
   return out;
 };
 
-/** Events that ride alongside deliverable input without waking on their own. */
+/** Events that ride alongside deliverable input without waking on their own. Beside the
+ * user's changes as they now stand go those that stood as the user last wrote, so words
+ * about a setting reach the agent with that setting even once the user has moved it on. */
 const goesAlong = (
   events: ReadonlyArray<EventRecord>,
   work: WorkState,
@@ -539,7 +541,20 @@ const goesAlong = (
   const advice = events.filter(
     (e) => e.seq > toldSeq && e.kind === "render" && e.attention !== true,
   );
-  return [...changesSince(events, work, toldSeq), ...advice];
+  const wrote =
+    events.findLast(
+      (e) => (e.kind === "comment" || e.kind === "reply") && e.author === "user",
+    )?.seq ?? 0;
+  const withdrawn = withdrawnIds(events);
+  const asTheyWrote =
+    wrote > toldSeq
+      ? changesSince(
+          events.filter((e) => e.seq <= wrote),
+          work,
+          toldSeq,
+        ).filter((e) => !withdrawn.has(e.id))
+      : [];
+  return [...asTheyWrote, ...changesSince(events, work, toldSeq), ...advice];
 };
 
 // ============================================================================

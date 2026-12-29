@@ -8,7 +8,7 @@ import { turnMessage } from "../../browser/runtime/lib/thread-readings";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
-import { type ComposedRegistry, type VerbSpec, verbWriters } from "../source/registry";
+import { type ComposedRegistry, verbWriters } from "../source/registry";
 import { type EventMap, type EventRecord, knownInput } from "./events";
 import { goalSteps } from "./goals";
 import {
@@ -35,14 +35,8 @@ import {
   type RecordCollection,
   answered,
   collection,
-  isOpen,
 } from "./standing";
-import {
-  type TaskSubject,
-  type UpdateTaskRecord,
-  TaskReading,
-  updateTask,
-} from "./tasks";
+import { type UpdateTaskRecord, TaskReading, updateTask } from "./tasks";
 import {
   type FoldedThread,
   type ThreadStructure,
@@ -54,7 +48,6 @@ import {
   settle,
   threadMemberships,
   threadStructure,
-  unsent,
 } from "./threads";
 
 /** A user's update handed to the agent, before a session's presence says how it stands. */
@@ -73,90 +66,26 @@ interface Handover {
   readonly newest: ReadonlyMap<string, number>;
 }
 
-const sameSubject = (a: TaskSubject, b: TaskSubject): boolean => {
-  if (a.kind !== b.kind) return false;
-  if (a.kind === "page") return true;
-  return a.id === (b as { readonly id: string }).id;
-};
-
 interface AttentionReading {
-  readonly requests: ReadonlyArray<string>;
   readonly questions: ReadonlyArray<string>;
   readonly answers: ReadonlyArray<string>;
-  readonly work: ReadonlyArray<{
-    readonly id: string;
-    readonly inputs: ReadonlyArray<string>;
-  }>;
 }
 
-const usersActions = (
-  work: WorkReading,
-): ReadonlyArray<readonly [EventMap["action"], VerbSpec]> => {
-  const { page, thread } = work;
-  const projections =
-    page !== null ? [page.projection, thread.projection] : [thread.projection];
-  const actions: Array<readonly [EventMap["action"], VerbSpec]> = [];
-  for (const projection of projections) {
-    for (const { event: source, spec } of projection.actions.values()) {
-      if (source.kind === "action" && source.author === "user" && !unsent(source)) {
-        actions.push([source, spec]);
-      }
-    }
-  }
-  return actions;
-};
-
-export const requests = (work: WorkReading): ReadonlyArray<EventMap["action"]> =>
-  usersActions(work)
-    .filter(([, spec]) => spec.task === true)
-    .map(([source]) => source);
-
-export const attentionReading = (work: WorkReading): AttentionReading => {
-  const thread = work.thread;
-  const inHand: Array<readonly [string, TaskSubject]> = [];
-  for (const item of work.workflows) {
-    if (item.start !== null) inHand.push([item.id, item.subject]);
-  }
-  for (const task of work.log.openOwnTasks) {
-    if (task.source.subject.kind !== "page") {
-      inHand.push([task.id, task.source.subject]);
-    }
-  }
-
-  const inputs = usersActions(work);
-
-  return {
-    requests: requests(work).map(({ id }) => id),
-    questions: work.questions.unanswered
-      .filter((item) => item.next_actor !== null)
-      .map((item) => item.id),
-    answers: work.updates.all
-      .filter((record) => record.next_actor === "agent")
-      .map((record) => record.id),
-    work: inHand.map(([identity, subject]) => ({
-      id: identity,
-      inputs: inputs
-        .filter(([source]) => {
-          const threadId = thread.threadByWidget.get(source.widget);
-          return (
-            sameSubject(subject, { kind: "widget", id: source.widget }) ||
-            (threadId !== undefined &&
-              sameSubject(subject, { kind: "thread", id: threadId }))
-          );
-        })
-        .map(([source]) => source.id),
-    })),
-  };
-};
+export const attentionReading = (work: WorkReading): AttentionReading => ({
+  questions: work.questions.unanswered
+    .filter((item) => item.next_actor !== null)
+    .map((item) => item.id),
+  answers: work.updates.all
+    .filter((record) => record.next_actor === "agent")
+    .map((record) => record.id),
+});
 
 export const agentInputs = (work: WorkReading): Set<string> => {
   const records = new Map<string, UpdateTaskRecord>();
   for (const record of work.updates.all) records.set(record.id, record);
   const out = new Set<string>();
   for (const item of work.workflows) {
-    if (item.task === null || records.get(item.task)?.next_actor !== "user") {
-      out.add(item.input);
-    }
+    if (records.get(item.task)?.next_actor !== "user") out.add(item.input);
   }
   return out;
 };
@@ -223,10 +152,8 @@ export const pageActionBatches = (work: WorkReading): Map<string, string> => {
   }
   const batches = new Map<string, string>();
   for (const wf of work.workflows) {
-    if (wf.task !== null) {
-      const head = pageRecords.get(wf.task);
-      if (head !== undefined) batches.set(wf.id, head);
-    }
+    const head = pageRecords.get(wf.task);
+    if (head !== undefined) batches.set(wf.id, head);
   }
   return batches;
 };
@@ -303,9 +230,9 @@ const handedOver = (params: {
 
   const buildWorkflow = (
     source: EventRecord,
-    thread: string | null = null,
-    task: string | null = null,
-    failure: EventRecord | null = null,
+    thread: string | null,
+    task: string,
+    failure: EventRecord | null,
   ): WorkflowEvidence => {
     const target = subjectOf(source, thread);
     const delivery = deliveries.get(source.id);
@@ -395,58 +322,24 @@ const handedOver = (params: {
     if (item.source.kind === "widget") widgetQuestions.set(item.source.id, item);
   }
 
-  const actions = new Map<string, readonly [EventMap["action"], VerbSpec, boolean]>();
-  for (const doc of [page, threadReading]) {
-    if (doc === null) continue;
-    const isPage = doc === page;
-    for (const [coordKey, { event: source, spec }] of doc.projection.actions) {
-      if (source.kind !== "action" || source.author !== "user" || unsent(source)) {
-        continue;
-      }
-      const parts = coordKey.split("\0");
-      const key = `${parts[0]}\0${parts[1]}`;
-      const prev = actions.get(key);
-      if (prev === undefined || source.seq > prev[0].seq) {
-        actions.set(key, [source, spec, isPage]);
-      }
-    }
-  }
-
-  const stamped = new Set<string>();
-  let latestRev = 0;
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i]!;
-    if (event.kind === "version") {
-      latestRev = Math.max(latestRev, event.revision);
-    } else if (event.kind === "action" && latestRev > event.revision) {
-      stamped.add(event.id);
-    }
-  }
-
   const { coordSeq, reopenedSeq, settledWidgetSeq } = pageActionClocks(events, byId);
   const owedPage = new Map<string, Array<EventMap["action"]>>();
-  const inThread = new Map<
-    string | undefined,
-    Array<readonly [EventMap["action"], boolean]>
-  >();
+  const inThread = new Map<string | undefined, Array<EventMap["action"]>>();
 
-  for (const [source, spec, onPage] of actions.values()) {
-    const item = widgetQuestions.get(source.widget);
-    if (item !== undefined && isOpen(item)) continue;
-    const owed = item !== undefined && answered(item);
-    if (!onPage) {
-      const threadId = threadReading?.threadByWidget.get(source.widget);
-      getOrInsert(inThread, threadId, () => []).push([source, owed]);
-      continue;
-    }
-    const byIdPage = page!.document.byId;
-    if (!byIdPage.has(source.meaning.unit) && !owed && spec["record"]) continue;
-    if (owed) {
-      if (pageActionUnsettled(source, reopenedSeq, settledWidgetSeq)) {
+  // The agent owes the press that answered each question, and each press a verb declares
+  // work (`task`).
+  for (const doc of [page, threadReading]) {
+    for (const { event: source, spec } of doc?.projection.actions.values() ?? []) {
+      if (source.kind !== "action" || source.author !== "user") continue;
+      const item = widgetQuestions.get(source.widget);
+      const answer = item !== undefined && answered(item) && item.answer?.event?.id;
+      if (spec.task !== true && source.id !== answer) continue;
+      if (doc !== page) {
+        const threadId = threadReading?.threadByWidget.get(source.widget);
+        getOrInsert(inThread, threadId, () => []).push(source);
+      } else if (pageActionUnsettled(source, reopenedSeq, settledWidgetSeq)) {
         getOrInsert(owedPage, source.widget, () => []).push(source);
       }
-    } else if (byIdPage.has(source.widget) && !stamped.has(source.id)) {
-      workflows.push(buildWorkflow(source));
     }
   }
 
@@ -472,23 +365,7 @@ const handedOver = (params: {
     }
     const closed = thread.resolved?.seq ?? 0;
     const agents = thread.turns.filter((turn) => turn.author === "agent");
-    let lastMessage = 0;
-    for (const turn of agents) {
-      if (
-        (turn.kind === "comment" || turn.kind === "reply") &&
-        !turn.failure &&
-        turn.seq > lastMessage
-      ) {
-        lastMessage = turn.seq;
-      }
-    }
-    for (const [source, owed] of inThread.get(threadId) ?? []) {
-      if (owed) {
-        inputs.set(source.id, source);
-      } else if (source.seq > closed && source.seq >= lastMessage) {
-        workflows.push(buildWorkflow(source, threadId));
-      }
-    }
+    for (const source of inThread.get(threadId) ?? []) inputs.set(source.id, source);
 
     if (inputs.size === 0) continue;
     let maxPlace = 0;

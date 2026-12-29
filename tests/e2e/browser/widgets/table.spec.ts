@@ -121,17 +121,20 @@ test("Done sends the rows answered and closes the question", async ({
   await expectQuestions(page, 0);
   await expect(foot.getByRole("link", { name: "2 left" })).toBeVisible();
 
-  // Answering after Done leaves the question answered, with Done live to send it again.
+  // After Done, each answer sends the whole table again.
   await sending(page, "a later answer", () => answer(page, "tax", "Keep").click());
   await stands(page, { tax: ["answered", "Keep"] });
-  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestions(page, 0);
+  expect((await readLastDone())["left"]).toEqual({ pdf: "Keep" });
   await sending(page, "the last answer", () => answer(page, "pdf", "Keep").click());
-  await sending(page, "Done with every row answered", () => done.click());
   expect((await readLastDone())["left"]).toEqual({});
 
+  // One undo takes back the send, which Done can make again, and the next its answer.
   await undo(page);
   await expect(done).toHaveAttribute("aria-pressed", "false");
+  await undo(page);
+  await expect(done).toHaveAttribute("aria-pressed", "true");
   await undo(page);
   await undo(page);
   await stands(page, { tax: ["left", ""], pdf: ["left", "Keep"] });
@@ -236,19 +239,28 @@ test("a second press clears a row's answer", async ({ page, serve }) => {
 
   await sending(page, "the answer cleared", () => keep.click());
   await stands(page, { csv: ["left", "Delete"], nav: ["answered", "Keep"] });
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#branches tfoot")).toContainText("1 answered: 1 Keep");
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#branches tfoot")).toContainText("Done: 1 Keep");
 
   await page.locator("#csv").focus();
   await sending(page, "the answer by its number", () => page.keyboard.press("2"));
   await stands(page, { csv: ["answered", "Keep"] });
   await sending(page, "cleared by its number", () => page.keyboard.press("2"));
   await stands(page, { csv: ["left", "Delete"] });
-  await sending(page, "Done with what is left", () => done.click());
-  const last = (await served.readEvents()).at(-1);
-  expect((last?.["detail"] as Record<string, unknown>)["answered"]).toEqual({
-    nav: "Keep",
-  });
+  const lastDone = async () => {
+    const last = (await served.readEvents()).at(-1);
+    expect(last?.["verb"]).toBe("done");
+    return last?.["detail"] as Record<string, unknown>;
+  };
+  expect((await lastDone())["answered"]).toEqual({ nav: "Keep" });
+
+  // Clearing the last answer takes back what Done sent, so the agent is left with none.
+  await sending(page, "the last answer cleared", () =>
+    answer(page, "nav", "Keep").click(),
+  );
+  expect(await lastDone()).toEqual({ value: null });
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestions(page, 1);
 });
 
 test("a row says what its answer rests on", async ({ page, serve }) => {

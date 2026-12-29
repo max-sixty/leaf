@@ -337,8 +337,8 @@ const WorkflowBase = {
   seq: Schema.Int,
   coordinate: Strings,
   task: doc(
-    NullableString,
-    "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
+    Schema.String,
+    "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's.",
   ),
   state: ServedWorkflowState,
   reason: ServedWorkReason,

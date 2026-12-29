@@ -58,10 +58,12 @@ test("a finger held on a picture or a bar offers it, and moving on or a tap lets
   // The finger goes on to scroll, however long it rested.
   finger.press(picture);
   await expect(offer).toBeVisible();
-  await expect(async () => {
-    finger.move([picture[0], picture[1] - 60]);
-    await expect(offer).toBeHidden({ timeout: 100 });
-  }).toPass();
+  await expect
+    .poll(() => {
+      finger.move([picture[0], picture[1] - 60]);
+      return offer.isHidden();
+    })
+    .toBe(true);
   finger.lift([picture[0], picture[1] - 60]);
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 

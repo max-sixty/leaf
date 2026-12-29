@@ -25,7 +25,7 @@ Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to 
      | leaf package run fleet launch.ts <page>
    ```
 
-3. Answer with the result, which opens a thread with your message and puts a few words on the request's row:
+3. Answer with the result, which opens a thread with your message, puts a few words on the request's row and ends the task the request opened on you:
 
    ```bash
    leaf package run fleet answer.ts <page> <action id> "Started · Claude Code in leaf" \

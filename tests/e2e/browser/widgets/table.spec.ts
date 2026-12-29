@@ -107,42 +107,43 @@ test("Done sends the rows answered and closes the question", async ({
   const readLastDone = async () => {
     const event = (await served.readEvents()).at(-1);
     expect([event?.["verb"], event?.["attention"]]).toEqual(["done", true]);
-    return {
-      detail: event?.["detail"] as Record<string, unknown>,
-      answered: event?.["answered"],
-    };
+    return event?.["detail"] as Record<string, unknown>;
   };
 
   await sending(page, "a Done partway", () => done.click());
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expect(foot).toContainText("Done: 1 Delete, 1 Keep");
   expect(await readLastDone()).toEqual({
-    detail: {
-      answered: { csv: "Delete", nav: "Keep" },
-      changed: ["nav"],
-      left: { tax: null, pdf: "Keep" },
-    },
-    answered: true,
+    answered: { csv: "Delete", nav: "Keep" },
+    changed: ["nav"],
+    left: { tax: null, pdf: "Keep" },
   });
   await expectQuestions(page, 0);
   await expect(foot.getByRole("link", { name: "2 left" })).toBeVisible();
 
-  // Answering after Done reopens the question until Done is sent again.
+  // A row answered after Done takes the answers back, and Done sends them all again.
+  const readLast = async (count: number) =>
+    (await served.readEvents()).slice(-count).map((event) => event["detail"]);
   await sending(page, "a later answer", () => answer(page, "tax", "Keep").click());
   await stands(page, { tax: ["answered", "Keep"] });
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await expectQuestions(page, 1);
+  expect(await readLast(2)).toEqual([{ value: null }, { row: "tax", answer: "Keep" }]);
   await sending(page, "the last answer", () => answer(page, "pdf", "Keep").click());
-  await sending(page, "Done with every row answered", () => done.click());
-  const finalDone = await readLastDone();
-  expect([finalDone.detail["left"], finalDone.answered]).toEqual([{}, true]);
+  expect(await readLast(1)).toEqual([{ row: "pdf", answer: "Keep" }]);
+  await sending(page, "Done again", () => done.click());
+  expect((await readLastDone())["left"]).toEqual({});
 
+  // Each undo leaves the table and the answers the agent has agreeing.
   await undo(page);
   await expect(done).toHaveAttribute("aria-pressed", "false");
   await undo(page);
   await undo(page);
   await stands(page, { tax: ["left", ""], pdf: ["left", "Keep"] });
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await undo(page);
   await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expectQuestions(page, 0);
 });
 
 test(
@@ -258,6 +259,18 @@ test("a second press clears a row's answer", async ({ page, serve }) => {
   expect((last?.["detail"] as Record<string, unknown>)["answered"]).toEqual({
     nav: "Keep",
   });
+
+  // With the last answer cleared, the agent holds none.
+  await sending(page, "the last answer cleared", () =>
+    answer(page, "nav", "Keep").click(),
+  );
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestions(page, 1);
+  expect(
+    (await served.readEvents()).filter(({ verb }) => verb === "done").at(-1)?.[
+      "detail"
+    ],
+  ).toEqual({ value: null });
 });
 
 test("a row says what its answer rests on", async ({ page, serve }) => {

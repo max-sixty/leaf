@@ -349,8 +349,8 @@ const WorkflowBase = {
   seq: Schema.Int,
   coordinate: Strings,
   task: doc(
-    NullableString,
-    "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
+    Schema.String,
+    "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's.",
   ),
   state: ServedWorkflowState,
   reason: ServedWorkReason,
@@ -465,11 +465,6 @@ export const ServedActionWords = named(
       ...ActionWordsOptional,
       form: Schema.Literal("set"),
       value: Schema.Unknown,
-    }),
-    Schema.Struct({
-      ...ActionWordsOptional,
-      form: Schema.Literal("answer"),
-      chosen: Strings,
     }),
     Schema.Struct({
       ...ActionWordsOptional,
@@ -611,6 +606,12 @@ const ServedAnswer = named(
       doc(
         Strings,
         "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
+      ),
+    ),
+    says: Schema.optionalKey(
+      doc(
+        Schema.String,
+        "The answer in the words the user saw as they gave it: a widget's own for its press (`says` on the action), or the words or emoji of a message.",
       ),
     ),
     event: Schema.NullOr(ServedEventReference),

@@ -94,7 +94,6 @@ export const SETTLING_ACCEPT: Readonly<Record<string, unknown>> = {
   widget: "sug-refill",
   verb: "decide",
   detail: { outcome: "accept" },
-  answered: true,
 };
 
 interface DeliveryBatchView {

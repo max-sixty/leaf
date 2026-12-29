@@ -82,7 +82,6 @@ const ACCEPT: Readonly<Record<string, unknown>> = {
   widget: "sug-a",
   verb: "decide",
   detail: { outcome: "accept" },
-  answered: true,
   meaning: {
     scope: "page",
     unit: "sug-a",
@@ -111,7 +110,6 @@ const PICKED = {
   widget: "sug-a",
   verb: "decide",
   detail: { outcome: "accept" },
-  answered: true,
 } as const;
 
 const TURNED_DOWN = {
@@ -119,7 +117,6 @@ const TURNED_DOWN = {
   widget: "sug-a",
   verb: "decide",
   detail: { outcome: "reject" },
-  answered: true,
 } as const;
 
 const CLOSED = { kind: "resolve", thread: "e1" } as const;
@@ -337,7 +334,6 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
                 widget: "thread-picks",
                 verb: "choose",
                 detail: { value: ["thread-option"] },
-                answered: true,
               }),
             }),
           );
@@ -412,9 +408,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
 
     expect(unread()).toEqual(["e2"]);
     expect(unread(PICKED)).toEqual([]);
-    expect(unread(PICKED, { kind: "undo", undoes: "e3", answered: false })).toEqual([
-      "e2",
-    ]);
+    expect(unread(PICKED, { kind: "undo", undoes: "e3" })).toEqual(["e2"]);
     expect(unread(PICKED, { ...edit, text: "Try sug-a first." }, TURNED_DOWN)).toEqual([
       "e4",
     ]);
@@ -494,7 +488,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
 
   test("taking back a reject lets the accept it superseded stand again", () => {
     expect(settlement(ASKED, PICKED, TURNED_DOWN)).toBeNull();
-    const withdrawal = { kind: "undo", undoes: "e3", answered: true };
+    const withdrawal = { kind: "undo", undoes: "e3" };
     const restored = settlement(ASKED, PICKED, TURNED_DOWN, withdrawal);
     expect(restored?.kind === "action" ? restored.detail : null).toEqual({
       outcome: "accept",
@@ -518,7 +512,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
   });
 
   it.live(
-    "a thread answer reads the same wherever it is folded, isolating namesake page ids",
+    "a thread answer, and its going when its widget is rewritten, read the same wherever they are folded",
     () =>
       inPage(
         "leaf-tr-namesake-",
@@ -527,14 +521,6 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
             const document = parseSourceDocument(SUGGESTION_HOLDING_A_NAMESAKE);
             yield* appendCarriedLogRecord(pageDir, COMMENT);
             yield* appendCarriedLogRecord(pageDir, ACCEPT);
-            yield* appendCarriedLogRecord(pageDir, {
-              kind: "version",
-              author: "agent",
-              version: 2,
-              revision: 2,
-              text: "reworded the poll interval",
-              restated: ["c1"],
-            });
 
             const spk = createSourceReading(document, defaultRegistry).spoken;
             // Control: the namesake paragraph `c1` really is inside `sug-a`.
@@ -549,14 +535,14 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
               });
             }
 
-            // Control: restating the widget itself retracts in every reading.
+            // Restating what the suggestion holds asks again, in every reading.
             yield* appendCarriedLogRecord(pageDir, {
               kind: "version",
               author: "agent",
-              version: 3,
-              revision: 3,
-              text: "rewrote the suggestion",
-              restated: ["sug-a"],
+              version: 2,
+              revision: 2,
+              text: "reworded the poll interval",
+              restated: ["c1"],
             });
             events = yield* readEvents(pageDir);
             for (const within of folds) {
@@ -627,7 +613,6 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
                   widget: "proposal",
                   verb,
                   detail,
-                  answered: true,
                   attempt,
                 }),
               }),
@@ -729,7 +714,6 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
         widget: "sug-a",
         verb: "label",
         detail: {},
-        answered: true,
       },
       { now: FOLD_NOW },
     );

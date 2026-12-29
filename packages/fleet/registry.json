@@ -285,8 +285,7 @@
             "as"
           ]
         },
-        "unit": "entry",
-        "unsent": true
+        "unit": "entry"
       },
       "launch": {
         "detail": {
@@ -311,7 +310,7 @@
           ]
         },
         "unit": "request",
-        "attention": true
+        "task": true
       },
       "end": {
         "detail": {
@@ -340,7 +339,7 @@
           ]
         },
         "unit": "request",
-        "attention": true
+        "task": true
       },
       "close": {
         "detail": {
@@ -369,7 +368,7 @@
           ]
         },
         "unit": "request",
-        "attention": true
+        "task": true
       },
       "ask": {
         "detail": {
@@ -406,7 +405,7 @@
           ]
         },
         "unit": "request",
-        "attention": true
+        "task": true
       }
     },
     "example": "<lf-fleet id=\"fleet\" source=\"fleet-order\" answers=\"fleet-answers\" sessions=\"fleet-sessions\"></lf-fleet>",

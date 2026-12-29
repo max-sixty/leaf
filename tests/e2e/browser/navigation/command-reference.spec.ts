@@ -8,8 +8,8 @@ import type * as NavigationCommandReference from "../../../in_page/navigation_co
 import type * as RenderNavigation from "../../../in_page/render_navigation.ts";
 import {
   appendComment,
+  centre,
   openPanelThread,
-  openQuestions,
   openThreads,
   PANEL_THREAD,
   panelField,
@@ -1682,6 +1682,39 @@ test("the reference walks, ranks and runs the commands that work where it opened
   });
 });
 
+test.describe("under a finger", () => {
+  test.use({ viewport: { width: 393, height: 659 }, hasTouch: true });
+
+  test(
+    "a tap outside the reference closes it and presses nothing beneath",
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage(
+          "Bakery",
+          "<details><summary>Rye</summary><p>A rye loaf is £4.</p></details>" +
+            "<p>The week’s bakes.</p>".repeat(40),
+        ),
+      );
+      await openPage(page, served.url);
+      const details = page.locator("main details");
+      const summary = details.locator("summary");
+      const reference = page.locator(".lf-command-reference");
+      await page.keyboard.press("?");
+      await expect(reference).toBeVisible();
+      const [x, y] = await centre(summary);
+      const box = (await reference.boundingBox())!;
+      expect(
+        y < box.y || y > box.y + box.height || x < box.x || x > box.x + box.width,
+      ).toBe(true);
+
+      await page.touchscreen.tap(x, y);
+      await expect(reference).toBeHidden();
+      await expect(details).not.toHaveAttribute("open");
+    },
+  );
+});
+
 test("a phone's reference keeps each binding and command whole", async ({
   page,
   serve,
@@ -1793,18 +1826,6 @@ test("the reference lists the options of the group the user is in and no other's
     reference.locator('[role=option][data-lf-command="aim.comment"] kbd'),
   ).toHaveText(/^(⌥|Alt) click$/);
   await page.keyboard.press("Escape");
-
-  // Questions runs the choices that have no digit, a tenth option and Something else.
-  await openQuestions(page);
-  const card = page.locator(
-    `${panelView("work-list")} .lf-fp-work-item[data-lf-key="widget:opts-4"]`,
-  );
-  await card.getByRole("button", { name: "Something else", exact: true }).click();
-  await expect(page.locator("#opts-4 .lf-options-write leaf-text")).toBeFocused();
-  // Questions closed over the field, which it would have covered.
-  await openQuestions(page);
-  await card.getByRole("button", { name: "Option 10", exact: true }).click();
-  await expect(page.locator("#o4-9")).toHaveAttribute("selected", "");
 });
 
 test("quick shortcuts turned off stay off, leave every command runnable, and come back", async ({

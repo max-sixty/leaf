@@ -107,7 +107,6 @@ export const postDraftEdit = (
     widget,
     verb: "edit",
     detail: { value },
-    answered: true,
   });
 
 export async function composeWith(page: Page, passage: string, text?: string) {

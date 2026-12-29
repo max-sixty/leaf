@@ -562,10 +562,8 @@ export const createField = Effect.fnUntraced(function* (
     // An error about a draft the field says only while no box on screen holds the draft
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
-    const picked =
-      page || (offersToFinger(get) && !holdsDraft(get, replyContext(key)))
-        ? get(offeredWords)
-        : null;
+    const offers = page || !holdsDraft(get, replyContext(key));
+    const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
@@ -582,7 +580,7 @@ export const createField = Effect.fnUntraced(function* (
       },
       selected: picked
         ? `“${excerptWords(picked.quote, 60)}”`
-        : page
+        : offers
           ? heldName(get)
           : null,
       notice: notice && {

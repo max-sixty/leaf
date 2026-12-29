@@ -21,7 +21,7 @@ import {
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { anchorLabelWith } from "../../records/thread/messages.js";
 import { box } from "./box.js";
-import { selectsPageWords } from "./capture.js";
+import { pageSelection } from "./capture.js";
 
 const held = createStateAtom                  (null);
 export const heldTarget = Atom.make((get) =>
@@ -36,7 +36,7 @@ export const heldName = (get          ) => {
 };
 export const dropHeld = () => held.set(null);
 
-// Later than a phone's own long press, which by then has selected any words there.
+// Later than a phone's own long press, which has usually selected any words by then.
 const HOLD_MS = 600;
 const SLOP = 10;
 const onPicture = (event       ) =>
@@ -55,7 +55,8 @@ export const heldLayer = Layer.effectDiscard(
       clearTimeout(timer);
       from = null;
     };
-    // A finger that moves on, however long it rested, was scrolling or sliding.
+    // A finger that moves on, however long it rested, was scrolling or sliding, or has
+    // selected the words under it.
     const movedOn = () => {
       if (from) dropHeld();
       lift();
@@ -72,7 +73,8 @@ export const heldLayer = Layer.effectDiscard(
       // Read before the page answers the finger, as a chart covers its bar with figures.
       const under = captured(aimTargetAt(elementFromPointAcross(from.x, from.y)));
       timer = window.setTimeout(() => {
-        if (!selectsPageWords(readAtom)) held.set(under);
+        getSelection()?.removeAllRanges();
+        held.set(under);
       }, HOLD_MS);
     });
     listen("pointermove", ({ clientX, clientY }) => {
@@ -80,6 +82,7 @@ export const heldLayer = Layer.effectDiscard(
     });
     listen("pointerup", lift);
     listen("pointercancel", movedOn);
+    listen("selectionchange", () => pageSelection() && movedOn());
     // A held picture opens neither the phone's menu for it (element-marks.css stops
     // Safari's) nor, by the click Safari sends as the finger lifts, what a tap on it does.
     listen("contextmenu", (event) => {

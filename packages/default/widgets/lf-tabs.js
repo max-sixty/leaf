@@ -31,7 +31,6 @@ import {
 
 import {
   agentName,
-  answerWords,
   backgroundFlash,
   comparisonChanges,
   focusDestination,
@@ -168,7 +167,7 @@ export const TabFacts = UiAtom.family(
               changes: comparisonChanges(get, node).length,
               asked: items && {
                 ...tally(items),
-                words: items.length === 1 ? answerWords(get, items[0] ) : "",
+                words: items.length === 1 ? (items[0] .answer?.says ?? "") : "",
               },
               questions: held.user.length > 0,
             };
@@ -553,9 +552,7 @@ const Bar = (
                   .attr("aria-hidden", "true")
                   .children(standingSvg(h, row.standing)),
               panel &&
-                h.span
-                  .class("lf-tabbar-count")
-                  .children(`${at + 1} / ${panels.length}`),
+                h.span.class("lf-tabbar-count").children(`${at + 1}/${panels.length}`),
               symbolSvg(h, "down", "lf-tabbar-chevron"),
             ),
       ),

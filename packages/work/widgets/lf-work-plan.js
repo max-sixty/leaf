@@ -17,11 +17,16 @@ import {
   quotedInline,
 
 } from "/runtime/lib/inline.js";
-import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
-import { gatingTasks, goalNames,           } from "./plan.js";
+import { agentName, nameOf, readWork } from "/runtime/widget-api.js";
+import {
+  gatingTasks,
+  goalNames,
+  isWaitingWidget,
+  promptAction,
+  taskSummary,
 
-// A question or a task in the plan or the lists.
 
+} from "./plan.js";
 
 const progressText = (step      ) => `${step.done} of ${step.total} done`;
 
@@ -39,7 +44,7 @@ const WorkPlanReading = UiAtom.share(
       ),
     );
     const describe = (item      , step       ) => {
-      const { id, source, state, outcome } = item;
+      const { id, source, outcome } = item;
       const task = tasks.get(id);
       const next = updates.get(id);
       const name = nameOf(get, item);
@@ -55,12 +60,7 @@ const WorkPlanReading = UiAtom.share(
       } else if (act) {
         const ended = gates.ended.get(id);
         detail = ended ? joinInline(ended, " · ") : undefined;
-        status =
-          source.kind === "message"
-            ? "Reply"
-            : source.kind === "update"
-              ? "Send it again"
-              : "Answer";
+        status = promptAction(source);
       } else if (held) {
         status = needed ? null : `Waiting on ${agent}`;
         detail = needed
@@ -75,16 +75,12 @@ const WorkPlanReading = UiAtom.share(
               "",
             )
           : null;
-      } else if (state === "on_hold") {
-        status = "On hold";
-        detail = "detail" in item && item.detail ? task?.status?.text : null;
       } else if (task) {
-        status = task.status?.text;
-        detail = task.detail;
+        ({ status, detail } = taskSummary(task));
       } else {
         status =
           outcome === "dropped" ? "Dropped" : item.answered ? "Answered" : "Done";
-        if (item.answered) detail = answerWords(get, item);
+        if (item.answered) detail = item.answer?.says ?? "";
       }
       return {
         id,
@@ -129,9 +125,7 @@ const WorkPlanReading = UiAtom.share(
     const goals = get(goalNames);
     const other = [
       ...work.questions.flat(),
-      ...unanswered.filter(
-        (q) => q.source.kind === "widget" && q.next_actor === "agent",
-      ),
+      ...unanswered.filter(isWaitingWidget),
       ...work.answered,
       ...Array.from(tasks.values())
         .filter((row) => !row.question)

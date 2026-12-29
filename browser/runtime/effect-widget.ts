@@ -39,7 +39,7 @@ import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { growthMovesReading } from "./records/thread/held-news.js";
 import { growthIsSeen, whenChanges } from "./dom/geometry.js";
-import { runtime } from "./state/context.js";
+import { runtimeAtoms } from "./state/context.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -53,7 +53,7 @@ import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
-import { OfferAnswers } from "./records/questions/offered.js";
+import { AnswerDigits } from "./records/questions/digits.js";
 import { questionScope } from "./state/work/source.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import { registry } from "./state/registry.js";
@@ -180,8 +180,8 @@ export type DrawnRow<Msg> = {
   /** Its stable dotted id, which `?` and every press name it by. */
   readonly id: string;
   readonly title: Inline;
-  /** A line under the title in `?`, and under an answer in Questions, for what the title
-   *  and the section's heading leave out. */
+  /** A line under the title in `?`, for what the title and the section's heading leave
+   *  out. */
   readonly description?: Inline | undefined;
   readonly keys?: readonly string[] | undefined;
   /** What `?` writes for the keys in their place (dom/keyboard/key-reading.ts, `label`). */
@@ -203,17 +203,12 @@ export type DrawnRow<Msg> = {
    *  on something within it, as Enter copies a block but leaves a block inside it its
    *  own Enter. */
   readonly itself?: boolean | undefined;
-  /** It answers the question the widget asks (`question`), as one of its answers: Questions
-   *  draws it as an answer button, and Leaf gives it a digit, by its place among the
-   *  answers (records/questions/offered.ts), which gives it wherever the user is in the
-   *  question, the widget's thread and Questions' card included (state/work/source.ts,
-   *  `questionScope`). Its own `keys` work where the view's `scope` stands. */
+  /** It answers the question the widget asks (`question`). Leaf gives it a digit, by its
+   *  place among the answers (records/questions/digits.ts), which gives it wherever the
+   *  user is in the question, the widget's thread and Questions' card included
+   *  (state/work/source.ts, `questionScope`). Its own `keys` work where the view's `scope`
+   *  stands. */
   readonly answer?: boolean | undefined;
-  /** For an answer: the page advises it, the user has given it, and it commits the
-   *  answer the user has composed, as a group's Done does. */
-  readonly recommended?: boolean | undefined;
-  readonly chosen?: boolean | undefined;
-  readonly commits?: boolean | undefined;
 };
 
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
@@ -302,11 +297,10 @@ const fieldMarks = (scope: string, bindings: readonly string[]) => {
  *  message, as a click on the control does.
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
- *  a question (`question`, as `h.props.id` names it) offers its answers, the rows marked
- *  `answer`, to a surface that answers it away from the widget, as Questions does
- *  (records/questions/offered.ts), and their digits report while the user is in
- *  the question's own scope, whose name Leaf puts on the widget's host and on each place
- *  that stands for the question (state/work/source.ts, `questionScope`). */
+ *  a question (`question`, as `h.props.id` names it) gives its answers, the rows marked
+ *  `answer`, their digits (records/questions/digits.ts), which report while the user is
+ *  in the question's own scope, whose name Leaf puts on the widget's host and on each
+ *  place that stands for the question (state/work/source.ts, `questionScope`). */
 export function withKeys<
   Msg,
   V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>,
@@ -344,24 +338,9 @@ export function withKeys<
         KeyScopeRows(h, { key: "keys", props: { scope }, onEmit: pressed }),
         at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
         question &&
-          OfferAnswers(h, {
-            key: "offer",
-            props: {
-              offer: {
-                question,
-                of: name,
-                title,
-                answers: answers.map((row) => ({
-                  command: row.id,
-                  title: row.title,
-                  ...(row.description && { description: row.description }),
-                  available: row.when !== false,
-                  recommended: Boolean(row.recommended),
-                  chosen: Boolean(row.chosen),
-                  commits: Boolean(row.commits),
-                })),
-              },
-            },
+          AnswerDigits(h, {
+            key: "digits",
+            props: { question, of: name, title, answers: answers.map(keyRow) },
             onEmit: pressed,
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
@@ -638,6 +617,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
     (node: Element, initial: Args, changes: Stream.Stream<Args>) =>
       Stream.callback<HeldReadingState<T>, never, AtomRegistry.AtomRegistry>((queue) =>
         Effect.gen(function* () {
+          const registry = yield* AtomRegistry.AtomRegistry;
           const owner = drawerOf(node) ?? node;
           let latest = initial;
           let told: (HeldReadingState<T> & { readonly value: T }) | null = null;
@@ -656,7 +636,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             const value = current(next);
             const was = drawn(next);
             // A page that holds no reading yet draws its first one whole.
-            const ready = runtime.statePhase === "ready";
+            const ready = registry.get(runtimeAtoms.phase) === "ready";
             let pending = false;
             if (ready && was && !released && moves(was.value, value, next)) {
               const nodes = regions ? regions(node, next) : [node];
@@ -729,13 +709,7 @@ type WidgetRequirements =
 // asked for it, and the agent is told once the drawing that asks is done.
 const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
   const guarded: Record<string, unknown> = { ...options };
-  for (const name of [
-    "word",
-    "says",
-    "datumLabel",
-    "standIn",
-    "answerWords",
-  ] as const) {
+  for (const name of ["word", "says", "datumLabel", "standIn"] as const) {
     const says = options[name] as ((...given: unknown[]) => unknown) | undefined;
     if (!says) continue;
     guarded[name] = (...given: unknown[]) => {
@@ -744,17 +718,15 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
       } catch (error) {
         const failed = `leaf: <${tag}>'s ${name} failed: ${describeFailure(error)}`;
         queueMicrotask(() => reportError(new Error(failed, { cause: error })));
-        return name === "answerWords" ? "" : undefined;
+        return undefined;
       }
     };
   }
   return guarded;
 };
 
-/** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
- *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
- *  state/widget-output.js,
- *  `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
+/** Define a Leaf widget component for `tag`: registers `options` (`kept`, `select`, `word`,
+ *  `says`, `datumLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
  *  composed registry and that Leaf fills every prop `component` names, and returns
  *  `component` (export the return value as `default`). */
 export function defineWidget<

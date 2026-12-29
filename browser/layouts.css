@@ -11,6 +11,12 @@
   syntax: "*";
   inherits: false;
 }
+/* `--lf-natural-width`: the width past which a block with `available` space has nothing
+ * more to draw, as two screenshots at the size they were captured at. */
+@property --lf-natural-width {
+  syntax: "*";
+  inherits: false;
+}
 @layer lf-layouts {
   /* Each page Layout owns its page's geometry, the body's included; a page with no
    * Layout keeps the browser's margin. A Layout's body drops its margin and, but for a
@@ -295,7 +301,8 @@
     }
   }
   /* Breakouts. A `wide` block keeps the prose's start edge and grows into the room
-   * after it, to --lf-wide at most; an `available` one takes the room on both sides. A
+   * after it, to --lf-wide at most; an `available` one takes the room on both sides, or
+   * as much of it as it can draw in (`--lf-natural-width`), after the prose first. A
    * block that states its width this way overrides the width a box of its own would take (a
    * table, an iframe). One that reaches before the prose starts there by a negative
    * start margin, so its box in flow is where it is drawn. A relative offset or a
@@ -334,9 +341,7 @@
          * as wide as its longest line, and a table that states no width or `wide` is as
          * wide as its columns need, each up to the wide room, so a line wraps and a
          * table scrolls only past that room. A block sized so is never narrower than the
-         * prose's measure. Their flow reaches round them as round a wide block
-         * (`declared-marks.ts`), so a comment's card beside the flow stands clear of the
-         * block. A table that states no width sizes so only in a flow that shares the
+         * prose's measure. A table that states no width sizes so only in a flow that shares the
          * column's measure (`--lf-prose-measure`), where the flow face keeps it at least
          * the column wide (prose-face.css); in a flow a wrapper holds, it keeps its
          * block's width. */
@@ -358,19 +363,29 @@
           }
         }
         > [data-lf-space="available"]:not(table) {
+          --lf-room: calc(100% + var(--lf-breakout-start) + var(--lf-breakout-end));
+          --lf-breakout-width: clamp(
+            100%,
+            var(--lf-natural-width, var(--lf-room)),
+            var(--lf-room)
+          );
+          --lf-breakout-margin: min(
+            0px,
+            100% + var(--lf-breakout-end) - var(--lf-breakout-width)
+          );
           position: relative;
-          inline-size: calc(100% + var(--lf-breakout-start) + var(--lf-breakout-end));
+          inline-size: var(--lf-breakout-width);
           max-inline-size: none;
-          margin-inline-start: calc(-1 * var(--lf-breakout-start));
+          margin-inline-start: var(--lf-breakout-margin);
           --lf-breakout: 1;
         }
         &:dir(ltr) > [data-lf-space="available"]:not(table):dir(rtl) {
           margin-inline-start: 0;
-          margin-left: calc(-1 * var(--lf-breakout-start));
+          margin-left: var(--lf-breakout-margin);
         }
         &:dir(rtl) > [data-lf-space="available"]:not(table):dir(ltr) {
           margin-inline-start: 0;
-          margin-right: calc(-1 * var(--lf-breakout-start));
+          margin-right: var(--lf-breakout-margin);
         }
         /* An available table stays flush at the prose start edge and grows toward the
          * end edge up to the full available room, uncapped by `--lf-wide`. */
@@ -378,25 +393,22 @@
           max-inline-size: calc(100% + var(--lf-breakout-end));
           --lf-breakout: 1;
         }
-        /* A flow's box grows into the room on each side as far as the blocks in it
-         * break out, so its focus ring and every mark drawn round it enclose them.
-         * Padding grows the box and an equal negative margin keeps the content box at
-         * the prose, so the blocks in it resolve their room as before. A wide block
-         * reaches a width from the prose's start edge, within the room. A block breaks
-         * out only where it stands directly in a flow, so a flow counts its own children
-         * and those of the flows standing in it, and not a block a plain wrapper keeps
-         * in the column. The runtime paints that reach on the flow as `data-lf-reach`
-         * (`computeDeclaredMarks` in `browser/runtime/readings/declared-marks.ts`). */
-        > [data-lf-reach="wide"] {
-          margin-inline: 0
-            calc(-1 * max(0px, min(var(--lf-wide) - 100%, var(--lf-breakout-end))));
-          padding-inline: 0 max(0px, min(var(--lf-wide) - 100%, var(--lf-breakout-end)));
-        }
-        > [data-lf-reach="available"] {
-          margin-inline: calc(-1 * max(0px, var(--lf-breakout-start)))
-            calc(-1 * max(0px, var(--lf-breakout-end)));
-          padding-inline: max(0px, var(--lf-breakout-start))
-            max(0px, var(--lf-breakout-end));
+        /* A flow's box grows round the blocks breaking out of it, so its focus ring and
+         * every mark drawn round it enclose them and a comment's card beside it stands
+         * clear of them. Padding grows the box and an equal negative margin keeps the
+         * content box at the prose, so the blocks in it resolve their room as before. The
+         * runtime writes the width of its widest block on it (`data-lf-reach`,
+         * `browser/runtime/readings/flow-reach.ts`), which goes into the room after the
+         * prose first and then the room before it, as the block itself does. */
+        > [data-lf-reach] {
+          --lf-past: max(0px, attr(data-lf-reach type(<length>), 0px) - 100%);
+          --lf-reach-end: min(var(--lf-past), var(--lf-breakout-end));
+          --lf-reach-start: min(
+            var(--lf-past) - var(--lf-reach-end),
+            var(--lf-breakout-start)
+          );
+          margin-inline: calc(-1 * var(--lf-reach-start)) calc(-1 * var(--lf-reach-end));
+          padding-inline: var(--lf-reach-start) var(--lf-reach-end);
         }
       }
     }

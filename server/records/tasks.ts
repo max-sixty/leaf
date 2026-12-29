@@ -5,6 +5,7 @@
  * mutation of shared readings.
  */
 import type { Types } from "effect";
+import { ended, on } from "../../browser/runtime/lib/work-standing";
 import { quotePath } from "../source/urls";
 import { sessionKey } from "../storage/state-home";
 import type { EventMap, EventRecord } from "./events";
@@ -15,14 +16,7 @@ import type {
   ServedSubject,
   ServedUpdateTaskSource,
 } from "./served-readings";
-import {
-  type Actor,
-  type WorkRecord,
-  ended,
-  eventReference,
-  isOpen,
-  on,
-} from "./standing";
+import { type Actor, type WorkRecord, eventReference, isOpen } from "./standing";
 import { threadNames } from "./threads";
 
 export type TaskSubject = ServedSubject;
@@ -177,6 +171,8 @@ export const updateTask = (
   options: {
     readonly nextActor: Actor;
     readonly answer?: EventRecord | null;
+    /** What the press that gave the work says, by which the user knows it. */
+    readonly says?: string | undefined;
   },
 ): UpdateTaskRecord => {
   const answer = options.answer ?? null;
@@ -186,7 +182,7 @@ export const updateTask = (
     source: { kind: "update", id: source, subject },
     thread,
     message,
-    prompt: { text: null, target },
+    prompt: { text: options.says ?? null, target },
     answer: answer !== null ? { value: null, event: eventReference(answer) } : null,
     end: null,
     ...(answer !== null ? ended("done") : on(options.nextActor)),

@@ -68,12 +68,27 @@ leaf-composition-field,
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  max-height: 50vh;
-  padding-block: var(--lf-compose-pad-block);
-  padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-pad-inline-end);
+  /* A draft reads whole up to half the window the user can see, or half the room a
+     phone's thread has (floating-panel.css). */
+  max-height: calc(min(var(--lf-window-shown), var(--lf-thread-room, 100dvh)) / 2);
+  padding-block-start: var(--lf-compose-pad-block);
+  padding-block-end: var(--lf-compose-pad-block);
+  padding-inline-start: var(--lf-compose-pad-inline-start);
+  padding-inline-end: var(--lf-compose-pad-inline-end);
   overflow-y: auto;
   &:state(slot-held) {
     overflow: visible;
+  }
+  /* Then its words fade out where they run on past its top or foot (text-field.js), as
+     a thread's messages do (surfaces.css), so a glance says there is more. */
+  &:state(overflows) {
+    mask-image: linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000));
+  }
+  &:state(more-above) {
+    --lf-more-up: transparent, #000 16px;
+  }
+  &:state(more-below) {
+    --lf-more-down: #000 calc(100% - 16px), transparent;
   }
 }
 /* A field's ring says the caret is in its words. A field the user stands on rather
@@ -178,8 +193,10 @@ leaf-composition-field,
   z-index: 1;
   box-sizing: border-box;
   margin: 0;
-  padding-block: var(--lf-compose-pad-block);
-  padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-pad-inline-end);
+  padding-block-start: var(--lf-compose-pad-block);
+  padding-block-end: var(--lf-compose-pad-block);
+  padding-inline-start: var(--lf-compose-pad-inline-start);
+  padding-inline-end: var(--lf-compose-pad-inline-end);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-danger-ink);
@@ -553,7 +570,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    (`--lf-line`), less the room those lines already keep
    (`--lf-thread-text-pad-block`, as a margin card's do). So opening it adds nothing to
    the message's height, however long the message is, and the field has no maximum
-   height. Under a reply box's cap of half the window (controls.css), a longer
+   height. Under a reply box's cap of half the window (above), a longer
    message's rewrite would be shorter than the message, and its first lines would
    scroll out of sight under the frame. Where the rewrite is taller than the thread's
    view, the view scrolls to the caret (message-edit.js, `revealEditor`). Discard and
@@ -633,7 +650,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    them. Where Copy is left out, the pair is one control wider than Edit, and in a
    short head it stands over the labels' end on the message's ground, as the head's
    controls do when they show (controls.css), which the pair always does. Both wear
-   the symbol's face, Save in its press's accent (comment-field.js, `data-lf-tone`). */
+   the symbol's face, Save in the user's green (comment-field.js, `data-lf-tone`). */
 .lf-msg-controls:has(> .lf-msg-edit-actions)::before {
   opacity: 1;
   transition: none;

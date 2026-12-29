@@ -85,7 +85,7 @@ import { Traffic } from "./traffic.js";
 import { InteractionLog } from "./interaction-log.js";
 import { Notifications } from "./notifications.js";
 import { Errors } from "./errors.js";
-import { DocumentConfig, runtime } from "../state/context.js";
+import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { sendingAtom } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../lib/failure.js";
 import { inSample } from "../base/sample-port.js";
@@ -125,7 +125,6 @@ import { executeHttp,                 received } from "./http.js";
 // its sources, since data moves only when an agent sets it. A newer reading can be
 // adopted while a request is out, so its reader captures the holding before asking and
 // completes the answer from that.
-export const heldReading = ()       => ({ data: runtime.data, state: runtime.state });
 export const heldHeaders = ({ data, state }      ) => ({
   ...(data.version !== null && { "Leaf-Data-Version": data.version }),
   ...(state?.browser.basis.key && { "Leaf-Held-Basis": state.browser.basis.key }),
@@ -380,6 +379,8 @@ const ANSWER_TIMEOUT_MS = 120_000;
 
 
 
+
+
 // The reload onto another delivery, or null where the page owes none: `resting` while it
 // may be too soon after the last reload (`sinceReload`) and `waiting` after, both for the
 // user to be done (`midUse`), until Open latest makes it `taken` (`takeReload`, which
@@ -393,6 +394,9 @@ export const reloadOwedAtom                     = Atom.make((get) => {
   const reload = get(reloadAtom);
   return reload !== null && reload !== "reloading";
 });
+
+const sessionReference = Atom.make               (null);
+export const sessionReferenceAtom                           = sessionReference;
 
 export class ServerClient extends Context.Service                                   ()(
   "leaf/ServerClient",
@@ -409,13 +413,17 @@ export class ServerClient extends Context.Service                               
 
       const sessionActive = Atom.make(!config.delivery.release);
       const agentStopped = Atom.make(false);
+      // Whether the server's latest answer refused this tab's key.
+      const keyRefused = Atom.make(false);
       // Whether Leaf has asked the browser to reload the page, and whether the page's
       // `beforeunload` has taken that word (`takeLeafUnload`).
       const unload = Atom.make                          (null);
       yield* Atom.mount(sessionActive);
       yield* Atom.mount(agentStopped);
+      yield* Atom.mount(keyRefused);
       yield* Atom.mount(unload);
       yield* Atom.mount(reloadAtom);
+      yield* Atom.mount(sessionReference);
       // The panel can still read the atom as this layer closes, which keeps its value.
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => registry.set(reloadAtom, null)),
@@ -538,9 +546,10 @@ export class ServerClient extends Context.Service                               
       }
 
       function documentHeaders(headers              ) {
+        const revision = registry.get(runtimeAtoms.revision);
         const result = new Headers({
-          ...(runtime.currentRevision && {
-            "Leaf-View-Revision": String(runtime.currentRevision),
+          ...(revision && {
+            "Leaf-View-Revision": String(revision),
           }),
           ...(release && { "Leaf-Release": release }),
         });
@@ -557,7 +566,7 @@ export class ServerClient extends Context.Service                               
       function observeSession(response          ) {
         const reference = response.headers.get("Leaf-Session-Reference");
         if (reference !== null && /^\d{12}$/.test(reference))
-          runtime.sessionReference = reference;
+          registry.set(sessionReference, reference);
         const mode = response.headers.get("Leaf-Session");
         if (mode === "active") activateSession(true);
         if (mode !== null)
@@ -569,7 +578,7 @@ export class ServerClient extends Context.Service                               
       }
 
       function observeKey(response          ) {
-        runtime.keyRefused = response.status === KEY_REFUSED;
+        registry.set(keyRefused, response.status === KEY_REFUSED);
       }
 
       function sameLayer(identity        ) {
@@ -693,6 +702,11 @@ export class ServerClient extends Context.Service                               
         }
       };
 
+      const heldReading = ()       => ({
+        data: registry.get(runtimeAtoms.data),
+        state: registry.get(runtimeAtoms.state),
+      });
+
       const postEvent                                   = (event) =>
         Effect.gen(function* () {
           if (config.offlineInteractive)
@@ -804,13 +818,12 @@ export class ServerClient extends Context.Service                               
           if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
           reportedErrors.add(site);
           // Outside the document's scope, which a startup fault closes as it is reported.
+          const revision = registry.get(runtimeAtoms.revision);
           runPageError(
             postEvent({
               kind: "error",
               text,
-              ...(runtime.currentRevision != null && {
-                revision: runtime.currentRevision,
-              }),
+              ...(revision != null && { revision }),
             }),
           ).catch(() => {});
         });
@@ -885,10 +898,12 @@ export class ServerClient extends Context.Service                               
           return owed;
         },
         documentHeaders,
+        heldReading,
         requestJson,
         sameLayer,
         admitResponse,
         admitReading,
+        keyRefused: () => registry.get(keyRefused),
         sessionActiveAtom: sessionActive,
         sessionIsActive: () => registry.get(sessionActive),
         onSessionActive: (listener            ) =>

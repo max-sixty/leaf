@@ -17,7 +17,7 @@
 
    A thread is seated where an outlet offers its target and placement finds that target
    exactly: the widget itself, for a thread anchored to the widget's element and nothing
-   inside it (state/thread/model.js, `outletOf`), or a datum the widget projects, which an
+   inside it (lib/thread-readings.js, `outletOf`), or a datum the widget projects, which an
    agent's quote can name by its words alone (readings/anchor-resolution.js,
    `quoteInData`). Any other quote and a visual part of a widget stay the margin's. The comment box being written on such a
    target stands in the same outlet (`anchoredCommentBoxOutlet`).
@@ -41,8 +41,9 @@ import {
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { followKeys, invalidateKeys, type AtomRead } from "../../base/state-atom.js";
 import { contents } from "../../lib/effect-helpers.js";
-import { offlineInteractive } from "../../state/context.js";
-import { outletOf, threadOutlet } from "../../state/thread/model.js";
+import { outletOf } from "../../lib/thread-readings.js";
+import { HostAvailable, runtimeAtoms } from "../../state/context.js";
+import { threadOutlet } from "../../state/thread/model.js";
 import { draftAnchor, draftsAtom } from "../drafts.js";
 import { placedThread, pendingPlacement, savedDraftPlace } from "./anchor-placement.js";
 import { threadCollectionAtom } from "./state.js";
@@ -163,6 +164,7 @@ export const SeatOutlets = Html.component({
   model: Schema.Struct({ unnamed: Schema.Boolean }),
   message: OutletsMessage,
   events: OutletsEvents,
+  reads: { hostAvailable: HostAvailable },
   shares: {
     key: ThreadOutlets,
     value: ({ props: { widget } }) => widget,
@@ -174,7 +176,7 @@ export const SeatOutlets = Html.component({
   update: {
     Reported: ($) => {
       const { widget, seat } = $.props;
-      if (widget === null || offlineInteractive) return $.model;
+      if (widget === null || !$.reads.hostAvailable) return $.model;
       if (widget === "")
         return $.collected.length && !$.model.unnamed
           ? $.set({ unnamed: true }).emit(OutletsEvents.Unnamed())
@@ -245,7 +247,7 @@ export const datumOf = (
 export function seatedIn(get: AtomRead, thread: ThreadRecord): SeatOffer | null {
   const anchor = thread.anchor;
   const widget = anchor?.element;
-  if (!anchor || !widget || offlineInteractive) return null;
+  if (!anchor || !widget || !get(runtimeAtoms.hostAvailable)) return null;
   const placement = placedThread(get, thread.id);
   const offer = outletsOf(get, widget).get(datumOf(anchor, placement));
   return offer && seatable(anchor, placement, threadOutlet(thread)) ? offer : null;
@@ -269,7 +271,7 @@ export function anchoredCommentBoxOutlet(
 ): SeatOffer | null {
   const anchor = composing?.anchor;
   const widget = anchor?.element;
-  if (!anchor || !widget || offlineInteractive) return null;
+  if (!anchor || !widget || !get(runtimeAtoms.hostAvailable)) return null;
   const offer = outletsOf(get, widget).get(anchor.datum ?? null);
   return offer && seatable(anchor, pendingPlacement(get), outletOf(composing))
     ? offer
@@ -298,7 +300,7 @@ export const THREAD_CARD = "lf-margin-preview";
 /** The `<ThreadMark />` outlet owning each widget-marked thread, by thread id. */
 export const markedThreadsAtom = Atom.make((get) => {
   const marked = new Map<string, MarkOffer>();
-  if (offlineInteractive) return marked as ReadonlyMap<string, MarkOffer>;
+  if (!get(runtimeAtoms.hostAvailable)) return marked as ReadonlyMap<string, MarkOffer>;
   const seated = get(seatedThreadsAtom);
   for (const thread of get(threadCollectionAtom).threads) {
     if (seated.has(thread.id)) continue;
@@ -317,7 +319,7 @@ export const markedThreadsAtom = Atom.make((get) => {
  *  by draft context. */
 export const markedDraftsAtom = Atom.make((get) => {
   const marked = new Map<string, MarkOffer>();
-  if (offlineInteractive) return marked as ReadonlyMap<string, MarkOffer>;
+  if (!get(runtimeAtoms.hostAvailable)) return marked as ReadonlyMap<string, MarkOffer>;
   for (const draft of get(draftsAtom)) {
     const anchor = draftAnchor(draft);
     const offer = markedOffer(

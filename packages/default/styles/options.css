@@ -196,18 +196,6 @@ lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
     margin-inline: 6px 0;
   }
 }
-/* The recommendation (`.lf-recommended`, idioms.css) follows the card's title. A card with
- * no `strong` of its own floats it to the end of the first line, which keeps the name level
- * with the mark, or sets a wide opening picture under it. */
-lf-option > .lf-recommended:empty {
-  float: inline-end;
-  font: var(--lf-font-chip);
-  margin-block-start: calc((var(--lf-option-line) - 1lh) / 2);
-  &::after {
-    display: block;
-    padding-block: 0;
-  }
-}
 /* A `dl.lf-facts` list docks at the card's end where the card holds it beside a measure
  * of about 46 characters, so figures align down the group, and stacks where it doesn't. */
 lf-option > dl.lf-facts {
@@ -264,7 +252,7 @@ lf-options[multiple] > lf-option > [part~="mark"],
 lf-options[multiple] > [part~="write"]::before {
   border-radius: var(--lf-r-s);
 }
-lf-option > [part~="mark"]::before,
+lf-option > [part~="mark"]:empty::before,
 lf-options > [part~="write"]::before {
   content: "";
   display: block;
@@ -275,10 +263,13 @@ lf-options > [part~="write"]::before {
   border-radius: inherit;
   background: var(--lf-card);
 }
+/* The pick stands in the ring's place, on the option's own ground. */
+lf-option > [part~="mark"] > .lf-picked {
+  border-radius: inherit;
+}
 /* A frame's trim reaches its first child alone (rendered.css), and the mark stands before
  * the author's words. */
-lf-option > [part~="mark"] + *,
-lf-option > .lf-recommended:empty + * {
+lf-option > [part~="mark"] + * {
   margin-block-start: 0;
 }
 /* The digit that answers with an option, opens the field or presses Done stands in the
@@ -373,37 +364,12 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
     }
   }
 }
-/* The pick fills the mark and cuts the layer's check out of it (`check`,
- * runtime/lib/symbols.js), so the option's ground shows through. */
-lf-option[selected] > [part~="mark"]:where(:not([part~="kept"]))::before {
-  border-color: var(--lf-ok);
-  background: var(--lf-ok);
-  mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E")
-      center / 74% no-repeat,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  /* A forced palette drops the fill, which would leave the check cut out of nothing. */
-  @media (forced-colors: active) {
-    forced-color-adjust: none;
-    border-color: CanvasText;
-    background: CanvasText;
-  }
-}
 /* A pick the question still asks for, as when a version asks it again, wears a dashed
  * ring on its mark or the digit in the mark's place, with no answer's green until a
  * press makes it one. */
 lf-option > [part~="kept"]::before,
 lf-option:has(> [part~="kept"]) > [part~="key"] {
   border: 2px dashed var(--lf-accent);
-}
-/* The agent has the answer: a messenger's second tick (`pickup`, symbols.js), larger
- * and thinner than the first tick alone, so the two stay apart at 19px. */
-lf-option[selected] > [part~="delivered"]::before {
-  mask-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E"),
-    linear-gradient(#000 0 0);
-  mask-size: 88%, auto;
 }
 /* The digit that stands in a picked mark's place shows the pick too. */
 lf-option[selected]:where(:not(:has(> [part~="kept"]))) > [part~="key"] {

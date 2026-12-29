@@ -451,8 +451,8 @@ export const createField = Effect.fnUntraced(function* (
   // Open latest, which the field's end offers while the page shows an older revision
   // than the latest, as its words say first (`standing`), when no other press is
   // offered there (`pagePress`). Its verb and its keys say it acts, as every other
-  // press at the field's end says its key: "Latest" alone, in the dim face every word
-  // at the field's end wears, read as a status. It names Versions' own `l`
+  // press at the field's end says its key: "Latest" alone, in the dim face of the
+  // field's words, read as a status. It names Versions' own `l`
   // (`panel-view.ts`), which opens the live page as the press does, where a version's digit
   // there opens that version pinned. The menu's row that opens the latest offers it too.
   // It takes a reload the page owes for a Leaf that served it anew too, which waits while

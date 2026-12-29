@@ -19,15 +19,15 @@
      below the scroll fade. On a line opened into its card, Show stands at the end of its
      answers. Chosen over the end of a card's answers, where under a long message both
      stood far from the question.
-   - Told choice layout: a choice with a description or recommendation stands on its own
-     line with those words under its name (two lines at most, shown whole on hover by the
-     description's `title`, on the span rather than the button so assistive tech does not
-     read it twice). A commit action wears its widget's commit face and carries its
-     description as a tooltip so it never reads as one more choice. Rejected: rendering
-     the option's whole card (tags and picture let one choice fill a phone screen) and
-     showing the name alone (left the user picking blind on a phone).
+   - A widget's question is answered at the widget, which its row goes to: a press on the
+     row's words, Enter on the row, or Show. A card with answer buttons of its own would
+     need the widget to describe each answer to Leaf.
    - The question leads. A recorded answer stays in place with the delivery
-     status of the update that exact answer created, while it is owed.
+     status of the update that exact answer created, while it is owed. On the row of a
+     question on the page they stand at the end of its first line, where its place stood,
+     and the question keeps to one line beside them, so an answer pushes no row down.
+     Rejected: keeping room for them before the answer, which wrapped many questions that
+     would fit on one line.
    - Running line on agent rows: an agent line shows its running step under its name (one
      line per step, wrapping with the text). Chosen over showing name and stage alone, which hid
      the work until opened and showed only the newest running item in page status.
@@ -37,13 +37,7 @@
      its place.
    - The latest outcome is visible until history opens. The plan can be inspected
      across owners without taking the place of the list. */
-import { standsAt } from "../readings/user-place.js";
-import { seenRect, whenChanges } from "../dom/geometry.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { readAtom } from "../base/state-atom.js";
-import { paintProxyRing } from "../readings/target-paint.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
-import { typesText } from "../dom/focus-targets.js";
 import type { createWorkLists } from "./work-lists.js";
 import { PanelEvents } from "./panel-events.js";
 import {
@@ -54,24 +48,10 @@ import {
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/work/source.js";
 import type { View } from "effect/ui";
-import {
-  type Atom,
-  Component,
-  Effect,
-  type Html,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { type Atom, Component, Effect, type Html, Mount } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
-import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
-import {
-  capitalizeInline,
-  drawInline,
-  type Inline,
-  inlineText,
-} from "../lib/inline.js";
+import { drawInline, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { standingSvg, type StandingMark } from "../lib/standing-mark.js";
 import { capitalized } from "../lib/words.js";
@@ -86,10 +66,6 @@ import {
   VoiceWord,
 } from "./panel-helpers.js";
 
-// An item that asks a question carries the question's name, so its digits answer it from
-// the item as from the thread asking it (state/work/source.ts, `questionScope`).
-const askedHere = ({ questionId }: { questionId: string | null }) =>
-  questionId === null ? undefined : questionScope(questionId);
 /** A step of the agent's plan as it is drawn, with the steps under it. */
 export interface PlanStepProps {
   readonly key: string;
@@ -239,50 +215,8 @@ const itemPress = <Msg>(
     words ? press.on("click", event).children(words) : press.on("click", event),
   );
 
-// A choice of the question the card asks, by its name, or, where it says more of
-// itself, by its name over what it says. One that commits the answer stands apart, and
-// says the rest on hover.
-const choiceView = <Msg>(
-  h: Html.H<Msg | PanelEvents>,
-  question: string,
-  choice: Extract<WorkListItem["answers"], { kind: "choices" }>["choices"][number],
-) => {
-  const { key, description, recommended } = choice;
-  const name = drawInline(h, capitalizeInline(choice.label));
-  const told = !choice.commits && Boolean(description || recommended);
-  return actionPress(
-    h,
-    choice.commits ? "commit" : "answer",
-    choice.commits ? "lf-fp-commit" : "lf-fp-answer",
-    undefined,
-    {
-      key: `choice:${question}:${key}`,
-      detail: choice.commits && description ? [drawInline(h, description)] : [],
-    },
-    (press) =>
-      press
-        .attr("data-lf-told", told ? "" : undefined)
-        .attr("aria-pressed", choice.chosen ? "true" : "false")
-        .on("click", PanelEvents.PressedChoice({ key: question, choiceKey: key }))
-        .children(
-          told
-            ? [
-                h.span
-                  .class(`lf-fp-choice-name${recommended ? " lf-recommended" : ""}`)
-                  .children(name),
-                description &&
-                  h.span
-                    .class("lf-fp-choice-says")
-                    .attr("title", inlineText(description))
-                    .children(drawInline(h, description)),
-              ]
-            : name,
-        ),
-  );
-};
-
-// What answers the item, or says how it was answered or ended, with the presses that
-// follow from that (work-lists.js, `CardAnswers`).
+// How the item was answered or ended, and the presses that follow from that
+// (work-lists.js, `CardAnswers`).
 const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: WorkListItem) => {
   const { key, answers } = item;
   const said = (words: AnsweredWords, ended: AgeProps | null = null) =>
@@ -296,30 +230,30 @@ const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: WorkListItem) => 
   switch (answers.kind) {
     case "none":
     case "reply":
-      return [];
+      return { words: [] };
     case "ending":
-      return [said(answers.outcome, answers.ended)];
-    case "choices":
-      return answers.choices.map((choice) =>
-        choiceView(h, item.questionId ?? key, choice),
-      );
+      return { words: [said(answers.outcome, answers.ended)] };
     case "answered": {
       const { ending, handoff, canUndo, waitingThread } = answers;
-      return [
-        said(ending),
-        handoff &&
-          h.span
-            .key("handoff")
-            .class("lf-fp-handoff")
-            .children("→ ", voicedNodes(h, handoff)),
-        canUndo &&
+      return {
+        words: [
+          said(ending),
+          handoff &&
+            h.span
+              .key("handoff")
+              .class("lf-fp-handoff")
+              .children("→ ", voicedNodes(h, handoff)),
+        ],
+        undo:
+          canUndo &&
           itemPress(
             h,
             "",
             { action: "undo", key: `undo:${key}` },
             PanelEvents.PressedUndo({ key }),
           ),
-        waitingThread &&
+        reply:
+          waitingThread &&
           itemPress(
             h,
             "lf-fp-reply",
@@ -327,82 +261,21 @@ const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: WorkListItem) => 
             PanelEvents.PressedReply({ key: waitingThread }),
             "Reply",
           ),
-      ].filter((node) => node !== null && node !== false);
+      };
     }
   }
 };
 
-/** Holds each open card at the height it first stood at, so answering an option keeps
- *  everything below it still. `open` names the cards drawn, so a card drawn anew is
- *  measured. Every new card is read before any is written, in the frame that first draws
- *  them. */
-export const HoldCardSeats = Mount.make(
-  "FloatingPanel.holdCardSeats",
-  { args: { open: Schema.Array(Schema.String) } },
-  (view: HTMLElement, _args, changes) => {
-    const held = new Set<HTMLElement>();
-    return Stream.runForEach(changes, () =>
-      Effect.sync(() => {
-        const cards = new Set(
-          view.querySelectorAll<HTMLElement>(
-            ".lf-fp-work-item:is([data-lf-card], [data-lf-open])",
-          ),
-        );
-        for (const card of held) {
-          if (cards.has(card)) continue;
-          card.style.minHeight = "";
-          held.delete(card);
-        }
-        const heights = [...cards]
-          .filter((card) => !held.has(card))
-          .map((card) => [card, elementBorderFrame(card).height] as const);
-        for (const [card, height] of heights) {
-          card.style.minHeight = `${height}px`;
-          held.add(card);
-        }
-      }),
-    ).pipe(Effect.as(Component.noop));
-  },
-);
-
-// The card of the stop the `q` walk reached, which the view brings into sight as it
-// rings it. While the panel hides the stop on the page, the user stands at its card:
-// Questions stays open over the stop it lists (keys.js, `clearFor`), and a stop at the
-// page's foot can't be scrolled clear of it, so the card is where the user sees where
-// they are, and a key pressed there acts at the stop rather than letting it go
-// (readings/user-place.js, `focusPlace`). A stop in sight is its own place, which a
-// reading keeps still (`holdUserPlace`).
-const hidesStop = (node: Element) =>
-  node === focused(readAtom) && !typesText(node) && !seenRect(node, new Map());
+// Brings the card of the stop the `q` walk reached into sight in the list.
 export const WalkedCard = Mount.make(
   "FloatingPanel.walkedCard",
   {},
   (part: HTMLElement) =>
-    Effect.suspend(() => {
+    Effect.sync(() => {
       const card = part.closest(".lf-fp-work-item");
-      const undo = standsAt("*", (node) => (hidesStop(node) ? card : null));
       if (card)
         scrollIntoView(card, { block: "nearest", within: card.closest(".lf-fp-view") });
-      let unwatch: (() => void) | null = null;
-      const follow = (node: Element | null) => {
-        const ring = () =>
-          paintProxyRing("work-list", node && hidesStop(node) ? card : null);
-        unwatch?.();
-        unwatch = node && whenChanges((clips) => !seenRect(node, clips), ring, [node]);
-        ring();
-      };
-      follow(focused(readAtom));
-      const stop = onCurrentLocation((node) => follow(node));
-      return Effect.never.pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            stop();
-            unwatch?.();
-            undo();
-            paintProxyRing("work-list", null);
-          }),
-        ),
-      );
+      return Component.noop;
     }),
 );
 
@@ -453,7 +326,7 @@ const workListItemView = <Msg>(
 ) => {
   const { key, message, answers: offered, discussThread, commentTarget } = item;
   const answered = offered.kind === "answered";
-  const answers = answersNodes(h, item);
+  const { words: said, undo = null, reply = null } = answersNodes(h, item);
   const discuss =
     discussThread &&
     itemPress(
@@ -479,7 +352,13 @@ const workListItemView = <Msg>(
     .key(key)
     .class("lf-fp-work-item")
     .attrs({
-      [KEY_SCOPE]: askedHere(item),
+      // The digits of a question asked in a thread answer it from the item, which draws its
+      // options (state/work/source.ts, `questionScope`). A widget on the page is answered
+      // there, where the user sees what they pick.
+      [KEY_SCOPE]:
+        item.questionId === null || item.onPage
+          ? undefined
+          : questionScope(item.questionId),
       "data-lf-list": item.list,
       "data-lf-key": key,
       "data-lf-question-id": item.questionId ?? undefined,
@@ -492,17 +371,40 @@ const workListItemView = <Msg>(
     const title = h.h3.key("title").class("lf-fp-work-title").children(words);
     const body = message ? asked() : prompt;
     const alone = h.p.key("prompt").class("lf-fp-prompt").children(words);
-    const [first, rest] = !body
-      ? [alone, null]
-      : item.titled || !message
-        ? [title, body]
-        : [body, null];
+    // A question on the page is one press, which goes to it: its words, and at the line's
+    // end its place, or once answered the answer.
+    const end = said.length ? said : item.where && drawInline(h, item.where);
+    const press =
+      item.onPage &&
+      h.h3
+        .key("title")
+        .class("lf-fp-work-title")
+        .children(
+          h.button
+            .ref(PanelRowRef.at(`card:${key}`))
+            .attrs(pressAttributes("row", "lf-fp-work-go"))
+            .attrs(walkRow(`card:${key}`, stop === `card:${key}`))
+            .attr("aria-disabled", item.canShow ? undefined : "true")
+            .on("click", PanelEvents.PressedShow({ key }))
+            .children(
+              h.span.children(words),
+              end && [" ", h.span.class("lf-fp-work-place").children(end)],
+            ),
+        );
+    const [first, rest] = press
+      ? [press, body]
+      : !body
+        ? [alone, null]
+        : item.titled || !message
+          ? [title, body]
+          : [body, null];
     const head = h.div
       .key("head")
       .class("lf-fp-work-head")
       .children(
         first,
-        item.where &&
+        !item.onPage &&
+          item.where &&
           h.span.class("lf-fp-work-place").children(drawInline(h, item.where)),
         commentTarget &&
           itemPress(
@@ -518,12 +420,20 @@ const workListItemView = <Msg>(
             { action: "reply", key: `reply:${key}` },
             PanelEvents.PressedReply({ key: offered.thread }),
           ),
+        item.onPage && undo,
         show,
       );
-    return place
-      .ref(PanelRowCardRef.at(`card:${key}`))
+    const answers = [...(item.onPage ? [] : [...said, undo]), reply, discuss].filter(
+      Boolean,
+    );
+    return (
+      item.onPage
+        ? place
+        : place
+            .ref(PanelRowCardRef.at(`card:${key}`))
+            .attrs(walkRow(`card:${key}`, stop === `card:${key}`))
+    )
       .attrs({
-        ...walkRow(`card:${key}`, stop === `card:${key}`),
         "data-lf-card": "",
         "data-lf-answered": answered ? "" : undefined,
       })
@@ -535,14 +445,15 @@ const workListItemView = <Msg>(
             ? askedMessage(h, threadKey, messageKey, drawn, "carried")
             : h.p.key(`carried-prompt:${index}`).class("lf-fp-prompt").children(text),
         ),
-        answers.length || discuss
-          ? h.div.key("answers").class("lf-fp-answers").children(answers, discuss)
+        answers.length
+          ? h.div.key("answers").class("lf-fp-answers").children(answers)
           : null,
       );
   }
   const { end, previewAt } = item;
+  const answers = [...said, undo, reply, discuss].filter(Boolean);
   const carded =
-    item.opened && Boolean(message || item.prompt || answers.length || discuss || show);
+    item.opened && Boolean(message || item.prompt || answers.length || show);
   // The line's tooltip says its name whole, and when its status began or ended, which the
   // line gives only as an age.
   const lineWords = previewAt &&
@@ -595,10 +506,7 @@ const workListItemView = <Msg>(
             .class("lf-fp-work-body")
             .children(
               message ? asked() : prompt,
-              h.div
-                .key("answers")
-                .class("lf-fp-answers")
-                .children(answers, discuss, show),
+              h.div.key("answers").class("lf-fp-answers").children(answers, show),
             )
         : null,
     );
@@ -640,18 +548,10 @@ export const workListView = <Msg>(
     thread,
     messages,
   }));
-  const open = groups.flatMap((group) =>
-    group.folds && !group.open
-      ? []
-      : group.items.flatMap((item) =>
-          "steps" in item || !(item.card || item.opened) ? [] : [item.key],
-        ),
-  );
   const list = h.div.key("list").class("lf-fp-work-list lf-rows lf-rows-group");
   return h.div
     .key("work-list")
     .class("lf-fp-work")
-    .onMount(HoldCardSeats({ open }))
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       // The list measures the news of the threads it draws parts of, while it draws any.

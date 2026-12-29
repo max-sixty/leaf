@@ -210,7 +210,7 @@ type OfferedVerb = { available: boolean };
 type ActionVerbState<
   Value = unknown,
   Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
-> = Immutable<UndoableAction<Value, Detail> & OfferedVerb>;
+> = Immutable<UndoableAction<Value, Detail> & OfferedVerb & { delivered: boolean }>;
 /** A per-unit verb's reading in `WidgetState`. */
 type UnitVerbState<
   Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
@@ -229,8 +229,9 @@ type PositionVerbState = Immutable<
 type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
 /** A widget's reading as the `state` property Leaf sets on an element it drives
  * (state/widget-reading.js, `widgetState`): each declared verb's folded state, whether
- * the user may act on it now and the reason they may not, and whether Undo would take
- * back the action in force, on each unit of a verb that holds a state for each. */
+ * the user may act on it now, whether Undo would take back the action in force, on each
+ * unit of a verb that holds a state for each, and whether the agent has the answer that
+ * action gives. */
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;
 
 export interface Projection {

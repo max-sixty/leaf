@@ -6,7 +6,9 @@
  * Pure TypeScript functions with zero I/O, zero Effect, and zero global caches.
  */
 import { Equal, Predicate } from "effect";
+import { foldedRecordValue, givesAnswer } from "../../browser/runtime/lib/question";
 import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
+import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { getOrInsert } from "../platform/util";
 import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
 import type { LfElementRecord, SourceDocument } from "../source/html";
@@ -23,8 +25,8 @@ import {
   type RecordSpec,
   type StateDefinition,
   type VerbSpec,
+  clearsAnswer,
   composedElements,
-  decides,
   elementDeclaration,
   eventSpec,
   sameStateOperation,
@@ -63,7 +65,6 @@ export class StateProjection {
   readonly classified: ReadonlyMap<string, ProjectedEntry>;
   readonly inForce: ReadonlyMap<string, EventMap["action"]>;
   readonly ranks: ReadonlyMap<string, string>;
-  readonly unsent: ReadonlyArray<EventMap["action"]>;
   /** The user's latest actions that this layer's declarations no longer take. */
   readonly stopped: ReadonlyArray<EventMap["action"]>;
 
@@ -79,7 +80,6 @@ export class StateProjection {
     readonly classified: ReadonlyMap<string, ProjectedEntry>;
     readonly inForce: ReadonlyMap<string, EventMap["action"]>;
     readonly ranks?: ReadonlyMap<string, string>;
-    readonly unsent?: ReadonlyArray<EventMap["action"]>;
     readonly stopped?: ReadonlyArray<EventMap["action"]>;
   }) {
     this.actions = params.actions;
@@ -89,7 +89,6 @@ export class StateProjection {
     this.classified = params.classified;
     this.inForce = params.inForce;
     this.ranks = params.ranks ?? new Map();
-    this.unsent = params.unsent ?? [];
     this.stopped = params.stopped ?? [];
   }
 
@@ -254,6 +253,7 @@ export const stateProjection = (
     const recordedDetail = recordedState?.detail;
     if (
       !Equal.equals(recordedDetail, current.detail) &&
+      !clearsAnswer(elementDeclaration(registry, rec.tag), event) &&
       schemaError(current.detail, event.detail) !== null
     ) {
       continue;
@@ -322,7 +322,6 @@ export const stateProjection = (
     classified,
     inForce: standing,
     ranks,
-    unsent: inForce.unsent().filter((action) => classified.has(action.id)),
     stopped,
   });
 };
@@ -681,78 +680,15 @@ export const foldedPositions = (
   return placed;
 };
 
-export const foldedValue = (event: WidgetEvent, spec: VerbSpec): unknown => {
-  const record = spec.record;
-  if (record === undefined) return NO_RECORD;
-  const value = event.detail["value"];
-  if (record.kind === "attribute" && Array.isArray(value)) {
-    return [...(value as ReadonlyArray<string>)].sort();
-  }
-  return value;
-};
-
-const isEmptyValue = (value: unknown): boolean => {
-  if (value === "") return true;
-  if (Array.isArray(value)) return value.length === 0;
-  if (Predicate.isObject(value)) return Object.keys(value).length === 0;
-  return false;
-};
-
-export const questionValue = (
-  owner: string,
-  verb: string,
-  spec: VerbSpec,
-  byId: ReadonlyMap<string, LfElementRecord>,
-  marks: ReadonlyMap<string, ReadonlyMap<string, ReadonlyArray<string>>>,
-  orders: AuthoredOrders,
-  projection: StateProjection,
-  answered = false,
-): readonly [unknown, boolean] => {
-  const record = spec.record;
-  const actions = (projection.actionsByOwner.get(owner) ?? []).filter(
-    (entry) => entry.coordinate[2] === verb,
-  );
-
-  let value: unknown;
-  if (spec.unit === "widget") {
-    const held = projection.actions.get(coordinateKey([owner, owner, verb]));
-    value =
-      held !== undefined
-        ? record !== undefined
-          ? foldedValue(held.event, held.spec)
-          : held.event.detail
-        : markupValue(owner, spec, byId, marks);
-  } else if (record?.kind === "position") {
-    value = Object.fromEntries(
-      foldedPositions(owner, verb, record, orders, projection),
-    );
-  } else {
-    const sorted = [...actions].sort((a, b) => {
-      const ua = a.coordinate[1];
-      const ub = b.coordinate[1];
-      return ua < ub ? -1 : ua > ub ? 1 : 0;
-    });
-    value = Object.fromEntries(
-      sorted.map((held) => [
-        held.coordinate[1],
-        record !== undefined ? foldedValue(held.event, held.spec) : held.event.detail,
-      ]),
-    );
-  }
-
-  const present =
-    value !== NO_RECORD &&
-    value !== null &&
-    (!isEmptyValue(value) || answered || actions.length > 0);
-  return [value !== NO_RECORD ? value : null, present];
-};
+export const foldedValue = (event: WidgetEvent, spec: VerbSpec): unknown =>
+  spec.record === undefined ? NO_RECORD : foldedRecordValue(event.detail, spec.record);
 
 export const rewrittenBodies = (
   actions: ReadonlyMap<string, ProjectedEntry>,
 ): Map<string, readonly [string, string]> => {
   const out = new Map<string, readonly [string, string]>();
   for (const { coordinate, event, spec } of actions.values()) {
-    if (spec.record?.kind === "body") {
+    if (spec.record?.kind === "body" && givesAnswer(event.detail)) {
       out.set(coordinate[1], [event.verb, String(event.detail["value"])]);
     }
   }
@@ -763,8 +699,8 @@ export const retirementOutcomes = (
   actions: ReadonlyMap<string, ProjectedEntry>,
 ): Map<string, string> => {
   const out = new Map<string, string>();
-  for (const { coordinate, event, spec } of actions.values()) {
-    if (decides(spec)) {
+  for (const { coordinate, event } of actions.values()) {
+    if (event.meaning.state?.origin === SUGGESTION && givesAnswer(event.detail)) {
       out.set(coordinate[0], String(event.detail["outcome"]));
     }
   }

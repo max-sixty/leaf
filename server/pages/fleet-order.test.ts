@@ -86,6 +86,8 @@ const runOrderRefused = (
     return result.stderr;
   });
 
+const GOAL = { id: "launch", title: "Launch it", says: "The posts are written." };
+
 const ranked = (...numbers: ReadonlyArray<number>) =>
   JSON.stringify({ order: numbers.map((row) => ({ row, why: `Reason ${row}` })) });
 
@@ -117,7 +119,10 @@ describe("packages/fleet/scripts/order.ts", () => {
       const rows = [
         makeFleetRow(ORIGIN, "arrived", "Arrived", "Codex", 0, 1, ago),
         makeFleetRow(ORIGIN, "still", "Still", "Codex", 0, 1, ago),
-        makeFleetRow(ORIGIN, "asks", "Asks", "Claude", 2, 0, ago, { state: "running" }),
+        makeFleetRow(ORIGIN, "asks", "Asks", "Claude", 2, 0, ago, {
+          state: "running",
+          step: { kind: "working", since: ago },
+        }),
       ];
       const listing = yield* runOrder(fleet, "rows", [rows]);
       assert.include(
@@ -128,9 +133,9 @@ describe("packages/fleet/scripts/order.ts", () => {
       assert.include(
         listing,
         "[1] (changed) Asks\n" +
-          "    Claude · /Users/max/workspace/aviary.asks\n" +
+          "    Claude · /Users/max/workspace/aviary.asks · working (began 1h ago)\n" +
           '    page "Asks"\n' +
-          "      agent: working (last activity 1h ago)\n" +
+          "      agent: has it in hand (last activity 1h ago)\n" +
           '      waiting on the user: "untitled"; "untitled"\n' +
           "    your last reason: Reason 3\n" +
           "[2] Still\n",
@@ -181,8 +186,9 @@ describe("packages/fleet/scripts/order.ts", () => {
           "set",
           [],
           JSON.stringify({
+            goals: [GOAL],
             order: [
-              { row: 1, why: "Reason 1", summary: " It needs\n a name. " },
+              { row: 1, why: "Reason 1", goal: "launch" },
               ...[1, 3, 4, 0].map((row) => ({ row, why: `Reason ${row}` })),
             ],
           }),
@@ -202,9 +208,32 @@ describe("packages/fleet/scripts/order.ts", () => {
         session: "p",
         title: "Prose",
         why: "Reason 1",
-        summary: "It needs a name.",
+        goal: "launch",
         waiting: { questions: ["a:w:0", "b:w:0"], unread: ["b:m0"] },
       });
+
+      // The goals stand, each session under its own, until an order gives them again.
+      const again = yield* runOrder(fleet, "rows", [rows]);
+      assert.include(again, '- launch: "Launch it". The posts are written.\n');
+      assert.include(
+        again,
+        "    your last reason: Reason 1\n    your last goal: launch",
+      );
+      yield* runOrder(fleet, "set", [], ranked(1, 2, 3));
+      const kept = (yield* fleet.readSources)["fleet-order"] as {
+        readonly value: {
+          readonly goals: unknown;
+          readonly order: ReadonlyArray<Record<string, unknown>>;
+        };
+      };
+      assert.deepStrictEqual(kept.value.goals, [GOAL]);
+      assert.deepStrictEqual(
+        kept.value.order.map(({ goal }) => goal),
+        ["launch", undefined, undefined],
+      );
+      yield* runOrder(fleet, "set", [], '{"order": [{"row": 1, "goal": null}]}');
+      const left = (yield* fleet.readSources)["fleet-order"] as typeof kept;
+      assert.isUndefined(left.value.order[0]!["goal"]);
     },
   );
 
@@ -382,7 +411,7 @@ exec ${shellQuote(leafBin)} "$@"`,
           "workspace",
         ),
       );
-      const value = { order: [] };
+      const value = { goals: [], order: [] };
       const harnessesPath = path.join(scriptsDir, "lib", "harnesses.ts");
       const probeScript = `
 import { setData } from ${JSON.stringify(harnessesPath)};

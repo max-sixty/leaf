@@ -326,7 +326,6 @@ describe("agents/page-repair", () => {
           widget: "note",
           verb: "edit",
           detail: { value: "It moves on Tuesday." },
-          answered: true,
         },
       );
       assert.deepStrictEqual(edited, { change: null, written: drafted });
@@ -339,7 +338,6 @@ describe("agents/page-repair", () => {
           widget: "refill",
           verb: "decide",
           detail: { outcome: "accept" },
-          answered: true,
         },
       );
       assert.deepStrictEqual(accepted, { change: null, written: suggested });

@@ -790,7 +790,11 @@ for (const reading of [true, false]) {
           ' <select id="own-choice"><option>Draft</option></select></p>' +
           '<p><label id="own-direct"><input type="checkbox">Include notes</label>' +
           ' <label id="own-nested"><span><input id="own-mark" type="checkbox">' +
-          "</span>Include images</label></p>",
+          "</span>Include images</label></p>" +
+          '<form id="own-form"><button id="own-implicit">Apply</button>' +
+          ' <button id="own-form-btn" type="button">Filter</button>' +
+          ' <button id="own-form-cmd" commandfor="own-form" command="--set">Preset</button>' +
+          ' <button id="own-form-out" form="">Outside</button></form>',
       ),
       { reading },
     );
@@ -801,6 +805,10 @@ for (const reading of [true, false]) {
     for (const [own, leaf] of [
       ["#own", "#press"],
       ["#own-submit", "#commit"],
+      ["#own-implicit", "#commit"],
+      ["#own-form-btn", "#press"],
+      ["#own-form-cmd", "#press"],
+      ["#own-form-out", "#press"],
       ["#own-done", "#done"],
       ["#own-field", "#field"],
     ] as const) {

@@ -15,8 +15,10 @@
    also returns them where a patch moved what they read between scrollers or into a
    closed disclosure.
 
-   Anchoring can't hold three places the user relies on, and one hold keeps each,
-   once, after the change has drawn:
+   Anchoring can't hold four places the user relies on, and one hold keeps each, once,
+   after the change has drawn:
+   - a control the user sets, such as a radio, as the page's own code scrolls the page or
+     closes a section above it in answer (`holdSetting`, below);
    - a control under the user's hands below growth on screen, as an agent's turn
      arriving just above the reply box they type in, or an action joining Page Map
      just above the row they are on, which anchoring keeps still only where its anchor
@@ -110,7 +112,13 @@ import {
   steeredSince,
 } from "../dom/scrolling.js";
 import { followingItsEnd } from "./bounds.js";
-import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
+import {
+  carriersOf,
+  edgeAt,
+  returnTo,
+  scrollChainOf,
+  scrollersOf,
+} from "./scroll-containers.js";
 import {
   closestAcross,
   hostIn,
@@ -121,7 +129,7 @@ import {
   under,
   upFrom,
 } from "../lib/shadow-tree.js";
-import { inChrome } from "../base/ui-marks.js";
+import { authorWrote, inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
@@ -129,23 +137,20 @@ import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
 import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
-import { focusBox, PRESS_FACE } from "../dom/focus-box.js";
+import { focusBox, pressAt, PRESS_FACE } from "../dom/focus-box.js";
 import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { PRESSES } from "../dom/control-selectors.js";
-import { browserScrolls, finishGlides } from "../dom/arrivals.js";
+import { PRESSES, SETTINGS } from "../dom/control-selectors.js";
+import { browserScrolls, finishGlides, watchScrolls } from "../dom/arrivals.js";
 import { pointerAt, pointerRestsAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 // The box a control stands at, where a rule names one, as a hidden stand-in stands where
 // what it stands for is (features/details-shelf.js). The first rule matching the node that
-// names a box decides. The undo takes the rule back.
-const standing = new Set<readonly [string, (node: Element) => Element | null]>();
-export function standsAt(selector: string, at: (node: Element) => Element | null) {
-  const rule = [selector, at] as const;
-  standing.add(rule);
-  return () => void standing.delete(rule);
-}
+// names a box decides.
+const standing: (readonly [string, (node: Element) => Element | null])[] = [];
+export const standsAt = (selector: string, at: (node: Element) => Element | null) =>
+  void standing.push([selector, at]);
 const boxStoodAt = (node: Element) => {
   for (const [selector, at] of standing) {
     const box = node.matches(selector) ? at(node) : null;
@@ -212,7 +217,8 @@ export const recentPlaceInput = () => {
   const at = focused(readAtom);
   return !over || (at !== over.deref() && at !== document.body) ? "focus" : "pointer";
 };
-/** Hears what names the user's place for as long as the root stands. */
+/** Hears what names the user's place, and what they set on the page, for as long as the
+ *  root stands. */
 export const placeInputLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
@@ -229,6 +235,28 @@ export const placeInputLayer = Layer.effectDiscard(
     const capture = { capture: true, passive: true, signal };
     for (const type of ["pointerdown", "pointermove", "wheel"] as const)
       window.addEventListener(type, point, capture);
+    // A control the user sets stays where they pressed it, whatever the page's own code
+    // does in answer (`holdSetting`): `scrollIntoView` and `focus` can scroll every box
+    // around their target, the page included, even from inside an embedded frame, and a
+    // section closing above the control carries it up with nothing scrolled at all. The
+    // user's click decides, so a radio the page's code picks for a Next button holds
+    // nothing, though its `input` is trusted; a range or a select, which a key turns with
+    // no click, is heard by its `input`. A widget keeps the place around the controls it
+    // draws, which can be another: a depth dial keeps the line the user reads instead.
+    let endHold: (() => void) | null = null;
+    const set = (event: Event) => {
+      const at = event.composedPath()[0];
+      if (endHold || !event.isTrusted || !(at instanceof Element)) return;
+      const settings =
+        event.type === "click" ? SETTINGS : "input[type='range'], select";
+      const press = pressAt(at);
+      if (!press?.control?.matches(settings) || !authorWrote(press.box)) return;
+      endHold = holdSetting(focusBox(press.box) ?? press.box, () => {
+        endHold = null;
+      });
+    };
+    for (const type of ["click", "input"]) window.addEventListener(type, set, capture);
+    yield* Effect.addFinalizer(() => Effect.sync(() => endHold?.()));
     const named = () => scrollsAtFocus.set(scrollChoices());
     window.addEventListener(
       "keydown",
@@ -602,6 +630,55 @@ export function holdUserPlace(holds: (place: Element | Range) => boolean = () =>
   };
 }
 
+// How long after a press first draws the page's code may still answer it by scrolling:
+// Firefox starts a smooth scroll some frames later, and code may wait on a message or a
+// short request. Short, since the page hears a wheel over an embedded frame, or a drag of
+// Firefox's scrollbar, only as a scroll, which the hold would undo.
+const ANSWER_MS = 300;
+// Keeps `control`, which the user is setting, where it stands on screen until `ANSWER_MS`
+// have passed, the user acts again, or Leaf or a change of the address's fragment takes
+// them somewhere. A control no scroll moves, as one in a stuck bar, leaves what the user
+// reads to be kept, from a scroll alone, since what the setting itself lays out anew may
+// move it. The return ends the hold. Null where nothing is held.
+function holdSetting(control: Element, ended: () => void) {
+  const rides = placeOf(control);
+  let place = rides ?? readingAt(document.body);
+  const boxes = [...scrollersOf(place)];
+  if (!place || boxes.some(browserScrolls)) return null;
+  // A box the page's CSS makes scroll goes where the page's code scrolls it, so the box
+  // is what stays (reading-regions.js).
+  for (const box of scrollChainOf(placeHolder(place))) {
+    if (box === boxes[0]) break;
+    place = box;
+  }
+  // Each region takes back its own scroll, outermost first: it holds the next one in, and
+  // the innermost holds the place.
+  const holds = [place, ...boxes.slice(0, -1)].map(holdPlaceOf).reverse();
+  const choices = scrollChoices();
+  const { hash } = location;
+  const keep = () => {
+    if (location.hash !== hash || steeredSince(choices)) end();
+    else for (const hold of holds) hold();
+  };
+  const unwatch = watchScrolls((box) => {
+    if (box && boxes.includes(box) && browserScrolls(box)) keep();
+  });
+  const unhear = onUserInput(({ type }) => type !== "input" && end());
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const frame = nextRender(() => {
+    timer = setTimeout(end, ANSWER_MS);
+    if (rides) keep();
+  });
+  const end = () => {
+    unwatch();
+    unhear();
+    cancelRender(frame);
+    clearTimeout(timer);
+    ended();
+  };
+  return end;
+}
+
 /** The document root's hold on the user's place across what Effect UI draws of a
  *  reading (the header): around each flush from the reading's adoption to the frame it
  *  draws in. A revision's place on the page is version continuity's to keep
@@ -614,20 +691,24 @@ export const ReadingPlace = flushSubscription(
     let frame: number | null = null;
     let holds: typeof standsInWindow | undefined;
     let keep: (() => void) | null = null;
+    // Safari holds the reader's words still from a place it notes before a layout, except a
+    // layout it runs inside a style update, as an answer's can be. So a reading gets a
+    // layout of its own before it draws, which notes the place, and one after, which
+    // brings the page back to it. Changing the live region's width, which nobody sees,
+    // makes each.
+    const layOut = () => {
+      const said = document.querySelector<HTMLElement>("body > .lf-chrome > .lf-live");
+      if (!said) return;
+      said.style.width = said.style.width ? "" : "2px";
+      void said.offsetWidth;
+    };
     const open = (which?: typeof standsInWindow) => {
       if (which || frame === null) holds = which;
       if (frame !== null) return;
-      // Safari holds the reader's words still from a place it notes before a layout,
-      // except a layout it runs inside a style update, as an answer's can be. Changing the
-      // live region's width, which nobody sees, gives Safari a layout of its own to note
-      // the place in, so an answer above the reader doesn't move the page.
-      const said = document.querySelector<HTMLElement>("body > .lf-chrome > .lf-live");
-      if (said) {
-        said.style.width = said.style.width ? "" : "2px";
-        void said.offsetWidth;
-      }
+      layOut();
       frame = nextRender(() => {
         frame = null;
+        layOut();
       });
     };
     // Heard as the reading is adopted, since one that draws nothing would otherwise leave

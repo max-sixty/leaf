@@ -69,7 +69,7 @@ import {
   threadStateAtom,
 
 } from "../records/thread/state.js";
-import { offlineInteractive } from "../state/context.js";
+import { DocumentConfig } from "../state/context.js";
 import { applicationState, reachAtom } from "../state/semantic-state.js";
 import { firstUnreadIn, hasUnread, moved, versionKey } from "../state/thread/model.js";
 import { InteractionLog } from "../transport/interaction-log.js";
@@ -360,7 +360,8 @@ const tracking = Effect.gen(function* () {
     };
   }
 
-  if (!offlineInteractive) {
+  const config = yield* DocumentConfig;
+  if (!config.offlineInteractive) {
     const signal = yield* Effect.abortSignal;
     addEventListener("focus", scheduleScan, { signal });
     addEventListener("blur", resetExposure, { signal });

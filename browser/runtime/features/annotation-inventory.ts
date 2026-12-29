@@ -92,7 +92,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { placeOf, questionBound } from "../records/current-target.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
-import { isTask } from "../state/work/source.js";
+import { hasSource } from "../state/work/source.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   changeAccount,
@@ -927,7 +927,7 @@ export function createAnnotationInventory({
     // A thread's task is its thread's attention (above); the page's is the floating
     // panel's.
     for (const task of reading.work.all) {
-      if (!isTask(task) || task.source.kind !== "task") continue;
+      if (!hasSource(task, "task")) continue;
       if (task.state === "ended") continue;
       const { subject } = task.source;
       if (

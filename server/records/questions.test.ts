@@ -26,7 +26,8 @@ import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
-import { answered, collection } from "./standing";
+import { collection } from "../../browser/runtime/lib/work-standing";
+import { answered } from "./standing";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
 
 type Command = Readonly<Record<string, unknown>>;

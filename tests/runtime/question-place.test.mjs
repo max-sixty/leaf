@@ -17,11 +17,8 @@ import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
 import { locationAt } from "/runtime/records/walks.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
-import {
-  isTask,
-  questionContexts,
-  questionPlaceNames,
-} from "/runtime/state/work/source.js";
+import { isTask } from "/runtime/lib/work-standing.js";
+import { questionContexts, questionPlaceNames } from "/runtime/state/work/source.js";
 import { servedWorkListRow, servedState, servedThread } from "../served.mjs";
 
 // A list of questions with the indexes the page's inventory publishes.

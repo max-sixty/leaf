@@ -10,6 +10,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
 import type { Inline } from "../lib/inline.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
+import { isTask } from "../lib/work-standing.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { answeredInWords } from "../records/questions/model.js";
 import { questionWord } from "../records/questions/answer.js";
@@ -23,7 +24,7 @@ import {
   type CurrentWorkListItem as WorkListItem,
   type PlanStep,
 } from "../state/work-list-api.js";
-import { hasSource, isTask, type Question } from "../state/work/source.js";
+import { hasSource, type Question } from "../state/work/source.js";
 import type { ServedSubject } from "../../types/contract.js";
 import { workListTitleWith } from "./work-list-title.js";
 

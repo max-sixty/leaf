@@ -92,6 +92,7 @@ import { atLayoutPrecision } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { userScrollsAcross } from "/runtime/lib/scroll-range.js";
+import { walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { counted } from "/runtime/lib/words.js";
 
@@ -141,10 +142,8 @@ const cardNodesOf = (children                                   )               
   (children ?? []).filter(isCardNode);
 
 const sourceContainsId = (node               , targetId        )          => {
-  if (node.attrs.id === targetId) return true;
-  if (node.tag === "template" || node.opaque) return false;
-  for (const child of node.children)
-    if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
+  for (const element of walkSourceElements([node]))
+    if (element.attrs.id === targetId) return true;
   return false;
 };
 

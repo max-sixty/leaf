@@ -80,13 +80,6 @@ test.use({ watchShifts: false });
 
 const { defaultBrowserType: _webkitType, ...IPHONE_15 } = devices["iPhone 15"];
 
-const FIREFOX_PREFS = {
-  "ui.prefersReducedMotion": 0,
-  "privacy.bounceTrackingProtection.mode": 0,
-  "dom.events.testing.asyncClipboard": true,
-  "mousewheel.transaction.timeout": 0,
-} as const;
-
 const PICTURE = "![Attached image](/media/051bee487bfb5d13.png)";
 const PICTURED =
   "Fit the north bracket first.  The south one hangs from it, and its " +
@@ -833,7 +826,7 @@ for (const scale of ["1.5", "2"] as const) {
   test(
     `a rewrite keeps its words where a scaled screen drew them (${scale})`,
     { tag: "@firefox" },
-    async ({ browserName, cpuThrottle, serve }) => {
+    async ({ browserName, cpuThrottle, launchOptions, serve }) => {
       test.skip(
         browserName !== "firefox",
         "exercises Firefox device-pixel layout snapping via layout.css.devPixelsPerPx",
@@ -853,8 +846,9 @@ for (const scale of ["1.5", "2"] as const) {
       await withLaunchedWatchedBrowser(
         () =>
           firefox.launch({
+            ...launchOptions,
             firefoxUserPrefs: {
-              ...FIREFOX_PREFS,
+              ...launchOptions.firefoxUserPrefs,
               "layout.css.devPixelsPerPx": scale,
             },
           }),

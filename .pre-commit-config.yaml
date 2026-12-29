@@ -60,8 +60,9 @@ repos:
     rev: v10.9.1
     hooks:
       # ESLint runs its own workers, so pre-commit's one process per core would start a
-      # full set of them in each. `leaf-lint` and `typos` set `require_serial` too: one
-      # process reads the whole tree sooner than a process per core can start.
+      # full set of them in each. `leaf-lint` and `typos` set `require_serial` to
+      # save memory: `typos` alone holds 5 GB as a process per core on 18 cores, and
+      # 1 GB as one process, for 3 s more.
       - id: eslint
         stages: [manual]
         require_serial: true

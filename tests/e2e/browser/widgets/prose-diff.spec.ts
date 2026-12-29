@@ -279,8 +279,9 @@ test("prose diff renders coalesced Markdown, preserves tables, typesets math, fo
 
   // Rendered prose words in light DOM accept normal word-selection comments. A drag from a
   // new word takes it whole and leaves the word it replaced, which stands flush before it.
+  // A drag to the sentence's last word takes its full stop, whatever edits it crosses.
   const from = await wordPoint(editedP.locator("ins").first(), "have");
-  const to = await wordPoint(editedP, "judge");
+  const to = await wordPoint(editedP, "important");
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 4 });
@@ -295,7 +296,9 @@ test("prose diff renders coalesced Markdown, preserves tables, typesets math, fo
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments).toHaveLength(1);
   expect(comments[0]?.["text"]).toBe("Tighten this phrasing");
-  expect(comments[0]?.["anchor"]).toMatchObject({ quote: "have to judge" });
+  expect(comments[0]?.["anchor"]).toMatchObject({
+    quote: expect.stringMatching(/^have to judge .* important\.$/s),
+  });
 
   // Updating `after` to match `before` updates live to "No changes".
   await served.setData("after-doc", { name: "README.md", text: BEFORE_MD });

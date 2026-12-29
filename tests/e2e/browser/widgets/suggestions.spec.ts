@@ -127,7 +127,7 @@ test("a reply stays in its card as a version wraps its paragraph in the page's f
 }) => {
   const plan = '<p id="plan">We leave on Friday, with the tents.</p>';
   const served = await serve(leafPage("Plan", plan));
-  const thread = appendComment(served, "How long is it?", {
+  const thread = await appendComment(served, "How long is it?", {
     anchor: { element: "plan" },
   });
   await openPage(page, served.baseUrl);

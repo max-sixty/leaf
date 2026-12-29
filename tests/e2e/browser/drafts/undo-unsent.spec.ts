@@ -70,7 +70,7 @@ const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
 // The page with one thread open in the panel, whose comment is the user's.
 async function openThreadOn(page: Page, serve: ServeFixture) {
   const served = await serve(PAGE);
-  const root = appendComment(served, ASKED, { anchor: { element: "keep" } });
+  const root = await appendComment(served, ASKED, { anchor: { element: "keep" } });
   await openPage(page, served.baseUrl);
   const thread = await openPanelThread(page, root);
   await pressKeys(page, "Escape");
@@ -307,7 +307,7 @@ test("two quick undos take two replies the log holds, past a message read betwee
 }) => {
   const { served, root, thread, reply } = await openThreadOn(page, serve);
   await sending(page, "the first reply", () => sendReply(page, "Make it five."));
-  appendAgentReply(served, root, "Noted.");
+  await appendAgentReply(served, root, "Noted.");
   served.nudge();
   await expect
     .poll(async () => (await served.readEvents()).at(-1)?.kind, {
@@ -498,7 +498,7 @@ test("a reply the agent answered is marked in the press that takes it back, then
   const { served, thread, reply } = await openThreadOn(page, serve);
   await sending(page, "the reply", () => sendReply(page, "Make it five."));
   const { id } = (await served.readEvents()).findLast(({ kind }) => kind === "reply")!;
-  appendAgentReply(served, String(id), "Five it is.");
+  await appendAgentReply(served, String(id), "Five it is.");
   await expect(thread.locator(".lf-msg")).toHaveCount(3);
   const held = await holdSends(page);
   await undo(page);
@@ -810,7 +810,7 @@ for (const [stands, drafts] of [
   }) => {
     const { served, root, thread, reply } = await openThreadOn(page, serve);
     if (stands !== "nothing") {
-      appendAgentReply(served, root, "Reading the policy.", {
+      await appendAgentReply(served, root, "Reading the policy.", {
         ephemeral: stands === "the agent's progress",
       });
       await expect(thread).toContainText("Reading the policy");
@@ -854,7 +854,7 @@ for (const left of ["taken back", "refused"] as const)
     serve,
   }) => {
     const served = await serve(PAGE);
-    const root = appendComment(served, ASKED, { anchor: { element: "keep" } });
+    const root = await appendComment(served, ASKED, { anchor: { element: "keep" } });
     await openPage(page, served.baseUrl);
     const card = await openMarginCard(page, root, "keep");
     const reply = textField(card, { name: "Reply", exact: true });

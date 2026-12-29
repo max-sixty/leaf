@@ -7,7 +7,7 @@ import {
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage, runLeaf } from "../harness/serve.ts";
+import { leafPage } from "../harness/serve.ts";
 import { openPage, sending } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
@@ -101,14 +101,16 @@ test("words read in their own direction", ALL_ENGINES, async ({ browser, serve }
       const served = await serve(
         source.replace("</main>", `<p id="other">${words}</p></main>`),
       );
-      const root = served.appendEvent({
-        kind: "comment",
-        author: "agent",
-        agent: "Claude",
-        revision: 1,
-        text: words,
-        anchor: { element: "other", quote: words },
-      }).id;
+      const root = (
+        await served.appendEvent({
+          kind: "comment",
+          author: "agent",
+          agent: "Claude",
+          revision: 1,
+          text: words,
+          anchor: { element: "other", quote: words },
+        })
+      ).id;
       const page = await browser.newPage();
       await page.addInitScript(KEEP_ROOTS);
       await openPage(page, served.url);
@@ -189,7 +191,7 @@ test(
 test(
   "a long Arabic title is cut at its end",
   ALL_ENGINES,
-  async ({ browser, isolatedSession, serve }) => {
+  async ({ browser, serve }) => {
     const served = await serve(
       PAGES.ltr[0].replace(
         "</main>",
@@ -197,11 +199,7 @@ test(
       ),
     );
     const leaf = async (...args: string[]) =>
-      (
-        JSON.parse(
-          (await runLeaf(args, isolatedSession.env)).trim().split("\n").at(-1)!,
-        ) as { id: string }
-      ).id;
+      (await served.leafJson<{ id: string }>(args)).id;
     const goal = await leaf("task", "create", served.pageDir, "page", "--title", LONG);
     await leaf(
       "task",

@@ -11,9 +11,10 @@ import {
   makeFinding,
   readProbeFinding,
 } from "./findings";
-import { formatRenderFinding, formatScreensJson } from "./format-finding";
+import { formatRenderFinding } from "./format-finding";
 import { outputFindings } from "./output-findings";
 import { rendered, tryPlaywright, waitUntilReady } from "./probes";
+import { formatScreensJson } from "./screens";
 
 describe("render/findings", () => {
   it("constructs, deduplicates order-independently via Effect Equal, and formats console summaries", () => {

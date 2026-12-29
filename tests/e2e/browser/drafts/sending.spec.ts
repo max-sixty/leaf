@@ -134,7 +134,7 @@ async function openHeldPassageComment(
 
 async function openHeldPanelReply(page: Page, serve: ServeFixture) {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Which job comes first?");
+  const root = await appendComment(served, "Which job comes first?");
   const held = await openWithHeldEvents(page, served.url);
   await openPanelThread(page, root);
   return { served, held, reply: page.locator(PANEL_REPLY) };
@@ -528,7 +528,7 @@ test("a page comment refused after another thread opened says where its words wa
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const other = appendComment(served, "Which job comes first?");
+  const other = await appendComment(served, "Which job comes first?");
   const held = await openWithHeldEvents(page, served.url);
   const words = "The page comment the server will refuse.";
   const box = await pageComment(page);
@@ -839,7 +839,7 @@ for (const [subject, send] of [
       const served = await serve(subject === "answer" ? QUESTION_PAGE : JOURNEY_V1);
       const said =
         subject === "rewrite"
-          ? appendComment(served, "Fit the bracket.", { id: "said" })
+          ? await appendComment(served, "Fit the bracket.", { id: "said" })
           : null;
       const held = await openWithHeldEvents(page, served.url);
       let box: Locator;
@@ -939,12 +939,12 @@ test("replies under two refused page comments both come back", async ({
   const secondRoute = await held.next();
   await refuseRoute(page, secondRoute);
   await held.release();
-  const general = (await storedDraft(page, "general")) ?? {};
-  expect((general.text ?? "").split("\n\n").sort()).toEqual([
+  const general = await storedDraft(page, "general");
+  expect((general?.text ?? "").split("\n\n").sort()).toEqual([
     "Comment 1.",
     "Comment 2.",
   ]);
-  expect((general.held ?? "").split("\n\n").sort()).toEqual(["Child 1", "Child 2"]);
+  expect((general?.held ?? "").split("\n\n").sort()).toEqual(["Child 1", "Child 2"]);
   await consumeBrowserErrors(
     page,
     httpErrorConsole(400),
@@ -1088,7 +1088,7 @@ test("every message send says so to a user listening", async ({ page, serve }) =
 
 test("a first answer leaves a later send's words masked", async ({ page, serve }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1202,7 +1202,7 @@ test("a held reply send leaves the panel closed", async ({ page, serve }) => {
 
 test("a held reply send preserves a later scroll", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const [root] = seedPanelThreads(served, 1, 0, 20);
+  const [root] = await seedPanelThreads(served, 1, 0, 20);
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const view = await openPanelThread(page, root!);
@@ -1383,7 +1383,7 @@ test("a held thread send cannot clear a newer raw draft", async ({
   serve,
 }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1503,18 +1503,20 @@ for (const gesture of ["comment", "rewrite"] as const) {
     const served = await serve(LONG_PAGE);
     const words = "Words the user wrote, then took back.";
     const sent = gesture === "comment" ? words : "The words first sent.";
-    const root = appendComment(served, sent, { anchor: { element: "p3" } });
+    const root = await appendComment(served, sent, { anchor: { element: "p3" } });
     if (gesture === "rewrite") {
       let base = root;
       for (const text of ["The first rewrite.", words]) {
-        base = served.appendEvent({
-          kind: "edit",
-          author: "user",
-          revision: 1,
-          message: root,
-          base,
-          text,
-        }).id;
+        base = (
+          await served.appendEvent({
+            kind: "edit",
+            author: "user",
+            revision: 1,
+            message: root,
+            base,
+            text,
+          })
+        ).id;
       }
     }
     await openPage(page, served.url);

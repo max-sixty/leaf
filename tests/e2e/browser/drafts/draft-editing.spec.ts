@@ -3679,7 +3679,7 @@ test("a comment's mark stays beside its words as their draft opens", async ({
   const served = await serve(
     leafPage("Letter", oneDraft("Reply", "note", paragraphs.join("\n\n"))),
   );
-  appendComment(served, "Or Monday?", {
+  await appendComment(served, "Or Monday?", {
     anchor: { element: "note", quote: "Ring us on Friday." },
   });
   await openPage(page, served.url);
@@ -4223,7 +4223,7 @@ test("a click on a reply's draft opens it in the panel", async ({ page, serve })
   // surface, marked as generated chrome, and a draft that took that mark for a press
   // of its own would leave the click to it, so only its pencil would open it.
   const served = await serve(leafPage("Reply draft", "<h1>Reply draft</h1>"));
-  const question = appendComment(served, "Could you draft the note?");
+  const question = await appendComment(served, "Could you draft the note?");
   await served.postReply(
     { responds: question },
     'Here it is:\n\n<lf-draft id="reply-draft">\n<pre>The note to send.</pre></lf-draft>',

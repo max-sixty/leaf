@@ -354,10 +354,10 @@ test("a row says whether it takes a reply or the message sent again", async ({
   const bench = await open(SECTION_PAGE_HTML);
   const comment = (text: string) =>
     appendComment(bench, text, { anchor: { element: "roaring-fig" } });
-  await bench.postReply({ responds: comment("Is it warm?") }, "Which run?", {
+  await bench.postReply({ responds: await comment("Is it warm?") }, "Which run?", {
     question: true,
   });
-  await bench.failAnswer(comment("Is it cold?"));
+  await bench.failAnswer(await comment("Is it cold?"));
   const queue = await open(INBOX_QUEUE_HTML, "inbox");
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await openPage(page, queue.baseUrl);

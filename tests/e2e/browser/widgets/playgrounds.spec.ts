@@ -958,7 +958,7 @@ test("a secret typed in a playground stays in its field", async ({
   // The agent hears of the settings that stand along with the comment.
   const tuned = (await actions(served)).findLast((e) => e.widget === "account")!;
   const frozen = [asked.id, tuned.id].map((id) => served.freezeEvent(id));
-  await onlyInTheirFields((await Promise.all(frozen)).join(""));
+  await onlyInTheirFields(JSON.stringify(await Promise.all(frozen)));
 
   for (const [name, values] of [
     ["account", { who: "Ada" }],
@@ -972,10 +972,7 @@ test("a secret typed in a playground stays in its field", async ({
   expect(await shown()).toEqual({ ...typed, who: "Ada" });
 
   const copyPath = path.join(isolatedSession.dir, "copy.html");
-  await runLeaf(
-    ["page", "export", served.pageDir, "--runtime", "-o", copyPath],
-    isolatedSession.env,
-  );
+  await served.run(["page", "export", served.pageDir, "--runtime", "-o", copyPath]);
   await onlyInTheirFields(fs.readFileSync(copyPath, "utf8"));
 
   await reloadReady(page);
@@ -4750,7 +4747,7 @@ test("a setting tried is never marked as on its way to the agent", async ({
   serve,
 }) => {
   const served = await serve(PLAYGROUND_PAGE);
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const pg = page.locator("#card-playground");

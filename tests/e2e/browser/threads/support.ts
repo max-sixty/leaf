@@ -11,12 +11,7 @@ import {
   PANEL_THREAD,
 } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
-import {
-  leafPage,
-  runLeaf,
-  type ServedPage,
-  type ServeFixture,
-} from "../../harness/serve.ts";
+import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
 import { evaluateProbe } from "../../harness/waits.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
@@ -135,21 +130,21 @@ export function optionsGroup(
   return `<lf-group id="${gid}" label="${label}">\n<h3 id="${gid}-h">${label}</h3><lf-options id="${oid}">${opts}</lf-options></lf-group>`;
 }
 
-export function seedPanelThreads(
+export async function seedPanelThreads(
   served: ServedPage,
   threads: number,
   longIndex: number | null = null,
   messages = 12,
-): string[] {
+): Promise<string[]> {
   const roots: string[] = [];
   for (let i = 0; i < threads; i += 1) {
-    const root = appendComment(served, `Thread ${i} opening. ${LANDING_WORDS}`);
+    const root = await appendComment(served, `Thread ${i} opening. ${LANDING_WORDS}`);
     roots.push(root);
     const turns = i === longIndex ? messages : 2;
     for (let turn = 1; turn < turns; turn += 1) {
       const text = `Turn ${turn} of thread ${i}. ${LANDING_WORDS}`;
-      if (turn % 2 === 1) appendAgentReply(served, root, text);
-      else appendUserReply(served, root, text);
+      if (turn % 2 === 1) await appendAgentReply(served, root, text);
+      else await appendUserReply(served, root, text);
     }
   }
   return roots;
@@ -170,18 +165,18 @@ export function appendEdit(
   });
 }
 
-export async function summarizeThread(
-  dir: string,
+export function summarizeThread(
+  served: Pick<ServedPage, "pageDir" | "leafJson">,
   first: string,
   last: string,
   text: string,
-  env: NodeJS.ProcessEnv,
   label?: string,
+  env?: NodeJS.ProcessEnv,
 ): Promise<{ readonly id: string }> {
   const args = [
     "thread",
     "summarize",
-    dir,
+    served.pageDir,
     "--from",
     first,
     "--through",
@@ -190,7 +185,10 @@ export async function summarizeThread(
     text,
   ];
   if (label !== undefined) args.push("--label", label);
-  return JSON.parse(await runLeaf(args, env)) as { readonly id: string };
+  return served.leafJson<{ readonly id: string }>(
+    args,
+    env !== undefined ? { env } : undefined,
+  );
 }
 
 /** Wait until the margin card has stopped moving. */
@@ -240,7 +238,7 @@ export async function longDiffThread(
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,79 +1,79 @@\n" +
       `-return "old"\n+return "new"\n${lines}`,
   );
-  const root = appendComment(served, "Keep this check beside the changed line.", {
+  const root = await appendComment(served, "Keep this check beside the changed line.", {
     anchor: {
       element: "patch",
       datum: JSON.stringify(["app.py", "new", 'return "new"']),

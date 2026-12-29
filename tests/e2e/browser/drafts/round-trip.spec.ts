@@ -190,7 +190,7 @@ test("acknowledged decisions still survive v2 with untouched markup", async ({
   });
   await postDraftEdit(served, "draft-ops", DRAFT_EDITED, 1);
   const before = await served.readEvents();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "pickup",
     author: "page",
     attention: false,
@@ -199,7 +199,7 @@ test("acknowledged decisions still survive v2 with untouched markup", async ({
     session: null,
     turn: null,
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "ack",
     author: "page",
     attention: false,

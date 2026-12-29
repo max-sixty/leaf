@@ -67,7 +67,7 @@ test("a written comment keeps its originating agent", async ({
     ],
     { ...unclaimed, LEAF_SESSION_ID: "codex", LEAF_AGENT: "Codex" },
   );
-  await claimPage(served.pageDir, env);
+  await claimPage(served, env);
   await openPage(page, served.url);
   await page.waitForFunction(quoteDrawn);
   await expectOpenThreads(page, 1);
@@ -94,14 +94,14 @@ test("a written comment keeps its originating agent", async ({
 
 const answered = (question: string, answer: string) => [
   {
-    kind: "comment",
+    kind: "comment" as const,
     id: "c-ask",
     author: "user" as const,
     revision: 1,
     text: question,
   },
   {
-    kind: "reply",
+    kind: "reply" as const,
     id: "r-answer",
     author: "agent" as const,
     parent: "c-ask",

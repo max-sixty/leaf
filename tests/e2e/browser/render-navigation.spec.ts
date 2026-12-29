@@ -60,7 +60,7 @@ const PHOTO_THREAD = "2be2443f0bb6cc49fc86b52f340e6073";
 const PHOTO_QUESTION = "99c0fe07394842658a16eaeb73300ca8";
 const WORKSHOP_THREAD_EVENTS = [
   {
-    kind: "comment",
+    kind: "comment" as const,
     author: "agent" as const,
     agent: "Codex",
     revision: 1,
@@ -70,7 +70,7 @@ const WORKSHOP_THREAD_EVENTS = [
     ts: "2026-09-02T00:12:33-07:00",
   },
   {
-    kind: "comment",
+    kind: "comment" as const,
     author: "agent" as const,
     agent: "Codex",
     revision: 1,
@@ -80,7 +80,7 @@ const WORKSHOP_THREAD_EVENTS = [
     ts: "2026-09-02T00:12:33-07:00",
   },
   {
-    kind: "thread_title",
+    kind: "thread_title" as const,
     author: "agent" as const,
     agent: "Codex",
     thread: PHOTO_THREAD,
@@ -88,7 +88,7 @@ const WORKSHOP_THREAD_EVENTS = [
     ts: "2026-09-02T00:12:33-07:00",
   },
   {
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Codex",
     parent: PHOTO_THREAD,
@@ -99,7 +99,7 @@ const WORKSHOP_THREAD_EVENTS = [
     ts: "2026-09-02T00:12:55-07:00",
   },
   {
-    kind: "reply",
+    kind: "reply" as const,
     author: "agent" as const,
     agent: "Codex",
     parent: PHOTO_THREAD,

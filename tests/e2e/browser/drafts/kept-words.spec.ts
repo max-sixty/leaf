@@ -1100,9 +1100,9 @@ test.describe("kept unsent words and acts across outages", () => {
       isolatedSession.env,
       TRIP_PAGE,
       async ({ served, user, port, baseUrl, outage, reopen }) => {
-        const settled = appendComment(served, "Is the harbour open?");
-        const asked = appendComment(served, "Can we sail?");
-        appendAgentReply(served, asked, "Shall I book?", {
+        const settled = await appendComment(served, "Is the harbour open?");
+        const asked = await appendComment(served, "Can we sail?");
+        await appendAgentReply(served, asked, "Shall I book?", {
           markup: choice("book", "Yes", "No"),
           question: true,
         });

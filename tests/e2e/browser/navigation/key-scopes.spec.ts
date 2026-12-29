@@ -180,7 +180,7 @@ async function backGestureWithBrowserBack(page: Page): Promise<void> {
 
 test("a walked thread leaves through what holds it", async ({ page, serve }) => {
   const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
-  const asked = appendComment(served, "Is this the passage you meant?", {
+  const asked = await appendComment(served, "Is this the passage you meant?", {
     author: "agent",
     anchor: { element: "p2", quote: "neighbouring block" },
   });
@@ -255,7 +255,7 @@ test("the thread walk goes on from the place the panel holds", async ({
   serve,
 }) => {
   const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
-  appendComment(served, "Is this the passage you meant?", {
+  await appendComment(served, "Is this the passage you meant?", {
     author: "agent",
     anchor: { element: "p2", quote: "neighbouring block" },
   });
@@ -278,11 +278,11 @@ test("the thread walk goes on from a seated thread the panel holds", async ({
   serve,
 }) => {
   const served = await serve(SEATED_THEN_BLOCK);
-  const seated = appendComment(served, "On the task", {
+  const seated = await appendComment(served, "On the task", {
     author: "agent",
     anchor: { element: "jobs" },
   });
-  const after = appendComment(served, "On the block", {
+  const after = await appendComment(served, "On the block", {
     author: "agent",
     anchor: { element: "p2", quote: "neighbouring block" },
   });
@@ -385,7 +385,7 @@ test("a view reached from another view leaves both of them shut", async ({
 </main>`,
   );
   const served = await serve(html);
-  appendComment(served, "A thread");
+  await appendComment(served, "A thread");
   await openPage(page, served.url);
   await resized(page, 1280, 800);
 
@@ -504,7 +504,7 @@ test("the arrows say which way the section under the user goes", async ({
   await page.keyboard.press(" ");
   await expect(row).toHaveAttribute("aria-expanded", "false");
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: "c-diff",
     author: "agent",
@@ -968,14 +968,14 @@ test("keys answered by page or chrome handlers take no step of leaf's", async ({
 
 test("a widget in a message keeps a key it answers", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: "c-film",
     author: "user",
     revision: 1,
     text: "Show me the film.",
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: "c-film",
@@ -1943,8 +1943,8 @@ for (const owner of ["draft", "rewrite"] as const) {
     }
 
     const served = await serve(THREAD_DIFF_PAGE);
-    const mine = appendComment(served, "Fit the north bracket.");
-    appendAgentReply(served, mine, "Fitted.", { responds: mine });
+    const mine = await appendComment(served, "Fit the north bracket.");
+    await appendAgentReply(served, mine, "Fitted.", { responds: mine });
     await openPage(page, served.url);
     await resized(page, 1400, 900);
     const thread = await openPanelThread(page, mine);
@@ -2316,7 +2316,7 @@ test("declaring controls expose their own Space/Escape bindings without generic 
     '<lf-draft id="plan"><pre>Ship it.</pre></lf-draft></main>',
   );
   const served = await serve(html);
-  appendComment(served, "A thread.");
+  await appendComment(served, "A thread.");
   await openPage(page, served.url);
   await resized(page, 1920, 900);
 

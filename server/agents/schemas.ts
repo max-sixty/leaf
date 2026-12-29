@@ -3,9 +3,9 @@
  * sessions, claims, deliveries, completions, and the sandbox bridge.
  *
  * State-home records (`SESSION_LIFECYCLE@70`, `PAGE_CLAIM@68`,
- * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`, `ANTIGRAVITY_APP@67`)
- * and per-session operational state (`SESSION_STATE@2`) decode timestamps
- * directly to `DateTime.Utc`.
+ * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`,
+ * `ANTIGRAVITY_ENDPOINT@1`) and per-session operational state
+ * (`SESSION_STATE@3`) decode timestamps directly to `DateTime.Utc`.
  */
 import { DateTime, Option, Schema } from "effect";
 import { NonNegativeInt, PositiveInt } from "../platform/util";
@@ -144,17 +144,39 @@ export const SESSION_CHANGES = defineRecord({
   mode: 0o600,
 });
 
-const AntigravityEndpointSchema = Schema.Struct({
-  address: Schema.NonEmptyString,
-  token: Schema.String,
+const AntigravityEndpointRecordSchema = Schema.Struct({
   pid: Schema.Int,
+  address: Schema.optionalKey(Schema.NonEmptyString),
+  token: Schema.optionalKey(Schema.String),
   exe: Schema.optionalKey(Schema.String),
   appData: Schema.optionalKey(Schema.String),
+  sidecar: Schema.optionalKey(Schema.Boolean),
 });
-export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
+export type AntigravityEndpointRecord = typeof AntigravityEndpointRecordSchema.Type;
+
+export interface AntigravityEndpoint {
+  readonly address: string;
+  readonly token: string;
+  readonly pid: number;
+  readonly exe?: string | undefined;
+  readonly appData?: string | undefined;
+  readonly sidecar?: boolean | undefined;
+}
 
 /**
- * Unified per-session operational state (`sessions/<key>.state@2.json`, mode
+ * Per-PID Antigravity Language Server record (`antigravity/<pid>@1.json`,
+ * mode `0o600`), published by Leaf's Desktop sidecar (`sidecars/leaf/state.mjs`)
+ * and passively refreshed by any `leaf` CLI run inside Antigravity.
+ */
+export const ANTIGRAVITY_ENDPOINT = defineRecord({
+  kind: "antigravity-endpoint",
+  since: 1,
+  schema: AntigravityEndpointRecordSchema,
+  mode: 0o600,
+});
+
+/**
+ * Unified per-session operational state (`sessions/<key>.state@3.json`, mode
  * `0o600`, serialized under `sessions/<key>.delivery.lock`).
  *
  * Optional fields use `Schema.optional` so setting any field to `undefined`
@@ -166,7 +188,7 @@ const SessionStateSchema = Schema.Struct({
   pointed: Schema.optional(PointedPagesSchema),
   dialogSince: Schema.optional(AwareDateTimeUtc),
   queuedLines: Schema.optional(Schema.Array(Schema.String)),
-  antigravityEndpoint: Schema.optional(AntigravityEndpointSchema),
+  endpointAskedPid: Schema.optional(Schema.Int),
   lastWake: Schema.optional(LastWakeSchema),
   wokenByPage: Schema.optional(Schema.Record(Schema.String, PageWakeCountSchema)),
   nudgeBackoff: Schema.optional(Schema.Record(Schema.String, NudgeBackoffSchema)),
@@ -177,7 +199,7 @@ export type SessionState = typeof SessionStateSchema.Type;
 
 export const SESSION_STATE = defineRecord({
   kind: "session-state",
-  since: 2,
+  since: 3,
   schema: SessionStateSchema,
   mode: 0o600,
 });
@@ -236,21 +258,6 @@ export const BRIDGE_SESSION = defineRecord({
   kind: "bridge-session",
   since: 1,
   schema: BridgeSessionRecordSchema,
-});
-
-/**
- * Antigravity Desktop App language server PID written by Leaf's sidecar
- * (`sidecars/leaf/state.mjs`). Kept at `@67` for sidecar compatibility.
- */
-const AntigravityAppRecordSchema = Schema.Struct({
-  pid: Schema.Int,
-});
-
-export const ANTIGRAVITY_APP = defineRecord({
-  kind: "antigravity-app",
-  since: 67,
-  schema: AntigravityAppRecordSchema,
-  mode: 0o600,
 });
 
 const DeliveryEventRefSchema = Schema.Struct({

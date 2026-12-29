@@ -746,7 +746,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     yield* Effect.forkIn(
       sessions
         .retireDead((rec) => harnesses.ownerLives(rec.owner, rec, rec.id))
-        .pipe(Effect.asVoid, Effect.ignore),
+        .pipe(Effect.andThen(harnesses.retireDead), Effect.asVoid, Effect.ignore),
       scope,
     );
     yield* Effect.forkIn(

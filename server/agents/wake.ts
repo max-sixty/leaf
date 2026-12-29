@@ -35,7 +35,7 @@ import {
 } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { EventRecord } from "../records/events";
-import { noteObservation } from "../records/observations";
+import { appendObservations, noteObservation } from "../records/observations";
 import type { OwnTaskRecord } from "../records/tasks";
 import {
   type PageTransactionHandle,
@@ -319,6 +319,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >(),
       );
+      const lastUnavailable = new Map<string, string>();
 
       const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
         function* (resolved) {
@@ -516,6 +517,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const newestInputId =
             inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
 
+          let unavailable:
+            | { readonly reason: string; readonly detail: string }
+            | undefined;
           const nudged = yield* sessions.updateState(sessionId, (state) =>
             Effect.gen(function* () {
               const current = yield* claims.holder(txn.pageDir);
@@ -560,6 +564,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                     code,
                     detail,
                   ),
+                onUnavailable: (reason, detail) => {
+                  unavailable = { reason, detail };
+                },
               });
 
               if (!sent) {
@@ -585,6 +592,36 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               return [next, true] as const;
             }),
           );
+
+          if (nudged) {
+            lastUnavailable.delete(txn.pageDir);
+          } else if (unavailable !== undefined) {
+            const { reason, detail } = unavailable;
+            const dedupKey = `${mark}\0${harness.name}\0${reason}\0${detail}`;
+            if (lastUnavailable.get(txn.pageDir) !== dedupKey) {
+              const wrote = yield* withFsPathLock(
+                appendObservations(
+                  txn.pageDir,
+                  [
+                    {
+                      source: "server",
+                      type: "wake_failed",
+                      harness: harness.name,
+                      reason,
+                      detail,
+                    },
+                  ],
+                  { wait: false },
+                ),
+              ).pipe(
+                Effect.map((written) => written.length > 0),
+                Effect.orElseSucceed(() => false),
+              );
+              if (wrote) {
+                lastUnavailable.set(txn.pageDir, dedupKey);
+              }
+            }
+          }
 
           return nudged;
         },

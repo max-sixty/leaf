@@ -3,8 +3,8 @@
  * for the Leaf sidecar (`main.mjs`). Zero external dependencies so Node tests run
  * it directly without `sidecar_sdk`.
  *
- * Page liveness, `server.lock` kernel leases, `state.Record` format isolation, and
- * `claim_is_active` stay in their canonical home in Python (`leaf page list`).
+ * Page liveness, `server.lock` kernel leases, `@<since>` record isolation, and
+ * claim activity stay in their canonical home in `leaf page list`.
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -15,9 +15,10 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_LAUNCHER = join(__dirname, "..", "..", "bin", "leaf");
-const APP_ENDPOINT_SINCE = 67;
-const APP_ENDPOINT_FORMAT = `leaf-antigravity-app/${APP_ENDPOINT_SINCE}`;
-const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
+const ANTIGRAVITY_ENDPOINT_SINCE = 1;
+const ANTIGRAVITY_ENDPOINT_FORMAT = `leaf-antigravity-endpoint/${ANTIGRAVITY_ENDPOINT_SINCE}`;
+const nonEmpty = (value) =>
+  typeof value === "string" && value.length > 0 ? value : undefined;
 // Minimum interval between `bin/leaf page list` refreshes during active changes
 // (matching `PRESENCE_CACHE_S` and `app.js`'s `POLL_MS`), and the quiet sweep
 // interval while nothing is written in `page-listings/` or `claims/` (`stateStamp`),
@@ -33,24 +34,41 @@ export function resolveStateHome(env = process.env) {
 }
 
 /**
- * Atomically publish this Antigravity Desktop App Language Server's PID as a
- * canonical `state.Record` (`antigravity-app@67.json`, mode 0600) so
- * `sidecar_url` knows Leaf's sidecar is live.
+ * Atomically publish this Antigravity Desktop App Language Server's endpoint as
+ * a canonical per-PID record (`antigravity/<pid>@1.json`, mode 0600) so
+ * `sidecarUrl` knows Leaf's sidecar is live and idle wakes recover immediately
+ * across restarts.
  */
-export function writeAppPid(env = process.env, { pid = process.ppid } = {}) {
+export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {}) {
   const home = resolveStateHome(env);
+  const dir = join(home, "antigravity");
   mkdirSync(home, { recursive: true, mode: 0o700 });
   try {
     chmodSync(home, 0o700);
   } catch {
     // Keep going if permissions already match.
   }
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(dir, 0o700);
+  } catch {
+    // Keep going if permissions already match.
+  }
+  const address = nonEmpty(env.ANTIGRAVITY_LS_ADDRESS);
+  const token = nonEmpty(env.ANTIGRAVITY_CSRF_TOKEN) ?? "";
+  const exe = nonEmpty(env.ANTIGRAVITY_AGENTAPI_EXE);
+  const appData = nonEmpty(env.ANTIGRAVITY_APP_DATA_DIR);
   const payload = {
-    format: APP_ENDPOINT_FORMAT,
+    format: ANTIGRAVITY_ENDPOINT_FORMAT,
     pid,
+    sidecar: true,
+    ...(address !== undefined ? { address, token } : {}),
+    ...(exe !== undefined ? { exe } : {}),
+    ...(appData !== undefined ? { appData } : {}),
   };
-  const target = join(home, APP_ENDPOINT_FILE);
-  const staged = join(home, `.${APP_ENDPOINT_FILE}.${process.pid}.tmp`);
+  const fileName = `${pid}@${ANTIGRAVITY_ENDPOINT_SINCE}.json`;
+  const target = join(dir, fileName);
+  const staged = join(dir, `.${fileName}.${process.pid}.tmp`);
   writeFileSync(staged, JSON.stringify(payload) + "\n", { mode: 0o600 });
   chmodSync(staged, 0o600);
   renameSync(staged, target);

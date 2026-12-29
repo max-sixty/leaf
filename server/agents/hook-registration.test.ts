@@ -744,21 +744,18 @@ describe("agents/hook-registration", () => {
         assert.isNull(yield* sessions.readState("unclaimed"));
         assert.isNull(yield* sessions.readLifecycle("unclaimed"));
 
-        const antigravityEndpoint = {
-          address: "127.0.0.1:1",
-          token: "",
-          pid: process.pid,
-        };
-        yield* sessions.updateState("claimed", (state) =>
-          Effect.succeed([{ ...state, antigravityEndpoint }, undefined] as const),
-        );
+        yield* sessions.ensure("claimed", { kind: "antigravity", pid: process.pid });
         yield* claimFromEnv(page);
         assert.isUndefined((yield* sessions.readState("claimed"))?.hooksRan);
         yield* says("PreInvocation", "claimed");
         assert.isTrue((yield* sessions.readState("claimed"))?.hooksRan);
       }).pipe(
         Effect.provide(
-          makeAgentTestLayer({ ...env, ANTIGRAVITY_CONVERSATION_ID: "claimed" }),
+          makeAgentTestLayer({
+            ...env,
+            ANTIGRAVITY_CONVERSATION_ID: "claimed",
+            ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:1",
+          }),
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

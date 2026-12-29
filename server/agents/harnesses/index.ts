@@ -198,6 +198,7 @@ export interface HarnessesService {
     sessionId: string,
     questions: number,
   ) => Effect.Effect<string | null>;
+  readonly retireDead: Effect.Effect<void>;
 }
 
 export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
@@ -327,7 +328,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             } satisfies HarnessInstance;
           }
         }
-        return { ...instance, name: chosen.name };
+        const detected = { ...instance, name: chosen.name };
+        yield* runtimes[chosen.name].refreshFromEnv?.() ?? Effect.void;
+        return detected;
       }).pipe(Effect.withSpan("Harnesses.fromEnv"));
 
       const fromHook = Effect.fn("Harnesses.fromHook")(function* (
@@ -470,6 +473,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           `no watcher listening on ${pageDir}.`,
         retitle: (sessionId, questions) =>
           claude.runtime.retitle?.(sessionId, questions) ?? Effect.succeed(null),
+        retireDead: antigravity.retireDead,
       });
     }),
   );

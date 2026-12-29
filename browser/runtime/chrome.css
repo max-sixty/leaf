@@ -117,8 +117,8 @@ body [data-lf-over-item] {
 }
 /* A finger held on a picture offers it to comment on (composing/held.ts). Safari would open
    its menu for the picture, or select the words nearest it, which would be offered
-   instead. A drawing's own words stay the phone's to select. Leaf's picture viewer keeps
-   what the phone does, such as saving the picture. */
+   instead. A drawing's own words stay the phone's to select. To save a picture, the
+   user takes the picture viewer's Open original link. */
 @media (pointer: coarse) {
   :where(img:not(.lf-chrome *)),
   :where(video:not(.lf-chrome *)),

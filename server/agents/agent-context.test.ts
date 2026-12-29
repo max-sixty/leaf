@@ -285,7 +285,7 @@ const planOf = (
   }) as Partial<PagePlan> as PagePlan;
 
 const sectionText = (markdown: string, heading: string): string => {
-  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = RegExp.escape(heading);
   const match = new RegExp(
     `^## ${escaped}\\n([\\s\\S]*?)(?=\\n## |(?![\\s\\S]))`,
     "m",

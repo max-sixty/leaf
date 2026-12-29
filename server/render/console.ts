@@ -36,9 +36,6 @@ const stayOnPageFn = (): void => {
   });
 };
 
-const escapeRegex = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /**
  * Answer a child frame targeting another live Leaf page on this machine with a
  * stand-in document.
@@ -84,7 +81,7 @@ export const standInOtherPages = (
           return;
         }
 
-        const pattern = new RegExp(`^(?:${origins.map(escapeRegex).join("|")})/`);
+        const pattern = new RegExp(`^(?:${origins.map(RegExp.escape).join("|")})/`);
         await page.route(pattern, async (route) => {
           const req = route.request();
           if (req.isNavigationRequest() && req.frame().parentFrame() !== null) {

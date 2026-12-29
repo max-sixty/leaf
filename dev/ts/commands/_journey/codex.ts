@@ -45,9 +45,12 @@ import {
   trustPluginHooks,
 } from "../../lib/harnesses/codex.ts";
 import {
+  listProcesses,
+  ProcessInfo,
+} from "../../../../server/platform/process-info.ts";
+import {
   codexHome,
   installCodexPlugin,
-  listProcesses,
   sendSignal,
 } from "../../lib/harnesses/sandbox.ts";
 import { makePageClient } from "../../lib/page-client.ts";
@@ -81,9 +84,10 @@ const adapters = (codexExe: string) =>
   listProcesses.pipe(
     Effect.map((processes) =>
       processes.filter(
-        ({ args }) => args.includes(codexExe) && args.includes("--codex-path"),
+        ({ argv }) => argv.includes(codexExe) && argv.includes("--codex-path"),
       ),
     ),
+    Effect.provide(ProcessInfo.layer),
   );
 const killAdapters = (codexExe: string) =>
   adapters(codexExe).pipe(

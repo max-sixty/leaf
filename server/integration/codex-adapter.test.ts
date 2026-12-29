@@ -24,7 +24,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { writeRollout } from "../agents/claims-wait-test-helpers";
 import { Delivery, type DeliveryBatch, inlineDelivery } from "../agents/delivery";
-import { runLeaf } from "../agents/journeys-test-helpers";
+import { killServerProcs, runLeaf } from "../agents/journeys-test-helpers";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { claimPage, eventually, hookContext } from "../agents/test-helpers";
@@ -787,12 +787,9 @@ describe.concurrent("integration/codex-adapter", () => {
       Effect.gen(function* () {
         const task = yield* codexTask();
         const original = yield* eventually(task.server);
-        const killServer = ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-          spawner.exitCode(ChildProcess.make("pkill", ["-KILL", "-f", task.page])),
-        );
 
         // Between turns, the adapter starts a dead server again at its address.
-        yield* killServer;
+        yield* killServerProcs(task.page);
         const again = yield* eventually(
           task.server.pipe(
             Effect.map((server) =>
@@ -812,7 +809,6 @@ describe.concurrent("integration/codex-adapter", () => {
           claims.map(({ claim }) => claim.page),
           [task.page],
         );
-        yield* killServer;
         yield* eventually(
           task.server.pipe(Effect.map((s) => (s === undefined ? true : undefined))),
         );

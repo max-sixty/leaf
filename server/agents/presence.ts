@@ -35,9 +35,7 @@ import {
   takesInput,
 } from "../records/activity";
 import {
-  ActivityCounts,
-  ServedStallReason,
-  ServedStep,
+  ServedCompactActivity,
   ThreadsCountSchema,
   UnreadThreadSchema,
 } from "../records/served-readings";
@@ -79,57 +77,13 @@ const fallback = <S extends Schema.Top>(schema: S, value: S["Type"]) => {
   );
 };
 
-const EMPTY_ACTIVITY_COUNTS = { running: 0, waiting: 0, stalled: 0, undelivered: 0 };
-
-const CompactActivityBaseFields = {
-  detail: defaultKey(Schema.String, ""),
-  counts: defaultKey(ActivityCounts, EMPTY_ACTIVITY_COUNTS),
-  ts: defaultKey(Schema.NullOr(Schema.String), null),
-  next_transition_at: defaultKey(Schema.NullOr(Schema.String), null),
-  step: defaultKey(Schema.NullOr(ServedStep), null),
-};
-
-const CompactActivitySchema = Schema.Union([
-  Schema.Struct({
-    ...CompactActivityBaseFields,
-    presence: defaultKey(Schema.Literals(["here", "away"]), "away"),
-    state: Schema.Literal("running"),
-    reason: defaultKey(Schema.Null, null),
-    intervention: defaultKey(Schema.Null, null),
-  }),
-  Schema.Struct({
-    ...CompactActivityBaseFields,
-    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
-    state: Schema.Literal("stalled"),
-    reason: ServedStallReason,
-    intervention: defaultKey(
-      Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
-      null,
-    ),
-  }),
-  Schema.Struct({
-    ...CompactActivityBaseFields,
-    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
-    state: Schema.Literal("waiting"),
-    reason: defaultKey(Schema.Null, null),
-    intervention: defaultKey(Schema.NullOr(Schema.Literal("reclaim")), null),
-  }),
-  Schema.Struct({
-    ...CompactActivityBaseFields,
-    presence: defaultKey(Schema.Literals(["here", "away", "gone"]), "away"),
-    state: defaultKey(Schema.Literal("idle"), "idle"),
-    reason: defaultKey(Schema.Null, null),
-    intervention: defaultKey(Schema.Null, null),
-  }),
-]);
-
-const DEFAULT_COMPACT_ACTIVITY: typeof CompactActivitySchema.Type = {
+const DEFAULT_COMPACT_ACTIVITY: ServedCompactActivity = {
   presence: "away",
   state: "idle",
   reason: null,
   intervention: null,
   detail: "",
-  counts: EMPTY_ACTIVITY_COUNTS,
+  counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
   ts: null,
   next_transition_at: null,
   step: null,
@@ -154,7 +108,7 @@ const StoredPageListingSchema = Schema.fromJsonString(
       session_name: fallback(Schema.NullOr(Schema.String), null),
       session_cwd: fallback(Schema.NullOr(Schema.String), null),
       agent: fallback(Schema.String, "Agent"),
-      activity: fallback(CompactActivitySchema, DEFAULT_COMPACT_ACTIVITY),
+      activity: fallback(ServedCompactActivity, DEFAULT_COMPACT_ACTIVITY),
       questions: fallback(Schema.Array(QuestionRowSchema), []),
       threads: fallback(ThreadsCountSchema, { open: 0, unread: 0 }),
       unread_threads: fallback(Schema.Array(UnreadThreadSchema), []),

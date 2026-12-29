@@ -76,7 +76,7 @@ import {
   makeCommands,
   STEP_LIMIT,
 } from "../../lib/harnesses/child.ts";
-import { leftRunningPidsFromPs, stopLeftRunning } from "../../lib/harnesses/sandbox.ts";
+import { stopLeftRunning } from "../../lib/harnesses/sandbox.ts";
 import {
   makePageClient,
   type PageClient,
@@ -101,7 +101,7 @@ import { prepareReviewPage } from "../../lib/visits.ts";
 // Constants & scenario definitions
 // ============================================================================
 
-export { clockS, leftRunningPidsFromPs, makeCommands, stopLeftRunning };
+export { clockS, makeCommands, stopLeftRunning };
 
 export type JourneyServices = BunServices.BunServices;
 export type JourneyEffect<A> = Effect.Effect<A, CliError.UserError, JourneyServices>;

@@ -603,15 +603,12 @@ describe("agents/hook-registration", () => {
       const sid = "dispatched-chat";
       const codex = { name: "codex", session: sid, agent: "Codex" } as const;
       const openedAt = "2026-11-30T12:00:00.000Z";
-      const appServer = Layer.succeed(
-        ProcessInfo,
-        ProcessInfo.of({
-          pidAlive: () => Effect.succeed(true),
-          processInfo: () => Effect.succeed({ ppid: 1, name: "codex" }),
-          ancestry: () => Effect.succeed([{ pid: 123, name: "codex" }]),
-          processArgv: () => Effect.succeed(["codex", "app-server"]),
-        }),
-      );
+      const appServer = Layer.mock(ProcessInfo)({
+        pidAlive: () => Effect.succeed(true),
+        processInfo: () => Effect.succeed({ ppid: 1, name: "codex" }),
+        ancestry: () => Effect.succeed([{ pid: 123, name: "codex" }]),
+        processArgv: () => Effect.succeed(["codex", "app-server"]),
+      });
 
       for (const [native, started] of [
         [sid, true],

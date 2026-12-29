@@ -93,7 +93,7 @@ const mockHttp = (fn: (b: Obj) => { status: number; body: string } | "err") =>
   );
 
 const fixedProc = (pid: number) =>
-  Layer.succeed(ProcessInfo, {
+  Layer.mock(ProcessInfo)({
     pidAlive: (p) => Effect.succeed(p === pid || p === process.pid),
     processInfo: () => Effect.succeed({ ppid: 1, name: "language_server" }),
     ancestry: () => Effect.succeed([{ pid, name: "language_server" }]),

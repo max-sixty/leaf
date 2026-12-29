@@ -37,6 +37,7 @@ import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { Leases, SERVER_LOCK } from "../platform/leases";
 import { localNowIso } from "../platform/refusals";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { acceptEvent } from "../serving/event-endpoint";
 import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
@@ -56,7 +57,6 @@ import {
   type WorkState,
   canonicalActivity,
   claimantTurn,
-  parseMoment,
   servedWorkflows,
   workState,
 } from "./activity";
@@ -662,7 +662,7 @@ describe("records/workflows — pure folds & ordering", () => {
       session_began: NOW,
       claimed_at: NOW,
     };
-    const now = parseMoment(NOW)!;
+    const now = Option.getOrThrow(parseRfc3339DateTime(NOW));
     const standUpdate = (raw: ReadonlyArray<Command>) => {
       const events = raw.map((r, i) => ev(r, i + 1));
       const work = pageWork(events, reading, 1);
@@ -1322,7 +1322,10 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           ts: startTs,
         });
         const laterIso = DateTime.formatIsoOffset(
-          DateTime.addDuration(parseMoment(startTs)!, Duration.minutes(20)),
+          DateTime.addDuration(
+            Option.getOrThrow(parseRfc3339DateTime(startTs)),
+            Duration.minutes(20),
+          ),
         );
         const [quietWf] = (yield* readServedState(quietDir, laterIso)).work.workflows;
         assert.deepStrictEqual([quietWf!.state, quietWf!.reason], ["stalled", "quiet"]);

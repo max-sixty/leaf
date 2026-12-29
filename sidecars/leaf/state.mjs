@@ -150,7 +150,7 @@ function execPageList(launcher, env, timeout) {
 
 /**
  * When a record in `page-listings/` or `claims/` was last written or removed. Leaf
- * replaces each record whole (`state.replace_bytes`), which moves its directory's time.
+ * replaces each record whole, which moves its directory's time.
  */
 function stateStamp(env) {
   const home = resolveStateHome(env);

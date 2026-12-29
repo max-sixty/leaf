@@ -143,7 +143,10 @@ export const launched = () => Effect.runSync(Effect.void);
 export const bump = invalidation();
 const held = createStateAtom(0);
 export const peeked = () => held.peek();
-const heldNow = held.peek;
+// const commentedPeek = held.peek;
+const commentedPeek = () => 0;
+export const notAPeek = () => commentedPeek();
+const heldNow: () => number = held.peek
 export const peekedByName = () => heldNow();
 export const PeekedInMount = Mount.make("PeekedInMount", {}, (node) => held.peek() + node.childElementCount);
 export const RefSchema = elementRef();

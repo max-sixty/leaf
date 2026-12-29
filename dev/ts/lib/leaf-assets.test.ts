@@ -110,13 +110,14 @@ describe("leaf-assets download", () => {
         const source = checkout("source", pin);
         const sibling = checkout("sibling", pin);
 
-        // Interrupt a download once it has unpacked one file and holds the rest.
+        // Interrupt a download mid-archive after staging files in the cache temp dir.
         const bin = path.join(dir, "bin");
         const unpacking = path.join(dir, "unpacking");
+        const realGit = Bun.which("git")!;
         fs.mkdirSync(bin);
         fs.writeFileSync(
-          path.join(bin, "tar"),
-          `#!/bin/sh\necho partial >"$4/example.png"\n: >"${unpacking}"\nexec sleep 600\n`,
+          path.join(bin, "git"),
+          `#!/bin/sh\ncase " $* " in\n  *" archive "*)\n    echo partial >"../payload/example.png"\n    : >"${unpacking}"\n    exec sleep 600\n    ;;\nesac\nexec "${realGit}" "$@"\n`,
           { mode: 0o755 },
         );
         const ownPath = Bun.env["PATH"];

@@ -7,7 +7,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "vitest";
-import { runProcess } from "../../server/commands/cli-test-helpers";
 import { launchBrowser } from "../../server/platform/playwright";
 import { activateSource } from "../../server/records/activation";
 import { readEvents } from "../../server/records/events";
@@ -486,14 +485,18 @@ describe("worker/server/live-shell revision binding", () => {
 
               if (bundled) {
                 const bundler = pathService.join(repoRoot, "worker/bundle-runtime.mjs");
-                const bundling = yield* runProcess("bun", [
-                  "-e",
-                  `import { bundleLayer } from ${JSON.stringify(bundler)}; ` +
-                    "await bundleLayer(process.argv[1], process.argv[2]);",
-                  pathService.join(destination, revisionRoot.slice(1)),
-                  revisionRoot,
-                ]);
-                expect(bundling.exitCode, bundling.stderr).toBe(0);
+                yield* Effect.promise(async () => {
+                  const { bundleLayer } = (await import(bundler)) as {
+                    readonly bundleLayer: (
+                      layerRoot: string,
+                      assetRoot: string,
+                    ) => Promise<unknown>;
+                  };
+                  await bundleLayer(
+                    pathService.join(destination, revisionRoot.slice(1)),
+                    revisionRoot,
+                  );
+                });
               }
 
               // Mutate live disk after publishing: browser must execute the captured copy.

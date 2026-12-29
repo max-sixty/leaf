@@ -493,15 +493,12 @@ describe("agents/harnesses", () => {
           return { status: 404, body: "" };
         });
 
-        const fakeProc = Layer.succeed(
-          ProcessInfo,
-          ProcessInfo.of({
-            pidAlive: (pid) => Effect.succeed(pid === process.pid),
-            processInfo: () => Effect.succeed({ ppid: 1, name: "claude" }),
-            ancestry: () => Effect.succeed([{ pid: process.pid, name: "claude" }]),
-            processArgv: () => Effect.succeed(["claude"]),
-          }),
-        );
+        const fakeProc = Layer.mock(ProcessInfo)({
+          pidAlive: (pid) => Effect.succeed(pid === process.pid),
+          processInfo: () => Effect.succeed({ ppid: 1, name: "claude" }),
+          ancestry: () => Effect.succeed([{ pid: process.pid, name: "claude" }]),
+          processArgv: () => Effect.succeed(["claude"]),
+        });
 
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
@@ -754,16 +751,13 @@ describe("agents/harnesses", () => {
         ]);
         db.close();
 
-        const fakeProc = Layer.succeed(
-          ProcessInfo,
-          ProcessInfo.of({
-            pidAlive: (pid) => Effect.succeed(pid === process.pid),
-            processInfo: () => Effect.succeed({ ppid: 1, name: "language_server" }),
-            ancestry: () =>
-              Effect.succeed([{ pid: process.pid, name: "language_server" }]),
-            processArgv: () => Effect.succeed(["claude"]),
-          }),
-        );
+        const fakeProc = Layer.mock(ProcessInfo)({
+          pidAlive: (pid) => Effect.succeed(pid === process.pid),
+          processInfo: () => Effect.succeed({ ppid: 1, name: "language_server" }),
+          ancestry: () =>
+            Effect.succeed([{ pid: process.pid, name: "language_server" }]),
+          processArgv: () => Effect.succeed(["claude"]),
+        });
 
         yield* Effect.gen(function* () {
           const home = yield* StateHome;
@@ -1108,16 +1102,13 @@ console.log(resp);
         );
         assert.isTrue(yield* fs.exists(`${liveWal.dbPath}-wal`));
 
-        const fakeProc = Layer.succeed(
-          ProcessInfo,
-          ProcessInfo.of({
-            pidAlive: (pid) => Effect.succeed(pid === process.pid),
-            processInfo: () => Effect.succeed({ ppid: 1, name: "language_server" }),
-            ancestry: () =>
-              Effect.succeed([{ pid: process.pid, name: "language_server" }]),
-            processArgv: () => Effect.succeed(["agy"]),
-          }),
-        );
+        const fakeProc = Layer.mock(ProcessInfo)({
+          pidAlive: (pid) => Effect.succeed(pid === process.pid),
+          processInfo: () => Effect.succeed({ ppid: 1, name: "language_server" }),
+          ancestry: () =>
+            Effect.succeed([{ pid: process.pid, name: "language_server" }]),
+          processArgv: () => Effect.succeed(["agy"]),
+        });
 
         yield* Effect.gen(function* () {
           const home = yield* StateHome;

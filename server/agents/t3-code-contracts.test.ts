@@ -198,30 +198,27 @@ describe("agents/t3-code contracts", () => {
             p.join(t3.stateDir, "server-runtime.json"),
             JSON.stringify({ pid: 7000 }),
           );
-          const codexProc = Layer.succeed(
-            ProcessInfo,
-            ProcessInfo.of({
-              pidAlive: (pid) =>
-                Effect.succeed(pid === process.pid || pid === 7001 || pid === 7000),
-              processInfo: (pid) =>
-                Effect.succeed(
-                  pid === 7001
-                    ? { ppid: 7002, name: "codex" }
-                    : pid === process.pid
-                      ? { ppid: 7001, name: "bun" }
-                      : undefined,
-                ),
-              processArgv: (pid) =>
-                Effect.succeed(pid === 7001 ? ["/usr/local/bin/codex"] : undefined),
-              ancestry: () =>
-                Effect.succeed([
-                  { pid: process.pid, name: "bun" },
-                  { pid: 7001, name: "codex" },
-                  { pid: 7002, name: "sh" },
-                  { pid: 7000, name: "t3" },
-                ]),
-            }),
-          );
+          const codexProc = Layer.mock(ProcessInfo)({
+            pidAlive: (pid) =>
+              Effect.succeed(pid === process.pid || pid === 7001 || pid === 7000),
+            processInfo: (pid) =>
+              Effect.succeed(
+                pid === 7001
+                  ? { ppid: 7002, name: "codex" }
+                  : pid === process.pid
+                    ? { ppid: 7001, name: "bun" }
+                    : undefined,
+              ),
+            processArgv: (pid) =>
+              Effect.succeed(pid === 7001 ? ["/usr/local/bin/codex"] : undefined),
+            ancestry: () =>
+              Effect.succeed([
+                { pid: process.pid, name: "bun" },
+                { pid: 7001, name: "codex" },
+                { pid: 7002, name: "sh" },
+                { pid: 7000, name: "t3" },
+              ]),
+          });
           const nestedCodex = yield* Harnesses.use((h) => h.fromEnv).pipe(
             Effect.provide(
               makeAgentTestLayer(
@@ -246,29 +243,26 @@ describe("agents/t3-code contracts", () => {
             JSON.stringify({ pid: 7000 }),
           );
           const claudeTreeProc = (claudePpid: number) =>
-            Layer.succeed(
-              ProcessInfo,
-              ProcessInfo.of({
-                pidAlive: (pid) =>
-                  Effect.succeed(pid === process.pid || pid === 7010 || pid === 7000),
-                processInfo: (pid) =>
-                  Effect.succeed(
-                    pid === 7010
-                      ? { ppid: claudePpid, name: "claude" }
-                      : pid === process.pid
-                        ? { ppid: 7010, name: "bun" }
-                        : undefined,
-                  ),
-                processArgv: () => Effect.undefined,
-                ancestry: () =>
-                  Effect.succeed([
-                    { pid: process.pid, name: "bun" },
-                    { pid: 7010, name: "claude" },
-                    ...(claudePpid !== 7000 ? [{ pid: claudePpid, name: "sh" }] : []),
-                    { pid: 7000, name: "t3" },
-                  ]),
-              }),
-            );
+            Layer.mock(ProcessInfo)({
+              pidAlive: (pid) =>
+                Effect.succeed(pid === process.pid || pid === 7010 || pid === 7000),
+              processInfo: (pid) =>
+                Effect.succeed(
+                  pid === 7010
+                    ? { ppid: claudePpid, name: "claude" }
+                    : pid === process.pid
+                      ? { ppid: 7010, name: "bun" }
+                      : undefined,
+                ),
+              processArgv: () => Effect.undefined,
+              ancestry: () =>
+                Effect.succeed([
+                  { pid: process.pid, name: "bun" },
+                  { pid: 7010, name: "claude" },
+                  ...(claudePpid !== 7000 ? [{ pid: claudePpid, name: "sh" }] : []),
+                  { pid: 7000, name: "t3" },
+                ]),
+            });
           const ownedClaude = yield* Harnesses.use((h) => h.fromEnv).pipe(
             Effect.provide(
               makeAgentTestLayer(

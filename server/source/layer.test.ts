@@ -820,10 +820,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         "server/source",
       ]);
       assert.isTrue(archive.success, archive.stderr.toString());
-      const extracted = Bun.spawnSync(["tar", "-x", "-C", archived], {
-        stdin: archive.stdout,
-      });
-      assert.isTrue(extracted.success, extracted.stderr.toString());
+      yield* Effect.promise(() => new Bun.Archive(archive.stdout).extract(archived));
       const checkout = yield* payloadProvenance({ root: repoRoot });
       assert.deepStrictEqual(yield* payloadProvenance({ root: archived }), {
         ...checkout,

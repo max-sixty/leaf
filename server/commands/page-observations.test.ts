@@ -10,7 +10,12 @@ import {
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
 } from "../storage/files";
-import { collectStreamText, getMainTs, runMainProcess } from "./cli-test-helpers";
+import {
+  collectStreamText,
+  getMainTs,
+  runMainProcess,
+  runMainTruncatedStdout,
+} from "./cli-test-helpers";
 import { pageCommand } from "./page-events";
 
 const encoder = new TextEncoder();
@@ -306,8 +311,6 @@ describe("commands/page-observations", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const mainTs = yield* getMainTs;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-obs-pipe-" });
       yield* fs.writeFileString(pathService.join(dir, EVENTS_FILE), "");
       const pad = "x".repeat(200);
@@ -324,29 +327,14 @@ describe("commands/page-observations", () => {
         ).join("\n") + "\n",
       );
 
-      const pipeCmd = `set -o pipefail; ${JSON.stringify(process.execPath)} --no-install ${JSON.stringify(mainTs)} page observations ${JSON.stringify(dir)} | head -1`;
-      const handle = yield* spawner.spawn(
-        ChildProcess.make("bash", ["-c", pipeCmd], {
-          stdin: "ignore",
-          stdout: "pipe",
-          stderr: "pipe",
-        }),
+      const piped = yield* runMainTruncatedStdout(
+        ["page", "observations", dir],
+        (text) => text.includes("\n"),
       );
-      const [stdout, stderr, status] = yield* Effect.all(
-        [
-          collectStreamText(handle.stdout),
-          collectStreamText(handle.stderr),
-          handle.exitStatus,
-        ],
-        { concurrency: "unbounded" },
-      );
-      assert.strictEqual(status._tag, "Exited");
-      if (status._tag === "Exited") {
-        assert.strictEqual(Number(status.code), 0);
-      }
-      assert.strictEqual(stderr, "");
+      assert.strictEqual(piped.exitCode, 0, piped.stderr);
+      assert.strictEqual(piped.stderr, "");
       assert.strictEqual(
-        (JSON.parse(stdout.trim()) as Record<string, unknown>).sequence,
+        (JSON.parse(piped.stdout.split("\n")[0]!) as Record<string, unknown>).sequence,
         1,
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

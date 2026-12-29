@@ -974,6 +974,38 @@ export function* cssNodes(nodes: ReadonlyArray<CssBlockItem>): Generator<CssBloc
 export const cssDeclarations = (nodes: ReadonlyArray<CssBlockItem>) =>
   cssNodes(nodes).filter((node) => node.type === "declaration");
 
+const collectPreludeClasses = (
+  cvs: ReadonlyArray<ComponentValue>,
+  out: Set<string>,
+): void => {
+  for (let i = 0; i < cvs.length; i++) {
+    const cv = cvs[i]!;
+    const next = cvs[i + 1];
+    if (isDelim(cv, ".") && next !== undefined && isIdent(next)) {
+      out.add(next.value[4].value);
+    } else if (
+      isFunctionNode(cv) ||
+      (isSimpleBlockNode(cv) && cv.startToken[0] === TokenType.OpenParen)
+    ) {
+      collectPreludeClasses(cv.value, out);
+    }
+  }
+};
+
+/** Extract every class selector name referenced in qualified rules and `@scope` preludes. */
+export const cssSelectorClasses = (css: string): Set<string> => {
+  const names = new Set<string>();
+  for (const node of cssNodes(parseStylesheet(css))) {
+    if (
+      node.type === "qualified-rule" ||
+      (node.type === "at-rule" && node.lowerName === "scope")
+    ) {
+      collectPreludeClasses(node.prelude, names);
+    }
+  }
+  return names;
+};
+
 /**
  * Extract every valid relative `@import` specifier from `cssText`, ignoring
  * malformed `@import` rules.

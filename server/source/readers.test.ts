@@ -6,6 +6,7 @@ import {
   type AuthoringNode,
   canonicalJsonBytes,
   elementAttrs,
+  elementMarkup,
   type HtmlElement,
   type HtmlNode,
   isHtmlElement,
@@ -300,6 +301,42 @@ describe("source/html (parse5)", () => {
       "<body><main>Text</main></body><body></body>",
     );
     assert.deepStrictEqual(duplicateBody.authoring.bodyLines, [1, 1]);
+  });
+
+  it("elementMarkup collapses ordinary text whitespace while preserving attributes, <style>, and <pre> comments", () => {
+    const empty = new Map<string, { readonly digest: string }>();
+    const digestOf = (html: string) =>
+      elementMarkup(parseSourceDocument(html), empty, "target");
+
+    // Reformatting inter-tag and ordinary text whitespace yields the same digest.
+    assert.strictEqual(
+      digestOf('<div id="target"><p>hello world</p></div>'),
+      digestOf('<div id="target">\n  <p>\n    hello   world\n  </p>\n</div>'),
+    );
+
+    // Meaningful whitespace inside quoted attributes (multiple spaces or newlines) stays distinct.
+    assert.notStrictEqual(
+      digestOf('<div id="target" data-x="1   2">ok</div>'),
+      digestOf('<div id="target" data-x="1 2">ok</div>'),
+    );
+    assert.notStrictEqual(
+      digestOf('<div id="target" data-x="1\n  2">ok</div>'),
+      digestOf('<div id="target" data-x="1 2">ok</div>'),
+    );
+
+    // Raw <style> string literals keep their exact whitespace.
+    assert.notStrictEqual(
+      digestOf(
+        '<div id="target"><style>.a::before { content: "1   2"; }</style></div>',
+      ),
+      digestOf('<div id="target"><style>.a::before { content: "1 2"; }</style></div>'),
+    );
+
+    // A `</pre>` inside an HTML comment must not end <pre> whitespace preservation early.
+    assert.notStrictEqual(
+      digestOf('<div id="target"><pre><!-- </pre> -->   keep   me</pre></div>'),
+      digestOf('<div id="target"><pre><!-- </pre> --> keep me</pre></div>'),
+    );
   });
 });
 

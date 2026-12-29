@@ -4,6 +4,7 @@
  */
 import { Console, DateTime, Effect, FileSystem, Option, Path, Predicate } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
+import { runsLeafCommand } from "../../../../hooks/shell-command.ts";
 import { inlineDelivery } from "../../../../server/agents/delivery.ts";
 import {
   claudeCodeConfigDir,
@@ -57,7 +58,6 @@ const DIAGNOSTICS = [
 const QUIET = new Set(["seen", "read", "ack"]);
 const UNANSWERED_WINDOW_US = 10n * 60n * 1_000_000n;
 const MARGIN_US = 5n * 1_000_000n;
-const LEAF_COMMAND_RE = /(^|[\s;&|(/])leaf(\s|$)/;
 
 interface TimelineEntry {
   readonly at: string;
@@ -361,7 +361,7 @@ const toolCall = (part: ContentPart, calls: boolean): string | null => {
   const given = part.input ?? {};
   if (tool === "Bash") {
     const cmd = typeof given["command"] === "string" ? given["command"] : "";
-    return calls || LEAF_COMMAND_RE.test(cmd) ? `runs \`${clip(cmd, 90)}\`` : null;
+    return calls || runsLeafCommand(cmd) ? `runs \`${clip(cmd, 90)}\`` : null;
   }
   if (tool === "Agent" || tool === "Task" || tool === "SendMessage") {
     return `${tool} ${clip(given["description"] || given["to"] || "", 60)}`;

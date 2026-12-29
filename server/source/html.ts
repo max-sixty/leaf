@@ -25,6 +25,7 @@ import {
 import { MEDIA_DIR, decodeUtf8Strict, resourceReference } from "./urls";
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
+type HtmlChildNode = DefaultTreeAdapterTypes.ChildNode;
 type HtmlDocument = DefaultTreeAdapterTypes.Document;
 type HtmlDocumentFragment = DefaultTreeAdapterTypes.DocumentFragment;
 type HtmlTemplate = DefaultTreeAdapterTypes.Template;
@@ -181,6 +182,48 @@ const namedFiles = (element: HtmlElement): ReadonlyArray<string> => [
     .flatMap(namedFiles),
 ];
 
+const PRESERVE_WHITESPACE_TAGS: ReadonlySet<string> = new Set([
+  "pre",
+  "textarea",
+  "script",
+  "style",
+]);
+
+const normalizeMarkupNode = (node: HtmlChildNode): HtmlChildNode | null => {
+  if (isHtmlText(node)) {
+    const collapsed = node.value.trim().replace(/\s+/g, " ");
+    return collapsed.length === 0 ? null : { ...node, value: collapsed };
+  }
+  return isHtmlElement(node) ? normalizeMarkupElement(node) : node;
+};
+
+const normalizeMarkupElement = (element: HtmlElement): HtmlElement => {
+  if (PRESERVE_WHITESPACE_TAGS.has(element.tagName)) return element;
+  const normalizeChildren = (
+    children: ReadonlyArray<HtmlChildNode>,
+  ): Array<HtmlChildNode> => {
+    const out: Array<HtmlChildNode> = [];
+    for (const child of children) {
+      const normalized = normalizeMarkupNode(child);
+      if (normalized !== null) out.push(normalized);
+    }
+    return out;
+  };
+  const childNodes = normalizeChildren(element.childNodes);
+  if (isHtmlTemplate(element)) {
+    const normalized: HtmlTemplate = {
+      ...element,
+      childNodes,
+      content: {
+        ...element.content,
+        childNodes: normalizeChildren(element.content.childNodes),
+      },
+    };
+    return normalized;
+  }
+  return { ...element, childNodes };
+};
+
 /**
  * A digest of how the element under `identity` is written, wherever it stands, and of
  * the files it names, from the revision's `resources`; null where `document` writes
@@ -194,12 +237,7 @@ export const elementMarkup = (
 ): string | null => {
   const element = document.elements.get(identity ?? "");
   if (element === undefined) return null;
-  const written = parse5
-    .serializeOuter(element)
-    .replace(
-      /(<(pre|textarea|script)(?=[\s>])[^]*?<\/\2>)|(?<=>)\s+|\s+(?=<)|(\s+)/g,
-      (_, whole?: string, _tag?: string, inner?: string) => whole ?? (inner ? " " : ""),
-    );
+  const written = parse5.serializeOuter(normalizeMarkupElement(element));
   const files = namedFiles(element).map((path) => resources.get(path)?.digest);
   return sha256Hex([written, ...files].join("\n")).slice(0, 16);
 };

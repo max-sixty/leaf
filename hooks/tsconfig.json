@@ -25,6 +25,7 @@
     "claude-code-env.d.ts",
     "claude-code.ts",
     "pi.ts",
+    "shell-command.ts",
     "watch.ts",
     "scripts/background-watch.ts"
   ]

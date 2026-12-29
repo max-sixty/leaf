@@ -54,7 +54,7 @@ export const CODEX_CONFIG: Readonly<Record<string, unknown>> = {
 
 export const ANTIGRAVITY_MODEL = "gemini-helium-low";
 export const ANTIGRAVITY_AGENT = "leaf-inference";
-export const ANTIGRAVITY_AGENT_SINCE = [1, 3, 4] as const;
+export const ANTIGRAVITY_AGENT_SINCE = "1.3.4";
 export const ANTIGRAVITY_AGENT_HEAD = `---
 name: ${ANTIGRAVITY_AGENT}
 description: Answers one request as JSON.

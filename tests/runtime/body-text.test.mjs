@@ -311,9 +311,8 @@ test("HTML block scanning follows HTML5 comments, tags, unquoted attributes, and
     blockWords("<div><textarea><b>a &amp; b</b></textarea foo>hi</div>"),
     ["<b>a & b</b>hi"],
   );
-  assert.deepEqual(blockWords("<div><title><b>a &amp; b</b></title>hi</div>"), [
-    "<b>a & b</b>hi",
-  ]);
+  assert.deepEqual(blockWords("<div><title><b>a &amp; b</b></title>hi</div>"), ["hi"]);
+  assert.deepEqual(blockWords("<title><b>a &amp; b</b></title>hi"), ["hi"]);
 
   // Exact source offsets across every construct above. Serialize through `parse5`
   // before assigning `body.innerHTML` so happy-dom builds the same HTML5 DOM tree a

@@ -503,26 +503,26 @@ const TAG = /<(\/?)([a-zA-Z][^\t\n\f\r />]*)/y;
 const ATTRIBUTE =
   /[\t\n\f\r /]+|=?[^\t\n\f\r />=]*(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"?|'[^']*'?|[^\t\n\f\r >]*))?/y;
 const TEXT = /&(?:#\d+|#[xX][\da-fA-F]+|[a-zA-Z][a-zA-Z\d]*);?|\r\n?|[^]/y;
-// Elements whose content holds no tags: those that hide it, and those that show it.
+// Rawtext and non-rendered RCDATA elements whose bodies draw no visible words.
 const HIDES = new Set([
   "script",
   "style",
+  "title",
   "xmp",
   "iframe",
   "noembed",
   "noframes",
   "noscript",
 ]);
-const SHOWS = new Set(["textarea", "title"]);
 
 // The words a span of HTML source draws, as a rendering's words read them
 // (`fragmentWords`): its text outside markup, each character reference as what the
 // browser reads it as, each line ending as a newline, and a `<br>`, which a browser
-// also reads `</br>` as, as a line break. Rawtext elements are skipped and RCDATA
-// elements (`<textarea>`, `<title>`) decode entities without parsing child tags. For
-// each character of `text`, `starts` holds where in the span it starts and `ends` where
-// it ends, so a caret between two characters can stand on either one's line, wherever
-// markup puts the other.
+// also reads `</br>` as, as a line break. Non-rendered rawtext/RCDATA bodies (`HIDES`)
+// are skipped, and `<textarea>` decodes entities without parsing child tags. For each
+// character of `text`, `starts` holds where in the span it starts and `ends` where it
+// ends, so a caret between two characters can stand on either one's line, wherever markup
+// puts the other.
 function htmlText(span: string): { text: string; starts: number[]; ends: number[] } {
   let text = "";
   const starts: number[] = [];
@@ -553,7 +553,8 @@ function htmlText(span: string): { text: string; starts: number[]; ends: number[
       const closed = at++ < span.length;
       if (within) within = "";
       else if (closed && tag === "br") read("\n", start, at);
-      else if (closed && !closing && (HIDES.has(tag) || SHOWS.has(tag))) within = tag;
+      else if (closed && !closing && (HIDES.has(tag) || tag === "textarea"))
+        within = tag;
       continue;
     }
     at = start;

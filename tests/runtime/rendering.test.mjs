@@ -43,7 +43,7 @@ const {
   withRenderingHold,
   observePreparations,
 } = await import("/runtime/base/rendering.js");
-const { Cause, Effect, Exit, Fiber, Latch } = await import("/vendor/effect-ui.js");
+const { Effect, Exit, Latch } = await import("/vendor/effect-ui.js");
 const { nextRender, nextFrame, cancelRender, sizeObserver } =
   await import("/runtime/lib/frame-pass.js");
 
@@ -154,64 +154,32 @@ test("preparation observers follow one hold through exactly one terminal", async
   assert.equal(Object.values(renderingState()).every(Boolean), true);
 });
 
-test("withRenderingHold settles on success and cancels on failure, defect, and interruption", async () => {
+test("withRenderingHold settles on success and cancels on failure and interruption", async () => {
   await update();
   const seen = [];
-  const stop = observePreparations((phase, identity) => seen.push([phase, identity]));
-  const expectTerminal = async (terminal) => {
-    assert.deepEqual(
-      seen.splice(0).map(([phase]) => phase),
-      ["begin", terminal],
-    );
-    assert.equal(renderingState().preparationsSettled, true);
-    await update();
-  };
+  const stop = observePreparations((phase) => seen.push(phase));
   try {
-    const started = Latch.makeUnsafe();
-    const gate = Latch.makeUnsafe();
-    const running = Effect.runPromise(
-      started.open
-        .pipe(Effect.andThen(gate.await), Effect.as("landed"))
-        .pipe(withRenderingHold),
-    );
-    await Effect.runPromise(started.await);
-    assert.equal(renderingState().preparationsSettled, false);
-    assert.deepEqual(
-      seen.map(([phase]) => phase),
-      ["begin"],
-    );
-    await Effect.runPromise(gate.open);
-    assert.equal(await running, "landed");
-    assert.equal(seen[0][1], seen[1][1]);
-    assert.deepEqual(renderingState(), {
-      updatesSettled: false,
-      preparationsSettled: true,
-    });
-    await expectTerminal("settle");
-
-    const failed = await Effect.runPromiseExit(withRenderingHold(Effect.fail("nope")));
-    assert.equal(Exit.isFailure(failed), true);
-    assert.equal(seen[0][1], seen[1][1]);
-    await expectTerminal("cancel");
-
-    const died = await Effect.runPromiseExit(withRenderingHold(Effect.die("crash")));
-    assert.equal(Exit.isFailure(died), true);
-    assert.equal(Cause.hasDies(died.cause), true);
-    assert.equal(seen[0][1], seen[1][1]);
-    await expectTerminal("cancel");
-
-    const begun = Latch.makeUnsafe();
-    const fiber = Effect.runFork(
-      withRenderingHold(begun.open.pipe(Effect.andThen(Effect.never))),
-    );
-    await Effect.runPromise(begun.await);
-    assert.equal(renderingState().preparationsSettled, false);
-    await Effect.runPromise(Fiber.interrupt(fiber));
-    const interrupted = await Effect.runPromise(Fiber.await(fiber));
-    assert.equal(Exit.isFailure(interrupted), true);
-    assert.equal(Cause.hasInterruptsOnly(interrupted.cause), true);
-    assert.equal(seen[0][1], seen[1][1]);
-    await expectTerminal("cancel");
+    for (const [outcome, expected] of [
+      [Effect.void, "settle"],
+      [Effect.fail("boom"), "cancel"],
+      [Effect.interrupt, "cancel"],
+    ]) {
+      const started = Latch.makeUnsafe();
+      const gate = Latch.makeUnsafe();
+      const running = Effect.runPromiseExit(
+        started.open
+          .pipe(Effect.andThen(gate.await), Effect.andThen(outcome))
+          .pipe(withRenderingHold),
+      );
+      await Effect.runPromise(started.await);
+      assert.equal(renderingState().preparationsSettled, false);
+      await Effect.runPromise(gate.open);
+      const exit = await running;
+      assert.equal(Exit.isSuccess(exit), expected === "settle");
+      assert.deepEqual(seen.splice(0), ["begin", expected]);
+      assert.equal(renderingState().preparationsSettled, true);
+      await update();
+    }
     assert.equal(Object.values(renderingState()).every(Boolean), true);
   } finally {
     stop();

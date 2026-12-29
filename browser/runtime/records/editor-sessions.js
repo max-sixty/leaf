@@ -527,11 +527,6 @@ export class EditorSessions extends Context.Service
       };
 
       // ---------- uploads ----------
-      // An upload holds the page's rendering until its pictures are on the draft
-      // (base/rendering.js). A picture shows from the pasted file, and then from the
-      // page's media, only once it has decoded, since one decoding after its tile draws
-      // grows the tile and moves the shelf without input. The paste's own preparation
-      // ends as the pictures show, so that draw is the paste's.
       // The browser keeps a decoded picture for the tile only while something holds it,
       // so each is held until the render pass after its scope ends, which follows the
       // tile's draw. A garbage collection in between would leave the tile empty until
@@ -552,6 +547,11 @@ export class EditorSessions extends Context.Service
           ),
           (pictures) => Effect.sync(() => void nextRender(() => pictures)),
         );
+      // An upload holds the page's rendering until its pictures are on the draft
+      // (base/rendering.js). A picture shows from the pasted file, and then from the
+      // page's media, only once it has decoded, since one decoding after its tile draws
+      // grows the tile and moves the shelf without input. The paste's own preparation
+      // ends as the pictures show, so that draw is the paste's.
       const upload = (
         key            ,
         making                                        ,

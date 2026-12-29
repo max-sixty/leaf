@@ -548,12 +548,7 @@ const makeSeatLayer = ({ region: named, ...identity }: SeatKey) => {
     // announced in it does.
     Layer.effect(
       FinishDrawing,
-      Effect.map(
-        SeatHost,
-        ({ claims }) =>
-          (work) =>
-            claims.during({ region: true, rendering: true }, work),
-      ),
+      Effect.map(SeatHost, ({ claims }) => claims.during),
     ),
     StandDrawn.toLayer(
       Effect.map(

@@ -6,7 +6,7 @@
  * only `screenshots`. Promptfoo's own Codex provider runs the turn, and owns its answer's
  * schema, its tokens and its cost.
  */
-import { NodeServices } from "@effect/platform-node";
+import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
 import type { ApiProvider, ProviderResponse } from "promptfoo";
 import { stringify } from "smol-toml";
@@ -102,7 +102,7 @@ export default class CodexJudge implements ApiProvider {
 
   callApi(...call: Parameters<ApiProvider["callApi"]>): Promise<ProviderResponse> {
     return judge(this.config, ...call).pipe(
-      Effect.provide(NodeServices.layer),
+      Effect.provide(BunServices.layer),
       Effect.runPromise,
     );
   }

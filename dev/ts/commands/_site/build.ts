@@ -50,6 +50,7 @@ import {
   type SiteManifest,
   type SitePage,
 } from "../../../../worker/server/protocol.ts";
+import { armLeafRunner } from "../../lib/arms.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import {
   catalogPreview,
@@ -82,7 +83,7 @@ import {
   SITE,
   siteLock,
 } from "../../lib/website.ts";
-import { FILM, makeLeafRunner, SiteServingLayer, SOCIAL_CARD } from "./common.ts";
+import { FILM, SiteServingLayer, SOCIAL_CARD } from "./common.ts";
 import { prepareDistribution } from "./distribution.ts";
 
 const BUNDLE_RUNTIME = path.join(REPO_ROOT, "worker", "bundle-runtime.mjs");
@@ -529,12 +530,12 @@ export const buildSite = Effect.fn("site.build.buildSite")(function* (
         const assets = options?.assets ?? (yield* pinnedAssets());
         let run: LeafRunner;
         if (options?.checkout) {
-          run = makeLeafRunner(REPO_ROOT);
+          run = armLeafRunner(REPO_ROOT);
         } else {
           const install = installTree(out);
           fs.rmSync(install, { recursive: true, force: true });
           yield* prepareDistribution(install);
-          run = makeLeafRunner(install);
+          run = armLeafRunner(install);
         }
         yield* publishPages(out, run, assets, { includeProducts: true });
         const filmSrc = path.join(assets, FILM);

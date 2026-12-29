@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
 import { RevisionCache } from "../../../server/source/revisions.ts";
 import distributionPayload from "../../distribution-payload.json";
-import { copyWorkingTree, runArmLeaf } from "./arms.ts";
+import { armLeafRunner, copyWorkingTree } from "./arms.ts";
 import {
   dataOperations,
   type LeafRunner,
@@ -126,13 +126,7 @@ describe("reading a fixture", () => {
       const fixture = await run(
         readFixture(source, {
           runtime,
-          runLeaf: (args, stdin) =>
-            runArmLeaf(
-              runtime,
-              path.join(root, "arm-state"),
-              args,
-              stdin === undefined ? {} : { stdin },
-            ),
+          runLeaf: armLeafRunner(runtime, path.join(root, "arm-state")),
         }),
       );
       expect(fixture.data).toEqual([

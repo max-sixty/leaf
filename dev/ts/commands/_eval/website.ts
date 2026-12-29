@@ -18,9 +18,9 @@ import { HOSTED_TURN_RECORDS } from "../../../../worker/server/agent.ts";
 import { SITE_MANIFEST, WEBSITE_AGENT } from "../../../../worker/server/constants.ts";
 import { AGENT_PATHS, type SiteManifest } from "../../../../worker/server/protocol.ts";
 import { loadArm } from "../../lib/arm-records.ts";
+import { armEnvironment, runArmLeaf, scrubApiKeys } from "../../lib/arms.ts";
 import { tryAsync, tryUser } from "../../lib/cli.ts";
 import { holdsWithin } from "../../lib/harnesses/child.ts";
-import { armEnvironment, scrubApiKeys } from "../../lib/harnesses/environment.ts";
 import {
   childHome,
   childState,
@@ -31,7 +31,6 @@ import {
 } from "../../lib/harnesses/sandbox.ts";
 import { makePageClient } from "../../lib/page-client.ts";
 import { copyPageLogs, successfulReplies } from "../../lib/page-logs.ts";
-import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { HOSTED_PACKAGE, scopedServer, serveSite } from "../../lib/website.ts";
 import { definition } from "./eval-cases.ts";
@@ -184,7 +183,7 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
     server: path.join(payload, "worker", "server", "main.ts"),
     leaf_command: launcher,
     leaf_root: fs.existsSync(launcher)
-      ? (yield* runChecked(launcher, ["--root"])).trim()
+      ? (yield* runArmLeaf(payload, state, ["--root"])).trim()
       : payload,
   });
 

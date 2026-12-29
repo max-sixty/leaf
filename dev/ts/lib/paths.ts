@@ -1,7 +1,5 @@
 /**
  * Pure synchronous filesystem path helpers shared across `dev/ts/`.
- *
- * Runs under Node as well as Bun (`errors.ts` says why).
  */
 import fs from "node:fs";
 import path from "node:path";

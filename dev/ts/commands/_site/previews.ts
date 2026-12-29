@@ -17,6 +17,7 @@ import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { collectPageExceptions } from "../../../../server/render/console.ts";
 import type { RenderFinding } from "../../../../server/render/findings.ts";
 import { formatRenderFinding } from "../../../../server/render/format-finding.ts";
+import { armLeafRunner } from "../../lib/arms.ts";
 import {
   launchHeadlessShell,
   openTab,
@@ -27,13 +28,13 @@ import {
 import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
 import { wholeDocument } from "../../lib/corpus.ts";
 import { catalogSources } from "../../lib/docs.ts";
+import { openImageEditor } from "../../lib/images.ts";
 import { pinnedAssets, publishAssets, stageAssets } from "../../lib/leaf-assets.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { scopedServer, serveSite, SITE } from "../../lib/website.ts";
 import { buildSite, publishPages } from "./build.ts";
-import { makeLeafRunner, SiteServingLayer } from "./common.ts";
+import { SiteServingLayer } from "./common.ts";
 import { captureDemo } from "./demo.ts";
-import { resizeToJpeg } from "./images.ts";
 
 const WINDOW: ViewportWindow = { size: [1120, 700] };
 // A page that draws the whole window lays itself out for a laptop's.
@@ -160,13 +161,12 @@ export const previewsCommand = Command.make(
         );
         const assets = yield* bootstrapAssets(path.join(staging, "assets"));
         const site = path.join(staging, "site");
-        yield* publishPages(site, makeLeafRunner(REPO_ROOT), assets, {
+        yield* publishPages(site, armLeafRunner(REPO_ROOT), assets, {
           includeProducts: false,
         });
         const origin = yield* serveExamples(site);
         const page = yield* openTab(browser, WINDOW);
-        // The capture page's own content policy would apply to work done in it.
-        const blank = yield* openTab(browser, WINDOW);
+        const { edit: editImage } = yield* openImageEditor(browser);
         const errors: Array<RenderFinding> = [];
         collectPageExceptions(page, errors);
         for (const source of sources) {
@@ -188,9 +188,10 @@ export const previewsCommand = Command.make(
               .join("; ");
             return yield* userError(`${path.basename(source)}: ${detail}`);
           }
-          captures[`example-${stem}.jpg`] = yield* tryAsync(() =>
-            resizeToJpeg(blank, png, OUTPUT_SIZE),
-          );
+          captures[`example-${stem}.jpg`] = yield* editImage(png, {
+            resize: OUTPUT_SIZE,
+            format: "jpeg",
+          });
         }
       }),
     ).pipe(Effect.provide(SiteServingLayer));

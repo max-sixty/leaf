@@ -14,17 +14,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   armCommit,
   armEnvironment,
+  armLeafRunner,
   type Arms,
-  armSource,
   copyWorkingTree,
   describeArms,
+  execArmLeaf,
   extractCommittedArm,
   runArmLeaf,
 } from "./arms.ts";
 import { runChecked } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 import { useTempDirs } from "../test-helpers.ts";
-import { formatTraceback, said } from "./visits.ts";
+import { armSource, formatTraceback, said } from "./visits.ts";
 
 const checkout = vi.hoisted(() => ({ root: null as string | null }));
 
@@ -209,5 +210,23 @@ describe("arms", () => {
     expect(env["LEAF_RENDER_VIEWPORT"]).toBe("fixed");
     expect(env["CLAUDECODE"]).toBeUndefined();
     expect(env["ANTIGRAVITY_CONVERSATION_ID"]).toBeUndefined();
+  });
+
+  it("supports unchecked execArmLeaf and armLeafRunner", async () => {
+    const scratch = makeTemp();
+    const pageDir = path.join(scratch, "page");
+    const runner = armLeafRunner(REPO_ROOT, scratch);
+    await run(runner(["page", "init", pageDir]));
+    writeFileSync(
+      path.join(pageDir, "index.html"),
+      '<!doctype html><html><body><p id="dup">a</p><p id="dup">b</p></body></html>',
+      "utf8",
+    );
+
+    const checked = await run(
+      execArmLeaf(REPO_ROOT, scratch, ["page", "check", pageDir]),
+    );
+    expect(checked.exitCode).not.toBe(0);
+    expect(`${checked.stdout}${checked.stderr}`).toContain("duplicate");
   });
 });

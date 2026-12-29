@@ -54,7 +54,13 @@ import {
 import { loadRevision, RevisionCache } from "../../../../server/source/revisions.ts";
 import { canonicalPath } from "../../../../server/storage/files.ts";
 import { StateHome, stateHomeRoot } from "../../../../server/storage/state-home.ts";
-import { armCommit, armEnvironment, copyWorkingTree, PAYLOAD } from "../../lib/arms.ts";
+import {
+  armCommit,
+  armEnvironment,
+  copyWorkingTree,
+  PAYLOAD,
+  runArmLeaf,
+} from "../../lib/arms.ts";
 import {
   asUserError,
   decodeJson,
@@ -524,17 +530,6 @@ export const samplesPath = Effect.fn("journey.samplesPath")(function* () {
 /** Clean subprocess environment stripped of any parent agent session identity or repo paths. */
 export const cleanEnv = armEnvironment;
 
-/** Run this checkout's `bin/leaf` with exactly `env`. */
-export const runLeaf = (
-  env: Readonly<Record<string, string>>,
-  args: ReadonlyArray<string>,
-  stdin?: string,
-) =>
-  runChecked(path.join(REPO_ROOT, "bin", "leaf"), args, {
-    env,
-    ...(stdin !== undefined ? { stdin } : {}),
-  });
-
 /** HEAD commit hash, marked `+working-tree` when the working tree's plugin payload differs. */
 export const checkoutVersion = Effect.fn("journey.checkoutVersion")(function* () {
   const commit = yield* armCommit();
@@ -619,7 +614,9 @@ export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
       ),
     adapterIsLive: (sessionId: string) =>
       Context.get(ctx, FileLock).probeHeld(home.sessionLeasePath(sessionId, "adapter")),
-    pageState: runLeaf(env, ["page", "state", pageDir]).pipe(
+    pageState: runArmLeaf(REPO_ROOT, null, ["page", "state", pageDir], {
+      env,
+    }).pipe(
       Effect.flatMap((out) =>
         decodeJson(WholePageStateSchema, out, "invalid page state JSON"),
       ),
@@ -708,7 +705,9 @@ export const withIsolated = Effect.fn("journey.withIsolated")(function* (
 
   yield* Effect.addFinalizer((exit) =>
     Effect.gen(function* () {
-      yield* runLeaf(env, ["server", "stop", paths.page]).pipe(Effect.ignore);
+      yield* runArmLeaf(REPO_ROOT, null, ["server", "stop", paths.page], {
+        env,
+      }).pipe(Effect.ignore);
       const left = yield* stopLeftRunning(root).pipe(Effect.orElseSucceed(() => []));
       if (left.length > 0) {
         yield* Console.error(

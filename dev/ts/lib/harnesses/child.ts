@@ -2,8 +2,6 @@
  * One harness child process, the JSON records it writes a line at a time, and what a
  * driver keeps of them: the shell commands it runs and the tool calls of its trace. Also
  * what every eval's live child is to its driver (`LiveChild`).
- *
- * Runs under Node as well as Bun (`errors.ts` says why).
  */
 import * as fsSync from "node:fs";
 import * as path from "node:path";

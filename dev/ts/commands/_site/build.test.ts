@@ -43,11 +43,12 @@ import {
   readEventLines,
   sourcePackages,
 } from "../../lib/page-fixtures.ts";
+import { armLeafRunner } from "../../lib/arms.ts";
 import { fileStem } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { assetSite, HOSTED_PACKAGE } from "../../lib/website.ts";
 import { buildSite, productPage, publishedSources } from "./build.ts";
-import { makeLeafRunner, SiteServingLayer, SOCIAL_CARD } from "./common.ts";
+import { SiteServingLayer, SOCIAL_CARD } from "./common.ts";
 
 const FEATURE_GALLERY = path.join(
   REPO_ROOT,
@@ -396,7 +397,7 @@ describe("built site and edge shells", () => {
   });
 
   it("every published page keeps its canonical page record", async () => {
-    const runLeaf = makeLeafRunner(REPO_ROOT);
+    const runLeaf = armLeafRunner(REPO_ROOT);
     const decoder = new TextDecoder();
 
     await runEffect(

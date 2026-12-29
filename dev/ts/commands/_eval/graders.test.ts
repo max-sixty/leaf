@@ -6,10 +6,10 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { armEnvironment, runArmLeaf } from "../../lib/arms.ts";
+import { armEnvironment, execArmLeaf, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell } from "../../lib/browser.ts";
 import { tryAsync } from "../../lib/cli.ts";
-import { runChecked, runProcess } from "../../lib/process.ts";
+import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import drawFailures from "./graders/draw-failures.ts";
 import packageLint from "./graders/package-lint.ts";
@@ -66,14 +66,12 @@ const sample = async (options: {
 /** What `leaf page check` prints for a sample, whatever it finds. */
 const check = async (work: string, ...flags: ReadonlyArray<string>) => {
   const { stdout } = await run(
-    runProcess(
-      path.join(REPO_ROOT, "bin", "leaf"),
-      ["page", "check", ...flags, path.join(work, "page")],
-      {
-        env: armEnvironment({ XDG_STATE_HOME: path.join(work, "state") }),
-        extendEnv: false,
-      },
-    ),
+    execArmLeaf(REPO_ROOT, path.join(work, "state"), [
+      "page",
+      "check",
+      ...flags,
+      path.join(work, "page"),
+    ]),
   );
   return stdout;
 };

@@ -139,11 +139,12 @@ async function commentOn(
 
 async function startWork(served: Served, item: string, text: string, ts?: string) {
   await served.appendEvent({
-    kind: "start",
+    kind: "task_status",
     author: "agent",
     agent: "Claude",
     item,
-    text,
+    state: "running",
+    detail: text,
     ...(ts ? { id: "stalled1", ts } : {}),
   });
 }

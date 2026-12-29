@@ -726,7 +726,7 @@ export const canonicalActivity = (
       if (newestStart === null || s.seq > newestStart.seq) newestStart = s;
     }
     state = "running";
-    detail = newestStart!.text;
+    detail = newestStart!.text ?? "";
     ts = newestStart!.ts;
     detailSource = { event_id: newestStart!.id, item: newestStart!.item };
   } else if (attended && turn.step !== null) {

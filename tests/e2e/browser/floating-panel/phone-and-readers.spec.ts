@@ -185,7 +185,7 @@ test("on a phone, thread head held news, long task statuses, and presses keep co
       agent: "Claude",
       item: task.id,
       state: "on_hold",
-      waiting_on: "the merge, then a week with nothing branched from it",
+      detail: "the merge, then a week with nothing branched from it",
     });
     const page = await openTouchPage(browser, served.url);
     await openThreads(page);

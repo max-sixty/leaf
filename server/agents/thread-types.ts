@@ -22,7 +22,6 @@ export interface ReplyOptions {
   readonly ephemeral?: boolean | undefined;
   readonly question?: boolean | ReadonlyArray<string> | undefined;
   readonly task?: Readonly<Record<string, unknown>> | undefined;
-  readonly running?: string | undefined;
   readonly parentTask?: string | undefined;
   readonly resolve?: boolean | undefined;
   readonly quote?: string | undefined;

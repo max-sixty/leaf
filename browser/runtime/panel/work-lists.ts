@@ -198,7 +198,7 @@ const workOn = (item: CurrentWorkListItem, agent: string) => ({
   word: workStatus(item, agent),
   ...(item.kind === "task" && item.record.source.kind === "task"
     ? {
-        line: item.record.start ? agentSays(item.record.start.text) : null,
+        line: item.record.start?.text ? agentSays(item.record.start.text) : null,
         since: item.record.start?.ts ?? null,
       }
     : {
@@ -485,7 +485,7 @@ export const createWorkLists = Effect.gen(function* () {
     const speaks = isGoal && outcome === null && lead !== step.record;
     // What was last said of it: the step that speaks for a goal, what a question asks or
     // how it was answered, or a task's own answer, state and line.
-    const result = answer || (ending ? workResult(get, item) : null);
+    const result = answer || (work?.line ? null : workResult(get, item));
     const said = parted(
       isGoal && outcome === null
         ? speaks
@@ -501,7 +501,11 @@ export const createWorkLists = Effect.gen(function* () {
               result ? [inlineWords(result)] : [],
               work &&
               state !== "running" &&
-              (reason || state === "on_hold" || !isOwn(item))
+              (reason ||
+                (state === "on_hold" &&
+                  "detail" in item.record &&
+                  item.record.detail) ||
+                !isOwn(item))
                 ? runOf(work.word ?? "")
                 : [],
               work?.line ? runOf(work.line) : [],

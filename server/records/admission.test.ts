@@ -1321,10 +1321,11 @@ describe("Event admission refusal classes & enrichment", () => {
     );
     expectRefused(
       admit(view, log, {
-        kind: "start",
+        kind: "task_status",
         author: "agent",
         item: "nope",
-        text: "working",
+        state: "running",
+        detail: "working",
       }),
       "unowed-start",
     );

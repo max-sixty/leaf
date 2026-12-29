@@ -887,7 +887,9 @@ const headView = (
     thread || closes
       ? h.div
           .key("aux")
-          .class(thread ? "lf-fp-aux lf-fp-thread-controls" : "lf-fp-aux")
+          .class(
+            `lf-fp-aux${thread ? " lf-thread-meta-actions lf-fp-thread-controls" : ""}`,
+          )
           .children(
             thread
               ? nextUnreadView(

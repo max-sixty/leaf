@@ -317,16 +317,15 @@ const isAfNoSupport = (error: HttpServerError.ServeError): boolean => {
 
 /** Build a `Cause` handler preserving interrupts, reporting faults, and returning JSON 500. */
 export const makeFaultCauseHandler =
-  (
-    onFault: (error: unknown) => Effect.Effect<void>,
-    formatError: (error: unknown) => string,
-  ) =>
+  (onFault: (error: unknown) => Effect.Effect<void>, pageDir: string) =>
   (
     cause: Cause.Cause<unknown>,
   ): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
     if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
     const error = Cause.squash(cause);
-    return onFault(error).pipe(Effect.andThen(jsonError(formatError(error), 500)));
+    return onFault(error).pipe(
+      Effect.andThen(jsonError(browserFault(error, pageDir), 500)),
+    );
   };
 
 /**
@@ -338,7 +337,6 @@ export const makePageRouteDispatcher =
   <E>(
     app: PageRouterEffect<E>,
     routeContext: Context.Context<PageRouteServices>,
-    formatError: (error: unknown, pageDir: string) => string = browserFault,
   ): PageRequestContext["dispatch"] =>
   (routeCtx, routeReq) => {
     const routePath = safeUnquote(routeReq.url.split("?", 1)[0] ?? "/");
@@ -380,7 +378,7 @@ export const makePageRouteDispatcher =
       Effect.catchCause(
         makeFaultCauseHandler(
           routeCtx.onFault ?? ((err) => Effect.logError(err)),
-          (err) => formatError(err, routeCtx.source.pageDir),
+          routeCtx.source.pageDir,
         ),
       ),
     );
@@ -659,11 +657,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         ctx,
         request.modify({ url: `${encodedPagePath}${rawUrl.search}` }),
       );
-    }).pipe(
-      Effect.catchCause(
-        makeFaultCauseHandler(onFault, (error) => browserFault(error, source.pageDir)),
-      ),
-    );
+    }).pipe(Effect.catchCause(makeFaultCauseHandler(onFault, source.pageDir)));
 
     const finalized = pageResponseMiddleware({
       serverId,

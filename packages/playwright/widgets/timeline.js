@@ -20,6 +20,7 @@ import { hold } from "/runtime/lib/widget-events.js";
 import {
   assignRows,
   axisMarks,
+  drawAxisMarks,
   AXIS_TICK_SPACING as SPACING,
 } from "/runtime/lib/time-axis.js";
 
@@ -83,7 +84,7 @@ const scrolledTo = (view                , left        )                 => ({
 });
 
 export const maxZoom = ({ duration, width }                ) =>
-  Math.max(1, Math.min(duration / 10, 16e6 / Math.max(1, width)));
+  clamp(duration / 10, 1, 16e6 / Math.max(1, width));
 export function zoomed(view                , factor        , about        ) {
   const next = { ...view, zoom: clamp(view.zoom * factor, 1, maxZoom(view)) };
   const x = clamp(pxOf(view, about) - leftOf(view), 0, view.width);
@@ -250,19 +251,7 @@ function AxisMarks     (
   return h.div
     .class(`lf-trace-${part}`)
     .attr("aria-hidden", "true")
-    .children(
-      marks.map((mark) =>
-        h.span
-          .key(mark.key)
-          .class(mark.class)
-          .attrs({
-            "data-lf-major": mark.major ? "" : undefined,
-            "data-lf-flip": mark.flip ? "" : undefined,
-            style: `--lf-axis-at: ${mark.at}`,
-          })
-          .children(mark.label ?? ""),
-      ),
-    );
+    .children(drawAxisMarks(h, marks));
 }
 
 export function Timeline     (

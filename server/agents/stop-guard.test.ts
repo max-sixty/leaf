@@ -12,7 +12,12 @@ import { cmdClose } from "../pages/hosting";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
-import { acknowledged, readEvents, unacknowledged } from "../records/events";
+import {
+  acknowledged,
+  newEventId,
+  readEvents,
+  unacknowledged,
+} from "../records/events";
 import { cmdStamp } from "../records/stamping";
 import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
@@ -44,7 +49,6 @@ import {
 } from "./test-helpers";
 import { Delivery, inlineDelivery, presented } from "./delivery";
 import { ANSWER_INSTRUCTION } from "./harnesses/types";
-import { newEventId } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";

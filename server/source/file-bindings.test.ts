@@ -33,7 +33,7 @@ import { WakeNotifier } from "../serving/services";
 import { FILE_BINDINGS_FILE, canonicalPath, fileStamp } from "../storage/files";
 import { shapedPath } from "../storage/records";
 import { sha256Hex, stateHomeRoot } from "../storage/state-home";
-import { readData, readSource, writeData } from "./data";
+import { readData, sourceReading, writeData } from "./data";
 import {
   FILE_BINDINGS_RECORD,
   FileBindingError,
@@ -1163,7 +1163,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           },
         });
         assert.strictEqual(
-          (yield* readSource(copiedDir, "readme", registry))?.revision,
+          (yield* sourceReading(copiedDir, "readme", registry))?.revision,
           read.revision,
         );
 

@@ -34,8 +34,7 @@ runs:
     # apt picks among mirrors of equal rank at random, so every line carries its
     # rank. archive.ubuntu.com leads the first attempt, since it has served CI
     # faster than the regional mirrors. Playwright runs as root here, so it calls
-    # apt-get without sudo and timeout's signal reaches apt-get. `-B` keeps root
-    # from writing bytecode into the checkout's environment.
+    # apt-get without sudo and timeout's signal reaches apt-get.
     #
     # Playwright runs `apt-get update` and `apt-get install` as one command. A
     # deadline that fires while dpkg unpacks leaves dpkg interrupted, and every
@@ -52,7 +51,7 @@ runs:
       if: runner.os == 'Linux'
       shell: bash
       run: |
-        uv sync --frozen
+        pnpm install --frozen-lockfile
         sudo find /etc/apt/sources.list.d -type f ! -name ubuntu.sources -delete
         mapfile -t others < <(cut -f1 /etc/apt/apt-mirrors.txt | grep -vx https://archive.ubuntu.com/ubuntu/)
         mirrors=(https://archive.ubuntu.com/ubuntu/ "${others[@]}")
@@ -61,8 +60,8 @@ runs:
           for rank in "${!mirrors[@]}"; do
             printf '%s\tpriority:%d\n' "${mirrors[rank]}" $((rank + 1))
           done | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          sudo env APT_CONFIG="$RUNNER_TEMP/download-only.conf" timeout 10m .venv/bin/python -B -m playwright install-deps &&
-            exec sudo timeout 10m .venv/bin/python -B -m playwright install-deps
+          sudo env "PATH=$PATH" APT_CONFIG="$RUNNER_TEMP/download-only.conf" timeout 10m pnpm exec playwright install-deps &&
+            exec sudo env "PATH=$PATH" timeout 10m pnpm exec playwright install-deps
           echo "::warning::Downloading through ${mirrors[0]} first exited with status $?"
           mirrors=("${mirrors[@]:1}" "${mirrors[0]}")
         done
@@ -73,10 +72,9 @@ runs:
     - name: Launch all browsers
       shell: bash
       run: |
-        uv run --frozen python - <<'PY'
-        from playwright.sync_api import sync_playwright
-
-        with sync_playwright() as playwright:
-            for browser in (playwright.chromium, playwright.webkit, playwright.firefox):
-                browser.launch().close()
-        PY
+        node --input-type=module - <<'JS'
+        import { chromium, firefox, webkit } from "playwright-core";
+        for (const browser of [chromium, webkit, firefox]) {
+          await (await browser.launch()).close();
+        }
+        JS

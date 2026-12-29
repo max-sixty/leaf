@@ -61,10 +61,14 @@ import {
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { paper } from "/runtime/lib/paper.js";
+import { clamp } from "/runtime/lib/rect.js";
+import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import {
   assignRows,
   axisMarks,
+  drawAxisMarks,
   elapsed,
   onCalendar,
   AXIS_EDGE as EDGE,
@@ -72,6 +76,7 @@ import {
   AXIS_LABEL_CHROME as LABEL_CHROME,
 } from "/runtime/lib/time-axis.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { counted } from "/runtime/lib/words.js";
 
 type TimelineRun = {
   readonly label: string;
@@ -113,9 +118,6 @@ type TimelineReading = {
 const time = (value: string | null) =>
   value == null || value === "" ? null : Number(value);
 
-const elements = (nodes: readonly SourceNode[] | undefined): SourceElement[] =>
-  (nodes ?? []).filter((child): child is SourceElement => typeof child !== "string");
-
 const attrOf = (
   attrs: Readonly<Record<string, string>> | undefined,
   name: string,
@@ -142,7 +144,7 @@ export function readTimeline(source: {
     const index = lanes.length;
     const label = attrOf(lane.attrs, "label") ?? "";
     const first = events.length;
-    for (const event of elements(lane.children)) {
+    for (const event of elementChildren(lane.children)) {
       if (event.tag !== "lf-event") continue;
       const id = event.attrs.id ?? "";
       const label = attrOf(event.attrs, "label") ?? "";
@@ -182,7 +184,7 @@ export function readTimeline(source: {
     });
   };
   let bare: SourceElement | null = null;
-  for (const child of elements(source.children)) {
+  for (const child of elementChildren(source.children)) {
     if (child.tag === "lf-lane") {
       readLane(child, null);
       bare ??= child;
@@ -194,7 +196,7 @@ export function readTimeline(source: {
       abbr: attrOf(child.attrs, "abbr"),
       row: ++row,
     });
-    for (const lane of elements(child.children))
+    for (const lane of elementChildren(child.children))
       if (lane.tag === "lf-lane") readLane(lane, run);
   }
   if (runs.length && bare)
@@ -343,7 +345,7 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) =>
       });
     };
     document.fonts.addEventListener("loadingdone", measure, { signal });
-    matchMedia("print").addEventListener("change", measure, { signal });
+    paper.addEventListener("change", measure, { signal });
     const sizes = sizeObserver(later);
     sizes.observe(node);
     measure();
@@ -362,7 +364,7 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) =>
  * brings it into view, since a key pressed at a control out of sight lets go of it. */
 const timelineKeys = (current: number, last: number, onRow: boolean) => {
   const row = (action: string, title: string, key: string, to: number) => {
-    const step = Math.max(-1, Math.min(last, to));
+    const step = clamp(to, -1, last);
     return {
       id: `timeline.${action}`,
       title,
@@ -476,7 +478,6 @@ type TimelineUpdate = Component.Update<
   TimelineProps
 >;
 
-const stepCount = (count: number) => (count === 1 ? "1 step" : `${count} steps`);
 const stepPlace = ({ steps, start }: TimelineReading, index: number) =>
   `Step ${index + 1} of ${steps.length} · ${elapsed(steps[index]!.time, start)}`;
 
@@ -491,7 +492,9 @@ function selectStep($: TimelineUpdate, target: number, announce: boolean) {
   if (!announce) return step;
   const count = reading.steps.length;
   if (!selected)
-    return step.run(Announce.make({ words: `Whole timeline. ${stepCount(count)}` }));
+    return step.run(
+      Announce.make({ words: `Whole timeline. ${counted(count, "step")}` }),
+    );
   const events = selected.events
     .map((index) => describe(reading, reading.events[index]!))
     .join("; ");
@@ -552,7 +555,7 @@ export const Timeline = Html.component({
     const position = step
       ? stepPlace(reading, current)
       : reading.steps.length
-        ? stepCount(reading.steps.length)
+        ? counted(reading.steps.length, "step")
         : "No events";
     const stepButton = (keys: WidgetKeys, action: "previous" | "next", row: StepRow) =>
       actionPress(
@@ -597,15 +600,6 @@ export const Timeline = Html.component({
             : lane.label,
           ": ",
         );
-    /** A tick or gridline of the time axis, as time-axis.js marks it. */
-    const axisMark = (mark: ReturnType<typeof axisMarks>["ruler"][number]) =>
-      h.span
-        .key(mark.key)
-        .class(mark.class)
-        .attr("data-lf-major", mark.major ? "" : undefined)
-        .attr("data-lf-flip", mark.flip ? "" : undefined)
-        .style({ "--lf-axis-at": mark.at })
-        .children(mark.label ?? null);
     const lengthAfter = ({ length }: TimelineEvent) =>
       length === null ? null : [" · ", h.bdi.children(length)];
     const eventMark = (event: TimelineEvent) => {
@@ -692,10 +686,10 @@ export const Timeline = Html.component({
                 h.div
                   .class("lf-timeline-ruler")
                   .onMount(MeasureRuler())
-                  .children((layout?.axis.ruler ?? []).map(axisMark)),
+                  .children(drawAxisMarks(h, layout?.axis.ruler ?? [])),
                 h.div
                   .class("lf-timeline-grid")
-                  .children((layout?.axis.grid ?? []).map(axisMark)),
+                  .children(drawAxisMarks(h, layout?.axis.grid ?? [])),
                 reading.lanes.map((lane, index) =>
                   h.div
                     .class("lf-timeline-lane")

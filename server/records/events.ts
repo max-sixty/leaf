@@ -17,6 +17,7 @@ import {
   Semaphore,
 } from "effect";
 import { appendFdAtomic, fstatFd } from "../platform/fs-ops";
+import { getOrInsert, randomHex } from "../platform/util";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type { Event as ContractEvent, EventMap } from "../../browser/types/kernel";
 import type {
@@ -49,15 +50,6 @@ export type FoldedMessage = ContractEvent & {
 
 export type FoldedEdit = EventMap["edit"] & { readonly was?: string };
 
-/** Look up `key` in `map`, inserting and returning `create()` when absent. */
-export const getOrInsert = <K, V>(map: Map<K, V>, key: K, create: () => V): V => {
-  const existing = map.get(key);
-  if (existing !== undefined) return existing;
-  const created = create();
-  map.set(key, created);
-  return created;
-};
-
 export const UNNAMED_AGENT = "Agent";
 
 /**
@@ -77,6 +69,28 @@ export const loggedIds = (
   for (const event of events) {
     if (Predicate.isString(event["id"])) {
       ids.add(event["id"]);
+    }
+  }
+  return ids;
+};
+
+/** Allocate an unused 8-hex-char page-local event id. */
+export const newEventId = (
+  events: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): string => {
+  const taken = loggedIds(events);
+  while (true) {
+    const candidate = randomHex(4);
+    if (!taken.has(candidate)) return candidate;
+  }
+};
+
+/** Event ids withdrawn by a logged `undo` event. */
+export const withdrawnIds = (events: ReadonlyArray<EventRecord>): Set<string> => {
+  const ids = new Set<string>();
+  for (const event of events) {
+    if (event.kind === "undo" && event.undoes.length > 0) {
+      ids.add(event.undoes);
     }
   }
   return ids;
@@ -126,8 +140,7 @@ export const unacknowledged = (
 ): Array<EventRecord> => {
   const told = knownInput(events);
   const kept = new Set(events.flatMap((event) => Object.values(event.kept ?? {})));
-  const undone = new Set<string>();
-  for (const event of events) if (event.kind === "undo") undone.add(event.undoes);
+  const undone = withdrawnIds(events);
   const standing = events.filter((event) => !undone.has(event.id));
   const lastTold = new Map<string, number>();
   for (const event of standing) {
@@ -450,17 +463,11 @@ interface EventLogSlot {
 const eventLogCache = new WeakMap<FileSystem.FileSystem, Map<string, EventLogSlot>>();
 
 const slotForPath = (fs: FileSystem.FileSystem, logPath: string): EventLogSlot => {
-  let byPath = eventLogCache.get(fs);
-  if (byPath === undefined) {
-    byPath = new Map<string, EventLogSlot>();
-    eventLogCache.set(fs, byPath);
-  }
-  let slot = byPath.get(logPath);
-  if (slot === undefined) {
-    slot = { lock: Semaphore.makeUnsafe(1), snapshot: undefined };
-    byPath.set(logPath, slot);
-  }
-  return slot;
+  const byPath = getOrInsert(eventLogCache, fs, () => new Map<string, EventLogSlot>());
+  return getOrInsert(byPath, logPath, () => ({
+    lock: Semaphore.makeUnsafe(1),
+    snapshot: undefined,
+  }));
 };
 
 const makeSnapshot = (

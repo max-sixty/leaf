@@ -8,7 +8,7 @@
  */
 import path from "node:path";
 import { Array as Arr } from "effect";
-import { getOrInsert } from "../../../../server/records/events.ts";
+import { getOrInsert } from "../../../../server/platform/util.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
 import { observedSum } from "../../lib/harnesses/traces.ts";
 import {

@@ -5,16 +5,12 @@
  * Pure TypeScript functions with zero I/O or global caches.
  */
 import { Predicate, type Types } from "effect";
+import { getOrInsert } from "../platform/util";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import { type Spoken, collapse, enclosingOf, pagePassages } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
 import { type ComposedRegistry, elementDeclaration } from "../source/registry";
-import {
-  type EventRecord,
-  type FoldedMessage,
-  type ServedAnchor,
-  getOrInsert,
-} from "./events";
+import { type EventRecord, type FoldedMessage, type ServedAnchor } from "./events";
 import { ownWords } from "./facts";
 import {
   AuthoredOrders,

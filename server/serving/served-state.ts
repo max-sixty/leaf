@@ -252,7 +252,7 @@ const DataSourceEntry = doc(
     Schema.Struct({ ...DataSourceBase, value: Schema.Unknown }),
     Schema.Struct({ ...DataSourceBase, error: Schema.String }),
   ]),
-  "One published source (`data.readSource`) or bound file (`data.fileSources`), with its metadata and value or error. Sources with neither are omitted by `read_data`.",
+  "One source, published or bound to a file, with its metadata and value or error. A source with neither is omitted.",
 );
 
 const ServedReading = named(

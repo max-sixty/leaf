@@ -11,7 +11,7 @@
  */
 import { buildLineIndex } from "./css";
 import { astChildren, type AstNode, isAstNode, parseProgramResult } from "./scripts";
-import type { SourceFinding } from "./urls";
+import type { SourceFinding } from "../platform/refusals";
 
 const VENDOR_IMPORT_RE = /(?:^|\/)vendor\/[^/]+\.js$/;
 const RENDERING_GLOBALS: ReadonlySet<string> = new Set([

@@ -14,7 +14,6 @@ import {
   markupFindings,
   messageScriptBodies,
   splitPreformatted,
-  walkParse5Elements,
 } from "../records/markup-checks";
 import { writeVisuals } from "../records/render-reading";
 import { liveOtherPageOrigins } from "../render/check";
@@ -31,6 +30,7 @@ import {
   type SourceDocument,
   ancestorElements,
   elementAttrs,
+  htmlElements,
   parseSourceDocument,
   scriptKind,
 } from "../source/html";
@@ -65,19 +65,22 @@ export const placesJudgedWidget = (
   registry: ComposedRegistry,
 ): boolean => {
   const modules = registry.$modules;
-  let judged = document.lfElements.some(
-    ({ attrs, tag }) =>
-      Object.hasOwn(modules, tag) &&
-      (modules[tag]!.startsWith("page/") ||
-        bodyIsData(elementDeclaration(registry, tag)) ||
-        Object.values(attrs).some((value) => value.startsWith(`/${MEDIA_DIR}/`))),
+  return (
+    document.lfElements.some(
+      ({ attrs, tag }) =>
+        Object.hasOwn(modules, tag) &&
+        (modules[tag]!.startsWith("page/") ||
+          bodyIsData(elementDeclaration(registry, tag)) ||
+          Object.values(attrs).some((value) => value.startsWith(`/${MEDIA_DIR}/`))),
+    ) ||
+    htmlElements(document.tree).some(
+      (element) =>
+        NATIVE_CONTROLS.has(element.tagName) &&
+        ancestorElements(element).some(({ tagName }) =>
+          Object.hasOwn(modules, tagName),
+        ),
+    )
   );
-  walkParse5Elements(document.tree, (element) => {
-    judged ||=
-      NATIVE_CONTROLS.has(element.tagName) &&
-      ancestorElements(element).some(({ tagName }) => Object.hasOwn(modules, tagName));
-  });
-  return judged;
 };
 
 /** `markup` alone on a page, without the scripts that a thread never runs. */
@@ -88,7 +91,7 @@ const messagePage = (markup: string): SourceDocument => {
     " content=\"script-src 'self' 'unsafe-eval'; frame-src 'self'\"></head>" +
     `<body><main class="layout-column">${markup}</main></body></html>`;
   const scripts: Array<readonly [number, number]> = [];
-  walkParse5Elements(parseSourceDocument(source).tree, (element) => {
+  for (const element of htmlElements(parseSourceDocument(source).tree)) {
     const at = element.sourceCodeLocation;
     if (
       element.tagName === "script" &&
@@ -98,7 +101,7 @@ const messagePage = (markup: string): SourceDocument => {
     ) {
       scripts.push([at.startOffset, at.endOffset]);
     }
-  });
+  }
   for (const [start, end] of scripts.reverse()) {
     source = source.slice(0, start) + source.slice(end);
   }

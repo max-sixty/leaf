@@ -14,7 +14,7 @@ own sentences around the gestures it shares with other pages
 (`skills/leaf/references/authoring-evidence.md`, "Interactive and visual evidence").
 
 When a change adds or removes an example or changes its first screen, run
-`uv run --frozen leaf-dev site previews` once the examples are ready, and again after a
+`dev/leaf-dev site previews` once the examples are ready, and again after a
 later merge or fix that changes a first screen.
 
 ## Fixtures and the corpus
@@ -52,7 +52,7 @@ An example's markup is its current version. Beside it may sit:
 ## Media
 
 Images a page shows live under `examples/media/` in `max-sixty/leaf-assets`, named by
-content; every builder copies them in, and `uv run leaf-dev site media FILE...` adds
+content; every builder copies them in, and `dev/leaf-dev site media FILE...` adds
 one. Draw a before/after pair rather than capturing it: both images at one height and
 twice the width the shot gets, in the palette of the pairs already published.
 

@@ -156,3 +156,45 @@ test(
     });
   },
 );
+
+test(
+  "what the user reads stays as Leaf sets a control for them",
+  { tag: "@firefox" },
+  async ({ context, page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "replayed",
+        `<h1>Replayed</h1><lf-playground id="which" label="Which part?"><form>
+<label id="two"><input type="checkbox" name="two"> Two</label>
+<footer><button>Use it</button><button id="reset" type="reset">Reset</button></footer>
+</form><p>The part.</p></lf-playground>${paragraphs(60)}<h2 id="far">Far away</h2>${paragraphs(20)}
+<script type="module">
+  document.body.addEventListener("input", () => {
+    document.body.dataset.heard = Number(document.body.dataset.heard ?? 0) + 1;
+    document.getElementById("far").scrollIntoView();
+  });
+</script>`,
+      ),
+      { packages: ["playground"] },
+    );
+    await openPage(page, served.url);
+    const other = await openPage(await context.newPage(), served.url);
+    const heard = (tab: Page, times: number) =>
+      expect(tab.locator("body")).toHaveAttribute("data-heard", String(times));
+
+    await page.locator("#two").click();
+    await heard(other, 1);
+    await scrollSettled(other);
+    expect(await pageAt(other), "a setting from another tab").toBe(0);
+    await page.keyboard.press("ControlOrMeta+z");
+    await heard(page, 2);
+    await scrollSettled(page);
+    expect(await pageAt(page), "an undo").toBe(0);
+    await page.locator("#two").click();
+    await heard(page, 3);
+    await page.locator("#reset").click();
+    await heard(page, 4);
+    await scrollSettled(page);
+    expect(await pageAt(page), "a reset").toBe(0);
+  },
+);

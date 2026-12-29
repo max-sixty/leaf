@@ -28,7 +28,6 @@ import { selectPart } from "./semantic-state.js";
 
 
 
-
 // Where a delivered document's captured layer is addressed. The entry names an
 // immutable address for what the document runs, which a page server shares among
 // revisions that differ only in their document; the registry probe may instead name
@@ -82,13 +81,6 @@ export function readDocumentConfig(doc           = document)                    
     ? JSON.parse(offlineMarker.textContent || "null")
     : null;
   const offlineInteractive = offlinePayload !== null;
-  const offlineMediaUrls                      = new Set(
-    offlinePayload
-      ? Object.entries(offlinePayload.resources                          )
-          .filter(([path]) => path.startsWith("/media/"))
-          .map(([, url]) => url)
-      : [],
-  );
   const pageUrl = (path        ) => new URL(path, pageRoot ?? undefined).href;
   const runtimeResource = (path        ) => {
     if (!offlineInteractive)
@@ -105,21 +97,6 @@ export function readDocumentConfig(doc           = document)                    
     offlineInteractive
       ? runtimeResource(href)
       : new URL(pageUrl(href.slice(1))).pathname;
-  const isPageMediaUrl = (url        ) => {
-    if (offlineInteractive) {
-      const hash = url.indexOf("#");
-      return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
-    }
-    try {
-      const resolved = new URL(url, doc.baseURI).href;
-      const prefix = pageRoot
-        ? new URL("media/", pageRoot).href
-        : new URL("/media/", doc.baseURI).href;
-      return resolved.startsWith(prefix) && resolved.length > prefix.length;
-    } catch {
-      return false;
-    }
-  };
   return Object.freeze({
     liveRoot,
     pageRoot,
@@ -131,7 +108,6 @@ export function readDocumentConfig(doc           = document)                    
     pageUrl,
     runtimeResource,
     scopedMediaUrl,
-    isPageMediaUrl,
     offlineState: offlinePayload?.state,
   });
 }
@@ -153,7 +129,6 @@ export const SHARE_ROOT = initialConfig.shareRoot;
 export const pageUrl = initialConfig.pageUrl;
 export const annotationMode = initialConfig.annotationMode;
 export const scopedMediaUrl = initialConfig.scopedMediaUrl;
-export const isPageMediaUrl = initialConfig.isPageMediaUrl;
 export const runtimeResource = initialConfig.runtimeResource;
 
 /** The active revision when the document is showing it, else null. */

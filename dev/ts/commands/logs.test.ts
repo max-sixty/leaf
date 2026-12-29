@@ -3,7 +3,15 @@
  * / page-timing engine (`dev/ts/commands/logs.ts`, `dev/ts/commands/_logs/`).
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -926,64 +934,96 @@ describe("logs turn-end-budget", () => {
     const stateHome = makeTempDir("leaf-budget-home-");
     const pageA = path.join(stateHome, "leaf/pages/page-a");
     const pageB = path.join(stateHome, "leaf/pages/page-b");
-    mkdirSync(path.join(pageA, "revisions"), { recursive: true });
-    mkdirSync(path.join(pageB, "revisions"), { recursive: true });
+    mkdirSync(pageA, { recursive: true });
+    mkdirSync(pageB, { recursive: true });
 
-    const htmlA =
-      "<!doctype html><html><body><main>" +
-      "<h1>Status</h1><p>Visible claim still wrong.</p>" +
-      "<details><summary>Active</summary><p>Small closed stale note.</p></details>" +
-      `<details><summary>Archive</summary><p>${"archived item ".repeat(1500)}Deep stale note.</p></details>` +
-      "</main></body></html>";
-    writeFileSync(path.join(pageA, "revisions/aaa111.html"), htmlA);
-    writeFileSync(
-      path.join(pageA, "revisions/rev1.json"),
-      JSON.stringify({ html: "sha256:aaa111" }),
+    const leafBin = path.join(REPO_ROOT, "bin/leaf");
+    const init = spawnSync(leafBin, ["page", "init", pageA], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      env: { ...process.env, XDG_STATE_HOME: stateHome },
+    });
+    expect(init.status, init.stderr).toBe(0);
+    const stamp = (html: string, text: string) => {
+      writeFileSync(path.join(pageA, "index.html"), html);
+      const stamped = spawnSync(leafBin, ["page", "stamp", pageA, "--text", text], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        env: { ...process.env, XDG_STATE_HOME: stateHome },
+      });
+      expect(stamped.status, stamped.stderr).toBe(0);
+    };
+
+    stamp(
+      "<!doctype html><html><head><title>Init</title></head><body><main><h1>Init</h1></main></body></html>",
+      "v1",
     );
-    writeJsonl(path.join(pageA, "events.jsonl"), [
-      {
-        kind: "revision",
-        id: "e0",
-        seq: 1,
-        author: "page",
-        activation: "r0-rev0",
-        ts: "2026-12-25T08:00:00Z",
-      },
-      {
-        kind: "revision",
-        id: "e1",
-        seq: 2,
-        author: "page",
-        activation: "r1-rev1",
-        ts: "2026-12-25T09:00:00Z",
-      },
-    ]);
+    stamp(
+      "<!doctype html><html><head><title>Status</title></head><body><main>" +
+        '<h1>Status</h1><lf-draft id="d1"><pre>Original draft text.</pre></lf-draft>' +
+        "<details><summary>Active</summary><p>Small closed stale note.</p></details>" +
+        `<details><summary>Archive</summary><p>${"archived item ".repeat(1500)}Deep stale note.</p></details>` +
+        "</main></body></html>",
+      "v2",
+    );
+
+    const existingEvents = readFileSync(path.join(pageA, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { seq?: number; ts?: string });
+    const nextSeq = Math.max(0, ...existingEvents.map((e) => e.seq ?? 0)) + 1;
+    const rewriteTs = "2099-01-01T10:00:00Z";
+    const checkTs = "2099-01-01T10:01:00Z";
+    const repairTs = "2099-01-01T10:02:00Z";
+
+    appendFileSync(
+      path.join(pageA, "events.jsonl"),
+      `${JSON.stringify({
+        kind: "action",
+        id: "act-rewrite",
+        seq: nextSeq,
+        author: "user",
+        revision: 2,
+        widget: "d1",
+        verb: "edit",
+        detail: { value: "Rewritten draft claim still wrong." },
+        meaning: {
+          scope: "page",
+          unit: "d1",
+          depends: [],
+          state: { origin: "lf-draft", unit: "widget", record: { kind: "body" } },
+        },
+        ts: rewriteTs,
+      })}\n`,
+    );
+
     writeJsonl(path.join(pageA, "observations.jsonl"), [
       {
         type: "turn_end_check",
         run: "check:shared1",
-        ts: "2026-12-25T10:00:00Z",
+        ts: checkTs,
         usage: { input_tokens: 1000, cache_read_input_tokens: 5000, output_tokens: 50 },
         findings: [
-          { kind: "stale", edit: { words: "Visible claim still wrong." } },
+          { kind: "stale", edit: { words: "Rewritten draft claim still wrong." } },
           { kind: "stale", edit: { words: "Small closed stale note." } },
           { kind: "stale", edit: { words: "Deep stale note." } },
         ],
       },
-      { type: "page_repair", ts: "2026-12-25T10:01:00Z", outcome: "unchanged" },
+      { type: "page_repair", ts: repairTs, outcome: "unchanged" },
     ]);
     writeJsonl(path.join(pageB, "observations.jsonl"), [
       {
         type: "turn_end_check",
         run: "check:shared1",
-        ts: "2026-12-25T10:00:00Z",
+        ts: checkTs,
         usage: { input_tokens: 1000, cache_read_input_tokens: 5000, output_tokens: 50 },
         findings: [],
       },
     ]);
 
     const res = runLogs(["turn-end-budget", "--json"], { XDG_STATE_HOME: stateHome });
-    expect(res.status, res.stderr).toBe(0);
+    expect(res.status, res.stdout + res.stderr).toBe(0);
     const out = JSON.parse(res.stdout);
     expect(out.unique_runs).toBe(1);
     expect(out.raw_page_runs).toBe(2);

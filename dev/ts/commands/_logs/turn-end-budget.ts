@@ -3,7 +3,7 @@
  * recorded `turn_end_check` and `page_repair` observations to measure token spend,
  * closed-`<details>` savings, and exact stale-edit retention across budget thresholds.
  */
-import { Console, Effect, FileSystem, Option, Path, Predicate } from "effect";
+import { Console, Effect, Option, Predicate } from "effect";
 import { Command, Flag } from "effect/cli";
 import { LiveAgentsLayer } from "../../../../server/agents/live-layer.ts";
 import { passagesLines } from "../../../../server/agents/page-ops.ts";
@@ -17,14 +17,13 @@ import {
   type ObservationRecord,
   readObservations,
 } from "../../../../server/records/observations.ts";
-import { parseSourceDocument } from "../../../../server/source/html.ts";
-import { type Passages, pagePassages } from "../../../../server/source/passages.ts";
+import { pageReading } from "../../../../server/records/projection.ts";
 import {
-  instantUs,
-  readJsonObject,
-  readText,
-  timeFlag,
-} from "../../lib/reply-phases.ts";
+  type LoadedRevision,
+  loadRevision,
+  revisionEvents,
+} from "../../../../server/source/revisions.ts";
+import { instantUs, timeFlag } from "../../lib/reply-phases.ts";
 import { formatTable, surveyedPages } from "./usage.ts";
 
 const BUDGETS = [40_000, 25_000, 20_000, 15_000, 10_000, 0] as const;
@@ -39,26 +38,10 @@ interface UsageTotals {
 const num = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? value : 0;
 
-const revisionHtmlPath = Effect.fnUntraced(function* (
-  pageDir: string,
-  activation: string,
-) {
-  const pathService = yield* Path.Path;
-  const dash = activation.indexOf("-");
-  const hash = dash >= 0 ? activation.slice(dash + 1) : activation;
-  const meta = yield* readJsonObject(
-    pathService.join(pageDir, "revisions", `${hash}.json`),
-  );
-  if (meta === undefined || typeof meta["html"] !== "string") return undefined;
-  const digest = meta["html"].replace(/^sha256:/, "");
-  return pathService.join(pageDir, "revisions", `${digest}.html`);
-});
-
 const surveyTurnEndBudget = Effect.fn("logs.surveyTurnEndBudget")(function* (
   pages: ReadonlyArray<string>,
   since: ObservationInstant | undefined,
 ) {
-  const fs = yield* FileSystem.FileSystem;
   const dedupedRuns = new Map<string, ObservationRecord>();
   let rawPageRuns = 0;
   let matchedPageRuns = 0;
@@ -96,16 +79,32 @@ const surveyTurnEndBudget = Effect.fn("logs.surveyTurnEndBudget")(function* (
       if (checks.length === 0) return;
 
       const events = yield* readEvents(page).pipe(Effect.orElseSucceed(() => []));
-      const activations = events
-        .flatMap((ev) =>
-          typeof ev["activation"] === "string" && typeof ev.ts === "string"
-            ? [{ us: instantUs(ev.ts), activation: ev["activation"] }]
-            : [],
+      const revList = [...revisionEvents(events).entries()]
+        .flatMap(([revision, ev]) =>
+          typeof ev.ts === "string" ? [{ revision, us: instantUs(ev.ts) }] : [],
         )
         .sort((a, b) => (a.us < b.us ? -1 : a.us > b.us ? 1 : 0));
-      if (activations.length === 0) return;
+      if (revList.length === 0) return;
 
-      const renderedByActivation = new Map<
+      const loadedByRev = new Map<number, LoadedRevision | null>();
+      const loadRev = Effect.fnUntraced(function* (revision: number) {
+        if (loadedByRev.has(revision)) return loadedByRev.get(revision)!;
+        const loaded = yield* loadRevision(page, revision, events).pipe(Effect.option);
+        const value = Option.isSome(loaded) ? loaded.value : null;
+        loadedByRev.set(revision, value);
+        return value;
+      });
+
+      const eventTimes = events.map((ev) =>
+        typeof ev.ts === "string" ? instantUs(ev.ts) : 0n,
+      );
+      const sortedChecks = [...checks].sort((a, b) => {
+        const au = instantUs(a.ts);
+        const bu = instantUs(b.ts);
+        return au < bu ? -1 : au > bu ? 1 : 0;
+      });
+
+      const renderedCache = new Map<
         string,
         {
           readonly full: string;
@@ -114,54 +113,51 @@ const surveyTurnEndBudget = Effect.fn("logs.surveyTurnEndBudget")(function* (
         } | null
       >();
 
-      const loadRendered = Effect.fnUntraced(function* (activation: string) {
-        if (renderedByActivation.has(activation)) {
-          return renderedByActivation.get(activation)!;
-        }
-        const htmlPath = yield* revisionHtmlPath(page, activation);
-        if (htmlPath === undefined || !(yield* fs.exists(htmlPath))) {
-          renderedByActivation.set(activation, null);
-          return null;
-        }
-        const html = yield* readText(htmlPath);
-        if (html === undefined) {
-          renderedByActivation.set(activation, null);
-          return null;
-        }
-        const parsed = yield* Effect.try(() =>
-          pagePassages(parseSourceDocument(html), {}),
-        ).pipe(Effect.option);
-        if (Option.isNone(parsed)) {
-          renderedByActivation.set(activation, null);
-          return null;
-        }
-        const passages: Passages = parsed.value;
-        const full = pageText(passagesLines(passages));
-        const collapsedChars = passages.closedDetails.reduce(
-          (sum, [lo, hi]) => sum + (hi - lo),
-          0,
-        );
-        const visibleChars = passages.text.length - collapsedChars;
-        const cliff =
-          visibleChars > 25_000 &&
-          passages.closedDetails.some(([lo, hi]) => hi - lo <= 1_000);
-        const byBudget = new Map<number, string>(
-          BUDGETS.map((b) => [b, pageText(budgetedPageText(passages, b))]),
-        );
-        const entry = { full, cliff, byBudget };
-        renderedByActivation.set(activation, entry);
-        return entry;
-      });
-
-      for (const check of checks) {
+      let evCount = 0;
+      let actionUndoCount = 0;
+      for (const check of sortedChecks) {
         const checkUs = instantUs(check.ts);
-        let act = activations[0]!.activation;
-        for (const rev of activations) {
-          if (rev.us <= checkUs) act = rev.activation;
+        while (evCount < events.length && eventTimes[evCount]! <= checkUs) {
+          const kind = events[evCount]!.kind;
+          if (kind === "action" || kind === "undo") actionUndoCount += 1;
+          evCount += 1;
+        }
+        let revision = revList[0]!.revision;
+        for (const rev of revList) {
+          if (rev.us <= checkUs) revision = rev.revision;
           else break;
         }
-        const rendered = yield* loadRendered(act);
+        const loaded = yield* loadRev(revision);
+        if (loaded === null) continue;
+
+        const cacheKey = `${revision}:${actionUndoCount}`;
+        let rendered = renderedCache.get(cacheKey);
+        if (rendered === undefined) {
+          const projected = yield* Effect.try(() =>
+            pageReading(loaded.reading, events.slice(0, evCount), revision).passages(),
+          ).pipe(Effect.option);
+          if (Option.isNone(projected)) {
+            renderedCache.set(cacheKey, null);
+            continue;
+          }
+          const passages = projected.value;
+          const full = pageText(passagesLines(passages));
+          const collapsedChars = passages.closedDetails.reduce(
+            (sum, [lo, hi]) => sum + (hi - lo),
+            0,
+          );
+          const visibleChars = passages.text.length - collapsedChars;
+          const cliff =
+            visibleChars > 25_000 &&
+            passages.closedDetails.some(([lo, hi]) => hi - lo <= 1_000);
+          const byBudget = new Map<number, string>(
+            BUDGETS.map((b) => [b, pageText(budgetedPageText(passages, b))]),
+          );
+          rendered = { full, cliff, byBudget };
+          renderedCache.set(cacheKey, rendered);
+        }
         if (rendered === null) continue;
+
         matchedPageRuns += 1;
         if (rendered.cliff) cliffPageRuns += 1;
         fullChars += rendered.full.length;
@@ -239,10 +235,10 @@ export const turnEndBudgetCommand = Command.make(
     ),
   },
   Effect.fn(function* ({ asJson, since }) {
-    const result = yield* surveyTurnEndBudget(
-      yield* surveyedPages().pipe(Effect.provide(LiveAgentsLayer)),
-      Option.getOrUndefined(since),
-    );
+    const result = yield* Effect.gen(function* () {
+      const pages = yield* surveyedPages();
+      return yield* surveyTurnEndBudget(pages, Option.getOrUndefined(since));
+    }).pipe(Effect.provide(LiveAgentsLayer));
     if (asJson) {
       yield* Console.log(JSON.stringify(result, null, 2));
       return;

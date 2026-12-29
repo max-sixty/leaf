@@ -273,7 +273,7 @@ const testAsksPassagesGlossesAndReopening = Effect.fnUntraced(function* ({
   const qShared = yield* askTurnEnd();
   assert.include(
     qShared.prompt,
-    `- message:${sharedA.id}, in "Staging access", closed by the user: Grant bucket read access? ${"a".repeat(94)}`,
+    `- message:${sharedA.id}, in "Staging access", closed by the user: Grant bucket read access? ${"a".repeat(94)}\n`,
   );
   assert.include(
     qShared.prompt,

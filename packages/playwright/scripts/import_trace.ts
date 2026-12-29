@@ -135,7 +135,7 @@ function callInput(
     selector: event.params?.selector ?? null,
     key: event.params?.key ?? null,
     point: (native ?? event).point ?? null,
-    viewport: viewport ?? null,
+    viewport,
   };
 }
 
@@ -311,9 +311,7 @@ async function importTrace(
       const captured = new Set(Object.values(phases).map(({ pageId }) => pageId));
       const groups = contexts.get(callId)!;
       const own =
-        event.title ||
-        event.apiName ||
-        `${event.class ?? "API"}.${event.method ?? "call"}`;
+        event.title || event.apiName || `${event.class ?? "API"}.${event.method}`;
       const around = isGroup(event) ? [] : groups.filter((label) => label !== own);
       const { error = null } = event;
       actions.push({
@@ -413,8 +411,7 @@ async function main(): Promise<number> {
     misuse("missing required option --leaf (or environment variable LEAF_BIN)");
   }
   const launcher = resolve(rawLauncher);
-  const launcherStat = statPath(launcher);
-  if (!launcherStat || launcherStat.isDirectory()) {
+  if (!statPath(launcher)?.isFile()) {
     misuse(`--leaf is not a file: ${rawLauncher}`);
   }
 

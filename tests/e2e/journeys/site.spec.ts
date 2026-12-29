@@ -18,7 +18,6 @@ import {
   setVisibility,
   writeField,
 } from "../harness/actions.ts";
-import { serveExample } from "../harness/examples.ts";
 import { inPage } from "../harness/in-page.ts";
 import { authenticatedUrl, runLeaf } from "../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
@@ -330,10 +329,9 @@ test("the data-structures tables read on a phone without sideways scroll", async
 test("published example has the normal Leaf layout with site routes", async ({
   browser,
   hostedSite,
-  isolatedSession,
   serve,
 }) => {
-  const local = await serveExample(serve, "wt-merge", { env: isolatedSession.env });
+  const local = await serve.authored("wt-merge");
   const normal = await openPage(await browser.newPage(), local.url);
   const published = await openPage(
     await browser.newPage(),

@@ -17,7 +17,15 @@
     "noFallthroughCasesInSwitch": true,
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
-    "noUncheckedSideEffectImports": true
+    "noUncheckedSideEffectImports": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true
   },
-  "include": ["pi.ts", "watch.ts", "scripts/background-watch.ts"]
+  "include": [
+    "claude-code-env.d.ts",
+    "claude-code.ts",
+    "pi.ts",
+    "watch.ts",
+    "scripts/background-watch.ts"
+  ]
 }

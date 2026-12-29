@@ -1,7 +1,7 @@
 /** Re-vendoring contracts over logged pages, previews, thread widgets, and worker reports. */
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Layer, Path, Random } from "effect";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Thread } from "../agents/thread";
 import { relPkg } from "../commands/cli-test-helpers";
@@ -131,8 +131,11 @@ const appendCarried = Effect.fnUntraced(function* (
   pageDir: string,
   event: Record<string, unknown>,
 ) {
+  const suffix = (yield* Random.nextIntBetween(0, 0x1_0000_0000))
+    .toString(16)
+    .padStart(8, "0");
   const record = toEventRecord({
-    id: `carried-${Math.random().toString(16).slice(2, 10)}`,
+    id: `carried-${suffix}`,
     seq: 0,
     ts: NOW,
     revision: 1,

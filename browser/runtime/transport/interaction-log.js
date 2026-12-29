@@ -294,7 +294,10 @@ export class InteractionLog extends Context.Service
             const response = yield* post(body, false);
             if (response.status >= 400 && response.status < 500) {
               // A rejected batch cannot become valid by retrying. Its sequence gap is
-              // visible in later batches, and the console carries the immediate fault.
+              // visible in later batches, and the console carries the immediate fault
+              // directly rather than via `Effect.logError`, which feeds `Faults` and
+              // posts a page error event (`base/effect-runtime.ts`).
+              // @effect-diagnostics-next-line globalConsoleInEffect:off
               console.error(
                 `Leaf interaction log rejected ${count} records: ${response.status}`,
               );

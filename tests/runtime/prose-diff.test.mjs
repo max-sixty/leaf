@@ -62,7 +62,7 @@ async function drawDiff(before, after, attrs) {
     name: host.querySelector(".lf-prose-diff-name")?.textContent,
     summary: host.querySelector(".lf-prose-diff-summary")?.textContent,
     toggle: host.querySelector(".lf-prose-diff-toggle")?.getAttribute("aria-label"),
-    waiting: host.querySelector(".lf-prose-diff-empty")?.textContent,
+    waiting: host.querySelector(".lf-rows-empty")?.textContent,
   });
   return {
     ...read(),

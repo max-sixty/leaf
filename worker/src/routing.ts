@@ -1,5 +1,6 @@
 /** Request routing for the public Leaf pages. */
 
+import * as Hex from "effect/encoding/Hex";
 import { SAMPLE_POLICY, sampleCorsHeaders } from "../../server/serving/http-policy";
 import { SAMPLE_OBJECT_ROUTE_RE } from "../../server/source/page-paths";
 import {
@@ -71,13 +72,13 @@ export function pageRoute(
   { pages, routes }: SiteManifest,
 ): PageRoute | null {
   let match: PageRoute | null = null;
-  for (const root of Object.keys(pages)) {
+  for (const [root, page] of Object.entries(pages)) {
     if (match && root.length <= match.root.length) continue;
     const prefix = root === "/" ? "" : root;
     if (pathname !== root && !pathname.startsWith(`${prefix}/`)) continue;
     const inside = pathname.slice(prefix.length + 1);
     const resource = inside ? pageResource(routes, inside) : "document";
-    if (resource) match = { ...pages[root], root, inside, resource };
+    if (resource) match = { ...page, root, inside, resource };
   }
   return match;
 }
@@ -183,7 +184,7 @@ function pageCookieName(prefix: string, pageRoot: string): string {
 // The lowercase hex of `bytes`, which names a session minted from random bytes and a
 // stored chunk by its digest.
 export function hex(bytes: Uint8Array): string {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return Hex.encode(bytes);
 }
 
 // A support handle, not a credential: project a random identity into a short numeric

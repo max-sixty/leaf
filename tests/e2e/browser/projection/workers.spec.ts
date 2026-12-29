@@ -9,8 +9,7 @@ import { openDevtools, panelField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { REPORT_PAGE } from "../../harness/pages.ts";
-import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
@@ -42,42 +41,6 @@ const ROSTER_PAGE = leafPage(
 </lf-test-roster>
 `,
 );
-
-const COMMAND_HUB_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "pages", "command-hub.html"),
-  "utf8",
-);
-const COMMAND_HUB_PACKAGES = JSON.parse(
-  fs.readFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "pages", "command-hub.layer.json"),
-    "utf8",
-  ),
-) as readonly string[];
-const COMMAND_HUB_DATA = JSON.parse(
-  fs.readFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "pages", "command-hub.data.json"),
-    "utf8",
-  ),
-) as Record<string, unknown>;
-const COMMAND_HUB_PAGE_FILES = path.join(
-  REPO_ROOT,
-  "tests",
-  "fixtures",
-  "pages",
-  "command-hub.page",
-);
-
-async function serveCommandHub(serve: ServeFixture) {
-  const served = await serve(COMMAND_HUB_HTML, {
-    packages: COMMAND_HUB_PACKAGES,
-    reading: false,
-    pageFilesDir: COMMAND_HUB_PAGE_FILES,
-  });
-  for (const [source, value] of Object.entries(COMMAND_HUB_DATA)) {
-    await served.setData(source, value);
-  }
-  return served;
-}
 
 function reportState(
   served: ServedPage,
@@ -349,7 +312,7 @@ test("command hub shows pre-open reports, pauses after ordinary threads, and log
   page,
   serve,
 }) => {
-  const served = await serveCommandHub(serve);
+  const served = await serve.authored("command-hub");
   await reportState(served, "w-1", "working", "Parsing entity declarations.");
   await openPage(page, served.url);
 
@@ -434,7 +397,7 @@ test("task hierarchy stays accessible through reports and revisions", async ({
   serve,
 }) => {
   const cdp = await openDevtools(page);
-  const served = await serveCommandHub(serve);
+  const served = await serve.authored("command-hub");
   await openPage(page, served.baseUrl);
 
   const hierarchyPath = [
@@ -481,10 +444,9 @@ test("task hierarchy stays accessible through reports and revisions", async ({
   await readHierarchy(hierarchyPath);
   expect(await leafTask.ariaSnapshot()).toContain("done");
 
-  const changed = COMMAND_HUB_HTML.replaceAll(
-    hierarchyPath.at(-1)!,
-    "Verify the final corpus",
-  )
+  const changed = fs
+    .readFileSync(path.join(served.pageDir, "index.html"), "utf8")
+    .replaceAll(hierarchyPath.at(-1)!, "Verify the final corpus")
     .replaceAll(hierarchyPath[0]!, "Ready for the shadow week")
     .replace('<strong slot="name">w-1</strong>', "<strong>w-1</strong>");
   const changedPath = [

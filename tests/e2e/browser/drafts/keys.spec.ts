@@ -282,6 +282,17 @@ test("keys typed into Leaf fields never bubble to the page", async ({
     (await heard()).filter((key) => !key.includes("keyup Escape")),
     "the page heard keys typed into the page search",
   ).toEqual([]);
+
+  // A search field of the page's own is the page's.
+  await page.locator("main").evaluate((main) => {
+    const own = document.createElement("input");
+    own.type = "search";
+    main.append(own);
+    own.focus();
+  });
+  await heard();
+  await page.keyboard.press("b");
+  expect(await heard()).toContain("main keydown b");
 });
 
 async function pageStep(page: Page): Promise<number> {

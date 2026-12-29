@@ -6,14 +6,7 @@
  * disk reads use Effect `FileSystem`, `Path`, and `platform/fs-ops`'s
  * `readRegularFileNoFollow`. Zero global caches.
  */
-import {
-  Effect,
-  FileSystem,
-  Path,
-  type PlatformError,
-  Predicate,
-  Schema,
-} from "effect";
+import { Effect, FileSystem, Path, type PlatformError, Result, Schema } from "effect";
 import { errorMessage } from "../platform/refusals";
 import { shellQuote } from "../platform/util";
 import {
@@ -474,6 +467,14 @@ const pathLockFile = Effect.fnUntraced(function* (filePath: string) {
   return pathService.join(dir, `${sha256Hex(filePath)}.lock`);
 });
 
+const SaveFilePayloadSchema = Schema.Struct({
+  revision: Schema.String,
+  text: Schema.String,
+});
+const decodeSaveFilePayload = Schema.decodeUnknownResult(SaveFilePayloadSchema, {
+  onExcessProperty: "error",
+});
+
 /**
  * Compare revision and atomically replace one bound text file, preserving
  * LF/CRLF line endings and file permissions.
@@ -487,19 +488,14 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
   FileBindingError | StaleFileError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
-  const keys = Object.keys(posted);
-  if (
-    keys.length !== 2 ||
-    !Predicate.isString(posted["revision"]) ||
-    !Predicate.isString(posted["text"])
-  ) {
+  const parsed = decodeSaveFilePayload(posted);
+  if (Result.isFailure(parsed)) {
     return yield* new FileBindingError({
       message: "Save requires only revision and text strings.",
       access: false,
     });
   }
-  const revision = posted["revision"];
-  const text = posted["text"];
+  const { revision, text } = parsed.success;
   if (!REVISION_HEX_RE.test(revision)) {
     return yield* new FileBindingError({
       message: "Invalid file revision.",

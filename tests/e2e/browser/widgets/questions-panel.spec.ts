@@ -1,7 +1,5 @@
 /** Questions in the floating panel: cards for open and answered questions, identity,
  *  grouping, walk order, carried answers, and work-plan widgets. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as WidgetsQuestionsPanel from "../../../in_page/widgets_questions_panel.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
@@ -9,8 +7,7 @@ import { boxOf, openQuestions, showDone } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { CHANGE_SHAPES_PAGE, serveQuestions } from "../../harness/pages.ts";
-import { leafPage, type SeedEvent, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   expectKeyFaces,
   expectNear,
@@ -417,16 +414,7 @@ test("Questions opens from the folded Leaf with the question and answers togethe
   page,
   serve,
 }) => {
-  const dir = path.join(REPO_ROOT, "examples");
-  const served = await serve(
-    fs.readFileSync(path.join(dir, "alert-review.html"), "utf8"),
-    {
-      packages: JSON.parse(
-        fs.readFileSync(path.join(dir, "alert-review.layer.json"), "utf8"),
-      ) as string[],
-      reading: false,
-    },
-  );
+  const served = await serve.authored("alert-review");
   await openPage(page, served.url);
   await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
 
@@ -1529,27 +1517,7 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   page,
   serve,
 }) => {
-  const devDir = path.join(REPO_ROOT, "examples", "developer");
-  const served = await serve(
-    fs.readFileSync(path.join(devDir, "work-review.html"), "utf8"),
-    {
-      packages: JSON.parse(
-        fs.readFileSync(path.join(devDir, "work-review.layer.json"), "utf8"),
-      ) as string[],
-      reading: false,
-    },
-  );
-  const [firstEvent, ...restEvents] = fs
-    .readFileSync(path.join(devDir, "work-review.jsonl"), "utf8")
-    .split("\n")
-    .filter((l) => l.trim().length > 0)
-    .map((l) => JSON.parse(l) as SeedEvent);
-  const admitted = await served.postEvent(firstEvent!);
-  for (const event of restEvents) {
-    await served.appendEvent(
-      event["item"] === firstEvent!["id"] ? { ...event, item: admitted.id } : event,
-    );
-  }
+  const served = await serve.authored("work-review");
   await claimPage(served, { ...isolatedSession.env, LEAF_AGENT: "Codex" });
   await openPage(page, served.url);
 

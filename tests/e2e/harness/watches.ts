@@ -372,7 +372,7 @@ export async function confirmingResizeNotices(
   if (notices.length === 0) return;
 
   const first = errors.splice(start);
-  let confirmingNotices: BrowserProblem[] = [];
+  let confirmingNotices: BrowserProblem[];
   try {
     confirmingNotices = await runNoticed(again ?? attempt);
   } catch (err) {

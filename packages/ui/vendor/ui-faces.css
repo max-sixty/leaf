@@ -554,6 +554,7 @@ td[align="right"] {
   white-space: nowrap;
 }
 
+
 th:not([scope="row"]) {
   font-size: var(--lf-t-working-label);
   color: var(--lf-muted);
@@ -970,6 +971,14 @@ a[data-lf-external]::after {
   mask:
     var(--lf-external-symbol) center / 0.75em no-repeat,
     linear-gradient(transparent, transparent);
+}
+
+tr > :first-child {
+  padding-inline-start: var(--lf-table-edge);
+}
+
+tr > :last-child {
+  padding-inline-end: var(--lf-table-edge);
 }
 
 /* Editorial figures wear Leaf's capture frame (1px ring + lowest lift). Narrowed to

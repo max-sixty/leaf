@@ -82,6 +82,7 @@ import {
   Scope,
 } from "effect";
 import type { CliError } from "effect/cli";
+import { SecureRandom } from "effect/crypto";
 import type * as ClaimsMod from "../../../../server/agents/claims.ts";
 import type * as ForksMod from "../../../../server/agents/forks.ts";
 import type * as LiveLayerMod from "../../../../server/agents/live-layer.ts";
@@ -1293,7 +1294,7 @@ export const executeScenario = Effect.fn("forkEval.executeScenario")(function* (
   // Resolved, as the session's claim names the page, which the check matches an answer's
   // findings against.
   const directory = fs.realpathSync(work);
-  const session = crypto.randomUUID();
+  const session = SecureRandom.uuidV4Unsafe();
   const values = { "{page}": path.join(directory, "page"), "{session}": session };
   const scenario = substitute(authored, values);
   const leaf = yield* openLeaf(payload, path.join(directory, "state"), session);

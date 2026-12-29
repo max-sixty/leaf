@@ -39,7 +39,7 @@ import { pageTimings } from "../../lib/page-timings.ts";
 import { instantUs } from "../../lib/reply-phases.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { prepareReviewPage } from "../../lib/visits.ts";
-import { serveSite } from "../_site/common.ts";
+import { serveSite } from "../../lib/website.ts";
 import {
   boundSources,
   captureEvidence,
@@ -73,7 +73,7 @@ import { buildFixture } from "./usability-fixtures.ts";
 import { executeScenario, expectedChecks, grade, turnTimings } from "./website.ts";
 
 vi.mock("../../lib/harnesses/sessions.ts", { spy: true });
-vi.mock("../_site/common.ts", { spy: true });
+vi.mock("../../lib/website.ts", { spy: true });
 vi.mock("./eval-user.ts", { spy: true });
 // No case posts a round while the agent works, which the driver offers one that does.
 vi.mock("./eval-cases.ts", async (original) => {

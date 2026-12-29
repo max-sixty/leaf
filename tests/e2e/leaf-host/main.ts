@@ -1,10 +1,11 @@
 /**
  * One Bun process per Playwright test worker that serves its tests' pages,
  * runs the page, data, thread, task, file, session and delivery commands the
- * harness needs, appends locked test events, and drives the server-only thread,
- * delivery, and Codex-claim calls that have no CLI flag, through the modules
- * `bin/leaf` runs. A `leaf` process compiles Leaf's source and reads all it ships
- * again each time it starts, which took longer than most tests' own steps.
+ * harness needs, caches `page init` templates per package selection, appends
+ * locked test events, and drives the server-only thread, delivery, and
+ * Codex-claim calls that have no CLI flag, through the modules `bin/leaf` runs.
+ * A `leaf` process compiles Leaf's source and reads all it ships again each time
+ * it starts, which took longer than most tests' own steps.
  *
  * Tests share only what no test can change: the loaded copy of Leaf and the serving
  * runtime prepared from it. Every service that holds a page, log, session or state home
@@ -42,7 +43,7 @@ import type {
   HostSessionEnv,
 } from "./messages.ts";
 import { composeProductDoc, mediaUrl } from "../../../dev/ts/lib/docs.ts";
-import { userError } from "../../../dev/ts/lib/errors.ts";
+import { asUserError, tryAsync, userError } from "../../../dev/ts/lib/errors.ts";
 import { pinnedAssets } from "../../../dev/ts/lib/leaf-assets.ts";
 import {
   type LeafRunner,
@@ -64,7 +65,7 @@ import { FileLock } from "../../../server/platform/file-lock.ts";
 import { appendFdAtomic } from "../../../server/platform/fs-ops.ts";
 import { Leases, WAITER_LOCK } from "../../../server/platform/leases.ts";
 import { SignalExit } from "../../../server/platform/run-main.ts";
-import { randomHex, STDIN_PIPED_ENV } from "../../../server/platform/util.ts";
+import { randomHex, readEnv, STDIN_PIPED_ENV } from "../../../server/platform/util.ts";
 import {
   endLastLine,
   initialTailState,
@@ -127,19 +128,22 @@ const inSession = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>)
 const withLive = <A, E, R>(env: HostSessionEnv, effect: Effect.Effect<A, E, R>) =>
   effect.pipe(Effect.provide(LiveLayer), (provided) => inSession(env, provided));
 
-const runInHost = (
-  args: readonly string[],
+const servers = new Map<string, Scope.Closeable>();
+const waitLeases = new Map<string, Scope.Closeable>();
+
+const runInProcess = (
   env: HostSessionEnv,
-  input?: string,
-): Effect.Effect<string, unknown> => {
+  args: ReadonlyArray<string>,
+  stdin?: string,
+) => {
   const stdout: Array<string> = [];
   const stderr: Array<string> = [];
   const stdinLayer = Stdio.layerTest({
-    stdin: input === undefined ? Stream.empty : Stream.make(utf8Encoder.encode(input)),
+    stdin: stdin === undefined ? Stream.empty : Stream.make(utf8Encoder.encode(stdin)),
   });
   const effectiveEnv: HostSessionEnv = {
     ...env,
-    [STDIN_PIPED_ENV]: input === undefined ? "0" : "1",
+    [STDIN_PIPED_ENV]: stdin === undefined ? "0" : "1",
   };
   return runLeafCommand(leafCommand, args, {
     writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
@@ -158,14 +162,47 @@ const runInHost = (
       exitCode === 0
         ? Effect.succeed(stdout.join("\n"))
         : Effect.fail(
-            `exit code ${exitCode}\n${[...stderr, ...stdout].filter(Boolean).join("\n")}`,
+            userError(
+              `leaf ${args.join(" ")} exited ${exitCode}\n${[...stderr, ...stdout].filter(Boolean).join("\n")}`,
+            ),
           ),
     ),
+    Effect.mapError(asUserError),
   );
 };
 
-const servers = new Map<string, Scope.Closeable>();
-const waitLeases = new Map<string, Scope.Closeable>();
+// Worker-scoped cache of `leaf page init` templates, keyed by package selection,
+// stored alongside the worker's `XDG_STATE_HOME` so worker teardown removes it.
+const templatesDir = path.join(
+  path.dirname((await Effect.runPromise(readEnv("XDG_STATE_HOME")))!),
+  "templates",
+);
+const templates = new Map<string, Promise<string>>();
+
+const copyTemplate = (
+  env: HostSessionEnv,
+  selection: ReadonlyArray<string>,
+  destination: string,
+) =>
+  tryAsync(async () => {
+    const key = JSON.stringify(selection);
+    let pending = templates.get(key);
+    if (!pending) {
+      const templateDir = path.join(templatesDir, `tpl-${templates.size}`);
+      pending = Effect.runPromise(
+        runInProcess(env, ["page", "init", ...selection, templateDir]),
+      ).then(() => templateDir);
+      templates.set(key, pending);
+    }
+    fs.cpSync(await pending, destination, { recursive: true });
+    return "";
+  });
+
+/** `runInProcess`, with fresh `page init` targets copied from the worker's template. */
+const run = (env: HostSessionEnv, args: ReadonlyArray<string>, stdin?: string) =>
+  args[0] === "page" && args[1] === "init" && !fs.existsSync(args.at(-1)!)
+    ? copyTemplate(env, args.slice(2, -1), args.at(-1)!)
+    : runInProcess(env, args, stdin);
 
 const closing = (scopes: Map<string, Scope.Closeable>, key: string) => {
   const scope = scopes.get(key);
@@ -180,7 +217,7 @@ const answer = (
 ): Effect.Effect<HostResultMap[HostOp], unknown> => {
   switch (request.op) {
     case "run":
-      return runInHost(request.args, request.env, request.input);
+      return run(request.env, request.args, request.input);
     case "events":
       return inSession(
         request.env,
@@ -291,11 +328,7 @@ const answer = (
     case "prepareAuthored": {
       const runLeaf: LeafRunner = (args, stdin) =>
         WARM_COMMAND_SET.has(args[0] ?? "")
-          ? runInHost(args, request.env, stdin).pipe(
-              Effect.mapError((cause) =>
-                userError(`leaf ${args.join(" ")} failed:\n${String(cause)}`),
-              ),
-            )
+          ? run(request.env, args, stdin)
           : runChecked(path.resolve("bin/leaf"), args, {
               env: request.env,
               label: `leaf ${args.join(" ")}`,
@@ -307,7 +340,9 @@ const answer = (
           const source = fs.existsSync(request.source)
             ? request.source
             : yield* namedSource(request.source);
-          const fixture = yield* readFixture(source, { runLeaf });
+          const rawFixture = yield* readFixture(source, { runLeaf });
+          const fixture =
+            request.log === false ? { ...rawFixture, seed: null } : rawFixture;
           const { versions } = yield* preparePage(request.pageDir, fixture, runLeaf, {
             currentNote: "t",
           });

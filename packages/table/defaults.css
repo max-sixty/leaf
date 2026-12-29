@@ -140,13 +140,11 @@ th.lf-table-answer {
   translate: -50%;
 }
 /* A mark's disc stands level with its row's first line, and its press covers the cell,
- * however many lines the row runs to. A positioned cell paints over its row's ring, so its
- * rule gives way to the ring. */
+ * however many lines the row runs to. A positioned cell would paint over the ring of the row
+ * under it, so the rows are positioned too, and each paints over the one before it. */
+lf-table > table > tbody > tr,
 .lf-table-answer[data-lf-answer] {
   position: relative;
-  tr:focus-visible > & {
-    border-block-end-color: transparent;
-  }
 }
 .lf-table-mark::after {
   content: "";

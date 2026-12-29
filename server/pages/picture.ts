@@ -23,7 +23,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { readEvents } from "../records/events";
 import { capturePicture } from "../render/picture";
 import { startPageServer } from "../serving/page-server";
@@ -32,7 +32,6 @@ import type { PageServices } from "../serving/service-record";
 import type { WakeNotifier } from "../serving/services";
 import { type RevisionCache, loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { capturePageSnapshot } from "./snapshot";
 

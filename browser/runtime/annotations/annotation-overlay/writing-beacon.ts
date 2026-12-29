@@ -155,8 +155,10 @@ const StandBeacon = Mount.makeStream(
         function stand() {
           const frame = field && floatingBox(field);
           const box = frame?.getBoundingClientRect();
-          if (!frame || !box?.width || seenRect(frame, new Map()))
-            return Queue.offerUnsafe(queue, null);
+          if (!frame || !box?.width || seenRect(frame, new Map())) {
+            Queue.offerUnsafe(queue, null);
+            return;
+          }
           const view = layoutWindow();
           const left = clamp(box.left, view.left, view.right);
           const shown = shownWindow({

@@ -363,8 +363,10 @@ const arrive = Effect.fnUntraced(function* (
     ...(first.focus ? [focusElement(first.focus)] : []),
     ...(first.reveal ?? []),
   ];
-  yield* Effect.promise(() =>
-    Promise.all(targets.map((target) => reveal(target, intent).ready)),
+  yield* Effect.forEach(
+    targets,
+    (target) => Effect.promise(() => reveal(target, intent).ready),
+    { concurrency: "unbounded", discard: true },
   ).pipe(endUnless(intent));
   if (present) {
     if ((yield* present.pipe(endUnless(intent))) === false) return false;
@@ -885,6 +887,7 @@ function createAnchorTravel({
           // What the card's opening showed, as a tab or disclosure it opened, can hold
           // the place the arrival lands on.
           placeAgain();
+          return true;
         }),
       },
     );

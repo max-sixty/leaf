@@ -3,7 +3,6 @@
 import type { Locator } from "playwright/test";
 import type * as RaisedErrors from "../../../dev/in_page/raised_errors.ts";
 import type * as RenderControls from "../../in_page/render_controls.ts";
-import { serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { tokenColour } from "../harness/rings.ts";
@@ -352,7 +351,7 @@ test("thread count badges wear their turn colour on the same corner", async ({
 });
 
 test("merge film play continues from the displayed moment", async ({ page, serve }) => {
-  const served = await serveExample(serve, "wt-merge");
+  const served = await serve.authored("wt-merge");
   await openPage(page, served.url);
   await resized(page, 390, 900);
   const play = page.locator(".film-play");

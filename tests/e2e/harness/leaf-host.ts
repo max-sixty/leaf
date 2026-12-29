@@ -1,7 +1,8 @@
 /** The worker's end of its Leaf host (`tests/e2e/leaf-host/main.ts`), one Bun process
  *  that serves each test's page, runs the mounted CLI commands (`page`, `data`,
- *  `thread`, `task`, `file`, `session`, `delivery`), appends locked test events, and
- *  drives the server-only thread, delivery, and Codex-claim operations tests use. */
+ *  `thread`, `task`, `file`, `session`, `delivery`), caches `page init` templates,
+ *  appends locked test events, and drives the server-only thread, delivery, and
+ *  Codex-claim operations tests use. */
 import { execFileSync, fork } from "node:child_process";
 import path from "node:path";
 import type { ServedEvent } from "../../../browser/types/contract.ts";
@@ -74,6 +75,7 @@ export interface LeafHost {
     source: string,
     pageDir: string,
     env: NodeJS.ProcessEnv,
+    log?: false,
   ): Promise<number>;
   composeDoc(source: string, env: NodeJS.ProcessEnv): Promise<HostComposedDoc>;
   /** Hold the lease a running `leaf wait` holds on a page no session claims, until the
@@ -197,12 +199,13 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
         ...(failure !== undefined ? { failure } : {}),
         env,
       }),
-    prepareAuthored: (source, pageDir, env) =>
+    prepareAuthored: (source, pageDir, env, log) =>
       ask(`preparing ${source}`, {
         op: "prepareAuthored",
         source,
         pageDir,
         env,
+        ...(log !== undefined ? { log } : {}),
       }),
     composeDoc: (source, env) =>
       ask(`composing ${source}`, { op: "composeDoc", source, env }),

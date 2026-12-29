@@ -2,7 +2,6 @@
  *  asked in a thread's reply, and on a card a margin pin also marks. */
 import type { Page } from "playwright/test";
 import { boxOf, marginControl, openPanelThread } from "../../harness/actions.ts";
-import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { SAMPLE_MARKUP, SAMPLE_TEXT } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -375,16 +374,13 @@ test("an answered card's badges keep their seats beside a pin", async ({
 }) => {
   // A thread on the first card brings a pin to its corner, where the seats are: the
   // answer's own receipt is a status-only row, which never stands as a pin.
-  const served = await serveExample(serve, "alert-review", {
-    events: [
-      {
-        kind: "comment",
-        author: "agent",
-        revision: 1,
-        text: "Three probes in a row would still have caught the March outage.",
-        anchor: { element: "ar-canary-consecutive" },
-      },
-    ],
+  const served = await serve.authored("alert-review");
+  await served.appendEvent({
+    kind: "comment",
+    author: "agent",
+    revision: served.version,
+    text: "Three probes in a row would still have caught the March outage.",
+    anchor: { element: "ar-canary-consecutive" },
   });
   await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);

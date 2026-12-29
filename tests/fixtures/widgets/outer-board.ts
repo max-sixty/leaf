@@ -4,8 +4,8 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
   drawRoot,
+  drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -49,7 +49,7 @@ const OuterBoard = Html.component({
         h.div
           .style({ display: "contents" })
           .onMount(SyncColumns({ order: h.props.state?.move?.value }))
-          .children(drawAuthored(h, h.props.children ?? [])),
+          .children(drawSource(h, h.props.children ?? [])),
       ),
     ),
 });

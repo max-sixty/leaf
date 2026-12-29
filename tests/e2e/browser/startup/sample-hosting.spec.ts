@@ -51,11 +51,12 @@ test("a sample counts each document its frame loads", async ({ page, serve }) =>
   const passing: string[] = [];
 
   // The outer sample's document proceeds; the inner sample's waits.
-  await page.route(SAMPLE_DOCUMENT, (route) => {
+  await page.route(SAMPLE_DOCUMENT, async (route) => {
     const url = route.request().url();
     if (passing.length === 0 || passing.includes(url)) {
       passing.push(url);
-      return route.continue();
+      await route.continue();
+      return;
     }
     unanswered.push(route);
   });
@@ -111,9 +112,12 @@ test("a sample reached while loading holds growth the reader did not cause", asy
   );
   const held: Route[] = [];
   const passing = new Set<string>();
-  await page.route(SAMPLE_DOCUMENT, (route) => {
+  await page.route(SAMPLE_DOCUMENT, async (route) => {
     const id = SAMPLE_DOCUMENT.exec(route.request().url())?.[1];
-    if (id && passing.has(id)) return route.continue();
+    if (id && passing.has(id)) {
+      await route.continue();
+      return;
+    }
     held.push(route);
   });
 

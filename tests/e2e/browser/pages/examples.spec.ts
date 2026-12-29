@@ -1,7 +1,8 @@
 /** What each worked example promises its reader, on the page as it ships. */
+import fs from "node:fs";
+import path from "node:path";
 import type { Page } from "playwright/test";
 import { openThreads, saveSource } from "../../harness/actions.ts";
-import { readExample, serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import type { ServeFixture } from "../../harness/serve.ts";
 import {
@@ -82,7 +83,7 @@ test("the sort film's stage and step numbers hold their space and its narration 
   page,
   serve,
 }) => {
-  await openPage(page, (await serveExample(serve, "rust-sort")).url);
+  await openPage(page, (await serve.authored("rust-sort")).url);
   await expect(page.locator("#sort-film svg[role='img']")).toContainText(
     "collapse(): merge if one is true",
   );
@@ -134,7 +135,7 @@ test("coarse-pointer readers do not see the sort film's desktop Option/Alt-click
   browser,
   serve,
 }) => {
-  const { url } = await serveExample(serve, "rust-sort");
+  const { url } = await serve.authored("rust-sort");
   const desktopContext = await browser.newContext();
   try {
     const desktop = await openPage(await desktopContext.newPage(), url);
@@ -159,7 +160,7 @@ test("the sort source lights the line each step runs and holds under the reader"
   serve,
 }) => {
   const context = await browser.newContext(FILM);
-  const served = await serveExample(serve, "rust-sort");
+  const served = await serve.authored("rust-sort");
   const page = await openPage(await context.newPage(), served.url);
   const steps = await filmSteps(page);
   const times = {
@@ -244,7 +245,7 @@ test("the sort source lights the line each step runs and holds under the reader"
       "data-lf-line",
       "1550",
     );
-    const { html } = readExample("rust-sort");
+    const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
     const end = "            </section>\n          </div>\n        </lf-pane>";
     expect(html.split(end)).toHaveLength(2);
     const lines = Array.from({ length: 12 }, (_, n) => `line ${1548 + n}\n`).join("");
@@ -287,16 +288,13 @@ test("the sort source stays under a thread the reader goes to", async ({
   browser,
   serve,
 }) => {
-  const served = await serveExample(serve, "rust-sort", {
-    events: [
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        anchor: { element: "sort-source-note" },
-        text: "Why six?",
-      },
-    ],
+  const served = await serve.authored("rust-sort");
+  await served.appendEvent({
+    kind: "comment",
+    author: "user",
+    revision: served.version,
+    anchor: { element: "sort-source-note" },
+    text: "Why six?",
   });
   const page = await openPage(await browser.newPage(FILM), served.url);
   const { marked, scrub, scrolled } = sourcePane(page);
@@ -337,7 +335,7 @@ test("the sort film fits its pane where the panes stand side by side", async ({
     ...FILM,
     viewport: { width: 720, height: 900 },
   });
-  await openPage(page, (await serveExample(serve, "rust-sort")).url);
+  await openPage(page, (await serve.authored("rust-sort")).url);
   const overruns = await page.locator("#sort-stage-pane").evaluate((pane) => {
     const overrun = () =>
       pane.querySelector("#sort-film .sort-stats")!.getBoundingClientRect().bottom -
@@ -356,7 +354,7 @@ test("the sort film waits while the source is read", async ({
   serve,
   watchedBrowser,
 }) => {
-  const served = await serveExample(serve, "rust-sort");
+  const served = await serve.authored("rust-sort");
   const phone = {
     viewport: { width: 411, height: 659 },
     reducedMotion: "no-preference",
@@ -389,7 +387,7 @@ test("ship-review's summary is addressable and aligned on its baseline", async (
   page,
   serve,
 }) => {
-  await openPage(page, (await serveExample(serve, "ship-review", { log: false })).url);
+  await openPage(page, (await serve.authored("ship-review")).url);
   const summary = page.locator("#off-facts");
   await expect(summary).toBeVisible();
   await expect(summary).toHaveCSS("align-items", "baseline");
@@ -436,20 +434,20 @@ for (const { example, names, held } of [
     held: ["#clients", "#note-s5"],
   },
 ]) {
-  test(`${example} with long names fits a phone`, async ({
-    browser,
-    isolatedSession,
-    serve,
-  }) => {
-    const served = await serveExample(serve, example, {
-      env: isolatedSession.env,
-      edit: (html) =>
-        names.reduce((text, name) => {
-          expect(text).toContain(name);
-          return text.replaceAll(name, `>${UNBROKEN}<`);
-        }, html),
-    });
-    const page = await openPage(await browser.newPage({ viewport: PHONE }), served.url);
+  test(`${example} with long names fits a phone`, async ({ browser, serve }) => {
+    const served = await serve.authored(example);
+    const html = names.reduce(
+      (text, name) => {
+        expect(text).toContain(name);
+        return text.replaceAll(name, `>${UNBROKEN}<`);
+      },
+      fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8"),
+    );
+    await served.publish(served.version + 1, html, "Long names");
+    const page = await openPage(
+      await browser.newPage({ viewport: PHONE }),
+      served.baseUrl,
+    );
     expect(await rootOverflow(page)).toBeLessThanOrEqual(0);
     for (const selector of held) {
       const box = page.locator(selector).first();
@@ -462,7 +460,7 @@ for (const { example, names, held } of [
 }
 
 test("the queue page works from the number in its box", async ({ page, serve }) => {
-  await openPage(page, (await serveExample(serve, "queue")).url);
+  await openPage(page, (await serve.authored("queue")).url);
   const work = page.getByRole("spinbutton", { name: "Average work per request" });
   for (const [typed, shown] of [
     ["20000", "20.0 s"],
@@ -475,7 +473,7 @@ test("the queue page works from the number in its box", async ({ page, serve }) 
 });
 
 const openOrders = async (page: Page, serve: ServeFixture) =>
-  openPage(page, (await serveExample(serve, "orders-store")).url);
+  openPage(page, (await serve.authored("orders-store")).url);
 
 test("the next question opens the folded note it stands in", async ({
   page,
@@ -520,7 +518,7 @@ test(
   async ({ browser, serve }) => {
     // At 150% phone zoom (274px wide), the shards table puts each sparkline on its
     // own row so Replica lag never prints over Now and every sparkline stays readable.
-    const served = await serveExample(serve, "orders-store");
+    const served = await serve.authored("orders-store");
     const page = await openPage(
       await browser.newPage({ viewport: { width: 274, height: 538 } }),
       served.url,
@@ -554,7 +552,7 @@ test(
 );
 
 test("a log's long line scrolls inside it on a phone", async ({ browser, serve }) => {
-  const served = await serveExample(serve, "payment-retry");
+  const served = await serve.authored("payment-retry");
   const page = await openPage(await browser.newPage({ viewport: PHONE }), served.url);
   await page.locator("details:has(> #retry-test-new-code) > summary").click();
   const log = page.locator("#retry-test-new-output");
@@ -571,7 +569,7 @@ test(
   async ({ browser, serve }) => {
     // In a landscape phone window, the result card scrolls with the page so the code
     // listing stays tappable; upright, it stays sticky.
-    const served = await serveExample(serve, "payment-retry");
+    const served = await serve.authored("payment-retry");
     const page = await openPage(
       await browser.newPage({ viewport: { width: 839, height: 316 } }),
       served.url,
@@ -615,7 +613,7 @@ test("the code comparison teaches a finger its own way to comment", async ({
     hasTouch: true,
   });
   const page = await context.newPage();
-  await openPage(page, (await serveExample(serve, "code-comparison")).url);
+  await openPage(page, (await serve.authored("code-comparison")).url);
   const guide = await commentGuide(page);
   await expect(guide.touch).toBeVisible();
   await expect(guide.mouse).toBeHidden();
@@ -626,7 +624,7 @@ test("each candidate of the code comparison follows its own settings", async ({
   page,
   serve,
 }) => {
-  const { url } = await serveExample(serve, "code-comparison");
+  const { url } = await serve.authored("code-comparison");
   await openPage(page, url);
   const playground = page.locator("#code-comparison-playground");
   const candidate = (letter: "A" | "B") => page.locator(`[data-candidate="${letter}"]`);
@@ -690,7 +688,7 @@ test(
   { tag: "@webkit" },
   async ({ page, serve }) => {
     await page.setViewportSize({ width: 274, height: 538 });
-    await openPage(page, (await serveExample(serve, "data-explorer")).url);
+    await openPage(page, (await serve.authored("data-explorer")).url);
     const table = page.locator("#planets .table");
     await table.scrollIntoViewIfNeeded();
     const { overflow, rows } = await table.evaluate((el) => ({
@@ -731,7 +729,7 @@ test(
     });
     const page = await openPage(
       await context.newPage(),
-      (await serveExample(serve, "data-explorer")).url,
+      (await serve.authored("data-explorer")).url,
     );
     await page
       .locator("#planets .table .row:not(.names)")

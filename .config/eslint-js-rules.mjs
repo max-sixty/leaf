@@ -760,7 +760,9 @@ export const noUnsafeCastRule = {
       {
         type: "object",
         properties: {
-          allowDoubleCast: { type: "array", items: { type: "string" } },
+          allowDoubleCast: {
+            oneOf: [{ type: "boolean" }, { type: "array", items: { type: "string" } }],
+          },
         },
         additionalProperties: false,
       },
@@ -768,7 +770,9 @@ export const noUnsafeCastRule = {
   },
   create(context) {
     const file = relPosix(context.filename);
-    const allowDoubleCast = (context.options[0]?.allowDoubleCast ?? []).includes(file);
+    const option = context.options[0]?.allowDoubleCast;
+    const allowDoubleCast =
+      option === true || (Array.isArray(option) && option.includes(file));
     return {
       TSAsExpression(node) {
         if (node.typeAnnotation?.type === "TSAnyKeyword") {

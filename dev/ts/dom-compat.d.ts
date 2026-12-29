@@ -5,3 +5,25 @@
  * `WindowEventMap` restores DOM event inference without changing `browser/runtime/`.
  */
 interface EventMap extends WindowEventMap {}
+
+/**
+ * Minimal ambient shape for Playwright's unexported `coreBundle` trace viewer server
+ * primitives used by `dev/ts/commands/trace-server.ts`.
+ */
+declare module "playwright-core/lib/coreBundle.js" {
+  interface TraceViewerServer {
+    installRootRedirect(targetPath: string): void;
+    rootUrl(mode: string): string;
+  }
+  const coreBundle: {
+    readonly server: {
+      startTraceViewerServer(options: {
+        readonly host: string;
+        readonly port: number;
+        readonly allowedFileRoots: () => ReadonlyArray<string>;
+      }): Promise<TraceViewerServer>;
+      traceViewerPath(query: string, options: Record<string, unknown>): string;
+    };
+  };
+  export default coreBundle;
+}

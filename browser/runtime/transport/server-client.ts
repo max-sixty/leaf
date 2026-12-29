@@ -791,6 +791,8 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
               ),
             );
 
+      const runPageError = Effect.runPromiseWith(yield* Effect.context<never>());
+
       function reportPageError(reason: unknown, context: string = "") {
         if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
         else reportedPrimitives.add(String(reason));
@@ -802,7 +804,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           if (reportedErrors.has(site) || reportedErrors.size >= 20) return;
           reportedErrors.add(site);
           // Outside the document's scope, which a startup fault closes as it is reported.
-          Effect.runPromise(
+          runPageError(
             postEvent({
               kind: "error",
               text,

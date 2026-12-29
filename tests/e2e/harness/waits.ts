@@ -289,8 +289,11 @@ export async function holdMatching(
 ) {
   const queued: Route[] = [];
   const waiters: Array<(route: Route) => void> = [];
-  const disposable = await page.route(pattern, (route) => {
-    if (!match(route.request())) return route.continue();
+  const disposable = await page.route(pattern, async (route) => {
+    if (!match(route.request())) {
+      await route.continue();
+      return;
+    }
     const wake = waiters.shift();
     if (wake) wake(route);
     else queued.push(route);

@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaDir } from "../../harness/session.ts";
 import {
   openPage,
   resized,
@@ -625,25 +625,7 @@ test("enlarge opens the recording where only a video can fill the screen", async
   page,
   serve,
 }) => {
-  const examplesDir = path.join(REPO_ROOT, "examples");
-  const html = fs.readFileSync(
-    path.join(examplesDir, "motion-playground.html"),
-    "utf8",
-  );
-  const packages = JSON.parse(
-    fs.readFileSync(path.join(examplesDir, "motion-playground.layer.json"), "utf8"),
-  ) as string[];
-  const mediaDir = exampleMediaDir();
-  const files: Record<string, Uint8Array> = {};
-  for (const match of html.matchAll(/\/media\/([\w.-]+)/g)) {
-    const name = match[1]!;
-    files[`media/${name}`] = fs.readFileSync(path.join(mediaDir, name));
-  }
-  const served = await serve(html, {
-    packages,
-    reading: packages.includes("reading"),
-    files,
-  });
+  const served = await serve.authored("motion-playground");
 
   await page.addInitScript(() => {
     delete (Element.prototype as { requestFullscreen?: unknown }).requestFullscreen;

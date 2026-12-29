@@ -25,7 +25,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { Leases, SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../platform/leases";
-import type { RefusedError } from "../platform/refusals";
+import type { RefusedError, RecordCorruptError } from "../platform/refusals";
 import {
   type PresenceReading,
   type Turn,
@@ -56,7 +56,6 @@ import {
   type RevisionCache,
 } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import type { RecordCorruptError } from "../storage/records";
 import { StateHome, sha256Hex } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";

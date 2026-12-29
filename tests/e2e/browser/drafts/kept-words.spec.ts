@@ -310,6 +310,36 @@ test.describe("kept unsent words and acts across outages", () => {
       ),
   );
 
+  test(
+    "comment saved before the server goes, sent after, says not sent when its tab ends unheard",
+    CLOSING_TAB,
+    ({ browser, isolatedSession, serve }) =>
+      withOutage(
+        browser,
+        serve,
+        isolatedSession.env,
+        NOTED_PAGE,
+        async ({ served, user, outage, reopen }) => {
+          const page = await user.newPage();
+          await page.addInitScript(ENDED);
+          await openPage(page, served.url);
+          await composeWith(page, "#p1", FIRST);
+          await storedDrafts(page);
+          const pendingUrl = await outage([page], async () => {
+            await page.keyboard.press(SEND);
+            await page.waitForURL("**thread=pending*");
+            await unanswered(page);
+            return page.url();
+          });
+          const reopened = await reopen(pendingUrl);
+          await expectPanelSays(reopened, NOT_SENT);
+          await pressKeys(reopened, "g", "i");
+          await expect(reopened.locator(BOX)).toHaveJSProperty("value", FIRST);
+          expect(await commentsOf(served)).toEqual([]);
+        },
+      ),
+  );
+
   test("unreadable localStorage entries leave valid kept words intact", ({
     browser,
     isolatedSession,

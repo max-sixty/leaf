@@ -22,7 +22,8 @@ import {
   rendered,
   waitUntilReady,
 } from "../../lib/browser.ts";
-import { decodeDeliveryJsonSync, userError } from "../../lib/cli.ts";
+import { decodeDeliveryJsonSync } from "../../lib/delivery-json.ts";
+import { userError } from "../../lib/errors.ts";
 import type { ServedPage } from "../../lib/visits.ts";
 import { documentText, WORD } from "./pages.ts";
 

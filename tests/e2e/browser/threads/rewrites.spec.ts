@@ -1253,8 +1253,10 @@ for (const opened of ["", " begun as its thread opened"])
             new Promise<void>((begin) => {
               const watch = () => {
                 const button = box.querySelector<HTMLElement>(selector);
-                if (!button || !box.getAnimations().length)
-                  return requestAnimationFrame(watch);
+                if (!button || !box.getAnimations().length) {
+                  requestAnimationFrame(watch);
+                  return;
+                }
                 button.click();
                 begin();
               };

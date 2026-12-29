@@ -22,7 +22,6 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
-import { asSearchField } from "../dom/control-labels.js";
 import {
   KeySequence,
   keySequenceModel,
@@ -46,8 +45,8 @@ export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 // the row keeps it itself.
 export const holdsSearch = (combobox: boolean) => (combobox ? keepsFocus : {});
 
-/** Makes `input` Leaf's search field (`asSearchField`) and a combobox naming the list it
- *  controls and the chosen row, which `read` gives for each draw. */
+/** Makes `input` a combobox naming the list it controls and the chosen row, which
+ *  `read` gives for each draw. */
 export const wireCombobox = <A, C extends Element, R extends Element>(
   input: HTMLInputElement,
   changes: Stream.Stream<A>,
@@ -57,7 +56,6 @@ export const wireCombobox = <A, C extends Element, R extends Element>(
   },
 ) =>
   Effect.gen(function* () {
-    asSearchField(input);
     const refs = yield* Renderer.Refs;
     // The property reads null once the row leaves the page, while the attribute stays.
     let named: Element | null = null;

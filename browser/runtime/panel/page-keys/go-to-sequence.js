@@ -379,7 +379,8 @@ const makeGoToSequence = ({ heldByMode, commentBox }             ) =>
       if (thread) {
         const target = focusedThreadTarget(read);
         rest();
-        return placeThreadEdge(target, thread.edge);
+        placeThreadEdge(target, thread.edge);
+        return;
       }
       const filter = TARGET_FILTERS.find(
         ({ id }) => command === `navigation.target.filter.${id}`,
@@ -387,30 +388,37 @@ const makeGoToSequence = ({ heldByMode, commentBox }             ) =>
       if (filter) {
         const found = narrowTo(filter);
         const [one, many] = filter.words;
-        return say.announce(
+        say.announce(
           found
             ? (get) =>
                 `${counted(found, `visible ${one}`, `visible ${many}`)}. ${sayGoToKeys(get)}`
             : `No visible ${many}`,
         );
+        return;
       }
       switch (command) {
         case "navigation.page.focus":
           rest();
-          return letGo();
+          letGo();
+          return;
         case "navigation.target":
-          return binding !== null && hints.type(spell(binding), say);
+          if (binding !== null) hints.type(spell(binding), say);
+          return;
         case "navigation.go-to.back":
           if (hints.backOneLetter(say)) return;
           narrowTo(null);
-          return say.announce("All go-to targets.");
+          say.announce("All go-to targets.");
+          return;
         case GO_TO_CLOSE:
           rest();
-          return say.announce("Go to cancelled");
+          say.announce("Go to cancelled");
+          return;
         // A page key typed before the map is drawn, which the map may yet answer, or a
         // miss. A key that writes nothing says none.
         case GO_TO_MISS:
-          return binding === null ? rest() : hints.type(spell(binding), say);
+          if (binding === null) rest();
+          else hints.type(spell(binding), say);
+          return;
       }
       if (hints.pressWalk(command, say)) return;
       if (binding) hints.confirm(spell(binding));

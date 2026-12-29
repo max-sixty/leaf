@@ -192,9 +192,9 @@ const drawProseDiff = (
 ) => {
   if (before === null || after === null)
     return contents(h, [
-      h.div
+      h.p
         .key("waiting")
-        .class("lf-prose-diff-empty")
+        .class("lf-rows-empty")
         .attr("data-lf-gen", "1")
         .children("No text yet."),
       h.div

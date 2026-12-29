@@ -74,6 +74,7 @@ export type HostOperation =
       readonly source: string;
       readonly pageDir: string;
       readonly env: HostSessionEnv;
+      readonly log?: false | undefined;
     }
   | { readonly op: "composeDoc"; readonly source: string; readonly env: HostSessionEnv }
   | {

@@ -864,13 +864,13 @@ const Turn = Schema.NullOr(Schema.Literals(["now", "later"]));
 class Grammar extends Query.Service<Grammar>()("lf-text-document/Grammar", {
   args: { language: Schema.String },
   success: Schema.Boolean,
-  error: Schema.Defect(),
+  error: Schema.String,
   staleTime: "Infinity",
 }) {}
 const loadGrammar = Grammar.toLayer(({ language }) =>
   Effect.tryPromise({
     try: async () => Boolean(await ensureSyntaxLanguage(language)),
-    catch: (error) => error,
+    catch: String,
   }),
 );
 

@@ -9,9 +9,9 @@
  */
 import { Effect, type FileSystem, Path, PlatformError, Predicate } from "effect";
 import * as net from "node:net";
-import { pluginRoot } from "../storage/files";
 import { SANDBOX_ENV_VARS } from "./env";
 import { FileLockError } from "./file-lock";
+import { pluginRoot } from "./plugin-root";
 import { RefusedError, errorMessage } from "./refusals";
 import { readEnv } from "./util";
 

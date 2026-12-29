@@ -252,3 +252,68 @@ test("every cited section is in the file it names", () => {
     `citations of sections their file no longer names:\n${stale.join("\n")}`,
   );
 });
+
+function resolveLocalModule(fromPath, specifier) {
+  const base = posix.normalize(posix.join(posix.dirname(fromPath), specifier));
+  for (const candidate of [
+    base,
+    `${base}.ts`,
+    `${base}.js`,
+    posix.join(base, "index.ts"),
+  ]) {
+    if (statSync(join(ROOT, candidate), { throwIfNoEntry: false })?.isFile()) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+test("leaf-dev setup imports only vendored packages", () => {
+  const vendorTsconfig = JSON.parse(
+    readFileSync(join(ROOT, "server/vendor/tsconfig.json"), "utf8"),
+  );
+  const vendored = new Set(Object.keys(vendorTsconfig.compilerOptions.paths));
+  const visited = new Set();
+  const bareImports = new Set();
+  // `dev/leaf-dev setup` boots `dev/ts/main.ts` before dynamically loading `setup.ts`.
+  const queue = ["dev/ts/main.ts", "dev/ts/commands/setup.ts"];
+
+  while (queue.length > 0) {
+    const rel = queue.pop();
+    if (visited.has(rel)) continue;
+    visited.add(rel);
+    if (!rel.endsWith(".ts") && !rel.endsWith(".js") && !rel.endsWith(".mjs")) {
+      continue;
+    }
+    const parsed = parseSync(rel, readFileSync(join(ROOT, rel), "utf8"), {
+      sourceType: "module",
+    });
+    if (parsed.errors.length > 0) {
+      throw new Error(`${rel}: ${parsed.errors[0].message}`);
+    }
+    const specifiers = [
+      ...parsed.module.staticImports.map((imp) => imp.moduleRequest.value),
+      ...parsed.module.staticExports.flatMap((exp) =>
+        exp.entries
+          .map((entry) => entry.moduleRequest?.value)
+          .filter((value) => value !== undefined),
+      ),
+    ];
+    for (const spec of specifiers) {
+      if (spec.startsWith(".")) {
+        const target = resolveLocalModule(rel, spec);
+        assert.ok(target !== null, `${rel} imports unresolvable local module ${spec}`);
+        queue.push(target);
+      } else if (!spec.startsWith("node:") && !spec.startsWith("bun:")) {
+        bareImports.add(spec);
+      }
+    }
+  }
+
+  const unvendored = [...bareImports].filter((spec) => !vendored.has(spec)).sort();
+  assert.deepEqual(
+    unvendored,
+    [],
+    `leaf-dev setup imports packages not mapped in server/vendor/tsconfig.json: ${JSON.stringify(unvendored)}`,
+  );
+});

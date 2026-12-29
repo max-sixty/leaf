@@ -3,7 +3,7 @@
  * changed, comparing pixels via `packages/default/widgets/image-difference.js` and
  * reporting computed style, matched declaration (Chromium CDP), and geometry differences.
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { diffArrays } from "diff";
 import { Cause, Console, Effect, Exit, Layer, Option, type Scope } from "effect";
@@ -34,7 +34,8 @@ import {
   type VisitEngine,
   visitEngineFlag,
 } from "../lib/browser.ts";
-import { runDirectory, tryAsync } from "../lib/cli.ts";
+import { runDirectory, tryAsync, tryUser } from "../lib/cli.ts";
+import { type CanvasBox, type CanvasRect, openImageEditor } from "../lib/images.ts";
 import type * as FrameEdgesMod from "../../in_page/frame_edges.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { resolveStates } from "../lib/states/index.ts";
@@ -384,6 +385,7 @@ const scopedDifferences = (out: string) =>
   Effect.gen(function* () {
     const runtime = (yield* ServingRuntime).source;
     const shell = yield* launchHeadlessShell();
+    const { edit } = yield* openImageEditor(shell);
     const context = yield* scopedRenderContext(shell);
     yield* tryAsync(() =>
       context.route(`${ORIGIN}/**`, async (route) => {
@@ -422,107 +424,58 @@ const scopedDifferences = (out: string) =>
           }, name),
         ),
       crop: (
-        name: string,
         folder: string,
         regions: ReadonlyArray<RegionRect>,
         framing: ReadonlyArray<RegionRect> | null,
       ) =>
-        tryAsync(async () => {
-          const pngs = await page.evaluate(
-            async ({ stateName, regs, frms, margin }) => {
-              const load = async (arm: string) => {
-                const img = new Image();
-                img.src = `/${stateName}/${arm}.png`;
-                await img.decode();
-                return img;
-              };
-              const [baseImg, headImg] = await Promise.all([
-                load("base"),
-                load("head"),
-              ]);
-              const w = headImg.naturalWidth;
-              const h = headImg.naturalHeight;
-              const [l, t, r, b] =
-                frms.length > 0
-                  ? [
-                      Math.max(
-                        0,
-                        Math.floor(Math.min(...frms.map((x) => x.x)) - margin),
-                      ),
-                      Math.max(
-                        0,
-                        Math.floor(Math.min(...frms.map((x) => x.y)) - margin),
-                      ),
-                      Math.min(
-                        w,
-                        Math.ceil(Math.max(...frms.map((x) => x.x + x.width)) + margin),
-                      ),
-                      Math.min(
-                        h,
-                        Math.ceil(
-                          Math.max(...frms.map((x) => x.y + x.height)) + margin,
-                        ),
-                      ),
-                    ]
-                  : [0, 0, w, h];
-              const cw = Math.max(1, r - l);
-              const ch = Math.max(1, b - t);
-              const toB64 = (c: HTMLCanvasElement) =>
-                c.toDataURL("image/png").split(",")[1]!;
-              const cropImg = (img: CanvasImageSource) => {
-                const c = document.createElement("canvas");
-                c.width = cw;
-                c.height = ch;
-                c.getContext("2d")!.drawImage(img, l, t, cw, ch, 0, 0, cw, ch);
-                return toB64(c);
-              };
-              const full = document.createElement("canvas");
-              full.width = w;
-              full.height = h;
-              const ctx = full.getContext("2d")!;
-              ctx.drawImage(headImg, 0, 0);
-              ctx.fillStyle = "rgba(255,255,255,0.6)";
-              ctx.fillRect(0, 0, w, h);
-              ctx.lineWidth = 3;
-              for (const [color, isChanged] of [
-                ["rgb(220,0,0)", true],
-                ["rgb(40,110,230)", false],
-              ] as const) {
-                ctx.strokeStyle = color;
-                for (const reg of regs) {
-                  if (reg.side === "after" && (reg.kind === "changed") === isChanged) {
-                    ctx.beginPath();
-                    ctx.roundRect(
-                      reg.x - 4,
-                      reg.y - 3,
-                      reg.width + 8,
-                      reg.height + 6,
-                      4,
-                    );
-                    ctx.stroke();
-                  }
-                }
-              }
-              return {
-                base: cropImg(baseImg),
-                head: cropImg(headImg),
-                diff: cropImg(full),
-              };
-            },
-            {
-              stateName: name,
-              regs: regions,
-              frms: framing ?? regions,
-              margin: CROP_MARGIN,
-            },
+        Effect.gen(function* () {
+          const frms = framing ?? regions;
+          const crop: CanvasRect | undefined =
+            frms.length > 0
+              ? [
+                  Math.floor(Math.min(...frms.map((x) => x.x)) - CROP_MARGIN),
+                  Math.floor(Math.min(...frms.map((x) => x.y)) - CROP_MARGIN),
+                  Math.ceil(Math.max(...frms.map((x) => x.x + x.width)) + CROP_MARGIN),
+                  Math.ceil(Math.max(...frms.map((x) => x.y + x.height)) + CROP_MARGIN),
+                ]
+              : undefined;
+          const toBox = (reg: RegionRect): CanvasBox => ({
+            left: reg.x,
+            top: reg.y,
+            right: reg.x + reg.width,
+            bottom: reg.y + reg.height,
+          });
+          const after = regions.filter((reg) => reg.side === "after");
+          const [baseBytes, headBytes] = yield* tryUser(
+            () =>
+              [
+                readFileSync(path.join(folder, "base.png")),
+                readFileSync(path.join(folder, "head.png")),
+              ] as const,
           );
-          for (const [f, b64] of [
-            ["base-crop.png", pngs.base],
-            ["head-crop.png", pngs.head],
-            ["diff.png", pngs.diff],
-          ] as const) {
-            writeFileSync(path.join(folder, f), Buffer.from(b64, "base64"));
-          }
+          const [baseCrop, headCrop, diffCrop] = yield* Effect.all([
+            edit(baseBytes, { crop }),
+            edit(headBytes, { crop }),
+            edit(headBytes, {
+              wash: "rgba(255,255,255,0.6)",
+              marks: [
+                {
+                  color: [220, 0, 0],
+                  outlined: after.filter((reg) => reg.kind === "changed").map(toBox),
+                },
+                {
+                  color: [40, 110, 230],
+                  outlined: after.filter((reg) => reg.kind !== "changed").map(toBox),
+                },
+              ],
+              crop,
+            }),
+          ]);
+          yield* tryUser(() => {
+            writeFileSync(path.join(folder, "base-crop.png"), baseCrop);
+            writeFileSync(path.join(folder, "head-crop.png"), headCrop);
+            writeFileSync(path.join(folder, "diff.png"), diffCrop);
+          });
         }),
     };
   });
@@ -550,7 +503,6 @@ export interface StillsDeps<R = never> {
   >;
   readonly compare: (name: string) => Effect.Effect<CompareResult, unknown, R>;
   readonly crop: (
-    name: string,
     folder: string,
     regions: ReadonlyArray<RegionRect>,
     framing: ReadonlyArray<RegionRect> | null,
@@ -603,7 +555,6 @@ export const runStills = <R>(
                   .map((a) => a.region)
                   .filter((r) => r !== null);
                 yield* deps.crop(
-                  state.name,
                   folder,
                   diff.regions,
                   framing.length > 0 ? framing : null,

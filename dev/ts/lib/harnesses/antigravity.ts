@@ -6,8 +6,6 @@
  * live session runs over `agy acp` (`openAcp`), which reports both the turns its client
  * prompts and the ones Leaf's page server wakes. An eval's own live session is in
  * `antigravity-session.ts`.
- *
- * Runs under Node as well as Bun (`errors.ts` says why).
  */
 import * as fsSync from "node:fs";
 import * as path from "node:path";

@@ -6,7 +6,7 @@ import type * as Displacement from "../../../in_page/displacement.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import { openPage, refuse, roundTrip } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
@@ -77,28 +77,21 @@ function displaced(
   return result;
 }
 
-test("a status that lasts is announced in its one line", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("a status that lasts is announced in its one line", async ({ page, serve }) => {
   const served = await serve(SUGGESTION_PAGE);
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
-  await runLeaf(
-    [
-      "task",
-      "create",
-      served.pageDir,
-      "page",
-      "--title",
-      "Writing the page",
-      "--status",
-      "running",
-      "--text",
-      "Writing the page",
-    ],
-    isolatedSession.env,
-  );
+  await served.run(["page", "claim", served.pageDir]);
+  await served.run([
+    "task",
+    "create",
+    served.pageDir,
+    "page",
+    "--title",
+    "Writing the page",
+    "--status",
+    "running",
+    "--text",
+    "Writing the page",
+  ]);
   await openPage(page, served.url);
 
   const live = page.locator(".lf-live");
@@ -276,11 +269,7 @@ test("pressing a widget's control moves none of the controls beside it", async (
   }
 });
 
-test("the poll leaves the panel where it was", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("the poll leaves the panel where it was", async ({ page, serve }) => {
   const served = await serve(SUGGESTION_PAGE, { comments: 9 });
   const pinnedUrl = `${served.url}${served.url.includes("?") ? "&" : "?"}pin`;
   await openPage(page, pinnedUrl);
@@ -315,18 +304,15 @@ test("the poll leaves the panel where it was", async ({
     {
       what: "an agent's comment arrives, dotting the icon with news",
       drive: async () => {
-        await runLeaf(
-          [
-            "thread",
-            "create",
-            served.pageDir,
-            "--title",
-            "Tenth",
-            "--text",
-            "A tenth.",
-          ],
-          isolatedSession.env,
-        );
+        await served.run([
+          "thread",
+          "create",
+          served.pageDir,
+          "--title",
+          "Tenth",
+          "--text",
+          "A tenth.",
+        ]);
       },
       arrived: async () => {
         await expect(icon).toHaveAttribute("aria-label", /1 unread thread/);

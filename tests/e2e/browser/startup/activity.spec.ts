@@ -1,5 +1,6 @@
 /** What the page says the agent is doing: the floating panel's icon and field,
  *  the tab's mark, and each message's workflow, dated by the server's clock. */
+import type { EventMap } from "../../../../browser/types/kernel.ts";
 import type { Locator, Page } from "playwright/test";
 import {
   openPanelThread,
@@ -65,13 +66,12 @@ async function waitForTabTone(page: Page, want: string, why: string): Promise<st
 }
 
 test("the leaf perks as the agent takes up work not as the page reconnects", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  await served.run(["page", "claim", served.pageDir]);
   await told(page);
 
   // The sequence of motions the icon's mark starts, each by the turn it reaches
@@ -95,7 +95,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   });
 
   const perk = "translateY(-3px) scale(1.14)";
-  await startWork(served.pageDir, "Writing the page", isolatedSession.env);
+  await startWork(served, "Writing the page");
   await told(page);
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   await page.waitForFunction(
@@ -134,21 +134,14 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
       hook_event_name: "PreToolUse",
     }),
   });
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
-  const taskId = await startWork(
-    served.pageDir,
-    "Writing the page",
-    isolatedSession.env,
-  );
+  await served.run(["page", "claim", served.pageDir]);
+  const taskId = await startWork(served, "Writing the page");
   await told(page);
   const working = await waitForTabTone(page, "working", "working");
 
   // With the task done and the hooked turn still open, the session is taking input and
   // the page awaits its user (`ready`).
-  await runLeaf(
-    ["task", "status", served.pageDir, taskId, "done"],
-    isolatedSession.env,
-  );
+  await served.run(["task", "status", served.pageDir, taskId, "done"]);
   await told(page);
   const awaits = await waitForTabTone(page, "ready", "awaits");
   expect(
@@ -158,7 +151,7 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
 
   // The claimant is gone, so nothing is behind the page: grey on the icon, and
   // grey in the tab, which is the whole of what the user can see of it from a tab strip.
-  await runLeaf(["session", "end", sessionId], isolatedSession.env);
+  await served.run(["session", "end", sessionId]);
   await told(page);
   const unheld = await waitForTabTone(page, "", "unheld");
   expect(
@@ -196,7 +189,6 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
 });
 
 test("an unheld page asks once updates wait and clears when claimed", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -223,7 +215,7 @@ test("an unheld page asks once updates wait and clears when claimed", async ({
   await openThreads(page);
   await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText("No agent");
 
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  await served.run(["page", "claim", served.pageDir]);
   await told(page);
   await expect(panel).not.toHaveAttribute("data-lf-asks", "");
   await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText(
@@ -242,22 +234,24 @@ const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
 
 test("a message's status line follows its own work in place until the answer", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const say = (kind: string, fields: Record<string, unknown>) =>
+  const say = (kind: keyof EventMap, fields: Record<string, unknown>) =>
     served.appendEvent({ kind, author: "user", revision: 1, ...fields });
-  const asks = (n: number) =>
-    say("comment", {
-      text: `Question ${n}?`,
-      anchor: { element: `p${n}`, quote: `Paragraph ${n}.` },
-    }).id;
-  const [held, other] = [asks(1), asks(2)];
+  const asks = async (n: number) =>
+    (
+      await say("comment", {
+        text: `Question ${n}?`,
+        anchor: { element: `p${n}`, quote: `Paragraph ${n}.` },
+      })
+    ).id;
+  const held = await asks(1);
+  const other = await asks(2);
   const starts = (item: string, text: string, fields: Record<string, unknown> = {}) =>
     say("start", { author: "agent", agent: "Claude", item, text, ...fields });
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  await served.run(["page", "claim", served.pageDir]);
   await openPage(page, served.url);
   const view = await openPanelThread(page, held);
   const line = lineOf(view, held);
@@ -269,7 +263,7 @@ test("a message's status line follows its own work in place until the answer", a
   await served.pickUp([held]);
   await told(page);
   await expect(line).toHaveText("Delivered");
-  starts(held, "reading the traces");
+  await starts(held, "reading the traces");
   await told(page);
   await expect(line).toHaveText("On it");
   await expect(line).toHaveAttribute("title", "On it · reading the traces");
@@ -302,34 +296,38 @@ test("a message's status line follows its own work in place until the answer", a
 
   const marker = page.locator('[data-lf-margin-for="p1"] > .lf-margin-marker');
   await test.step("stopped with the session that held it, beside a page whose own task still runs", async () => {
-    const own = say("task", {
-      author: "agent",
-      subject: { kind: "page" },
-      title: "Work on the page",
-    }).id;
+    const own = (
+      await say("task", {
+        author: "agent",
+        subject: { kind: "page" },
+        title: "Work on the page",
+      })
+    ).id;
     await expect(marker).toHaveAttribute("data-lf-agent-workflow", "working");
-    starts(held, "reading the traces", { session: "other", ts: minutesAgo(40) });
-    starts(own, "rerunning the failing shard");
+    await starts(held, "reading the traces", { session: "other", ts: minutesAgo(40) });
+    await starts(own, "rerunning the failing shard");
     await told(page);
     await expect(line).toHaveText("Stopped");
     await expect(line).toHaveAttribute("title", "Stopped · reading the traces");
     await expect(marker).not.toHaveAttribute("data-lf-agent-workflow", /.+/);
     await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
-    starts(held, "reading the traces again");
+    await starts(held, "reading the traces again");
     await told(page);
     await expect(line).toHaveText("On it");
     await expect(marker).toHaveAttribute("data-lf-agent-workflow", "working");
   });
 
   // What joins the thread while the user is in it waits for a press.
-  const followUp = say("reply", { parent: held, text: "Compare the retry too." }).id;
+  const followUp = (
+    await say("reply", { parent: held, text: "Compare the retry too." })
+  ).id;
   await told(page);
   await headOf(page, ".lf-thread-news").click();
   await expect(line).toHaveText("On it");
   await expect(lineOf(view, followUp)).toHaveText("Queued for Claude");
   await expect(line).toHaveAttribute("data-identity-probe", "kept");
 
-  say("reply", {
+  await say("reply", {
     author: "agent",
     parent: held,
     responds: followUp,
@@ -340,39 +338,40 @@ test("a message's status line follows its own work in place until the answer", a
   await expect(view.locator(".lf-msg-sending")).toHaveCount(0);
 
   await test.step("a task the thread holds shows on its row while the thread is open", async () => {
-    const task = say("reply", {
-      author: "agent",
-      parent: held,
-      text: "I'll re-run it.",
-      task: { title: "Re-run against the rolling deploy" },
-    }).id;
-    starts(task, "re-running it");
+    const task = (
+      await say("reply", {
+        author: "agent",
+        parent: held,
+        text: "I'll re-run it.",
+        task: { title: "Re-run against the rolling deploy" },
+      })
+    ).id;
+    await starts(task, "re-running it");
     await told(page);
     await openThreads(page);
     const rowOf = (thread: string, resolved = "") =>
       page.locator(`.lf-fp-thread[data-lf-key="${thread}"]${resolved} .lf-row-end`);
     await expect(rowOf(held)).toContainText("On it");
     await expect(rowOf(other)).toContainText("Queued for Claude");
-    say("resolve", { thread: held });
+    await say("resolve", { thread: held });
     await told(page);
     await expect(rowOf(held, "[data-lf-resolved]")).not.toContainText("On it");
-    say("reopen", { thread: held });
+    await say("reopen", { thread: held });
     await told(page);
     await expect(rowOf(held, ":not([data-lf-resolved])")).toContainText("On it");
   });
 });
 
 test("the icon dates what the agent says by the server's clock", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  await served.run(["page", "claim", served.pageDir]);
   // The user's clock runs an hour fast.
   await page.clock.setFixedTime(Date.now() + 60 * 60_000);
-  await startWork(served.pageDir, "Writing the page", isolatedSession.env);
+  await startWork(served, "Writing the page");
   await told(page);
   const icon = page.locator(ICON);
   await expect(icon).toHaveAttribute("aria-label", "Threads · Writing the page");

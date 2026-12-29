@@ -187,7 +187,7 @@ async function agentSays(
   }>,
 ) {
   const { parent = LONG_THREAD_ROOT.id, ...rest } = extra ?? {};
-  const ev = appendAgentReply(served, parent, words, rest);
+  const ev = await appendAgentReply(served, parent, words, rest);
   await told(page);
   return ev;
 }
@@ -1014,7 +1014,7 @@ test("replies after Next question follow the card's end", async ({ page, serve }
     "While you choose: the menu closes on Escape and on a press outside it.",
     "And the dialog closes on Escape too, returning focus to what opened it.",
   ]) {
-    const reply = appendAgentReply(served, question.id, words);
+    const reply = await appendAgentReply(served, question.id, words);
     await told(page);
     await expect(
       transcript.locator(`.lf-msg[data-lf-event="${reply.id}"]`),
@@ -1977,7 +1977,7 @@ test("an incoming margin reply follows only at the tail", async ({ page, serve }
     ["The answer now has more detail. ", 25],
     ["The answer now has even more detail. ", 30],
   ] as const) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "edit",
       author: "agent",
       agent: "Codex",
@@ -2067,7 +2067,7 @@ test("the thread card's transcript is its scroller when it opens", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  appendComment(
+  await appendComment(
     served,
     `A long comment about capacity. ${"Review the capacity limit. ".repeat(250)}`,
     { anchor: { element: "how-cap" } },
@@ -2228,7 +2228,7 @@ test("card scrollbar room matches fitting vs scrolling transcripts without oscil
 
 test("anchored thread reading keys and page return", async ({ browser, serve }) => {
   const served = await serve(PANEL_PAGE);
-  appendComment(
+  await appendComment(
     served,
     `A long comment about capacity. ${"Review the capacity limit. ".repeat(250)}`,
     { anchor: { element: "how-cap" } },
@@ -2709,7 +2709,7 @@ test("a turn arriving leaves a card under its words where it stands", async ({
   await expect(preview).toHaveAttribute("data-lf-thread-placement", "below");
   const top = (await preview.boundingBox())!.y;
   const { id: _id, ts: _ts, ...replyBody } = LONG_THREAD[1];
-  const reply = served.appendEvent(replyBody);
+  const reply = await served.appendEvent(replyBody);
   await told(page);
   await expect(preview.locator(`[data-lf-event="${reply.id}"]`)).toBeAttached();
   await rendered(page);
@@ -3139,7 +3139,7 @@ test("a press on a card's news leaves the caret in its reply", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = appendComment(served, "Where should this explanation go?", {
+  const root = await appendComment(served, "Where should this explanation go?", {
     anchor: { element: "how-store" },
   });
   await openPage(page, served.url);
@@ -3298,7 +3298,7 @@ test(
     expect((await overflowOf(transcript)) - stood).toBeLessThanOrEqual(2);
 
     const held = await holdMatching(page, () => true, "**/api/state*");
-    appendAgentReply(
+    await appendAgentReply(
       served,
       LONG_THREAD_ROOT.id,
       `It would. ${"Someone stays on call through Sunday. ".repeat(60)}`,
@@ -3463,7 +3463,7 @@ test("New reply names the reply out of sight of two that arrive together", async
   });
   const first = "Both layers now close. ";
   const second = "One more layer turned up. ";
-  appendAgentReply(served, LONG_THREAD_ROOT.id, first.repeat(30));
+  await appendAgentReply(served, LONG_THREAD_ROOT.id, first.repeat(30));
   await agentSays(page, served, second.repeat(12));
   await expect(press).toHaveText("New reply");
   await expect(preview.getByText(first)).toBeInViewport();
@@ -3588,7 +3588,7 @@ test("agent work leaves a transcript where the user scrolled it", async ({
   const served = await serve(LONG_THREAD_PAGE, { events: LONG_THREAD });
   // Scroll anchoring is off, since it can put back a place that placing the card moved.
   const { page, preview, transcript } = await longThreadInReply(browser, served);
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   const lastTurn = LONG_THREAD.at(-1)!.id;
   const holds = async (read: (list: Locator) => Promise<number>) => {
     const place = await read(transcript);
@@ -3600,7 +3600,7 @@ test("agent work leaves a transcript where the user scrolled it", async ({
     await expect(preview).toContainText("On it");
     await rendered(page);
     expectNear(await read(transcript), place, 1);
-    served.appendEvent({ kind: "handover", author: "agent" });
+    await served.appendEvent({ kind: "handover", author: "agent" });
     await told(page);
     await rendered(page);
     expectNear(await read(transcript), place, 1);
@@ -3926,7 +3926,7 @@ test("an edit landing as a card's last turn grows shows at its end", async ({
     };
   }, picture);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "edit",
     author: "agent",
     agent: "Claude",
@@ -4143,7 +4143,7 @@ test("live agent reply cancels in-flight card expansion after ack", async ({
       .evaluate((el) => el.getAnimations().length),
   ).toBeGreaterThan(0);
 
-  const reply = appendAgentReply(
+  const reply = await appendAgentReply(
     served,
     rootId,
     "Fast agent answer arriving while card outward expansion is still running.",

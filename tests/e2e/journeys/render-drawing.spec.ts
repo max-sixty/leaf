@@ -458,7 +458,7 @@ test("a drawing is pictured in the window it was drawn in", async ({
   const drawing = event["drawing"] as DrawingPayload;
   const [boxWidth, boxHeight] = drawing.box;
   // A later drawing on the same swatch, just above the band and inside the crop.
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: event["revision"],
@@ -558,7 +558,7 @@ test("a drawing is pictured in the window it was drawn in", async ({
   expect(missing.exitCode).not.toBe(0);
   expect(missing.stdout + missing.stderr).toContain("no message nope");
 
-  const lost = served.appendEvent({
+  const lost = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: event["revision"],

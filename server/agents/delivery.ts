@@ -80,6 +80,9 @@ import { canonicalPath, isAbsentError } from "../storage/files";
 import { type LockedRecordError, pageStands } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
+import type { DeliveryBatch } from "./delivery-types";
+
+export type { DeliveryBatch };
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import type { HookPayload } from "./harnesses/types";
 import {
@@ -181,17 +184,6 @@ class PartlyReceivedError extends Schema.TaggedError<
   override get message(): string {
     return this.reason;
   }
-}
-
-export interface DeliveryBatch {
-  readonly page: string;
-  readonly replaced?: ReadonlyArray<string> | undefined;
-  /** What the page still asks the user, where an event is owed a reply. */
-  readonly questions?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
-  readonly on_hold?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
-  readonly threads: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  readonly handling: Readonly<Record<string, string>>;
-  readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }
 
 export interface DeliveryPayload {

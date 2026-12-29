@@ -132,7 +132,7 @@ test("one field starts a thread, replies, resolves, leaves on Escape, and preser
 
   await test.step("notice over thread field ends in Reply and its key", async () => {
     const fresh = await serve(LONG_PAGE);
-    appendComment(fresh, "Is the window long enough?");
+    await appendComment(fresh, "Is the window long enough?");
     await floating(page, fresh.url);
     await fromBody(page, "t");
     await expect(thread).toBeVisible();
@@ -200,9 +200,9 @@ test("thread walk, Go-to doors, and reaction chips in the panel view", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const first = appendComment(served, "Is the window long enough?");
-  appendComment(served, "Should the rollout pause on Fridays?");
-  appendAgentReply(served, first, "Forty-eight hours covers the first cohort.");
+  const first = await appendComment(served, "Is the window long enough?");
+  await appendComment(served, "Should the rollout pause on Fridays?");
+  await appendAgentReply(served, first, "Forty-eight hours covers the first cohort.");
   await floating(page, served.url);
   const view = page.locator(".lf-fp-view");
   const thread = viewOf(page, "thread");
@@ -265,7 +265,7 @@ test("resolving a thread from Threads moves on to the next with accurate notices
     "Should the mobile cohort wait?",
     "Who watches the weekend?",
   ]) {
-    appendComment(served, text);
+    await appendComment(served, text);
   }
   await floating(page, served.url);
   await openThreadRow(page);
@@ -346,12 +346,16 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
       "Who signs off the rollout?",
     ] as const;
     const roots = {
-      [first]: appendComment(served, first),
-      [second]: appendComment(served, second),
-      [third]: appendComment(served, third),
+      [first]: await appendComment(served, first),
+      [second]: await appendComment(served, second),
+      [third]: await appendComment(served, third),
     };
     for (const other of [second, third]) {
-      served.appendEvent({ kind: "resolve", author: "user", thread: roots[other]! });
+      await served.appendEvent({
+        kind: "resolve",
+        author: "user",
+        thread: roots[other]!,
+      });
     }
     await floating(page, served.url);
     await openThreadRow(page);
@@ -393,7 +397,7 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
     const resolved = (await served.readEvents()).find(
       (e) => e.kind === "resolve" && e["thread"] === roots[first],
     )!;
-    served.appendEvent({
+    await served.appendEvent({
       kind: "pickup",
       author: "page",
       events: [resolved["id"]],
@@ -404,7 +408,11 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
     await told(page);
     await expect(undoBtn).toContainText("Undo");
 
-    served.appendEvent({ kind: "reopen", author: "user", thread: roots[second]! });
+    await served.appendEvent({
+      kind: "reopen",
+      author: "user",
+      thread: roots[second]!,
+    });
     await told(page);
     await expect(undoBtn).toHaveCount(0);
     await expect(said).not.toHaveText("All threads resolved");
@@ -417,7 +425,7 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
       "Who watches the weekend?",
       "Should the mobile cohort wait?",
     ]) {
-      appendAgentReply(served, appendComment(served, text), "Noted.");
+      await appendAgentReply(served, await appendComment(served, text), "Noted.");
     }
     await floating(page, served.url);
     await openThreadRow(page, "Is the window long enough?");
@@ -448,7 +456,7 @@ test("resolve opens the next thread as tall as it holds", async ({ page, serve }
     `${"Should the mobile cohort wait? ".repeat(12)}\n\nThe last release took a week to reach it, and the one before took two.`,
     "Who watches the weekend?",
   ]) {
-    appendAgentReply(served, appendComment(served, text), "Noted.");
+    await appendAgentReply(served, await appendComment(served, text), "Noted.");
   }
   await floating(page, served.url);
   await openThreadRow(page, "Is the window long enough?");
@@ -479,9 +487,9 @@ test("the field is the thread reply box, ArrowUp rewrites, and dragging the head
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Is the window long enough?");
-  appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
-  appendUserReply(served, root, "What about the second cohort?");
+  const root = await appendComment(served, "Is the window long enough?");
+  await appendAgentReply(served, root, "Forty-eight hours covers the first cohort.");
+  await appendUserReply(served, root, "What about the second cohort?");
   await floating(page, served.url);
   await openThreads(page);
   await page.locator(".lf-fp-thread").click();
@@ -548,9 +556,9 @@ test("clicking into the field moves no open thread controls and views fit their 
   serve,
 }) => {
   const served = await serve(LONG_PAGE, { comments: 12 });
-  const longRoot = appendComment(served, "Walk me through the whole rollout.");
+  const longRoot = await appendComment(served, "Walk me through the whole rollout.");
   for (let step = 0; step < 8; step += 1) {
-    appendAgentReply(
+    await appendAgentReply(
       served,
       longRoot,
       `Step ${step}. ${"The cohort widens once the alarms hold. ".repeat(4)}`,
@@ -660,7 +668,7 @@ test("an answer the user waits for grows the view upward, its head rising with i
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(
+  const root = await appendComment(
     served,
     `Walk me through the whole rollout: ${"which cohorts go first, and what holds the next wave back. ".repeat(3)}`,
   );
@@ -676,7 +684,7 @@ test("an answer the user waits for grows the view upward, its head rising with i
     seats: await readSeats(page),
   });
   const stood = await read();
-  appendAgentReply(
+  await appendAgentReply(
     served,
     root,
     `Internal first. ${"The second wave waits for the alarms to hold. ".repeat(3)}`,
@@ -705,8 +713,8 @@ test("an answer past a full view waits behind New reply, with the user's turn wh
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Would the rollout cover the weekend?");
-  appendAgentReply(
+  const root = await appendComment(served, "Would the rollout cover the weekend?");
+  await appendAgentReply(
     served,
     root,
     `It would. ${"Someone stays on call through Sunday, and Monday too. ".repeat(40)}`,
@@ -723,7 +731,7 @@ test("an answer past a full view waits behind New reply, with the user's turn wh
   // Pressing in the thread since they sent leaves the answer below the fold.
   await messages.last().locator(".lf-msg-body").click();
   const answered = async (words: string, count: number) => {
-    appendAgentReply(served, root, words);
+    await appendAgentReply(served, root, words);
     await told(page);
     await expect(messages).toHaveCount(count);
     await expect(newReply).toHaveText("New reply");
@@ -761,8 +769,8 @@ test("an answer past a full view waits behind New reply, with the user's turn wh
 
 test("a long reply takes its room from the thread's top", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Which job comes first?");
-  appendAgentReply(served, root, "The mounts come first. ".repeat(120));
+  const root = await appendComment(served, "Which job comes first?");
+  await appendAgentReply(served, root, "The mounts come first. ".repeat(120));
   await floating(page, served.url);
   await fromBody(page, "t");
   const view = viewOf(page, "thread");
@@ -797,7 +805,7 @@ test("a long reply takes its room from the thread's top", async ({ page, serve }
 
 test("news in an open thread moves none of its controls", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE, { comments: 3 });
-  const root = appendComment(served, "About this bit.", {
+  const root = await appendComment(served, "About this bit.", {
     anchor: { element: "p3", quote: "Paragraph 3." },
   });
   await floating(page, served.baseUrl);
@@ -809,7 +817,7 @@ test("news in an open thread moves none of its controls", async ({ page, serve }
   await settled(page);
   const untitled = await readSeats(page);
   const agent = async (event: Readonly<Record<string, unknown>>) => {
-    served.appendEvent({ author: "agent", agent: "Claude", ...event } as never);
+    await served.appendEvent({ author: "agent", agent: "Claude", ...event } as never);
     await told(page);
   };
 
@@ -884,7 +892,7 @@ for (const pressBy of ["pointer", "key"] as const) {
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(
+    const root = await appendComment(
       served,
       "Which jobs should start first once the export and the reconciler have both landed on the new cluster?",
       { author: "agent" },
@@ -912,8 +920,16 @@ for (const pressBy of ["pointer", "key"] as const) {
       });
 
     const [seats, reading] = [await readSeats(page), await readHeld()];
-    appendAgentReply(served, root, "The export job first, since the reports read it.");
-    appendAgentReply(served, root, "Then the reconciler, once the export has landed.");
+    await appendAgentReply(
+      served,
+      root,
+      "The export job first, since the reports read it.",
+    );
+    await appendAgentReply(
+      served,
+      root,
+      "Then the reconciler, once the export has landed.",
+    );
     await told(page);
     const notice = headOf(page, ".lf-thread-news");
     await expect(notice).toHaveText("2 new");
@@ -952,13 +968,13 @@ test("New reply leads to the reply once one follows work under way", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Which jobs are left?");
-  appendAgentReply(
+  const root = await appendComment(served, "Which jobs are left?");
+  await appendAgentReply(
     served,
     root,
     "The mounts, the bracket and the cable run. ".repeat(60),
   );
-  const turn = appendUserReply(served, root, "Which job comes first?").id;
+  const turn = (await appendUserReply(served, root, "Which job comes first?")).id;
   await floating(page, served.url);
   await fromBody(page, "t");
   const view = viewOf(page, "thread");
@@ -1008,14 +1024,14 @@ test("a thread view hides completed progress and uses Leaf sans font", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(
+  const root = await appendComment(
     served,
     "Can you check that the workshop fits the afternoon?",
   );
   for (const step of ["the total practice time", "the break and closing discussion"]) {
-    appendAgentReply(served, root, `Checking ${step}.`, { ephemeral: true });
+    await appendAgentReply(served, root, `Checking ${step}.`, { ephemeral: true });
   }
-  appendAgentReply(
+  await appendAgentReply(
     served,
     root,
     "The workshop fits, including a fifteen-minute break.",
@@ -1023,10 +1039,15 @@ test("a thread view hides completed progress and uses Leaf sans font", async ({
       responds: root,
     },
   );
-  appendUserReply(served, root, "Can the closing discussion run past five?");
-  appendAgentReply(served, root, "Checking whether the room stays free after five.", {
-    ephemeral: true,
-  });
+  await appendUserReply(served, root, "Can the closing discussion run past five?");
+  await appendAgentReply(
+    served,
+    root,
+    "Checking whether the room stays free after five.",
+    {
+      ephemeral: true,
+    },
+  );
   await floating(page, served.url);
   await fromBody(page, "t");
   const view = viewOf(page, "thread");
@@ -1054,8 +1075,8 @@ test("unread replies open at the first unread, clear on scroll, and never flash 
 }) => {
   await test.step("short unread reply reads on opening without showing Next unread", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Which job comes first?");
-    appendAgentReply(served, root, "The mounts come first.", { responds: root });
+    const root = await appendComment(served, "Which job comes first?");
+    await appendAgentReply(served, root, "The mounts come first.", { responds: root });
     await floating(page, served.url);
     await page.evaluate(() => {
       const win = window as Window & { nextUnreadShown?: boolean };
@@ -1085,8 +1106,8 @@ test("unread replies open at the first unread, clear on scroll, and never flash 
 
   await test.step("long unread reply opens on New, shows Next unread, and clears after wheeling", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Which job comes first?");
-    appendAgentReply(
+    const root = await appendComment(served, "Which job comes first?");
+    await appendAgentReply(
       served,
       root,
       `The mounts come first. ${"The frost dates hold them. ".repeat(150)}`,
@@ -1095,7 +1116,7 @@ test("unread replies open at the first unread, clear on scroll, and never flash 
         question: true,
       },
     );
-    appendAgentReply(served, root, "Then the beds.");
+    await appendAgentReply(served, root, "Then the beds.");
     await floating(page, served.url);
     await fromBody(page, "t");
 
@@ -1172,7 +1193,6 @@ async function expectFoldHolds(
 async function openSummarizedJobs(
   page: Page,
   serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
   {
     firstText = "The mounts come first.",
     thenText = "Then the beds, once the frost lifts.",
@@ -1186,49 +1206,52 @@ async function openSummarizedJobs(
   } = {},
 ) {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Which jobs come first?");
-  const first = appendAgentReply(served, root, firstText, { responds: root }).id;
-  const then = appendAgentReply(served, root, thenText).id;
-  await summarizeThread(served.pageDir, first, then, summary, env);
-  if (afterText) appendAgentReply(served, root, afterText);
+  const root = await appendComment(served, "Which jobs come first?");
+  const first = (await appendAgentReply(served, root, firstText, { responds: root }))
+    .id;
+  const then = (await appendAgentReply(served, root, thenText)).id;
+  await summarizeThread(served, first, then, summary);
+  if (afterText) await appendAgentReply(served, root, afterText);
   await floating(page, served.url);
   await fromBody(page, "t");
 }
 
 for (const pressBy of ["pointer", "key"] as const) {
   test(`opening a summary fold holds its toggle and head under the press (${pressBy})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(
+    const root = await appendComment(
       served,
       "Can you check that the workshop fits the afternoon?",
     );
-    const answered = appendAgentReply(
-      served,
-      root,
-      "The workshop fits, including a fifteen-minute break.",
-      { responds: root },
+    const answered = (
+      await appendAgentReply(
+        served,
+        root,
+        "The workshop fits, including a fifteen-minute break.",
+        { responds: root },
+      )
     ).id;
-    const asked = appendUserReply(served, root, "And the room after five?").id;
-    const said = appendAgentReply(
-      served,
-      root,
-      "The room stays free until seven. ".repeat(4),
-      {
-        responds: asked,
-      },
+    const asked = (await appendUserReply(served, root, "And the room after five?")).id;
+    const said = (
+      await appendAgentReply(
+        served,
+        root,
+        "The room stays free until seven. ".repeat(4),
+        {
+          responds: asked,
+        },
+      )
     ).id;
     await summarizeThread(
-      served.pageDir,
+      served,
       answered,
       said,
       "It fits, and the room is free until seven.",
-      isolatedSession.env,
     );
-    appendAgentReply(served, root, "Booked it for the afternoon.");
+    await appendAgentReply(served, root, "Booked it for the afternoon.");
     await floating(page, served.url);
     await fromBody(page, "t");
     await settled(page);
@@ -1238,14 +1261,13 @@ for (const pressBy of ["pointer", "key"] as const) {
 }
 
 test("closing a fold holds its press, and clicking words never blocks answer growth", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   await test.step("clicking a message does not prevent a waited answer from growing the view", async () => {
     const served = await serve(LONG_PAGE);
-    const root = appendComment(served, "Which job comes first?");
-    appendAgentReply(served, root, "The mounts come first.", { responds: root });
+    const root = await appendComment(served, "Which job comes first?");
+    await appendAgentReply(served, root, "The mounts come first.", { responds: root });
     await floating(page, served.url);
     await fromBody(page, "t");
     const view = viewOf(page, "thread");
@@ -1259,7 +1281,7 @@ test("closing a fold holds its press, and clicking words never blocks answer gro
     await rendered(page);
     await settled(page);
     const stood = (await boxOf(view)).height;
-    appendAgentReply(
+    await appendAgentReply(
       served,
       root,
       `Then the beds. ${"The frost dates hold them. ".repeat(4)}`,
@@ -1271,7 +1293,7 @@ test("closing a fold holds its press, and clicking words never blocks answer gro
   });
 
   await test.step("closing an open fold after a reply keeps its press and head in place", async () => {
-    await openSummarizedJobs(page, serve, isolatedSession.env, {
+    await openSummarizedJobs(page, serve, {
       firstText: "The mounts come first. ".repeat(6),
       thenText: "Then the beds, once the frost lifts. ".repeat(6),
     });
@@ -1289,12 +1311,8 @@ test("closing a fold holds its press, and clicking words never blocks answer gro
   });
 });
 
-test("opening on a summary holding the first unread reply", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  await openSummarizedJobs(page, serve, isolatedSession.env, {
+test("opening on a summary holding the first unread reply", async ({ page, serve }) => {
+  await openSummarizedJobs(page, serve, {
     afterText: `That is the order. ${"The frost dates hold. ".repeat(150)}`,
   });
   await expect(
@@ -1304,11 +1322,10 @@ test("opening on a summary holding the first unread reply", async ({
 
 for (const pressBy of ["pointer", "key"] as const) {
   test(`Next unread into a closed summary holds the head and Back fits Threads (${pressBy})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
-    await openSummarizedJobs(page, serve, isolatedSession.env, {
+    await openSummarizedJobs(page, serve, {
       summary: Array.from({ length: 40 }, () => "The mounts, then the beds.").join(
         "\n\n",
       ),
@@ -1346,7 +1363,7 @@ test("reply widgets stand in cards and thread messages read in one face across c
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, "Which job should come first?", {
+  const root = await appendComment(served, "Which job should come first?", {
     anchor: { element: "p3", quote: "Paragraph 3." },
   });
   await leafHost.postReply(
@@ -1413,7 +1430,7 @@ test("unanchored and page-annotated threads open in the panel with aligned quote
     const served = await serve(LONG_PAGE);
     const words =
       "The earlier plan required a manual review before every rollout. ".repeat(6);
-    appendComment(served, "Does this still apply?", {
+    await appendComment(served, "Does this still apply?", {
       anchor: { element: "gone", quote: `${words}FINAL WORDS` },
     });
     await floating(page, served.url);
@@ -1445,7 +1462,7 @@ test("unanchored and page-annotated threads open in the panel with aligned quote
 
   await test.step("page-annotated thread opens in panel on q and t", async () => {
     const served = await serve(PAGE_ANNOTATED);
-    appendComment(served, "Should the rollout pause on Fridays?", {
+    await appendComment(served, "Should the rollout pause on Fridays?", {
       anchor: { element: "p3", quote: "Paragraph 3." },
       author: "agent",
       question: true,
@@ -1462,10 +1479,10 @@ test("unanchored and page-annotated threads open in the panel with aligned quote
 
   await test.step("quote, message, back button, and rewrite edges align inside thread view", async () => {
     const served = await serve(PAGE_ANNOTATED);
-    const root = appendComment(served, "Is the window long enough?", {
+    const root = await appendComment(served, "Is the window long enough?", {
       anchor: { element: "p3", quote: "Paragraph 3." },
     });
-    served.appendEvent({
+    await served.appendEvent({
       kind: "thread_title",
       author: "agent",
       agent: "Claude",
@@ -1537,9 +1554,13 @@ test("an answer superseded during widget preparation keeps its arrival", async (
   serve,
 }) => {
   const served = await serve(LONG_PAGE, { files: LOCAL_WIDGET_FILES });
-  const root = appendComment(served, "Plan the jobs.");
-  appendAgentReply(served, root, `<p>${"Three jobs are queued. ".repeat(120)}</p>`);
-  appendUserReply(served, root, "Which job comes first?");
+  const root = await appendComment(served, "Plan the jobs.");
+  await appendAgentReply(
+    served,
+    root,
+    `<p>${"Three jobs are queued. ".repeat(120)}</p>`,
+  );
+  await appendUserReply(served, root, "Which job comes first?");
   await floating(page, served.url);
   await fromBody(page, "t");
   const view = viewOf(page, "thread");
@@ -1552,7 +1573,7 @@ test("an answer superseded during widget preparation keeps its arrival", async (
     "thread-local",
     "the answer's widget",
   );
-  appendAgentReply(
+  await appendAgentReply(
     served,
     root,
     `The mounts come first.\n\n<p>${"The mounts come first. ".repeat(300)}</p><lf-local id="thread-local" choice="idle"></lf-local>`,

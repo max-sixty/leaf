@@ -195,7 +195,7 @@ test("the report leaves out what is private", async ({
   const served: ServedPage = await serve(leafPage("Bakery prices", PRICES), {
     packages: ["diff"],
   });
-  await claimPage(served.pageDir, env);
+  await claimPage(served, env);
   await openPage(page, served.url);
   await raise(page, `Copy of ${served.url} failed`);
   await raise(page, "Could not read /Users/ann lee/My Bakery/rye loaf.png: denied");

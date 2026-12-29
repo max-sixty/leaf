@@ -231,7 +231,7 @@ async function openVisual(
 }
 
 const partComment = (element: string, part?: string) => ({
-  kind: "comment",
+  kind: "comment" as const,
   id: `${part ?? "whole"}-comment`,
   author: "user" as const,
   revision: 1,
@@ -300,7 +300,7 @@ for (const by of ["user", "agent"] as const)
     if (by === "user") await resolve.click();
     else {
       await resolve.focus();
-      served.appendEvent({
+      await served.appendEvent({
         kind: "resolve",
         author: "agent",
         agent: "Claude",

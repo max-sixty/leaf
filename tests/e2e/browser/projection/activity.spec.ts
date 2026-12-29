@@ -294,7 +294,7 @@ test("activity holds arrivals until the reader reveals them", async ({
   beforeY = (await line.boundingBox())!.y;
   const trigger = (await control.boundingBox())!;
 
-  served.appendEvent({
+  await served.appendEvent({
     revision: 1,
     kind: "reply",
     author: "agent",

@@ -349,7 +349,7 @@ test(
         hidden,
       );
 
-      served.appendEvent(userComment("While away."));
+      await served.appendEvent(userComment("While away."));
       await child.waitForFunction(
         (before: { state: number }) =>
           ((window as ChildWindow).__asked?.state ?? 0) > before.state,

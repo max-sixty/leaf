@@ -286,6 +286,9 @@
      as a screenshot's key does, reads them too. */
   --lf-choice-mark: round(1.25em, 1px);
   --lf-choice-gap: 0.5em;
+  /* A count's pill (controls.css, `.lf-badge-count`): its height, and its width at one
+     digit. */
+  --lf-badge-count: 17px;
   /* How far a word's, field's or select's words stand in from its frame: an em of the
      control's own type, so a smaller control keeps its proportions. */
   --lf-control-pad: 1em;

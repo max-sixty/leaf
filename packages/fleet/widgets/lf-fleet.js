@@ -202,6 +202,8 @@ import {
   sweepStops,
   syncRailOrder,
 
+
+  unreadIn,
   visiblePagesInSections,
   waitingTitle,
 } from "./model.js";
@@ -998,7 +1000,15 @@ const lineCounts = (h                      , added        , removed        ) => 
  *  row has goes by its place alone, so nothing a row comes to say moves the rows under
  *  it. */
 function rowLines(h                      , row          , beneath = false) {
-  const { mark, title, unread = 0, counters = [], subtitle, ts, changes = [] } = row;
+  const {
+    mark,
+    title,
+    unread = { count: 0, onUser: false },
+    counters = [],
+    subtitle,
+    ts,
+    changes = [],
+  } = row;
   const age = liveAge(h, ts);
   const open = changes.filter(({ landed }) => !landed);
   const added = open.reduce((sum, change) => sum + change.added, 0);
@@ -1398,7 +1408,7 @@ function renderPageRow(
       lines: {
         mark: entry ? page.standing.mark : null,
         title: page.title,
-        unread: page.threads.unread,
+        unread: unreadIn(page),
         counters: priorityCounters(page),
         subtitle:
           asked ?? (entry ? rowSubtitle(page, group, entry.options.reason) : null),
@@ -1547,7 +1557,7 @@ function renderRequest(
   const lines = rowLines(h, {
     mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
     title,
-    unread: unread ? 1 : 0,
+    unread: { count: unread ? 1 : 0, onUser },
     counters: onUser ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
     subtitle: requestLine(request, "Requested"),
     ts: asked,
@@ -2706,8 +2716,8 @@ const Fleet = Html.component({
                     // What waits on the user across the rail the bar stands for.
                     questions > 0
                       ? h.span
-                          .class("lf-fleet-count lf-fleet-ribbon-count")
-                          .attr("data-lf-count-kind", "questions")
+                          .class("lf-badge-count")
+                          .attr("data-lf-turn", "user")
                           .attr("title", counted(questions, "question"))
                           .children(String(questions))
                       : null,

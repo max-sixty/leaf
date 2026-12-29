@@ -134,9 +134,12 @@ import { GoToSequence } from "./go-to-sequence.js";
 import { returnPlace } from "../../records/history.js";
 import {
   CaretSchema,
+  DialogEvents,
   EntryPlaceSchema,
+  dialogSlot,
   handOn,
   keepPlace,
+  modalDialog,
   placeHere,
 } from "../../records/dialog-opening.js";
 
@@ -432,11 +435,8 @@ const ReferenceOpeningSchema = Schema.Struct({
 
 
 /** The reference's opening while it stands open, null while it doesn't, or `ended`
- *  where a navigation ended it with words typed in its search. The document's root
- *  draws `CommandReference` from an opening that stands (document-root.js). */
-export const referenceOpening = Atom.make                         (null).pipe(
-  Atom.keepAlive,
-);
+ *  where a navigation ended it with words typed in its search. */
+const referenceOpening = Atom.make                         (null).pipe(Atom.keepAlive);
 // An opening after `current`, with a key of its own, so it draws a reference of its own.
 const opening =
   (fields                                                                  ) =>
@@ -520,10 +520,6 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
 });
 
 
-
-const CommandReferenceEvents = UiSchema.TaggedEnum({
-  RequestedClose: {},
-});
 
 const DialogRef = Html.ref("CommandReference.dialog", "dialog");
 const SearchRef = Html.ref("CommandReference.search", "input");
@@ -702,7 +698,6 @@ export const WireSearch = Mount.make(
 // it (records/dialog-opening.js): no pick runs on the place the user left, and the words in
 // its search wait on the ended opening, where the next `?` starts with them.
 export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
-  dialog: DialogRef,
   search: SearchRef,
   place: (current) => current.captured?.place,
   end: ({ key }, { query, caret }) =>
@@ -934,7 +929,7 @@ export const CommandReference = Html.component({
   props: CommandReferenceProps,
   model: CommandReferenceModel,
   message: CommandReferenceMessage,
-  events: CommandReferenceEvents,
+  events: DialogEvents,
   reads: {
     quick: QuickShortcuts,
     row: FocusedCommand,
@@ -1071,7 +1066,7 @@ export const CommandReference = Html.component({
         ? $.evolve({ picked: null }).run(
             ReopenReference.make({ returnTo: returnTo ?? captured?.origin ?? null }),
           )
-        : $.emit(CommandReferenceEvents.RequestedClose());
+        : $.emit(DialogEvents.RequestedClose());
     },
   },
   view: (h, model) => {
@@ -1082,20 +1077,19 @@ export const CommandReference = Html.component({
       h.reads.keyboard.reading.closes?.command === "command.reference.close";
     const anyShown = shown.visibleCommands.length > 0;
     return (
-      h.dialog
-        .ref(DialogRef)
+      modalDialog(h, {
+        ref: DialogRef,
+        className: "lf-command-reference",
+        label: "Keyboard shortcuts",
+        scope: REFERENCE_SCOPE.scope,
+        open: !model.closing,
+        onCancel: CommandReferenceMessage.Dismissed(),
+        onClose: CommandReferenceMessage.Closed(),
+        place: KeepPlace({ key: h.props.opening.key }),
+      })
         .attr("id", "lf-command-reference")
-        .class("lf-ui lf-command-reference")
-        .attr("aria-label", "Keyboard shortcuts")
-        .attr("closedby", "any")
         // Focused as it opens, so the dialog is not silent to a screen reader.
         .attr("tabindex", "-1")
-        .modal(!model.closing)
-        .on("cancel", CommandReferenceMessage.Dismissed(), {
-          preventDefault: "always",
-        })
-        .on("close", CommandReferenceMessage.Closed())
-        .attr(KEY_SCOPE, REFERENCE_SCOPE.scope)
         .children(
           KeyScopeRows(h, {
             key: "keys",
@@ -1116,24 +1110,21 @@ export const CommandReference = Html.component({
             },
           }),
           h.div.class("lf-command-reference-view").children(
-            h.div
-              .class("lf-dialog-head lf-command-reference-head")
-              .onMount(KeepPlace({ key: h.props.opening.key }))
-              .children(
-                h.div.class("lf-dialog-title").children("Keyboard shortcuts"),
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-command-reference-close",
-                  "Close Keyboard shortcuts",
-                  { key: "close", action: "close" },
-                  (press) =>
-                    press
-                      .ref(CloseRef)
-                      .attr("aria-keyshortcuts", closesNow ? "Escape" : undefined)
-                      .on("click", CommandReferenceMessage.Dismissed()),
-                ),
+            h.div.class("lf-dialog-head lf-command-reference-head").children(
+              h.div.class("lf-dialog-title").children("Keyboard shortcuts"),
+              actionPress(
+                h,
+                "symbol",
+                "lf-command-reference-close",
+                "Close Keyboard shortcuts",
+                { key: "close", action: "close" },
+                (press) =>
+                  press
+                    .ref(CloseRef)
+                    .attr("aria-keyshortcuts", closesNow ? "Escape" : undefined)
+                    .on("click", CommandReferenceMessage.Dismissed()),
               ),
+            ),
             h.label.class("lf-choice lf-command-reference-preference").children(
               h.input
                 .attr("type", "checkbox")
@@ -1234,6 +1225,12 @@ export const CommandReference = Html.component({
 // ---------------------------------------------------------------------------
 // The doors
 // ---------------------------------------------------------------------------
+
+export const CommandReferenceDialog = dialogSlot(
+  "ReferenceOpening",
+  referenceOpening,
+  CommandReference,
+);
 
 // `?` answers through a modal and a scope that claims every key (`everywhere`), and the
 // reference lists it for its key alone.

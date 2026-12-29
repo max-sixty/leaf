@@ -31,10 +31,10 @@
    card the user is writing a reply in, which focus moving leaves standing
    (`followCurrentLocation`). Escape inside closes it beside the target; Send keeps focus
    on its thread. The card shows the threads of the innermost target holding the user's
-   place that has any (its own, else an enclosing one's), never those of a target inside
-   it: a thread on a question's options shows from the options, not from the question
-   (`arrivedEntry`). No card accompanies a user in the widget that draws the page's
-   threads itself, who reads the thread there.
+   place that has any, up to `questionBound` (records/current-target.js), and never those
+   of a target inside it: a thread on a question's options shows from the options, not
+   from the question (`arrivedEntry`). No card accompanies a user in the widget that draws
+   the page's threads itself, who reads the thread there.
 
    The card stands on windows wider than a phone's 40rem breakpoint
    (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
@@ -1440,12 +1440,13 @@ export function createMarginProjection({
   // preview available.
   const seatedOnPage = (id        ) => readAtom(seatedThreadsAtom).has(id);
   // The innermost target holding the node whose threads the card would show. A thread is
-  // about exactly its anchor's target (header), reached from anywhere
-  // inside it and never from outside: after `q` the user is on the question element, so
-  // the card shows a thread on the question but not one on its options or a phrase in its
-  // heading. Treating a question as one target for its threads is a possible refinement. It
-  // belongs where a thread's target is decided (anchor-placement), so every
-  // reader keeps one definition, not in this or any other single reader.
+  // about its anchor's target (header), reached from inside it up to `questionBound`
+  // (records/current-target.js) and never from outside: after `q` the user is on the
+  // question element, so the card shows a thread on the question but not one on its
+  // options or a phrase in its heading. Treating a question as one target for its threads
+  // is a possible refinement. It belongs where a thread's target is decided
+  // (anchor-placement), so every reader keeps one definition, not in this or any other
+  // single reader.
   // Read the page target represented by the node (records/current-target.js), so chrome that shows a page
   // target, such as a comment note, arrives at that target as its own content does.
   // A target with pointed threads or quoted passages (groupFor) has a row for each:

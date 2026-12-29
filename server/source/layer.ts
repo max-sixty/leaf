@@ -289,20 +289,16 @@ const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;
 const runGitStdout = (
   root: string,
   args: ReadonlyArray<string>,
-): { readonly ok: boolean; readonly stdout: string } => {
-  try {
-    const res = Bun.spawnSync(
+): Effect.Effect<{ readonly ok: boolean; readonly stdout: string }> =>
+  Effect.tryPromise(async (signal) => {
+    const proc = Bun.spawn(
       ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args],
-      { stdout: "pipe", stderr: "ignore" },
+      { stdout: "pipe", stderr: "ignore", signal },
     );
-    return {
-      ok: res.exitCode === 0,
-      stdout: new TextDecoder().decode(res.stdout),
-    };
-  } catch {
-    return { ok: false, stdout: "" };
-  }
-};
+    const stdout = await new Response(proc.stdout).text();
+    const exitCode = await proc.exited;
+    return { ok: exitCode === 0, stdout };
+  }).pipe(Effect.orElseSucceed(() => ({ ok: false, stdout: "" })));
 
 /**
  * Describe the Leaf payload running this command (`leaf-distribution.json`,
@@ -394,7 +390,7 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
       return out;
     }
 
-    const identity = runGitStdout(root, [
+    const identity = yield* runGitStdout(root, [
       "rev-parse",
       "--show-toplevel",
       "--short=12",
@@ -410,31 +406,33 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
     if (toplevel !== canonRoot) return out;
 
     out.commit = lines[1]!;
-    const committed = runGitStdout(root, [
-      "show",
-      "--no-patch",
-      "--format=%cI",
-      "HEAD",
-    ]);
-    if (committed.ok && committed.stdout.trim().length > 0) {
-      out.committed = committed.stdout.trim();
-    }
     const codexMarker = yield* statIfExists(
       pathService.join(root, ".codex-marketplace-install.json"),
     );
-    if (codexMarker?.type === "File") {
-      out.dirty = false;
-      return out;
+    const [committed, dirty] = yield* Effect.all(
+      [
+        runGitStdout(root, ["show", "--no-patch", "--format=%cI", "HEAD"]),
+        codexMarker?.type === "File"
+          ? Effect.succeed(false)
+          : runGitStdout(root, [
+              "status",
+              "--porcelain",
+              "--untracked-files=all",
+              "--",
+              ".",
+            ]).pipe(
+              Effect.map((status) =>
+                status.ok ? status.stdout.length > 0 : undefined,
+              ),
+            ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    if (committed.ok && committed.stdout.trim().length > 0) {
+      out.committed = committed.stdout.trim();
     }
-    const status = runGitStdout(root, [
-      "status",
-      "--porcelain",
-      "--untracked-files=all",
-      "--",
-      ".",
-    ]);
-    if (status.ok) {
-      out.dirty = status.stdout.length > 0;
+    if (dirty !== undefined) {
+      out.dirty = dirty;
     }
     return out;
   },
@@ -475,10 +473,10 @@ const sameCode = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   if (!(yield* fs.exists(pathService.join(root, ".git")))) return false;
-  return runGitStdout(root, [
+  return (yield* runGitStdout(root, [
     ...["diff", "--quiet", before, after, "--"],
     ...["server", "browser", "packages", ":(exclude,glob)**/*.test.ts"],
-  ]).ok;
+  ])).ok;
 });
 
 /**

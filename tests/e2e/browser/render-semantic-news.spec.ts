@@ -3,11 +3,9 @@
 import { panelField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
-import { runLeaf } from "../harness/serve.ts";
 import { observeLiveRegion, openPage, told } from "../harness/waits.ts";
 
 test("a reply asking the user is heard whole and counted on the leaf", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -23,18 +21,15 @@ test("a reply asking the user is heard whole and counted on the leaf", async ({
   await expect(toggle).toBeFocused();
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
 
-  await runLeaf(
-    [
-      "thread",
-      "reply",
-      served.pageDir,
-      root.id,
-      "--text",
-      "I changed the route. Does this answer your question?",
-      "--question",
-    ],
-    isolatedSession.env,
-  );
+  await served.run([
+    "thread",
+    "reply",
+    served.pageDir,
+    root.id,
+    "--text",
+    "I changed the route. Does this answer your question?",
+    "--question",
+  ]);
   await told(page);
   // One fact: the question is the reply, not a second clause beside it.
   await expect(page.locator(".lf-live")).toHaveText(
@@ -47,7 +42,6 @@ test("a reply asking the user is heard whole and counted on the leaf", async ({
 });
 
 test("a new agent comment is announced without moving focus", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -58,18 +52,15 @@ test("a new agent comment is announced without moving focus", async ({
   await expect(toggle).toBeFocused();
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
 
-  await runLeaf(
-    [
-      "thread",
-      "create",
-      served.pageDir,
-      "--title",
-      "Agent note",
-      "--text",
-      "A new page-wide agent note.",
-    ],
-    isolatedSession.env,
-  );
+  await served.run([
+    "thread",
+    "create",
+    served.pageDir,
+    "--title",
+    "Agent note",
+    "--text",
+    "A new page-wide agent note.",
+  ]);
   await told(page);
   await expect(page.locator(".lf-live")).toHaveText(
     /^Claude: A new page-wide agent note\./,
@@ -98,34 +89,29 @@ test("a failed answer is heard and counted on the leaf", async ({ page, serve })
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
 });
 
-test("an edited agent message is heard as an edit", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("an edited agent message is heard as an edit", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
   await openPage(page, served.url);
   await page.keyboard.press("g");
 
-  const original = JSON.parse(
-    await runLeaf(
-      [
-        "thread",
-        "create",
-        served.pageDir,
-        "--title",
-        "Note",
-        "--text",
-        "Initial note.",
-      ],
-      isolatedSession.env,
-    ),
-  ) as { id: string };
+  const original = await served.leafJson<{ id: string }>([
+    "thread",
+    "create",
+    served.pageDir,
+    "--title",
+    "Note",
+    "--text",
+    "Initial note.",
+  ]);
   await told(page);
-  await runLeaf(
-    ["thread", "edit", served.pageDir, original.id, "--text", "Current note."],
-    isolatedSession.env,
-  );
+  await served.run([
+    "thread",
+    "edit",
+    served.pageDir,
+    original.id,
+    "--text",
+    "Current note.",
+  ]);
   await told(page);
 
   await expect(page.locator(".lf-live")).toHaveText(/^Claude, edited: Current note\./);
@@ -134,7 +120,6 @@ test("an edited agent message is heard as an edit", async ({
 });
 
 test("initial history and repeated stage readings are quiet", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -144,17 +129,14 @@ test("initial history and repeated stage readings are quiet", async ({
     revision: 1,
     text: "What changed?",
   });
-  await runLeaf(
-    [
-      "thread",
-      "reply",
-      served.pageDir,
-      root.id,
-      "--text",
-      "The initial historical answer.",
-    ],
-    isolatedSession.env,
-  );
+  await served.run([
+    "thread",
+    "reply",
+    served.pageDir,
+    root.id,
+    "--text",
+    "The initial historical answer.",
+  ]);
   await openPage(page, served.url);
   const history = /The initial historical answer/;
   await expect(panelField(page)).not.toHaveAttribute("placeholder", history);
@@ -163,22 +145,19 @@ test("initial history and repeated stage readings are quiet", async ({
   // history was news on the first reading, so the live region already holds it; what
   // the region says after that is the status's own announcement alone.
   const liveChanges = await observeLiveRegion(page);
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
-  await runLeaf(
-    [
-      "task",
-      "create",
-      served.pageDir,
-      "page",
-      "--title",
-      "Checking",
-      "--status",
-      "running",
-      "--text",
-      "Checking",
-    ],
-    isolatedSession.env,
-  );
+  await served.run(["page", "claim", served.pageDir]);
+  await served.run([
+    "task",
+    "create",
+    served.pageDir,
+    "page",
+    "--title",
+    "Checking",
+    "--status",
+    "running",
+    "--text",
+    "Checking",
+  ]);
   await told(page);
   await expect(panelField(page)).not.toHaveAttribute("placeholder", history);
   await expect(page.locator(".lf-live")).toHaveText(/^Checking/);
@@ -186,39 +165,38 @@ test("initial history and repeated stage readings are quiet", async ({
 });
 
 test("the agent starting work is said by the status not a notice", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  await served.run(["page", "claim", served.pageDir]);
   await openPage(page, served.url);
 
-  const created = JSON.parse(
-    await runLeaf(
-      [
-        "task",
-        "create",
-        served.pageDir,
-        "page",
-        "--title",
-        "Checking the page",
-        "--status",
-        "running",
-        "--text",
-        "Checking the page",
-      ],
-      isolatedSession.env,
-    ),
-  ) as { id: string };
+  const created = await served.leafJson<{ id: string }>([
+    "task",
+    "create",
+    served.pageDir,
+    "page",
+    "--title",
+    "Checking the page",
+    "--status",
+    "running",
+    "--text",
+    "Checking the page",
+  ]);
   await told(page);
   await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
   await expect(panelField(page)).toHaveAttribute("placeholder", /^Checking the page/);
 
-  await runLeaf(
-    ["task", "status", served.pageDir, created.id, "running", "--text", "Using a tool"],
-    isolatedSession.env,
-  );
+  await served.run([
+    "task",
+    "status",
+    served.pageDir,
+    created.id,
+    "running",
+    "--text",
+    "Using a tool",
+  ]);
   await told(page);
   await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
   await expect(panelField(page)).toHaveAttribute("placeholder", /^Using a tool/);

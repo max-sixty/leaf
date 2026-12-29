@@ -35,7 +35,7 @@ test("a comment after one on a chart's square goes on from that square", async (
 });
 
 const about = (id: string, anchor: Record<string, string>) => ({
-  kind: "comment",
+  kind: "comment" as const,
   id,
   author: "user" as const,
   revision: 1,

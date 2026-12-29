@@ -9,7 +9,6 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { runLeaf } from "../../harness/serve.ts";
 import {
   openPage,
   panelSettled,
@@ -22,47 +21,50 @@ import { markerFor, optionsGroup } from "./support.ts";
 test.use({ watchShifts: false });
 
 test("thread rows name action owed, unread answers, and untitled replies", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const answered = appendComment(served, "Why forty?", {
+  const answered = await appendComment(served, "Why forty?", {
     anchor: { element: "how-cap" },
   });
-  const asked = appendComment(served, "What remains?", {
+  const asked = await appendComment(served, "What remains?", {
     anchor: { element: "how-store" },
   });
-  const titled = appendComment(served, "I moved the practice exercise before lunch.", {
-    author: "agent",
-    anchor: { element: "h-how" },
-  });
+  const titled = await appendComment(
+    served,
+    "I moved the practice exercise before lunch.",
+    {
+      author: "agent",
+      anchor: { element: "h-how" },
+    },
+  );
   const opening = "Which room is the workshop in?";
-  const untitled = appendComment(served, opening, {
+  const untitled = await appendComment(served, opening, {
     anchor: { element: "merge-both" },
   });
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "thread_title",
     author: "agent",
     agent: "Codex",
     thread: titled,
     title: "Workshop room photo",
   });
-  const q = appendAgentReply(served, titled, "Does the room photo show enough?", {
+  const q = await appendAgentReply(served, titled, "Does the room photo show enough?", {
     responds: titled,
     question: true,
   });
-  appendAgentReply(
+  await appendAgentReply(
     served,
     titled,
     "Added the room number; the photo question stays open.",
     { responds: q.id },
   );
-  appendAgentReply(served, answered, "Forty is what the slowest device holds.", {
+  await appendAgentReply(served, answered, "Forty is what the slowest device holds.", {
     responds: answered,
   });
-  appendAgentReply(served, asked, "Which store should own the result?", {
+  await appendAgentReply(served, asked, "Which store should own the result?", {
     responds: asked,
     question: true,
   });
@@ -99,10 +101,14 @@ test("thread rows name action owed, unread answers, and untitled replies", async
       ["backend-sqlite", "<strong>SQLite</strong>", "SQLite"],
       ["backend-postgres", "<strong>Postgres</strong>", "Postgres"],
     ]);
-    await runLeaf(
-      ["thread", "reply", served.pageDir, answered, "--text", `Choose.\n\n${widget}`],
-      isolatedSession.env,
-    );
+    await served.run([
+      "thread",
+      "reply",
+      served.pageDir,
+      answered,
+      "--text",
+      `Choose.\n\n${widget}`,
+    ]);
     await told(page);
     await expect(
       (await threadRow(page, answered)).locator(".lf-row-end"),
@@ -111,7 +117,9 @@ test("thread rows name action owed, unread answers, and untitled replies", async
 
   await test.step("an answer without a title leaves the opening words", async () => {
     const label = (await threadRow(page, untitled)).locator(".lf-fp-label");
-    appendAgentReply(served, untitled, "The terrace room.", { responds: untitled });
+    await appendAgentReply(served, untitled, "The terrace room.", {
+      responds: untitled,
+    });
     await told(page);
     await rendered(page);
     await expect(label).toHaveText(opening);
@@ -119,14 +127,13 @@ test("thread rows name action owed, unread answers, and untitled replies", async
 });
 
 test("a title on its way reads as Naming thread across every surface until titled or stalled", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
   const opening = "Is the workshop room accessible?";
   const pending = "Naming thread…";
-  const root = appendComment(served, opening, { anchor: { element: "h-how" } });
+  const root = await appendComment(served, opening, { anchor: { element: "h-how" } });
   await openPage(page, served.url);
 
   const marker = markerFor(page, "h-how");
@@ -147,7 +154,7 @@ test("a title on its way reads as Naming thread across every surface until title
   const label = (await threadRow(page, root)).locator(".lf-fp-label");
   await expect(label).toHaveText(opening);
 
-  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  await served.run(["page", "claim", served.pageDir]);
   await told(page);
 
   const spoken = `${pending} ${opening}`;
@@ -188,15 +195,19 @@ test("a title on its way reads as Naming thread across every surface until title
   await expect(title).not.toHaveClass(/\blf-quiet\b/);
   await expect(title).toHaveText(spoken);
 
-  await runLeaf(
-    ["thread", "edit", served.pageDir, root, "--title", "Workshop access"],
-    isolatedSession.env,
-  );
+  await served.run([
+    "thread",
+    "edit",
+    served.pageDir,
+    root,
+    "--title",
+    "Workshop access",
+  ]);
   await told(page);
   await expect(title).toHaveText("Workshop access");
 
   const stalledOpening = "Does the elevator reach the terrace?";
-  const stalled = appendComment(served, stalledOpening, {
+  const stalled = await appendComment(served, stalledOpening, {
     ts: "2026-01-01T09:00:00-08:00",
   });
   await told(page);

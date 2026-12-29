@@ -30,8 +30,8 @@ source (`traffic`, the delivery ledger every wait on a trip reads).
 
 The goal is that a test's reach into the runtime is checked before the test runs: `tsc`
 checks a runtime name where a module reads it, and a module's name where a caller uses
-it, and `leaf-dev lint` refuses a page script in a string that names the runtime
-(`page-script-runtime-reach`). The conventions below keep the runtime's names on the
+it, and ESLint refuses a page script in a string that names the runtime
+(`architecture/no-untyped-runtime-reach`). The conventions below keep the runtime's names on the
 module's side of the call. A module follows them, though the checks don't all hold them:
 
 - A function takes the test's intent in the test's own terms, such as an id, words, a

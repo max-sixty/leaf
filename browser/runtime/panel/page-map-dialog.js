@@ -54,9 +54,12 @@ import {
 } from "../records/walk-position.js";
 import {
   CaretSchema,
+  DialogEvents,
   EntryPlaceSchema,
+  dialogSlot,
   handOn,
   keepPlace,
+  modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
 import {
@@ -214,9 +217,8 @@ const MapOpeningSchema = Schema.Struct({
 
 
 /** The map's opening while it stands open, null while it doesn't, or `ended` where a
- *  move ended it with words typed in its search. The document's root draws `PageMap`
- *  from an opening that stands (document-root.js). */
-export const mapOpening = Atom.make                   (null).pipe(Atom.keepAlive);
+ *  move ended it with words typed in its search. */
+const mapOpening = Atom.make                   (null).pipe(Atom.keepAlive);
 
 const needle = (query        ) => query.trim().toLocaleLowerCase();
 const shows = (group       , query        ) => !query || group.search.includes(query);
@@ -375,7 +377,6 @@ const PageMapMessage = UiSchema.TaggedEnum({
   Closed: {},
 });
 
-const PageMapEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 // The component's message, and the builder a view function draws with.
 
 
@@ -571,9 +572,7 @@ const mapPressed = ({ command }                     ) => {
 // The map belongs to the place it opened on, and a move elsewhere ends it
 // (records/dialog-opening.js), keeping the words in its search for the next opening.
 const KeepPlace = keepPlace("PageMap.place", mapOpening, {
-  dialog: DialogRef,
   search: SearchRef,
-  place: (current) => current.place,
   end: (current, { query, caret }) =>
     query ? { ...current, query, caret, ended: true } : null,
 });
@@ -808,7 +807,7 @@ export const PageMap = Html.component({
   props: PageMapProps,
   model: PageMapModel,
   message: PageMapMessage,
-  events: PageMapEvents,
+  events: DialogEvents,
   reads: {
     sheet: { provider: PageMapSheet, onChange: () => PageMapMessage.Refreshed() },
     row: PageMapFocusedRow,
@@ -907,7 +906,7 @@ export const PageMap = Html.component({
     Asked: ($) => ($.model.closing ? $.model : $.run(LandAsked.make({}))),
     // The dialog's `close`, which the map's own close brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
-    Closed: ($) => $.emit(PageMapEvents.RequestedClose()),
+    Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, model) => {
     const { sheet } = h.reads;
@@ -916,15 +915,17 @@ export const PageMap = Html.component({
     const shown = groups.filter((group) => shows(group, query)).length;
     const stops = stopsOf(groups, query);
     const first = firstOf(stops[0]);
-    return h.dialog
-      .ref(DialogRef)
-      .class("lf-ui lf-page-map-dialog")
-      .attr("aria-label", "Page Map")
+    return modalDialog(h, {
+      ref: DialogRef,
+      className: "lf-page-map-dialog",
+      label: "Page Map",
+      scope: MAP_KEYS,
+      open: !model.closing,
+      onCancel: PageMapMessage.Dismissed(),
+      onClose: PageMapMessage.Closed(),
+      place: KeepPlace({ key: h.props.opening.key }),
+    })
       .attr("data-lf-scroll-host", "page-map")
-      .modal(!model.closing)
-      .on("cancel", PageMapMessage.Dismissed(), { preventDefault: "always" })
-      .on("close", PageMapMessage.Closed())
-      .attr(KEY_SCOPE, MAP_KEYS)
       .children(
         KeyScopeRows(h, {
           key: "keys",
@@ -936,33 +937,30 @@ export const PageMap = Html.component({
           props: { scope: searchKeys(first) },
           onEmit: { Pressed: (pressed) => searchPressed(pressed, first) },
         }),
-        h.div
-          .class("lf-page-map-body")
-          .onMount(KeepPlace({ key: h.props.opening.key }))
-          .children(
-            h.div.class("lf-dialog-head").children(
-              h.strong.class("lf-dialog-title").children("Page Map"),
-              actionPress(
-                h,
-                "symbol",
-                "",
-                "Close Page Map",
-                { key: "close", action: "close" },
-                (press) => press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
-              ),
+        h.div.class("lf-page-map-body").children(
+          h.div.class("lf-dialog-head").children(
+            h.strong.class("lf-dialog-title").children("Page Map"),
+            actionPress(
+              h,
+              "symbol",
+              "",
+              "Close Page Map",
+              { key: "close", action: "close" },
+              (press) => press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
             ),
-            searchView(h, model.query, h.props.opening.caret),
-            // The list scrolls a reading region hosted by `dialog`.
-            h.div
-              .class("lf-page-map-list")
-              .pipe(asReadingRegion({ name: "page-map" }))
-              .children(groups.map((group) => groupView(h, group, sheet, query))),
-            h.p
-              .class("lf-rows-empty")
-              .attr("role", "status")
-              .attr("hidden", shown ? "" : undefined)
-              .children(query ? "Nothing matches." : "Nothing here yet."),
           ),
+          searchView(h, model.query, h.props.opening.caret),
+          // The list scrolls a reading region hosted by `dialog`.
+          h.div
+            .class("lf-page-map-list")
+            .pipe(asReadingRegion({ name: "page-map" }))
+            .children(groups.map((group) => groupView(h, group, sheet, query))),
+          h.p
+            .class("lf-rows-empty")
+            .attr("role", "status")
+            .attr("hidden", shown ? "" : undefined)
+            .children(query ? "Nothing matches." : "Nothing here yet."),
+        ),
       );
   },
 });
@@ -970,6 +968,8 @@ export const PageMap = Html.component({
 // ---------------------------------------------------------------------------
 // The door
 // ---------------------------------------------------------------------------
+
+export const PageMapDialog = dialogSlot("MapOpening", mapOpening, PageMap);
 
 /** The map's row of the page's controls, for as long as a live page's root stands:
  *  offered under Navigate while the map has entries, which a keyboard reaches by `g P`

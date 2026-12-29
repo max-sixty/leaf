@@ -2,10 +2,11 @@ import babelParser from "@babel/eslint-parser";
 import css from "@eslint/css";
 import js from "@eslint/js";
 import globals from "globals";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cssLanguageOptions, cssPlugin } from "./eslint-css-rules.mjs";
+import { cssLanguageOptions, cssRules } from "./eslint-css-rules.mjs";
 import { extraArchitectureRules } from "./eslint-js-rules.mjs";
 import { publicRuntimeEntries } from "../server/platform/runtime-entries.ts";
 import { compiledModules } from "../build/typescript.mjs";
@@ -985,7 +986,23 @@ export const layerReturnsRule = {
   },
 };
 
+// `eslint --cache` keeps a file's result until the file, its configuration or a plugin's
+// version changes, so the version is a hash of the modules holding the rules. A result
+// that rests on another file, such as a token `tokens.css` declares, can go stale until
+// CI lints without a cache.
+const rulesVersion = createHash("sha256")
+  .update(
+    ["eslint.config.mjs", "eslint-css-rules.mjs", "eslint-js-rules.mjs"]
+      .map((name) => fs.readFileSync(path.join(import.meta.dirname, name), "utf8"))
+      .join(""),
+  )
+  .digest("hex");
+const cssPlugin = {
+  meta: { name: "leaf-css", version: rulesVersion },
+  rules: cssRules,
+};
 const architecturePlugin = {
+  meta: { name: "leaf-architecture", version: rulesVersion },
   rules: {
     ...extraArchitectureRules,
     "native-layers": nativeLayersRule,
@@ -1393,11 +1410,25 @@ export default [
     },
   },
   {
-    // Playwright fixture callbacks require `async ({}, use) =>`.
+    // Playwright fixture callbacks require `async ({}, use) =>`. E2E tests and harness
+    // helpers use suite deadline constants rather than nonzero literal timeouts.
     files: ["tests/e2e/**/*.ts"],
     rules: {
       "no-empty-pattern": "off",
+      "architecture/no-literal-timeouts": "error",
     },
+  },
+  {
+    // No assertion or returned value rests on a sleep in TypeScript tests (`tests/AGENTS.md`).
+    files: ["**/*.test.ts", "**/*.spec.ts"],
+    rules: { "architecture/no-sleep-assertions": "error" },
+  },
+  {
+    // Page scripts held as strings in TypeScript, or hand-written in JS, name nothing of
+    // the runtime (`dev/in_page/AGENTS.md`).
+    files: ["tests/e2e/**/*.ts", "dev/ts/**/*.ts", "tests/*.js", "dev/scripts/*.js"],
+    plugins: { architecture: architecturePlugin },
+    rules: { "architecture/no-untyped-runtime-reach": "error" },
   },
   {
     // Intentional DOM write-watch self-assignment probes (`el.id = el.id`, `scrollTop = scrollTop`).

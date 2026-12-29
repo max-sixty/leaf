@@ -20,7 +20,6 @@ import {
   execLeaf,
   leafPage,
   LONG_PAGE,
-  runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
 import { changeBar, changeBars } from "../../harness/change-bars.ts";
@@ -120,7 +119,7 @@ ${Array.from({ length: 12 }, (_, i) => `<p id="t${i}">Tail ${i}. ${"Words. ".rep
 
 const THREAD_QUESTIONS = [
   {
-    kind: "comment",
+    kind: "comment" as const,
     id: "c-which",
     author: "agent" as const,
     revision: 1,
@@ -133,7 +132,7 @@ const THREAD_QUESTIONS = [
       "</lf-options></lf-group>",
   },
   {
-    kind: "comment",
+    kind: "comment" as const,
     id: "c-any",
     author: "agent" as const,
     revision: 1,
@@ -301,7 +300,6 @@ test("a widget's attribute takes a comment like any other passage", async ({
 });
 
 test("a quote of words a script draws anchors where the page draws them", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -320,27 +318,22 @@ customElements.define("lantern-note", class extends HTMLElement {
       },
     ),
   );
-  const create = async (quote: string) =>
-    JSON.parse(
-      await runLeaf(
-        [
-          "thread",
-          "create",
-          served.pageDir,
-          "--title",
-          "Lanterns",
-          "--quote",
-          quote,
-          "--text",
-          "Why lanterns?",
-        ],
-        isolatedSession.env,
-      ),
-    ) as {
+  const create = (quote: string) =>
+    served.leafJson<{
       id: string;
       anchor: { element: string | null; quote: string };
       findings: { code: string }[];
-    };
+    }>([
+      "thread",
+      "create",
+      served.pageDir,
+      "--title",
+      "Lanterns",
+      "--quote",
+      quote,
+      "--text",
+      "Why lanterns?",
+    ]);
 
   const root = await create("Lantern words");
   expect(root.anchor).toEqual({ element: null, quote: "Lantern words" });
@@ -358,7 +351,6 @@ customElements.define("lantern-note", class extends HTMLElement {
 });
 
 test("a thread moved off cut words stands on the words now shown", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -383,12 +375,12 @@ ${cut}
 </pre></lf-text-document>`,
     ),
   );
-  const thread = async (...args: string[]) =>
-    JSON.parse(await runLeaf(["thread", ...args], isolatedSession.env)) as {
+  const thread = (...args: string[]) =>
+    served.leafJson<{
       id: string;
       revision: number;
       findings: { code: string }[];
-    };
+    }>(["thread", ...args]);
   const marks = (words: string) =>
     page.waitForFunction(
       (expected: string) =>
@@ -460,9 +452,12 @@ test("a part is checked against what page state drew", async ({
 </lf-timeline>`,
     ),
   );
-  const targeted = JSON.parse(
-    await runLeaf(["page", "state", served.pageDir, "flow"], isolatedSession.env),
-  ) as { widget: { parts: { id: string }[] } };
+  const targeted = await served.leafJson<{ widget: { parts: { id: string }[] } }>([
+    "page",
+    "state",
+    served.pageDir,
+    "flow",
+  ]);
   expect(targeted.widget.parts.map((p) => p.id)).toEqual([
     "node:build",
     "node:test",
@@ -504,11 +499,7 @@ test("a part is checked against what page state drew", async ({
   ]);
 });
 
-test("a revision preserves every open quoted thread", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("a revision preserves every open quoted thread", async ({ page, serve }) => {
   const initial = leafPage(
     "revised quotes",
     `<h1 id="title">Rollout</h1>
@@ -518,24 +509,19 @@ test("a revision preserves every open quoted thread", async ({
   const roots: { id: string; anchor: { quote: string } }[] = [];
   for (const quote of ["first draft", "early estimate"]) {
     roots.push(
-      JSON.parse(
-        await runLeaf(
-          [
-            "thread",
-            "create",
-            served.pageDir,
-            "--title",
-            "Release wording",
-            "--element",
-            "revised-quotes",
-            "--quote",
-            quote,
-            "--text",
-            "Discuss the release wording.",
-          ],
-          isolatedSession.env,
-        ),
-      ) as { id: string; anchor: { quote: string } },
+      await served.leafJson<{ id: string; anchor: { quote: string } }>([
+        "thread",
+        "create",
+        served.pageDir,
+        "--title",
+        "Release wording",
+        "--element",
+        "revised-quotes",
+        "--quote",
+        quote,
+        "--text",
+        "Discuss the release wording.",
+      ]),
     );
   }
   await openPage(page, served.baseUrl);
@@ -637,7 +623,7 @@ test("monitoring regions share one collaboration layer and keep focused comments
 }) => {
   const quote = "1,999 rows";
   const served = await serve.authored("live-progress");
-  served.appendEvent(
+  await served.appendEvent(
     userComment(
       "About finance check.",
       { element: "lp-check-finance", quote },
@@ -1794,7 +1780,6 @@ test("the pointer stops claiming a mark it scrolled past", async ({ page, serve 
 });
 
 test("an ambiguous revised passage keeps its section until the agent moves it", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -1836,23 +1821,18 @@ test("an ambiguous revised passage keeps its section until the agent moves it", 
 
   const [root] = (await served.readEvents()).filter((e) => e.kind === "comment");
   const revisedPassage = "Cache warmup is gone now. The version stamp never lands.";
-  const reply = JSON.parse(
-    await runLeaf(
-      [
-        "thread",
-        "reply",
-        served.pageDir,
-        String(root!["id"]),
-        "--element",
-        "drift",
-        "--quote",
-        revisedPassage,
-        "--text",
-        "I revised this passage and moved the thread onto it.",
-      ],
-      isolatedSession.env,
-    ),
-  ) as { revision: number; anchor: { quote: string } };
+  const reply = await served.leafJson<{ revision: number; anchor: { quote: string } }>([
+    "thread",
+    "reply",
+    served.pageDir,
+    String(root!["id"]),
+    "--element",
+    "drift",
+    "--quote",
+    revisedPassage,
+    "--text",
+    "I revised this passage and moved the thread onto it.",
+  ]);
   expect(reply.revision).toBe(2);
   expect(reply.anchor.quote).toBe(revisedPassage);
   await told(page);
@@ -1878,7 +1858,6 @@ test("an ambiguous revised passage keeps its section until the agent moves it", 
 });
 
 test("a removed subject keeps its thread open and detached", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -1918,18 +1897,15 @@ test("a removed subject keeps its thread open and detached", async ({
     '<section id="current"><h2>Current work</h2><p>The old section was removed.</p></section>',
   );
   fs.writeFileSync(path.join(served.pageDir, "index.html"), replacement, "utf8");
-  await runLeaf(
-    [
-      "thread",
-      "reply",
-      served.pageDir,
-      String(root!["id"]),
-      "--detach",
-      "--text",
-      "I removed the section; this thread no longer has a page target.",
-    ],
-    isolatedSession.env,
-  );
+  await served.run([
+    "thread",
+    "reply",
+    served.pageDir,
+    String(root!["id"]),
+    "--detach",
+    "--text",
+    "I removed the section; this thread no longer has a page target.",
+  ]);
   await waitForRevision(page, 2);
   await told(page);
 
@@ -1969,7 +1945,7 @@ test("a thread on a removed element names it as it stood", async ({ page, serve 
   const option = await postOn("flag-first");
   const note = await postOn("lead-note");
   const reopened = await postOn("flag-first");
-  served.appendEvent({ kind: "resolve", author: "user", thread: reopened.id });
+  await served.appendEvent({ kind: "resolve", author: "user", thread: reopened.id });
   await served.publish(
     2,
     picked
@@ -1980,7 +1956,7 @@ test("a thread on a removed element names it as it stood", async ({ page, serve 
       .replace('<p id="lead-note">Both plans ship by Friday.</p>', ""),
     "Dropped Flag first",
   );
-  served.appendEvent({ kind: "reopen", author: "user", thread: reopened.id });
+  await served.appendEvent({ kind: "reopen", author: "user", thread: reopened.id });
 
   await openPage(page, served.baseUrl);
   const quote = await threadHead(page, option.id);

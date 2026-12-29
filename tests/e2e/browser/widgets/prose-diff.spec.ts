@@ -8,7 +8,7 @@ import { boxOf, panelField, selectWords, writeField } from "../../harness/action
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { exampleMediaDir } from "../../harness/session.ts";
-import { openPage, rootOverflow, sending } from "../../harness/waits.ts";
+import { openPage, rootOverflow, sending, wordPoint } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 
 test.use({ watchShifts: false });
@@ -277,8 +277,14 @@ test("prose diff renders coalesced Markdown, preserves tables, typesets math, fo
   await expect(diff.locator("table tbody tr").first().locator("td")).toHaveCount(4);
   await expect(diff.locator("table tbody del, table tbody ins")).toHaveCount(0);
 
-  // Rendered prose words in light DOM accept normal word-selection comments.
-  await selectWords(page, "#readme-diff .lf-prose-diff-body > p:nth-of-type(2)");
+  // Rendered prose words in light DOM accept normal word-selection comments. A drag from a
+  // new word takes it whole and leaves the word it replaced, which stands flush before it.
+  const from = await wordPoint(editedP.locator("ins").first(), "have");
+  const to = await wordPoint(editedP, "judge");
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
   await writeField(
     page.locator(".lf-anchored-comment-box-draft leaf-text"),
     "Tighten this phrasing",
@@ -289,6 +295,7 @@ test("prose diff renders coalesced Markdown, preserves tables, typesets math, fo
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments).toHaveLength(1);
   expect(comments[0]?.["text"]).toBe("Tighten this phrasing");
+  expect(comments[0]?.["anchor"]).toMatchObject({ quote: "have to judge" });
 
   // Updating `after` to match `before` updates live to "No changes".
   await served.setData("after-doc", { name: "README.md", text: BEFORE_MD });

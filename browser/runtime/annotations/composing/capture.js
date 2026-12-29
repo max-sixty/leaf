@@ -162,18 +162,22 @@ export const leftThePage = (sel = getSelection()) =>
 // read in the indexed text every other reading of the page uses. That is what keeps a
 // snap from claiming what the capture would refuse: a word never continues across a
 // fence, and never across a block seam, which is where the collapse writes the space the
-// markup doesn't hold. One seam is snapping's own, past what the collapse knows: where
-// machine-placed words (data-lf-gen) stand flush against the author's — a chip row is
-// written with no space after the title it follows — the two runs read as one word, and
-// growing across that seam would hand a selection of the chip the title too.
+// markup doesn't hold. Two seams are snapping's own, past what the collapse knows, where
+// two runs stand flush and read as one word. Machine-placed words (data-lf-gen) stand so
+// against the author's, as a chip row written with no space after the title it follows,
+// and growing across that seam would hand a selection of the chip the title too. A word
+// taken out (`<del>`) stands so against the one put in its place (`<ins>`), and a
+// selection of the new word is not about the old one.
 //
 // Asked of two points of the page reading (`pointAt`), by the block and the generated
 // element (`gen`) their segments carry.
+const editAround = (node      ) => node.parentElement?.closest("del, ins");
 const sameRun = (left                            , right                            ) =>
   left !== null &&
   right !== null &&
   segmentBlock(left.segment) === segmentBlock(right.segment) &&
-  left.segment.gen === right.segment.gen;
+  left.segment.gen === right.segment.gen &&
+  editAround(left.node) === editAround(right.node);
 
 // An EDGE in the reading: a position inside it that holds no character.
 const edgeAt = (reading             , i        ) =>

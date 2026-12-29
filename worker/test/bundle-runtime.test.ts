@@ -174,9 +174,7 @@ describe("published runtime bundle", () => {
         ),
       ).toBeTruthy();
       const verifier = await readFile(
-        fileURLToPath(
-          new URL("../../dev/leaf_dev/in_page/website.js", import.meta.url),
-        ),
+        fileURLToPath(new URL("../../dev/in_page/website.js", import.meta.url)),
         "utf8",
       );
       const imported = [

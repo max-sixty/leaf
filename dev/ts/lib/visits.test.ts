@@ -6,15 +6,10 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { readEvents } from "../../../server/records/events.ts";
+import { armMissingMedia, armRecords } from "./arm-records.ts";
 import { runArmLeaf } from "./arms.ts";
 import { REPO_ROOT } from "./repo.ts";
-import {
-  admitLogEvents,
-  armMissingMedia,
-  runArmRecords,
-  VisitsLayer,
-  type VisitsServices,
-} from "./visits.ts";
+import { admitLogEvents, VisitsLayer, type VisitsServices } from "./visits.ts";
 
 const tempDirs: Array<string> = [];
 const makeTemp = () => {
@@ -211,13 +206,19 @@ describe("admitLogEvents & arm-scoped server helpers", () => {
 
     // 1. Candidate media check uses armDir's server/source/layer.ts + revisions.ts.
     const missing = await run(
-      armMissingMedia(fakeArm, pageDir, ['<img src="/media/base-only.png">']),
+      armMissingMedia({
+        armDir: fakeArm,
+        pageDir,
+        documents: ['<img src="/media/base-only.png">'],
+      }),
     );
     expect(missing).toEqual(["base-only.png"]);
 
     // 2. Stamped seed admission stops before revision 2 and returns the admitted count.
     const admittedV1 = await run(
-      runArmRecords(fakeArm, pageDir, {
+      armRecords({
+        armDir: fakeArm,
+        pageDir,
         events: [
           { kind: "comment", author: "user", revision: 1, id: "c1", text: "v1" },
           { kind: "comment", author: "user", revision: 2, id: "c2", text: "v2" },
@@ -231,7 +232,9 @@ describe("admitLogEvents & arm-scoped server helpers", () => {
 
     // 3. Final seed pass acknowledges through the newest seq and records observations.
     const admittedFinal = await run(
-      runArmRecords(fakeArm, pageDir, {
+      armRecords({
+        armDir: fakeArm,
+        pageDir,
         observations: [{ source: "developer", type: "run_context" }],
         events: [{ kind: "resolve", author: "user", thread: "c1" }],
         logPath: "seed.jsonl",

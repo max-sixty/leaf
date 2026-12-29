@@ -11,6 +11,7 @@ import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
 import {
   overflowStyle,
+  scrollLimit,
   userScrollsAcross,
   userScrollsDown,
 } from "../lib/scroll-range.js";
@@ -23,7 +24,6 @@ import {
   moveScrollerBy,
   pageScroller,
   SCROLL_SLACK,
-  scrollLimit,
   scrollsFor,
   trackScrollKey,
 } from "../dom/scrolling.js";

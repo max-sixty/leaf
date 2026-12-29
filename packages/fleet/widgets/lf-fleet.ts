@@ -610,8 +610,7 @@ const ReadLaunch = Command.make(
   ({ widget }) =>
     Effect.sync(() => {
       const generation = draft(widget, "launch").read();
-      const prompt = generation?.text.trim();
-      if (!generation || !prompt) return FleetMessage.PromptWanted();
+      if (!generation?.text.trim()) return FleetMessage.PromptWanted();
       const values = launchFields(generation.payload);
       const fields = LAUNCH_FIELDS.flatMap((name) => {
         const value = values[name]?.trim();
@@ -620,7 +619,7 @@ const ReadLaunch = Command.make(
       return FleetMessage.LaunchReady({
         attempt: generation.attempt,
         asked: new Date().toISOString(),
-        prompt,
+        prompt: generation.text,
         fields: Object.fromEntries(fields),
       });
     }),

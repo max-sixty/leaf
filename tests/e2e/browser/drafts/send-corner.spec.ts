@@ -280,7 +280,9 @@ for (const marker of ["", "- "] as const) {
     const split = await readCorner(field);
     expect(split.shown && split.presses, JSON.stringify(split)).toBe(true);
 
-    await page.keyboard.press("Backspace");
+    // The line break, and the marker the new line began with.
+    for (let taken = 0; taken <= marker.length; taken++)
+      await page.keyboard.press("Backspace");
     await settled(page, field);
     const joined = await readCorner(field);
     expect(joined.rowEnd, JSON.stringify(joined)).toBeGreaterThan(joined.sendStart);

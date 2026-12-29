@@ -4,6 +4,13 @@
 
 import type { Box } from "../base/box.js";
 
+export const BOX_EDGES = [
+  "left",
+  "top",
+  "right",
+  "bottom",
+] as const satisfies readonly (keyof Box)[];
+
 // Whether two boxes share any pixel.
 export const overlaps = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -11,6 +18,13 @@ export const overlaps = (a: Box, b: Box) =>
 // Whether a box holds a point, its edges included.
 export const holds = (box: Box, x: number, y: number) =>
   x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+
+// Whether `outer` holds all of `inner`, edges included.
+export const contains = (outer: Box, inner: Box) =>
+  outer.left <= inner.left &&
+  outer.top <= inner.top &&
+  outer.right >= inner.right &&
+  outer.bottom >= inner.bottom;
 
 // Whether two boxes share any column: they would collide if they stood level.
 export const overlapsAcross = (

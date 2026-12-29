@@ -5,25 +5,9 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { styleEntries } from "../../build/styles.mjs";
-
-// The publisher loads this declaration from its trusted default-branch checkout,
-// never from the PR or its artifact. A sheet counts only when the build writes it, so
-// authored CSS remains outside this boundary.
-const styles = new Set(styleEntries.map(([, output]) => output));
-
-function generated(path) {
-  return (
-    (styles.has(path) ||
-      /^(?:browser\/vendor|packages\/[^/.]+\/vendor)\/(?:[^/.][^/]*\/)*[^/.][^/]*\.(?:js|css|LICENSES\.txt)$/.test(
-        path,
-      ) ||
-      /^server\/vendor\/(?:(?:[^/.][^/]*\/)*[^/.][^/]*\.(?:js|LICENSES\.txt)|tsconfig\.json)$/.test(
-        path,
-      )) &&
-    !path.split("/").some((part) => part === ".." || part === ".")
-  );
-}
+// The publisher loads this predicate from its trusted default-branch checkout,
+// never from the PR or its artifact, so the build and publisher share one boundary.
+import { isDependencyBundleOutput } from "../../build/dependency-outputs.mjs";
 
 export function capture() {
   const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
@@ -31,7 +15,8 @@ export function capture() {
     .split("\n")
     .filter(Boolean);
   const files = paths.map((path) => {
-    if (!generated(path)) throw new Error(`Build changed non-bundle path: ${path}`);
+    if (!isDependencyBundleOutput(path))
+      throw new Error(`Build changed non-bundle path: ${path}`);
     const mode = git("ls-files", "--stage", "--", path).split(" ")[0];
     const file = lstatSync(path, { throwIfNoEntry: false });
     if (mode !== "100644" || (file && !file.isFile()))
@@ -42,7 +27,8 @@ export function capture() {
   for (const path of git("ls-files", "--others", "--exclude-standard")
     .split("\n")
     .filter(Boolean)) {
-    if (!generated(path)) throw new Error(`Build created non-bundle path: ${path}`);
+    if (!isDependencyBundleOutput(path))
+      throw new Error(`Build created non-bundle path: ${path}`);
     if (!lstatSync(path).isFile())
       throw new Error(`Bundle is not a regular file: ${path}`);
     files.push({ path, content: readFileSync(path, "utf8") });
@@ -59,7 +45,7 @@ export async function publish(api, repo, run, artifact) {
   const seen = new Set();
   for (const file of artifact.files) {
     if (
-      !generated(file.path) ||
+      !isDependencyBundleOutput(file.path) ||
       seen.has(file.path) ||
       (file.content !== null && typeof file.content !== "string")
     )
@@ -86,7 +72,7 @@ export async function publish(api, repo, run, artifact) {
       (f) =>
         !["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"].includes(
           f.filename,
-        ) && !generated(f.filename),
+        ) && !isDependencyBundleOutput(f.filename),
     )
   )
     throw new Error("Dependency PR also changes non-bundle source");

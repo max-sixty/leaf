@@ -1,22 +1,15 @@
-# Leaf's developer tooling as one package. `uv run leaf-dev --help` lists its
-# commands; the eval harnesses in `evals/` import its modules. It is a
-# workspace member that the root dev group depends on.
-#
-# It runs `leaf` as a program, and which checkout's is the caller's choice.
-# `leaf-dev preview --runtime` runs the selected checkout's worker and `leaf` together.
+# The Python side of Leaf's developer tooling: `leaf-dev setup`, and the CLI that lists
+# every command (`uv run leaf-dev --help`), those in `dev/ts/` included. It is a
+# workspace member that the root dev group depends on. Its Playwright installs the
+# browsers and their system packages.
 [project]
 name = "leaf-dev"
 version = "0"
 requires-python = ">=3.12"
 dependencies = [
     "click>=8.2",
-    "jsonschema>=4.18",
-    "pillow>=12.1",
     "playwright>=1.65",
     "psutil>=6",
-    "pyyaml>=6",
-    "turbohtml>=1.7",
-    "websockets>=15",
 ]
 
 [project.scripts]

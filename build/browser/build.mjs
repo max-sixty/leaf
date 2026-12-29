@@ -29,6 +29,11 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { contractTypes, kernelTypes, protocolSchemas } from "./contract-types.mjs";
 import { baselineSchemas, protocolBreaks } from "./protocol.mjs";
+import {
+  COMPILER_PATHS,
+  SERVER_VENDOR_DIR,
+  isDependencyBundleOutput,
+} from "../dependency-outputs.mjs";
 import { styleOutputs } from "../styles.mjs";
 import { serverVendorOutputs, vendorOutputs, vendorTypePaths } from "../vendor.mjs";
 import {
@@ -138,7 +143,7 @@ const missing = (error) => {
 async function ownedDirectories(directory) {
   return [
     ...(await sourceRoots(directory)).map((base) => `${base}/vendor`),
-    "server/vendor",
+    SERVER_VENDOR_DIR,
   ];
 }
 
@@ -181,7 +186,7 @@ async function main(args) {
   // The type checker reads these outputs from disk before we build the rest.
   const { kernel, contract, baseline } = await protocolOutputs();
   const inputs = new Map([
-    [`${typeRoot}/tsconfig.paths.json`, await compilerPaths()],
+    [COMPILER_PATHS, await compilerPaths()],
     [`${typeRoot}/kernel.ts`, Buffer.from(kernel)],
     [`${typeRoot}/contract.ts`, Buffer.from(contract)],
   ]);
@@ -190,13 +195,15 @@ async function main(args) {
   typecheck();
 
   const outputs = new Map([[baselineName, Buffer.from(baseline)]]);
-  for (const producer of [
-    styleOutputs,
-    vendorOutputs,
-    serverVendorOutputs,
-    typescriptOutputs,
-  ])
-    for (const [name, bytes] of await producer()) outputs.set(name, bytes);
+  for (const producer of [styleOutputs, vendorOutputs, serverVendorOutputs])
+    for (const [name, bytes] of await producer()) {
+      if (!isDependencyBundleOutput(name))
+        throw new Error(
+          `Dependency build output "${name}" is not accepted by isDependencyBundleOutput`,
+        );
+      outputs.set(name, bytes);
+    }
+  for (const [name, bytes] of await typescriptOutputs()) outputs.set(name, bytes);
 
   if (check) await checkOutputs(outputs);
   else {

@@ -36,6 +36,7 @@ allowed-tools:
   - Bash(leaf page report:*)
   - Bash(leaf page stamp:*)
   - Bash(leaf page state:*)
+  - Bash(leaf page try --help)
   - Bash(leaf server --help)
   - Bash(leaf server run:*)
   - Bash(leaf server start:*)
@@ -200,11 +201,10 @@ that answers a message, unless its `handling` asks for one: it would delay the u
 page state <page>` prints an error in it as `source.error`. Check again after a revision
 that adds what only a browser can fail to draw, such as a chart or a script.
 
-Leaf records what your own browser presses on the page as the user's, and pressing it
-back doesn't take it out. So try its controls on a copy of its directory: `leaf server
-start <copy> --lifetime persistent`, then `leaf server stop <copy>`. Once the user has the
-page, save a revision before trying its controls on a copy: they are waiting, and a fault
-takes one more save.
+To press or measure the page, run `leaf page try <page> <script>`, a file holding
+`export default async (page) => { … }` that gets a Playwright page. It runs on a copy,
+since Leaf records what your own browser presses on the page as the user's. Once the user
+has the page, they are waiting, so save a revision before trying its controls.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your
 own gets one review more, before its first handoff (`references/page-checkpoints.md`,

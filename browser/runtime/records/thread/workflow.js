@@ -87,7 +87,7 @@ export const RESOLVED = leafSays("Resolved");
 // get through.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafSays("Not sent yet");
+  if (workflow.unsent) return leafSays("Waiting to send");
   const { state, reason } = workflow;
   if (reason === "terminal") return waitsInAgent(agent);
   if (state === "stalled")

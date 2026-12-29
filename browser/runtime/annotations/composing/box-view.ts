@@ -14,7 +14,7 @@
    The field keeps Send or Dictate as its primary action. Other responses, Suggest and
    the reactions, are the kit's `Popover` (effect/ui/kit) at the field's end, over it, or
    under it where the box floats under what it is about; opened from the ⋯ in the field's
-   corner, Tab in it outside a list item, or `e`; opening them never changes the field's
+   corner, Tab in it, or `e`; opening them never changes the field's
    size or place. The ⋯ names the options it controls, so the kit takes a press on it as
    its trigger's. They stay open while the user goes back to the field. A choice, and
    Escape from anywhere in the box, close them and put the user in the field (box.js,
@@ -491,8 +491,8 @@ const field = (
     },
     onEmit: {
       Edited: ({ value }) => BoxMessage.Edited({ draft: open.draft, value }),
-      RequestedSend: ({ raw, alternate, lands }) =>
-        BoxMessage.Sending({ raw, alternate, lands }),
+      RequestedSend: ({ text, alternate, lands }) =>
+        BoxMessage.Sending({ raw: text, alternate, lands }),
       PressedKey: () => undefined,
       PressedRest: () => undefined,
       PressedStop: () => undefined,

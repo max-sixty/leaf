@@ -1078,12 +1078,15 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Check and stamp</strong><br />Validate the source, stamp
-                        a version, or export an offline copy.
+                        <strong>Check and stamp</strong><br />Validate the source, run a
+                        browser script on a copy, stamp a version, or export an offline
+                        copy.
                       </td>
                       <td>
-                        <code>leaf page check</code><br /><code>leaf page stamp</code
-                        ><br /><code>leaf page export</code>
+                        <code>leaf page check</code><br /><code>leaf page try</code
+                        ><br /><code>leaf page stamp</code><br /><code
+                          >leaf page export</code
+                        >
                       </td>
                     </tr>
                     <tr>
@@ -3510,7 +3513,7 @@ flowchart TD
                   </tr>
                   <tr id="stages-unsent">
                     <th scope="row">
-                      <em>Not sent yet</em>
+                      <em>Waiting to send</em>
                     </th>
                     <td>
                       The tab can’t reach the page’s server, or the server is slow to

@@ -192,7 +192,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { scrollDrawn } from "../../dom/arrivals.js";
 import { roomChanged } from "../page-geometry.js";
-import { moveScrollerBy, scrollToEnd, scrollLimit } from "../../dom/scrolling.js";
+import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
+import { scrollLimit } from "../../lib/scroll-range.js";
 import {
 
   createStateAtom,

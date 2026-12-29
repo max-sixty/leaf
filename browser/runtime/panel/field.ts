@@ -103,7 +103,7 @@ import {
 import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
 import { NEXT_QUESTION, QUESTION_WALK } from "./question-walk.js";
-import { NEXT_THREAD, THREAD_WALK } from "./thread-walk.js";
+import { THREAD_WALK } from "./thread-walk.js";
 import { goToWords } from "./page-keys/go-to-state.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes, type StatusWord } from "./panel-helpers.js";
@@ -150,14 +150,19 @@ const pressKeys = (press: FieldPress, get: AtomRead) => {
   const command = commandOf(press, get);
   return command === null ? [] : pressesOf(get, command);
 };
-// Whether a notice's press acts now. A Resolve chooses its Next thread as it resolves,
-// before its landing moves the user on, so the press acts only while the thread walk
-// would take them anywhere (records/walks.ts, `walkLeads`): not once the Resolve has
-// moved them on to the last open thread. Whether it stands at the field's end is the
+// Whether a notice's press acts now. A Resolve offers its walk's press before its
+// landing, so the press acts only while that walk would take the user anywhere
+// (records/walks.ts, `walkLeads`): not once the Resolve has moved them on to the last
+// stop. Whether it stands at the field's end is the
 // field readings' (`stands`); whether the notice offers it, so its words show, is
 // `noticeRuns`, which asks for a key that would make it now (`pressKeys`).
-const noticeActs = (press: FieldPress, get: AtomRead) =>
-  commandOf(press, get) !== NEXT_THREAD.command || walkLeads(THREAD_WALK, get);
+const noticeActs = (press: FieldPress, get: AtomRead) => {
+  const command = commandOf(press, get);
+  const walk = [THREAD_WALK, QUESTION_WALK].find(
+    (one) => one.press?.command === command,
+  );
+  return !walk || walkLeads(walk, get);
+};
 const noticeRuns = (press: FieldPress, get: AtomRead) =>
   pressKeys(press, get).length > 0 && noticeActs(press, get);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
@@ -214,7 +219,10 @@ const SHOWN_FOLDED: ReadonlySet<string> = new Set([
 // The walk the panel shows (records/walk-position.js, `shownWalk`) where it applies in
 // the current mode, or null where a mode other than the one the walk began in holds the
 // page.
-function activeWalk(get: AtomRead, read = shownWalk) {
+function activeWalk(
+  get: AtomRead,
+  read: (get: AtomRead) => ReturnType<typeof shownWalk> | WalkReading = shownWalk,
+) {
   const walk = read(get);
   if (!walk) return null;
   const mode = keyReading(get).reading.mode?.exit.command ?? null;
@@ -223,7 +231,7 @@ function activeWalk(get: AtomRead, read = shownWalk) {
 
 // Change pips and Next change belong to the open comparison even between walks.
 // Only a step can supply the folded icon's peek.
-export const fieldWalk = (get: AtomRead, read = shownWalk) =>
+export const fieldWalk = (get: AtomRead, read?: Parameters<typeof activeWalk>[1]) =>
   activeWalk(get, read) ?? restingWalk(get);
 
 // A notice or the Go-to filter while its sequence waits for a key.

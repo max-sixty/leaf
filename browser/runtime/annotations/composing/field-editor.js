@@ -18,11 +18,14 @@ import { leafEditorView } from "../editor-view.js";
 import * as codemirror from "/vendor/codemirror.esm.js";
 import {
   Compartment,
+  deleteCharBackwardStrict,
+  deleteToLineStart,
   EditorSelection,
   EditorState,
   EditorView,
   history,
   historyKeymap,
+  insertNewline,
   invertedEffects,
   isolateHistory,
   keymap,
@@ -32,14 +35,12 @@ import {
   Transaction,
 } from "/vendor/codemirror.esm.js";
 import { differing } from "../../lib/text-alignment.js";
-import { continueBlocks, nest, newLine } from "./field-editor-blocks.js";
-import { deleteAtEdge } from "./field-editor-deletion.js";
-import { leaveCode, lineSteps, rowEdge } from "./field-editor-motion.js";
+import { continueBlocks, leaveCode, newLine } from "./field-editor-blocks.js";
+import { lineSteps, rowEdge } from "./field-editor-motion.js";
 import { pastes } from "./field-editor-paste.js";
 import { livePreview } from "./field-editor-preview.js";
-import { reading } from "./field-editor-reading.js";
-import { composed, filter as settles } from "./field-editor-settling.js";
-
+import { lineParts, reading } from "./field-editor-reading.js";
+import { filter as settles } from "./field-editor-settling.js";
 
 
 
@@ -70,6 +71,20 @@ const hooks = new Compartment();
 const editable = new Compartment();
 const histories = new Compartment();
 const attributes = new Compartment();
+
+const nothingSelected = (_event       , view            ) =>
+  view.state.selection.main.empty;
+
+// CodeMirror's Cmd+Backspace takes the words back to where the row's words start, so it
+// leaves the line's markers. With none before the caret this takes the markers too, where
+// CodeMirror's would leave part of them, as `-one`.
+const takeMarkers = (view            ) => {
+  const { state } = view;
+  const { head } = state.selection.main;
+  return (
+    head <= lineParts(state, state.doc.lineAt(head)).words && deleteToLineStart(view)
+  );
+};
 
 const fieldExtensions = (field                    ) => [
   EditorView.inputHandler.of((view, _from, _to, _text, insert) => {
@@ -123,6 +138,8 @@ const fieldExtensions = (field                    ) => [
       return true;
     },
   }),
+  // With nothing selected, a cut or copy takes nothing. CodeMirror's takes the line.
+  EditorView.domEventHandlers({ copy: nothingSelected, cut: nothingSelected }),
   // An edit's reveal shows the caret's row in the host first; the view's own
   // reveal (annotations/editor-view.js) then carries the caret out through the page.
   EditorView.scrollHandler.of((view, range) => {
@@ -133,52 +150,31 @@ const fieldExtensions = (field                    ) => [
     if (update.focusChanged) field.focused();
   }),
   settles,
-  composed(),
   pastes,
   keymap.of([
     { key: "Shift-Enter", run: (view) => view.state.readOnly },
     // Return begins a line, and in a list the next item, where Shift+Enter begins a line
     // of the same item. Where the owner reserves Return, as a box that sends with it
-    // does, Shift+Enter begins both.
-    { key: "Enter", run: (view) => field.returned() && newLine(view) },
+    // does, Shift+Enter begins both. Either leaves an open code block
+    // (`leaveCode`).
+    {
+      key: "Enter",
+      run: (view) => field.returned() && (leaveCode(view) || newLine(view)),
+    },
     {
       key: "Shift-Enter",
-      run: (view) => continueBlocks(view, field.returned() ? false : undefined),
+      run: (view) =>
+        leaveCode(view) ||
+        continueBlocks(view, field.returned() ? false : undefined) ||
+        insertNewline(view),
     },
-    // Tab in a list item nests it (`nestItems`), and stays in the field where
-    // the item has nowhere to nest; Shift+Tab outdents nested items and un-bullets
-    // depth-1 items or un-quotes blockquotes one level (`unwrapContainers`). On plain
-    // text, Tab moves focus forward (`Save`/`Send`); Shift+Tab stops at the margin of
-    // a body and moves focus back in message boxes.
+    // One press takes one character, a space of a line's indent included.
     {
-      key: "Tab",
-      run: nest(true),
-      shift: (view) => nest(false)(view) || (field.body() && !view.state.readOnly),
-      stopPropagation: true,
+      key: "Backspace",
+      run: deleteCharBackwardStrict,
+      shift: deleteCharBackwardStrict,
     },
-    // Outside a list or quote, a plain new line, which asks to be seen as typing
-    // does, so a field at its height limit scrolls to it.
-    {
-      key: "Shift-Enter",
-      run: (view) => (
-        view.dispatch(
-          view.state.update(view.state.replaceSelection("\n"), {
-            scrollIntoView: true,
-            userEvent: "input",
-          }),
-        ),
-        true
-      ),
-    },
-    // Down reaches here only where the caret has no line below (`lineStep`).
-    {
-      key: "ArrowDown",
-      run: leaveCode,
-    },
-    // Keys at the edge of a line's shown words, and of a row (`deleteAtEdge`,
-    // `rowEdge`).
-    { key: "Backspace", run: deleteAtEdge(false) },
-    { key: "Delete", run: deleteAtEdge(true) },
+    { mac: "Cmd-Backspace", run: takeMarkers },
     { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
     { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },
     {
@@ -204,7 +200,7 @@ const fieldExtensions = (field                    ) => [
  * undo takes it back, followed by the `steps` an owner recorded. `anchor` and
  * `head` are its selection. `field.typed(insert)` runs text input the editor takes,
  * from the DOM or an EditContext, `field.returned()` says
- * whether Return may insert a line, `field.body()` whether it edits a Markdown body in place,
+ * whether Return may insert a line,
  * `field.revealed(view, pos)` shows the row holding `pos` in the field's
  * host, and `field.focused()` hears the editor take or lose focus. */
 export function fieldState(words            , field                    ) {

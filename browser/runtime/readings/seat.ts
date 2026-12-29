@@ -1,7 +1,7 @@
 /* Seat feature contract (`SeatFeature`) shared between `authored-tree` (`readings/`)
    and `Seat` (`host/widget-seat.ts`). */
 import { Feature, Schema } from "/vendor/effect-ui.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { objectRef } from "../lib/effect-helpers.js";
 import type { SourceElement } from "../state/page-source.js";
 
 /** What a view draws of an authored element in place of what its Source says
@@ -12,15 +12,12 @@ export type DrawOverrides = Readonly<{
   children?: unknown;
 }>;
 
-export const SourceElementRef = strictRef<SourceElement>(
-  (value): value is SourceElement => typeof value === "object" && value !== null,
-);
+export const SourceElementRef = objectRef<SourceElement>();
 
-const OverridesRef = strictRef<DrawOverrides | undefined>(
-  (v): v is DrawOverrides | undefined => v === undefined || typeof v === "object",
-);
-
-const ElementProps = Schema.Struct({ node: SourceElementRef, overrides: OverridesRef });
+const ElementProps = Schema.Struct({
+  node: SourceElementRef,
+  overrides: Schema.UndefinedOr(objectRef<DrawOverrides>()),
+});
 
 export class SeatFeature extends Feature.Service<SeatFeature>()("leaf/Seat", {
   props: ElementProps,

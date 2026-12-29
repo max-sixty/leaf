@@ -28,7 +28,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
-import { contents } from "../lib/effect-helpers.js";
+import { contents, registered } from "../lib/effect-helpers.js";
 import { nextTurn, StandingTooltips } from "../lib/tooltip.js";
 import { KEY_SCOPE } from "./keyboard/key-location.js";
 import { KeyScope } from "./keyboard/key-reading.js";
@@ -130,14 +130,11 @@ const onTooltip = (path                        ) =>
   );
 const PressAway = Subscription.make("press-away", null, () =>
   Stream.callback                         ((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() =>
-        onPress((_start, path) => {
-          if (standing.peek().size && !onTooltip(path))
-            Queue.offerUnsafe(queue, HintMessage.Pressed());
-        }),
-      ),
-      (stop) => Effect.sync(() => void stop()),
+    registered(() =>
+      onPress((_start, path) => {
+        if (standing.peek().size && !onTooltip(path))
+          Queue.offerUnsafe(queue, HintMessage.Pressed());
+      }),
     ),
   ),
 );

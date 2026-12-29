@@ -1,14 +1,10 @@
 """`leaf-dev`: developer commands loaded only when selected.
 
 Each module in `dev/ts/commands/` or `dev/leaf_dev/commands/` is a command named after
-it (`lint.ts` for `leaf-dev lint`, `setup.py` for `leaf-dev setup`), and each package
-in `dev/leaf_dev/commands/` is a group of the commands its own modules are
-(`eval/run.py` for `leaf-dev eval run`), apart from a module or package whose
-name starts with `_`, which is a private helper (`_bench/`).
-Help finds the names without importing a module, and describes each command or group by
-the first paragraph of its module's docstring or opening comment, read from source; a
-group's line names its commands. A command module defines the command or group of its
-name, which owns its options and detailed help.
+it (`lint.ts` for `leaf-dev lint`, `setup.py` for `leaf-dev setup`). Help finds the names
+without importing a module, and describes each command by the first paragraph of its
+module's docstring or opening comment, read from source. A command module defines the
+command of its name, which owns its options and detailed help.
 """
 
 import ast
@@ -17,7 +13,6 @@ import sys
 from importlib import import_module
 from pathlib import Path
 from pkgutil import iter_modules
-from types import ModuleType
 
 import click
 
@@ -39,75 +34,35 @@ def summary(source: Path) -> str:
 
 
 class DeveloperCommands(click.Group):
-    """The commands and groups one package of `leaf_dev.commands` holds."""
+    """Every command, in either language."""
 
-    def __init__(self, package: ModuleType = commands, **attrs):
-        super().__init__(**attrs)
-        self.package = package
-
-    def invoke(self, ctx: click.Context):
-        """Present a refusal from Leaf's own code as a Click error, as `leaf` does."""
-        try:
-            return super().invoke(ctx)
-        except Exception as error:
-            if type(error).__name__ == "Refused":
-                raise click.ClickException(str(error)) from error
-            raise
-
-    def entries(self) -> dict[str, bool]:
-        """Each command's name, and whether it is a group."""
+    def modules(self) -> dict[str, Path]:
+        """Each command's name, and its module."""
         python = {
-            module.name.replace("_", "-"): module.ispkg
-            for module in iter_modules(self.package.__path__)
-            if not module.name.startswith("_")
+            module.name: Path(commands.__path__[0], f"{module.name}.py")
+            for module in iter_modules(commands.__path__)
         }
-        return python | dict.fromkeys(self.typescript(), False)
-
-    def typescript(self) -> dict[str, Path]:
-        """Each command that runs on Bun, and its module."""
-        if self.package is not commands:
-            return {}
-        return {p.stem: p for p in TYPESCRIPT.glob("*.ts") if "." not in p.stem}
+        return python | {
+            p.stem: p for p in TYPESCRIPT.glob("*.ts") if "." not in p.stem
+        }
 
     def list_commands(self, ctx):
-        return sorted(self.entries())
+        return sorted(self.modules())
 
     def get_command(self, ctx, cmd_name):
-        if cmd_name in self.typescript():
+        source = self.modules().get(cmd_name)
+        if source is None:
+            return None
+        if source.suffix == ".ts":
             launcher = str(ROOT / "dev" / "leaf-dev")
             os.execv(launcher, [launcher, *sys.argv[1:]])
-        group = self.entries().get(cmd_name)
-        if group is None:
-            return None
-        module = import_module(f"{self.package.__name__}.{cmd_name.replace('-', '_')}")
-        if group:
-            return DeveloperCommands(module, name=cmd_name, help=module.__doc__)
-        for value in vars(module).values():
-            if isinstance(value, click.Command) and value.name == cmd_name:
-                return value
-        raise click.ClickException(f"{module.__name__} defines no command {cmd_name}")
+        return getattr(import_module(f"{commands.__name__}.{cmd_name}"), cmd_name)
 
     def format_commands(self, ctx, formatter):
-        ts = self.typescript()
-
-        def described(name: str) -> str:
-            if name in ts:
-                return summary(ts[name])
-            stem = Path(self.package.__path__[0], name.replace("-", "_"))
-            if not self.entries()[name]:
-                return summary(stem.with_suffix(".py"))
-            members = DeveloperCommands(
-                import_module(f"{self.package.__name__}.{name.replace('-', '_')}")
-            ).list_commands(ctx)
-            return f"{summary(stem / '__init__.py')} ({', '.join(members)})"
-
-        names = self.list_commands(ctx)
-        groups = self.entries()
-        for title, chosen in (("Commands", False), ("Groups", True)):
-            rows = [(name, described(name)) for name in names if groups[name] == chosen]
-            if rows:
-                with formatter.section(title):
-                    formatter.write_dl(rows)
+        with formatter.section("Commands"):
+            formatter.write_dl(
+                [(name, summary(path)) for name, path in sorted(self.modules().items())]
+            )
 
 
 @click.group(cls=DeveloperCommands)

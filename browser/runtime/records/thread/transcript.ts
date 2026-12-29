@@ -891,7 +891,7 @@ function rewriteControls(
       props: field,
       onEmit: (event) =>
         event._tag === "RequestedSend"
-          ? ThreadMessageMessage.Rewrote({ act: "send", value: event.raw })
+          ? ThreadMessageMessage.Rewrote({ act: "send", value: event.text })
           : undefined,
     }),
   ];
@@ -1399,10 +1399,10 @@ const ThreadMessageNoDeps = Html.component({
                     onEmit: {
                       Edited: ({ value }) =>
                         ThreadMessageMessage.Rewrote({ act: "edit", value }),
-                      RequestedSend: ({ raw, lands }) =>
+                      RequestedSend: ({ text, lands }) =>
                         ThreadMessageMessage.Rewrote({
                           act: lands ? "send" : "send-away",
-                          value: raw,
+                          value: text,
                         }),
                       PressedKey: ({ command }) =>
                         command === "message.edit.close"

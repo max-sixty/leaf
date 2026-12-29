@@ -24,6 +24,7 @@ import {
   PAGE_DRAFT,
   activeDraft,
   currentWritingPlace,
+  draftDrawing,
   keepWritingPlace,
   type AnchoredCommentBoxDraft,
   type ListedDraft,
@@ -76,7 +77,8 @@ export const sayLeftDraft = (
     const left = registry.get(leftDraftsAtom).map((draft) => {
       const { context, part } = draft;
       const { text, payload } = activeDraft(read, context) ?? {};
-      const words = text?.trim() ? inlineText(draftWords(draft, read)) : "";
+      const inkAlone = !text?.trim() && draftDrawing(payload);
+      const words = inkAlone ? "" : inlineText(draftWords(draft, read));
       // Another browser wrote it where this one has no writing place, and only a
       // comment's draft says when it was written.
       const wrote =

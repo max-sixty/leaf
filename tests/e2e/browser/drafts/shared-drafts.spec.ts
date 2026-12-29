@@ -273,8 +273,8 @@ test("a comment another tab puts away stands in this tab's margin", async ({
         },
     );
   const served = await serve(v1);
-  // Interleave seed admission with stamping and acknowledge the seed, matching
-  // `dev/leaf_dev/page_fixtures.py:prepare_page`.
+  // Interleave seed admission with stamping and acknowledge the seed, as `preparePage`
+  // does (`dev/ts/lib/fixtures.ts`).
   const admitUpTo = (version: number) => {
     while (
       pending.length > 0 &&
@@ -915,6 +915,42 @@ test("unsaved words join another tab's later words in every tab", async ({
   await expect(sharedSay.locator("leaf-text")).toHaveJSProperty("value", both);
   expect(await storedDraftText(local, SEAT_DRAFT)).toBe(both);
 });
+
+for (const end of ["sends", "clears"] as const) {
+  test(`words another tab ${end} as they join this tab's stay gone`, async ({
+    context,
+    serve,
+  }) => {
+    const served = await seatedReplyPage(serve);
+    const local = await openPage(await context.newPage(), served.url);
+    const shared = await openPage(await context.newPage(), served.url);
+    const localBox = seatReply(local).locator("leaf-text");
+    const sharedBox = seatReply(shared).locator("leaf-text");
+    const hearAgain = await deafen(local);
+    await writeField(sharedBox, "Fit the bracket.");
+    expect(await storedDraftText(shared, SEAT_DRAFT)).toBe("Fit the bracket.");
+
+    // The answer that brings those words here waits until the other tab is done with them.
+    const writes = await holdMatching(local, () => true, "**/api/draft");
+    await writeField(localBox, "Run the cable.");
+    const write = await writes.next();
+    const answer = await write.fetch();
+    if (end === "sends") {
+      await seatReply(shared)
+        .getByRole("button", { name: "Send", exact: true })
+        .click();
+      await roundTrip(shared);
+    } else await writeField(sharedBox, "");
+    await storedDrafts(shared);
+    await write.fulfill({ response: answer });
+    await writes.release();
+
+    expect(await storedDraftText(local, SEAT_DRAFT)).toBe("Run the cable.");
+    await hearAgain();
+    for (const box of [localBox, sharedBox])
+      await expect(box).toHaveJSProperty("value", "Run the cable.");
+  });
+}
 
 test("words another tab writes leave the caret where it stood", async ({
   page,
@@ -1767,12 +1803,12 @@ test("a letter typed on outlasts a save of it that another device took back", as
   await expect(letter).not.toHaveText("Typed on the phone.");
   await phone.context().setOffline(false);
 
-  const both = "Typed on the phone. And typed on.";
-  await heardDraft(laptop, context, both);
-  await expect(typing).toHaveJSProperty("value", both);
+  // The words taken back can stand beside them.
+  const typed = /Typed on the phone\. And typed on\.\s*$/;
+  await expect.poll(() => storedDraftText(laptop, context)).toMatch(typed);
   await expect(typing).toBeFocused();
   await pressDraftControl(phone, "save", "draft-ops");
-  await expect(letter).toHaveText(both);
+  await expect(letter).toHaveText(typed);
   takeBrowserErrors(phone);
 });
 

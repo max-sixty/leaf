@@ -29,6 +29,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   draftControl,
+  holdMatching,
   loseSignal,
   openPage,
   panelControl,
@@ -458,6 +459,40 @@ test.describe("kept unsent words and acts across outages", () => {
         expect(kept).toContain(SECOND);
       });
     });
+
+  test("sent words leave a second window's draft once the log takes them", async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(NOTED_PAGE);
+    await withContext(browser, async (user) => {
+      const page = await openPage(await user.newPage(), served.url);
+      await writeField(await pageComment(page), FIRST);
+      await storedDrafts(page);
+      const held = await holdMatching(page, () => true);
+      await page.keyboard.press(SEND);
+      const send = await held.next();
+      await writeField(await pageComment(page), SECOND);
+      expect(await storedDraftText(page, "general")).toBe(SECOND);
+
+      const other = await openPage(await user.newPage(), served.url);
+      const box = await pageComment(other);
+      await expect(box).toHaveJSProperty("value", `${SECOND}\n\n${FIRST}`);
+      await box.press("ControlOrMeta+End");
+      await other.keyboard.type(" Typed since.");
+      await storedDrafts(other);
+
+      await send.continue();
+      await held.release();
+      const left = `${SECOND}\n\nTyped since.`;
+      for (const each of [page, other]) {
+        await heardDraft(each, "general", left);
+        await expect(await pageComment(each)).toHaveJSProperty("value", left);
+      }
+      expect(await storedDraftText(other, "general")).toBe(left);
+      expect(await commentsOf(served)).toEqual([FIRST]);
+    });
+  });
 
   test("refused comment says not sent once across reload", async ({ page, serve }) => {
     const served = await serve(NOTED_PAGE);

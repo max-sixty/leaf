@@ -4,7 +4,7 @@
 # that page input still reaches the agent (`reached-during-verify`).
 description: parent-keeps-leaf-responsive
 metadata:
-  executor: leaf_dev.delivery_eval
+  executor: delivery
   scenario: during-work
   purpose: Answer consecutive page comments while completing a real repair and verification task.
   tags:

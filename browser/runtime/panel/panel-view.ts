@@ -423,8 +423,8 @@ const fieldBox = (
             },
             onEmit: {
               Edited: ({ value }) => FloatingPanelMessage.PageEdited({ value }),
-              RequestedSend: ({ raw, lands }) =>
-                FloatingPanelMessage.PageSent({ raw, lands }),
+              RequestedSend: ({ text, lands }) =>
+                FloatingPanelMessage.PageSent({ raw: text, lands }),
               PressedKey: () => FloatingPanelMessage.PressedSave(),
               PressedRest,
               PressedStop,

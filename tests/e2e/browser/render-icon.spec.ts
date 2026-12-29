@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import type * as RaisedErrors from "../../../dev/leaf_dev/in_page/raised_errors.ts";
+import type * as RaisedErrors from "../../../dev/in_page/raised_errors.ts";
 import { centre, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
@@ -26,9 +26,7 @@ import { hideAndShow, pasteImage, solidPng } from "./drafts/helpers.ts";
 import { appendComment, expectClose } from "./threads/support.ts";
 import { boxOf } from "./widgets/helpers.ts";
 
-const raisedErrors = inPage<typeof RaisedErrors>(
-  "dev/leaf_dev/in_page/raised_errors.js",
-);
+const raisedErrors = inPage<typeof RaisedErrors>("dev/in_page/raised_errors.js");
 
 const FIXTURE = fs.readFileSync(
   path.join(REPO_ROOT, "tests", "fixtures", "pages", "icon.html"),

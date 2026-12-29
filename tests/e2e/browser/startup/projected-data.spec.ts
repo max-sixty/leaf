@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type Locator, type Page, type Route, webkit } from "playwright/test";
-import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
+import type * as Clock from "../../../../dev/in_page/clock.ts";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as PageWords from "../../../in_page/page_words.ts";
 import type * as StartupProjectedData from "../../../in_page/startup_projected_data.ts";
@@ -71,7 +71,7 @@ interface DataWindow extends Window {
 }
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
-const clock = inPage<typeof Clock>("dev/leaf_dev/in_page/clock.js");
+const clock = inPage<typeof Clock>("dev/in_page/clock.js");
 const pageWords = inPage<typeof PageWords>("tests/in_page/page_words.js");
 const startupProjectedData = inPage<typeof StartupProjectedData>(
   "tests/in_page/startup_projected_data.js",

@@ -9,13 +9,13 @@ the tree (`pinned_copy`):
   `examples/<stem>.page/` the files of a page's own that the tree can't hold, such as
   its typefaces, `examples/data/` its larger data, and `examples/traces/` the Playwright
   archives the examples link and the manifests imported from them. An example names
-  its data or a manifest as an `asset` capture (`leaf_dev.example_data`);
+  its data or a manifest as an `asset` capture (`dev/ts/lib/fixtures.ts`);
 - `demo/` holds the README's recording and the site's card
   (`dev/ts/commands/_site/demo.ts`, published by `site demo` and `site previews`);
 - `film/` holds the film the site serves (`dev/ts/commands/_site/build.ts`), recorded and
   published by hand;
 - `evals/<case>/` holds what an instruction case hands its child
-  (`leaf_dev.commands.eval.run`).
+  (`dev/ts/commands/_eval/eval-cases.ts`).
 
 `.config/leaf-assets.json` pins one commit of the asset repository. Every checkout on
 the machine shares one download of each revision, in `CACHE`. A revision's bytes never
@@ -114,21 +114,6 @@ def pinned_assets(root: Path = ROOT) -> Path:
             if not target.is_dir():
                 _download(repository, revision, target)
     return target
-
-
-def assets_checkout(path: Path) -> Path | None:
-    """The checkout holding `path` whose `LOCK` pins its assets, or None outside any
-    checkout that pins assets, such as a scratch source."""
-    return next((up for up in path.parents if (up / LOCK).is_file()), None)
-
-
-def pinned_copy(path: Path) -> Path | None:
-    """Where the pinned assets hold `path`, a path in a checkout that keeps its bytes
-    there. The copy never changes under a pin, so its pin is what a watcher follows."""
-    checkout = assets_checkout(path)
-    if checkout is None:
-        return None
-    return pinned_assets(checkout) / path.relative_to(checkout)
 
 
 def run(*args: str, cwd: Path) -> str:

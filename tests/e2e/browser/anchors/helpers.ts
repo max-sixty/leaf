@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { JSHandle, Locator, Page } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as AnchoredBox from "../../../in_page/anchored_box.ts";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as CurrentLocation from "../../../in_page/current_location.ts";
@@ -50,7 +50,7 @@ const threadReadingInPage = inPage<typeof ThreadReading>(
   "tests/in_page/thread_reading.js",
 );
 const threadsInPanelInPage = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
+  "dev/in_page/threads_in_panel.js",
 );
 
 export const escapeHtml = (text: string): string =>

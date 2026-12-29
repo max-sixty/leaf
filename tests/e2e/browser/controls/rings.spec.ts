@@ -4,8 +4,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import type * as ControlName from "../../../../dev/leaf_dev/in_page/control_name.ts";
-import type * as FocusRings from "../../../../dev/leaf_dev/in_page/focus_rings.ts";
+import type * as ControlName from "../../../../dev/in_page/control_name.ts";
+import type * as FocusRings from "../../../../dev/in_page/focus_rings.ts";
 import type * as ControlsRings from "../../../in_page/controls_rings.ts";
 import { openPanelThread, openThreads } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -39,8 +39,8 @@ import { pageWidgets } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
-const controlName = inPage<typeof ControlName>("dev/leaf_dev/in_page/control_name.js");
-const focusRings = inPage<typeof FocusRings>("dev/leaf_dev/in_page/focus_rings.js");
+const controlName = inPage<typeof ControlName>("dev/in_page/control_name.js");
+const focusRings = inPage<typeof FocusRings>("dev/in_page/focus_rings.js");
 const controlsRings = inPage<typeof ControlsRings>("tests/in_page/controls_rings.js");
 
 const BUTTON_PAIRS_WIDGET = fs.readFileSync(

@@ -77,6 +77,13 @@ they are in and the secondary controls named below.
 
 ### Typed words survive
 
+- **The record is what was typed.** A Markdown field draws formatting over the user's
+  words, and the log holds what a plain text box would, the spaces and lines at either
+  end included. Only Return and a fence's closing marks write more, and only whitespace
+  and markers (`runtime/annotations/composing/text-field.js` lists what). The maintainer
+  chose this over keys that act on a marker as the field draws it, such as a Backspace
+  that takes a bullet whole or a Tab that nests an item. Check: the "Record" rule in
+  `tests/runtime/field-editor.test.mjs`.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.
@@ -165,7 +172,7 @@ page and never in a tooltip alone.
   a walk to another place on the page scrolls smoothly, so the reader keeps their line
   and sees which way they went. Where the page stays put and the user steps in runs, as
   through a timeline, a card's threads or a diff's folds, each step shows its result at
-  once.
+  once. What a user puts away may move as it goes, while what stays closes up at once.
 - Motion the user waits on stays under 300 ms. A result shows as soon as it is ready: a
   waiting indicator may be delayed, but never stays up for a minimum time. Typing never
   tweens the field, its box or a list it filters.

@@ -900,8 +900,9 @@
      the rest fade, so the side of the eye finds it; the user found a ring around it
      too faint there.
      The pips sit centred on the words' line, and on a long walk they narrow to share a
-     fixed strip rather than push the words out; a step redraws them at once
-     (browser/AGENTS.md, "Motion is brief"). */
+     fixed strip rather than push the words out. A step redraws them at once
+     (browser/AGENTS.md, "Motion is brief"), and only a stop that is finished moves: its
+     pip drops out from where it stood (`.lf-stop-left`). */
   .lf-fp-field .lf-stops {
     /* Each stop's share of the strip: 18px, less where more stops than fit in 180px, or
        a quarter of a narrow window, share it (`--lf-stops`, their count). */
@@ -925,6 +926,13 @@
   .lf-fp-field .lf-stops:not([data-lf-interactive]) {
     pointer-events: none;
   }
+  /* So does every strip under a finger, whose tap at the start of a reply box means to
+     write there, and whose tip covers several pips. */
+  @media (pointer: coarse) {
+    .lf-fp-field .lf-stops {
+      pointer-events: none;
+    }
+  }
   /* Interactive walk pips absorb the inter-pip gap as horizontal padding on each
      `.lf-stop-press` button wrapper (opting out of the per-button aim floor like
      `lf-deck-pip`) so there are no dead clicks between pips while the strip keeps its
@@ -941,7 +949,7 @@
     padding-inline: calc(var(--lf-stop-pitch) * 0.225);
     flex: none;
   }
-  .lf-fp-field .lf-stop-press:first-child {
+  .lf-fp-field .lf-stop-press:nth-child(1 of .lf-stop-press) {
     padding-inline-start: 0;
   }
   @media (hover: hover) {
@@ -989,6 +997,32 @@
   .lf-fp-field .lf-stop:is([data-lf-stop="draft"], [data-lf-stop="settled"])::before {
     background: none;
     box-shadow: inset 0 0 0 1.5px var(--lf-stop-ink);
+  }
+  /* A stop that has just left the walk (walk-pips.ts, `leftBar`), dropping out of the
+     strip from where it stood. It takes no room, so the pips and the words after them
+     close up in the frame of the act and nothing the user may aim at slides. */
+  .lf-fp-field .lf-stop-left {
+    position: relative;
+    inline-size: 0;
+    pointer-events: none;
+    > .lf-stop {
+      position: absolute;
+      inset-block-start: -5px;
+      inset-inline-start: calc(var(--lf-stop-pitch) * 0.225);
+      opacity: 0;
+      animation: lf-stop-leave var(--lf-motion-fold) var(--lf-motion-ease);
+    }
+    &:first-child > .lf-stop {
+      inset-inline-start: 0;
+    }
+  }
+  /* The walk came round to a stop ahead of this one, which took the current pip's width
+     (below) from it and moved the strip's end by the difference. */
+  .lf-fp-field
+    .lf-stop-press[aria-current]
+    ~ .lf-stop-left
+    > .lf-stop[data-lf-current] {
+    margin-inline-start: calc(var(--lf-stop-pitch) * 0.55 - 22px);
   }
   .lf-fp-field .lf-stop[data-lf-current] {
     inline-size: 22px;
@@ -2632,5 +2666,20 @@
     &
     .lf-floating-panel:not([data-lf-open]) {
     display: none;
+  }
+}
+/* A finished stop's pip dropping out (`.lf-stop-left`). It stands outside the rule around
+   the sheet, which no @keyframes can nest in. */
+@keyframes lf-stop-leave {
+  35% {
+    opacity: 1;
+    animation-timing-function: linear;
+  }
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 14px;
   }
 }

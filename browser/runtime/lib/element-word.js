@@ -58,12 +58,7 @@ export function addressableWord(addressable                                     
     if (role) return role;
     const word = widgetWord(tag);
     if (word) return word;
-    if (tag === "pre")
-      return addressable.children.some(
-        (child) => typeof child !== "string" && child.tag === "code",
-      )
-        ? "code"
-        : "block";
+    if (tag === "pre") return addressable.code ? "code" : "block";
     return tagWord(tag);
   }
   if (addressable.namespaceURI === SVG) return "figure";

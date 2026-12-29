@@ -154,7 +154,7 @@ test("a row's second tick says the agent has its answer", async ({
   serve,
 }) => {
   const served = await serve(branches(...FOUR), { packages: ["table"] });
-  await claimPage(served.pageDir, isolatedSession.env);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.baseUrl);
   const ONE = { drawn: "check", title: null, row: "answered" };
   const TWO = { drawn: "pickup", title: "Delivered", row: "answered, delivered" };

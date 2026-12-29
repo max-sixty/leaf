@@ -5,8 +5,8 @@ description: Coordinates a campaign on Leaf, in which sessions each answer one q
 
 # Run a campaign
 
-You coordinate the campaign. It has gone well when ordinary users meet fewer problems,
-Leaf is no harder to change, and the maintainer spent little time on it. Load
+You coordinate the campaign. A good one leaves ordinary users with fewer problems and
+Leaf no harder to change, and takes little of the maintainer's time. Load
 `/developing-leaf` for repository work.
 
 ## Start from questions
@@ -61,10 +61,14 @@ most things through issues, branches and files, and come to you for a decision.
 
 ## End
 
-A question ends with its answer or its budget. The search for faults ends when two rounds
-in a row, played in different ways, find nothing that an ordinary user would meet. The
-campaign is over once everything it left open is an issue or a question on the
-maintainer's page, and the branches whose work has landed or been dropped are gone.
+Each question ends with its answer or its budget. A search for faults never reaches a
+final answer, so end it once rounds played in different ways stop finding what an
+ordinary user would meet.
+
+When the campaign ends depends on the situation, such as the tokens left and what else
+the maintainer needs, so settle that with them. Before you close, make everything left
+open an issue or a question on their page, and remove the branches whose work has landed
+or been dropped.
 
 ## What a campaign can run
 

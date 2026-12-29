@@ -864,7 +864,7 @@ lf-fleet {
     display: flex;
     flex-direction: column-reverse;
     overflow-y: auto;
-    padding: 1rem;
+    padding: 1rem 1rem 0.5rem;
   }
 
   .lf-fleet-log > div,
@@ -911,17 +911,31 @@ lf-fleet {
     margin-inline-start: -0.25rem;
   }
 
+  /* As tall for a new message as for a reply, whose box Leaf draws with 28px above it, so
+   * the messages hold still as one gives way to the other. The line naming what a reply
+   * answers stands in those 28px. */
   .lf-fleet-foot {
     box-sizing: content-box;
     inline-size: calc(100% - 2rem);
-    padding: 0.5rem 1rem 1rem;
+    min-block-size: 70px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: end;
+    padding: 0 1rem 1rem;
+    position: relative;
   }
 
   .lf-fleet-replying {
+    position: absolute;
+    inset: 0 1rem auto;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     white-space: nowrap;
+  }
+
+  .lf-fleet-replying > .lf-fleet-word {
+    padding-block: 0;
   }
 
   .lf-fleet-replying > .lf-fleet-answers {

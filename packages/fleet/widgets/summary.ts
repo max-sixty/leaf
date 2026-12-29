@@ -8,8 +8,8 @@
  * on one.
  *
  * The chat is the Fleet page's own threads, every message in the order it was said, as
- * the maintainer picked over a list of threads (29 Dec 2026). A message that answers one
- * further up quotes it, and one written on a goal or a question names it. What the user
+ * the maintainer picked over a list of threads (29 Dec 2026). A message that goes on with a
+ * thread further up names it, and one written on a goal or a question names it. What the user
  * writes starts a thread, or, once they press Reply, answers that one: the box at the foot
  * is one or the other, so writing moves nothing they read. While the view shows it is the
  * page's reader (`PrimaryReader`), so each way Leaf has to reach a thread lands here: a
@@ -40,9 +40,9 @@ import {
 } from "/runtime/threads.js";
 import { pressAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { nextDraw } from "/runtime/lib/effect-helpers.js";
-import { quotedInline } from "/runtime/lib/inline.js";
+import { inlineText, quotedInline } from "/runtime/lib/inline.js";
 import { counted } from "/runtime/lib/words.js";
-import { draft, focusDestination, WidgetField } from "/runtime/widget-api.js";
+import { draft, focusDestination, nameOf, WidgetField } from "/runtime/widget-api.js";
 import type { SummaryGoal, SummaryQuestion } from "./model.js";
 
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
@@ -69,15 +69,13 @@ export const SummaryGoals = Schema.Array(
   }),
 );
 
-/** One message of the chat: its thread, its words, and those of the message before it in
- *  its thread (`answers`), or null for the first. */
+/** One message of the chat, and whether it is its thread's first or last. */
 const Said = Schema.Struct({
   key: Schema.String,
   thread: Schema.String,
   by: Schema.String,
   ts: Schema.String,
-  words: Schema.String,
-  answers: Schema.NullOr(Schema.String),
+  first: Schema.Boolean,
   last: Schema.Boolean,
 });
 type Said = typeof Said.Type;
@@ -114,19 +112,20 @@ const Events = UiSchema.TaggedEnum({
   Shows: { shows: SummaryShows },
 });
 
-/** The page's threads as they stand, news the reader holds back included: the goal or
- *  question each is about, by its name as the comment was made and the words quoted
- *  there, and the versions of its messages. */
+/** The page's threads as they stand, news the reader holds back included: each one's name,
+ *  the goal or question it is about, by its label as the comment was made and the words
+ *  quoted there, and the versions of its messages. */
 const Standing = UiAtom.share(
   Atom.make((get) =>
     Object.fromEntries(
-      readThreads(get).threads.map(({ key, anchor, turns }) => [
-        key,
+      readThreads(get).threads.map((thread) => [
+        thread.key,
         {
-          about: anchor?.datum ?? null,
-          name: anchor?.shown?.label ?? null,
-          quote: anchor?.quote ?? null,
-          messages: turns.map((turn) => [turn.key, turn.content_version] as const),
+          name: inlineText(nameOf(get, thread)),
+          about: thread.anchor?.datum ?? null,
+          label: thread.anchor?.shown?.label ?? null,
+          quote: thread.anchor?.quote ?? null,
+          messages: thread.turns.map((turn) => [turn.key, turn.content_version] as const),
         },
       ]),
     ),
@@ -322,7 +321,7 @@ export const Summary = Html.component({
     const said = (one: Said, before: Said | undefined) => {
       const at = h.reads.standing[one.thread];
       // A question that has gone keeps the name it had as the comment was made.
-      const about = at?.about ? (names.get(at.about) ?? at.name) : null;
+      const about = at?.about ? (names.get(at.about) ?? at.label) : null;
       const quote = at?.quote ? `: ${quotedInline(at.quote, 40)}` : "";
       return h.li
         .key(one.key)
@@ -330,22 +329,22 @@ export const Summary = Html.component({
         .attr("data-lf-said", one.thread)
         .attr("data-lf-by", one.by)
         .children(
-          one.answers === null && about
+          one.first && about
             ? h.a
                 .key("about")
                 .class("lf-fleet-about")
                 .attr("href", names.has(at!.about!) ? `#${widget}:${at!.about}` : undefined)
                 .children(`${about}${quote}`)
             : null,
-          // Where other messages came between, one names what it answers.
-          one.answers !== null && before?.thread !== one.thread
-            ? h.p.key("answers").class("lf-fleet-answers").children(quotedInline(one.answers, 60))
+          // Where other messages came between, one names the thread it goes on with.
+          at && !one.first && before?.thread !== one.thread
+            ? h.p.key("answers").class("lf-fleet-answers").children(quotedInline(at.name, 60))
             : null,
           ThreadPart(h, {
             key: "message",
             props: { kind: "message", thread: one.thread, message: one.key },
           }),
-          one.last && one.thread !== model.replying
+          one.last
             ? word("lf-fleet-word", Message.RepliedTo({ key: one.thread }))
                 .key("reply")
                 .children("Reply")
@@ -354,7 +353,7 @@ export const Summary = Html.component({
     };
 
     const chat = model.earlier ? model.chat : model.chat.slice(-SHOWN);
-    const replying = model.chat.findLast(({ thread }) => thread === model.replying);
+    const replying = model.replying === null ? null : h.reads.standing[model.replying];
     const reader = PrimaryReader({ ready: model.ready, release: model.release }).pipe(
       Mount.map((event) =>
         event._tag === "Open"
@@ -383,8 +382,7 @@ export const Summary = Html.component({
                     thread,
                     by: turn.author,
                     ts: turn.ts,
-                    words: turn.text ?? "",
-                    answers: kept[at - 1]?.text ?? null,
+                    first: at === 0,
                     last: at === kept.length - 1,
                   }));
                 })
@@ -486,7 +484,7 @@ export const Summary = Html.component({
                               .class("lf-fleet-replying")
                               .children(
                                 h.p.class("lf-fleet-answers").children(
-                                  quotedInline(replying.words, 60),
+                                  quotedInline(replying.name, 60),
                                 ),
                                 word("lf-fleet-word", Message.WantedBox()).children(
                                   "New message",
@@ -494,7 +492,7 @@ export const Summary = Html.component({
                               ),
                             ThreadPart(h, {
                               key: "reply",
-                              props: { kind: "reply", thread: replying.thread },
+                              props: { kind: "reply", thread: model.replying! },
                             }),
                           ]
                         : WidgetField(h, {

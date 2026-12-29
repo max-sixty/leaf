@@ -57,6 +57,7 @@ import {
   invalidate,
   invalidation,
   readAtom,
+  stateOf,
 
 } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -180,10 +181,26 @@ const pressOn = (path                        )        => {
 };
 const latestInput = createStateAtom                       ("key");
 const pressLedAtom = Atom.make((get) => typeof get(latestInput.atom) !== "string");
-// Whether the browser's own focus for a press went unseen, with no focus shown since.
-// Chromium then keeps focus unseen by itself until the next key, which it shows before the
-// key is heard, so this stands until that key's task ends.
-const unseenFocus = createStateAtom(false);
+// Overrides `:focus-visible` across a single task when the browser disagrees with Leaf's
+// own focus state:
+// - `"hidden"`: pointer press focus went unseen; holds `shownFocus` null across
+//   Chromium's synchronous `:focus-visible` flip on keydown until the key's task ends.
+// - an object token: `focusDestination(..., { visible: true })` landed on a control whose
+//   browser ignored `focusVisible: true` (such as a `<button>` in Chromium after a click);
+//   holds `shownFocus` on that node only until the task ends so an immediate picked
+//   command acts on it without leaving an unringed control armed afterwards.
+
+
+const focusOverrideAtom                                                   =
+  Atom.writable(
+    ()                => null,
+    (ctx, next                    ) => {
+      if (next && typeof next === "object" && "clear" in next) {
+        if (ctx.get(focusOverrideAtom) === next.clear) ctx.setSelf(null);
+      } else ctx.setSelf(next);
+    },
+  ).pipe(Atom.keepAlive);
+const focusOverride = stateOf(focusOverrideAtom);
 
 // ---------- reading them ----------
 
@@ -327,12 +344,14 @@ export const shownFocusAtom = Atom.make((get) => {
   get(focusMoved);
   const node = focused(get);
   const pressed = get(pressLedAtom);
+  const override = get(focusOverride.atom);
   return node &&
     node !== document.body &&
     node !== document.documentElement &&
     (isHTML(node, "iframe")
       ? !pressed
-      : !get(unseenFocus.atom) && node.matches(SHOWS_FOCUS))
+      : (override !== null && override !== "hidden") ||
+        (override !== "hidden" && node.matches(SHOWS_FOCUS)))
     ? node
     : null;
 });
@@ -425,7 +444,7 @@ function arrival(read          , node         , how                        )    
   if (cause) return put(node, cause);
   const input = read(latestInput.atom);
   const pressed = typeof input !== "string" && pressedOn(input, node);
-  unseenFocus.set(pressed && !node.matches(SHOWS_FOCUS));
+  focusOverride.set(pressed && !node.matches(SHOWS_FOCUS) ? "hidden" : null);
   // A press that closes a layer around the user, as light dismissal does, still takes
   // them where it lands.
   if (!pressed || !read(pressAtom)) {
@@ -518,20 +537,31 @@ export function focusDestination(
 // an earlier document, since in Chromium the user's next key then doesn't show it either.
 function placeOn(node         , showFocus         )                 {
   const shows = showFocus || !pressLed() || typesText(node);
-  if (shows) unseenFocus.set(false);
-  const asks = shows || !readAtom(unseenFocus.atom);
+  if (shows) focusOverride.set(null);
+  const asks = shows || readAtom(focusOverride.atom) !== "hidden";
   const options = { preventScroll: true, ...(asks && { focusVisible: shows }) };
-  nativeFocusTarget(node).focus(options);
+  const target = nativeFocusTarget(node);
+  // Focusing an element that already has focus is a no-op, so when a closing dialog
+  // already returned unringed focus to `node`, blur first so Firefox applies `focusVisible`.
+  if (shows && landedOn(node) && !node.matches(SHOWS_FOCUS)) target.blur();
+  target.focus(options);
   // A control that would not take focus is disabled, inert or hidden, which a stop
   // doesn't change.
   if (!landedOn(node) && drawn(node) && !node.matches(TAB_STOP)) {
     const settle = lendStop(node);
     if (settle) {
-      nativeFocusTarget(node).focus(options);
+      target.focus(options);
       settle();
     }
   }
-  if (landedOn(node)) return node;
+  if (landedOn(node)) {
+    if (showFocus && !node.matches(SHOWS_FOCUS)) {
+      const token = {};
+      focusOverride.set(token);
+      setTimeout(() => focusOverride.set({ clear: token }));
+    }
+    return node;
+  }
   // No engine focuses an element laid out `display: contents`, so the user lands on the
   // first thing it draws that takes them.
   let landed                 = null;
@@ -685,10 +715,10 @@ export const currentLocationLayer = Layer.effectDiscard(
             setTimeout(() => {
               if (
                 type === "keydown" &&
-                read(unseenFocus.atom) &&
+                read(focusOverride.atom) === "hidden" &&
                 standing(read)?.matches(SHOWS_FOCUS)
               )
-                unseenFocus.set(false);
+                focusOverride.set(null);
               look(read);
               if (read(latestInput.atom) === "tab") latestInput.set("key");
             });

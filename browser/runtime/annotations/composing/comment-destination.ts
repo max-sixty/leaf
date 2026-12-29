@@ -15,10 +15,9 @@
    placeholder (`publishInputHint`). When `c` would open a box beside a ringed target or
    an undrawn thread on one (`targetCommentHint`), the floating panel's end names that
    target with `c` (`Comment on <target>… c` / `Reply… c`) whenever no higher-priority
-   action claims the slot, rather than drawing a resting comment box in the margin. The
-   maintainer chose this model (ring-driven `c` plus panel hint, dropping the resting box
-   and unringed-click targeting) in December 2026 so `c` never silently targets an unmarked
-   control. Focus scrolled out of sight still leaves `c` on the page (`focusedPlace`). */
+   action claims the slot. The maintainer chose visible-focus `c` plus the panel hint so
+   `c` never silently targets an unmarked control. Focus scrolled out of sight leaves `c`
+   on the page (`focusedPlace`). */
 import {
   Atom,
   AtomRegistry,

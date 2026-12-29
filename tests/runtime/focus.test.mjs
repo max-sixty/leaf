@@ -1081,6 +1081,16 @@ test("unseen press focus stays hidden through Chromium's synchronous keydown fli
   await settled();
   assert.equal(shownFocus(readAtom), null);
 
+  // Fresh pointer press without reading `shownFocus` beforehand so `shownFocusAtom`
+  // must evaluate fresh during `keydown` (not return a value cached before the flip).
+  other.blur();
+  await settled();
+  pointer("pointerdown", other, "mouse");
+  other.focus();
+  pointer("pointerup", other, "mouse");
+  click(other);
+  await settled();
+
   // Chromium flips `:focus-visible` synchronously before dispatching `keydown`:
   // during keydown itself `shownFocus` still reports what was ringed before the key,
   // and once the task finishes with the ring still on the button, `shownFocus` sees it.

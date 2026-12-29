@@ -464,12 +464,15 @@ test("a declared visual part raises the same box from the keyboard", async ({
   expect(await selectedText(page)).toBe("");
   await expect(page.locator(FIELD)).toBeFocused();
 
-  // Escape hands the user back to the part, not the proxy, which shows nothing itself, and
-  // the box rests in the room beside the diagram.
+  // Escape hands the user back to the part, not the proxy, which shows nothing itself;
+  // no box rests beside the diagram, and the panel names the ringed diagram for `c`.
   await page.keyboard.press("Escape");
-  await expect(bar).toHaveAttribute("data-lf-rest", "");
+  await expect(bar).toBeHidden();
   await expect(pendingIn(start)).toHaveCount(0);
   await expect(start).toBeFocused();
+  await expect(
+    page.locator(".lf-fp-field .lf-compose-press .lf-compose-press-word"),
+  ).toHaveText("Comment on diagram…");
 });
 
 test("one semantic visual target takes one proxy and hands back its subject", async ({

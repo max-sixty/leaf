@@ -595,7 +595,7 @@ test("a command reference pick completes in one gesture and yields to a newer cl
   await openPage(page, served.url);
 
   for (const newerControl of [false, true]) {
-    await page.locator("#origin").click();
+    await tabOnto(page.locator("#origin"));
     await page.keyboard.press("?");
     const search = page.getByRole("combobox", { name: "Search commands" });
     await search.fill("comment on the control");

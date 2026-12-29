@@ -926,7 +926,7 @@ test("withdrawing a custom settlement clears the layer's mark", async ({
   );
   await expect(page.locator("#th-cache lf-proposed")).toBeHidden();
 
-  served.appendEvent({ kind: "undo", author: "user", undoes: decision.id });
+  await served.appendEvent({ kind: "undo", author: "user", undoes: decision.id });
   await told(page);
   await expect(page.locator("#th-cache [data-decision]")).toHaveAttribute(
     "data-decision",

@@ -47,7 +47,9 @@ const scrollTop = (page: Page) =>
 /** The user asks a follow-up in the open card on the introduction. */
 async function askInCard(page: Page, serve: ServeFixture, asks = "") {
   const served = await serve(garden("", asks));
-  const root = appendComment(served, "Which way do they face?", { anchor: ABOUT });
+  const root = await appendComment(served, "Which way do they face?", {
+    anchor: ABOUT,
+  });
   await openPage(page, served.baseUrl);
   await openMarginCard(page, root, "intro");
   const card = page.locator(".lf-margin-preview");
@@ -68,7 +70,7 @@ async function answerElsewhere(
 ) {
   await saveSource(served, page, source);
   await expect(page.locator("#added")).toBeAttached();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     agent: "Claude",
@@ -155,7 +157,7 @@ test.describe("a card whose thread an answer moved is still at the words it stan
     { tag },
     async ({ page, serve }) => {
       const asked = await askInCard(page, serve);
-      const beside = appendComment(asked.served, "How long are they?", {
+      const beside = await appendComment(asked.served, "How long are they?", {
         anchor: ABOUT,
       });
       await answerElsewhere(page, asked);
@@ -219,7 +221,7 @@ test("a reload leaves the page where it stands under a card its answers made tal
   // No room beside the words, so the card stands over or under them.
   await page.setViewportSize({ width: 760, height: 800 });
   const served = await serve(garden());
-  const root = appendComment(served, "Which way do they face?", {
+  const root = await appendComment(served, "Which way do they face?", {
     anchor: { element: "p3", quote: "The soil near the fence" },
   });
   await openPage(page, served.baseUrl);
@@ -231,7 +233,7 @@ test("a reload leaves the page where it stands under a card its answers made tal
   await cardAtRest(page);
   const opened = (await marginCard(page, root).boundingBox())!.height;
   for (const text of ["South.", "The ones by the gate face east."])
-    appendAgentReply(served, root, `${text} ${PARAGRAPH.slice(0, 106)}`);
+    await appendAgentReply(served, root, `${text} ${PARAGRAPH.slice(0, 106)}`);
   await told(page);
   await rendered(page);
   await cardAtRest(page);

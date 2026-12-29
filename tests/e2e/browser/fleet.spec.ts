@@ -14,7 +14,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { samplePng } from "../harness/rings.ts";
-import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
+import { leafPage, type ServedPage } from "../harness/serve.ts";
 import {
   holdFetches,
   openPage,
@@ -218,14 +218,16 @@ async function answer(
   const request = (await requested(served, verb))[0]!["request"] as string;
   const { line, failed, title, text } = said;
   const words = ["--title", title, "--text", text, "--question"];
-  const created = await runLeaf(["thread", "create", served.pageDir, ...words], env);
-  const { id } = JSON.parse(created) as { id: string };
+  const { id } = await served.leafJson<{ id: string }>(
+    ["thread", "create", served.pageDir, ...words],
+    { env },
+  );
   const answers = JSON.stringify({
     answers: { [request]: { thread: id, line, failed } },
   });
-  await runLeaf(
+  await served.run(
     ["data", "set", served.pageDir, "fleet-answers", "--text", answers],
-    env,
+    { env },
   );
 }
 
@@ -1909,7 +1911,6 @@ test.describe("the summary", () => {
   };
 
   test("a question asked beside what each session is on is answered there", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1925,10 +1926,14 @@ test.describe("the summary", () => {
         },
       ],
     };
-    await runLeaf(
-      ["data", "set", served.pageDir, "fleet-order", "--text", JSON.stringify(order)],
-      isolatedSession.env,
-    );
+    await served.run([
+      "data",
+      "set",
+      served.pageDir,
+      "fleet-order",
+      "--text",
+      JSON.stringify(order),
+    ]);
     await listPages(page, PAGES);
     await openPage(page, served.url);
     await page.getByRole("button", { name: "Summary" }).click();
@@ -1949,7 +1954,7 @@ test.describe("the summary", () => {
     const asked = (await served.readEvents()).find(
       (event) => event["text"] === "what does the bracket hold?",
     ) as unknown as { readonly id: string };
-    appendAgentReply(served, asked.id, "The baffle, 40 cm under the tray.");
+    await appendAgentReply(served, asked.id, "The baffle, 40 cm under the tray.");
     await expect(row).toContainText("40 cm under the tray");
     expect((await foot.boundingBox())!.y).toBe(stood);
 
@@ -1963,9 +1968,9 @@ test.describe("the summary", () => {
   });
 
   /** Questions the user asked on Fleet's page, oldest first. */
-  const askEarlier = (served: ServedPage, questions: readonly string[]) => {
+  const askEarlier = async (served: ServedPage, questions: readonly string[]) => {
     for (const [n, text] of questions.entries())
-      served.appendEvent({
+      await served.appendEvent({
         id: `asked-${n}`,
         kind: "comment",
         author: "user",
@@ -1984,8 +1989,8 @@ test.describe("the summary", () => {
       async ({ page, serve }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         const served = await serve(FLEET, ON_FLEET);
-        askEarlier(served, ["did it merge?", "when does the census run?"]);
-        appendAgentReply(served, "asked-1", "Twice a night.");
+        await askEarlier(served, ["did it merge?", "when does the census run?"]);
+        await appendAgentReply(served, "asked-1", "Twice a night.");
         await listPages(page, PAGES);
         await openPage(page, withPage(served.url, "summary"));
         const row = summaryOf(page).question("when does the census run?");
@@ -2006,7 +2011,7 @@ test.describe("the summary", () => {
         await sending(page, "the reply", () => page.keyboard.press("Enter"));
         await told(page);
         expect(await middle(words)).toBe(stood);
-        appendAgentReply(served, "asked-1", "Yes. ".repeat(80));
+        await appendAgentReply(served, "asked-1", "Yes. ".repeat(80));
         await expect(row).toContainText("Yes. Yes.");
         await told(page);
         expect(await middle(words)).toBe(stood);
@@ -2111,8 +2116,8 @@ test.describe("the summary", () => {
 
   test("a cut answer is a preview that a press opens", async ({ page, serve }) => {
     const served = await serve(FLEET, ON_FLEET);
-    askEarlier(served, ["when does the census run?"]);
-    appendAgentReply(
+    await askEarlier(served, ["when does the census run?"]);
+    await appendAgentReply(
       served,
       "asked-0",
       `${"Twice a night. ".repeat(60)}[The schedule](https://example.com/schedule)`,
@@ -2133,7 +2138,7 @@ test.describe("the summary", () => {
     await page.setViewportSize({ width: 1440, height: 480 });
     const served = await serve(FLEET, ON_FLEET);
     const asked = ["one?", "two?", "three?", "four?", "five?"];
-    askEarlier(served, asked);
+    await askEarlier(served, asked);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
     const { view, question } = summaryOf(page);
@@ -2151,7 +2156,7 @@ test.describe("the summary", () => {
     serve,
   }) => {
     const served = await serve(FLEET, ON_FLEET);
-    askEarlier(served, ["is the sweep on?"]);
+    await askEarlier(served, ["is the sweep on?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
     const { view, question, entry } = summaryOf(page);

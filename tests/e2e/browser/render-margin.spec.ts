@@ -110,14 +110,14 @@ function readCardBesidePanel(page: Page) {
 
 async function serveLongThreadOnP2(serve: ServeFixture, source: string) {
   const served = await serve(source);
-  const q = served.appendEvent({
+  const q = await served.appendEvent({
     kind: "comment",
     revision: 1,
     author: "agent",
     text: "Should the second paragraph come first?",
     anchor: { element: "p2" },
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     revision: 1,
     author: "agent",
@@ -486,17 +486,19 @@ async function serveCardThreads(serve: ServeFixture) {
   const served = await serve(THREAD_CARD_PAGE, {
     files: { [`media/${image}`]: fs.readFileSync(path.join(exampleMediaDir(), image)) },
   });
-  const textThread = served.appendEvent({
-    kind: "comment",
-    revision: 1,
-    author: "agent",
-    text: "I moved the practice exercise before lunch and left the rest of the agenda unchanged.",
-    anchor: {
-      element: "thread-text",
-      quote: "The sample agenda has room for one more topic.",
-    },
-  }).id;
-  served.appendEvent({
+  const textThread = (
+    await served.appendEvent({
+      kind: "comment",
+      revision: 1,
+      author: "agent",
+      text: "I moved the practice exercise before lunch and left the rest of the agenda unchanged.",
+      anchor: {
+        element: "thread-text",
+        quote: "The sample agenda has room for one more topic.",
+      },
+    })
+  ).id;
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: textThread,
@@ -504,22 +506,24 @@ async function serveCardThreads(serve: ServeFixture) {
     question: true,
     text: `The pasted image stays inside this thread. Does this crop show enough of the room, or should I reshoot it wider?\n\n![Pasted image](/media/${image})`,
   });
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "agent",
     parent: textThread,
     revision: 1,
     text: "I also added the room number to the agenda. The image question above still needs your answer.",
   });
-  const crowdedThread = served.appendEvent({
-    kind: "comment",
-    revision: 1,
-    author: "agent",
-    text: "Which space is easier to find? This thread shares its target with the decision and reaction controls.",
-    anchor: { element: "crowded" },
-  }).id;
+  const crowdedThread = (
+    await served.appendEvent({
+      kind: "comment",
+      revision: 1,
+      author: "agent",
+      text: "Which space is easier to find? This thread shares its target with the decision and reaction controls.",
+      anchor: { element: "crowded" },
+    })
+  ).id;
   for (const emoji of ["👍", "❌"]) {
-    served.appendEvent({
+    await served.appendEvent({
       kind: "comment",
       revision: 1,
       author: "user",

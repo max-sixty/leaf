@@ -18,7 +18,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS } from "../../harness/session.ts";
 import { changeBars } from "../../harness/change-bars.ts";
 import {
@@ -64,7 +64,6 @@ interface LiveProbeWindow extends Window {
 }
 
 test("the live page adopts a revision and stamps it without replacing main", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -153,10 +152,7 @@ test("the live page adopts a revision and stamps it without replacing main", asy
   await page.evaluate(() => {
     (window as LiveProbeWindow).__leafMain = document.querySelector("main");
   });
-  await runLeaf(
-    ["page", "stamp", served.pageDir, "--text", "new findings"],
-    isolatedSession.env,
-  );
+  await served.run(["page", "stamp", served.pageDir, "--text", "new findings"]);
   await told(page);
   await expect(
     (await panelControl(page, "versions")).locator(".lf-fp-value"),
@@ -176,7 +172,6 @@ test("the live page adopts a revision and stamps it without replacing main", asy
 });
 
 test("stamped live draft and its unstamped view keep distinct menu rows", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -184,10 +179,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
   await openPage(page, served.baseUrl);
 
   await saveSource(served, page, LIVE_V2);
-  await runLeaf(
-    ["page", "stamp", served.pageDir, "--text", "second"],
-    isolatedSession.env,
-  );
+  await served.run(["page", "stamp", served.pageDir, "--text", "second"]);
   await told(page);
 
   await page.locator("#live-reading").click({ clickCount: 3 });
@@ -495,7 +487,7 @@ for (const where of ["page", "reply", "passage"] as const) {
   test(
     `version ready while writing in panel waits beside Open latest (${where})`,
     where === "page" ? { tag: "@webkit" } : {},
-    async ({ isolatedSession, page, serve }) => {
+    async ({ page, serve }) => {
       const version = (source: string, mark: string) =>
         executableRevision(
           where === "passage"
@@ -505,20 +497,16 @@ for (const where of ["page", "reply", "passage"] as const) {
         );
 
       const served = await serve(version(LIVE_V1, "one"));
-      const rootOut = await runLeaf(
-        [
-          "thread",
-          "create",
-          served.pageDir,
-          "--title",
-          "Day",
-          "--text",
-          "Which day?",
-          "--question",
-        ],
-        isolatedSession.env,
-      );
-      const rootId = (JSON.parse(rootOut) as { id: string }).id;
+      const { id: rootId } = await served.leafJson<{ id: string }>([
+        "thread",
+        "create",
+        served.pageDir,
+        "--title",
+        "Day",
+        "--text",
+        "Which day?",
+        "--question",
+      ]);
 
       await openPage(page, served.baseUrl);
       if (where === "reply") {
@@ -678,14 +666,14 @@ for (const layout of ["expanded", "bottom-seat", "top-seat"] as const) {
         executableRevision(source.replace("<body>", `<body>${seatBar}`), mark);
 
       const served = await serve(version(LIVE_V1, "one"));
-      const root = served.appendEvent({
+      const root = await served.appendEvent({
         kind: "comment",
         author: "user",
         revision: 1,
         text: "Long thread opening for tall-panel headroom check.",
       });
       for (let i = 1; i <= 20; i += 1) {
-        served.appendEvent({
+        await served.appendEvent({
           kind: "reply",
           author: i % 2 === 1 ? "agent" : "user",
           ...(i % 2 === 1 ? { agent: "Codex" } : {}),
@@ -745,7 +733,7 @@ test(
   { tag: "@webkit" },
   async ({ browser, serve }) => {
     const served = await serve(executableRevision(LIVE_V1, "one"));
-    const root = served.appendEvent({
+    const root = await served.appendEvent({
       kind: "comment",
       author: "user",
       revision: 1,
@@ -1261,7 +1249,7 @@ test("a live revision preserves a reply after native tab", async ({ page, serve 
     '<lf-option id="yes">Yes</lf-option></lf-options></lf-group>';
   const second = first.replace("</main>", `${question}</main>`);
   const served = await serve(first);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,

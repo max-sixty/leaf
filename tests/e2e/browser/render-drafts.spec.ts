@@ -72,7 +72,7 @@ test("executable revision keeps a reader who scrolled away from their reply", as
         text: `Opening. ${LANDING_WORDS}`,
       },
       ...Array.from({ length: 23 }, (_, i) => ({
-        kind: "reply",
+        kind: "reply" as const,
         ...(i % 2 === 0
           ? { author: "agent" as const, agent: "Codex" }
           : { author: "user" as const }),

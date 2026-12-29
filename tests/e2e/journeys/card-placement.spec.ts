@@ -337,7 +337,7 @@ for (const [kind, { source, targets }] of Object.entries(PLACES))
         ? await serve(source)
         : await serve.authored("release-notes");
       for (const element of targets) {
-        const { id } = served.appendEvent({
+        const { id } = await served.appendEvent({
           kind: "comment",
           author: "user",
           revision: 1,

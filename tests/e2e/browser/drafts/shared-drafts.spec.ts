@@ -28,7 +28,12 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { JOURNEY_V1, QUESTION_PAGE } from "../../harness/pages.ts";
-import { LONG_PAGE, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
+import {
+  LONG_PAGE,
+  type SeedEvent,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
@@ -93,7 +98,7 @@ function expectDistinctAttempts(
 
 async function seatedReplyPage(serve: ServeFixture): Promise<ServedPage> {
   const served = await serve(SEATED_QUESTION_PAGE);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     id: SEAT_THREAD,
     author: "user",
@@ -264,34 +269,26 @@ test("a comment another tab puts away stands in this tab's margin", async ({
     .readFileSync(path.join(examples, "review-a-plan.jsonl"), "utf8")
     .split("\n")
     .filter((line) => line.trim().length > 0)
-    .map(
-      (line) =>
-        JSON.parse(line) as {
-          readonly kind: string;
-          readonly author: "user" | "agent" | "page";
-          readonly revision?: number;
-          readonly [key: string]: unknown;
-        },
-    );
+    .map((line) => JSON.parse(line) as SeedEvent & { readonly revision?: number });
   const served = await serve(v1);
   // Interleave seed admission with stamping and acknowledge the seed, as `preparePage`
   // does (`dev/ts/lib/fixtures.ts`).
-  const admitUpTo = (version: number) => {
+  const admitUpTo = async (version: number) => {
     while (
       pending.length > 0 &&
       (pending[0]!.revision === undefined || pending[0]!.revision <= version)
     ) {
-      served.appendEvent(pending.shift()!);
+      await served.appendEvent(pending.shift()!);
     }
   };
-  admitUpTo(1);
+  await admitUpTo(1);
   await served.publish(2, v2, "Earlier draft");
-  admitUpTo(2);
+  await admitUpTo(2);
   await served.publish(3, v3, "Draft as authored");
-  admitUpTo(3);
+  await admitUpTo(3);
   expect(pending).toEqual([]);
   const allEvents = await served.readEvents();
-  served.appendEvent({
+  await served.appendEvent({
     kind: "ack",
     author: "page",
     attention: false,
@@ -416,7 +413,9 @@ for (const [act, ended] of [
     { tag: ["@firefox", "@webkit"] },
     async ({ browser, page, serve }) => {
       const served = await serve(JOURNEY_V1);
-      const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+      const said = await appendComment(served, "Fit the north bracket.", {
+        id: "said",
+      });
       const open = async (on: Page) => {
         const message = (await openPanelThread(on, said)).locator(
           `.lf-msg[data-lf-event="${said}"]`,
@@ -686,7 +685,7 @@ test("a question reply and a general comment each append one event across tabs",
   serve,
 }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1243,7 +1242,7 @@ test("the log taking an older attempt leaves a newer generation standing", async
   await writeField(currentSay.locator("leaf-text"), newer);
   await expect(staleSay.locator("leaf-text")).toHaveJSProperty("value", old);
 
-  served.appendEvent({
+  await served.appendEvent({
     kind: "reply",
     author: "user",
     revision: 1,
@@ -1279,7 +1278,7 @@ test("an intentional later identical reply gets a fresh attempt", async ({
   serve,
 }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  const root = served.appendEvent({
+  const root = await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,
@@ -1691,7 +1690,7 @@ for (const subject of ["letter", "comment"] as const) {
     serve,
   }) => {
     const served = await serve(JOURNEY_V1);
-    const said = appendComment(served, "Fit the north bracket.", { id: "said" });
+    const said = await appendComment(served, "Fit the north bracket.", { id: "said" });
     const laptop = await openPage(await browser.newPage(), served.url);
     const phone = await openPage(await browser.newPage(), served.url);
     const context = subject === "letter" ? "widget:edit:draft-ops" : `rewrite:${said}`;

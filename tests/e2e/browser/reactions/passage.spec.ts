@@ -77,7 +77,7 @@ test("a late reaction in force does not move the readable column", async ({
   await openPage(page, served.url);
   await resized(page, 1440, 900);
   const column = await readMainColumn(page);
-  served.appendEvent({
+  await served.appendEvent({
     kind: "comment",
     author: "user",
     revision: 1,

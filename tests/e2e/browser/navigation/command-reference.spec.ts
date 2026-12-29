@@ -757,7 +757,7 @@ test("question mark, quick shortcuts, meta announcement, and held enter on searc
 
 test("the reference lists only what works where it opened", async ({ page, serve }) => {
   const served = await serve(NOTED_PAGE);
-  const threadId = served.appendEvent(userComment("A thought.")).id;
+  const threadId = (await served.appendEvent(userComment("A thought."))).id;
   await openPage(page, served.url);
   const reference = page.locator(".lf-command-reference");
   const resolve = reference.locator(
@@ -795,7 +795,7 @@ test("nested scopes list each key where it lands and open from both menu routes"
   serve,
 }) => {
   const served = await serve(NOTED_PAGE);
-  appendComment(served, "Which passage?", { anchor: { element: "p1" } });
+  await appendComment(served, "Which passage?", { anchor: { element: "p1" } });
   await openPage(page, served.url);
   await nestScopes(page);
   const reference = page.locator(".lf-command-reference");
@@ -1044,7 +1044,7 @@ for (const route of ["a click", "the icon's key", "a Go-to code"] as const)
     async ({ page, serve }) => {
       const served = await serve(PLACES_PAGE);
       for (const element of ["p1", "beta"])
-        appendComment(served, `On ${element}`, { anchor: { element } });
+        await appendComment(served, `On ${element}`, { anchor: { element } });
       await openPage(page, served.url);
       const openMenu = async () => {
         if (route === "a click") return void (await panelMenu(page));
@@ -1375,8 +1375,8 @@ for (const handler of Object.keys(PAGE_HANDLERS) as (keyof typeof PAGE_HANDLERS)
     { tag: handler === "plain" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const served = await serve(NOTED_PAGE);
-      const first = served.appendEvent(userComment("The first thought.")).id;
-      const second = served.appendEvent(userComment("The second thought.")).id;
+      const first = (await served.appendEvent(userComment("The first thought."))).id;
+      const second = (await served.appendEvent(userComment("The second thought."))).id;
       await openPage(page, served.url);
       const attach = PAGE_HANDLERS[handler];
       if (attach) await page.evaluate(attach);

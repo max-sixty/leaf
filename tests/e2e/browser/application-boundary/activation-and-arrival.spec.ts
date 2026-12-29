@@ -132,7 +132,7 @@ for (const { name, reader, travel, from, interrupt, throttle } of [
         reader,
       });
       if (!reader)
-        served.appendEvent({
+        await served.appendEvent({
           id: "anchored",
           kind: "comment",
           author: "agent",

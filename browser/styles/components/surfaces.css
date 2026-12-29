@@ -748,16 +748,14 @@ summary {
     --lf-more-mask: initial;
   }
 }
-/* A thread and a comment box's draft scroll under one bar, so Send changes nothing
+/* A thread and a draft in a text box scroll under one bar, so Send changes nothing
    there. No gutter is reserved before it scrolls. Deliberate visual tradeoff: this pale
    thumb falls below WCAG's usual 3:1 contrast guidance for custom controls, chosen to
    keep the card's chrome quiet. Native scrolling, hiding, and hover widening remain
    browser-controlled. */
 .lf-margin-thread .lf-thread-transcript,
 .lf-fp-view[data-lf-route="thread"],
-.lf-anchored-comment-box:not([data-lf-presentation="inline"])
-  .lf-compose-field
-  > leaf-text {
+.lf-compose-field > leaf-text {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper)) transparent;
 }

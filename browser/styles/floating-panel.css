@@ -708,10 +708,9 @@
     display: block;
   }
   .lf-fp-field .lf-compose-field > leaf-text {
+    /* No scrollbar, whose overlay flashed with every line the field scrolled to, and
+       which a press's reach for a finger drew on Android beside an empty field. */
     scrollbar-width: none;
-    /* Half the window that shows, or of the room a phone's thread has: a long comment
-       reads whole before the field scrolls. */
-    max-height: calc(min(var(--lf-fp-shown), var(--lf-thread-room, 100dvh)) / 2);
   }
   /* While widening or narrowing plays (`box-motion.ts`), let `.lf-fp-inner`
      and (in a bare row, or while resizing the reply row) the compose chain fill the
@@ -752,28 +751,6 @@
        ends at the field's own edge. */
     --lf-compose-pad-inline-end: var(--lf-fp-text-edge);
     --lf-field-ground: var(--lf-fp-surface);
-  }
-  /* Words running past the field's top or bottom edge fade into it, so a glance says
-     there is more above or below. The field draws no scrollbar, whose overlay flashed
-     with every line it scrolled to, and which a press's reach for a finger drew on
-     Android beside an empty field. The field says which edges words run past
-     (text-field.js, `more-above`, `more-below`). */
-  .lf-fp-field .lf-compose-field > leaf-text:state(overflows) {
-    --lf-fp-fade-top: 0px;
-    --lf-fp-fade-bottom: 0px;
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 var(--lf-fp-fade-top),
-      #000 calc(100% - var(--lf-fp-fade-bottom)),
-      transparent 100%
-    );
-  }
-  .lf-fp-field .lf-compose-field > leaf-text:state(more-above) {
-    --lf-fp-fade-top: 16px;
-  }
-  .lf-fp-field .lf-compose-field > leaf-text:state(more-below) {
-    --lf-fp-fade-bottom: 16px;
   }
   /* The empty field's words read dimmer than anything written in it, in every empty
      box's face (`--lf-quiet`, text-field.js): the agent's status, whose turn a thread is,

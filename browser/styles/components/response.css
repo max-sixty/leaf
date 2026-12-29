@@ -68,12 +68,27 @@ leaf-composition-field,
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  max-height: 50vh;
+  /* A draft reads whole up to half the window the user can see, which a phone's keyboard
+     cuts short, or half the room a phone's thread has (floating-panel.css). */
+  max-height: calc(
+    min(100dvh - var(--lf-keyboard-height, 0px), var(--lf-thread-room, 100dvh)) / 2
+  );
   padding-block: var(--lf-compose-pad-block);
   padding-inline: var(--lf-compose-pad-inline-start) var(--lf-compose-pad-inline-end);
   overflow-y: auto;
   &:state(slot-held) {
     overflow: visible;
+  }
+  /* Then its words fade out where they run on past its top or foot (text-field.js), as
+     a thread's messages do (surfaces.css), so a glance says there is more. */
+  &:state(overflows) {
+    mask-image: linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000));
+  }
+  &:state(more-above) {
+    --lf-more-up: transparent, #000 16px;
+  }
+  &:state(more-below) {
+    --lf-more-down: #000 calc(100% - 16px), transparent;
   }
 }
 /* A field's ring says the caret is in its words. A field the user stands on rather
@@ -552,7 +567,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    (`--lf-line`), less the room those lines already keep
    (`--lf-thread-text-pad-block`, as a margin card's do). So opening it adds nothing to
    the message's height, however long the message is, and the field has no maximum
-   height. Under a reply box's cap of half the window (controls.css), a longer
+   height. Under a reply box's cap of half the window (above), a longer
    message's rewrite would be shorter than the message, and its first lines would
    scroll out of sight under the frame. Where the rewrite is taller than the thread's
    view, the view scrolls to the caret (message-edit.js, `revealEditor`). Discard and

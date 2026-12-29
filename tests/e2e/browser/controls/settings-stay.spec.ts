@@ -33,8 +33,9 @@ ${paragraphs(12)}<p id="listed-result">The result, further down the list</p></di
 <p><input id="step" type="radio" aria-label="Step two">
   <button id="next" type="button">Next step</button></p>
 <p><a id="link" href="#far">Far away</a></p>
+<div class="clipped"><p class="wide">Wider than the page</p>
 <details name="one" open><summary>First</summary><p class="tall">First body</p></details>
-<details name="one"><summary id="second">Second</summary><p class="tall">Second body</p></details>
+<details name="one"><summary id="second">Second</summary><p class="tall">Second body</p></details></div>
 ${paragraphs(3)}
 <iframe id="frame" title="Preview" srcdoc="${FRAME}"></iframe>
 ${paragraphs(20)}<h2 id="far">Far away</h2>${paragraphs(20)}
@@ -63,6 +64,7 @@ ${paragraphs(20)}<h2 id="far">Far away</h2>${paragraphs(20)}
     head:
       "<style>.tall { block-size: 400px } iframe { inline-size: 100%; block-size: 300px }" +
       " #list { block-size: 150px; overflow: auto }" +
+      " .clipped { overflow-x: hidden } .wide { inline-size: 120% }" +
       " #bar { position: sticky; inset-block-end: 0 }</style>",
   },
 );

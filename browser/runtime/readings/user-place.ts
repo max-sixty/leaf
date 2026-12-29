@@ -98,7 +98,7 @@ import {
   layoutWindow,
   placeBox,
   placeHolder,
-  scrollsContent,
+  scrollContainer,
   seenRect,
   showsContents,
   shownWindow,
@@ -145,6 +145,7 @@ import { PRESSES, SETTINGS } from "../dom/control-selectors.js";
 import { browserScrolls, finishGlides, watchScrolls } from "../dom/arrivals.js";
 import { pointerAt, pointerRestsAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { scrollLimit } from "../lib/scroll-range.js";
 import { SetByLeaf } from "../lib/widget-events.js";
 
 // The box a control stands at, where a rule names one, as a hidden stand-in stands where
@@ -654,8 +655,10 @@ function holdSetting(control: Element | null, ended: () => void) {
   const boxes = [...scrollersOf(place)];
   if (!place || boxes.some(browserScrolls)) return null;
   // A box the page's CSS makes scroll, or clips so that only code scrolls it, goes where
-  // the page's code scrolls it, so the box is what stays (reading-regions.js).
-  for (const box of scrollChainOf(placeHolder(place), scrollsContent)) {
+  // the page's code scrolls it, so the box is what stays (reading-regions.js). A box with
+  // nowhere to go down, as a wrapper clipping only its width, carries nothing.
+  const goesDown = (box: Element) => scrollContainer(box) && scrollLimit(box) > 0;
+  for (const box of scrollChainOf(placeHolder(place), goesDown)) {
     if (box === boxes[0]) break;
     place = box;
   }

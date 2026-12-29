@@ -2028,9 +2028,7 @@ export const Playground = Html.component({
             type: "button",
             style: asPicked(node, sets),
             ...(laidOut && { class: actionClass("word", node.attrs.class) }),
-            "aria-pressed": String(
-              Object.keys(sets).length > 0 && holds(values, sets),
-            ),
+            "aria-pressed": String(Object.keys(sets).length > 0 && holds(values, sets)),
           },
         }),
       );

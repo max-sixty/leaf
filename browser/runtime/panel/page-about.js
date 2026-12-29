@@ -22,15 +22,23 @@ import {                readAtom } from "../base/state-atom.js";
 import { focused } from "../dom/focus.js";
 import { handBack } from "../readings/let-go.js";
 import { layoutWindow } from "../dom/geometry.js";
-import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { actionPress, offerAttributes, pressAttributes } from "../lib/controls.js";
 import { actionClass } from "../lib/control-faces.js";
-import { elementRef, noop } from "../lib/effect-helpers.js";
+import { noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../lib/symbols.js";
 import { counted } from "../lib/words.js";
-import { handOn } from "../records/dialog-opening.js";
+import {
+  DialogEvents,
+  ElementRefSchema,
+  EntryPlaceSchema,
+  dialogSlot,
+  handOn,
+  keepPlace,
+  modalDialog,
+  placeHere,
+} from "../records/dialog-opening.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
@@ -195,23 +203,27 @@ const AboutRow = Schema.Struct({
   note: Schema.optional(Schema.String),
 });
 
-const About = {
+const AboutOpeningSchema = Schema.Struct({
+  key: Schema.Number,
   report: Schema.String,
   rows: Schema.Array(AboutRow),
-  returnTo: Schema.NullOr(elementRef()),
-};
-export const aboutOpening = Atom.make
+  returnTo: Schema.NullOr(ElementRefSchema),
+  place: EntryPlaceSchema,
+});
 
-         (null).pipe(Atom.keepAlive);
+const aboutOpening = Atom.make                     (null).pipe(Atom.keepAlive);
 
 const openingAbout = Atom.writable(
   () => null,
   (context, _      ) => {
     const get           = (atom) => context.get(atom);
+    const current = context.get(aboutOpening);
     context.set(aboutOpening, {
+      key: (current?.key ?? 0) + 1,
       report: aboutReport(get, get(errorsAtom)),
       rows: aboutRows(get),
       returnTo: focused(get),
+      place: placeHere(),
     });
   },
 );
@@ -252,15 +264,16 @@ const ABOUT_SCOPE           = {
 };
 
 const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
-const AboutEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 
 
 const DialogRef = Html.ref("About.dialog", "dialog");
 const CloseRef = Html.ref("About.close", "button");
 
+export const KeepPlace = keepPlace("About.place", aboutOpening);
+
 const DismissAbout = Command.make(
   "About.dismiss",
-  { args: { returnTo: About.returnTo } },
+  { args: { returnTo: Schema.NullOr(ElementRefSchema) } },
   ({ returnTo }) =>
     handOn(readAtom, DialogRef, () => handBack(returnTo)).pipe(
       Effect.as(Component.noop),
@@ -297,10 +310,10 @@ const rowView = (h   , { label, value, copies, note }                      ) =>
 
 export const AboutPage = Html.component({
   name: "AboutPage",
-  props: Schema.Struct(About),
+  props: Schema.Struct({ opening: AboutOpeningSchema }),
   model: Schema.Struct({ closing: Schema.Boolean }),
   message: AboutMessage,
-  events: AboutEvents,
+  events: DialogEvents,
 }).make({
   init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
@@ -308,55 +321,58 @@ export const AboutPage = Html.component({
       $.model.closing
         ? $.model
         : $.evolve({ closing: true }).run(
-            DismissAbout.make({ returnTo: $.props.returnTo }),
+            DismissAbout.make({ returnTo: $.props.opening.returnTo }),
           ),
-    Closed: ($) => $.emit(AboutEvents.RequestedClose()),
+    Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, { closing }) =>
-    h.dialog
-      .ref(DialogRef)
-      .class("lf-ui lf-about-dialog")
-      .attr("aria-label", "About this page")
-      .modal(!closing)
-      .on("cancel", AboutMessage.Dismissed(), { preventDefault: "always" })
-      .on("close", AboutMessage.Closed())
-      .attr(KEY_SCOPE, ABOUT_SCOPE.scope)
-      .children(
-        KeyScopeRows(h, {
-          key: "keys",
-          props: { scope: ABOUT_SCOPE },
-          onEmit: { Pressed: () => AboutMessage.Dismissed() },
-        }),
-        h.div.class("lf-dialog-head").children(
-          h.strong.class("lf-dialog-title").children("About this page"),
-          actionPress(
-            h,
-            "symbol",
-            "",
-            "Close About this page",
-            { key: "close", action: "close" },
-            (press) => press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
-          ),
-        ),
-        h.div.class("lf-about-body").children(
-          h.pre.class("lf-about-report").children(h.props.report),
-          h.div.class("lf-about-acts").children(
-            h.button
-              .attrs(pressAttributes("commit"))
-              .onMount(copying(h.props.report, "Report"))
-              .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy report"),
-            h.a
-              .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
-              .attr("href", issueAddress(h.props.report))
-              .attr("target", "_blank")
-              .attr("rel", "noreferrer")
-              .children("Open an issue"),
-          ),
-          h.props.rows.length
-            ? h.dl
-                .class("lf-facts lf-about-rows")
-                .children(h.props.rows.map((row) => rowView(h, row)))
-            : null,
+    modalDialog(h, {
+      ref: DialogRef,
+      className: "lf-about-dialog",
+      label: "About this page",
+      scope: ABOUT_SCOPE.scope,
+      open: !closing,
+      onCancel: AboutMessage.Dismissed(),
+      onClose: AboutMessage.Closed(),
+      place: KeepPlace({ key: h.props.opening.key }),
+    }).children(
+      KeyScopeRows(h, {
+        key: "keys",
+        props: { scope: ABOUT_SCOPE },
+        onEmit: { Pressed: () => AboutMessage.Dismissed() },
+      }),
+      h.div.class("lf-dialog-head").children(
+        h.strong.class("lf-dialog-title").children("About this page"),
+        actionPress(
+          h,
+          "symbol",
+          "",
+          "Close About this page",
+          { key: "close", action: "close" },
+          (press) => press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
         ),
       ),
+      h.div.class("lf-about-body").children(
+        h.pre.class("lf-about-report").children(h.props.opening.report),
+        h.div.class("lf-about-acts").children(
+          h.button
+            .attrs(pressAttributes("commit"))
+            .onMount(copying(h.props.opening.report, "Report"))
+            .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy report"),
+          h.a
+            .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
+            .attr("href", issueAddress(h.props.opening.report))
+            .attr("target", "_blank")
+            .attr("rel", "noreferrer")
+            .children("Open an issue"),
+        ),
+        h.props.opening.rows.length
+          ? h.dl
+              .class("lf-facts lf-about-rows")
+              .children(h.props.opening.rows.map((row) => rowView(h, row)))
+          : null,
+      ),
+    ),
 });
+
+export const AboutDialog = dialogSlot("AboutOpening", aboutOpening, AboutPage);

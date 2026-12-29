@@ -1,13 +1,18 @@
-/* Compiled from dialog-opening.ts by build/typescript.mjs; edit that file. */ /* What the dialogs the document's root draws for an opening share: the command reference
-   (panel/page-keys/command-reference.ts), the Page Map (panel/page-map-dialog.ts) and the
-   image viewer (records/media.ts).
+/* Compiled from dialog-opening.ts by build/typescript.mjs; edit that file. */ /* What the modal dialogs the document's root draws for an opening share: About this page
+   (panel/page-about.ts), the command reference (panel/page-keys/command-reference.ts),
+   the Page Map (panel/page-map-dialog.ts) and the image viewer (records/media.ts).
 
    Each is a native modal `<dialog>`, which the browser holds modal while the view says
    so (Effect UI's `.modal`), and not the kit's `Dialog`, which stands as a manual
    popover: every engine leaves a popover outside an open modal inert, and these open
-   over whatever the page shows, a page's own modal dialog included. Escape is a row of
-   each dialog's own key scope on the dialog, which the modal's boundary leaves every
-   other key to (dom/keyboard/key-reading.ts).
+   over whatever the page shows, a page's own modal dialog included. `modalDialog` builds
+   the shared `<dialog>` element — `closedby="any"` for backdrop click dismissal, native
+   `cancel` interception, `.modal(...)` and `close` synchronization, the dialog's key
+   scope, and `keepPlace` mounted directly on the `<dialog>` itself. `dialogSlot` hosts
+   each opening atom in `ChromeRoot`, mounting one keyed instance per standing opening
+   and clearing it when that instance emits `DialogEvents.RequestedClose`. Escape is a
+   row of each dialog's own key scope on the dialog, which the modal's boundary leaves
+   every other key to (dom/keyboard/key-reading.ts).
 
    A dialog closes by its view: an update marks it closing, and the draw that update
    causes shows it no longer modal. As that draw closes the dialog, the browser returns
@@ -21,10 +26,9 @@
 
    Every view that closes a layer lands the user this way: the update that handles the
    gesture issues the close's one landing, and a close drawn inside an outer close's
-   draw issues none, so the outer landing wins. About this page lands so too
-   (panel/page-about.ts). Code beside the view closes the margin's card, the
-   comment box and the page modes. Such a close writes where it hands the user on
-   (`Leaving`) into the record its owner keeps of what the layer stands for. The view
+   draw issues none, so the outer landing wins. Code beside the view closes the margin's
+   card, the comment box and the page modes. Such a close writes where it hands the user
+   on (`Leaving`) into the record its owner keeps of what the layer stands for. The view
    hears only that the layer closed, from state it already reads, and issues the
    owner's Command (`leaveCommand`), which reads that record once the closing draw has
    committed. A landing's places are live nodes and its intent a function, so they stay
@@ -50,18 +54,22 @@ import {
   Command,
   Component,
   Effect,
+  Html,
   Mount,
   Option,
   Renderer,
   Schema,
+  UiAtom,
+  UiSchema,
 } from "/vendor/effect-ui.js";
 import { closeNativeLayer, handBack, letGo } from "../readings/let-go.js";
 import { blurFocused, readCaret,                       } from "../dom/focus-targets.js";
 import { currentLocationIn } from "../dom/focus.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { clearSelection } from "../dom/native-selection.js";
 
 import { readAtom,               } from "../base/state-atom.js";
-import { strictRef } from "../lib/effect-helpers.js";
+import { contents, elementRef, strictRef } from "../lib/effect-helpers.js";
 
 
 /** The key of the history entry the user stands on. */
@@ -69,6 +77,12 @@ export const EntryPlaceSchema = Schema.NullOr(Schema.String);
 
 
 export const placeHere = ()             => window.navigation?.currentEntry?.key ?? null;
+
+/** A live DOM element carried by a dialog opening or close command. */
+export const ElementRefSchema = elementRef();
+
+/** The event every modal dialog emits once its native `<dialog>` has closed. */
+export const DialogEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 
 /** Hand the user on from `layer`, which the update that issued this drew closed or away,
  *  read through `get`: once that draw has committed, let go of a field in it that still
@@ -148,34 +162,35 @@ export const CaretSchema = strictRef       ((value)                 =>
 /** The words a dialog's search held as a move ended its opening, with their selection. */
 
 
-/** A Mount, named `name`, that ends the opening keyed `key` of `opening` once a
- *  committed move takes the user off the place it opened on (`place`): it closes the
- *  `dialog` its view draws and sets the opening to what `end` makes of it and the words
- *  in its `search`, where it has one. Stand it on any node the dialog's view draws. */
-export const keepPlace =                                     (
+/** A Mount, named `name`, placed on a modal `<dialog>` that ends the opening keyed
+ *  `key` of `opening` once a committed move takes the user off the place it opened on
+ *  (`place`, defaulting to `opening.place`): it closes the `<dialog>` and sets the
+ *  opening to what `end` makes of it and the words in its `search` (defaulting to
+ *  `null`). */
+export const keepPlace =
+
+ (
   name        ,
   opening                         ,
   {
-    dialog,
     search,
-    place,
-    end,
+    place = (current) => current.place,
+    end = () => null,
   }
 
 
 
-
-   ,
+    = {},
 ) =>
   Mount.make(
     name,
     { args: { key: Schema.Number } },
-    (_node             , { key }                 ) =>
+    (dialog                   , { key }                 ) =>
       Effect.gen(function* () {
         const registry = yield* AtomRegistry.AtomRegistry;
-        const refs = yield* Renderer.Refs;
-        const shown = Option.getOrNull(yield* refs.lookup(dialog));
-        const field = search ? Option.getOrNull(yield* refs.lookup(search)) : null;
+        const field = search
+          ? Option.getOrNull(yield* (yield* Renderer.Refs).lookup(search))
+          : null;
         const current = registry.get(opening);
         const at = current?.key === key ? place(current) : null;
         const { navigation } = window;
@@ -183,8 +198,8 @@ export const keepPlace =                                     (
           if (!at || at === placeHere()) return;
           navigation.removeEventListener("currententrychange", left);
           const words = { query: field?.value ?? "", caret: readCaret(field) };
-          if (shown) closeNativeLayer(shown);
           registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
+          closeNativeLayer(dialog);
         };
         navigation?.addEventListener("currententrychange", left);
         yield* Effect.addFinalizer(() =>
@@ -196,3 +211,87 @@ export const keepPlace =                                     (
         return Component.noop;
       }),
   );
+
+/** The native modal `<dialog>` shell shared by Leaf's chrome dialogs: `lf-ui`,
+ *  `aria-label`, `closedby="any"` (backdrop click dismissal), key scope, `.modal(open)`,
+ *  intercepted `cancel`, `close`, and `keepPlace` mounted directly on the `<dialog>`.
+ *  Returns the element builder so callers chain dialog-specific attributes and
+ *  `.children(...)`. */
+export function modalDialog                (
+  h             ,
+  {
+    ref,
+    className,
+    label,
+    scope,
+    open,
+    onCancel,
+    onClose,
+    place,
+  }
+
+
+
+
+
+
+
+
+   ,
+) {
+  return h.dialog
+    .ref(ref)
+    .class(`lf-ui ${className}`)
+    .attr("aria-label", label)
+    .attr("closedby", "any")
+    .attr(KEY_SCOPE, scope)
+    .modal(open)
+    .on("cancel", onCancel, { preventDefault: "always" })
+    .on("close", onClose)
+    .onMount(place);
+}
+
+const SlotMessage = UiSchema.TaggedEnum({
+  Closed: { key: Schema.Number },
+});
+
+/** Hosts a modal dialog's opening atom in `ChromeRoot`: draws one keyed instance of
+ *  `Dialog` for each standing opening (`!opening.ended`) and clears the atom when that
+ *  instance emits `DialogEvents.RequestedClose`, leaving a newer or navigation-ended
+ *  opening untouched. */
+export function dialogSlot
+
+
+ (
+  name        ,
+  opening                         ,
+  Dialog                                                                           ,
+) {
+  const Opening = UiAtom.share(opening, { name });
+  return Html.component({
+    name,
+    model: Schema.Null,
+    message: SlotMessage,
+    reads: { opening: Opening },
+  }).make({
+    init: () => null,
+    update: {
+      Closed: ($, { key }) =>
+        $.reads.opening?.key === key && !$.reads.opening.ended
+          ? $.run(Opening.set(null))
+          : $.model,
+    },
+    view: (h) => {
+      const current = h.reads.opening;
+      return current && !current.ended
+        ? Dialog(h, {
+            key: String(current.key),
+            props: { opening: current },
+            onEmit: {
+              RequestedClose: () => SlotMessage.Closed({ key: current.key }),
+            },
+          })
+        : contents(h, []);
+    },
+  });
+}

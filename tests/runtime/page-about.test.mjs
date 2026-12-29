@@ -4,6 +4,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   AboutPage,
+  KeepPlace,
   aboutReport,
   browserName,
   redacted,
@@ -117,13 +118,18 @@ test("a long list of errors says its newest few, cut, and how many more there we
 test("the longest report still fits the address GitHub opens", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AboutPage, {
-      report: aboutReport(get, raised(8, "價".repeat(400))),
-      rows: [],
-      returnTo: null,
+      opening: {
+        key: 1,
+        report: aboutReport(get, raised(8, "價".repeat(400))),
+        rows: [],
+        returnTo: null,
+        place: null,
+      },
     });
     s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, {
       found: true,
     });
+    s.expectMount(KeepPlace({ key: 1 }));
     s.expectMount(PresentCopy);
     const link = s.get(HtmlLocator.role("link", { name: "Open an issue" }));
     // GitHub answered 8,100 characters and refused 8,190 in December 2026. What the

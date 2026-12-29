@@ -59,7 +59,13 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { type PageWorkReading, readPageWork } from "./page-ops";
 import type { LiveTurn, ResolvedClaim, SessionLifecycle } from "./schemas";
-import { Sessions, isSessionLive, turnIdOf, unansweredWake } from "./sessions";
+import {
+  Sessions,
+  isSessionLive,
+  turnIdOf,
+  unansweredWake,
+  wakeOpening,
+} from "./sessions";
 
 export const PRESENCE_CACHE_TTL: Duration.Duration = Duration.seconds(2);
 
@@ -472,6 +478,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           active !== null && active.session !== null
             ? (unansweredWake(active.session, sessionState, liveTurn) ?? null)
             : null;
+        const opening =
+          active !== null &&
+          wakeOpening(active.session, sessionState, yield* DateTime.now);
 
         return {
           listening,
@@ -479,7 +488,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           session_alive: resolved !== null ? active !== null : null,
           live_turn: liveTurn,
           session_name: sessionName,
-          input_wakes: inputWakes,
+          input_wakes: inputWakes || opening,
         };
       });
 

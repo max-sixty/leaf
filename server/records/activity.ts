@@ -607,6 +607,34 @@ export const canonicalActivity = (
 
   const inHandStarts = new Map<string, ServedStart>([...starts, ...ownStarts]);
 
+  const answers = mutableWorkflows.filter((item) => owing.has(item.input));
+  const woken = parseMoment(present.unanswered_wake);
+  const missed =
+    woken !== null &&
+    answers.some((item) => !item.taken_in && isQuiet(item.ts, woken, ZERO_GRACE));
+  const turnActive = turn.running || turn.step?.kind === "working";
+  const takingInput =
+    !missed &&
+    (takesInput(present, turn) ||
+      (turnActive && (present.turn_takes_input || present.input_wakes)) ||
+      (nudgeDue(present, turn) && present.input_wakes));
+  const presence: "here" | "away" | "gone" = unheld
+    ? "gone"
+    : takingInput
+      ? "here"
+      : "away";
+
+  // While the session is away nothing can wake it, so an unpicked update is
+  // undelivered at once instead of waiting out PICKUP_GRACE.
+  if (presence === "away") {
+    for (const item of mutableWorkflows) {
+      if (!item.taken_in && !item.queued && item.state === "waiting") {
+        item.state = "stalled";
+        item.reason = "undelivered";
+      }
+    }
+  }
+
   if (turn.step?.kind === TERMINAL) {
     for (const item of [...mutableWorkflows, ...ownTasks]) {
       const start = inHandStarts.get(item.id);
@@ -652,25 +680,11 @@ export const canonicalActivity = (
     }
   }
 
-  const answers = mutableWorkflows.filter((item) => owing.has(item.input));
   const handling = answers.filter((item) => item.handling);
   const stranded = answers.filter(
     (item) =>
       item.state === "stalled" && item.reason !== null && STRANDED.has(item.reason),
   );
-
-  const woken = parseMoment(present.unanswered_wake);
-  const missed =
-    woken !== null &&
-    answers.some((item) => !item.taken_in && isQuiet(item.ts, woken, ZERO_GRACE));
-  const takingInput =
-    !missed &&
-    (takesInput(present, turn) || (nudgeDue(present, turn) && present.input_wakes));
-  const presence: "here" | "away" | "gone" = unheld
-    ? "gone"
-    : takingInput
-      ? "here"
-      : "away";
   const attended = presence === "here" || presence === "away";
   const silent = turn.renewed !== null && !turn.running;
   // A session still taking a step may yet come back to what its last turn left.

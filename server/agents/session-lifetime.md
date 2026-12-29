@@ -70,8 +70,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   started, since nothing reaches the agent before the user answers.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing. A watch counts only where the Leaf
-  running it speaks this page protocol or a later one, since an older one can't read the
-  page.
+  running it speaks this page protocol, since a Leaf at any other protocol can't read
+  or deliver from the page.
 - **Pickups** prove how far a delivery got, and never that work began.
 
 The page reads one of four states, the first that holds:
@@ -129,10 +129,10 @@ became of that session.
 still owed an answer (even one the agent has in hand), or an open task of the agent's
 own, because closing settles none of them.
 
-An update with no pickup after 2 minutes is `undelivered`. One whose turn was seen to
-end without an answer is `stopped`, and one Leaf merely lost sight of is `quiet`. These
-are the agent's to recover from. Only a harness's failure answer (`failAnswer`) hands an
-update back to the user.
+An update with no pickup is `undelivered` at once while the session is away, and after
+2 minutes otherwise. One whose turn was seen to end without an answer is `stopped`, and
+one Leaf merely lost sight of is `quiet`. These are the agent's to recover from. Only a
+harness's failure answer (`failAnswer`) hands an update back to the user.
 
 ## Watchers
 

@@ -1207,8 +1207,11 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
   it.live("a thread move that gives work owes a reply, and the reply ends it", () =>
     Effect.gen(function* () {
       const threadSvc = yield* Thread;
+      const leases = yield* Leases;
+      const home = yield* StateHome;
       const pageDir = yield* makePageDir(BASE_PAGE, ["default"], TASK_BOARD);
       yield* claimForCurrentHarness(pageDir);
+      yield* leases.takeLease(home.sessionLeasePath("wf-board-move-1", "wait"));
       const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
         .example;
       const asked = yield* comment(pageDir, "Lay the feeder work out on a board.");
@@ -1294,22 +1297,31 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const pathService = yield* Path.Path;
 
         // 1. Weaker pickup receipt after start does not duplicate workflow.
-        const dupDir = yield* makePageDir();
-        yield* claimForCurrentHarness(dupDir);
-        const c1 = yield* comment(dupDir, "why?", { id: "c1" });
-        yield* startItem(dupDir, "c1", "reading the traces");
-        yield* withPageTransaction(dupDir, {}, (tx) => delivery.recordPickup(tx, [c1]));
-        yield* sayInThread(dupDir, "c1", "and this?", { id: "c2", revision: 1 });
-        assert.deepStrictEqual(
-          (yield* readServedState(dupDir)).work.workflows.map((w) => [
-            w.input,
-            w.state,
-            w.taken_in,
-          ]),
-          [
-            ["c1", "running", true],
-            ["c2", "waiting", false],
-          ],
+        const leases = yield* Leases;
+        const home = yield* StateHome;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const dupDir = yield* makePageDir();
+            yield* claimForCurrentHarness(dupDir);
+            yield* leases.takeLease(home.sessionLeasePath("wf-quiet-turns-1", "wait"));
+            const c1 = yield* comment(dupDir, "why?", { id: "c1" });
+            yield* startItem(dupDir, "c1", "reading the traces");
+            yield* withPageTransaction(dupDir, {}, (tx) =>
+              delivery.recordPickup(tx, [c1]),
+            );
+            yield* sayInThread(dupDir, "c1", "and this?", { id: "c2", revision: 1 });
+            assert.deepStrictEqual(
+              (yield* readServedState(dupDir)).work.workflows.map((w) => [
+                w.input,
+                w.state,
+                w.taken_in,
+              ]),
+              [
+                ["c1", "running", true],
+                ["c2", "waiting", false],
+              ],
+            );
+          }),
         );
 
         // 2. Quiet exact workflow from another session reads stalled/quiet after 20 min.
@@ -1830,8 +1842,11 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
       const sessionId = "wf-reaction-chips-1";
       const sessions = yield* Sessions;
       const threadSvc = yield* Thread;
+      const leases = yield* Leases;
+      const home = yield* StateHome;
       const pageDir = yield* makePageDir();
       yield* claimForCurrentHarness(pageDir);
+      yield* leases.takeLease(home.sessionLeasePath(sessionId, "wait"));
 
       const leadingOf = (threadId: string) =>
         readServedState(pageDir).pipe(

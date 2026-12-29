@@ -92,7 +92,11 @@ function activityFacts(
     work: waits ? waitsInAgent(agent) : leafSays("Working"),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
-    waiting: counts.undelivered ? `Answers and comments are queued for ${agent}` : "",
+    waiting: counts.undelivered
+      ? activity.presence === "away"
+        ? `Answers and comments are saved and won't wake ${agent} — ask in ${agent}`
+        : `Answers and comments are queued for ${agent}`
+      : "",
   });
 }
 
@@ -220,18 +224,21 @@ function statusWords({
         saved,
       ],
     ];
-  // Away is only worth a nudge once an update's task is stranded, which makes the
-  // page's next move the user's (server/records/activity.ts): the session's next turn
-  // picks up whatever it finds, and Leaf messages a harness it can reach once it has
-  // seen the turn end.
+  // Away means nothing can wake the agent when the user sends input
+  // (server/records/activity.ts), so once an update is stranded the page asks the user
+  // to prompt the agent directly in its own window rather than commenting again.
   return nudge
     ? [
-        `Not answering — comment again or ask in ${agent}`,
-        `${dated}. ${saved} Comment again or ask in ${agent}.`,
+        `Won't wake ${agent} — ask in ${agent}`,
+        `${dated}. ${saved} They won't wake ${agent} — ask in ${agent}.`,
         `${dated}. ${saved}`,
         true,
       ]
-    : ["Away", `Away. ${saved}`, saved];
+    : [
+        "Away",
+        `Away. ${saved} They won't wake ${agent} — ask in ${agent}.`,
+        `${saved} They won't wake ${agent} — ask in ${agent}.`,
+      ];
 }
 
 // Whether the browser has no network to reach a page on another machine by.

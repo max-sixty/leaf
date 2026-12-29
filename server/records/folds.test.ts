@@ -899,6 +899,90 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(bgAct.state).toBe("waiting");
     expect(bgAct.step?.kind).toBe("background");
 
+    // A hookless or first-turn session (turn_takes_input: false) that wakes once
+    // its active turn ends (input_wakes: true, e.g. T3 Code or first-turn Antigravity)
+    // stays `here` mid-turn rather than stalling a fresh comment at t = 0.
+    const freshAdmitted = admitEvents(
+      view,
+      [],
+      [
+        {
+          kind: "comment",
+          id: "cFresh",
+          author: "user",
+          revision: 1,
+          text: "Mid-turn note",
+          anchor: { element: "q" },
+        },
+      ],
+      { now: "2026-12-24T11:59:30.000+00:00" },
+    );
+    expect(Result.isSuccess(freshAdmitted)).toBe(true);
+    const freshEvents = Result.isSuccess(freshAdmitted) ? freshAdmitted.success : [];
+    const freshWork = pageWork(freshEvents, reading, 1);
+    const hooklessWorkingPresent: PresenceReading = {
+      ...terminalPresent,
+      listening: false,
+      turn_takes_input: false,
+      input_wakes: true,
+      live_turn: { state: "busy", since: "2026-12-24T11:55:00.000+00:00" },
+    };
+    const hooklessWorkingTurn = claimantTurn(hooklessWorkingPresent, freshEvents, now);
+    const hooklessAct = canonicalActivity(
+      "/tmp/p",
+      hooklessWorkingPresent,
+      freshWork,
+      now,
+      hooklessWorkingTurn,
+      new Map(),
+    );
+    expect(hooklessAct.presence).toBe("here");
+    expect(hooklessAct.state).toBe("waiting");
+    expect(hooklessAct.reason).toBeNull();
+    expect(hooklessAct.intervention).toBeNull();
+    expect(hooklessAct.workflows[0]!.state).toBe("waiting");
+    expect(hooklessAct.workflows[0]!.reason).toBeNull();
+
+    // Same hookless busy turn past WORKING_GRACE still stays `here` while live_turn is busy.
+    const longBusyPresent: PresenceReading = {
+      ...hooklessWorkingPresent,
+      turn_opened: "2026-12-24T11:30:00.000+00:00",
+      live_turn: { state: "busy", since: "2026-12-24T11:30:00.000+00:00" },
+    };
+    const longBusyTurn = claimantTurn(longBusyPresent, freshEvents, now);
+    const longBusyAct = canonicalActivity(
+      "/tmp/p",
+      longBusyPresent,
+      freshWork,
+      now,
+      longBusyTurn,
+      new Map(),
+    );
+    expect(longBusyAct.presence).toBe("here");
+    expect(longBusyAct.state).toBe("waiting");
+    expect(longBusyAct.intervention).toBeNull();
+
+    // Once that session ends without input_wakes, the unpicked comment stalls immediately.
+    const endedUnwakingPresent: PresenceReading = {
+      ...hooklessWorkingPresent,
+      input_wakes: false,
+      turn_closed: "2026-12-24T11:59:00.000+00:00",
+      live_turn: { state: "idle", since: "2026-12-24T11:59:00.000+00:00" },
+    };
+    const endedUnwakingTurn = claimantTurn(endedUnwakingPresent, freshEvents, now);
+    const endedUnwakingAct = canonicalActivity(
+      "/tmp/p",
+      endedUnwakingPresent,
+      freshWork,
+      now,
+      endedUnwakingTurn,
+      new Map(),
+    );
+    expect(endedUnwakingAct.presence).toBe("away");
+    expect(endedUnwakingAct.state).toBe("stalled");
+    expect(endedUnwakingAct.reason).toBe("undelivered");
+    expect(endedUnwakingAct.intervention).toBe("nudge");
+
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
     expect(termWs.activity.step?.kind).toBe("terminal");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");

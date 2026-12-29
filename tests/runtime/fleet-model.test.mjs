@@ -723,6 +723,17 @@ test("standing words are the panel's, a silence dated by the page's live age", (
     "Stopped",
     true,
   ]);
+  assert.deepEqual(
+    said(
+      standing({
+        presence: "away",
+        state: "stalled",
+        reason: "undelivered",
+        intervention: "nudge",
+      }),
+    ),
+    ["stalled", "Won't wake Claude — ask in Claude", false],
+  );
   assert.equal(standing({ state: "stalled", ts: null }).dated, false);
   // With nothing in hand there, a page has no standing, and its session's is the words.
   assert.equal(standing({ state: "waiting" }), null);

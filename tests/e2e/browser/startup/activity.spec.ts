@@ -249,8 +249,15 @@ test("a message's status line follows its own work in place until the answer", a
     ).id;
   const held = await asks(1);
   const other = await asks(2);
-  const starts = (item: string, text: string, fields: Record<string, unknown> = {}) =>
-    say("start", { author: "agent", agent: "Claude", item, text, ...fields });
+  const starts = (item: string, detail: string, fields: Record<string, unknown> = {}) =>
+    say("task_status", {
+      author: "agent",
+      agent: "Claude",
+      item,
+      state: "running",
+      detail,
+      ...fields,
+    });
   await served.run(["page", "claim", served.pageDir]);
   await openPage(page, served.url);
   const view = await openPanelThread(page, held);

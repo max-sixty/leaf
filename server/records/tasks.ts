@@ -43,7 +43,7 @@ export interface OwnTaskRecord extends WorkRecord {
   readonly message: null;
   readonly answer: null;
   readonly end: TaskEnd | null;
-  readonly waiting_on: string | null;
+  readonly detail: string | null;
   readonly gates: ReadonlyArray<string>;
   readonly start: ServedStart | null;
   readonly seq: number;
@@ -100,34 +100,38 @@ const ownTaskReading = (
     ...(event.agent !== undefined ? { agent: event.agent } : {}),
     ...(event.session !== undefined ? { session: event.session } : {}),
     ...(task.state !== undefined ? { state: task.state } : {}),
-    ...(task.waiting_on !== undefined ? { waiting_on: task.waiting_on } : {}),
+    ...(task.detail !== undefined ? { detail: task.detail } : {}),
     ...(task.gates !== undefined ? { gates: task.gates } : {}),
     ...(event.parent_task !== undefined ? { parent_task: event.parent_task } : {}),
   };
 };
 
-/** The item whose work an event starts, as a start or in the reply that starts it. */
-export const startedItem = (
-  event:
-    | Pick<EventMap["start"], "kind" | "item">
-    | Pick<EventMap["reply"], "kind" | "start">
-    | { readonly kind: Exclude<EventRecord["kind"], "start" | "reply"> },
-): string | undefined =>
-  event.kind === "start"
-    ? event.item
-    : event.kind === "reply"
-      ? event.start?.item
-      : undefined;
+const startEntry = (event: EventRecord): readonly [string, string | null] | null => {
+  if (event.kind === "task_status" && event.state === "running") {
+    return [event.item, event.detail ?? null];
+  }
+  if (event.kind === "task" && event.state === "running") {
+    return [event.id, event.detail ?? null];
+  }
+  if (event.kind === "reply") {
+    if (event.task?.state === "running") return [event.id, event.task.detail ?? null];
+    if (event.start !== undefined) return [event.start.item, event.text ?? null];
+  }
+  return null;
+};
+
+/** The item whose work an event starts, if any. */
+export const startedItem = (event: EventRecord): string | undefined =>
+  startEntry(event)?.[0];
 
 const startReading = (event: EventRecord): ServedStart | null => {
-  const item = startedItem(event);
-  if (item === undefined || (event.kind !== "start" && event.kind !== "reply")) {
-    return null;
-  }
+  const entry = startEntry(event);
+  if (entry === null) return null;
+  const [item, text] = entry;
   return {
     id: event.id,
     item,
-    text: event.text ?? "",
+    text,
     seq: event.seq,
     ts: event.ts,
     agent: event.agent ?? null,
@@ -271,8 +275,8 @@ export class TaskReading {
           answer: null,
           end: null,
           ...on("agent"),
-          state: opened.state ?? "waiting",
-          waiting_on: opened.waiting_on ?? null,
+          state: opened.state === "running" ? "waiting" : (opened.state ?? "waiting"),
+          detail: opened.state === "running" ? null : (opened.detail ?? null),
           gates: opened.gates !== undefined ? [...opened.gates] : [],
           start: start ?? null,
           seq: opened.seq,
@@ -286,12 +290,11 @@ export class TaskReading {
         continue;
       }
 
-      const start = startReading(event);
-      if (start !== null) {
-        const task = ownTasks.get(start.item);
+      if (event.kind === "reply" && event.start !== undefined) {
+        const task = ownTasks.get(event.start.item);
         if (task !== undefined) {
           task.state = "waiting";
-          task.waiting_on = null;
+          task.detail = null;
         }
         continue;
       }
@@ -299,16 +302,17 @@ export class TaskReading {
       if (event.kind === "task_status") {
         const task = ownTasks.get(event.item);
         if (task !== undefined) {
-          task.waiting_on = event.waiting_on ?? null;
           if (
             event.state === "done" ||
             event.state === "failed" ||
             event.state === "dropped"
           ) {
+            task.detail = null;
             Object.assign(task, ended(event.state));
             task.end = makeTaskEnd(event, event.detail ?? null);
           } else {
-            task.state = event.state;
+            task.state = event.state === "running" ? "waiting" : event.state;
+            task.detail = event.state === "running" ? null : (event.detail ?? null);
             if (Object.hasOwn(event, "gates") && event.gates !== undefined) {
               task.gates = [...event.gates];
             }

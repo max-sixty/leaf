@@ -441,14 +441,16 @@ test("a thread an open own task holds waits on the agent in the task's words", (
     text: "Later",
     voice: "agent",
   });
-  // One the agent named its work waiting on says so until a start takes it up.
-  assert.deepEqual(
-    leading(ownTask({ state: "on_hold", waiting_on: "Whose Words" })).word,
-    {
-      text: "Waiting on Whose Words",
-      voice: "agent",
-    },
-  );
+  // One the agent named its work waiting on says so until a start takes it up; one on
+  // hold without detail says On hold.
+  assert.deepEqual(leading(ownTask({ state: "on_hold", detail: "Whose Words" })).word, {
+    text: "Waiting on Whose Words",
+    voice: "agent",
+  });
+  assert.deepEqual(leading(ownTask({ state: "on_hold", detail: null })).word, {
+    text: "On hold",
+    voice: "agent",
+  });
   assert.deepEqual(leading(ownTask({ state: "running" })).word, {
     text: "On it",
     voice: "agent",

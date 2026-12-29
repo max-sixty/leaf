@@ -8,7 +8,6 @@ import {
   agentFindings,
   pageSubject,
   refusedFromFindings,
-  startEvent,
   taskFields,
 } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
@@ -22,7 +21,7 @@ import {
 } from "../platform/file-lock";
 import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
-import { EventRecord, newEventId } from "../records/events";
+import { EventRecord } from "../records/events";
 import { collapse } from "../source/passages";
 import type { RevisionCache } from "../source/revisions";
 
@@ -46,36 +45,6 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
   "later",
   "on_hold",
 ]);
-
-const validateTaskText = (
-  status: string,
-  text: string | undefined,
-  prefix = "",
-): Effect.Effect<void, RefusedError> => {
-  if (
-    (status === "running" ||
-      status === "on_hold" ||
-      status === "failed" ||
-      status === "dropped") &&
-    text === undefined
-  ) {
-    return Effect.fail(
-      new RefusedError({
-        reason: `${prefix}${status} requires --text`,
-        exitCode: 2,
-      }),
-    );
-  }
-  if ((status === "waiting" || status === "later") && text !== undefined) {
-    return Effect.fail(
-      new RefusedError({
-        reason: `${prefix}${status} does not take --text`,
-        exitCode: 2,
-      }),
-    );
-  }
-  return Effect.void;
-};
 
 type TaskCmdError =
   | RefusedError
@@ -107,7 +76,6 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
   | Sessions
 > {
   const status = options?.status ?? "waiting";
-  yield* validateTaskText(status, options?.text, "--status ");
 
   const presence = yield* Presence;
   const harnesses = yield* Harnesses;
@@ -133,33 +101,20 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
         }
       }
 
-      const stateField =
-        status === "waiting" || status === "running" ? undefined : status;
-      const taskEvent: Record<string, unknown> = {
+      const { record } = yield* tx.appendAdmitted({
         kind: "task",
         author: "agent",
         ...(identity ?? {}),
+        ...(turn !== null ? { turn } : {}),
         subject: named,
         title: collapse(title),
         ...taskFields(
-          stateField,
-          status === "running" ? undefined : options?.text,
+          status === "waiting" ? undefined : status,
+          options?.text,
           options?.gates,
         ),
         ...(options?.parent !== undefined ? { parent_task: options.parent } : {}),
-      };
-
-      if (status === "running") {
-        const taskId = newEventId(tx.events);
-        taskEvent["id"] = taskId;
-        const [record] = yield* tx.appendAllAdmitted([
-          taskEvent,
-          startEvent(taskId, options!.text!, identity, turn),
-        ]);
-        return record!;
-      }
-
-      const { record } = yield* tx.appendAdmitted(taskEvent);
+      });
       return record;
     }),
   );
@@ -179,7 +134,12 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
   TaskCmdError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Harnesses | Sessions
 > {
-  yield* validateTaskText(status, options?.text);
+  if ((status === "failed" || status === "dropped") && options?.text === undefined) {
+    return yield* new RefusedError({
+      reason: `${status} requires --text`,
+      exitCode: 2,
+    });
+  }
   if (options?.gates && options.gates.length > 0 && !OPEN_STATUSES.has(status)) {
     return yield* new RefusedError({
       reason: `--gates is only used with running, waiting, later, or on_hold, not ${status}`,
@@ -200,29 +160,11 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
           agentFindings.invalidSource("mark this done", activation.error),
         ]);
       }
-      if (status === "running") {
-        const startEv = startEvent(item, options!.text!, identity, turn);
-        if (options?.gates && options.gates.length > 0) {
-          const [, startRecord] = yield* tx.appendAllAdmitted([
-            {
-              kind: "task_status",
-              author: "agent",
-              ...(identity ?? {}),
-              item,
-              ...taskFields("waiting", undefined, options.gates),
-            },
-            startEv,
-          ]);
-          return startRecord!;
-        }
-        const { record } = yield* tx.appendAdmitted(startEv);
-        return record;
-      }
-
       const { record } = yield* tx.appendAdmitted({
         kind: "task_status",
         author: "agent",
         ...(identity ?? {}),
+        ...(turn !== null ? { turn } : {}),
         item,
         ...taskFields(status, options?.text, options?.gates),
       });
@@ -250,7 +192,7 @@ const taskCreateCommand = resultCommand(
     text: Flag.optional(
       Flag.String("text").pipe(
         Flag.withDescription(
-          "what you are doing (required with running) or waiting on (required with on_hold)",
+          "optional line the user reads (such as what you are doing with running, or what the task waits on with on_hold)",
         ),
       ),
     ),
@@ -304,7 +246,7 @@ const taskStatusCommand = resultCommand(
     text: Flag.optional(
       Flag.String("text").pipe(
         Flag.withDescription(
-          "a line the user reads: what you are doing, required with running; what the task waits on, required with on_hold; why it ended, required with failed and dropped; where the result is, with done",
+          "a line the user reads: required with failed and dropped (why it ended); optional with running (what you are doing), on_hold (what it waits on), done (where the result is), waiting, or later",
         ),
       ),
     ),

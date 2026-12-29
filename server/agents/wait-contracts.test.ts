@@ -155,25 +155,18 @@ const awaitUntil = <A, E, PE, PR>(
 
 const startTask = (pageDir: string, title: string, text: string) =>
   withPageTransaction(pageDir, {}, (txn) =>
-    Effect.gen(function* () {
-      const { record: t } = yield* txn.appendAdmitted({
+    txn
+      .appendAdmitted({
         kind: "task",
         author: "agent",
         agent: "Claude",
         session: "s1",
         subject: { kind: "page" },
         title,
-      });
-      yield* txn.appendAdmitted({
-        kind: "start",
-        author: "agent",
-        agent: "Claude",
-        session: "s1",
-        item: t.id,
-        text,
-      });
-      return t;
-    }),
+        state: "running",
+        detail: text,
+      })
+      .pipe(Effect.map(({ record }) => record)),
   );
 
 describe("agents/wait contracts", () => {

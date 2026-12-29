@@ -268,9 +268,16 @@ function workingMessage(
   // else one that stopped or went quiet, which keeps the line it last said.
   const ownTasks = thread.tasks.filter((item) => item.source.kind === "task");
   const ownRunning = ownTasks.find(inHand);
-  const ownStart = ownRunning?.start ?? null;
+  const ownStart =
+    ownRunning?.start && ownRunning.start.text
+      ? { ...ownRunning.start, text: ownRunning.start.text }
+      : null;
   const stoppedOwnTask =
-    ownTasks.find((item) => item.state === "stalled" && item.start) ?? null;
+    ownTasks.find((item) => item.state === "stalled" && item.start?.text) ?? null;
+  const stoppedOwnStart =
+    stoppedOwnTask?.start && stoppedOwnTask.start.text
+      ? { ...stoppedOwnTask.start, text: stoppedOwnTask.start.text }
+      : null;
   type Step = {
     words: string;
     position: number;
@@ -305,23 +312,25 @@ function workingMessage(
             condition: null,
             agent: null,
           }
-        : stopped
-          ? {
-              words: stopped.detail,
-              position: stopped.detail_seq,
-              live: false,
-              condition: workflowWord(stopped, agent),
-              agent: stopped.agent,
-            }
-          : stoppedOwnTask?.start
+        : ownRunning
+          ? progressStep
+          : stopped
             ? {
-                words: stoppedOwnTask.start.text,
-                position: stoppedOwnTask.start.seq,
+                words: stopped.detail,
+                position: stopped.detail_seq,
                 live: false,
-                condition: ownTaskWord(stoppedOwnTask, agent),
-                agent: null,
+                condition: workflowWord(stopped, agent),
+                agent: stopped.agent,
               }
-            : progressStep;
+            : stoppedOwnStart && stoppedOwnTask
+              ? {
+                  words: stoppedOwnStart.text,
+                  position: stoppedOwnStart.seq,
+                  live: false,
+                  condition: ownTaskWord(stoppedOwnTask, agent),
+                  agent: null,
+                }
+              : progressStep;
   if (!step?.words) return null;
   const { words, position, live, condition, agent: speaker } = step;
   const agentMessage = messages.findLast((message) => message.author === "agent");
@@ -329,7 +338,7 @@ function workingMessage(
   // task's line can be user-authored, so it supplies no reply visibility evidence.
   const work = runningLine?.detail
     ? runningLine
-    : !running && !ownStart
+    : !running && !ownRunning
       ? stopped
       : null;
   const progress =

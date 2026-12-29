@@ -35,7 +35,6 @@ import { Delivery, inlineDelivery } from "../agents/delivery";
 import { serverProcsFor } from "../agents/journeys-test-helpers";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
-import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
@@ -880,11 +879,9 @@ describe("integration/live-lifecycle", () => {
             author: "agent",
             title: "measuring",
             subject: { kind: "page" },
+            state: "running",
+            detail: "measuring",
           });
-          yield* appendEvent(
-            neighbor,
-            startEvent(task.id, "measuring", undefined, null),
-          );
 
           const serverScope = yield* Scope.make();
           const managed = yield* startManagedPageServer(neighbor, {
@@ -1376,13 +1373,14 @@ describe("integration/live-lifecycle", () => {
           // Repair claim + declare running work -> SAME server incarnation recovers listing publication.
           yield* fs.remove(claimFile);
           yield* claimPage(neighbor, "repaired-sess");
-          const t = yield* appendEvent(neighbor, {
+          yield* appendEvent(neighbor, {
             kind: "task",
             author: "agent",
             title: "repaired",
             subject: { kind: "page" },
+            state: "running",
+            detail: "repaired",
           });
-          yield* appendEvent(neighbor, startEvent(t.id, "repaired", undefined, null));
           const [row] = yield* eventually(
             presence
               .otherPages(asking)

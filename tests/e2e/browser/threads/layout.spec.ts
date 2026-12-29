@@ -1350,9 +1350,7 @@ test("a thread card opens on its latest message and fades where words run on", a
       const mask = getComputedStyle(el).maskImage;
       const line = el
         .closest(".lf-page-thread")!
-        .querySelector(
-          ":scope > .lf-thread-view > .lf-margin-thread-controls",
-        )!
+        .querySelector(":scope > .lf-thread-view > .lf-margin-thread-controls")!
         .getBoundingClientRect();
       return {
         topFade: mask.includes("linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 12px"),

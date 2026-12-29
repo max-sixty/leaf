@@ -66,9 +66,7 @@ const signalProbe = (pid: number): "alive" | "dead" | "eperm" => {
 };
 
 /** Pure parser for NUL-delimited `KEY=VALUE` environment blocks (`/proc/<pid>/environ` and Darwin `KERN_PROCARGS2`). */
-export const parseEnviron = (
-  bytes: Uint8Array,
-): Readonly<Record<string, string>> => {
+export const parseEnviron = (bytes: Uint8Array): Readonly<Record<string, string>> => {
   const entries: Array<readonly [string, string]> = [];
   for (const entry of utf8Decoder.decode(bytes).split("\0")) {
     const eq = entry.indexOf("=");

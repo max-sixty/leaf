@@ -135,6 +135,8 @@ import { Thread } from "./thread";
 const OPENING = "<leaf-fork-check>";
 const WRITER_MODEL = "opus";
 export const PAGE_TEXT_CHARS = 300_000;
+// Budget closed `<details>` bodies independently of visible text so long visible pages
+// keep small disclosures; see `notes/fork-replies.md` and `leaf-dev logs turn-end-budget`.
 const DETAILS_BUDGET_CHARS = 15_000;
 
 export const GUIDANCE = [

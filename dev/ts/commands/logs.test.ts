@@ -921,3 +921,80 @@ describe("logs usage", () => {
     );
   });
 });
+
+describe("logs turn-end-budget", () => {
+  it("deduplicates multi-page runs and sweeps closed-<details> budgets against stale edits", () => {
+    const stateHome = makeTempDir("leaf-budget-home-");
+    const pageA = path.join(stateHome, "leaf/pages/page-a");
+    const pageB = path.join(stateHome, "leaf/pages/page-b");
+    mkdirSync(path.join(pageA, "revisions"), { recursive: true });
+    mkdirSync(path.join(pageB, "revisions"), { recursive: true });
+
+    const htmlA =
+      "<!doctype html><html><body><main>" +
+      "<h1>Status</h1><p>Visible claim still wrong.</p>" +
+      "<details><summary>Active</summary><p>Small closed stale note.</p></details>" +
+      `<details><summary>Archive</summary><p>${"archived item ".repeat(1500)}Deep stale note.</p></details>` +
+      "</main></body></html>";
+    writeFileSync(path.join(pageA, "revisions/aaa111.html"), htmlA);
+    writeFileSync(
+      path.join(pageA, "revisions/rev1.json"),
+      JSON.stringify({ html: "sha256:aaa111" }),
+    );
+    writeJsonl(path.join(pageA, "events.jsonl"), [
+      {
+        kind: "revision",
+        id: "e0",
+        seq: 1,
+        author: "page",
+        activation: "r0-rev0",
+        ts: "2026-12-25T08:00:00Z",
+      },
+      {
+        kind: "revision",
+        id: "e1",
+        seq: 2,
+        author: "page",
+        activation: "r1-rev1",
+        ts: "2026-12-25T09:00:00Z",
+      },
+    ]);
+    writeJsonl(path.join(pageA, "observations.jsonl"), [
+      {
+        type: "turn_end_check",
+        run: "check:shared1",
+        ts: "2026-12-25T10:00:00Z",
+        usage: { input_tokens: 1000, cache_read_input_tokens: 5000, output_tokens: 50 },
+        findings: [
+          { kind: "stale", edit: { words: "Visible claim still wrong." } },
+          { kind: "stale", edit: { words: "Small closed stale note." } },
+          { kind: "stale", edit: { words: "Deep stale note." } },
+        ],
+      },
+      { type: "page_repair", ts: "2026-12-25T10:01:00Z", outcome: "unchanged" },
+    ]);
+    writeJsonl(path.join(pageB, "observations.jsonl"), [
+      {
+        type: "turn_end_check",
+        run: "check:shared1",
+        ts: "2026-12-25T10:00:00Z",
+        usage: { input_tokens: 1000, cache_read_input_tokens: 5000, output_tokens: 50 },
+        findings: [],
+      },
+    ]);
+
+    const res = runLogs(["turn-end-budget", "--json"], { XDG_STATE_HOME: stateHome });
+    expect(res.status, res.stderr).toBe(0);
+    const out = JSON.parse(res.stdout);
+    expect(out.unique_runs).toBe(1);
+    expect(out.raw_page_runs).toBe(2);
+    expect(out.tokens.input).toBe(1000);
+    expect(out.repairs).toEqual({ changed: 0, unchanged: 1 });
+    expect(out.located_stale_edits).toBe(3);
+    const b0 = out.budgets.find((b: any) => b.details_budget === 0);
+    const b15 = out.budgets.find((b: any) => b.details_budget === 15_000);
+    expect(b0.stale_edits_kept).toBe(1);
+    expect(b15.stale_edits_kept).toBe(2);
+    expect(b15.saved_pct).toBeGreaterThan(80);
+  });
+});

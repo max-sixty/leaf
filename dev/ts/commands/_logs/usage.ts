@@ -88,7 +88,7 @@ const firstRun = (rows: ReadonlyArray<ObservationRecord>): string | null =>
     null,
   );
 
-const surveyedPages = Effect.fn("logs.surveyedPages")(function* () {
+export const surveyedPages = Effect.fn("logs.surveyedPages")(function* () {
   const pageServices = yield* PageServices;
   const pages: Array<string> = [];
   for (const page of [...(yield* knownPages())].sort()) {
@@ -234,7 +234,7 @@ const surveyUsage = Effect.fn("logs.surveyUsage")(function* (
   };
 });
 
-const formatTable = (rows: ReadonlyArray<ReadonlyArray<string | number>>): string => {
+export const formatTable = (rows: ReadonlyArray<ReadonlyArray<string | number>>): string => {
   const widths = rows[0]!.map((_, col) =>
     Math.max(...rows.map((r) => String(r[col]).length)),
   );

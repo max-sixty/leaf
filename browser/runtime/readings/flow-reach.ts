@@ -21,6 +21,7 @@ import { marks } from "../state/kernel-facts.js";
 const FLOW = marks.flow.attribute;
 const SPACE = marks.space.attribute;
 const REACH = PAGE_PAINT_ATTRIBUTE.reach;
+const BLOCK = `[${FLOW}] > :is([${SPACE}], pre, table)`;
 
 export function watchFlowReach() {
   const widths = new Map<Element, number>();
@@ -49,19 +50,26 @@ export function watchFlowReach() {
     }
   });
   const sizes = sizeObserver((entries) => {
-    for (const { target, borderBoxSize } of entries)
-      widths.set(target, borderBoxSize[0]!.inlineSize);
-    owe();
+    for (const { target, borderBoxSize } of entries) {
+      const width = borderBoxSize[0]!.inlineSize;
+      if (width === widths.get(target)) continue;
+      widths.set(target, width);
+      owe();
+    }
   });
   document.addEventListener(
     "toggle",
     ({ target }) => {
-      if (target instanceof HTMLDetailsElement) owe();
+      if (target instanceof HTMLDetailsElement && target.querySelector(BLOCK)) owe();
     },
     true,
   );
-  watchArrivals(`[${FLOW}] > :is([${SPACE}], pre, table)`, [SPACE], {
-    arrive: (block) => sizes.observe(block, { box: "border-box" }),
+  watchArrivals(BLOCK, [SPACE], {
+    // A block moved to another flow can keep its width, so its arrival asks too.
+    arrive: (block) => {
+      sizes.observe(block, { box: "border-box" });
+      owe();
+    },
     leave: (block) => {
       sizes.unobserve(block);
       widths.delete(block);

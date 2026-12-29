@@ -392,10 +392,6 @@ the current one, with `step` raised at each landing.
   part that scrolls, put `data-lf-bound-box` on that part.
 - **Width**: set `container-type: inline-size` on the widget, so that its `@container`
   rules measure its own box rather than the window.
-- **Room past the column**: a widget with `"space": "available"` takes all of it. One
-  that has nothing to draw past some width states that width as `--lf-natural-width`, so
-  that a small drawing stays in the column. Where the width depends on the room, read the
-  room as `--lf-room`.
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
   isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
   down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.

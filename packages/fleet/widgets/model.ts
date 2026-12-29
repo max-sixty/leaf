@@ -46,7 +46,7 @@
  * questions and unread threads included, since nobody is there to act on an answer
  * (`offered`; maintainer choice, 23 Dec 2026).
  *
- * A page's row ends in the Questions count and unread blue dot of the page's own icon
+ * A page's row ends in the Questions count and unread dot of the page's own icon
  * (maintainer choice), on each page beneath its session's row as on a session's one
  * row. Either can show without the other. Fleet adds one mark of its own
  * (`priorityCounters`, 23 Dec 2026): `>_` beside the count when a question waits in the
@@ -217,6 +217,10 @@ export type FleetRequest = Readonly<{
 export type ThreadStandings = Readonly<
   Record<string, Readonly<{ resolved: boolean; onUser: boolean; unread: boolean }>>
 >;
+
+/** The threads with messages the user hasn't read: how many, and whether one of them is
+ *  a question's. */
+export type Unread = Readonly<{ count: number; onUser: boolean }>;
 
 export type PriorityCounter = Readonly<{
   kind: "terminal" | "questions";
@@ -847,6 +851,13 @@ export function dedupedUnreadThreads(
   return page.unread_threads.filter((thread) => !questionThreads.has(thread.id));
 }
 
+export const unreadIn = (...pages: readonly FleetPage[]): Unread => ({
+  count: pages.reduce((sum, page) => sum + page.threads.unread, 0),
+  onUser: pages.some(
+    (page) => dedupedUnreadThreads(page).length < page.unread_threads.length,
+  ),
+});
+
 const IMAGE_LINE = /^!\[[^\]]*\]\([^)]*\)$/;
 
 /** A launch's name: its prompt's first line of words. */
@@ -957,7 +968,7 @@ export type SummaryEntry = Readonly<{
   pageKey: string;
   title: string;
   mark: StandingMark;
-  unread: number;
+  unread: Unread;
   counters: readonly PriorityCounter[];
   says: string | null;
 }>;
@@ -1006,7 +1017,7 @@ export const summaryEntries = (
         pageKey: pages[0].page_key,
         title,
         mark,
-        unread: pages.reduce((sum, page) => sum + page.threads.unread, 0),
+        unread: unreadIn(...pages),
         counters: priorityCounters(...pages),
         says: held?.says[key] !== undefined ? held.says[key] : live(),
       };

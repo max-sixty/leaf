@@ -62,7 +62,7 @@ const Entry = Schema.Struct({
     "waiting_me",
     "idle",
   ]),
-  unread: Schema.Number,
+  unread: Schema.Struct({ count: Schema.Number, onUser: Schema.Boolean }),
   counters: Schema.Array(
     Schema.Struct({
       kind: Schema.Literals(["terminal", "questions"]),

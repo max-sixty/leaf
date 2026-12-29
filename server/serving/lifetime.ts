@@ -16,8 +16,9 @@ import { PageServices, SERVICE, SERVICE_FILE } from "./service-record";
 const ORPHAN_GRACE_MS = 1_000;
 
 /** Page scope cookie/localStorage key `<page-key[:16]>/`. */
+export const keyScope = (pageKey: string): string => `${pageKey.slice(0, 16)}/`;
 export const pageScope = (canonicalPageDir: string): string =>
-  `${pageKeyOfCanonical(canonicalPageDir).slice(0, 16)}/`;
+  keyScope(pageKeyOfCanonical(canonicalPageDir));
 
 const faultDetail = (error: unknown): string => {
   const message = errorMessage(error);

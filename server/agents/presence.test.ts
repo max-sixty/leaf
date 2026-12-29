@@ -293,7 +293,14 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.strictEqual(partial!.listing.presence, "away");
         assert.strictEqual(partial!.listing.questions, 1);
         assert.deepStrictEqual(partial!.raw["questions"], [
-          { id: "q1", kind: "widget", title: null, target: null, thread: null },
+          {
+            id: "q1",
+            kind: "widget",
+            title: null,
+            target: null,
+            thread: null,
+            offer: null,
+          },
         ]);
 
         const env = {

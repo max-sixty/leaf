@@ -232,7 +232,10 @@ export function createPageTemplateCache(
   return {
     async copyTo(destination, options) {
       const selected = normalizePackages(options?.packages, options?.reading ?? true);
-      await host.initTemplate(packageSelectionArgs(selected), destination);
+      await host.run(
+        ["page", "init", ...packageSelectionArgs(selected), destination],
+        session.env,
+      );
       return destination;
     },
     shareInstalled(env) {
@@ -537,8 +540,6 @@ export async function startServer(
 }
 
 interface AuthoredOptions {
-  /** Transform the authored source HTML before stamping. */
-  readonly edit?: (html: string) => string;
   /** Omit the fixture's companion `.jsonl` seed log. */
   readonly log?: false;
 }
@@ -706,15 +707,12 @@ export function createServeFixture(
       options?: AuthoredOptions,
     ): Promise<ServedPage> {
       const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-      let html: string | undefined;
-      if (options?.edit) {
-        const source = await host.authoredSource(sourceOrName, env);
-        html = options.edit(fs.readFileSync(source, "utf8"));
-      }
-      const versions = await host.prepareAuthored(sourceOrName, pageDir, env, {
-        ...(html !== undefined ? { html } : {}),
-        ...(options?.log === false ? { log: false as const } : {}),
-      });
+      const versions = await host.prepareAuthored(
+        sourceOrName,
+        pageDir,
+        env,
+        options?.log,
+      );
       const running = await host.serve(pageDir, env);
       return wrapRunning(pageDir, running, versions);
     },

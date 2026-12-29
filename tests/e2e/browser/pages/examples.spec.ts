@@ -435,14 +435,19 @@ for (const { example, names, held } of [
   },
 ]) {
   test(`${example} with long names fits a phone`, async ({ browser, serve }) => {
-    const served = await serve.authored(example, {
-      edit: (html) =>
-        names.reduce((text, name) => {
-          expect(text).toContain(name);
-          return text.replaceAll(name, `>${UNBROKEN}<`);
-        }, html),
-    });
-    const page = await openPage(await browser.newPage({ viewport: PHONE }), served.url);
+    const served = await serve.authored(example);
+    const html = names.reduce(
+      (text, name) => {
+        expect(text).toContain(name);
+        return text.replaceAll(name, `>${UNBROKEN}<`);
+      },
+      fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8"),
+    );
+    await served.publish(served.version + 1, html, "Long names");
+    const page = await openPage(
+      await browser.newPage({ viewport: PHONE }),
+      served.baseUrl,
+    );
     expect(await rootOverflow(page)).toBeLessThanOrEqual(0);
     for (const selector of held) {
       const box = page.locator(selector).first();

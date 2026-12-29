@@ -68,18 +68,11 @@ export interface LeafHost {
     env: NodeJS.ProcessEnv,
     failure?: string,
   ): Promise<void>;
-  /** Copy a worker-cached `page init` template for `selection` into `pageDir`. */
-  initTemplate(selection: readonly string[], pageDir: string): Promise<void>;
-  /** Resolve an authored source path or fixture stem to its canonical HTML path. */
-  authoredSource(source: string, env: NodeJS.ProcessEnv): Promise<string>;
   prepareAuthored(
     source: string,
     pageDir: string,
     env: NodeJS.ProcessEnv,
-    options?: {
-      readonly html?: string | undefined;
-      readonly log?: false | undefined;
-    },
+    log?: false,
   ): Promise<number>;
   composeDoc(source: string, env: NodeJS.ProcessEnv): Promise<HostComposedDoc>;
   /** Hold the lease a running `leaf wait` holds on a page no session claims, until the
@@ -199,24 +192,14 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
         env,
       });
     },
-    async initTemplate(selection, pageDir) {
-      await ask(`initializing template for ${pageDir}`, {
-        op: "initTemplate",
-        selection,
-        pageDir,
-      });
-    },
-    authoredSource: (source, env) =>
-      ask(`resolving ${source}`, { op: "authoredSource", source, env }),
-    async prepareAuthored(source, pageDir, env, options) {
+    async prepareAuthored(source, pageDir, env, log) {
       return Number(
         await ask(`preparing ${source}`, {
           op: "prepareAuthored",
           source,
           pageDir,
           env,
-          ...(options?.html !== undefined ? { html: options.html } : {}),
-          ...(options?.log === false ? { log: false as const } : {}),
+          log,
         }),
       );
     },

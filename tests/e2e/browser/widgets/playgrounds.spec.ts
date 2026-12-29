@@ -6781,11 +6781,14 @@ test("a short workspace shows more below its playground regions", async ({
     return a.filter((p, i) => p.some((v, c) => Math.abs(v - b[i]![c]!) > 24)).length;
   };
 
-  const served = await serve.authored("notification-playground", {
-    edit: (source) =>
-      source.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
-  });
-  await openPage(page, served.url);
+  const served = await serve.authored("notification-playground");
+  const html = fs.readFileSync(path.join(served.pageDir, "index.html"), "utf8");
+  await served.publish(
+    served.version + 1,
+    html.replaceAll("<footer>", "<div>").replaceAll("</footer>", "</div>"),
+    "No footer",
+  );
+  await openPage(page, served.baseUrl);
   await resized(page, 1100, 530);
   const playground = page.locator("#notification-playground");
   const controls = playground.locator("> form");

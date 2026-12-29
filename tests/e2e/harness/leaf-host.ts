@@ -1,6 +1,7 @@
 /** The worker's end of its Leaf host (`tests/e2e/leaf-host/main.ts`), one Bun process
- *  that serves each test's page, runs the page and data commands `serve` needs, and
- *  drives the server-only thread, delivery, and Codex-claim operations tests use. */
+ *  that serves each test's page, runs the page, data, file and thread commands `serve`
+ *  needs, caches `page init` templates, and drives the server-only thread, delivery, and
+ *  Codex-claim operations tests use. */
 import { execFileSync, fork } from "node:child_process";
 import path from "node:path";
 import type {
@@ -67,10 +68,18 @@ export interface LeafHost {
     env: NodeJS.ProcessEnv,
     failure?: string,
   ): Promise<void>;
+  /** Copy a worker-cached `page init` template for `selection` into `pageDir`. */
+  initTemplate(selection: readonly string[], pageDir: string): Promise<void>;
+  /** Resolve an authored source path or fixture stem to its canonical HTML path. */
+  authoredSource(source: string, env: NodeJS.ProcessEnv): Promise<string>;
   prepareAuthored(
     source: string,
     pageDir: string,
     env: NodeJS.ProcessEnv,
+    options?: {
+      readonly html?: string | undefined;
+      readonly log?: false | undefined;
+    },
   ): Promise<number>;
   composeDoc(source: string, env: NodeJS.ProcessEnv): Promise<HostComposedDoc>;
   /** Hold the lease a running `leaf wait` holds on a page no session claims, until the
@@ -190,13 +199,24 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
         env,
       });
     },
-    async prepareAuthored(source, pageDir, env) {
+    async initTemplate(selection, pageDir) {
+      await ask(`initializing template for ${pageDir}`, {
+        op: "initTemplate",
+        selection,
+        pageDir,
+      });
+    },
+    authoredSource: (source, env) =>
+      ask(`resolving ${source}`, { op: "authoredSource", source, env }),
+    async prepareAuthored(source, pageDir, env, options) {
       return Number(
         await ask(`preparing ${source}`, {
           op: "prepareAuthored",
           source,
           pageDir,
           env,
+          ...(options?.html !== undefined ? { html: options.html } : {}),
+          ...(options?.log === false ? { log: false as const } : {}),
         }),
       );
     },

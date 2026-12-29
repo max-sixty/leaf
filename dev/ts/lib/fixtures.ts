@@ -630,6 +630,38 @@ const localMissingMedia: MissingMediaFinder = (pageDir, documents) =>
     mediaDir: MEDIA_DIR,
   }).pipe(Effect.mapError(asUserError));
 
+const MEDIA_REF_RE = new RegExp(`/${MEDIA_DIR}/([^\\s"'<>()\\\\?#]+)`, "g");
+
+const hasUnresolvedMediaRef = (
+  pageDir: string,
+  documents: ReadonlyArray<string>,
+): boolean => {
+  const mediaPrefix = `/${MEDIA_DIR}/`;
+  const checkText = (text: string): boolean => {
+    if (!text.includes(mediaPrefix)) return false;
+    let matched = false;
+    for (const match of text.matchAll(MEDIA_REF_RE)) {
+      matched = true;
+      const name = match[1]!;
+      if (
+        name.includes("/") ||
+        name.includes("..") ||
+        !isFile(path.join(pageDir, MEDIA_DIR, name))
+      ) {
+        return true;
+      }
+    }
+    return !matched;
+  };
+  for (const doc of documents) {
+    if (checkText(doc)) return true;
+  }
+  for (const file of walkFiles(path.join(pageDir, "page"))) {
+    if (file.endsWith(".css") && checkText(readFileSync(file, "utf8"))) return true;
+  }
+  return false;
+};
+
 /**
  * Materialize missing `/media/<digest><ext>` references discovered by the server's
  * candidate artifact capture (`missing-media` findings) from `options.assets` or the
@@ -652,6 +684,12 @@ const importReferencedMedia = (
   Effect.gen(function* () {
     const checkout = assetsCheckout(options.source);
     if (options.assets === undefined && checkout === null) return;
+    if (
+      options.missingMedia === undefined &&
+      !hasUnresolvedMediaRef(pageDir, documents)
+    ) {
+      return;
+    }
     const missing = yield* (options.missingMedia ?? localMissingMedia)(
       pageDir,
       documents,

@@ -79,10 +79,22 @@ export type HostOperation =
       readonly env: HostSessionEnv;
     }
   | {
+      readonly op: "initTemplate";
+      readonly selection: readonly string[];
+      readonly pageDir: string;
+    }
+  | {
+      readonly op: "authoredSource";
+      readonly source: string;
+      readonly env: HostSessionEnv;
+    }
+  | {
       readonly op: "prepareAuthored";
       readonly source: string;
       readonly pageDir: string;
       readonly env: HostSessionEnv;
+      readonly html?: string | undefined;
+      readonly log?: false | undefined;
     }
   | { readonly op: "composeDoc"; readonly source: string; readonly env: HostSessionEnv }
   | {

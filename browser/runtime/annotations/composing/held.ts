@@ -10,7 +10,7 @@
  * The user chose this over opening the comment box straight from the hold, which needs its
  * own way to raise a phone's keyboard, and over a button in the panel that starts Select
  * mode, which also reaches whole paragraphs and options. */
-import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { coarsePointer, eventSource } from "../../base/pointer.js";
 import { createStateAtom } from "../../base/state-atom.js";
 import { clearSelection } from "../../dom/native-selection.js";
@@ -32,7 +32,7 @@ export const heldTarget = Atom.make((get) =>
 export const letHeldGo = () => held.set(null);
 
 const HOLD_MS = 500;
-// An icon in a control is how the control looks.
+// An icon in a control is how the control looks. A photo in a link is still a picture.
 const PICTURES = "img, video, canvas, svg:not(:is(a[href], button) *)";
 const DRAWN_WORDS = "svg :is(text, foreignObject)";
 const onPicture = (event: Event) => {
@@ -43,6 +43,7 @@ const onPicture = (event: Event) => {
 export const heldLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
+    const registry = yield* AtomRegistry.AtomRegistry;
     let timer = 0;
     let from: { x: number; y: number } | null = null;
     const listen = <K extends keyof DocumentEventMap>(
@@ -69,6 +70,7 @@ export const heldLayer = Layer.effectDiscard(
       // Read before the page answers the finger, as a chart covers its bar with figures.
       const under = captured(aimTargetAt(elementFromPointAcross(from.x, from.y)));
       timer = window.setTimeout(() => {
+        if (registry.get(box.atom).on) return;
         clearSelection(getSelection());
         // Safari sends a click as the finger lifts, which would do what a tap does.
         claimReleaseClick();

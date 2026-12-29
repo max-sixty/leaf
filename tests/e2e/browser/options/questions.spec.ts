@@ -1,7 +1,7 @@
 /** What answers a question: its digits, its Done, the set a pick states, and a question
  *  inside another's option. */
 import type { Page } from "playwright/test";
-import { boxOf, textField, writeField } from "../../harness/actions.ts";
+import { boxOf, textField, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTION_PAGE, SETTLED_QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -70,9 +70,11 @@ for (const [form, one, two] of [
     await page.keyboard.press("4");
     await roundTrip(page);
     await expect(done).toHaveAttribute("aria-pressed", "true");
+    await undo(page);
+    await expect(done).toHaveAttribute("aria-pressed", "false");
     await done.locator(".lf-key-badge").click();
     await roundTrip(page);
-    await expect(done).toHaveAttribute("aria-pressed", "false");
+    await expect(done).toHaveAttribute("aria-pressed", "true");
     const seats = await down();
     expect(seats.map((hint) => hint.face)).toEqual(["1", "2", "3", "4"]);
     const xs = seats.map((hint) => hint.x);
@@ -215,7 +217,7 @@ test("an authored pick among several still waits for Done", async ({ page, serve
   await expectQuestionsAnswered(page, "1/3");
 });
 
-test("Done after a changed pick sends it, and one more press takes it back", async ({
+test("Done after a changed pick sends it, and pressed again it stands", async ({
   page,
   serve,
 }) => {
@@ -249,26 +251,25 @@ test("Done after a changed pick sends it, and one more press takes it back", asy
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestionsAnswered(page, "1/3");
 
-  await sending(page, "the answer taken back", () => done.click());
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expectQuestionsAnswered(page, "0/3");
+  const sent = (await served.readEvents()).length;
+  await done.click();
+  await roundTrip(page);
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  expect(await served.readEvents()).toHaveLength(sent);
 });
 
-test("Done can be taken back after an empty answer", async ({ page, serve }) => {
+test("Undo takes back an empty answer", async ({ page, serve }) => {
   const served = await serve(QUESTION_PAGE);
   await openPage(page, served.url);
   const done = jobsDone(page);
   await done.focus();
-  for (const [key, pressed, answered] of [
-    ["Space", "true", "1/3"],
-    ["Enter", "false", "0/3"],
-  ] as const) {
-    await page.keyboard.press(key);
-    await roundTrip(page);
-    await expect(done).toHaveAttribute("aria-pressed", pressed);
-    await expect(done).toHaveAccessibleName("Done");
-    await expectQuestionsAnswered(page, answered);
-  }
+  await sending(page, "Done", () => page.keyboard.press("Space"));
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expect(done).toHaveAccessibleName("Done");
+  await expectQuestionsAnswered(page, "1/3");
+  await undo(page);
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
   const events = await served.readEvents();
   const answers = events.filter((event) => event["verb"] === "answer");
   expect(answers.map((event) => event["detail"])).toEqual([{ value: [], words: [] }]);

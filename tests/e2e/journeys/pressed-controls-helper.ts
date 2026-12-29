@@ -142,6 +142,7 @@ export async function pressEachControl(
         JSON.stringify(entry),
       );
     let flicker: string | null = null;
+    let quiet = false;
     await holdRoutes(page, "**/api/event", async () => {
       const standing = await gestures();
       await page.mouse.click(...point);
@@ -162,14 +163,22 @@ export async function pressEachControl(
       await pastADoublePress(page);
       await page.mouse.click(...point);
       await rendered(page);
-      if (String(await gestures()) === String(after)) {
-        failures.push(
-          `${next.name}: a second press while the first travelled sent nothing`,
-        );
-      }
+      quiet = String(await gestures()) === String(after);
     });
     await roundTrip(page);
     await rendered(page);
+    // One that sends, such as Done, has nothing left to send on a second press.
+    if (quiet) {
+      await holdRoutes(page, "**/api/event", async () => {
+        await page.mouse.click(...point);
+        await rendered(page);
+        if ((await gestures()).length > 0)
+          failures.push(
+            `${next.name}: a second press while the first travelled sent nothing`,
+          );
+      });
+      await roundTrip(page);
+    }
     if (flicker !== null && (await controlAt(page, point))?.face !== flicker) {
       failures.push(
         `${next.name}: ${before.face} before the press, ${String(flicker)} while its gesture travelled`,

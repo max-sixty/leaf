@@ -146,16 +146,6 @@ const doneStands = (
   return picks(sent) === picks(now);
 };
 
-const doneAvailable = (
-  state                         ,
-  authored                          ,
-)          => {
-  const answer = state?.answer;
-  return doneStands(state, authored)
-    ? Boolean(answer && "undoable" in answer && answer.undoable)
-    : Boolean(answer?.available);
-};
-
 const isSourceOption = (node            )                        =>
   typeof node !== "string" && node.tag === "lf-option";
 
@@ -579,7 +569,7 @@ const groupKeys = (
               commits: true,
               chosen: doneStands(state, config.authored),
               title: "Done",
-              when: doneAvailable(state, config.authored),
+              when: available(state, "answer"),
               message: OptionsMessage.PressedDone(),
             },
           ]
@@ -746,10 +736,8 @@ export const Options = Html.component({
     PressedDone: ($) => {
       const state = $.props.state;
       const { id, authored } = groupConfig($.props);
-      if (!doneAvailable(state, authored)) return $.model;
-      return doneStands(state, authored)
-        ? $.run(TakeBack.make({ verb: "answer" }).pipe(Command.asNoop))
-        : $.run(ReadUnsent.make({ group: id }));
+      if (!available(state, "answer") || doneStands(state, authored)) return $.model;
+      return $.run(ReadUnsent.make({ group: id }));
     },
     Finished: ($, left) => {
       const { props } = $;
@@ -939,7 +927,7 @@ export const Options = Html.component({
                           .attr("aria-pressed", done ? "true" : "false")
                           .attr(
                             "aria-disabled",
-                            doneAvailable(state, config.authored) ? undefined : "true",
+                            available(state, "answer") ? undefined : "true",
                           )
                           .on("click", OptionsMessage.PressedDone())
                           .children("Done", keys.badge(KeyBadge(h), "option.done")),

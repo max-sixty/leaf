@@ -318,8 +318,8 @@ test("pressing the preset that stands does nothing, though the page now starts o
     assert.deepEqual(pending(s, "leaf/RecordAction"), []);
   }));
 
-const press = (button, { entered = false, time = 5000, spoken = {} } = {}) =>
-  Message.Submitted({ button, entered, time, spoken });
+const press = (button, { entered = false, spoken = {} } = {}) =>
+  Message.Submitted({ button, entered, spoken });
 
 test("a press sends the choices and not the scene, after what waits to be recorded", () =>
   story(verbs(), (s) => {
@@ -376,14 +376,11 @@ test("a preset or a reset after a choice was sent is one change, which Undo give
   });
 });
 
-test("a press takes back the answer it gave, but Enter and a double press don't", () =>
+test("the answer that stands, pressed or entered again, stays", () =>
   story(verbs({ choose: { title: "Field note", tone: "quiet", act: "hold" } }), (s) => {
     s.send(press(1, { entered: true }));
-    assert.deepEqual(pending(s, "leaf/TakeBack"), []);
     s.send(press(1));
-    assert.equal(pending(s, "leaf/TakeBack").length, 1);
-    s.send(press(1, { time: 5100 }));
-    assert.deepEqual(pending(s, "leaf/RecordAction"), []);
+    assert.deepEqual([...s.pending], []);
   }));
 
 test("Enter sends the answer the user gave again, and a press the button pressed", () => {

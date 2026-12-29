@@ -48,7 +48,6 @@ import {
 
 
   sourceText,
-  TakeBack,
 
   widgetProps,
 
@@ -324,23 +323,19 @@ const Table = Html.component({
     Walked: ($, { binding }) => $.run(Walk.make({ binding }).pipe(Command.asNoop)),
     PressedDone: ($) => {
       const { answered, changed, left, tally, done } = read($.props);
-      if (!live($.props) || !answered.length) return $.model;
+      if (!live($.props) || !answered.length || done) return $.model;
       return $.run(
-        done
-          ? TakeBack.make({ verb: "done" }).pipe(Command.asNoop)
-          : RecordAction.make({
-              verb: "done",
-              detail: {
-                answered: Object.fromEntries(
-                  answered.map(({ id, ruling }) => [id, ruling]),
-                ),
-                changed: changed.map(({ id }) => id),
-                left: Object.fromEntries(
-                  left.map(({ id, recommended }) => [id, recommended || null]),
-                ),
-              },
-              says: `Done: ${tally}`,
-            }).pipe(Command.asNoop),
+        RecordAction.make({
+          verb: "done",
+          detail: {
+            answered: Object.fromEntries(answered.map(({ id, ruling }) => [id, ruling])),
+            changed: changed.map(({ id }) => id),
+            left: Object.fromEntries(
+              left.map(({ id, recommended }) => [id, recommended || null]),
+            ),
+          },
+          says: `Done: ${tally}`,
+        }).pipe(Command.asNoop),
       );
     },
   },

@@ -54,7 +54,6 @@ import {
 
   sourceInline,
   sourceText,
-  TakeBack,
   widgetProps,
 
   withKeys,
@@ -109,8 +108,6 @@ const PAUSE_MS = 1000;
 // How long a pointer rests on an option before the pictures hang, so one crossing the
 // settings hangs none.
 const REST_MS = 140;
-// Two presses of a button nearer than this are one double press.
-const DOUBLE_MS = 600;
 // On each button that sends the form: whether what it sent stands (`chosen`) or has been
 // changed since (`edited`).
 const STANDING = "data-lf-playground-submit";
@@ -766,7 +763,6 @@ const reading = (
               Message.Submitted({
                 button: ownIn(host, `[${STANDING}]`).indexOf(button),
                 entered: at instanceof HTMLInputElement && at.form === form,
-                time: event.timeStamp,
                 spoken: Object.fromEntries(
                   ownIn                   (host, "output[name]")
                     .filter((output) => !output.form || output.form === form)
@@ -1328,10 +1324,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Submitted: {
     button: Schema.Number,
     entered: Schema.Boolean,
-    time: Schema.Number,
     spoken: Schema.Record(Schema.String, Schema.String),
   },
-  TookBack: {},
   WasReset: { form: Schema.Number },
   WentBack: { form: Schema.Number },
   /** The keys, which press a button of the form that is sent, or reset it. */
@@ -1371,8 +1365,6 @@ const Model = Schema.Struct({
       by: Schema.Literals(["reset", "preset"]),
     }),
   ),
-  /** The last press of a button that sends: whether it took the choice back, and when. */
-  pressed: Schema.Struct({ chosen: Schema.Boolean, at: Schema.Number }),
   aimed: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Tip),
   /** The setting whose pictures or words were put away, until the user aims elsewhere. */
@@ -1636,7 +1628,6 @@ export const Playground = Html.component({
       unsent: Boolean(held),
       owed: null,
       replaced: null,
-      pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
       tip: null,
       away: null,
@@ -1797,23 +1788,14 @@ export const Playground = Html.component({
       const [next, commands] = press($.props, $.model, back);
       return $.set({ ...next, replaced: null }).run(...commands);
     },
-    Submitted: ($, { button: at, entered, time, spoken }) => {
+    Submitted: ($, { button: at, entered, spoken }) => {
       const { props, model } = $;
       if (!verbOf(props.state, "choose")?.available) return $;
       const { submits } = partsOf(props);
       const { sender, stands } = standing(props, model);
-      // Enter in a field sends the answer the user gave again, and takes nothing back.
+      // Enter in a field sends the answer the user gave again.
       const button = (entered && sender) || submits[at] ;
-      const chosen = stands && button === sender;
-      const { pressed } = model;
-      // The second press of a double one would reverse the first.
-      if (chosen !== pressed.chosen && time - pressed.at < DOUBLE_MS) return $;
-      if (chosen)
-        return entered
-          ? $
-          : $.evolve({ pressed: { chosen, at: time } }).run(
-              TakeBack.make({ verb: "choose" }).pipe(Command.asNoop),
-            );
+      if (stands && button === sender) return $;
       const { name } = button.attrs;
       const values = sending(model);
       const { says: said = "", value = "" } =
@@ -1822,7 +1804,6 @@ export const Playground = Html.component({
       return $.evolve({
         ...(model.unsent && { unsent: false, sent: [...model.sent, model.mine] }),
         replaced: null,
-        pressed: { chosen, at: time },
       }).run(
         ...(model.unsent ? record(props, model.mine) : []),
         RecordAction.make({
@@ -1838,10 +1819,6 @@ export const Playground = Html.component({
         }).pipe(Command.asNoop),
       );
     },
-    TookBack: ($) =>
-      verbOf($.props.state, "choose")?.undoable
-        ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
-        : $,
     SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),
     PressedKey: ($, { button }) => $.run(PressForm.make({ button })),
     MeasuredDeck: ($, deck) => $.evolve({ deck }),
@@ -2157,7 +2134,7 @@ export const Playground = Html.component({
         title: says,
         chosen,
         when: ready && !shut,
-        message: chosen ? Message.TookBack() : Message.PressedKey({ button }),
+        message: Message.PressedKey({ button }),
       };
     });
     if (submits.length)

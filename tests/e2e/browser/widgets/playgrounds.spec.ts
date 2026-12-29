@@ -1114,13 +1114,11 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
         await f.locator("input").fill(words);
       }
     };
+    const send = (ask: string) =>
+      sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
     for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
       await fill(ask, `Curry for ${ask}`);
-      if (["sent", "edited", "withdrawn", "restated-sent"].includes(ask)) {
-        await sending(page, "choice", () =>
-          page.locator(`#${ask}-ask ${SUBMIT}`).click(),
-        );
-      }
+      if (["sent", "edited", "restated-sent"].includes(ask)) await send(ask);
       if (ask === "edited") await fill(ask, "Pasta instead");
     }
     await page.getByRole("heading", { name: "Dinners" }).click();
@@ -1142,10 +1140,8 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
       expect(await shown()).toEqual(typed);
       await expect(box).toHaveJSProperty("value", "");
     }
-    await pastADoublePress(page);
-    await sending(page, "withdrawal", () =>
-      page.locator(`#withdrawn-ask ${SUBMIT}`).click(),
-    );
+    await send("withdrawn");
+    await undo(page);
     if (arrives === "while away") {
       await page.goto("about:blank");
       await served.publish(2, dinnerAsks("second"), "the next questions");
@@ -2541,20 +2537,21 @@ test("built code reader design comment keeps its identity after revision", async
   await expect(head).not.toHaveAttribute("data-lf-detached", "");
 });
 
-test("a press in flight reads as sent", async ({ page, serve }) => {
+test("a press in flight reads as sent, and a second one leaves it so", async ({ page, serve }) => {
   const served = await openServed(serve, page, PLAYGROUND_PAGE);
   const choose = page.locator("#card-playground [data-lf-playground-submit]");
   await holdRoutes(page, "**/api/event", async (held) => {
     await Promise.all([held, choose.press("Enter")]);
     await expect(choose).toHaveAttribute("aria-pressed", "true");
     await expect(choose).toBeFocused();
-    await pastADoublePress(page);
     await choose.press("Enter");
-    await expect(choose).toHaveAttribute("aria-pressed", "false");
+    await expect(choose).toHaveAttribute("aria-pressed", "true");
   });
   await roundTrip(page);
-  const said = (await served.readEvents()).map((e) => String(e["verb"] ?? e.kind));
-  expect(said.slice(-2)).toEqual(["choose", "undo"]);
+  await choose.click();
+  await roundTrip(page);
+  await expect(choose).toHaveAttribute("aria-pressed", "true");
+  expect((await actions(served)).map((e) => e.verb)).toEqual(["choose"]);
 });
 
 test("a playground's fields wear Leaf's border on a page without a theme", async ({
@@ -3369,17 +3366,12 @@ test("one button undoes changes, then resets, then undoes that", async ({
   await says("edited");
   await sending(page, "second again", () => send.click());
 
-  // Undo then steps back through the words and both answers.
+  // Undo then steps back through the words and the second answer.
   await undo(page);
   await says("edited");
   await undo(page);
   await says("chosen");
-  await pastADoublePress(page);
-  await send.press("Enter");
-  await says("");
   await expect(note).toHaveValue("Before the clocks change");
-  await expect(send).toBeVisible();
-  expect(await onUser(page)).toHaveLength(1);
 });
 
 test("a number box records what it shows", async ({ page, serve }) => {
@@ -3469,52 +3461,6 @@ test("a number out of range is held back by the browser", async ({ page, serve }
       await expect(button).toHaveAttribute("aria-pressed", "true");
       expect(await sent()).toEqual([...before, amount]);
     });
-});
-
-test("a double press or immediate second press sends once and leaves the answer standing", async ({
-  page,
-  serve,
-}) => {
-  const served = await openServed(
-    serve,
-    page,
-    TICKET_PAGE.replace(
-      "</main>",
-      `<lf-playground id="record" label="Record it?"><form>
-<input name="why" value="Rain"><button id="send">Record my choice</button></form></lf-playground></main>`,
-    ),
-  );
-
-  await test.step("double click", async () => {
-    const send = btn(page, "Send it");
-    await sending(page, "the answer", () => send.dblclick());
-    await roundTrip(page);
-    await expect(send).toHaveAttribute("aria-pressed", "true");
-    expect(
-      (await actions(served)).filter((e) => e.widget === "ticket").map((e) => e.verb),
-    ).toEqual(["choose"]);
-  });
-
-  // WebKit counts the second tap of a double tap as one more single press.
-  await test.step("immediate second detail:1 click", async () => {
-    await sending(page, "the choice", () =>
-      page.evaluate(async () => {
-        const send = document.querySelector<HTMLButtonElement>("#send")!;
-        const press = () =>
-          send.dispatchEvent(
-            new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
-          );
-        press();
-        while (send.ariaPressed !== "true") await new Promise(requestAnimationFrame);
-        press();
-      }),
-    );
-    await roundTrip(page);
-    await expect(page.locator("#record[data-lf-playground-chosen]")).toHaveCount(1);
-    expect(
-      (await actions(served)).filter((e) => e.widget === "record").map((e) => e.verb),
-    ).toEqual(["choose"]);
-  });
 });
 
 for (const answers of [1, 4] as const) {
@@ -4277,10 +4223,8 @@ for (const when of ["input", "submit", "neither"] as const) {
     const playground = page.locator("#stall");
     const book = btn(playground, "Book it");
     const takeBack = async () => {
-      await pastADoublePress(page);
-      await sending(page, "the undo", () => book.click());
+      await undo(page);
       await expect(playground).not.toHaveAttribute(CHOSEN, /.*/);
-      await pastADoublePress(page);
     };
     // Questions offers the form's answer only while none stands, so each round starts
     // with the one before it taken back.
@@ -4589,7 +4533,6 @@ ${sentence}</form></lf-playground><p class="after">After</p>`,
       .filter((e) => (e.kind === "action" || e.kind === "undo") && e["verb"] !== "tune")
       .map((e) => String(e["verb"] ?? e.kind));
     expect(recorded).toEqual(log);
-    await pastADoublePress(page);
   };
 
   await reads(false);
@@ -4602,7 +4545,9 @@ ${sentence}</form></lf-playground><p class="after">After</p>`,
   await reads(true, "choose");
   await reloadReady(page);
   await reads(true);
-  await sending(page, "undo answer", () => save.click());
+  await save.click();
+  await reads(true);
+  await undo(page);
   await reads(false, "undo");
   await save.focus();
   await sending(page, "the size again", async () => {
@@ -4626,8 +4571,6 @@ ${sentence}</form></lf-playground><p class="after">After</p>`,
   });
   await reads(true, "choose", "choose");
   expect((await lastAction(served)).detail.values).toEqual({ size: "6" });
-  await sending(page, "undo last", () => save.dblclick());
-  await reads(false, "undo");
 
   // The other forms press and release in the boxes they stood in.
   for (const id of ["details", "inline"])
@@ -4636,8 +4579,7 @@ ${sentence}</form></lf-playground><p class="after">After</p>`,
       await sending(page, `the ${id} size`, () => button.click());
       await roundTrip(page);
       await wears(button, true);
-      await pastADoublePress(page);
-      await sending(page, "its undo", () => button.click());
+      await undo(page);
       await roundTrip(page);
       await wears(button, false);
     });

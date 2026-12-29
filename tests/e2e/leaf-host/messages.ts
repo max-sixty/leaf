@@ -27,7 +27,6 @@ export interface HostReplyOptions {
   readonly ephemeral?: boolean;
   readonly question?: boolean;
   readonly task?: Readonly<Record<string, unknown>>;
-  readonly running?: string;
   readonly identity?: Readonly<{ readonly agent: string; readonly session?: string }>;
 }
 

@@ -650,13 +650,14 @@ describe("delivery contracts — attention & eligibility rules", () => {
           assert.isTrue(question.attention && newest.attention);
           yield* p.ackThrough(newest.seq);
           yield* p.post({
-            kind: "start",
+            kind: "task_status",
             author: "agent",
             agent: "Claude",
             session: "sess-deliv-contract",
             turn: "turn-1",
             item: newest.id,
-            text: "Revising",
+            state: "running",
+            detail: "Revising",
           });
 
           assert.isFalse(

@@ -52,8 +52,8 @@ session that restarts takes its pages back one at a time.
 `leaf page state`, the hooks and `leaf page close` take its answer, and the browser
 paints it without deciding again. It weighs the agent's own word against evidence:
 
-- **The agent's word**: a `start` event says it has an item in hand, and a `handover`
-  that it has put everything down ("Workflows and tasks").
+- **The agent's word**: a start says it has an item in hand, and a `handover` that it
+  has put everything down ("Workflows and tasks").
 - **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
   handover or start of the session's own, and on Codex after each tool call, since
   Claude Code runs no hook when the user interrupts.
@@ -99,9 +99,10 @@ Each has a **workflow**, which says how far its delivery has got, and may open a
 endings. An answer settles one that an update opened, and a terminal `task_status` ends
 one of the agent's own.
 
-A `start` is the agent's word that it has an item in hand. It ends when:
+A start (a `running` status on a task or update, or a progress message carrying `start`)
+is the agent's word that it has an item in hand. It ends when:
 
-- the item is answered or ended, or a `task_status` moves it;
+- the item is answered or ended, or a non-`running` `task_status` moves it;
 - a `handover` follows it, or a newer start on the item replaces it;
 - the generation of the session that wrote it ends. Neither a later generation under the
   same session id nor a resume that takes this one up again revives it;

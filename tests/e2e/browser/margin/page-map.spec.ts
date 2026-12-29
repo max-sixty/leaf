@@ -1008,11 +1008,12 @@ test("a page drawing its own annotations keeps Page Map and the at-work bar", as
   );
   await claimPage(served.pageDir, isolatedSession.env);
   served.appendEvent({
-    kind: "start",
+    kind: "task_status",
     author: "agent",
     agent: "Claude",
     item: comment.id,
-    text: "Rewriting Beta",
+    state: "running",
+    detail: "Rewriting Beta",
   });
   await openPage(page, served.url);
   await expect(page.locator(".lf-at-work-bar")).toHaveAttribute("data-lf-for", "b");

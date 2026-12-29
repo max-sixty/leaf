@@ -1042,7 +1042,7 @@ test.describe("agent replies", () => {
     const promise = await codexSay(
       { responds: root },
       "I'll build it and post the result here.",
-      { task: { title: "Build it" }, running: "Editing the template" },
+      { task: { title: "Build it", state: "running", detail: "Editing the template" } },
     );
     await told(page);
     await expect(byEvent(thread, promise.id)).toBeInViewport();
@@ -1051,11 +1051,12 @@ test.describe("agent replies", () => {
 
     // Progress alone is no answer.
     served.appendEvent({
-      kind: "start",
+      kind: "task_status",
       author: "agent",
       ...CODEX,
       item: promise.id,
-      text: "Running the tests",
+      state: "running",
+      detail: "Running the tests",
     });
     await told(page);
     await rendered(page);

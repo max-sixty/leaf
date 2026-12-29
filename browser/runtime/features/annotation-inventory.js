@@ -935,10 +935,10 @@ export function createAnnotationInventory({
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
       const target = byId(subject.id);
       // The start on it, standing or stopped.
-      const line = task.start ?? null;
+      const lineText = task.start?.text ?? null;
       const title = task.prompt.text ?? "";
       const word = ownTaskWord(task, reading.agent);
-      const account = [task.agent, line?.text ?? title].filter(Boolean).join(" · ");
+      const account = [task.agent, lineText ?? title].filter(Boolean).join(" · ");
       add(collecting, target, {
         kind: "activity",
         id: `task:${task.id}`,
@@ -949,14 +949,14 @@ export function createAnnotationInventory({
         subject: labelWords(account),
         words: [
           ...(task.agent ? [`${task.agent} · `] : []),
-          agentSays(labelWords(line?.text ?? title)),
+          agentSays(labelWords(lineText ?? title)),
         ],
         workflowFace: Object.freeze({
           ...KINDS.activity,
           label: word.text,
           voice: word.voice,
         }),
-        context: line ? agentSays(title) : null,
+        context: lineText ? agentSays(title) : null,
         act: { kind: "reveal", account },
       });
     }

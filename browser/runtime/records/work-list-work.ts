@@ -21,7 +21,15 @@ const messages = Atom.make(
 // A reply and its thread have different jobs in a list. The thread names the
 // work, the message tells the reader what came of it.
 export function workResult(get: AtomRead, item: CurrentWorkListItem) {
-  const { thread, answer, end, source } = item.record;
+  const { record } = item;
+  if (record.state !== "ended") {
+    return record.source.kind === "task" &&
+      record.state !== "on_hold" &&
+      "detail" in record
+      ? record.detail
+      : null;
+  }
+  const { thread, answer, end, source } = record;
   if (source.kind !== "update" || !thread || !answer?.event) return end?.detail ?? null;
   const sent = get(messages).get(answer.event.id);
   return sent ? messageWords(sent) : null;

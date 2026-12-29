@@ -132,10 +132,11 @@ for (const readElsewhere of [false, true] as const) {
     // A start record from an hour before the hosted session changes "On it" to "Stopped".
     const renewed = new Date(Date.now() - 3_600_000).toISOString();
     served.appendEvent({
-      kind: "start",
+      kind: "task_status",
       author: "agent",
       item: commentId,
-      text: "Looking at the page.",
+      state: "running",
+      detail: "Looking at the page.",
       ts: renewed,
     });
     await told(page);

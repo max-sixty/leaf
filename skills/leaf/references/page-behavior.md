@@ -87,8 +87,9 @@ Leaf asks this of page code:
 - **Keep preview changes local**: to show a part of a preview, call `scrollTo` on the box or
   frame window that holds it, and move focus with `focus({ preventScroll: true })`.
   `scrollIntoView()` and a plain `focus()` can also move the whole page, even when called
-  inside an embedded frame. Leaf undoes that where it answers a control the user sets,
-  such as a radio or a toggle, so take the user to a section with a link to its `id`.
+  inside an embedded frame. Take the user to a section with a link to its `id`: Leaf puts
+  the page back when a script scrolls it just after the user sets a control, such as a
+  radio.
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
 

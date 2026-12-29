@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { Cause, ConfigProvider, Effect, Layer, Path, References, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { leafServerSpawnSpec } from "../platform/detached";
 import { STDERR_APART_ENV } from "../platform/refusals";
@@ -102,7 +103,12 @@ export const runMainCli = (
   options?: { readonly env?: Readonly<Record<string, string | undefined>> },
 ) =>
   Effect.gen(function* () {
-    const env = { [STDIN_PIPED_ENV]: "0", [STDERR_APART_ENV]: "0", ...options?.env };
+    const env = {
+      ...SCRUBBED_IDENTITY_OVERLAY,
+      [STDIN_PIPED_ENV]: "0",
+      [STDERR_APART_ENV]: "0",
+      ...options?.env,
+    };
     const out: Array<string> = [];
     const err: Array<string> = [];
     const leaf = yield* Effect.promise(() => leafCli(args[0]));
@@ -159,7 +165,7 @@ export const runMainCliWithStdin = (
 ) =>
   runMainProcess(args, {
     cwd: options?.cwd,
-    env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
+    env: { ...SCRUBBED_IDENTITY_OVERLAY, [STDIN_PIPED_ENV]: "1", ...options?.env },
     stdin,
   });
 

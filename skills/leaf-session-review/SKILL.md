@@ -2,8 +2,9 @@
 name: leaf-session-review
 description:
   Reviews the user's Leaf pages and the conversations behind them, to say what got in
-  their way and draft a note they can send to Leaf's author. Use when the user asks to
-  review their Leaf sessions, how Leaf is working for them, or for feedback on Leaf.
+  their way and offer to file GitHub issues for findings about Leaf. Use when the user
+  asks to review their Leaf sessions, how Leaf is working for them, or for feedback on
+  Leaf.
 allowed-tools:
   - Bash(leaf --version)
   - Bash(leaf page list:*)
@@ -14,11 +15,11 @@ allowed-tools:
 
 # Leaf session review
 
-Find out how Leaf has worked for this user, from the record their pages and
-conversations left. The user learns what they could do differently, and Leaf's author
-learns what Leaf should do better. Both rest on what only real use shows, such as a
-comment the user had to make twice, an answer that came late or missed the question, a
-page they gave up on for the chat, or a command that the agent had to work around.
+Find out how Leaf has worked for this user from the record their pages and
+conversations left. Separate what they could do differently from what Leaf should do
+better. Both rest on what only real use shows, such as a comment the user had to make
+twice, an answer that came late or missed the question, a page they gave up on for the
+chat, or a command that the agent had to work around.
 
 ## Where the record is
 
@@ -76,12 +77,12 @@ the `leaf` skill, try it on a scratch page, and drop it if it's gone. Report any
 Give the user the few findings that cost them most, each with the moment it comes from,
 and say what worked well.
 
-Then draft the note to Leaf's author from the findings about Leaf. Write it as if anyone
-will read it, because it may be posted in public. Describe each situation in general
-words, such as "a review page with about 40 comments", and leave out names of people,
-projects and pages, paths, ids, and anything quoted from a page or a conversation. Add
-the version (`leaf --version`) and the harness.
-
-Show the user the note and ask whether to send it. Once they agree, open it as an issue
-on `max-sixty/leaf`, or leave it with them to send another way. Post nothing, and change
+Offer to file GitHub issues on `max-sixty/leaf` for the findings about Leaf, and to
+apply any suggested changes to their settings or instructions. Post nothing, and change
 none of their settings or instructions, before they agree.
+
+Before filing an issue on `max-sixty/leaf`, show the user the text to be posted. Write
+it for a public repository: describe each situation in general words, such as "a review
+page with about 40 comments", and leave out names of people, projects and pages, paths,
+ids, and quotes from a page or a conversation. Include the Leaf version (`leaf --version`)
+and the harness.

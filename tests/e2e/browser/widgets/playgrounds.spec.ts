@@ -7077,11 +7077,16 @@ test("a sample child wears the playground's values from its first paint", async 
         let later: MessageEvent = event;
         try {
           later = new MessageEvent("message", { data, source, ports: [...ports] });
-        } catch {}
+        } catch {
+          // Firefox refuses a sandboxed frame's parent as `source`; keep `event`.
+        }
         held.add(later);
         let frames = 12;
-        const wait = () =>
-          (frames -= 1) ? requestAnimationFrame(wait) : dispatchEvent(later);
+        const wait = () => {
+          frames -= 1;
+          if (frames) requestAnimationFrame(wait);
+          else dispatchEvent(later);
+        };
         requestAnimationFrame(wait);
       },
       true,

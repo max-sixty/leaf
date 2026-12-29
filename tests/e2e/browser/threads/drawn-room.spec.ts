@@ -108,7 +108,7 @@ for (const drawing of DRAWINGS) {
           // In Chromium a frame scrolled out of view hears of no change to its width.
           await iframe.scrollIntoViewIfNeeded();
           const handle = await iframe.elementHandle();
-          let frame: Frame | null = null;
+          let frame: Frame | null;
           try {
             frame = await handle.contentFrame();
           } finally {

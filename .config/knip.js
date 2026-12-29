@@ -39,16 +39,14 @@ export default {
     "tests/fixtures/**/*.js",
     // The in-page modules, whose exports `inPage` calls by name (dev/in_page/AGENTS.md).
     "{tests,dev}/in_page/*.js",
-    "examples/**/*.{js,mjs}",
+    "examples/**/*.js",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
     "tests/served-records.ts",
     "tests/runtime/*.test.mjs",
     // What Bun preloads for each of them (`.config/bunfig.runtime.toml`).
     "tests/runtime/dom.mjs",
     "tests/e2e/**/*.spec.ts",
-    "tests/e2e/harness/global-setup.ts",
     "tests/e2e/leaf-host/main.ts",
-    ".config/playwright.config.ts",
     "server/main.ts",
     "server/platform/{build,flock-worker,vitest-setup}.ts",
     "server/platform/start.js",
@@ -62,7 +60,9 @@ export default {
     "evals/{control-legibility,root-guidance}/*.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
-    "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
+    "{build,.github/scripts}/**/*.mjs",
+    "dev/**/*.{js,mjs,cjs}",
+    "evals/**/*.{js,cjs}",
     "hooks/*.ts",
     "hooks/scripts/*.ts",
     "packages/*/scripts/*.ts",
@@ -91,7 +91,34 @@ export default {
     "/widgets/*": composed("widgets"),
     "/probes/*": ["server/render/render-probes/*"],
   },
-  include: ["files", "exports", "types", "cycles"],
+  ignoreDependencies: [
+    // Loaded by string preset name in `.config/eslint.config.mjs` and `tests/runtime/lint-rule.mjs`.
+    "@babel/preset-typescript",
+    // Referenced in `worker/tsconfig.json` `compilerOptions.types`.
+    "@cloudflare/workers-types",
+    // Transitive TypeScript plugin bundled with `@effect/tsgo` and listed in `tsconfig.json` files.
+    "@effect/language-service",
+    // Direct version pin for CodeMirror's bundled Lezer core (`browser/vendor/codemirror.esm.js`).
+    "@lezer/common",
+    // CLI version read from `package.json` in `worker/Dockerfile` and `worker/test/config.test.ts`.
+    "@openai/codex",
+    // Dynamically imported per language in `build/vendor.mjs` and mapped in `browser/types/tsconfig.paths.json`.
+    "@shikijs/langs",
+    // Type declarations for `markdown-it` (`browser/types/markdown-source.ts`, `server/vendor/markdown-it.js`).
+    "@types/markdown-it",
+    // Ambient host modules supplied by Claude Code and the Antigravity Desktop sidecar runtime.
+    "claude-code",
+    "sidecar_sdk",
+  ],
+  include: [
+    "files",
+    "exports",
+    "types",
+    "cycles",
+    "dependencies",
+    "devDependencies",
+    "unlisted",
+  ],
   // Knip grades a cycle a warning by default, which exits 0.
   rules: { cycles: "error" },
 };

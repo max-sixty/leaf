@@ -445,12 +445,14 @@ export const cropBox = (records: ReadonlyArray<MarkRecord>): CanvasRect => {
     (r): r is MarkRecord & { readonly reading: MarkReading; readonly holder: Box } =>
       r.reading !== undefined && r.holder !== undefined,
   );
-  let [left, top, right, bottom] = frame(
+  const [left, initialTop, right, initialBottom] = frame(
     ok.map((r) => r.holder),
     16,
     WINDOW.size[0],
     WINDOW.size[1],
   );
+  let top = initialTop;
+  let bottom = initialBottom;
   if (bottom - top > 260) {
     const oldTop = top;
     top = Math.max(top, Math.min(...ok.map((r) => r.reading.box.top)) - 36);

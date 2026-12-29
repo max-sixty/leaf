@@ -35,3 +35,18 @@
     font-size: max(var(--lf-entry-floor), var(--lf-t-5));
   }
 }
+/* A value that changes as the user works leaves what is beside it where it stands: its
+ * figures are all one width, and a slider stands on the line under a value written before
+ * it, in its label or beside it. On that value's own line it would move as it is dragged,
+ * and so change the value under a pointer that hadn't. */
+:where(:root body output:not(.lf-chrome *)) {
+  font-variant-numeric: tabular-nums;
+}
+:where(
+  :root
+    body
+    :is(output, label:has(output), label > :has(output))
+    ~ input[type="range"]:not(.lf-chrome *)
+) {
+  display: block;
+}

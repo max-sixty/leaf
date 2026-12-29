@@ -1430,6 +1430,41 @@ test("a slider's number reads as the words around it do", async ({ page, serve }
   expect(await look("#rows output output")).toEqual(await look("output[name=summary]"));
 });
 
+test("a slider stays where it is as its number changes", async ({ page, serve }) => {
+  const label = `<label>The pair needs <output for="pair">992</output> px of your window
+<input type="range" name="pair" min="480" max="1672" step="8" value="992"></label>`;
+  const scene = (id: string, controls = "") =>
+    `<lf-playground id="${id}" label="Which?" ${controls}><form><label><input type="radio"
+name="place" value="edge" checked> Edge</label><button>Use it</button></form>
+<form class="scene">${label}</form><p>The preview</p></lf-playground>`;
+  await openDoc(
+    serve,
+    page,
+    "Pairs",
+    `<h1>Pairs</h1>${scene("own")}${scene("top", 'controls="top"')}
+${scene("rail", 'controls="rail"')}`,
+  );
+  for (const id of ["own", "top", "rail"])
+    await test.step(id, async () => {
+      const form = page.locator(`#${id} > .scene`);
+      const slider = form.getByRole("slider");
+      const number = form.locator("output");
+      const stood = await boxOf(slider);
+      const narrow = await boxOf(number);
+      // Under the label's words, which run on one line.
+      const under = stood.y - (await boxOf(form.locator("label"))).y;
+      expect(under).toBeGreaterThanOrEqual(narrow.height);
+      expect(under).toBeLessThan(2 * narrow.height);
+      await slider.focus();
+      await page.keyboard.press("ArrowLeft");
+      await expect(number).toHaveText("984");
+      expect((await boxOf(number)).width).toBe(narrow.width);
+      await page.keyboard.press("End");
+      await expect(number).toHaveText("1672");
+      expect(await boxOf(slider)).toEqual(stood);
+    });
+});
+
 test("a number beside a slider follows it after a save changes it", async ({
   page,
   serve,

@@ -678,6 +678,28 @@ test("a settled deletion keeps Undo on the containing passage", async ({
   await told(page);
   await expect(undoBtn).toHaveAttribute("data-lf-agent-workflow", "working");
   await expect(undoBtn).toHaveAttribute("aria-description", /removing the reminder/);
+
+  // Once the decision's receipt ends, an own task opened on the suggestion also lands on
+  // the passage rather than the hidden empty suggestion.
+  await served.run(["task", "status", served.pageDir, moveId, "done"]);
+  await told(page);
+  await expect(undoBtn).not.toHaveAttribute("data-lf-agent-workflow", /.*/);
+  await served.run([
+    "task",
+    "create",
+    served.pageDir,
+    "sug-delete",
+    "--title",
+    "Check porch circuit",
+    "--status",
+    "running",
+    "--text",
+    "checking the porch circuit",
+  ]);
+  await told(page);
+  const ownTask = passage.getByRole("button", { name: /^On it\b/ });
+  await expect(ownTask).toBeVisible();
+  await expect(ownTask).toHaveAttribute("title", "On it · Check porch circuit");
 });
 
 test("a deletion decided with pins hidden reveals the pin Undo moved to", async ({

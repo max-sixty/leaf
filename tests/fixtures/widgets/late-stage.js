@@ -18,8 +18,7 @@ const AttachStage = Mount.make(
       if (host) {
         Object.assign(host, {
           stage: () => {
-            const authored = node.querySelector("[data-lf-authored]") ?? node;
-            shadowStage(host, [...authored.childNodes]);
+            shadowStage(host, [...node.childNodes]);
           },
         });
       }

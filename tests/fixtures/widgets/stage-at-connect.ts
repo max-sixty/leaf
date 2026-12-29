@@ -13,8 +13,7 @@ const StageNow = Mount.make("test/StagedOnConnect", { args: {} }, (node: HTMLEle
   Effect.sync(() => {
     const host = node.closest("lf-late-stage");
     if (!host) return Component.noop;
-    const authored = node.querySelector("[data-lf-authored]") ?? node;
-    shadowStage(host, [...authored.childNodes]);
+    shadowStage(host, [...node.childNodes]);
     return Component.noop;
   }),
 );

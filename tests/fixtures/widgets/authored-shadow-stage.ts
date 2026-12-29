@@ -13,8 +13,7 @@ const StageNow = Mount.make("test/ShadowStage", { args: {} }, (node: HTMLElement
   Effect.sync(() => {
     const host = node.closest("lf-shadow-stage");
     if (!host) return Component.noop;
-    const authored = node.querySelector("[data-lf-authored]") ?? node;
-    shadowStage(host, [...authored.childNodes]);
+    shadowStage(host, [...node.childNodes]);
     return Component.noop;
   }),
 );

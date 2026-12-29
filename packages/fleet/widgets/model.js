@@ -639,25 +639,24 @@ export const requestJoins = (
   held                                          ,
 ) => request.about === null || inAttention(request, held);
 
-// What stands for no goal where one's id would. No goal's id starts so.
+// The groups that are no goal of the agent's: entries that serve none, and what the
+// summary's questions gained since the reader came among them. No goal's id starts so.
 const NO_GOAL = "_";
+const SINCE = "_since";
 
-/** The agent's goals, each with the entries it holds, and last a group for those of
- *  none: a session the agent hasn't placed, or a page no session holds. */
-const goalsOf = (goals                 , order            ) => {
-  const serves = ({ key }           ) => order[key]?.goal ?? null;
-  return [
-    ...goals.map((goal) => ({
-      ...goal,
-      holds: (entry           ) => serves(entry) === goal.id,
-    })),
-    {
-      id: NO_GOAL,
-      title: "Everything else",
-      says: null,
-      holds: (entry           ) => !goals.some(({ id }) => id === serves(entry)),
-    },
-  ];
+/** `entries` under the agent's goals, and last those of none: a session the agent hasn't
+ *  placed, or a page no session holds. */
+const inGoals = (
+  entries                      ,
+  goals                 ,
+  order            ,
+) => {
+  const serves = ({ key }           ) =>
+    goals.find(({ id }) => id === order[key]?.goal)?.id ?? NO_GOAL;
+  const served = Map.groupBy(entries, serves);
+  return [...goals, { id: NO_GOAL, title: "Everything else", says: null }].map(
+    (goal) => ({ ...goal, entries: served.get(goal.id) ?? [] }),
+  );
 };
 
 export function buildRailSections(
@@ -767,8 +766,8 @@ export function buildRailSections(
 
     if (options.group === "goal") {
       const active = [...buckets.needs_attention, ...buckets.working];
-      for (const { id, title, holds } of goalsOf(options.goals, options.agentOrder))
-        add(`goal:${id}`, title, { entries: active.filter(holds) });
+      for (const goal of inGoals(active, options.goals, options.agentOrder))
+        add(`goal:${goal.id}`, goal.title, { entries: goal.entries });
     } else {
       add("needs_attention", "Needs attention", {
         entries: buckets.needs_attention,
@@ -989,8 +988,8 @@ export function waitingTitle(pages                      )                {
   return waiting.find((item) => item.title)?.title ?? null;
 }
 
-/** A question as the summary shows it (`summary.ts`): a Sweep's stop, with its session's
- *  name. */
+/** A question as the summary shows it (`summary.ts`): where a Sweep would stop for it,
+ *  with its session's name. */
 
 
 
@@ -1007,42 +1006,54 @@ export function waitingTitle(pages                      )                {
 
 
 /** What waits on the user under each of the agent's goals, in the order the rail draws
- *  the sessions: `sections` is the rail in Goal grouping. What the reader saw as they
- *  came among the questions (`held`) keeps its place, marked once it leaves the list, and
- *  a question asked since joins below its goal's others, so nothing moves under them. */
-export function summaryGoals(
+ *  the sessions: `sections` is the rail in Goal grouping. */
+export const summaryGoals = (
   sections                        ,
   goals                 ,
   order            ,
-  held                                = null,
-)                         {
-  const entries = sections
-    .filter(({ id }) => id !== "parked")
-    .flatMap(({ drawn }) => drawn);
-  return goalsOf(goals, order)
-    .map(({ id, title, says, holds }) => {
-      const now = entries.filter(holds).flatMap((entry) =>
-        sweepStops(entry.pages, new Set()).map((stop) => ({
-          ...stop,
-          key: `${stop.pageKey}:${stop.item ?? "terminal"}`,
-          session: entry.title,
+)                         =>
+  inGoals(
+    sections.filter(({ id }) => id !== "parked").flatMap(({ drawn }) => drawn),
+    goals,
+    order,
+  )
+    .map(({ entries, ...goal }) => ({
+      ...goal,
+      questions: entries.flatMap(({ pages, title: session }) =>
+        sweepStops(pages, new Set()).map(({ pageKey, item, label, target, thread }) => ({
+          key: `${pageKey}:${item ?? "terminal"}`,
+          pageKey,
+          label,
+          target,
+          thread,
+          session,
           left: false,
         })),
-      );
-      const seen = held?.find((goal) => goal.id === id)?.questions ?? [];
-      const among = (list                            , { key }                 ) =>
-        list.some((each) => each.key === key);
-      return {
-        id,
-        title,
-        says,
-        questions: [
-          ...seen.map((one) => ({ ...one, left: !among(now, one) })),
-          ...now.filter((one) => !among(seen, one)),
-        ],
-      };
-    })
+      ),
+    }))
     .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);
+
+/** The goals as the reader saw them on coming among the questions (`seen`), so nothing
+ *  moves under them: a question that has left the list since stands marked in its place,
+ *  and those asked since come below every goal. */
+export function heldGoals(
+  seen                        ,
+  now                        ,
+)                         {
+  const asked = (goals                        ) =>
+    goals.flatMap(({ questions }) => questions);
+  const standing = new Set(asked(now).map(({ key }) => key));
+  const known = new Set(asked(seen).map(({ key }) => key));
+  const since = asked(now).filter(({ key }) => !known.has(key));
+  return [
+    ...seen.map((goal) => ({
+      ...goal,
+      questions: goal.questions.map((one) => ({ ...one, left: !standing.has(one.key) })),
+    })),
+    ...(since.length
+      ? [{ id: SINCE, title: "Just asked", says: null, questions: since }]
+      : []),
+  ];
 }
 
 /** A row's second line. `reason` says why the row needs the user, where it does

@@ -57,9 +57,7 @@ export const SummaryGoals = Schema.Array(
       Schema.Struct({
         key: Schema.String,
         pageKey: Schema.String,
-        pageTitle: Schema.String,
         session: Schema.String,
-        item: Schema.NullOr(Schema.String),
         label: Schema.String,
         target: Schema.NullOr(Schema.String),
         thread: Schema.NullOr(Schema.String),
@@ -152,14 +150,15 @@ const FocusBox = Command.make("FleetSummary.focusBox", {}, () =>
   }),
 );
 // The message the user stands on, or else the newest.
-const ReplyHere = Command.make("FleetSummary.replyHere", {}, () =>
-  Effect.sync(() => {
-    const here =
-      document.activeElement?.closest("[data-lf-said]") ??
-      [...document.querySelectorAll("[data-lf-said]")].at(-1);
-    const key = here?.getAttribute("data-lf-said");
-    return key ? Message.RepliedTo({ key }) : Component.noop;
-  }),
+const ReplyHere = Command.make(
+  "FleetSummary.replyHere",
+  { args: { newest: Schema.NullOr(Schema.String) } },
+  ({ newest }) =>
+    Effect.sync(() => {
+      const here = document.activeElement?.closest("[data-lf-said]");
+      const key = here?.getAttribute("data-lf-said") ?? newest;
+      return key ? Message.RepliedTo({ key }) : Component.noop;
+    }),
 );
 
 const SHOWS: readonly { readonly id: SummaryShows; readonly label: string }[] = [
@@ -167,11 +166,16 @@ const SHOWS: readonly { readonly id: SummaryShows; readonly label: string }[] = 
   { id: "both", label: "Both" },
   { id: "chat", label: "Chat" },
 ];
+/** What a window draws of what the user picked: a narrow one has room for one side. */
+const drawnOf = (picked: SummaryShows, narrow: boolean): SummaryShows =>
+  narrow && picked === "both" ? "goals" : picked;
 
 export const Summary = Html.component({
   name: "FleetSummary",
   props: Schema.Struct({
     widget: Schema.String,
+    // The page source the goals come from.
+    source: Schema.NullOr(Schema.String),
     // Null until the page has the listing, so goals and their questions arrive at once.
     goals: Schema.NullOr(SummaryGoals),
     shows: SummaryShows,
@@ -229,8 +233,14 @@ export const Summary = Html.component({
         KeepWords.make({ widget, text: since ? `${text}\n\n${since}` : text }),
       );
     },
-    WantedBox: ($) => $.evolve({ replying: null }).run(FocusBox.make({})),
-    WantedReply: ($) => $.run(ReplyHere.make({})),
+    WantedBox: ($) => {
+      const step = $.evolve({ replying: null }).run(FocusBox.make({}));
+      return drawnOf($.props.shows, $.model.narrow) === "goals"
+        ? step.emit(Events.Shows({ shows: "chat" }))
+        : step;
+    },
+    WantedReply: ($) =>
+      $.run(ReplyHere.make({ newest: $.model.chat.at(-1)?.thread ?? null })),
     RepliedTo: ($, { key }) =>
       $.run(OpenThread.make({ thread: key, part: "reply" }).pipe(Command.asNoop)),
     // A message joins at the foot, which moves nothing above it, so none is held back.
@@ -242,20 +252,20 @@ export const Summary = Html.component({
         replying: reply ? key : $.model.replying,
         earlier:
           $.model.earlier ||
-          !$.model.chat.slice(-SHOWN).some(({ thread }) => thread === key),
+          $.model.chat.slice(0, -SHOWN).some(({ thread }) => thread === key),
         ready: Math.max($.model.ready, token),
       });
-      return $.props.shows === "goals" || ($.model.narrow && $.props.shows === "both")
+      return drawnOf($.props.shows, $.model.narrow) === "goals"
         ? step.emit(Events.Shows({ shows: "chat" }))
         : step;
     },
     Unfolded: ($) => $.evolve({ earlier: true }),
   },
   view: (h, model) => {
-    const { widget } = h.props;
+    const { widget, source } = h.props;
     const goals = h.props.goals ?? [];
     const { narrow } = model;
-    const shows = narrow && h.props.shows === "both" ? "goals" : h.props.shows;
+    const shows = drawnOf(h.props.shows, narrow);
     const word = (name: string, message: Message) =>
       h.button.attrs(pressAttributes("word", name)).on("click", message);
     const asked = goals.flatMap(({ questions }) => questions);
@@ -276,6 +286,7 @@ export const Summary = Html.component({
         .children(
           h.button
             .attrs(pressAttributes("inline", "lf-fleet-asks-open"))
+            .attr("aria-description", one.left ? "Off your list" : undefined)
             .attr("data-lf-hint", "")
             .on(
               "click",
@@ -286,7 +297,7 @@ export const Summary = Html.component({
               }),
             )
             .children(one.label),
-          h.small.children(one.left ? `${one.session} · off your list` : one.session),
+          h.small.children(one.session),
         );
 
     const goal = ({ id, title, says, questions }: SummaryGoal) => {
@@ -297,15 +308,21 @@ export const Summary = Html.component({
         .children(
           h.div
             .class("lf-fleet-goal-about")
-            .attrs(datumMarks(id, null, { label: title, identity: id }))
+            .attrs(
+              datumMarks(id, source === null ? null : { source }, {
+                label: title,
+                identity: id,
+              }),
+            )
             .attr("tabindex", "-1")
             .children(
               h.h2.children(
                 title,
-                count > 0
+                questions.length > 0
                   ? h.span
                       .class("lf-badge-count")
                       .attr("data-lf-turn", "user")
+                      .attr("data-lf-none", count === 0 ? "" : undefined)
                       .attr("aria-label", counted(count, "question"))
                       .children(String(count))
                   : null,
@@ -333,7 +350,12 @@ export const Summary = Html.component({
             ? h.a
                 .key("about")
                 .class("lf-fleet-about")
-                .attr("href", names.has(at!.about!) ? `#${widget}:${at!.about}` : undefined)
+                .attr(
+                  "href",
+                  shows === "both" && names.has(at!.about!)
+                    ? `#${widget}:${at!.about}`
+                    : undefined,
+                )
                 .children(`${about}${quote}`)
             : null,
           // Where other messages came between, one names the thread it goes on with.
@@ -366,10 +388,10 @@ export const Summary = Html.component({
               token: event.token,
               chat: event.threads
                 // An answer to a request made in the sidebar has nothing more to say
-                // once it is settled.
+                // once it is settled, unless the user took it up.
                 .filter(
                   ({ turns, resolved }) =>
-                    resolved === null || turns[0]?.author === "user",
+                    resolved === null || turns.some(({ author }) => author === "user"),
                 )
                 .flatMap(({ key: thread, turns }): Said[] => {
                   // What the agent said of its progress stays only while it is the last

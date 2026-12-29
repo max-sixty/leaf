@@ -225,6 +225,9 @@ describe("packages/fleet/scripts/order.ts", () => {
         kept.value.order.map(({ goal }) => goal),
         ["launch", undefined, undefined],
       );
+      yield* runOrder(fleet, "set", [], '{"order": [{"row": 1, "goal": null}]}');
+      const left = (yield* fleet.readSources)["fleet-order"] as typeof kept;
+      assert.isUndefined(left.value.order[0]!["goal"]);
     },
   );
 

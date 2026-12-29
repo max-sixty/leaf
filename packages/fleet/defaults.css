@@ -795,6 +795,11 @@ lf-fleet {
     display: inline-flex;
     margin-inline-start: var(--lf-sp-2);
     vertical-align: 1px;
+
+    /* It keeps its room, so the title doesn't rewrap under the reader. */
+    &[data-lf-none] {
+      visibility: hidden;
+    }
   }
 
   .lf-fleet-goal-about > p,
@@ -828,6 +833,7 @@ lf-fleet {
 
   .lf-fleet-asks[data-lf-left] .lf-fleet-asks-open {
     color: var(--lf-muted);
+    text-decoration: line-through;
   }
 
   @container lf-fleet-goals (width >= 40rem) {
@@ -883,14 +889,14 @@ lf-fleet {
     gap: 0.625rem;
   }
 
+  /* A message is as wide whatever it says and whichever marks it wears, so it holds still
+   * as it sends. */
   .lf-fleet-said {
     margin-inline-end: 10%;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
   }
 
-  /* As wide whatever it says, so its marks changing as it sends moves none of it. */
   .lf-fleet-said[data-lf-by="user"] {
     margin-inline: 10% 0;
     padding: 0.25rem 0.5rem;
@@ -908,6 +914,7 @@ lf-fleet {
   }
 
   .lf-fleet-said > .lf-fleet-word {
+    align-self: flex-start;
     margin-inline-start: -0.25rem;
   }
 
@@ -928,6 +935,7 @@ lf-fleet {
   .lf-fleet-replying {
     position: absolute;
     inset: 0 1rem auto;
+    z-index: 1;
     display: flex;
     align-items: baseline;
     justify-content: space-between;

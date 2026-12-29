@@ -84,7 +84,7 @@ The script prints its result as JSON. Answer as for a launch: with how it sent t
 
 ## The summary
 
-Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. Beside them is a chat with you: this page's own threads, each message in the order it was said, resolved threads the user began included.
+Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. Beside them is a chat with you: this page's own threads, each message in the order it was said, resolved threads the user wrote in included.
 
 The user asks quick questions there, about one session or across all of them. One written on a goal or a question carries, as its anchor's `datum`, the goal's `id`, or the question's page key and id with a colon between. Each message the user writes at the chat's foot starts a thread, so read one that leaves its subject out as going on from what was said just before it. Open with the answer itself in one or two sentences. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked. Resolve the thread with your answer where it leaves nothing open: it stays in the chat, and a reply opens it again.
 
@@ -92,7 +92,7 @@ The user asks quick questions there, about one session or across all of them. On
 
 As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. You rank sessions, each with every page it holds; Fleet orders a session's pages beneath it itself, and keeps a page no session holds in a band of its own. Fleet moves a session the moment its listing says so: out of Needs attention once nothing waits on the user in any of its pages, and below the others there once it only has messages to read. Your rank sets the order otherwise. With each session's rank you write a few words on why, which its row there shows as a second line until what waits on the user in the session's pages changes. The row then shows the title of a question or thread waiting there, until your next order. You also give the goals the sessions serve, each with a sentence or two on where it stands, and Fleet groups both the sidebar and Summary by them; the user can group the sidebar by what needs attention or by repository instead. Ask nobody to confirm the goals: the user corrects one by saying so. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.ts` writes.
 
-Once the page is yours, and before you end your turn, start both watchers with the page's directory, each as a background command whose exit wakes you, as a background Bash command does in Claude Code:
+Once the page is yours, and before you end your turn, order the sessions yourself, as the subagent below does, so the page has goals to show. Then start both watchers with the page's directory, each as a background command whose exit wakes you, as a background Bash command does in Claude Code:
 
 ```bash
 leaf package run fleet order.ts watch <page>
@@ -103,13 +103,13 @@ The second keeps Sessions without a page current, and the changes each session's
 
 It exits when a page asks the user a question, and prints what changed in each session since you last looked: questions asked, with their titles, how many questions left the queue (answered, withdrawn, or handed back to the page's agent by a task that gates it or a thread awaiting its reply), and new messages in a thread, with its title. An answer or a message alone doesn't wake you, since Fleet itself moves a session nothing waits in any more, and each wake costs a reading of your whole conversation. A question on a page of your own never wakes you, and one on a page no session holds, which Fleet keeps in a band below every session with something waiting or running, wakes you once a session holds the page again. On each wake, do one of these, then start the watcher again:
 
-- Leave the order as it is when the question can't move another session. The changed session shows the title of what waits there until your next order.
+- Leave the order as it is when the question can't move another session or change what a goal says. The changed session shows the title of what waits there until your next order.
 - Otherwise hand the order to a subagent of your own, and wait for its answer, so your context grows by that one line rather than the listing. Its brief:
 
   > You keep the order of the Fleet sidebar at `<page>` for the user: it lists their live agent sessions, and the order says what their attention unblocks most. What waits in their pages just changed.
   >
   > 1. Run `leaf package run fleet order.ts rows <page>`. It prints how to order the sessions, then the sessions in your last order, each with its pages, what its agent is doing on each, what waits on the user there and your last reason and goal, and marks what changed.
   > 2. If a marked session's listing doesn't tell you enough to place it, you may look closer (`leaf page list` gives each page's directory, and `leaf page state <directory>` its open questions), but most changes need no look.
-  > 3. Pipe your answer, `{"goals": [{"id": "<a short word>", "title": "<the goal>", "says": "<where it stands>"}], "order": [{"row": <number as listed>, "why": "<a few words to the user>", "goal": "<its goal's id>"}]}` with every session once, ranked, grouped and worded as the printed instructions say, a why on the marked sessions alone, and `goals` only where one has changed, to `leaf package run fleet order.ts set <page>`, which writes the order to Fleet.
+  > 3. Pipe your answer, `{"goals": [{"id": "<a short word>", "title": "<the goal>", "says": "<where it stands>"}], "order": [{"row": <number as listed>, "why": "<a few words to the user>", "goal": "<its goal's id, or null>"}]}` with every session once, ranked, grouped and worded as the printed instructions say, a why on the marked sessions alone, a goal only where it changes, and `goals` only where one has changed, to `leaf package run fleet order.ts set <page>`, which writes the order to Fleet.
   >
   > Reply with one line: which sessions moved and why.

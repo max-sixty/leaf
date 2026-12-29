@@ -2025,10 +2025,16 @@ test.describe("the summary", () => {
     serve,
   }) => {
     const served = await serveGoals(serve);
-    await askEarlier(served, ["did it merge?"]);
+    await askEarlier(served, ["did it merge?", "which bracket fits?"]);
+    await appendAgentReply(served, "asked-0", "Yes, at noon.");
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
     const { view, box, said } = summaryOf(page);
+
+    // Another message came between, so the answer names what it answers.
+    const answer = view.locator("[data-lf-said]").last();
+    await expect(answer).toContainText("Yes, at noon.");
+    await expect(answer).toContainText("“did it merge?”");
 
     await view.focus();
     await page.keyboard.press("a");
@@ -2037,13 +2043,7 @@ test.describe("the summary", () => {
     await sending(page, "the message", () => page.keyboard.press("Enter"));
     await expect(said("what does the bracket hold?")).toBeInViewport({ ratio: 1 });
 
-    // An answer to a message further up quotes it.
-    await appendAgentReply(served, "asked-0", "Yes, at noon.");
-    const answer = said("Yes, at noon.");
-    await expect(answer).toContainText("“did it merge?”");
-    await expect(view.locator("[data-lf-said]").last()).toContainText("Yes, at noon.");
-
-    await answer.getByRole("button", { name: "Reply" }).click();
+    await said("Yes, at noon.").getByRole("button", { name: "Reply" }).click();
     const reply = textField(view, { name: "Reply", exact: true });
     await expect(reply).toBeFocused();
     await writeField(reply, "good");
@@ -2076,13 +2076,18 @@ test.describe("the summary", () => {
     await askEarlier(served, ["one?", "two?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, goal, said, show } = summaryOf(page);
+    const { view, box, goal, said, show } = summaryOf(page);
     await expect(show("Both")).toBeChecked();
     await show("Goals").click();
     await expect(said("one?")).toBeHidden();
     await page.reload();
     await expect(show("Goals")).toBeChecked();
 
+    // Writing to the agent shows the chat.
+    await view.focus();
+    await page.keyboard.press("a");
+    await expect(box).toBeFocused();
+    await show("Goals").click();
     await view.focus();
     await page.keyboard.press("t");
     await expect(show("Chat")).toBeChecked();
@@ -2131,31 +2136,32 @@ test.describe("the summary", () => {
       serve,
     }) => {
       const served = await serveGoals(serve);
-      const [poles] = PAGES as [Record<string, unknown>];
       const pages = [...PAGES];
       await listPages(page, pages);
       await openPage(page, withPage(served.url, "summary"));
       const { view, goal } = summaryOf(page);
       const feeder = goal(SURVEY.title).getByRole("button", { name: "Which feeder?" });
       await feeder.hover();
-      const stood = (await feeder.boundingBox())!.y;
+      const stood = await feeder.boundingBox();
 
-      const idle = { ...(poles["activity"] as object), state: "idle" };
-      pages[0] = { ...poles, questions: [], activity: idle };
-      pages[1] = listed(CENSUS, "Winter visitors", {
-        questions: ["Which feeder?", "Which camera?"],
-      });
-      await expect(goal(SURVEY.title)).toContainText("Which camera?");
-      await expect(goal(SQUIRRELS.title)).toContainText("off your list");
+      // The goal above the pointer loses its question and gains another.
+      pages[0] = listed(POLES, "Fit the baffles", { questions: ["Which ladder?"] });
+      await expect(goal("Just asked")).toContainText("Which ladder?");
+      await expect(
+        goal(SQUIRRELS.title).getByRole("button", { description: "Off your list" }),
+      ).toHaveText("Which bracket?");
       await expect(view).toContainText("2 things to decide");
-      expect((await feeder.boundingBox())!.y).toBe(stood);
+      expect(await feeder.boundingBox()).toEqual(stood);
 
-      // Once the reader looks away, the question that left goes.
+      // Once the reader looks away, each question stands under its goal.
       await page.evaluate(() => {
         document.hasFocus = () => false;
         window.dispatchEvent(new Event("blur"));
       });
-      await expect(goal(SQUIRRELS.title)).toContainText("Nothing to decide");
+      await expect(goal("Just asked")).toHaveCount(0);
+      await expect(goal(SQUIRRELS.title).getByRole("listitem")).toContainText(
+        "Which ladder?",
+      );
     });
   });
 

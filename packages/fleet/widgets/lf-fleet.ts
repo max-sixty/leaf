@@ -196,6 +196,7 @@ import {
   sessionPlace,
   steppingOrder,
   SUMMARY,
+  heldGoals,
   summaryGoals,
   sweepStops,
   syncRailOrder,
@@ -748,7 +749,10 @@ function railOf(
     /** The rail's rows, Summary first where no filter narrows them to pages. */
     rows: [...(model.search.trim() ? [] : [SUMMARY]), ...railRows(sections)],
     /** What the summary shows, whatever the rail groups by or is filtered to. */
-    summary: () => summaryGoals(sectionsBy("goal", ""), goals, ranks, held?.asked),
+    summary: () => {
+      const now = summaryGoals(sectionsBy("goal", ""), goals, ranks);
+      return held ? heldGoals(held.asked, now) : now;
+    },
   };
 }
 
@@ -778,7 +782,7 @@ const heldFor = (model: FleetModel) => (inEntries(model) ? model.held : null);
  *  agent's order, what waits on the user in each entry, and the requests and which need
  *  them. */
 function holding(reading: RailReading) {
-  const { order, seq, entries, requests, summary } = railOf({
+  const { order, seq, ranks, goals, entries, requests, summary } = railOf({
     ...reading,
     model: { ...reading.model, held: null },
   });
@@ -786,9 +790,9 @@ function holding(reading: RailReading) {
     railOrder: () => order,
     railSeq: seq,
     held: () => ({
-      order: agentOrder(reading.props.order?.value),
+      order: ranks,
       waiting: Object.fromEntries(entries.map((entry) => [entry.key, entry.waiting])),
-      goals: agentGoals(reading.props.order?.value),
+      goals,
       asked: summary(),
       requests: Object.fromEntries(
         requests.map((request) => [request.id, requestNeedsUser(request)]),
@@ -2690,6 +2694,7 @@ const Fleet = Html.component({
                                 key: "summary",
                                 props: {
                                   widget: h.props.id,
+                                  source: h.props.order?.origin?.source ?? null,
                                   goals: loading ? null : summary(),
                                   shows: model.summaryShows,
                                 },

@@ -35,6 +35,7 @@ import {
   rowTooltipDetail,
   rowSubtitle,
   steppingOrder,
+  heldGoals,
   summaryGoals,
   sweepStopLeft,
   sweepStops,
@@ -349,21 +350,22 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
     ["Count the birds", "Fix the feeders", "Quiet"],
   );
 
-  const asked = (asking, held) =>
-    summaryGoals(byGoal(asking), goals, order, held).map(({ title, questions }) => [
+  const asked = (asking) => summaryGoals(byGoal(asking), goals, order);
+  const drawn = (summary) =>
+    summary.map(({ title, questions }) => [
       title,
       questions.map(({ session, left }) => (left ? `${session}, left` : session)),
     ]);
-  assert.deepEqual(asked(["a", "b"]), [
+  assert.deepEqual(drawn(asked(["a", "b", "d"])), [
     ["Count the birds", ["A"]],
     ["Fix the feeders", ["B"]],
-  ]);
-  // Under the reader, one that leaves keeps its place and one asked since joins below.
-  const held = summaryGoals(byGoal(["a", "b"]), goals, order);
-  assert.deepEqual(asked(["c", "d"], held), [
-    ["Count the birds", ["A, left", "C"]],
-    ["Fix the feeders", ["B, left"]],
     ["Everything else", ["D"]],
+  ]);
+  // Under the reader, one that leaves keeps its place and one asked since comes last.
+  assert.deepEqual(drawn(heldGoals(asked(["a", "b"]), asked(["b", "c"]))), [
+    ["Count the birds", ["A, left"]],
+    ["Fix the feeders", ["B"]],
+    ["Just asked", ["C"]],
   ]);
 });
 

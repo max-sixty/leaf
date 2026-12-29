@@ -90,7 +90,7 @@ own words for a goal win over yours. Each has:
   done, what is under way, what comes next. Its questions show beside it, so leave them out.
 
 Give the goals in order, most worth the user's attention first, and each session the id
-of its "goal". Leave "goal" out for a session that serves none.
+of its "goal", or null for a session that serves none.
 
 Return every session exactly once.`;
 
@@ -340,6 +340,8 @@ async function set(page: string): Promise<void> {
     "fleet-order",
   );
   const goals = answer.goals ?? last?.goals ?? [];
+  if (new Set(goals.map(({ id }) => id)).size < goals.length)
+    throw new FleetError("Two goals have one id: give each its own");
   const placed = new Set<string>();
   const order = answer.order.flatMap(({ row, why, goal }) => {
     const session = sessions[Number(row) - 1];
@@ -348,7 +350,7 @@ async function set(page: string): Promise<void> {
     const { session: id, title, waiting } = session;
     const before = last?.order.find((entry) => entry.session === id);
     const kept = before && !waitingChanged(before.waiting, waiting) ? before : null;
-    const serves = goal ?? before?.goal;
+    const serves = goal === undefined ? before?.goal : goal;
     if (goal && !goals.some(({ id }) => id === goal))
       throw new FleetError(`Row ${row} serves "${goal}", which is none of the goals`);
     return [

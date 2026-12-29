@@ -73,7 +73,7 @@ describe("ServingRuntime.identity", () => {
     "browser/styles/tokens.css",
     "browser/styles/components/element-marks.css",
     "browser/styles/components/controls.css",
-    "packages/default/styles/chip.css",
+    "packages/default/styles/tally.css",
     "packages/default/registry.json",
     "packages/default/widgets/lf-options.js",
     "packages/ui/vendor/ui-faces.css",

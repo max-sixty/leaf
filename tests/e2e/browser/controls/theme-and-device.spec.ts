@@ -450,7 +450,7 @@ test("unbreakable tokens wrap within phone boxes and lists keep semantic markers
       "Phone wrapping and markers",
       `<h1 id="h">Nothing to break on</h1>
 <div class="cells" id="numbers">
-  <dl id="m-token" class="lf-metric"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
+  <dl id="m-token" class="lf-stat"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
 </div>
 <p id="p-token">The one it fails on is
 gateway_middleware_authentication_token_bucket_refill_strategy.py, every time.</p>

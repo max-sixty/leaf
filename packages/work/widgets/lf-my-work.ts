@@ -104,7 +104,7 @@ const MyWork = Html.component({
             h.span.children("Questions"),
             count
               ? h.span
-                  .class("lf-chip")
+                  .class("lf-tag")
                   .attr("data-lf-tone", "ok")
                   .children(String(count))
               : null,

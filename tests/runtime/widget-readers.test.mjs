@@ -13,8 +13,7 @@ import { boundFile, nameOf, readHistory, readWork, says } from "/runtime/widget-
 import { readThreads } from "/runtime/threads.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
-
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+import { settled } from "./timing.mjs";
 
 // The page's answer, with `changes` on its own record and `view` on its first view's.
 const answer = (changes = {}, view = {}) => {

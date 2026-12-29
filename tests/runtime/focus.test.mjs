@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { byUser } from "./user-event.mjs";
+import { settled } from "./timing.mjs";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
@@ -112,7 +113,6 @@ const click = (target) =>
       }),
     ),
   );
-const settled = () => new Promise((resolve) => setTimeout(resolve));
 // The readers hear a script's last move once the script ends (dom/focus.js,
 // `onCurrentLocation`), at the microtask checkpoint after it.
 const readersHeard = () => Promise.resolve();

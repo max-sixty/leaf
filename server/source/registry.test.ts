@@ -37,6 +37,7 @@ import {
   validateRegistry,
   WIDGET_NAME,
 } from "./registry";
+import { stripRegistryOrigin } from "./registry-test-helpers";
 import { dereferenceSchema, type JsonSchema } from "./schema";
 
 const validateWith = (schema: JsonSchema) => {
@@ -141,20 +142,6 @@ function expectFindingCode<C extends RegistryFindingCode>(
   assert.strictEqual(finding.code, code);
   return finding as RegistryFindingOf<C>;
 }
-
-const stripRegistryOrigin = (finding: RegistryFinding): Record<string, unknown> => {
-  if (finding.values === undefined) return { ...finding };
-  const rest: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(finding.values)) {
-    if (k !== "registry") rest[k] = v;
-  }
-  return {
-    code: finding.code,
-    severity: finding.severity,
-    ...(finding.at !== undefined ? { at: finding.at } : {}),
-    ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
-  };
-};
 
 describe("source/registry (pure layer composition, stamping, and validation)", () => {
   describe("kernel facts, idioms, and merge-patch semantics", () => {

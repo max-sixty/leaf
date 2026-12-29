@@ -18,6 +18,7 @@ import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment, appendEvent, appendUserReply } from "../records/test-helpers";
 import { Claims } from "./claims";
 import {
@@ -27,10 +28,10 @@ import {
   fakeServing,
   holdLease,
   hook,
+  hookContext,
   initPage,
   startItem,
   withAgentEnv,
-  writeJsonFile,
 } from "./test-helpers";
 import { Delivery, inlineDelivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
@@ -239,8 +240,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   const p1 = yield* initPage(path.join(dir, "live"));
   yield* claimSession(p1, { id: "s1" });
   const c1 = yield* appendComment(p1, "Tighten the lede.");
-  const ctx1 = JSON.parse(yield* hook("claude-code", "UserPromptSubmit", "s1"))
-    .hookSpecificOutput.additionalContext as string;
+  const ctx1 = hookContext(yield* hook("claude-code", "UserPromptSubmit", "s1"));
   assert.isNull(inlineDelivery(ctx1)![0]["acknowledge"]);
 
   yield* setReg("s1", "busy");

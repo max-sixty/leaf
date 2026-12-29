@@ -22,8 +22,8 @@ import {
   revisionEvents,
 } from "../source/revisions";
 import { activateSource } from "./activation";
-import { TEST_PAGE, makeTestAgentsLayer, makeTestPage } from "./contract-test-helpers";
-import { appendEvent } from "./test-helpers";
+import { makeTestAgentsLayer, makeTestPage } from "./contract-test-helpers";
+import { TEST_PAGE, appendEvent } from "./test-helpers";
 import { readEvents } from "./events";
 import { cmdDataClear, cmdDataSet } from "./page-data";
 import { checkSource } from "./source-checks";

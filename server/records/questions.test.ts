@@ -31,7 +31,7 @@ import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
 import { answered, collection } from "./standing";
-import { UNCLAIMED, loadComposedRegistry } from "./test-helpers";
+import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
 
 type Command = Readonly<Record<string, unknown>>;
 
@@ -39,10 +39,6 @@ const NOW = "2026-09-19T12:00:00+00:00";
 
 const defaultLayer = await loadComposedRegistry([]);
 const playgroundLayer = await loadComposedRegistry(["playground"]);
-
-const leafPage = (title: string, body: string): string =>
-  `<!doctype html><html lang="en"><head><title>${title}</title></head>` +
-  `<body><main class="layout-column">${body}</main></body></html>`;
 
 const optionsMarkup = (attrs = "", idPrefix = ""): string =>
   `<lf-options id="${idPrefix}choice"${attrs ? ` ${attrs}` : ""}>` +

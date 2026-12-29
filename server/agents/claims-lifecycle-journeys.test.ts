@@ -43,6 +43,7 @@ import {
 } from "../serving/service-record";
 import { readLayerRecord } from "../source/layer";
 import { EVENTS_FILE, KERNEL_PROTOCOL, launcher } from "../storage/files";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment } from "../records/test-helpers";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -55,7 +56,6 @@ import {
   claudeEnv,
   createJourneyPage,
   deliveredBatch,
-  hookContext,
   leafOk,
   makeDeadPid,
   makeJourneyEnv,
@@ -72,7 +72,6 @@ import {
   withExpiredBudget,
   withJourney,
   withLockInterceptProbe,
-  writeLayer,
 } from "./journeys-test-helpers";
 import { writeRollout } from "./claims-wait-test-helpers";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
@@ -83,7 +82,8 @@ import {
   fakeServing,
   freeLoopbackPort,
   hook,
-  writeJsonFile,
+  hookContext,
+  writeLayer,
   writeServiceRecord,
 } from "./test-helpers";
 

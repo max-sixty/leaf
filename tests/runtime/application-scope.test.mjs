@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
-import { settled } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 
 // Each listener standing on the document and the window, as the browser keeps them: one
 // per target, type, listener and phase, gone once removed or its signal aborts.

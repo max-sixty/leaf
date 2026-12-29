@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import "./boot.mjs";
+import { settled as heard } from "./timing.mjs";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { ownName } from "/runtime/readings/addressable-names.js";
@@ -1322,10 +1323,6 @@ const following = async (/** @type {(get: any) => unknown} */ read) => {
   );
   return seen;
 };
-// After the page's watcher has heard what a script just did, which the test DOM tells a
-// task later, and the walk has told those who follow it.
-const heard = () => new Promise((resolve) => setTimeout(resolve, 0));
-
 // Words a shadow stage holds join the reading of what holds the stage as the stage fills,
 // once the page has presented and the walk watches the stage only from then, however
 // many stages fill in one script.

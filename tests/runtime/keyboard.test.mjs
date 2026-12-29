@@ -19,8 +19,8 @@ import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
+import { settled } from "./timing.mjs";
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const Pressed = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
 /** A page whose own commands are the rows `rowsOf` gives for the presses so far, beside
  * any scope `other` another owner reports.

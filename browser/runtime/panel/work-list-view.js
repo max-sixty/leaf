@@ -256,7 +256,10 @@ const lineView =      (
                 : voicedNodes(h, said),
             )
         : null,
-      under && h.span.class("lf-fp-work-under").children(drawInline(h, under)),
+      // An answer takes the place of the goal, so the line stays as tall.
+      under &&
+        (opened || line.answers.kind !== "answered") &&
+        h.span.class("lf-fp-work-under").children(drawInline(h, under)),
     );
   return h.div
     .key(key)

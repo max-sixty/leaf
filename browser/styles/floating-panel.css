@@ -1824,6 +1824,10 @@
     align-content: center;
     grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] auto;
     color: var(--lf-ink-2);
+    /* Two lines fit a finger's row, so an answer arriving under a title moves nothing. */
+    @media (pointer: coarse) {
+      padding-block: 4px;
+    }
   }
   /* A title takes the room it needs up to two thirds, and what was last said of the work
      what is left. A line as tall as a finger has the room for that under the title. */
@@ -1858,8 +1862,10 @@
   }
   /* What became of an answer keeps its words whole, and the answer gives way to them. */
   .lf-fp-work-item[data-lf-answered] > .lf-row {
-    .lf-fp-work-name {
-      max-width: 45%;
+    @media not (pointer: coarse) {
+      .lf-fp-work-name {
+        max-width: 45%;
+      }
     }
     .lf-fp-work-said {
       display: flex;

@@ -21,6 +21,7 @@ import { NonNegativeInt } from "../platform/util";
 import {
   NullableInt,
   NullableString,
+  OfferSchema,
   ServedActivity,
   ServedAnchor,
   ServedCompactActivity,
@@ -637,9 +638,10 @@ const ServedPageListing = named(
           title: NullableString,
           target: NullableString,
           thread: NullableString,
+          offer: Schema.NullOr(OfferSchema),
         }),
       ),
-      "Questions' rows in display order (`listing-publisher.questionRows`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
+      "Questions' rows in display order (`listing-publisher.questionRows`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one. `offer` holds the answers another page can give it (`records/choices.ts`), or is null where the question is answered only on its page.",
     ),
     threads: doc(
       ThreadsCountSchema,

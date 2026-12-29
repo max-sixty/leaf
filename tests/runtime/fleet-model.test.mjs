@@ -36,6 +36,7 @@ import {
   rowSubtitle,
   steppingOrder,
   heldGoals,
+  stillGiven,
   summaryGoals,
   sweepStopLeft,
   sweepStops,
@@ -428,6 +429,23 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
     ["Fix the feeders", ["B, left"]],
     ["Just asked", ["D", "C"]],
   ]);
+});
+
+test("an answer given in the summary stands until the list has it, and no longer", () => {
+  const question = (key, left = false) => ({ key, left });
+  const list = (...questions) => [{ id: "g", title: "G", says: null, questions }];
+  const pressed = { boat: { choice: "late", heard: false } };
+  // The list hasn't caught up yet, though another page's news has arrived.
+  assert.deepEqual(stillGiven(pressed, list(question("boat"))), pressed);
+  const heard = { boat: { choice: "late", heard: true } };
+  assert.deepEqual(stillGiven(pressed, list(question("boat", true))), heard);
+  assert.deepEqual(stillGiven(heard, list()), {});
+  // Asked again, it has nothing picked.
+  assert.deepEqual(stillGiven(heard, list(question("boat"))), {});
+
+  const back = { boat: { choice: null, heard: false } };
+  assert.equal(stillGiven(back, list(question("boat", true))).boat.choice, null);
+  assert.deepEqual(stillGiven(back, list(question("boat"))), {});
 });
 
 const OPTIONS = {

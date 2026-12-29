@@ -160,24 +160,25 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
      * The nearest `codex` above this command. On Linux, Codex's sandbox runs each command
      * under a process that is named `codex` too and ends with the command.
      */
-    const processPid = Effect.fn("Codex.processPid")(function* (): Effect.fn.Return<
-      number | undefined
-    > {
+    const codexAbove = Effect.gen(function* () {
       for (const { pid, name } of yield* proc.ancestry()) {
         if (name !== "codex") continue;
-        const program = (yield* proc.processArgv(pid))?.[0] ?? name;
-        if (pathService.basename(program) !== "codex-linux-sandbox") return pid;
+        const argv = (yield* proc.processArgv(pid)) ?? [];
+        if (pathService.basename(argv[0] ?? name) !== "codex-linux-sandbox") {
+          return { pid, argv };
+        }
       }
       return undefined;
     });
+    const processPid = () => codexAbove.pipe(Effect.map((codex) => codex?.pid));
 
     const owner = Effect.fn("Codex.owner")(function* (
       harness: HarnessInstance,
     ): Effect.fn.Return<SessionOwner, RefusedError> {
       const sessionId = harness.session;
-      const pid = yield* processPid();
-      if (pid !== undefined) {
-        const argv = (yield* proc.processArgv(pid)) ?? [];
+      const codex = yield* codexAbove;
+      if (codex !== undefined) {
+        const { pid, argv } = codex;
         if (argv.includes("app-server") && !argv.includes("unix://")) {
           let record = yield* sessions
             .readLifecycle(sessionId)
@@ -351,7 +352,9 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
           ? { decision: "block", reason: message }
           : defaultHookContext(event, message),
       runAck: (command) =>
-        `run \`${command}\` in unified exec and poll it with \`write_stdin\``,
+        `run \`${command}\` in unified exec as you did before and poll it with ` +
+        "`write_stdin`; if you end the turn instead, tell the user that you have " +
+        "stopped watching the page and that a message in this chat brings you back to it",
       inputUnpicked: (pageDir, listening) =>
         listening
           ? `Poll ${POLL_UNIFIED_EXEC}.`

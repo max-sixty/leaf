@@ -58,6 +58,7 @@ import {
   writeOldProtocol,
   writeRollout,
 } from "./claims-wait-test-helpers";
+import { withCollectedFindings } from "./delivery-codex-test-helpers";
 import {
   claimSession,
   createPage,
@@ -856,19 +857,31 @@ describe("agents/claims contracts", () => {
   );
 
   liveTest(
-    "holds a page for a Codex Cloud task from inside the sandbox that ends with each command",
+    "holds a page for a Codex Cloud task across its sandboxed commands, and hands its input to leaf wait",
     "leaf-claim-cloud-",
     function* ({ dir, st, p }) {
       const page = yield* makePage(dir, "cloud-page");
       yield* inEnv(
         { XDG_STATE_HOME: st, CODEX_HOME: p.join(dir, "codex"), CODEX_THREAD_ID: "c1" },
         function* () {
-          yield* cmdClaim(page);
+          const [, notes] = yield* withCollectedFindings(cmdClaim(page));
+          assert.deepStrictEqual(
+            notes.map((note) => note.code),
+            ["turn-not-opened"],
+          );
           assert.deepStrictEqual((yield* readClaim(page))?.session?.owner, {
             kind: "pid",
             pid: 551,
           });
-          assert.isTrue(yield* claimActive(page));
+
+          const asked = yield* appendComment(page, "Too generic?");
+          const { delivery } = yield* cmdWait();
+          assert.deepStrictEqual(
+            delivery?.batches.flatMap(({ events }) =>
+              (events as ReadonlyArray<{ id: string }>).map(({ id }) => id),
+            ),
+            [asked.id],
+          );
         },
         {
           proc: fakeProcLayer({

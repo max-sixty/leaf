@@ -22,6 +22,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
+import { writeRollout } from "../agents/claims-wait-test-helpers";
 import { Delivery, type DeliveryBatch, inlineDelivery } from "../agents/delivery";
 import { runLeaf } from "../agents/journeys-test-helpers";
 import { Presence } from "../agents/presence";
@@ -120,12 +121,7 @@ const codexTask = Effect.fnUntraced(function* (
   yield* fs.copyFile(process.execPath, at("codex"));
 
   const session = `task-${randomHex(8)}`;
-  const transcripts = at("home", ".codex", "sessions", "2026", "12", "01");
-  yield* fs.makeDirectory(transcripts, { recursive: true });
-  yield* fs.writeFileString(
-    pathService.join(transcripts, `rollout-2026-12-01T00-00-00-${session}.jsonl`),
-    `${JSON.stringify({ type: "session_meta", payload: { id: session } })}\n`,
-  );
+  yield* writeRollout(at("home", ".codex"), "sessions/2026/12/03", session);
   const env = {
     HOME: at("home"),
     XDG_STATE_HOME: at("state"),

@@ -1056,7 +1056,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         { parent: asked.id, responds: asked.id },
         { text: "It says so now." },
       );
-      assert.deepStrictEqual(yield* reading, { resolved: "user", owed: [], tasks: [] });
+      assert.deepStrictEqual(yield* reading, { resolved: null, owed: [], tasks: [] });
     }).pipe(Effect.scoped, Effect.provide(makeAgentsLayer())),
   );
 

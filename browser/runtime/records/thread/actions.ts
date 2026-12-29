@@ -218,8 +218,16 @@ export class ThreadActions extends Context.Service<
     /** Make the package's view under `owner` the page's primary thread reader until the
      *  returned end (records/thread/destination.js, `attachPrimary`), opening a thread
      *  as `open` does. */
-    registerThreadPresentation: (owner: Element, open: OpenPrimary) => () => void;
-    startThread: (command: CreateComment) => ReturnType<ThreadActs["create"]>;
+    registerThreadPresentation: (
+      owner: Element,
+      open: OpenPrimary,
+      keeps?: boolean,
+    ) => () => void;
+    /** Whether `at` stands in a reader that `keeps` the user in the box they send from. */
+    keepsWriter: (at: Element | null) => boolean;
+    /** Post a comment of the widget `caller`'s and open its thread. An attempt names the
+     *  generation of the widget's draft it is sent from; null where none holds that. */
+    startThread: (caller: WidgetIdentity, command: CreateComment) => ReturnType<Post>;
     threadActions: ThreadActs;
     commands: ThreadCommands;
   }>

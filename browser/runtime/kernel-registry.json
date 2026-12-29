@@ -324,7 +324,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `server/source/passages.ts`), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 98,
+    "protocol": 99,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `defineRecord` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
       "since": 55,
@@ -513,7 +513,7 @@
       ],
       "resolve": [
         {
-          "text": "The user resolved the thread, which takes it off their list and retires any question you asked in it. A message or a pick of theirs there you have not answered stays owed: answer it as usual. What you say in the thread goes into it without reopening it, unless it asks them something. `leaf thread reopen <page> <message>` brings the thread back to their list, for news they would want to stop and read, such as that you could not do what they asked (`references/threads.md`)."
+          "text": "The user resolved the thread, which takes it off their list and retires any question you asked in it. A message or a pick of theirs there that you have not answered stays owed: answer it as usual. A reply reopens the thread. Add `--resolve` on a `--done` reply to leave it closed, or settle quietly with `--no-reply`."
         }
       ],
       "reopen": [
@@ -679,7 +679,7 @@
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. Read every waiting event, then answer each in words as soon as you have tried the case most likely to prove your answer wrong, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission), which puts the reply in Questions. Where one of the batch's `questions` already asks it, answer `--done` instead, or the user finds one decision there twice. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, which a later session isn't told about, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, another clause says to, or nothing they could say would change the outcome."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. Read every waiting event, then answer each in words as soon as you have tried the case most likely to prove your answer wrong, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission), which puts the reply in Questions. Where one of the batch's `questions` already asks it, answer `--done` instead, or the user finds one decision there twice. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, which a later session isn't told about, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, they have already resolved it (`resolved` is `user` on its entry in `threads`) and your answer needs nothing from them, another clause says to, or nothing they could say would change the outcome. Where you answered such a thread with `--task`, run `leaf thread resolve <page> <message>` once the task ends."
         },
         {
           "when": { "required": ["questions"] },
@@ -1063,7 +1063,6 @@
               "additionalProperties": false
             },
             "ephemeral": { "const": true },
-            "unannounced": { "const": true },
             "no_reply": { "const": true },
             "start": {
               "type": "object",
@@ -1128,23 +1127,12 @@
                 ]
               }
             },
-            "unannounced": {
-              "properties": { "author": { "const": "agent" } },
-              "not": {
-                "anyOf": [
-                  { "required": ["ephemeral"] },
-                  { "required": ["failure"] },
-                  { "required": ["question"] }
-                ]
-              }
-            },
             "no_reply": {
               "required": ["responds"],
               "properties": { "author": { "const": "agent" } },
               "not": {
                 "anyOf": [
                   { "required": ["ephemeral"] },
-                  { "required": ["unannounced"] },
                   { "required": ["failure"] },
                   { "required": ["task"] },
                   { "required": ["question"] },
@@ -1207,9 +1195,6 @@
               },
               {
                 "required": ["question"]
-              },
-              {
-                "required": ["unannounced"]
               },
               {
                 "required": ["no_reply"]

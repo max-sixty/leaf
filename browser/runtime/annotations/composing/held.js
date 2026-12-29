@@ -3,7 +3,11 @@
  *
  * Where the hold selects words, they are what it offers. So this takes only what has no
  * words under the finger, such as a picture or a chart's point. The next press on the page
- * lets it go. Its box is the one a held Alt draws under a mouse (aim.ts). */
+ * lets it go. Its box is the one a held Alt draws under a mouse (aim.ts).
+ *
+ * The user chose this over opening the comment box straight from the hold, which needs its
+ * own way to raise a phone's keyboard, and over a button in the panel that starts Select
+ * mode, which also reaches whole paragraphs and options. */
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { eventSource } from "../../base/pointer.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -21,7 +25,7 @@ import { selectsPageWords } from "./capture.js";
 
 const held = createStateAtom                  (null);
 export const heldTarget = Atom.make((get) =>
-  get(box.atom).on || selectsPageWords(get) ? null : get(held.atom),
+  get(box.atom).on ? null : get(held.atom),
 );
 /** The last part of its name, which says the most in a phone's one line. */
 export const heldName = (get          ) => {
@@ -32,10 +36,11 @@ export const heldName = (get          ) => {
 };
 export const dropHeld = () => held.set(null);
 
-// Sooner than a phone's own long press, so that its menu for a picture stays shut.
-const HOLD_MS = 450;
+// Later than a phone's own long press, which by then has selected any words there.
+const HOLD_MS = 600;
 const SLOP = 10;
-const PICTURE = "img, video, canvas";
+const onPicture = (event       ) =>
+  closestAcross(eventSource(event), "img, video, canvas") !== null;
 
 export const heldLayer = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -66,21 +71,24 @@ export const heldLayer = Layer.effectDiscard(
       from = { x: event.clientX, y: event.clientY };
       // Read before the page answers the finger, as a chart covers its bar with figures.
       const under = captured(aimTargetAt(elementFromPointAcross(from.x, from.y)));
-      timer = window.setTimeout(() => held.set(under), HOLD_MS);
+      timer = window.setTimeout(() => {
+        if (!selectsPageWords(readAtom)) held.set(under);
+      }, HOLD_MS);
     });
     listen("pointermove", ({ clientX, clientY }) => {
       if (from && Math.hypot(clientX - from.x, clientY - from.y) > SLOP) movedOn();
     });
     listen("pointerup", lift);
     listen("pointercancel", movedOn);
-    // A held picture opens neither the phone's menu nor, as the finger lifts, Leaf's viewer.
-    // Held words keep Copy and Share.
-    for (const type of ["contextmenu", "click"]         )
-      listen(type, (event) => {
-        if (!readAtom(heldTarget) || !closestAcross(eventSource(event), PICTURE))
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-      });
+    // A held picture opens neither the phone's menu for it (element-marks.css stops
+    // Safari's) nor, by the click Safari sends as the finger lifts, what a tap on it does.
+    listen("contextmenu", (event) => {
+      if (from && onPicture(event)) event.preventDefault();
+    });
+    listen("click", (event) => {
+      if (!readAtom(heldTarget) || !onPicture(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    });
   }),
 );

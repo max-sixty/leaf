@@ -115,14 +115,6 @@
 body [data-lf-over-item] {
   cursor: pointer !important;
 }
-/* A finger held on a picture offers it (composing/held.ts), and Safari would also select
-   the words nearest it, which would be offered instead. */
-@media (pointer: coarse) {
-  :where(img, video, canvas) {
-    user-select: none;
-    -webkit-user-select: none;
-  }
-}
 /* One finger's drag is the capture's, or the stroke's. Draw mode lasts while the user
    moves about the page, so two fingers still pan and zoom it there; a second finger
    landing takes back the stroke the first began (pointer-claim.js). Each mode

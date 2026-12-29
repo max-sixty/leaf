@@ -23,7 +23,7 @@
  *
  * State boundaries:
  * - Each parked entry (session or page key -> park signature) records through the
- *   `unsent: true` `park` verb so snoozes survive tab closes, sync across browsers
+ *   `unsent: true` `park` verb so parks survive tab closes, sync across browsers
  *   reaching this machine's Fleet server, undo with ⌘Z, and never create agent
  *   attention when a session claims the page. Park parks a whole session. Parking the
  *   entry holding the page shown moves on (`parking`): to the Sweep's next stop on an
@@ -130,7 +130,6 @@ import {
   RecordAction,
   widgetProps,
 
-
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -144,6 +143,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
+import {                 readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
@@ -175,7 +175,6 @@ import {
   questionTotal,
   pageAfterPark,
   pageMetaParts,
-
   parkedPages,
 
   priorityCounters,
@@ -697,18 +696,6 @@ const KEPT_KEYS = [
   "parkedOpen",
   "sessionsOpen",
 ]         ;
-
-function readParked(state                         )            {
-  const reading = state?.park;
-  return reading && "units" in reading
-    ? Object.fromEntries(
-        Object.entries(reading.units).map(([key, { detail }]) => [
-          key,
-          detail.as                 ,
-        ]),
-      )
-    : {};
-}
 
 function keepValue(
   props                                                                           ,

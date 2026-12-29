@@ -259,8 +259,13 @@ lf-board:has(> * > .lf-inhand) {
   z-index: 1;
   mask-image: none;
 }
-lf-column.lf-lands-in {
+/* Every column has the name, since one that came with the class would be lost where Leaf
+   has named the column (extending-leaf.md, "Cascade layers, sheets, and tokens"). */
+lf-column {
   anchor-name: --lf-lands;
+}
+lf-column.lf-lands-in {
+  anchor-scope: --lf-lands;
 }
 /* Fixed, since the board clips what its columns paint past its edges. */
 lf-column.lf-lands-in::before {

@@ -514,6 +514,11 @@ name the widget's tag and its own parts, or it restyles what the author wrote th
 - `--lf-block-frame: 1` on a box with a border or a ground drops the outer margins of
   the first and last blocks in it. The author's first block keeps its top margin where a
   part of yours stands above it, so drop that one yourself.
+- Give a box its `anchor-name` in a rule that always matches it, not one that starts to
+  match later, as under `:hover`. To place a comment by a box, Leaf adds its own name to
+  the box's `style`, beside the names the box has then, so a name that comes later is
+  lost. Where several boxes share a name, set `anchor-scope` to it on those that
+  shouldn't be found by it.
 - Leaf draws focus rings. To put one round a frame instead of the field in it, set
   `data-lf-focus-face=""` on the frame, or `"over"` where its content would cover the
   ring, and `data-lf-focus-face="control"` on the field.

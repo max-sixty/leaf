@@ -46,7 +46,6 @@ import type { JsonSchemaObject } from "../source/schema";
 import { DraftPartsSchema } from "./drafts-store";
 
 const AnyObject = Schema.Record(Schema.String, Schema.Unknown);
-const NonNegInt = NonNegativeInt;
 const BrowserUrl = Schema.String.pipe(
   Schema.check(
     Schema.makeFilter((value) => URL.canParse(value) || "must be a valid URI", {
@@ -668,7 +667,7 @@ export const ServedNewsEvent = named(
   "NewsEvent",
   Schema.Struct({
     reading: Schema.String,
-    drafts: Schema.Struct({ store: Schema.String, version: NonNegInt }),
+    drafts: Schema.Struct({ store: Schema.String, version: NonNegativeInt }),
   }),
   "The data of a `news` event on the stream `GET /api/news` holds open (`sse.ts`), sent as the stream opens and whenever either reading moves: two readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.ts`), which a keystroke moves without moving the page's reading.",
 );
@@ -682,7 +681,7 @@ const ServedDraft = named(
     payload: Schema.optionalKey(AnyObject),
     held: Schema.optionalKey(Schema.String),
     heldAttempt: Schema.optionalKey(Schema.String),
-    version: NonNegInt,
+    version: NonNegativeInt,
   }),
   "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words, which generations it was joined from (`browser/runtime/lib/draft-parts.ts`) and what its send depends on beside them, with the store's version at that write.",
 );
@@ -691,7 +690,7 @@ named(
   "DraftsResponse",
   Schema.Struct({
     store: Schema.String,
-    version: NonNegInt,
+    version: NonNegativeInt,
     drafts: Schema.Record(Schema.String, ServedDraft),
   }),
   "The response `GET /api/drafts` gives, and what a served document carries of it (`lf-drafts`): every draft the user is writing on the page, by its context, with the store's identity and version. A sent or put-away draft is absent.",
@@ -703,7 +702,7 @@ named(
     written: Schema.Boolean,
     settled: Schema.optionalKey(Schema.Literal(true)),
     store: Schema.String,
-    version: NonNegInt,
+    version: NonNegativeInt,
     record: Schema.NullOr(ServedDraft),
   }),
   "The response `POST /api/draft` gives. The record is what the store now holds in the context. `written` says whether it took the write. `settled` says the offered generation was already put away.",

@@ -91,33 +91,25 @@ const versionAtLeast = (
       : actual[2] >= min[2];
 
 interface CompletionProfile {
-  readonly span: string;
   readonly host: string;
   readonly model?: string | undefined;
   readonly maxTokens?: number | undefined;
-  readonly defaultModel: string;
   readonly inputKeys: readonly [string, string, string];
   readonly outputKey: string;
-  readonly readCost?: boolean | undefined;
 }
 
 const CLAUDE_COMPLETION_PROFILE: CompletionProfile = {
-  span: "Inference.claudeCompletion",
   host: "Claude Code",
   model: CLAUDE_CODE_MODEL,
   maxTokens: CLAUDE_CODE_MAX_TOKENS,
-  defaultModel: CLAUDE_CODE_MODEL,
   inputKeys: ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"],
   outputKey: "output_tokens",
 };
 
 const PI_COMPLETION_PROFILE: CompletionProfile = {
-  span: "Inference.piCompletion",
   host: "Pi",
-  defaultModel: "pi",
   inputKeys: ["input", "cacheRead", "cacheWrite"],
   outputKey: "output",
-  readCost: true,
 };
 
 const validateLlmSchema = (schema: JsonSchemaObject): string | undefined => {
@@ -208,63 +200,51 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         return reply;
       });
 
-      const runCompletion = (
+      const runCompletion = Effect.fn("Inference.completion")(function* (
         harness: HarnessInstance,
         request: InferenceRequest,
         profile: CompletionProfile,
-      ): Effect.Effect<InferenceResult, RateLimitedError | InferenceError> =>
-        Effect.gen(function* () {
-          const started = yield* Clock.currentTimeMillis;
-          const reply = yield* askCompletion(harness.session, {
-            ...(profile.model !== undefined ? { model: profile.model } : {}),
-            system: answering(request.instructions, request.schema),
-            prompt: request.input,
-            ...(profile.maxTokens !== undefined
-              ? { maxTokens: profile.maxTokens }
-              : {}),
-          });
-          const checked = parseAndValidateAnswer(
-            String(reply["text"]),
-            request.schema,
-            profile.host,
-          );
-          if (!checked.ok) {
-            return yield* new InferenceError({ reason: checked.reason });
-          }
-          const usage = Predicate.isObject(reply["usage"])
-            ? (reply["usage"] as Readonly<Record<string, unknown>>)
-            : {};
-          const num = (key: string) =>
-            typeof usage[key] === "number" ? usage[key] : 0;
-          const costObj =
-            profile.readCost && Predicate.isObject(usage["cost"])
-              ? (usage["cost"] as Readonly<Record<string, unknown>>)
-              : undefined;
-          const [k1, k2, k3] = profile.inputKeys;
-          return {
-            value: checked.value,
-            model:
-              profile.model ??
-              (typeof reply["model"] === "string"
-                ? reply["model"]
-                : profile.defaultModel),
-            durationMs: yield* elapsedMs(started),
-            apiDurationMs:
-              typeof reply["elapsed_ms"] === "number" ? reply["elapsed_ms"] : undefined,
-            ...(profile.readCost
-              ? {
-                  costUsd:
-                    typeof costObj?.["total"] === "number"
-                      ? costObj["total"]
-                      : undefined,
-                }
-              : {}),
-            usage: {
-              inputTokens: num(k1) + num(k2) + num(k3),
-              outputTokens: num(profile.outputKey),
-            },
-          };
-        }).pipe(Effect.withSpan(profile.span));
+      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+        const started = yield* Clock.currentTimeMillis;
+        const reply = yield* askCompletion(harness.session, {
+          ...(profile.model !== undefined ? { model: profile.model } : {}),
+          system: answering(request.instructions, request.schema),
+          prompt: request.input,
+          ...(profile.maxTokens !== undefined ? { maxTokens: profile.maxTokens } : {}),
+        });
+        const checked = parseAndValidateAnswer(
+          String(reply["text"]),
+          request.schema,
+          profile.host,
+        );
+        if (!checked.ok) {
+          return yield* new InferenceError({ reason: checked.reason });
+        }
+        const usage = Predicate.isObject(reply["usage"])
+          ? (reply["usage"] as Readonly<Record<string, unknown>>)
+          : {};
+        const num = (key: string) => (typeof usage[key] === "number" ? usage[key] : 0);
+        const costObj = Predicate.isObject(usage["cost"])
+          ? (usage["cost"] as Readonly<Record<string, unknown>>)
+          : undefined;
+        const costUsd =
+          typeof costObj?.["total"] === "number" ? costObj["total"] : undefined;
+        const [k1, k2, k3] = profile.inputKeys;
+        return {
+          value: checked.value,
+          model:
+            profile.model ??
+            (typeof reply["model"] === "string" ? reply["model"] : "pi"),
+          durationMs: yield* elapsedMs(started),
+          apiDurationMs:
+            typeof reply["elapsed_ms"] === "number" ? reply["elapsed_ms"] : undefined,
+          ...(costUsd !== undefined ? { costUsd } : {}),
+          usage: {
+            inputTokens: num(k1) + num(k2) + num(k3),
+            outputTokens: num(profile.outputKey),
+          },
+        };
+      });
 
       const inferOnAppServer: InferenceService["inferOnAppServer"] = Effect.fn(
         "Inference.appServer",
@@ -482,7 +462,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               runCommandCapture(executable, args, {
                 cwd: scratch,
                 env: SCRUBBED_IDENTITY_OVERLAY,
-                ...(stdinText !== undefined ? { stdin: stdinText } : {}),
+                stdin: stdinText,
               }).pipe(
                 Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
                 Effect.mapError((err) => new InferenceError({ reason: String(err) })),

@@ -242,7 +242,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         fileLock,
         home,
       });
-      const piRuntime = makePiRuntime();
+      const piRuntime = makePiRuntime(proc);
       const antigravity = yield* makeAntigravityRuntime({
         fs,
         pathService,
@@ -458,16 +458,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         turnTakesInput: (harness) => hooksRanFor(harness.session),
         watcherLive,
         inputReaches: (harness) =>
-          harness.name === "claude-code"
-            ? hooksRanFor(harness.session)
-            : Effect.succeed(true),
+          runtimes[harness.name].inputReaches?.(harness) ?? Effect.succeed(true),
         processRuns: (harness) =>
-          harness.name === "claude-code" || harness.name === "pi"
-            ? Effect.gen(function* () {
-                const pid = yield* runtimes[harness.name].processPid!();
-                return pid !== undefined ? yield* proc.pidAlive(pid) : false;
-              })
-            : Effect.succeed(true),
+          runtimes[harness.name].processRuns?.() ?? Effect.succeed(true),
         runAck: (name, command) =>
           (name !== null ? runtimes[name].runAck?.(command) : undefined) ??
           `start \`${command}\` as the next background task`,

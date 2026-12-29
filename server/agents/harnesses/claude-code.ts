@@ -36,6 +36,7 @@ import {
   type HookPayload,
   isRegularFile,
   linesHolding,
+  processRunsByPid,
   readIntEnv,
 } from "./types";
 
@@ -691,6 +692,12 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return delivers === undefined || delivers !== claudePid;
       });
 
+    const inputReaches = (harness: HarnessInstance): Effect.Effect<boolean> =>
+      sessions.readState(harness.session).pipe(
+        Effect.map((state) => state?.hooksRan === true),
+        Effect.orElseSucceed(() => false),
+      );
+
     const retitle = (
       sessionId: string,
       questions: number,
@@ -722,6 +729,8 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       reconcileTurn,
       enteredContext,
       hooksSilent,
+      inputReaches,
+      processRuns: processRunsByPid(processPid, proc),
       inputUnpicked: () => "Leaf's hook puts them in your context at your next turn.",
       retitle,
     };

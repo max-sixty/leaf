@@ -21,12 +21,7 @@ import {
   startPage,
   startTemporaryPageServer,
 } from "../pages/hosting";
-import {
-  multiValueFlags,
-  parseStarterFds,
-  printsItself,
-  starterFlag,
-} from "../platform/cli-presenter";
+import { multiValueFlags, printsItself, starterFlag } from "../platform/cli-presenter";
 import { jsonlLine, resultCommand } from "../platform/command-result";
 import { withAnswering } from "../platform/detached";
 import { writeFdLineQuiet } from "../platform/fs-ops";
@@ -248,7 +243,7 @@ const serverServeCommand = Command.make(
       Effect.gen(function* () {
         const signalExit = yield* SignalExit;
         yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
-        const [answerFd, lockFd] = yield* parseStarterFds(starter);
+        const [answerFd, lockFd] = starter;
         const pageDir = yield* resolvePageDir(page);
         const decoded = yield* Schema.decodeEffect(ServePayloadSchema)(service).pipe(
           Effect.mapError(

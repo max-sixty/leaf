@@ -11,10 +11,15 @@ import {
   Presence,
   type UnlistedPageStatus,
   unlistedPageStatus,
+  verifyLiveCandidate,
 } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
 import { resultCommand } from "../platform/command-result";
-import { type FileLockError, type LockTimeoutError } from "../platform/file-lock";
+import {
+  type FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+} from "../platform/file-lock";
 import { readEvents } from "../records/events";
 import { ThreadsCountSchema } from "../records/served-readings";
 import type { PageServices } from "../serving/service-record";
@@ -76,6 +81,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   | FileSystem.FileSystem
   | Path.Path
+  | FileLock
   | StateHome
   | Claims
   | Harnesses
@@ -90,7 +96,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   const listings = new Map<string, LivePageListing>();
   const remainingCandidates = new Set<string>();
   for (const candidate of yield* presence.neighborCandidates) {
-    const verified = yield* presence.verifyLiveCandidate(candidate, true);
+    const verified = yield* verifyLiveCandidate(candidate, true);
     if (verified !== undefined) {
       listings.set(candidate.page, verified.listing);
     } else {

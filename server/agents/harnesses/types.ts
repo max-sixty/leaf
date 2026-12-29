@@ -4,6 +4,7 @@
  */
 import { Duration, Effect, type FileSystem, type PlatformError, Schema } from "effect";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
+import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import type { RecordCorruptError } from "../../storage/records";
@@ -177,6 +178,8 @@ export interface HarnessRuntime {
     listening: boolean,
   ) => Effect.Effect<boolean>;
   readonly hooksSilent?: () => Effect.Effect<boolean>;
+  readonly inputReaches?: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly processRuns?: () => Effect.Effect<boolean>;
   readonly runAck?: (command: string) => string;
   readonly inputUnpicked: (pageDir: string, listening: boolean) => string;
   readonly nothingListening?: (pageDir: string, listening: boolean) => string;
@@ -210,6 +213,15 @@ export const linesHolding = (
       rest = rest.subarray(end);
     }
   }).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+
+export const processRunsByPid =
+  (processPid: () => Effect.Effect<number | undefined>, proc: ProcessInfo["Service"]) =>
+  (): Effect.Effect<boolean> =>
+    processPid().pipe(
+      Effect.flatMap((pid) =>
+        pid !== undefined ? proc.pidAlive(pid) : Effect.succeed(false),
+      ),
+    );
 
 export const readIntEnv = (name: string): Effect.Effect<number | undefined> =>
   readEnv(name).pipe(

@@ -1,5 +1,8 @@
 /**
- * Detached child process spawning and starter/child FD handoff.
+ * Child-process helpers: detached spawning with starter/child FD handoff
+ * (`startDetached`, `withAnswering`), captured command execution
+ * (`runCommandCapture`), and fire-and-forget detached launches
+ * (`spawnDetachedQuiet`).
  *
  * Uses Effect's `ChildProcess` directly:
  * - `detached: true` puts the child in its own POSIX session/process group.
@@ -284,8 +287,9 @@ export const runCommandCapture = (
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const handle = yield* spawner.spawn(
         ChildProcess.make(command, args, {
-          ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
-          ...(options?.env !== undefined ? { env: options.env, extendEnv: true } : {}),
+          cwd: options?.cwd,
+          env: options?.env,
+          extendEnv: true,
           stdin:
             options?.stdin !== undefined
               ? { stream: Stream.make(textEncoder.encode(options.stdin)) }
@@ -294,15 +298,19 @@ export const runCommandCapture = (
           stderr: "pipe",
         }),
       );
-      const [stdout, stderr, exitCode] = yield* Effect.all(
+      const [stdout, stderr, status] = yield* Effect.all(
         [
           Stream.mkString(Stream.decodeText(handle.stdout)),
           Stream.mkString(Stream.decodeText(handle.stderr)),
-          handle.exitCode,
+          handle.exitStatus,
         ],
         { concurrency: "unbounded" },
       );
-      return { stdout, stderr, exitCode: Number(exitCode) };
+      return {
+        stdout,
+        stderr,
+        exitCode: status._tag === "Exited" ? Number(status.code) : 1,
+      };
     }),
   );
 
@@ -319,7 +327,8 @@ export const spawnDetachedQuiet = (
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const handle = yield* spawner.spawn(
         ChildProcess.make(command, args, {
-          ...(options?.env !== undefined ? { env: options.env, extendEnv: true } : {}),
+          env: options?.env,
+          extendEnv: true,
           detached: true,
           stdin: "ignore",
           stdout: "ignore",

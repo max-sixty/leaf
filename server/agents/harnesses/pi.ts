@@ -1,9 +1,15 @@
 /** Pi (<https://pi.dev>) harness. */
 import { Effect } from "effect";
+import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import type { SessionOwner } from "../schemas";
 import { readEnv } from "../../platform/util";
-import { type HarnessRuntime, type HarnessSpec, readIntEnv } from "./types";
+import {
+  type HarnessRuntime,
+  type HarnessSpec,
+  processRunsByPid,
+  readIntEnv,
+} from "./types";
 
 export const PI_SPEC: HarnessSpec = {
   name: "pi",
@@ -19,7 +25,7 @@ export const PI_SPEC: HarnessSpec = {
   sandboxBridge: false,
 };
 
-export const makePiRuntime = (): HarnessRuntime => {
+export const makePiRuntime = (proc: ProcessInfo["Service"]): HarnessRuntime => {
   const processPid = (): Effect.Effect<number | undefined> => readIntEnv("LEAF_PI_PID");
 
   const owner = Effect.fn("Pi.owner")(function* (): Effect.fn.Return<
@@ -45,6 +51,7 @@ export const makePiRuntime = (): HarnessRuntime => {
     processPid,
     owner,
     watchesBetweenTurns,
+    processRuns: processRunsByPid(processPid, proc),
     inputUnpicked: () =>
       "Leaf's Pi extension puts them in your context at your next turn.",
   };

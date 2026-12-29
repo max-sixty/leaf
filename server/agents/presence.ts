@@ -377,10 +377,6 @@ export interface PresenceService {
     ReadonlyArray<PageListingCandidate>,
     PlatformError.PlatformError
   >;
-  readonly verifyLiveCandidate: (
-    candidate: PageListingCandidate,
-    pruneStale: boolean,
-  ) => Effect.Effect<PageListingCandidate | undefined>;
   readonly livePages: (
     among?: ReadonlySet<string>,
   ) => Effect.Effect<
@@ -715,14 +711,6 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         Effect.provideService(StateHome, home),
       );
 
-      const verifyCandidate = (
-        candidate: PageListingCandidate,
-        pruneStale: boolean,
-      ): Effect.Effect<PageListingCandidate | undefined> =>
-        withFsPath(verifyLiveCandidate(candidate, pruneStale)).pipe(
-          Effect.provideService(FileLock, fileLock),
-        );
-
       const livePages = Effect.fn("Presence.livePages")(function* (
         among?: ReadonlySet<string>,
       ): Effect.fn.Return<
@@ -781,7 +769,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const candidates = yield* neighborCandidates;
         const results: Array<Readonly<Record<string, unknown>>> = [];
         for (const candidate of candidates) {
-          const verified = yield* verifyCandidate(candidate, true);
+          const verified = yield* withFsPath(verifyLiveCandidate(candidate, true)).pipe(
+            Effect.provideService(FileLock, fileLock),
+          );
           if (verified === undefined || verified.page === ownCanonical) continue;
           if (yield* pageServices.isPreview(verified.page)) continue;
           results.push(verified.raw);
@@ -803,7 +793,6 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         sessionTurnRunning,
         presenceReading,
         neighborCandidates,
-        verifyLiveCandidate: verifyCandidate,
         livePages,
         otherPages,
       });
@@ -826,15 +815,14 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
 ): Effect.fn.Return<
   UnlistedPageStatus,
   RecordCorruptError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | StateHome | Presence | PageServices
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome | PageServices
 > {
   const home = yield* StateHome;
-  const presence = yield* Presence;
   const pageServices = yield* PageServices;
   // O(1) direct check for a listing published after the initial scan.
   const candidate = yield* readPageListing(home.pageListingPath(canonicalPageDir));
   if (candidate !== undefined && candidate.page === canonicalPageDir) {
-    const verified = yield* presence.verifyLiveCandidate(candidate, false);
+    const verified = yield* verifyLiveCandidate(candidate, false);
     if (verified !== undefined) {
       return {
         listing: verified.listing,

@@ -1116,10 +1116,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       });
 
       const setThreadResolved = (kind: "resolve" | "reopen") =>
-        Effect.fn(`Thread.cmd${kind === "resolve" ? "Resolve" : "Reopen"}`)(function* (
-          pageDir: string,
-          name: string,
-        ) {
+        Effect.fn("Thread.setResolved")(function* (pageDir: string, name: string) {
           const identity = yield* harnesses.messageIdentity;
           return yield* provide(
             withPageTransaction(pageDir, {}, (txn) =>
@@ -1139,9 +1136,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           );
         });
 
-      const cmdResolve: ThreadService["cmdResolve"] = setThreadResolved("resolve");
-      const cmdReopen: ThreadService["cmdReopen"] = setThreadResolved("reopen");
-
       return Thread.of({
         openThread,
         cmdComment,
@@ -1152,8 +1146,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         failAnswer,
         cmdEdit,
         cmdSummarize,
-        cmdResolve,
-        cmdReopen,
+        cmdResolve: setThreadResolved("resolve"),
+        cmdReopen: setThreadResolved("reopen"),
       });
     }),
   );

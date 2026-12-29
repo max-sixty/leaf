@@ -10,7 +10,6 @@ import { Sessions } from "../agents/sessions";
 import { LiveLayer } from "../live-layer";
 import {
   multiValueFlags,
-  parseStarterFds,
   printsItself,
   starterFlag,
   usageExitCode,
@@ -156,7 +155,7 @@ const codexRunCommand = Command.make(
   },
   ({ codexPath, harness, starter }) =>
     Effect.gen(function* () {
-      const [answerFd, lockFd] = yield* parseStarterFds(starter);
+      const [answerFd, lockFd] = starter;
       const parsed = parseHarnessArg(harness);
       if (parsed === undefined) {
         return yield* new RefusedError({

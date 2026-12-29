@@ -166,27 +166,11 @@ export const multiValueFlags =
     command.pipe(Command.annotate(MultiValueFlagsAnnotation, specs));
 
 /** Shared `--starter ANSWER_FD LOCK_FD` CLI flag for detached child processes. */
-export const starterFlag = Flag.String("starter").pipe(
+export const starterFlag = Flag.Int("starter").pipe(
   Flag.atLeast(2),
+  Flag.map(([answerFd, lockFd]) => [answerFd!, lockFd!] as const),
   Flag.withDescription("Detached starter file descriptors: ANSWER_FD LOCK_FD."),
 );
-
-/** Parse `--starter ANSWER_FD LOCK_FD` values into integer file descriptors. */
-export const parseStarterFds = (
-  starter: ReadonlyArray<string>,
-): Effect.Effect<readonly [answerFd: number, lockFd: number], RefusedError> => {
-  const answerFd = Number(starter[0]);
-  const lockFd = Number(starter[1]);
-  if (!Number.isInteger(answerFd) || !Number.isInteger(lockFd)) {
-    return Effect.fail(
-      new RefusedError({
-        reason: "--starter expects two integer file descriptors",
-        exitCode: 2,
-      }),
-    );
-  }
-  return Effect.succeed([answerFd, lockFd] as const);
-};
 
 /** Override the exit status for CLI usage errors on this command (e.g. `1` on `hook` so Claude Code never reads usage errors as exit-2 rewake). */
 export const usageExitCode =

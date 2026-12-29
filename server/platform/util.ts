@@ -2,8 +2,9 @@
  * Pure platform-agnostic utilities and Effect helpers (zero `node:*` or `Bun`
  * references): environment lookups (`Config`), Web Crypto random tokens (`Hex`,
  * `Base64Url`), IP/loopback classifiers (`effect/net`), constant-time string
- * equality, POSIX shell quoting, exponential backoff (capped at 30 s), and
- * `Stdio`-backed stdin readers.
+ * equality, POSIX shell quoting, exponential backoff (capped at 30 s),
+ * `Stdio`-backed stdin readers, shared integer schemas (`NonNegativeInt`,
+ * `PositiveInt`), and plain-object JSON parsing (`parseJsonObject`).
  */
 import {
   Bytes,
@@ -131,12 +132,10 @@ export const sortJsonValue = (value: unknown): unknown => {
   return value;
 };
 
-/** Non-negative integer schema (`>= 0`). */
 export const NonNegativeInt = Schema.Int.pipe(
   Schema.check(Schema.isGreaterThanOrEqualTo(0)),
 );
 
-/** Positive integer schema (`>= 1`). */
 export const PositiveInt = Schema.Int.pipe(
   Schema.check(Schema.isGreaterThanOrEqualTo(1)),
 );

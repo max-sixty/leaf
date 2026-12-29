@@ -26,7 +26,7 @@ import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { actionPress, offerAttributes, pressAttributes } from "../lib/controls.js";
 import { actionClass } from "../lib/control-faces.js";
-import { ElementRefSchema, noop } from "../lib/effect-helpers.js";
+import { elementRef, noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../lib/symbols.js";
 import { counted } from "../lib/words.js";
 import {
@@ -202,6 +202,7 @@ const AboutRow = Schema.Struct({
   note: Schema.optional(Schema.String),
 });
 
+const ElementRefSchema = elementRef();
 const AboutOpeningSchema = Schema.Struct({
   key: Schema.Number,
   report: Schema.String,

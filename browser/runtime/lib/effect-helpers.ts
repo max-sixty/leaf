@@ -43,9 +43,8 @@ export const callbackRef = <T extends (...args: never[]) => unknown>() =>
   strictRef<T>((value): value is T => typeof value === "function");
 
 /** Strict-reference schema for live DOM elements passed through components. */
-export const ElementRefSchema = strictRef<Element>(
-  (value): value is Element => value instanceof Element,
-);
+export const elementRef = () =>
+  strictRef<Element>((value): value is Element => value instanceof Element);
 
 /** Build a Stream from DOM listeners wired to Effect's scoped `AbortSignal`.
  *  `setup` may return an additional teardown callback (for example, disconnecting

@@ -125,7 +125,7 @@ import {
 } from "./dialog-opening.js";
 import {
   contents,
-  ElementRefSchema,
+  elementRef,
   listenEvents,
   noop,
   strictRef,
@@ -423,6 +423,7 @@ const Gallery = UiAtom.family(galleryOf, { name: "MediaViewer.gallery" });
 // An opening
 // ---------------------------------------------------------------------------
 
+const ElementRefSchema = elementRef();
 const SourceSchema = strictRef                            (
   (value)                                      =>
     typeof value === "string" || value instanceof HTMLCanvasElement,

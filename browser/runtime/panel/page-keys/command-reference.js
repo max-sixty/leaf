@@ -109,7 +109,7 @@ import { tooltip } from "../../lib/tooltip.js";
 import { actionClass } from "../../lib/control-faces.js";
 import {
   contents,
-  ElementRefSchema,
+  elementRef,
   noop,
   objectRef,
   registered,
@@ -405,6 +405,7 @@ function projectCommandReference(catalog                  , state       ) {
 // An opening
 // ---------------------------------------------------------------------------
 
+const ElementRefSchema = elementRef();
 const HeldSchema = objectRef              ();
 /** One opening of the reference: the words its search starts on, a notice saying why it
  *  opened again, the place the user held before stepping into the panel, which it opens

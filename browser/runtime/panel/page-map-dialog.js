@@ -31,12 +31,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import {
-  ElementRefSchema,
-  noop,
-  objectRef,
-  registered,
-} from "../lib/effect-helpers.js";
+import { elementRef, noop, objectRef, registered } from "../lib/effect-helpers.js";
 
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
@@ -195,6 +190,7 @@ export const PageMapFocusedRow = UiAtom.share(focusedRowAtom, {
 // An opening
 // ---------------------------------------------------------------------------
 
+const ElementRefSchema = elementRef();
 /** Where in the map an opening puts the user: on a row, by its key, in the search, or on
  *  Close where a finger's map has no row, with the group to bring into view. */
 const LandingSchema = Schema.Struct({

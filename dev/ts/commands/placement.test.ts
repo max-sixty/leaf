@@ -3,14 +3,14 @@
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { Cause, Effect, Exit } from "effect";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { WINDOWS } from "../lib/browser.ts";
 import { userError } from "../lib/cli.ts";
 import { media, shot } from "../lib/gallery.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { useTempDirs } from "../test-helpers.ts";
 import {
   CASES as CARD_CASES,
   cardFindings,
@@ -61,12 +61,10 @@ const box = (left: number, top: number, right: number, bottom: number): Box => (
   bottom,
 });
 
+const makeTempDir = useTempDirs("leaf-placement-test-");
 let tmpDir: string;
 beforeEach(() => {
-  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-placement-test-"));
-});
-afterEach(() => {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  tmpDir = makeTempDir();
 });
 
 describe("placement gallery harness", () => {

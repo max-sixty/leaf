@@ -6,7 +6,7 @@
  * Repository-only runtime allowlists, authored HTML `<style>` block checks, checks of the
  * suite's and the developer tools' own source, and the git file walk live here so installed `leaf` carries no dev-only machinery.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
@@ -34,6 +34,7 @@ import {
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
 import { asUserError, tryAsync } from "../lib/cli.ts";
+import { isDir, isFile } from "../lib/fixtures.ts";
 import { toPosix } from "../lib/paths.ts";
 import { runChecked } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
@@ -378,14 +379,6 @@ const BROWSER_PAGE_SIDE_ENTRIES = [
   "state.css",
 ];
 
-const isFile = (p: string): boolean => {
-  try {
-    return statSync(p).isFile();
-  } catch {
-    return false;
-  }
-};
-
 /** Every tracked or unignored file in the repo (skips generated gitignored outputs). */
 const authoredFiles = (root: string) =>
   runChecked("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
@@ -405,7 +398,7 @@ const authoredFiles = (root: string) =>
 /** Leaf's own sheets that style the page, by repository path. */
 const readBrowserPageSide = (root: string): ReadonlySet<string> => {
   const browserRoot = path.join(root, "browser");
-  if (!statSync(browserRoot, { throwIfNoEntry: false })?.isDirectory()) {
+  if (!isDir(browserRoot)) {
     return new Set();
   }
   const sheets = new Map<string, Uint8Array>(

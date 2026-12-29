@@ -15,6 +15,7 @@ import { EVENTS_FILE } from "../../../../server/storage/files.ts";
 import { runArmLeaf } from "../arms.ts";
 import { decodeJson } from "../cli.ts";
 import { userError } from "../errors.ts";
+import { withSuffix } from "../paths.ts";
 import { antigravityTurn } from "./antigravity.ts";
 import { antigravityChild } from "./antigravity-session.ts";
 import {
@@ -185,10 +186,6 @@ export const openChild = (harness: AgentHarness, options: ChildOptions) => {
   }
 };
 
-/** `file` with its extension replaced by `suffix`. */
-const besides = (file: string, suffix: string): string =>
-  path.format({ ...path.parse(file), base: "", ext: suffix });
-
 /**
  * Run one isolated turn and return its trace, which is also kept in the file `out`. A
  * turn cut off at `limit` keeps the trace it reached, and is marked by a `.timed-out`
@@ -205,7 +202,7 @@ export const runAgent = Effect.fn("sessions.runAgent")(function* (
     readonly limit?: Duration.Input;
   },
 ) {
-  const options = { ...turn, limit, timedOut: besides(out, ".timed-out") };
+  const options = { ...turn, limit, timedOut: withSuffix(out, ".timed-out") };
   fsSync.writeFileSync(out, "");
   const keep = (record: TraceRecord): void =>
     fsSync.appendFileSync(out, `${JSON.stringify(record)}\n`);
@@ -271,7 +268,7 @@ export const liveSession = Effect.fn("sessions.liveSession")(function* <E, R>(
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       if (native !== null && fsSync.existsSync(native)) {
-        fsSync.cpSync(native, besides(stream, ".sessions"), { recursive: true });
+        fsSync.cpSync(native, withSuffix(stream, ".sessions"), { recursive: true });
       }
     }),
   );

@@ -26,6 +26,7 @@ import {
 } from "../../lib/browser.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { requireValue } from "../../lib/errors.ts";
+import { copyTree } from "../../lib/fixtures.ts";
 import type { JsonRecord } from "../../lib/harnesses/child.ts";
 import type { AgentHarness, EvalHarness } from "../../lib/harnesses/models.ts";
 import { childHome, childState, scratch } from "../../lib/harnesses/sandbox.ts";
@@ -138,11 +139,7 @@ const LIVE_FILE = /^(service@.*\.json|.*\.lock)$/;
 /** Copy `page`, where there is one, without the files its live server holds. */
 const snapshot = (page: string, destination: string): void => {
   if (!fs.existsSync(page)) return;
-  fs.cpSync(page, destination, {
-    recursive: true,
-    dereference: true,
-    filter: (source) => !LIVE_FILE.test(path.basename(source)),
-  });
+  copyTree(page, destination, (name) => !LIVE_FILE.test(name));
 };
 
 /** One page of a phase's archive, as its `-pages.json` manifest lists it. */

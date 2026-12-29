@@ -37,9 +37,8 @@ import {
   sourceManifest,
   sourceManifestCandidates,
   walkFiles,
-  withSuffix,
 } from "../../lib/page-fixtures.ts";
-import { resolvePath, toPosix } from "../../lib/paths.ts";
+import { resolvePath, toPosix, withSuffix } from "../../lib/paths.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 
 const SKIP_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);

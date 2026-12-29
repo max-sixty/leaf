@@ -22,7 +22,11 @@ import {
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
 } from "../../../../server/serving/runtime.ts";
-import { elementAttrs, parseSourceDocument } from "../../../../server/source/html.ts";
+import {
+  elementAttrs,
+  htmlElements,
+  parseSourceDocument,
+} from "../../../../server/source/html.ts";
 import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
 import { revisionEvents } from "../../../../server/source/revisions.ts";
 import { extractJsImports } from "../../../../server/source/scripts.ts";
@@ -54,7 +58,6 @@ import {
   documentMetadata,
   mediaUrl,
   productRoute,
-  walkHtmlElements,
 } from "../../lib/docs.ts";
 import { pinnedAssets } from "../../lib/leaf-assets.ts";
 import {
@@ -238,7 +241,7 @@ const deduplicateTree = (
 const localTargets = (html: string): Array<string> => {
   const doc = parseSourceDocument(html);
   const found: Array<string> = [];
-  for (const el of walkHtmlElements(doc.tree)) {
+  for (const el of htmlElements(doc.tree)) {
     const attrs = elementAttrs(el);
     for (const name of ["href", "src", "srcset"] as const) {
       const value = attrs[name];

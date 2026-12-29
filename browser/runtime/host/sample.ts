@@ -528,8 +528,9 @@ export class SampleRuntime extends Context.Service<
             reportError(error);
           }
         }
+        // Leaves the arrival stage to the caller: a connection that replaces a document
+        // keeps a drawing stage rather than ending and restarting it in one task.
         function disconnect(alloc: Allocation, reason: unknown) {
-          moveOn(alloc, "drawing", null);
           const previousDoc = alloc.doc;
           alloc.doc = { kind: "none" };
           lost = reason;

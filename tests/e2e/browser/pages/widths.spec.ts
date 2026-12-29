@@ -808,6 +808,32 @@ test("a question or callout widens only as its own place and frame allow", async
   }
 });
 
+test("a callout keeps to the measure again once a revision takes its table", async ({
+  page,
+  serve,
+}) => {
+  const table = `<table data-width="available"><tr>${"<td>p95 latency</td>".repeat(12)}</tr></table>`;
+  const source = leafPage(
+    "Callouts in a wide region",
+    '<p>Prose.</p><section id="region" data-width="wide">' +
+      `<section class="lf-callout" id="held"><p>Holds a table.</p>${table}</section>` +
+      '<section class="lf-callout" id="plain"><p>Holds prose.</p></section></section>',
+  );
+  const served = await serve(source);
+  await openPage(page, served.baseUrl);
+  await resized(page, 1726, 900);
+  const widths = async () => {
+    const at = await boxes(page, ["held", "plain"]);
+    return { held: at.held.width, plain: at.plain.width };
+  };
+  const before = await widths();
+  expect(before.held).toBeGreaterThan(before.plain + 1);
+
+  await served.publish(2, source.replace(table, ""), "drop the table");
+  await waitForRevision(page, 2);
+  await expect.poll(async () => (await widths()).held).toBe(before.plain);
+});
+
 test("a board of many columns keeps to its workspace cell", async ({ page, serve }) => {
   const columns = Array.from(
     { length: 6 },

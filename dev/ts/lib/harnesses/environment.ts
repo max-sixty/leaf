@@ -16,6 +16,7 @@ import {
   HARNESS_IDENTITY_ENV_VARS,
 } from "../../../../server/platform/env.ts";
 import { accountHomeDir } from "../../../../server/platform/fs-ops.ts";
+import { isWithinDir } from "../../../../server/storage/files.ts";
 import { REPO_ROOT } from "../repo.ts";
 
 /** Provider keys that would bill a child's work to an API account instead of the
@@ -72,11 +73,8 @@ const headlessShellExecutable = (): string | undefined => {
   return cachedHeadlessShell ?? undefined;
 };
 
-const isUnderRoot = (entry: string): boolean => {
-  if (!entry) return false;
-  const rel = path.relative(REPO_ROOT, path.resolve(entry));
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-};
+const isUnderRoot = (entry: string): boolean =>
+  entry !== "" && isWithinDir(path.resolve(entry), REPO_ROOT);
 
 const isLeafBinDir = (entry: string): boolean => {
   if (!entry) return false;

@@ -48,7 +48,7 @@
  * A Sweep (`s`) steps through every open question on the user and every question waiting
  * in an agent's window across unparked pages (`sweepStops`, taken as it starts),
  * opening each page at its question, with a bar saying which stop of how many, and
- * whether the user has answered it since.
+ * whether that stop has left the queue since.
  *
  * A launch the user is writing in the New session dialog is Leaf's draft for the
  * `launch` verb, the prompt as its words and the other fields in its payload, so Escape,
@@ -1697,7 +1697,7 @@ const symbolPress = (
   );
 
 // The Sweep's bar over the stage: which stop of how many, the page and its question,
-// whether the user has answered it since the Sweep began, and the steps out of it.
+// whether it has left the queue since the Sweep began, and the steps out of it.
 function renderSweep(
   h: Html.H<FleetMessage>,
   sweep: { readonly stops: readonly SweepStop[]; readonly index: number },

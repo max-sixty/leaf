@@ -104,7 +104,7 @@ then retries the model's `401`; `turn/interrupt` ends it.
 ## Parked: MCP and the CLI
 
 Leaf can expose essentially all its agent-facing operations through MCP. The
-useful architectural boundary is shared Python domain functions, with MCP and
+useful architectural boundary is shared TypeScript domain functions, with MCP and
 the CLI as transport adapters. State computation, event admission and reply
 settlement keep their existing owners.
 
@@ -132,7 +132,7 @@ Local MCP and remote hosting are independent choices.
 
 Candidate model tools would read page state, reply, declare work and validate
 authored changes. MCP tools or App Server dynamic tools could call the same
-Python functions as the CLI, instead of constructing arguments for the existing
+TypeScript functions as the CLI, instead of constructing arguments for the existing
 generic `run` tool (`server/agents/mcp.ts`).
 
 First test a complete feedback turn with the smallest useful tool set. Compare

@@ -107,7 +107,7 @@ export const messageKey = (message: { id: string; attempt?: string | null }) =>
 // a message this tab sent went by before the log named it. A key that is an attempt
 // can't be another thread's name: an attempt is 32 hex digits or more (state/storage.js,
 // `newAttempt`) or one of the server's prefixed ones, and the log's ids are 8
-// (server/records/admission.ts, `newEventId`).
+// (server/records/events.ts, `newEventId`).
 export function threadNames<
   T extends {
     id: string;

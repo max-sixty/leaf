@@ -83,7 +83,7 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { immutable } from "../base/snapshot.js";
 import { actionPress } from "../lib/controls.js";
-import { contents, strictRef } from "../lib/effect-helpers.js";
+import { contents, objectRef } from "../lib/effect-helpers.js";
 import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
 import { PresentCopy } from "../transport/copy-control.js";
@@ -567,9 +567,7 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
   ).pipe(Layer.provideMerge(Layer.effect(SeatHost, seatHost)));
 };
 
-const objRef =    () =>
-  strictRef   ((v)         => typeof v === "object" && v !== null);
-const ExtRef = objRef                 ();
+const ExtRef = objectRef                 ();
 
 const SeatMsg = UiSchema.TaggedEnum({
   // What the widget's subtree reports, what it says of itself as a whole, or why no

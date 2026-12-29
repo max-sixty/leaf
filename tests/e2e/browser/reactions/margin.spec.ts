@@ -13,13 +13,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { rowFor } from "../margin/helpers.ts";
-import {
-  button,
-  focusVisible,
-  lastEvent,
-  MARGIN_RESPONSES,
-  RAISED_BAR,
-} from "./helpers.ts";
+import { BAR, button, focusVisible, lastEvent, MARGIN_RESPONSES } from "./helpers.ts";
 import { commentOn, marginControl } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
@@ -79,7 +73,9 @@ for (const scheme of ["light", "dark"] as const) {
     const item = rowFor(page, "reaction-target");
     const reaction = button(item, "👍");
     const reopen = async (pressed: boolean) => {
-      await entry(item, "accept").focus();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await tabInto(page, entry(item, "accept"));
+      await expect(entry(item, "accept")).toBeFocused();
       await page.keyboard.press("e");
       await expect(choicesIn(item)).toHaveCount(6);
       await expect(reaction).toBeVisible();
@@ -268,7 +264,7 @@ test("deciding a reaction target releases its temporary choices", async ({
     detail: { outcome: "accept" },
   });
   await expect(page.locator(MARGIN_RESPONSES)).toHaveCount(0);
-  await expect(page.locator(RAISED_BAR)).toBeHidden();
+  await expect(page.locator(BAR)).toBeHidden();
 });
 
 test("putting a reaction down folds back only the cluster it unfolded", async ({
@@ -287,7 +283,9 @@ test("putting a reaction down folds back only the cluster it unfolded", async ({
   // A raise that finds the fold already open leaves it open.
   await more.click();
   await expect(item).toHaveAttribute("data-lf-options-open", "");
-  await entry(item, "accept").focus();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await tabInto(page, entry(item, "accept"));
+  await expect(entry(item, "accept")).toBeFocused();
   await page.keyboard.press("e");
   await expect(choicesIn(item)).toHaveCount(6);
   await expect(item).toHaveAttribute("data-lf-options-open", "");

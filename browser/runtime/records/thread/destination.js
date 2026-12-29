@@ -572,7 +572,7 @@ export function createThreadDestinations({
       const last = lastIn.peek();
       keep(here, names(last, here) ? before.peek() : last);
     });
-  const threadHere = (get          ) => threadAt(get, focused(get));
+  const threadHere = (get          , active = focused(get)) => threadAt(get, active);
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
   // to a place they let go of returns to the thread they left.

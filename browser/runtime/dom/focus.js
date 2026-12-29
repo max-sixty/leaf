@@ -12,9 +12,10 @@
    - on a label, until its click takes focus to its control. So an option's label pressed
      from another option leaves the first as their place meanwhile;
    - on what a tab panel holds, where the browser focuses the panel. Its stop is there for
-     the keyboard, and it holds most of a page that has one, so `c` after a click on its
-     words comments on the paragraph rather than the panel. The first key after lets go of
-     the panel (panel/page-keys/controller.ts).
+     the keyboard, and it holds most of a page that has one, so a click on its words
+     passes through the panel to the nearest focusable box around it, if any, rather than
+     landing on the panel. The first key after lets go of the panel
+     (panel/page-keys/controller.ts).
 
    A reading in the script that blurs or removes their node still finds them on it, and
    moves a microtask later, so a draw that hands them on tells nobody they were nowhere.
@@ -25,10 +26,10 @@
    press on them puts the user in nothing that stands around only them.
 
    **Pressing.** A primary press focuses the innermost box around it that the user can
-   scroll, unless something a press focuses is nearer, so the keys that scroll and `c` in
-   a pane take the box they pressed in. The browser's own press focus lands there, on a
-   stop lent as a placement's is (`lendStop`), since moving focus after a press would end
-   a drag's selection.
+   scroll, unless something a press focuses is nearer, so the keys that scroll take the
+   box they pressed in. The browser's own press focus lands there, on a stop lent as a
+   placement's is (`lendStop`), since moving focus after a press would end a drag's
+   selection.
 
    **Hearing it move.** `onCurrentLocation(read)` hears each move once the script that made
    it ends, and hears only that script's last one, as `read(node, cause, left)`. A reader
@@ -179,9 +180,10 @@ const pressOn = (path                        )        => {
 };
 const latestInput = createStateAtom                       ("key");
 const pressLedAtom = Atom.make((get) => typeof get(latestInput.atom) !== "string");
-// Whether the browser's own focus for a press went unseen, with no key and no focus shown
-// since. Chromium then keeps focus unseen by itself until the next key.
-const pressFocused = createStateAtom(false);
+// Whether the browser's own focus for a press went unseen, with no focus shown since.
+// Chromium then keeps focus unseen by itself until the next key, which it shows before the
+// key is heard, so this stands until that key's task ends.
+const unseenFocus = createStateAtom(false);
 
 // ---------- reading them ----------
 
@@ -328,7 +330,9 @@ export const shownFocusAtom = Atom.make((get) => {
   return node &&
     node !== document.body &&
     node !== document.documentElement &&
-    (node.matches(SHOWS_FOCUS) || (isHTML(node, "iframe") && !pressed))
+    (isHTML(node, "iframe")
+      ? !pressed
+      : !get(unseenFocus.atom) && node.matches(SHOWS_FOCUS))
     ? node
     : null;
 });
@@ -421,7 +425,7 @@ function arrival(read          , node         , how                        )    
   if (cause) return put(node, cause);
   const input = read(latestInput.atom);
   const pressed = typeof input !== "string" && pressedOn(input, node);
-  pressFocused.set(pressed && !node.matches(SHOWS_FOCUS));
+  unseenFocus.set(pressed && !node.matches(SHOWS_FOCUS));
   // A press that closes a layer around the user, as light dismissal does, still takes
   // them where it lands.
   if (!pressed || !read(pressAtom)) {
@@ -514,8 +518,8 @@ export function focusDestination(
 // an earlier document, since in Chromium the user's next key then doesn't show it either.
 function placeOn(node         , showFocus         )                 {
   const shows = showFocus || !pressLed() || typesText(node);
-  if (shows) pressFocused.set(false);
-  const asks = shows || !readAtom(pressFocused.atom);
+  if (shows) unseenFocus.set(false);
+  const asks = shows || !readAtom(unseenFocus.atom);
   const options = { preventScroll: true, ...(asks && { focusVisible: shows }) };
   nativeFocusTarget(node).focus(options);
   // A control that would not take focus is disabled, inert or hidden, which a stop
@@ -671,7 +675,6 @@ export const currentLocationLayer = Layer.effectDiscard(
             const { key, altKey, ctrlKey, metaKey } = event;
             const tab = key === "Tab" && !altKey && !ctrlKey && !metaKey;
             latestInput.set(tab ? "tab" : "key");
-            pressFocused.set(false);
           }
           // Acting with nothing focused is going on from where they are, so nothing puts
           // them back where a change dropped them.
@@ -680,6 +683,12 @@ export const currentLocationLayer = Layer.effectDiscard(
             arrive(read, put(null, "move", { pressed }));
           if (type === "keydown" || type === "pointerdown")
             setTimeout(() => {
+              if (
+                type === "keydown" &&
+                read(unseenFocus.atom) &&
+                standing(read)?.matches(SHOWS_FOCUS)
+              )
+                unseenFocus.set(false);
               look(read);
               if (read(latestInput.atom) === "tab") latestInput.set("key");
             });

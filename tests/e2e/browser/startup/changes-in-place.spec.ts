@@ -1397,6 +1397,24 @@ test("a comment on removed blocks is about them, not the block beside their gap"
     await expect(thread).toContainText("Not on the page now");
   });
 
+  await test.step("from the Change entry of an edited block whose card is open", async () => {
+    const served = await serve(PAGE);
+    await revise(served, [
+      '<p id="b">Beta reads one way.</p>',
+      '<p id="b">Beta reads another way.</p>',
+    ]);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await changeEntry(page, "b").click();
+    await expect(page.locator("#lf-change-card")).toBeVisible();
+    await page.keyboard.press("c");
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await expect(page.locator(".lf-anchored-comment-box-draft")).toContainText(
+      "Beta reads another way.",
+    );
+    await page.keyboard.press("Escape");
+  });
+
   await test.step("claims no other copy of the same words", async () => {
     const source = PAGE.replace("Alpha stays", "Gamma stays").replace(' id="c"', "");
     const served = await serve(source);
@@ -1759,9 +1777,7 @@ test("change cards read redlines in order, scroll long diffs, and reset scroll o
     });
     await expect(card).toBeVisible();
     await expect(entry).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator("[data-lf-rest]:not(leaf-floating-panel)")).toHaveCount(
-      0,
-    );
+    await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
     const lines = card.locator(".lf-change-card-block");
     await expect(lines).toHaveCount(4);
     await expect(lines.nth(0).locator("del")).toHaveText("Alpha stays as it was.");

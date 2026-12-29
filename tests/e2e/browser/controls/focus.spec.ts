@@ -520,18 +520,20 @@ test("withdrawing a reaction does not reclaim focus or draft words from a newer 
       anchor: { element: "first-control" },
     });
     await told(page);
-    await page.locator("#first-control").click();
+    await tabOnto(page.locator("#first-control"));
     await page.keyboard.press("e");
     let before = 0;
     let current = page.locator("#later-control");
     await holdRoutes(page, "**/api/event", async (held) => {
       await page.keyboard.press("1");
       await held;
-      await page.locator("#later-control").click();
       if (openDraft) {
+        await tabOnto(page.locator("#later-control"));
         await page.keyboard.press("c");
         current = page.locator(".lf-response-control");
         await writeField(current, "Keep this newer draft");
+      } else {
+        await page.locator("#later-control").click();
       }
       await expect(current).toBeFocused();
       before = await page.evaluate(() => scrollY);
@@ -557,7 +559,7 @@ test("a reaction taken back before it is logged leaves no error behind", async (
     leafPage("Too soon", '<h1>Review</h1><button id="aim">A control</button>'),
   );
   await openPage(page, served.url);
-  await page.locator("#aim").click();
+  await tabOnto(page.locator("#aim"));
   await holdRoutes(page, "**/api/event", async (held) => {
     await page.keyboard.press("e");
     await page.keyboard.press("1");

@@ -27,15 +27,7 @@ import {
 } from "../../harness/waits.ts";
 import { widgetFiles, widgetFixture } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
-import {
-  BAR,
-  button,
-  hintCode,
-  lastEvent,
-  painted,
-  RAISED_BAR,
-  reactionOn,
-} from "./helpers.ts";
+import { BAR, button, hintCode, lastEvent, painted, reactionOn } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -372,7 +364,7 @@ test("a picture in a control stays the control's, and any other takes a comment"
     element: "unlinked",
     part: null,
   });
-  const raised = page.locator(RAISED_BAR);
+  const raised = page.locator(BAR);
 
   await test.step("linked", async () => {
     await page.locator("#linked").click();
@@ -519,7 +511,7 @@ test("one semantic visual target takes one proxy and hands back its subject", as
     await expect(page.locator(".lf-response-options")).toBeHidden();
     await expect(bar.locator(FIELD)).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(page.locator(RAISED_BAR)).toBeHidden();
+    await expect(page.locator(BAR)).toBeHidden();
     await expect(gallery).toBeFocused();
   });
 });

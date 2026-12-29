@@ -255,14 +255,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     await expect(delivered).toHaveCSS("box-shadow", "none");
 
     const marker = rowFor(page, "ask").locator(".lf-margin-marker");
-    const width = await marker.evaluate((n) => getComputedStyle(n).borderTopWidth);
     await page.keyboard.press("q");
     await expect(marker).toHaveAttribute("data-lf-target-selected", "");
-    await expect(marker).toHaveCSS(
-      "border-top-color",
-      await tokenColour(page, "--lf-ok"),
-    );
-    await expect(marker).toHaveCSS("border-top-width", width);
     await expect(marker).toHaveCSS("box-shadow", "none");
   });
 

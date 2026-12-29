@@ -107,7 +107,7 @@ import {
 } from "/vendor/effect-ui.js";
 
 
-import { DocumentConfig, runtime } from "../state/context.js";
+import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
 import { ServerClient, RequestError } from "../transport/server-client.js";
 import { drawnDescriptor } from "../records/widget-descriptors.js";
@@ -235,6 +235,7 @@ export class SampleRuntime extends Context.Service
     SampleRuntime,
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
+      const registry = yield* AtomRegistry.AtomRegistry;
       const serverClient = yield* ServerClient;
       const interactionLog = yield* InteractionLog;
       const loadSemaphore = yield* Semaphore.make(MAX_LOADING_SAMPLES);
@@ -273,7 +274,7 @@ export class SampleRuntime extends Context.Service
         // A template is declared in the document of the revision the page last drew it
         // from or in a message's markup, which the server reads from the log beside the
         // current revision.
-        let revision = runtime.currentRevision;
+        let revision = registry.get(runtimeAtoms.revision);
         let message                    ;
         for (let owner = frame.parentElement; owner; owner = owner.parentElement) {
           const descriptor = drawnDescriptor(owner);

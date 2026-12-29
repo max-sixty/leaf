@@ -114,7 +114,7 @@ import {
 
 } from "../../records/thread/outlets.js";
 import { THREAD } from "../../records/thread/selectors.js";
-import { annotationMode, offlineInteractive } from "../../state/context.js";
+import { annotationMode, runtimeAtoms } from "../../state/context.js";
 import { reactionEmoji } from "../../state/registry.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { Errors } from "../../transport/errors.js";
@@ -294,15 +294,14 @@ export const commentSeatAtom = Atom.make((get) => {
 /** Whether the open comment box writes on `widget` itself, read through `get`. */
 export const boxOnWidget = (get          , widget        ) =>
   get(box.atom).on?.draft === anchoredCommentBoxCtx({ element: widget });
-/** The box's home, where it stands while no outlet takes it. A page offline has none. */
-export const HOME = offlineInteractive
-  ? null
-  : annotationMode === "overlay"
-    ? "floating"
-    : "panel";
+/** The box's home, where it stands while no outlet takes it. */
+export const HOME = annotationMode === "overlay" ? "floating" : "panel";
 /** Where the box stands: in the outlet whose element wears this id, else at its home,
- *  `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"` (panel/panel-view.ts). */
-export const commentSeat = Atom.make((get) => get(commentSeatAtom)?.outlet ?? HOME);
+ *  `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"` (panel/panel-view.ts).
+ *  An export draws no box. */
+export const commentSeat = Atom.make((get) =>
+  get(runtimeAtoms.hostAvailable) ? (get(commentSeatAtom)?.outlet ?? HOME) : null,
+);
 export const CommentSeat = UiAtom.share(commentSeat, { name: "CommentSeat" });
 
 /** The open box's field, from when it registers as its draft's editor until it goes. */
@@ -451,7 +450,8 @@ const offerNow = (get          ) => {
     !draft.drawing &&
     !pageModeStands(get, "design"),
   );
-  const stands = suggest || (!offlineInteractive && reactionEmoji().length > 0);
+  const stands =
+    suggest || (get(runtimeAtoms.hostAvailable) && reactionEmoji().length > 0);
   return { suggest, stands, opens: stands && draft !== null };
 };
 const offers = Atom.make((get) => offerNow(get).opens);

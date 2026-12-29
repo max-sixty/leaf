@@ -9,7 +9,7 @@
    follows the user, so a control shows its keys while the user is where they work. */
 import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 
-import { offlineInteractive } from "../../state/context.js";
+import { runtimeAtoms } from "../../state/context.js";
 import {
   advertisesKeys,
   ariaKeys,
@@ -44,9 +44,9 @@ const keyInput = Atom.make((get)           => {
   ]);
   return {
     location,
-    scopes: offlineInteractive
-      ? scopes.filter(({ stands }) => stands === "around")
-      : scopes,
+    scopes: get(runtimeAtoms.hostAvailable)
+      ? scopes
+      : scopes.filter(({ stands }) => stands === "around"),
   };
 }).pipe(Atom.withEquality(Equal.equals));
 const keyboard = Atom.make((get) => {

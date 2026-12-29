@@ -1,4 +1,4 @@
-/* Leaf-internal JS/TS design-system rules enforced by ESLint.
+/* Leaf-internal JS/TS architecture and test-hygiene rules enforced by ESLint.
  *
  * Shared JS convention rules (placements, scroll writes, focus listeners, rendering
  * globals, top-level await, children arrays, `randomUUID`, and widget conventions)
@@ -18,10 +18,18 @@
  * - `architecture/effect-purity`: keep host I/O and `Effect.run*` escapes out of pure
  *   Effect UI callbacks and eager boundary arguments.
  * - `architecture/no-get-animations-mutation`: forbid playback mutations on animations
- *   retrieved from `.getAnimations()`. */
+ *   retrieved from `.getAnimations()`.
+ * - `architecture/no-sleep-assertions`: no assertion or returned value rests on a sleep
+ *   in TS tests (`tests/AGENTS.md`, "Absences").
+ * - `architecture/no-literal-timeouts`: no nonzero literal timeouts in E2E tests
+ *   (`tests/AGENTS.md`, "Results do not depend on execution speed").
+ * - `architecture/no-untyped-runtime-reach`: untyped page scripts name nothing of the
+ *   runtime (`dev/in_page/AGENTS.md`). */
 
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSync, Visitor } from "oxc-parser";
 import { Tokenizer } from "parse5";
 import { coinedClasses, leaksPackageTag } from "./eslint-css-rules.mjs";
 
@@ -1330,6 +1338,291 @@ export const noGetAnimationsMutationRule = {
   },
 };
 
+// --- 11. architecture/no-sleep-assertions ---
+// No assertion or returned value follows a sleep, past assignments, in the same block
+// (`tests/AGENTS.md`, "Absences").
+
+const SLEEP_RE =
+  /^(?:await|yield\*)\s+(?:\w+\.withLive\(\s*)?(?:\w+\.)*(?:sleep|waitForTimeout)\(/;
+const ASSERTION_RE = /^(?:(?:await|yield\*)\s+)?(?:expect|assert)\b/;
+
+export const noSleepAssertionsRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const { sourceCode } = context;
+    const check = (block) => {
+      for (const [index, sleep] of block.entries()) {
+        const sleepText = sourceCode.getText(sleep);
+        if (!SLEEP_RE.test(sleepText)) continue;
+        const next = block
+          .slice(index + 1)
+          .find(
+            (node) =>
+              node.type !== "VariableDeclaration" &&
+              !(
+                node.type === "ExpressionStatement" &&
+                node.expression.type === "AssignmentExpression"
+              ),
+          );
+        const rests =
+          next?.type === "ReturnStatement"
+            ? next.argument !== null
+            : next !== undefined && ASSERTION_RE.test(sourceCode.getText(next));
+        if (!rests) continue;
+        context.report({
+          node: sleep,
+          message: `An assertion rests on \`${sleepText}\`. Wait for the operation's completion or a later ordered event.`,
+        });
+      }
+    };
+    return {
+      Program: ({ body }) => check(body),
+      BlockStatement: ({ body }) => check(body),
+    };
+  },
+};
+
+// --- 12. architecture/no-literal-timeouts ---
+// No E2E test or harness helper spells a nonzero literal timeout/deadline
+// (`tests/AGENTS.md`, "Results do not depend on execution speed"). Zero asks without
+// waiting; named suite constants (`SERVED_TIMEOUT_MS`, `HANDOVER_DEADLINE_MS`) bound
+// hangs.
+
+const LITERAL_TIMEOUT_RE = /^[\d_.\s()+\-*/]*[1-9][\d_.\s()+\-*/]*$/;
+const TIMEOUT_KEYS = new Set(["timeout", "timeoutMs"]);
+const DEADLINE_FIRST_METHODS = new Set([
+  "setDefaultTimeout",
+  "setDefaultNavigationTimeout",
+]);
+
+export const noLiteralTimeoutsRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const { sourceCode } = context;
+    const isLiteralTimeout = (node) =>
+      LITERAL_TIMEOUT_RE.test(sourceCode.getText(node));
+    const report = (node) => {
+      context.report({
+        node,
+        message: `Literal timeout \`${sourceCode.getText(node)}\` — use SERVED_TIMEOUT_MS, HANDOVER_DEADLINE_MS, or 0.`,
+      });
+    };
+
+    return {
+      CallExpression(node) {
+        const callee = unwrap(node.callee);
+        const firstArg = node.arguments[0];
+        if (
+          callee?.type === "MemberExpression" &&
+          !callee.computed &&
+          firstArg !== undefined &&
+          firstArg.type !== "SpreadElement" &&
+          isLiteralTimeout(firstArg)
+        ) {
+          const method = sourceCode.getText(callee.property);
+          if (
+            DEADLINE_FIRST_METHODS.has(method) ||
+            (sourceCode.getText(callee.object) === "test" && method === "setTimeout")
+          ) {
+            report(node);
+            return;
+          }
+        }
+        for (const arg of node.arguments) {
+          if (arg.type !== "ObjectExpression") continue;
+          for (const prop of arg.properties) {
+            if (prop.type !== "Property" || prop.computed) continue;
+            const key =
+              prop.key.type === "Identifier"
+                ? prop.key.name
+                : prop.key.type === "Literal" && typeof prop.key.value === "string"
+                  ? prop.key.value
+                  : null;
+            if (key !== null && TIMEOUT_KEYS.has(key) && isLiteralTimeout(prop.value)) {
+              report(prop);
+            }
+          }
+        }
+      },
+      AssignmentPattern(node) {
+        if (
+          node.left.type === "Identifier" &&
+          TIMEOUT_KEYS.has(node.left.name) &&
+          isLiteralTimeout(node.right)
+        ) {
+          report(node);
+        }
+      },
+    };
+  },
+};
+
+// --- 13. architecture/no-untyped-runtime-reach ---
+// Page code held as text in TypeScript (Playwright page-script calls and `.js` fixture
+// entries) or written in untyped JS (`tests/*.js`, `dev/scripts/*.js`) names nothing of
+// the runtime, since nothing type-checks a name there (`dev/in_page/AGENTS.md`).
+
+const RUNTIME_GLOBALS = "browser/types/runtime-globals.ts";
+// Playwright's calls that run a script, given as text or as a function, in the page.
+const PAGE_SCRIPT_CALLS = new Set([
+  "evaluate",
+  "evaluateAll",
+  "evaluateHandle",
+  "waitForFunction",
+  "addInitScript",
+  "addScriptTag",
+]);
+const MODULE_FILE_RE = /\.m?js$/;
+
+/**
+ * What page code written as text names of the runtime: an import of a runtime module or
+ * a render probe by its served path, or a name `runtime-globals.ts` declares, which is a
+ * property Leaf hangs on a page's globals or elements (`lf…`) or an event it dispatches.
+ */
+function runtimeReach(declarations) {
+  const properties = new Set();
+  const events = new Set();
+  new Visitor({
+    TSInterfaceDeclaration({ id, body }) {
+      const isEventMap = /^(?:Window|Document)EventMap$/.test(id.name);
+      for (const member of body.body) {
+        if (member.type !== "TSPropertySignature") continue;
+        const { key } = member;
+        if (key.type === "Identifier" && /^lf[A-Z]/.test(key.name)) {
+          properties.add(key.name);
+        } else if (isEventMap && key.type === "Literal") {
+          events.add(String(key.value));
+        }
+      }
+    },
+  }).visit(parseSync(RUNTIME_GLOBALS, declarations).program);
+  if (properties.size === 0 || events.size === 0) {
+    throw new Error(`${RUNTIME_GLOBALS} declares no lf property or no event`);
+  }
+  return new RegExp(
+    `(?:import\\s*\\(\\s*(?:new URL\\(\\s*)?["'\`]|(?:from|import)\\s*["'])/(?:runtime|probes)/` +
+      `|\\.(?:${[...properties].join("|")})\\b` +
+      `|["'\`](?:${[...events].join("|")})["'\`]`,
+    "g",
+  );
+}
+
+let cachedReach = null;
+const getRuntimeReach = () =>
+  (cachedReach ??= runtimeReach(
+    fs.readFileSync(path.join(REPO_ROOT, RUNTIME_GLOBALS), "utf8"),
+  ));
+
+const runtimeReachMessage = (name) =>
+  `Page code names the runtime's ${name} where no type check reads it — put it in a typed module: tests/in_page/, dev/in_page/ or tests/fixtures/widgets/.`;
+
+export const noUntypedRuntimeReachRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const { sourceCode } = context;
+
+    if (context.filename.endsWith(".js")) {
+      return {
+        Program() {
+          const reach = getRuntimeReach();
+          let code = sourceCode.text;
+          for (const {
+            range: [start, end],
+          } of sourceCode.getAllComments()) {
+            const blank = sourceCode.text.slice(start, end).replace(/[^\n]/g, " ");
+            code = code.slice(0, start) + blank + code.slice(end);
+          }
+          for (const { 0: name, index } of code.matchAll(reach)) {
+            context.report({
+              loc: {
+                start: sourceCode.getLocFromIndex(index),
+                end: sourceCode.getLocFromIndex(index + name.length),
+              },
+              message: runtimeReachMessage(name),
+            });
+          }
+        },
+      };
+    }
+
+    const { visitorKeys } = sourceCode;
+    const bound = new Map();
+    const scripts = [];
+
+    return {
+      VariableDeclarator({ id, init }) {
+        if (id.type !== "Identifier" || init === null) return;
+        const values = bound.get(id.name);
+        if (values) values.push(init);
+        else bound.set(id.name, [init]);
+      },
+      CallExpression({ callee, arguments: [script] }) {
+        const target = unwrap(callee);
+        if (
+          script !== undefined &&
+          target?.type === "MemberExpression" &&
+          !target.computed &&
+          PAGE_SCRIPT_CALLS.has(target.property.name)
+        ) {
+          scripts.push(script);
+        }
+      },
+      Property({ key, value }) {
+        const name =
+          key.type === "Literal"
+            ? String(key.value)
+            : key.type === "TemplateLiteral"
+              ? key.quasis.at(-1).value.raw
+              : "";
+        if (MODULE_FILE_RE.test(name)) scripts.push(value);
+      },
+      "Program:exit"() {
+        if (scripts.length === 0) return;
+        const reach = getRuntimeReach();
+        const seen = new Set();
+        const read = (node) => {
+          if (!node || seen.has(node)) return;
+          seen.add(node);
+          switch (node.type) {
+            case "ArrowFunctionExpression":
+            case "FunctionExpression":
+              return;
+            case "Identifier":
+              for (const value of bound.get(node.name) ?? []) read(value);
+              return;
+            case "Literal":
+            case "TemplateLiteral": {
+              const text =
+                node.type === "Literal"
+                  ? typeof node.value === "string"
+                    ? node.value
+                    : ""
+                  : node.quasis
+                      .map(({ value }) => value.cooked ?? value.raw)
+                      .join("\0");
+              const names = Array.from(text.matchAll(reach), ([name]) => name);
+              for (const name of new Set(names)) {
+                context.report({ node, message: runtimeReachMessage(name) });
+              }
+            }
+          }
+          for (const key of visitorKeys[node.type] ?? []) {
+            if (
+              !node.computed &&
+              ((node.type === "Property" && key === "key") ||
+                (node.type === "MemberExpression" && key === "property"))
+            ) {
+              continue;
+            }
+            for (const child of [node[key]].flat()) read(child);
+          }
+        };
+        for (const script of scripts) read(script);
+      },
+    };
+  },
+};
+
 export const extraArchitectureRules = {
   "press-role": pressRoleRule,
   "kernel-selector-boundaries": kernelSelectorBoundariesJsRule,
@@ -1339,4 +1632,7 @@ export const extraArchitectureRules = {
   "effect-component-hardening": effectComponentHardeningRule,
   "effect-purity": effectPurityRule,
   "no-get-animations-mutation": noGetAnimationsMutationRule,
+  "no-sleep-assertions": noSleepAssertionsRule,
+  "no-literal-timeouts": noLiteralTimeoutsRule,
+  "no-untyped-runtime-reach": noUntypedRuntimeReachRule,
 };

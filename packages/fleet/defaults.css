@@ -221,12 +221,12 @@ lf-fleet {
   .lf-fleet-band-toggle {
     padding: var(--lf-sp-1) calc(2 * var(--lf-sp-2));
     font: var(--lf-font-heading);
-    color: var(--lf-muted);
     text-align: start;
   }
 
   .lf-fleet-band-head {
     display: flex;
+    color: var(--lf-muted);
   }
 
   .lf-fleet-band-toggle {

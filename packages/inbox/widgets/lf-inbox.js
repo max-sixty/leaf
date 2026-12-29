@@ -547,6 +547,7 @@ const Inbox = Html.component({
                         ? h.div.class("lf-inbox-group").children(
                             h.button
                               .attrs(pressAttributes("fold", "lf-inbox-group-toggle"))
+                              .attr("data-lf-band", "")
                               .attr(
                                 "aria-expanded",
                                 model.snoozedOpen ? "true" : "false",

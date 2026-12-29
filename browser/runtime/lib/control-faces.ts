@@ -94,7 +94,9 @@
      Ship Friday" over its options, which opens and closes the group
      (`aria-expanded`). It runs the group's width and draws the disclosure arrow
      (`.lf-disclosure-marker`) before its words, which stand at weight 600, unframed
-     until a hovering pointer draws its edge.
+     until a hovering pointer draws its edge. One that heads a band of a list
+     (`data-lf-band`), as a list's parked items have, takes the muted ink, arrow
+     included.
    - `proxy`: a hidden stand-in, for the keyboard or a screen reader, for something on
      the page the pointer takes by itself: a gloss's phrase, a commented block (its
      comment note), a picture and its declared parts (their response proxies). Its face

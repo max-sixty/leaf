@@ -6,8 +6,8 @@ import { settle } from "../browser.ts";
 import type { DriveContext } from "../visits.ts";
 import { fleetRow, serveListing } from "./fleet.ts";
 
-/** A queue of questions with one of them snoozed, and the snoozed group open. */
-export async function inboxSnoozed(
+/** A queue of questions with one of them parked, and the parked group open. */
+export async function inboxParked(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
@@ -27,9 +27,9 @@ export async function inboxSnoozed(
   await serveListing(page, [camera, baffles]);
   const inbox = page.locator("#inbox");
   await inbox.getByRole("button", { name: /^Which box/ }).click();
-  await inbox.getByRole("button", { name: "Snooze" }).click();
+  await inbox.getByRole("button", { name: "Park" }).click();
   await inbox.getByRole("button", { name: "Queue" }).click();
-  await inbox.getByRole("button", { name: /^Snoozed/ }).click();
+  await inbox.getByRole("button", { name: /^Parked/ }).click();
   await ctx.expect(inbox.getByRole("button", { name: /^Which box/ })).toBeVisible();
   await page.mouse.move(0, 0);
   await settle(page);

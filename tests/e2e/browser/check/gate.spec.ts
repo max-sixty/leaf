@@ -900,7 +900,7 @@ const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
     { answered: { "ab-feeder": "Keep" }, changed: ["ab-feeder"], left: {} },
   ],
   ["ab-fleet", "park", { entry: "elsewhere", as: "parked at its last revision" }],
-  ["ab-inbox", "snooze", { decision: "elsewhere", as: "Which baffle first?" }],
+  ["ab-inbox", "park", { decision: "elsewhere", as: "Which baffle first?" }],
   [
     "ab-fleet",
     "launch",

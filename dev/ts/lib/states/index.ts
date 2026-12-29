@@ -107,7 +107,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-sessions", "fleet", fleet.fleetSessions, {
     region: ".lf-fleet-list",
   }),
-  makeState("inbox-snoozed", "inbox", inbox.inboxSnoozed, {
+  makeState("inbox-parked", "inbox", inbox.inboxParked, {
     region: "#inbox",
   }),
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {

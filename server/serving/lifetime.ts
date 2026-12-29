@@ -6,7 +6,7 @@ import { Clock, Duration, Effect, Exit, FileSystem, Path, Scope } from "effect";
 import { Claims } from "../agents/claims";
 import { FileLock } from "../platform/file-lock";
 import { SERVING_LOCK } from "../platform/leases";
-import { errorMessage } from "../platform/refusals";
+import { errorClassName, errorMessage } from "../platform/refusals";
 import { appendObservations } from "../records/observations";
 import { canonicalPath, initialized } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
@@ -45,19 +45,13 @@ export const noteServerFault = Effect.fn("lifetime.noteServerFault")(function* (
   if (detail === lastDetail) return lastDetail;
   const hasLog = yield* initialized(pageDir).pipe(Effect.orElseSucceed(() => false));
   if (!hasLog) return detail;
-  const errorName =
-    error instanceof Error
-      ? error.name
-      : typeof error === "object" && error !== null
-        ? "Error"
-        : typeof error;
   const wrote = yield* appendObservations(
     pageDir,
     [
       {
         source: "server",
         type: kind,
-        error: errorName,
+        error: errorClassName(error),
         detail,
         ...(extra ?? {}),
       },

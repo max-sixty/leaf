@@ -7,6 +7,7 @@
  * (`browser/runtime/lib/markdown-dialect.ts`).
  */
 import { Predicate } from "effect";
+import { FAILSAFE_SCHEMA, load } from "js-yaml";
 import MarkdownIt from "markdown-it";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
@@ -100,7 +101,7 @@ const md = createMarkdownDialect({
 const fileMd = createMarkdownDialect({
   Parser: MarkdownIt,
   taskLists,
-  file: true,
+  file: { FAILSAFE_SCHEMA, load },
   html: true,
   baseUrl: "https://page.invalid/",
   renderedWords,

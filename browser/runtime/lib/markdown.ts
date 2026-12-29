@@ -17,7 +17,12 @@
 
    The parser loads with this module, so every reading is a function of its source,
    ready the first time a view draws it. */
-import { admittedUrl, createMarkdownDialect, parserItem } from "./markdown-dialect.js";
+import {
+  admittedUrl,
+  createMarkdownDialect,
+  parserItem,
+  type YamlParser,
+} from "./markdown-dialect.js";
 import { alignText } from "./text-alignment.js";
 import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
 import type { MarkdownIt, StateInline, Token } from "markdown-it";
@@ -71,8 +76,8 @@ export type TokenSource = {
 // its words, as in `C:\temp\`, since the line breaks without it (`line_backslash`).
 // A Markdown file (`/widgets/markdown-file.js`) reads as CommonMark and GitHub render
 // one: a soft line break is a space, since a file's lines wrap for its editor rather than
-// its reader, four spaces after a blank line open code, and a line of `=` or `-`
-// underlines a heading.
+// its reader, four spaces after a blank line open code, a line of `=` or `-` underlines a
+// heading, and the YAML front matter it opens with is a table (`frontMatter`).
 export const renderMarkdown = (
   text: string,
   links: MarkdownLinks,
@@ -245,12 +250,9 @@ export const isBlockPlacement = <K extends keyof BlockPlacement>(
 ): placed is PlacedToken & BlockPlacement[K] & { token: NativeToken & { type: K } } =>
   placed.token.type === type;
 
-/** @param file whether the source reads as a Markdown file with its HTML
+/** @param file the YAML parser of a source that reads as a Markdown file with its HTML
  *   (`markdownFileFragment`) */
-export function placedMarkdownTokens(
-  source: string,
-  file: boolean = false,
-): PlacedToken[] {
+export function placedMarkdownTokens(source: string, file?: YamlParser): PlacedToken[] {
   const tokens = markdownTokens(source, file);
   const starts = [0];
   for (let at = 0; at < source.length; at++) {
@@ -385,8 +387,8 @@ export function placedMarkdownTokens(
 // is unsuitable here: its deliberate coarse replacement must never send a caret to
 // the end of a long formatted document. Token placement gives an ordered source span;
 // the local exact alignment handles omitted delimiters, entities and escapes. `body`
-// holds the rendering of `source`, and `file` says whether that is a Markdown file's
-// (`markdownFileFragment`) or a body's (`renderMarkdown`). Placement parses the source
+// holds the rendering of `source`: a body's (`renderMarkdown`), or with `file`, the YAML
+// parser it was read with, a Markdown file's (`markdownFileFragment`). Placement parses the source
 // as that rendering did, so a file's HTML's words, and the Markdown it wraps, stand in
 // the order drawn.
 export function markdownSourceOffset(
@@ -394,7 +396,7 @@ export function markdownSourceOffset(
   source: string,
   node: Node,
   offset: number,
-  file: boolean = false,
+  file?: YamlParser,
 ) {
   if (!body.contains(node)) return null;
   const range = document.createRange();
@@ -541,11 +543,11 @@ function renderedElement(markup: string, tag: string) {
 
 // Native Markdown tokens are the editor's reading, too. Link admission annotates the
 // opening token before it reaches either renderer, so both draw the same safe label.
-const positioned: Map<boolean, MarkdownIt> = new Map();
-function markdownTokens(text: string, file: boolean) {
+const positioned: Map<YamlParser | undefined, MarkdownIt> = new Map();
+function markdownTokens(text: string, file: YamlParser | undefined) {
   let parser = positioned.get(file);
   if (!parser) {
-    parser = makeMarkdown({ file, html: file });
+    parser = makeMarkdown({ file, html: Boolean(file) });
     // The field reads the lines a link's definition stands on from the block the
     // parser reads it as, before it drops the definitions from its tokens.
     parser.core.ruler.disable("strip_references");
@@ -807,7 +809,10 @@ const linksOf = (env: unknown): MarkdownLinks | undefined =>
 
 // The parser for a reading (`renderMarkdown`, `renderAuthoredMarkdown`, and a Markdown
 // `file`'s, `markdownFileFragment`), configured by the shared dialect (`markdown-dialect.js`).
-export function makeMarkdown({ file = false, html = false } = {}) {
+export function makeMarkdown({
+  file,
+  html = false,
+}: { file?: YamlParser | undefined; html?: boolean } = {}) {
   return createMarkdownDialect({
     Parser,
     taskLists,

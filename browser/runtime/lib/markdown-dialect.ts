@@ -9,7 +9,10 @@
    (`underscores`), keeps a trailing backslash before a newline (`line_backslash`),
    turns $`...`$ spans into inline math (`inline_formulas`), disables fuzzy bare-domain
    links, records block blank-line gaps (`blank_lines`), and strips unsafe link/image
-   destinations while keeping their visible labels (`safe_links`). */
+   destinations while keeping their visible labels (`safe_links`).
+
+   A Markdown file (`file`) reads instead as GitHub renders one, its YAML front matter
+   included (`frontMatter`). */
 import type { MarkdownIt, StateCore, Token } from "markdown-it";
 
 /** The blocks that hold no block, by the token that opens or is each. */
@@ -41,6 +44,9 @@ type ParserConstructor = {
   new (options: { html?: boolean; breaks?: boolean; linkify?: boolean }): MarkdownIt;
 };
 
+/** js-yaml, or the part of it that reads a file's front matter. */
+export type YamlParser = Pick<typeof import("js-yaml"), "load" | "FAILSAFE_SCHEMA">;
+
 export type MarkdownDialectOptions<Env extends DialectEnv = DialectEnv> = {
   readonly Parser: ParserConstructor;
   readonly taskLists: (
@@ -50,7 +56,8 @@ export type MarkdownDialectOptions<Env extends DialectEnv = DialectEnv> = {
   readonly baseUrl: string;
   readonly renderedWords: (html: string, imageAlt?: boolean) => string;
   readonly wrapPicture?: (markup: string, env: Env) => string;
-  readonly file?: boolean;
+  /** Given where the source reads as a Markdown file, to parse its front matter. */
+  readonly file?: YamlParser | undefined;
   readonly html?: boolean;
 };
 
@@ -116,13 +123,56 @@ function inlineFormulas(state: StateCore) {
   }
 }
 
+// A file's front matter, the YAML from the `---` on its first line to the next `---`,
+// draws as a table with a row for each key. Every value shows as the text it is written
+// as (`FAILSAFE_SCHEMA`), so a version `1.0` or a date stays as typed, a list draws as a
+// list, and a map as a table of its own. A key stays on one line, where a narrow column
+// would break one such as `allowed-tools` at its hyphen. YAML that doesn't parse, as
+// while its author is partway through a line, shows as code. A file may also open with a
+// rule: a blank line under the `---`, or lines that hold no keys, leave it one.
+const FRONT_MATTER = /^---[ \t]*\n(\S[^]*?\n)---[ \t]*(?:\n|$)/;
+
+function frontMatter(markdown: MarkdownIt, { load, FAILSAFE_SCHEMA }: YamlParser) {
+  const escape = markdown.utils.escapeHtml;
+  const draw = (value: unknown): string => {
+    if (Array.isArray(value))
+      return `<ul>${value.map((item) => `<li>${draw(item)}</li>`).join("\n")}</ul>`;
+    if (typeof value !== "object" || value === null)
+      return escape(String(value).trim()).replaceAll("\n", "<br>");
+    const rows = Object.entries(value).map(
+      ([key, held]) =>
+        `<tr><th scope="row" style="white-space: nowrap">${escape(key)}</th>\n<td>${draw(held)}</td></tr>`,
+    );
+    return `<table><tbody>${rows.join("\n")}</tbody></table>`;
+  };
+  markdown.block.ruler.before("table", "front_matter", (state, line) => {
+    const yaml = line === 0 && FRONT_MATTER.exec(state.src)?.[1];
+    if (!yaml) return false;
+    let token: SourcedToken;
+    try {
+      const keys = load(yaml, { schema: FAILSAFE_SCHEMA, maxAliases: 0 });
+      if (typeof keys !== "object" || Array.isArray(keys)) return false;
+      token = state.push("html_block", "", 0);
+      token.content = `${draw(keys)}\n`;
+    } catch {
+      token = state.push("fence", "code", 0);
+      token.info = "yaml";
+      token.content = yaml;
+      token.lfSource = { markers: [[0, 0, 3]] };
+    }
+    state.line = yaml.split("\n").length + 1;
+    token.map = [0, state.line];
+    return true;
+  });
+}
+
 export function createMarkdownDialect<Env extends DialectEnv = DialectEnv>({
   Parser,
   taskLists,
   baseUrl,
   renderedWords,
   wrapPicture,
-  file = false,
+  file,
   html = false,
 }: MarkdownDialectOptions<Env>): MarkdownIt {
   const markdown = new Parser({
@@ -130,7 +180,8 @@ export function createMarkdownDialect<Env extends DialectEnv = DialectEnv>({
     breaks: !file,
     linkify: true,
   }).use(taskLists, { enabled: false });
-  if (!file) {
+  if (file) frontMatter(markdown, file);
+  else {
     markdown.disable(["lheading", "code"]);
     // Each line reads by how it starts, where CommonMark surprises a person typing one,
     // whose draft is drawn key by key:

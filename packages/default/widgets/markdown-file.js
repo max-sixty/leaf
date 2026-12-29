@@ -4,9 +4,14 @@
    it at `/widgets/markdown-file.js`. */
 import { makeMarkdown,                    } from "/runtime/lib/markdown.js";
 import { DOMPurify } from "/vendor/html-purify.esm.js";
+import { FAILSAFE_SCHEMA, load } from "/vendor/yaml.esm.js";
 
 
-const parser = makeMarkdown({ file: true, html: true });
+/** The parser of a file's front matter, which `markdownSourceOffset` also takes to place
+ * a caret in the rendering. */
+export const yaml = { FAILSAFE_SCHEMA, load };
+
+const parser = makeMarkdown({ file: yaml, html: true });
 
 const holdsHtml = (token       )          =>
   token.type === "html_block" ||

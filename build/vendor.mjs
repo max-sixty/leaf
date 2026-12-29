@@ -861,6 +861,13 @@ const bundles = {
     entryPoints: [input("entries/html-purify/entry.mjs")],
   }),
 
+  // js-yaml for the front matter of a Markdown file's preview (`frontMatter` in
+  // browser/runtime/lib/markdown-dialect.ts).
+  yaml: () => ({
+    out: `${packageVendor("default")}/yaml.esm.js`,
+    entryPoints: [input("entries/yaml/entry.mjs")],
+  }),
+
   // The round numbers d3 cuts a scale at, for the bars of lf-filter's fields of numbers.
   ticks: () => ({
     out: `${packageVendor("default")}/ticks.esm.js`,

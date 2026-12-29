@@ -564,7 +564,8 @@
        the user points, to show what a press would take.
      - Chosen (tier 3): interior-only state (fill, check, stripe, underline; no `outline`).
      - Elsewhere (tier 4): margin-lane bars 14px left of blocks.
-     - A table's row: tier 2 as a line along its top and bottom (element-marks.css).
+     - A table's row or cell: tier 2 as a line along its top and bottom, over a faint
+       wash of its ink (element-marks.css).
      - A drawing's part, a shape or a group of them: any tier along the contour of each
        shape it draws (element-marks.css).
 

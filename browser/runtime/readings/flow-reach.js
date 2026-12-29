@@ -11,9 +11,9 @@
    A block in a flow standing in another counts toward both. One out of sight, in a
    closed disclosure or another view, reaches nowhere; a disclosure closing tells size
    observers nothing, so its `toggle` is heard too. */
-import { watchArrivals } from "../dom/arrivals.js";
-import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { layoutPx } from "../lib/keeps.js";
+import { frameFor, watchArrivals } from "../dom/arrivals.js";
+import { sizeObserver } from "../lib/frame-pass.js";
+import { keeps, layoutPx } from "../lib/keeps.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
@@ -25,44 +25,43 @@ const REACH = PAGE_PAINT_ATTRIBUTE.reach;
 export function watchFlowReach() {
   const widths = new Map                 ();
   let reaches = new Map                 ();
-  let owed = false;
   // A flow resized in the delivery that reads its blocks would owe its own observers a
   // size the browser has passed, so it is written in the next frame.
-  const owe = () => {
-    if (owed) return;
-    owed = true;
-    nextRender(() => {
-      owed = false;
-      const widest = new Map                 ();
-      for (const [block, width] of widths) {
-        const reach = block.checkVisibility() ? width : 0;
-        for (
-          let flow = block.parentElement;
-          flow?.hasAttribute(FLOW);
-          flow = flow.parentElement
-        )
-          widest.set(flow, Math.max(reach, widest.get(flow) ?? 0));
-      }
-      const last = reaches;
-      reaches = new Map([...widest].map(([flow, width]) => [flow, layoutPx(width)]));
-      for (const flow of new Set([...last.keys(), ...reaches.keys()])) {
-        const reach = reaches.get(flow);
-        if (reach === last.get(flow)) continue;
-        if (reach === undefined) flow.removeAttribute(REACH);
-        else flow.setAttribute(REACH, reach);
-        // The flow's content box, which size observers read, hasn't moved.
-        layoutChanged(flow);
-      }
-    });
-  };
+  const owe = frameFor(document.documentElement, () => {
+    const widest = new Map                 ();
+    for (const [block, width] of widths) {
+      const reach = block.checkVisibility() ? width : 0;
+      for (
+        let flow = block.parentElement;
+        flow?.hasAttribute(FLOW);
+        flow = flow.parentElement
+      )
+        widest.set(flow, Math.max(reach, widest.get(flow) ?? 0));
+    }
+    const last = reaches;
+    reaches = new Map([...widest].map(([flow, width]) => [flow, layoutPx(width)]));
+    for (const flow of new Set([...last.keys(), ...reaches.keys()])) {
+      const reach = reaches.get(flow);
+      if (reach === last.get(flow)) continue;
+      keeps(flow, REACH, reach);
+      // The flow's content box, which size observers read, hasn't moved.
+      layoutChanged(flow);
+    }
+  });
   const sizes = sizeObserver((entries) => {
     for (const { target, borderBoxSize } of entries)
       widths.set(target, borderBoxSize[0] .inlineSize);
     owe();
   });
-  document.addEventListener("toggle", owe, true);
+  document.addEventListener(
+    "toggle",
+    ({ target }) => {
+      if (target instanceof HTMLDetailsElement) owe();
+    },
+    true,
+  );
   watchArrivals(`[${FLOW}] > :is([${SPACE}], pre, table)`, [SPACE], {
-    arrive: (block) => sizes.observe(block),
+    arrive: (block) => sizes.observe(block, { box: "border-box" }),
     leave: (block) => {
       sizes.unobserve(block);
       widths.delete(block);

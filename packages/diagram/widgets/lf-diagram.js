@@ -250,12 +250,6 @@ const Paint = Mount.makeStream(
   (node             , { idPrefix }, changes) =>
     Stream.callback            ((queue) =>
       Effect.gen(function* () {
-        let reported = 0;
-        const reportDrawn = (natural        ) => {
-          if (reported === natural) return;
-          reported = natural;
-          Queue.offerUnsafe(queue, DiagramMessage.Drawn({ natural }));
-        };
         const onClick = (event            ) => {
           if (event.defaultPrevented || !(event.target instanceof Element)) return;
           const hit = event.target.closest(".pele-node[data-id]");
@@ -286,6 +280,7 @@ const Paint = Mount.makeStream(
                 const natural = pele.render(normal, options);
                 let compact                           ;
                 let drawn               = null;
+                let reported = false;
                 let shown                    ;
                 const paint = (room                    , visible         ) => {
                   const width = widthToDraw(room, visible, drawn);
@@ -303,7 +298,12 @@ const Paint = Mount.makeStream(
                   drawn = { room: width, width: drawing.width };
                   if (drawing.svg !== shown) installDrawing(node, normal.type, drawing);
                   shown = drawing.svg;
-                  reportDrawn(Math.ceil(natural.width));
+                  if (reported) return;
+                  reported = true;
+                  Queue.offerUnsafe(
+                    queue,
+                    DiagramMessage.Drawn({ natural: Math.ceil(natural.width) }),
+                  );
                 };
                 // Even a folded diagram has comment targets, so it draws at its natural
                 // size until it has a box to measure.

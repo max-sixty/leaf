@@ -11,26 +11,11 @@
   syntax: "*";
   inherits: false;
 }
-/* The room a block with `available` space may take (`--lf-room`), the width past which it
- * has nothing more to draw, as two screenshots at the size they were captured at
- * (`--lf-natural-width`), and the width it takes; and the width of a flow's widest block
- * (`--lf-reach`). None inherits, so a change in one restyles its own box alone. */
-@property --lf-room {
-  syntax: "*";
-  inherits: false;
-}
+/* `--lf-natural-width`: the width past which a block with `available` space has nothing
+ * more to draw, as two screenshots at the size they were captured at. */
 @property --lf-natural-width {
   syntax: "*";
   inherits: false;
-}
-@property --lf-breakout-width {
-  syntax: "*";
-  inherits: false;
-}
-@property --lf-reach {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
 }
 @layer lf-layouts {
   /* Each page Layout owns its page's geometry, the body's included; a page with no
@@ -384,28 +369,23 @@
             var(--lf-natural-width, var(--lf-room)),
             var(--lf-room)
           );
-          position: relative;
-          inline-size: var(--lf-breakout-width);
-          max-inline-size: none;
-          margin-inline-start: min(
+          --lf-breakout-margin: min(
             0px,
             100% + var(--lf-breakout-end) - var(--lf-breakout-width)
           );
+          position: relative;
+          inline-size: var(--lf-breakout-width);
+          max-inline-size: none;
+          margin-inline-start: var(--lf-breakout-margin);
           --lf-breakout: 1;
         }
         &:dir(ltr) > [data-lf-space="available"]:not(table):dir(rtl) {
           margin-inline-start: 0;
-          margin-left: min(
-            0px,
-            100% + var(--lf-breakout-end) - var(--lf-breakout-width)
-          );
+          margin-left: var(--lf-breakout-margin);
         }
         &:dir(rtl) > [data-lf-space="available"]:not(table):dir(ltr) {
           margin-inline-start: 0;
-          margin-right: min(
-            0px,
-            100% + var(--lf-breakout-end) - var(--lf-breakout-width)
-          );
+          margin-right: var(--lf-breakout-margin);
         }
         /* An available table stays flush at the prose start edge and grows toward the
          * end edge up to the full available room, uncapped by `--lf-wide`. */
@@ -421,11 +401,14 @@
          * `browser/runtime/readings/flow-reach.ts`), which goes into the room after the
          * prose first and then the room before it, as the block itself does. */
         > [data-lf-reach] {
-          --lf-reach: attr(data-lf-reach type(<length>), 0px);
-          margin-inline: min(0px, 100% + var(--lf-breakout-end) - var(--lf-reach))
-            min(0px, max(100% - var(--lf-reach), -1 * var(--lf-breakout-end)));
-          padding-inline: max(0px, var(--lf-reach) - 100% - var(--lf-breakout-end))
-            max(0px, min(var(--lf-reach) - 100%, var(--lf-breakout-end)));
+          --lf-past: max(0px, attr(data-lf-reach type(<length>), 0px) - 100%);
+          --lf-reach-end: min(var(--lf-past), var(--lf-breakout-end));
+          --lf-reach-start: min(
+            var(--lf-past) - var(--lf-reach-end),
+            var(--lf-breakout-start)
+          );
+          margin-inline: calc(-1 * var(--lf-reach-start)) calc(-1 * var(--lf-reach-end));
+          padding-inline: var(--lf-reach-start) var(--lf-reach-end);
         }
       }
     }

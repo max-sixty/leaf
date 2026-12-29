@@ -539,11 +539,14 @@ test(
     // column where both fit there, then the room after the prose, then the room before
     // it. The question holding it, the fold in the question and the question's ring and
     // bar reach as far and no further. A pair drawn one above the other takes the room of
-    // one.
+    // one, and one of two widths, which never stacks, the room of both.
     const files: Record<string, string> = {};
-    const shot = (id: string, width: number, height: number) => {
-      const [before, after] = ["#d2dceb", "#ebd7cd"].map((color) => {
-        const svg = solidSvg(width, height, color);
+    const shot = (id: string, width: number, height: number, other = width) => {
+      const [before, after] = [
+        [width, "#d2dceb"] as const,
+        [other, "#ebd7cd"] as const,
+      ].map(([across, color]) => {
+        const svg = solidSvg(across, height, color);
         files[mediaPath(svg)] = svg;
         return mediaPath(svg);
       });
@@ -561,6 +564,7 @@ ${question("small", shot("small-pair", 236, 262))}
 ${question("medium", shot("medium-pair", 430, 300))}
 ${question("strip", shot("strip-pair", 900, 90))}
 ${question("large", shot("large-pair", 1440, 900))}
+${question("uneven", shot("uneven-pair", 800, 90, 500))}
 ${question("graph", '<lf-diagram id="drawing"><pre>graph LR\n A[Start] --> B[End]</pre></lf-diagram>')}`,
       ),
       { files },
@@ -568,17 +572,17 @@ ${question("graph", '<lf-diagram id="drawing"><pre>graph LR\n A[Start] --> B[End
     await resized(page, 1720, 974);
     await openPage(page, served.url);
     const bar = (id: string) => page.locator(`.lf-question-bar[data-lf-for="${id}"]`);
-    const kinds = ["small", "medium", "strip", "large", "graph"] as const;
+    const kinds = ["small", "medium", "strip", "large", "uneven", "graph"] as const;
+    const exhibit = (kind: string) => (kind === "graph" ? "drawing" : `${kind}-pair`);
     const read = async () => {
       const at = await boxes(page, [
         "title",
         ...kinds,
         ...kinds.map((kind) => `${kind}-fold`),
-        ...["small-pair", "medium-pair", "strip-pair", "large-pair", "drawing"],
+        ...kinds.map(exhibit),
       ]);
       return at as Record<string, Box>;
     };
-    const exhibit = (kind: string) => (kind === "graph" ? "drawing" : `${kind}-pair`);
     const encloses = async () => {
       const at = await read();
       for (const kind of kinds) {
@@ -590,7 +594,8 @@ ${question("graph", '<lf-diagram id="drawing"><pre>graph LR\n A[Start] --> B[End
       }
       return at;
     };
-    await expect(page.locator("#large")).toHaveAttribute("data-lf-reach", "1672px");
+    const width = async (id: string) => (await page.locator(id).boundingBox())!.width;
+    await expect.poll(() => width("#large")).toBe(1672);
 
     const at = await encloses();
     const { left, right } = at.title!;
@@ -612,17 +617,20 @@ ${question("graph", '<lf-diagram id="drawing"><pre>graph LR\n A[Start] --> B[End
 
     // The window's own change of width moves the room and no small pair's size.
     await resized(page, 1260, 974);
-    await expect(page.locator("#large")).toHaveAttribute("data-lf-reach", "1212px");
+    await expect.poll(() => width("#large")).toBe(1212);
     const narrower = await encloses();
     expectNear(narrower["medium-pair"]!.width, at["medium-pair"]!.width, 1);
     await expect
       .poll(async () => (await bar("small").boundingBox())!.x)
       .toBeGreaterThan(narrower.title!.left - 24);
 
+    // The wider of the uneven pair takes half the room.
+    const half = await page.locator("#uneven-pair .lf-shotframe").first().boundingBox();
+    expect(half!.width).toBeGreaterThan(580);
+
     // Folded away, the pair reaches nowhere.
     await page.locator("#large-fold > summary").click();
-    await expect(page.locator("#large")).toHaveAttribute("data-lf-reach", "0px");
-    expectNear((await read()).large!.width, narrower.title!.width, 1);
+    await expect.poll(() => width("#large")).toBe(narrower.title!.width);
   },
 );
 

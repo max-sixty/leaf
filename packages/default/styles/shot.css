@@ -75,10 +75,11 @@ lf-shot,
    and below 0 where it doesn't. */
 lf-shot {
   --lf-shot-row-edges: calc(4px + var(--lf-shot-gap) + 2 * var(--lf-shot-frame-room));
+  --lf-shot-row: calc(2 * var(--lf-shot-actual) + var(--lf-shot-row-edges));
   --lf-natural-width: max(
     var(--lf-shot-alone) + 2px + 2 * var(--lf-shot-frame-room),
     min(
-      2 * var(--lf-shot-actual) + var(--lf-shot-row-edges),
+      var(--lf-shot-row),
       (var(--lf-room) - 2 * var(--lf-shot-in-stack) - var(--lf-shot-row-edges) + 1px) *
         9999
     )
@@ -626,6 +627,8 @@ lf-shot {
    large as half the row and the screen's height allow, and never past the size it was
    captured at. */
 .lf-shotview[data-lf-shot-layout="own"] {
+  /* These never stack. */
+  --lf-natural-width: var(--lf-shot-row);
   > :is(.lf-shot-toolbar, .lf-shotstage) {
     --lf-shot-stacked: 1px;
     --lf-shot-toolbar-height: calc(

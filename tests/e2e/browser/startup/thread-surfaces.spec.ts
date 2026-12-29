@@ -549,7 +549,6 @@ test("widget comment buttons, headingless groups, and targeted compose stay clea
         bottom: r.bottom,
       })),
       avail: {
-        reach: g.getAttribute("data-lf-reach"),
         h2Left: ah2.left,
         h2Right: ah2.right,
         btnLeft: ab.left,
@@ -575,7 +574,6 @@ test("widget comment buttons, headingless groups, and targeted compose stay clea
     Math.abs(afterHover.x + afterHover.width - geom.btn.right),
   ).toBeLessThanOrEqual(1);
   expect(Math.abs(afterHover.y - geom.btn.top)).toBeLessThanOrEqual(1);
-  expect(geom.avail.reach).toMatch(/px$/);
   expect(geom.avail.btnLeft).toBeGreaterThan(geom.avail.h2Left);
   expect(geom.avail.btnRight).toBeLessThanOrEqual(geom.avail.h2Right + 1);
 

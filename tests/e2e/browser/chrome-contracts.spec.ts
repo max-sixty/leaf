@@ -3348,7 +3348,7 @@ test(
     const longServed = await serve(
       leafPage(
         "Plan",
-        `<h1>Plan</h1>${makeQuestions(10, (i) => `Decision ${i} on the staged rollout`)}`,
+        `<h1>Plan</h1>${makeQuestions(30, (i) => `Decision ${i} on the staged rollout`)}`,
       ),
     );
     const shortServed = await serve(
@@ -3357,6 +3357,15 @@ test(
         `<h1>Short</h1>${makeQuestions(3, (i) => `Decision ${i}: include mobile users in the staged rollout?`)}`,
       ),
     );
+    // Its line stands open on its words, which wrap.
+    await shortServed.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text: `Which of the regions goes first? ${"Each one needs its own on-call rota before the rollout starts. ".repeat(2)}`,
+      question: true,
+    });
 
     const page = await openPage(
       await browser.newPage({
@@ -3443,7 +3452,7 @@ test(
         });
       }
       await told(page);
-      await expect(panelTabButton(page, "Questions")).toHaveText("Questions 8");
+      await expect(panelTabButton(page, "Questions")).toHaveText("Questions 9");
       await rendered(page);
       expectNear(await viewHeight(), stood, 1);
 

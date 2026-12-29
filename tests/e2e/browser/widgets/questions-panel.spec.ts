@@ -1415,7 +1415,7 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
           return [
             row.querySelector(name)!.textContent!.trim(),
             mark.getAttribute("data-lf-symbol"),
-            mark.getAttribute("data-lf-tone"),
+            getComputedStyle(mark).color,
           ];
         }),
       title,
@@ -1548,7 +1548,7 @@ test("a line in Done that draws late leaves the line the reader scrolled to", as
   await told(page);
   await openQuestions(page);
   const done = onCard(page, "widget:ship");
-  await done.locator(".lf-fp-work-line").click();
+  await openLine(done);
   await sending(page, "the pick", () => done.locator("#ship-yes").click());
   await expect(done.locator(".lf-fp-said")).toContainText("Answered");
   await page.keyboard.press("Escape");

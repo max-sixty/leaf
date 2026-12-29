@@ -1914,7 +1914,7 @@
     position: absolute;
     z-index: 1;
     inset-inline-start: calc(16px - var(--lf-symbol-action-hit) / 2);
-    color: var(--lf-ok-ink);
+    color: var(--lf-ok);
   }
   :is([data-lf-state="later"], [data-lf-state="done"], [data-lf-state="dropped"])
     > .lf-row {

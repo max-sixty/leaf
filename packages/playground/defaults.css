@@ -110,7 +110,7 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
  * The sheet draws the headings and the module names their groups in the same words
  * (`headed`, lf-playground.ts), since no CSS gives an element its accessible name. */
 :where(lf-playground[controls]) {
-  margin: var(--lf-sp-4) 0;
+  margin: var(--lf-block-gap) 0;
 }
 lf-playground[controls] {
   --lf-playground-pad: var(--lf-sp-3);

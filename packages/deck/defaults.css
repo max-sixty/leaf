@@ -3,7 +3,7 @@ lf-deck {
   --lf-deck-edge: 6px;
   display: block;
   position: relative;
-  margin-block: var(--lf-sp-3);
+  margin: var(--lf-block-gap) 0;
 }
 
 .lf-deck-bar {

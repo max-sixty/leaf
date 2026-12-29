@@ -5,7 +5,7 @@
  * exported file and without the runtime, the panels stack as labelled sections. */
 :where(lf-tabs) {
   display: block;
-  margin: 14px 0;
+  margin: var(--lf-block-gap) 0;
 }
 lf-tab {
   display: block;

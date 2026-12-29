@@ -416,11 +416,10 @@
      chrome.css is about, and this one would show as the picker sinking again. */
   --lf-ui-lh: 1.45;
   /* The flow's larger gaps, derived from the public spacing scale (`--lf-sp-1..5`) so
-     both `reading` and `ui` (or any custom theme) scale prose and callout rhythm together. */
-  --lf-details-margin-block: calc(var(--lf-sp-3) + 2px);
+     both `reading` and `ui` (or any custom theme) scale prose and blocks together. The
+     block gap is every block's among paragraphs, from a table or a callout to a widget. */
+  --lf-block-gap: calc(var(--lf-sp-3) + 2px);
   --lf-h2-start: calc(var(--lf-sp-4) * 2);
-  --lf-figure-margin-block: calc(var(--lf-sp-4) - 2px);
-  --lf-callout-margin-block: calc(var(--lf-sp-3) + 2px);
   --lf-hr-margin-block: calc(var(--lf-sp-5) + var(--lf-sp-2));
   /* The ladder, body at --lf-t-4. Prose in Charter at 17px averages about 7.4px a
      character in Chromium on macOS, and a full line of the 720px column (--lf-col)

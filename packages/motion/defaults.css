@@ -1,5 +1,6 @@
 lf-motion {
   display: block;
+  margin: var(--lf-block-gap) 0;
   min-width: 0;
   container-type: inline-size;
   --lf-motion-top: var(--lf-top);

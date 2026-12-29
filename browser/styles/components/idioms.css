@@ -97,7 +97,7 @@
     --lf-ground: var(--lf-field);
     background: var(--lf-ground);
     padding: var(--lf-sp-3);
-    margin: var(--lf-callout-margin-block) 0;
+    margin: var(--lf-block-gap) 0;
     --lf-block-frame: 1;
   }
   @media screen {
@@ -161,7 +161,7 @@
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
     align-items: baseline;
     gap: var(--lf-sp-1) var(--lf-sp-3);
-    margin: 14px 0;
+    margin: var(--lf-block-gap) 0;
   }
   dl.lf-facts > div {
     display: contents;

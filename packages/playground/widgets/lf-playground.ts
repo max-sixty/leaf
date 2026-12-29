@@ -592,15 +592,17 @@ const reading = (
         if (!open) return;
         const { frames, copies, live, room } = open;
         try {
+          const base =
+            args.standingAt >= 0 ? copies[args.standingAt] : (live ?? undefined);
           const shows =
             pointed < 0
               ? hang(frames, copies)
               : hang(
                   [frames[pointed]!],
                   [copies[pointed]!],
-                  pointed === args.standingAt
+                  pointed === args.standingAt || !base
                     ? copies
-                    : [live ?? copies[args.standingAt]!, copies[pointed]!],
+                    : [base, copies[pointed]!],
                   room,
                 );
           if (shows) {
@@ -610,7 +612,7 @@ const reading = (
           const sameAll =
             pointed < 0 ||
             pointed === args.standingAt ||
-            !differs(live ? [live, ...copies] : copies);
+            !differs(live?.isConnected ? [live, ...copies] : copies);
           open = null;
           send(Message.Pictured({ state: sameAll ? "same" : "empty" }));
         } catch (error) {
@@ -1776,7 +1778,7 @@ export const Playground = Html.component({
         model,
         over(props, model, settingsWith(sets)),
       );
-      return $.set(next).run(...commands);
+      return $.set({ ...next, tip: null, pictured: null }).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
     // Keep open frames across options of the same setting while shown, and keep "same"

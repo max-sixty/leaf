@@ -859,7 +859,9 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
       100dvw - var(--lf-playground-wide) - var(--lf-sp-2)
     );
   position-area: block-end span-all;
-  position-try: most-block-size flip-block;
+  position-try:
+    most-block-size flip-block,
+    flip-block;
   inline-size: var(--lf-playground-wide);
   max-block-size: calc(100% - 2 * var(--lf-sp-1));
   box-sizing: border-box;

@@ -298,30 +298,21 @@ export function hang(
   }
   let capTall = TALL;
   if (one && pop && popStyle) {
-    if (room?.inner == null) {
+    let inner = room?.inner ?? null;
+    if (inner === null) {
       const stretch = pop.hasAttribute("data-lf-playground-drawn");
       if (stretch) pop.style.blockSize = "100dvh";
       const pad =
         parseFloat(popStyle.paddingBlockStart) + parseFloat(popStyle.paddingBlockEnd);
-      const inner = Math.max(0, pop.clientHeight - pad);
-      if (room) room.inner = inner;
+      inner = Math.max(0, pop.clientHeight - pad);
       if (stretch) pop.style.blockSize = "";
-      capTall =
-        (stretch
-          ? inner -
-            Math.max(
-              0,
-              (frames[0]!.closest<HTMLElement>(".lf-playground-outcome")
-                ?.offsetHeight ?? 0) - frames[0]!.clientHeight,
-            )
-          : frames[0]!.clientHeight) || TALL;
-    } else {
-      const outcome = frames[0]!.closest<HTMLElement>(".lf-playground-outcome");
-      const chrome = outcome
-        ? Math.max(0, outcome.offsetHeight - frames[0]!.clientHeight)
-        : 0;
-      capTall = Math.max(0, room.inner - chrome) || TALL;
+      if (room) room.inner = inner;
     }
+    const outcome = frames[0]!.closest<HTMLElement>(".lf-playground-outcome");
+    const chrome = outcome
+      ? Math.max(0, outcome.offsetHeight - frames[0]!.clientHeight)
+      : 0;
+    capTall = Math.max(0, inner - chrome) || TALL;
   }
   const wide = frames[0]!.clientWidth;
   const scaleOf = (part: Box) => {

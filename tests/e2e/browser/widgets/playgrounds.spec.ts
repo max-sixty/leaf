@@ -6379,6 +6379,74 @@ test("when no preset stands, each preset frames against live settings, and a Sce
   const phoneBox = (await visible.first().boundingBox())!;
   expect(phoneBox.width).toBeGreaterThan(340);
   expect(phoneBox.width).toBeLessThan(460);
+
+  // Pressing a preset by keyboard (Enter) updates live settings so Tab to the next
+  // preset compares against the newly standing state rather than the stale live copy.
+  await page.mouse.move(10, 10);
+  await expect(visible).toHaveCount(0);
+  await tabOnto(page.locator("#p-top"));
+  await expect(visible).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(visible).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#p-tail")).toBeFocused();
+  await expect(visible).toHaveCount(1);
+  const afterEnterTail = await visible.first().evaluate((el) => {
+    const frame = el.querySelector("iframe")!;
+    const rect = frame
+      .contentDocument!.getElementById("last-row")!
+      .getBoundingClientRect();
+    const m = new DOMMatrixReadOnly(getComputedStyle(frame).transform);
+    const topInFrame = m.a * rect.top + m.f;
+    const botInFrame = m.a * rect.bottom + m.f;
+    return {
+      scrollY: frame.contentWindow!.scrollY,
+      inView: topInFrame >= 0 && botInFrame <= el.clientHeight + 2,
+    };
+  });
+  expect(afterEnterTail.scrollY).toBeGreaterThan(1000);
+  expect(afterEnterTail.inView).toBe(true);
+});
+
+test("flipping from a rail legend strip to a single option on a low setting takes the taller side above", async ({
+  page,
+  serve,
+}) => {
+  const html = leafPage(
+    "Low rail",
+    `<style>
+  #low .stage { inline-size: 720px; block-size: 620px; background: #eee; }
+  #low[data-lf-playground-field-low="b"] .stage { background: gold; }
+  #low #pad-fs { margin-block-start: 500px; }
+</style>
+<lf-playground id="low" label="Which?" controls="rail">
+  <form>
+    <fieldset>
+      <fieldset id="pad-fs"><legend>Low setting</legend>
+        <label id="low-a"><input type="radio" name="low" value="a" checked> A</label>
+        <label id="low-b"><input type="radio" name="low" value="b"> B</label>
+      </fieldset>
+    </fieldset>
+    <footer><button>Use</button></footer>
+  </form>
+  <div class="stage">Stage</div>
+</lf-playground>`,
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const served = await serve(html);
+  await openPage(page, served.url);
+  const visible = page.locator(PICTURES).filter({ visible: true });
+
+  // Open the strip first via the legend (which hangs below at ~220 px), then move to the
+  // option: the single card must flip to the taller space above instead of staying cramped below.
+  await page.locator("#pad-fs > legend").hover();
+  await expect(visible).toHaveCount(2);
+  await page.locator("#low-b").hover();
+  await expect(visible).toHaveCount(1);
+  const oneBox = (await visible.first().boundingBox())!;
+  const fsBox = (await page.locator("#pad-fs").boundingBox())!;
+  expect(oneBox.height).toBeGreaterThan(400);
+  expectNear(oneBox.y + oneBox.height, fsBox.y + fsBox.height, 45);
 });
 
 test("the pictures follow the page as its agent revises it", async ({

@@ -3354,7 +3354,7 @@ test(
     const shortServed = await serve(
       leafPage(
         "Short",
-        `<h1>Short</h1>${makeQuestions(2, (i) => `Decision ${i}: include mobile users in the staged rollout?`)}`,
+        `<h1>Short</h1>${makeQuestions(3, (i) => `Decision ${i}: include mobile users in the staged rollout?`)}`,
       ),
     );
 
@@ -3443,7 +3443,7 @@ test(
         });
       }
       await told(page);
-      await expect(panelTabButton(page, "Questions")).toHaveText("Questions 7");
+      await expect(panelTabButton(page, "Questions")).toHaveText("Questions 8");
       await rendered(page);
       expectNear(await viewHeight(), stood, 1);
 

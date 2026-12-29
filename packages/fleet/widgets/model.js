@@ -12,20 +12,22 @@
  * newest status line), and parks, ranks and ends as one.
  *
  * Rail order in Attention grouping (maintainer choice, Fleet agent-order page, 18 Dec
- * 2026): the listing settles an entry's band, and the agent holding Fleet ranks the
- * sessions within each band (`agentOrder`, from the `fleet-order` data that
- * `scripts/order.ts` writes); a page no session holds keeps Fleet's own order. Whether
- * a session's agent is at work moves no row within Needs attention, since the rank
- * weighs that beside how much the user's answer matters. One move rule covers both: a
- * change of an existing entry's band, like a new order, applies whenever the reader is
- * outside the sidebar, and while their pointer or focus is in it, or it stands open
- * over the page as on a phone, the move is held (`syncRailOrder`'s `held`) until they
- * leave or look away (`lf-fleet.ts`). An entry held above its own band draws a muted
- * title (`isHeld`), and one held in a folded band draws its row under that band's
- * heading (`drawn`), since the fold would hide a session that has come to need the
- * user. A new entry is the exception: it places at once, at the end of its band until
- * the agent ranks it, since holding it would hide it. A filter shows the entries it
- * matches in that same order.
+ * 2026): the listing settles an entry's band and, within Needs attention, whether it
+ * asks the user anything (`asks`), which puts it before entries that only have news. So
+ * answering a session's last question moves it down at once, without waiting for the
+ * agent. The agent holding Fleet ranks the sessions within each of those groups
+ * (`agentOrder`, from the `fleet-order` data that `scripts/order.ts` writes); a page no
+ * session holds keeps Fleet's own order. Whether a session's agent is at work moves no
+ * row there, since the rank weighs that beside how much the user's answer matters. One
+ * move rule covers both: a change of an existing entry's band or `asks`, like a new
+ * order, applies whenever the reader is outside the sidebar, and while their pointer or
+ * focus is in it, or it stands open over the page as on a phone, the move is held
+ * (`syncRailOrder`'s `held`) until they leave or look away (`lf-fleet.ts`). An entry
+ * held above its own band draws a muted title (`isHeld`), and one held in a folded band
+ * draws its row under that band's heading (`drawn`), since the fold would hide a
+ * session that has come to need the user. A new entry is the exception: it places at
+ * once, at the end of its group until the agent ranks it, since holding it would hide
+ * it. A filter shows the entries it matches in that same order.
  *
  * An entry in Needs attention shows the agent's reason for its place as its second line
  * while something waits on the user there and nothing changed since the agent read it
@@ -132,6 +134,9 @@ export { buildPageTargetUrl,               };
  *  there. `title` is the session's name (`railEntries`), or a one-page entry's page
  *  title, since that page's row stands for its session. `lead` is the page whose standing the entry's row
  *  shows (`leadPage`). */
+
+
+
 
 
 
@@ -486,6 +491,7 @@ export function railEntries(pages                      )                       {
       pages: group,
       lead,
       band,
+      asks: group.some((page) => page.questions.length > 0 || isTerminalBlocked(page)),
       waiting: sessionWaiting(group),
       parkSignature: [...group]
         .sort((a, b) => a.page_key.localeCompare(b.page_key))
@@ -552,9 +558,9 @@ function filterRequests(
   );
 }
 
-/** Each unparked entry's slot: a new entry joins the end of its band, and an existing
- *  entry whose band changed moves to the end of its new one unless `held`, when it keeps
- *  its slot until a later sync. */
+/** Each unparked entry's slot: a new entry joins the end of its group, and an existing
+ *  entry whose band or `asks` changed moves to the end of its new group unless `held`,
+ *  when it keeps its slot until a later sync. */
 export function syncRailOrder(
   entries                      ,
   parked           ,
@@ -567,10 +573,10 @@ export function syncRailOrder(
   for (const entry of entries) {
     if (isParked(entry, parked)) continue;
     const slot = current[entry.key];
-    const moved = slot && slot.band !== entry.band;
+    const moved = slot && (slot.band !== entry.band || slot.asks !== entry.asks);
     if (!slot || (moved && !held)) {
       nextSeq += 1;
-      next[entry.key] = { band: entry.band, seq: nextSeq };
+      next[entry.key] = { band: entry.band, asks: entry.asks, seq: nextSeq };
     } else {
       next[entry.key] = slot;
     }
@@ -699,12 +705,15 @@ export function buildRailSections(
       quiet: [],
     };
     const slot = (entry           )           =>
-      options.railOrder[entry.key] ?? { band: entry.band, seq: 0 };
+      options.railOrder[entry.key] ?? { band: entry.band, asks: entry.asks, seq: 0 };
     for (const entry of unparked) buckets[slot(entry).band].push(entry);
     const rank = (entry           ) =>
       options.agentOrder[entry.key]?.rank ?? Number.MAX_SAFE_INTEGER;
     const byPlace = (a           , b           ) =>
-      rank(a) - rank(b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
+      Number(slot(b).asks) - Number(slot(a).asks) ||
+      rank(a) - rank(b) ||
+      slot(a).seq - slot(b).seq ||
+      compareEntries(a, b);
     for (const list of Object.values(buckets)) list.sort(byPlace);
     const folding = (band                      , open         ) => {
       const held = buckets[band].filter((entry) => entry.band !== band);
